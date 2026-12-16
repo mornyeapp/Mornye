@@ -68,3 +68,31 @@ private fun querySafChildren(
         found
     }
 }
+
+/** Lists all child display names in [parent] in a single SAF query, or null if unsupported. */
+internal fun listSafChildNames(
+    context: Context,
+    parent: DocumentFile,
+): Set<String>? {
+    val parentUri = parent.uri
+    if (!DocumentsContract.isTreeUri(parentUri)) return null
+    val childrenUri = DocumentsContract.buildChildDocumentsUriUsingTree(
+        parentUri,
+        DocumentsContract.getDocumentId(parentUri),
+    )
+    val projection = arrayOf(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+    val cursor = try {
+        context.contentResolver.query(childrenUri, projection, null, null, null)
+    } catch (_: Exception) {
+        null
+    } ?: return null
+    return cursor.use {
+        val nameColumn = it.getColumnIndex(DocumentsContract.Document.COLUMN_DISPLAY_NAME)
+        if (nameColumn < 0) return null
+        val names = HashSet<String>()
+        while (it.moveToNext()) {
+            it.getString(nameColumn)?.let(names::add)
+        }
+        names
+    }
+}

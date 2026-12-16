@@ -77,7 +77,17 @@ void main() {
         where: 'id = ?',
         whereArgs: ['nas'],
       );
-      expect((await readIsrcDuplicateGroups(db)).single.entries, hasLength(2));
+      expect(
+        (await readIsrcDuplicateGroups(
+          db,
+          supportsDocuments: true,
+        )).single.entries,
+        hasLength(2),
+      );
+      expect(
+        await readIsrcDuplicateGroups(db, supportsDocuments: false),
+        isEmpty,
+      );
       await db.update(
         'library_sources',
         {'available': 0},
@@ -103,7 +113,10 @@ void main() {
         'content://rsaf/document/$document',
         history: true,
       );
-      expect(await readIsrcDuplicateGroups(db), isEmpty);
+      expect(
+        await readIsrcDuplicateGroups(db, supportsDocuments: true),
+        isEmpty,
+      );
     },
   );
 

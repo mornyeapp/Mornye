@@ -133,18 +133,55 @@ pub fn analyze_automix_pcm(
         let local = (power[end] - power[begin]) / (end - begin) as f64;
         *value = (*value / floor.max(local).sqrt()).min(6.0);
     }
-    let correlation = |lag: f64| {
-        let (mut dot, mut left, mut right) = (0.0_f64, 0.0_f64, 0.0_f64);
-        for index in lag.ceil() as usize..frames {
-            let source = index as f64 - lag;
-            let previous = source.floor() as usize;
-            let fraction = source - previous as f64;
-            let delayed = onset[previous] * (1.0 - fraction)
-                + onset[(previous + 1).min(frames - 1)] * fraction;
-            dot += onset[index] * delayed;
-            left += onset[index] * onset[index];
-            right += delayed * delayed;
+    // Precompute prefix sums and integer-lag autocorrelations once so each
+    // fractional-lag BPM correlation evaluates in O(1).
+    let mut sq_prefix = vec![0.0; frames + 1];
+    let mut adj_prefix = vec![0.0; frames];
+    for index in 0..frames {
+        sq_prefix[index + 1] = sq_prefix[index] + onset[index] * onset[index];
+        if index + 1 < frames {
+            adj_prefix[index + 1] = adj_prefix[index] + onset[index] * onset[index + 1];
         }
+    }
+    let min_lag = ((FPS * 60.0 / 180.0).ceil() as usize).saturating_sub(1);
+    let max_lag = (FPS * 60.0 / 60.0).ceil() as usize;
+    let mut cross = vec![0.0; max_lag + 1];
+    for lag_int in min_lag..=max_lag {
+        if lag_int >= frames {
+            break;
+        }
+        let mut sum = 0.0_f64;
+        for (a, b) in onset[lag_int..frames]
+            .iter()
+            .zip(&onset[..frames - lag_int])
+        {
+            sum += a * b;
+        }
+        cross[lag_int] = sum;
+    }
+    let correlation = |lag: f64| {
+        let ceil_lag = lag.ceil() as usize;
+        if ceil_lag >= frames {
+            return 0.0;
+        }
+        let m = frames - ceil_lag;
+        let fraction = ceil_lag as f64 - lag;
+        let a = 1.0 - fraction;
+        let b = fraction;
+        let left = sq_prefix[frames] - sq_prefix[ceil_lag];
+        let dot = if b == 0.0 {
+            cross[ceil_lag]
+        } else {
+            let shifted = cross[ceil_lag - 1] - onset[ceil_lag - 1] * onset[0];
+            a * cross[ceil_lag] + b * shifted
+        };
+        let right = if b == 0.0 {
+            sq_prefix[m]
+        } else {
+            a * a * sq_prefix[m]
+                + 2.0 * a * b * adj_prefix[m]
+                + b * b * (sq_prefix[m + 1] - sq_prefix[1])
+        };
         dot / (left * right).max(0.000000001).sqrt()
     };
     let (mut best_bpm, mut best_score) = (0.0, 0.0);
@@ -228,23 +265,65 @@ pub fn estimate_spectral_cutoff_file(
     estimate_spectral_cutoff(&bytes, width, height, max_frequency, check)
 }
 
-fn sorted_window(values: &[f64], start: isize, end: isize) -> Vec<f64> {
+fn window_slice(values: &[f64], start: isize, end: isize) -> &[f64] {
     let begin = start.clamp(0, values.len() as isize) as usize;
     let end = end.clamp(begin as isize, values.len() as isize) as usize;
-    let mut result = values[begin..end].to_vec();
-    result.sort_by(f64::total_cmp);
-    result
+    &values[begin..end]
 }
 
-fn percentile(sorted: &[f64], fraction: f64) -> f64 {
-    if sorted.is_empty() {
+fn percentile_index(len: usize, fraction: f64) -> usize {
+    ((len - 1) as f64 * fraction).round() as usize
+}
+
+fn median_into(values: &[f64], start: isize, end: isize, scratch: &mut Vec<f64>) -> f64 {
+    let slice = window_slice(values, start, end);
+    if slice.is_empty() {
         return 0.0;
     }
-    sorted[((sorted.len() - 1) as f64 * fraction).round() as usize]
+    scratch.clear();
+    scratch.extend_from_slice(slice);
+    let idx = percentile_index(scratch.len(), 0.5);
+    *scratch.select_nth_unstable_by(idx, f64::total_cmp).1
 }
 
-fn median(values: &[f64], start: isize, end: isize) -> f64 {
-    percentile(&sorted_window(values, start, end), 0.5)
+/// Evaluates the 50th percentile first and only selects the 20th and 80th
+/// percentiles when the caller needs the spread, avoiding full O(W log W) sorts.
+fn tail_percentiles_into(
+    values: &[f64],
+    start: isize,
+    end: isize,
+    scratch: &mut Vec<f64>,
+    check_median: impl FnOnce(f64) -> bool,
+) -> Option<(f64, f64, f64)> {
+    let slice = window_slice(values, start, end);
+    if slice.is_empty() {
+        return check_median(0.0).then_some((0.0, 0.0, 0.0));
+    }
+    scratch.clear();
+    scratch.extend_from_slice(slice);
+    let len = scratch.len();
+    let idx50 = percentile_index(len, 0.50);
+    let p50 = *scratch.select_nth_unstable_by(idx50, f64::total_cmp).1;
+    if !check_median(p50) {
+        return None;
+    }
+    let idx20 = percentile_index(len, 0.20);
+    let p20 = if idx20 == idx50 {
+        p50
+    } else {
+        *scratch[..idx50]
+            .select_nth_unstable_by(idx20, f64::total_cmp)
+            .1
+    };
+    let idx80 = percentile_index(len, 0.80);
+    let p80 = if idx80 == idx50 {
+        p50
+    } else {
+        *scratch[idx50 + 1..]
+            .select_nth_unstable_by(idx80 - idx50 - 1, f64::total_cmp)
+            .1
+    };
+    Some((p20, p50, p80))
 }
 
 pub fn estimate_spectral_cutoff(
@@ -290,13 +369,15 @@ pub fn estimate_spectral_cutoff(
     // A radius larger than the image samples the entire same bounded window;
     // cap it before integer conversion, including tiny malformed frequencies.
     let line_radius = (250.0 / hz_per_row).ceil().max(1.0).min(height as f64) as isize;
+    let mut scratch = Vec::with_capacity(height);
     let mut broadband = vec![0.0; height];
     for (index, value) in broadband.iter_mut().enumerate() {
         check()?;
-        *value = median(
+        *value = median_into(
             &profile,
             index as isize - line_radius,
             index as isize + line_radius + 1,
+            &mut scratch,
         );
     }
     let smoothing_radius = (50.0 / hz_per_row).ceil().max(1.0).min(height as f64) as usize;
@@ -315,13 +396,29 @@ pub fn estimate_spectral_cutoff(
         }
         *value = running / (end - begin) as f64;
     }
-    let central = sorted_window(
+    let central_slice = window_slice(
         &smoothed,
         (height as f64 * 0.05).floor() as isize,
         (height as f64 * 0.95).ceil() as isize,
     );
-    let low_level = percentile(&central, 0.10);
-    let high_level = percentile(&central, 0.95);
+    let (low_level, high_level) = if central_slice.is_empty() {
+        (0.0, 0.0)
+    } else {
+        scratch.clear();
+        scratch.extend_from_slice(central_slice);
+        let len = scratch.len();
+        let idx_high = percentile_index(len, 0.95);
+        let high = *scratch.select_nth_unstable_by(idx_high, f64::total_cmp).1;
+        let idx_low = percentile_index(len, 0.10);
+        let low = if idx_low == idx_high {
+            high
+        } else {
+            *scratch[..idx_high]
+                .select_nth_unstable_by(idx_low, f64::total_cmp)
+                .1
+        };
+        (low, high)
+    };
     let dynamic_span = high_level - low_level;
     if high_level < 24.0 {
         return Ok(None);
@@ -356,31 +453,38 @@ pub fn estimate_spectral_cutoff(
         let above_start = edge + gap_rows;
         let above_end = (above_start + support_rows).min(height as isize);
         if below_end > below_start && above_end > above_start {
-            let below = median(&smoothed, below_start, below_end);
-            let above = median(&smoothed, above_start, above_end);
+            let below = median_into(&smoothed, below_start, below_end, &mut scratch);
+            let above = median_into(&smoothed, above_start, above_end, &mut scratch);
             if below - above < minimum_drop {
                 continue;
             }
-            let tail = sorted_window(&smoothed, above_start, height as isize);
-            let tail_level = percentile(&tail, 0.50);
-            if below - tail_level < minimum_drop {
+            let Some((p20, tail_level, p80)) = tail_percentiles_into(
+                &smoothed,
+                above_start,
+                height as isize,
+                &mut scratch,
+                |p50| below - p50 >= minimum_drop,
+            ) else {
                 continue;
-            }
-            if percentile(&tail, 0.80) - percentile(&tail, 0.20) > tail_spread_limit {
+            };
+            if p80 - p20 > tail_spread_limit {
                 continue;
             }
             let base_start = (edge - (3000.0 / hz_per_row).ceil() as isize).max(0);
-            if median(&smoothed, base_start, below_end) - tail_level >= minimum_drop {
+            if median_into(&smoothed, base_start, below_end, &mut scratch) - tail_level
+                >= minimum_drop
+            {
                 return Ok(Some(
                     ((edge as f64 + 0.5) * hz_per_row).clamp(0.0, max_frequency),
                 ));
             }
         }
     }
-    let tail_reference = median(
+    let tail_reference = median_into(
         &smoothed,
         (height as f64 * 0.90).floor() as isize,
         ((height as f64 * 0.98).floor() as isize).max(1),
+        &mut scratch,
     );
     let margin = 12.0_f64.max(dynamic_span * 0.25);
     for edge in (search_start..search_end).rev() {
@@ -391,35 +495,43 @@ pub fn estimate_spectral_cutoff(
         if below_end <= below_start || above_start >= height as isize {
             continue;
         }
-        let below = median(&smoothed, below_start, below_end);
+        let below = median_into(&smoothed, below_start, below_end, &mut scratch);
         if below < tail_reference + margin {
             continue;
         }
-        let tail = sorted_window(&smoothed, above_start, height as isize);
-        if below - percentile(&tail, 0.50) < margin {
+        let Some((p20, _, p80)) = tail_percentiles_into(
+            &smoothed,
+            above_start,
+            height as isize,
+            &mut scratch,
+            |p50| below - p50 >= margin,
+        ) else {
             continue;
-        }
-        if percentile(&tail, 0.80) - percentile(&tail, 0.20) <= tail_spread_limit {
+        };
+        if p80 - p20 <= tail_spread_limit {
             let cutoff_index = edge as f64 - support_rows as f64 / 2.0;
             return Ok(Some(
                 ((cutoff_index + 0.5) * hz_per_row).clamp(0.0, max_frequency),
             ));
         }
     }
-    let base = median(
+    let base = median_into(
         &smoothed,
         (height as f64 * 0.05).floor() as isize,
         ((height as f64 * 0.50).floor() as isize).max(1),
+        &mut scratch,
     );
-    let top = median(
+    let top = median_into(
         &smoothed,
         (height as f64 * 0.90).floor() as isize,
         ((height as f64 * 0.98).floor() as isize).max(1),
+        &mut scratch,
     );
-    let lower_top = median(
+    let lower_top = median_into(
         &smoothed,
         (height as f64 * 0.80).floor() as isize,
         ((height as f64 * 0.90).floor() as isize).max(1),
+        &mut scratch,
     );
     Ok((base >= 24.0
         && top >= 24.0

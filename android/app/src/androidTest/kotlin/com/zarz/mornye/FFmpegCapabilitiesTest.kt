@@ -42,6 +42,33 @@ class FFmpegCapabilitiesTest {
     }
 
     @Test
+    fun copiesAudioPacketsAndTimingWithTheShippedMuxers() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val root = File(context.cacheDir, "ffmpeg-packets-${System.nanoTime()}").apply { mkdirs() }
+        try {
+            val arguments = InstrumentationRegistry.getArguments()
+            val sample = arguments.getString("encryptedAc4Sample")
+            val input = if (sample != null) File(context.cacheDir, sample) else File(root, "surround.m4a")
+            val decrypt = if (sample != null) {
+                arrayOf("-decryption_key", requireNotNull(arguments.getString("sampleKey")))
+            } else {
+                execute("-f", "lavfi", "-i", "sine=sample_rate=48000", "-t", "0.5", "-ac", "6",
+                    "-c:a", "eac3", "-f", "mp4", input.path)
+                emptyArray()
+            }
+            val packets = File(root, "packets.bin")
+            val timing = File(root, "packets.crc")
+            execute("-xerror", "-abort_on", "empty_output", *decrypt, "-i", input.path,
+                "-map", "0:a:0", "-c:a", "copy", "-f", "data", packets.path,
+                "-map", "0:a:0", "-c:a", "copy", "-f", "framecrc", timing.path)
+            assertTrue(packets.length() > 0)
+            val manifest = timing.readLines()
+            assertTrue(manifest.contains("#codec_id 0: " + if (sample == null) "eac3" else "ac4"))
+            assertTrue(manifest.any { it.startsWith("0,") })
+        } finally { root.deleteRecursively() }
+    }
+
+    @Test
     fun motionArtworkDecodingAndRemuxRemainAvailable() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()
         val root = File(instrumentation.targetContext.cacheDir, "ffmpeg-motion-${System.nanoTime()}").apply { mkdirs() }

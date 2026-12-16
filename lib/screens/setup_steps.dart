@@ -12,7 +12,9 @@ extension _SetupScreenSteps on _SetupScreenState {
                   ? AppLoadingIndicator(size: 24, color: colorScheme.onPrimary)
                   : const AppIcon(Icons.check),
               color: M3EFabColor.primaryFilled,
-              onPressed: _isLoading ? null : _completeSetup,
+              onPressed: _isLoading || _selectedDirectory == null
+                  ? null
+                  : _completeSetup,
             )
           : M3EExtendedFab(
               label: context.l10n.setupNext,
@@ -54,6 +56,10 @@ extension _SetupScreenSteps on _SetupScreenState {
                     'assets/images/logo-transparent.png',
                     width: logoSize,
                     height: logoSize,
+                    cacheWidth:
+                        (logoSize * MediaQuery.devicePixelRatioOf(context))
+                            .ceil()
+                            .clamp(64, 512),
                     color: colorScheme.primary,
                     fit: BoxFit.contain,
                   ),
@@ -123,7 +129,7 @@ extension _SetupScreenSteps on _SetupScreenState {
                       color: colorScheme.surfaceContainerHighest,
                       shape: BoxShape.circle,
                     ),
-                    child: Icon(
+                    child: AppIcon.adaptive(
                       Icons.translate,
                       size: iconSize,
                       color: colorScheme.primary,
@@ -293,10 +299,17 @@ extension _SetupScreenSteps on _SetupScreenState {
       title: context.l10n.setupNotificationEnable,
       description: context.l10n.setupNotificationBackgroundDescription,
       icon: Icons.notifications,
-      child: _notificationPermissionGranted || _notificationPermissionSkipped
+      child: _notificationPermissionGranted
           ? _SuccessCard(
               text: context.l10n.setupNotificationGranted,
               colorScheme: colorScheme,
+            )
+          : _notificationPermissionSkipped
+          ? _SuccessCard(
+              text: context.l10n.setupNotificationSkipped,
+              colorScheme: colorScheme,
+              icon: Icons.notifications_off_outlined,
+              neutral: true,
             )
           : Column(
               children: [
@@ -490,27 +503,42 @@ class _SuccessCard extends StatelessWidget {
   final String text;
   final ColorScheme colorScheme;
 
-  const _SuccessCard({required this.text, required this.colorScheme});
+  final IconData icon;
+
+  /// A plain card for a step that was skipped rather than granted.
+  final bool neutral;
+
+  const _SuccessCard({
+    required this.text,
+    required this.colorScheme,
+    this.icon = Icons.check_circle,
+    this.neutral = false,
+  });
 
   @override
   Widget build(BuildContext context) {
+    final foreground = neutral
+        ? colorScheme.onSurfaceVariant
+        : colorScheme.onPrimaryContainer;
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: colorScheme.primaryContainer,
+        color: neutral
+            ? colorScheme.surfaceContainerHighest
+            : colorScheme.primaryContainer,
         borderRadius: BorderRadius.circular(16),
       ),
       child: Row(
         children: [
-          Icon(Icons.check_circle, color: colorScheme.onPrimaryContainer),
+          Icon(icon, color: foreground),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
               text,
               style: TextStyle(
-                fontWeight: FontWeight.bold,
-                color: colorScheme.onPrimaryContainer,
+                fontWeight: neutral ? FontWeight.w500 : FontWeight.bold,
+                color: foreground,
               ),
               maxLines: 3,
               overflow: TextOverflow.ellipsis,

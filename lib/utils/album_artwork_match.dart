@@ -144,7 +144,8 @@ int? artworkMatchScore(ArtworkAlbum album, ArtworkCandidate candidate) {
   }
   var score = base;
   if (album.trackCount > 0 && candidate.totalTracks > 0) {
-    if (album.trackCount > candidate.totalTracks + 1) {
+    final extraTracks = candidate.totalTracks - album.trackCount;
+    if (extraTracks < -1 || (base == 70 && extraTracks > 1)) {
       score -= 40;
     } else if (album.trackCount == candidate.totalTracks) {
       score += 10;

@@ -7,7 +7,7 @@ use mornye_core::cancellation::RequestLease;
 use mornye_core::lyrics::{file, lrc};
 use mornye_core::metadata::TrackMetadata;
 use mornye_core::metadata::reenrich::{self, Candidate, Match, Request, text};
-use mornye_core::tags::{embed_flac_metadata, extract_cover};
+use mornye_core::tags::{embed_flac_metadata, extract_cover, rewrite_audio_tags};
 use mornye_providers::deezer::MetadataLookup;
 use mornye_providers::resolver::{Check, availability};
 use serde_json::{Value, json};
@@ -30,7 +30,7 @@ struct Resolved {
 }
 
 impl Backend {
-    /// Execute FLAC enrichment or return the existing native FFmpeg plan.
+    /// Write FLAC and WAV tags or return a plan for the FFmpeg writer.
     /// Returned cover files belong to the caller, which removes them after use.
     pub fn reenrich_file(&self, request_json: &str, check: &Check<'_>) -> Result<String, String> {
         let _operation = self.enter()?;
@@ -60,7 +60,8 @@ impl Backend {
         }
         let files = self.environment().native_files()?;
         files.resolve_legacy(&request.file_path)?.native_display()?;
-        let is_flac = request.file_path.to_ascii_lowercase().ends_with(".flac");
+        let lower_path = request.file_path.to_ascii_lowercase();
+        let format = lower_path.rsplit_once('.').map_or("", |(_, ext)| ext);
         let wants_cover = !request.cover_url.is_empty() && request.selected("cover", "cover");
         let fetch_cover = || {
             if wants_cover {
@@ -148,9 +149,8 @@ impl Backend {
             check()?;
             Ok::<_, String>((cover, lyrics?))
         })?;
-        let metadata = request.write_metadata(&lyrics);
         let external = request.write_external_lrc(&lyrics);
-        if is_flac {
+        if matches!(format, "flac" | "wav") {
             let cover = cover.as_deref().filter(|data| !data.is_empty());
             let prefix = if cover.is_some() {
                 "failed to embed metadata with cover"
@@ -158,18 +158,29 @@ impl Backend {
                 "failed to embed metadata"
             };
             self.rewrite_tag_file(&request.file_path, &check, |source, output, _| {
-                embed_flac_metadata(
-                    source,
-                    output,
-                    &metadata,
-                    &request.artist_tag_mode,
-                    cover,
-                    &check,
-                )
+                if format == "wav" {
+                    rewrite_audio_tags(
+                        source,
+                        output,
+                        format,
+                        &request.write_editor_fields(&lyrics),
+                        cover,
+                        &check,
+                    )
+                } else {
+                    embed_flac_metadata(
+                        source,
+                        output,
+                        &request.write_metadata(&lyrics),
+                        &request.artist_tag_mode,
+                        cover,
+                        &check,
+                    )
+                }
                 .map_err(|error| format!("{prefix}: {error}"))?;
                 // Verify the staged result before replacing the user's audio.
                 if cover.is_some() {
-                    let picture = extract_cover(output, "flac", &check).map_err(|error| {
+                    let picture = extract_cover(output, format, &check).map_err(|error| {
                         format!("metadata embedded but cover verification failed: {error}")
                     })?;
                     if picture.data.is_empty() {
@@ -225,7 +236,7 @@ impl Backend {
             String::new()
         };
         let result = json!({"method":"ffmpeg","cover_path":cover_path,"lyrics":lyrics,"lyrics_status":lyrics_status,
-            "enriched_metadata":enriched,"auto_match":auto_match,"metadata":metadata,
+            "enriched_metadata":enriched,"auto_match":auto_match,"metadata":request.write_metadata(&lyrics),
             "write_external_lrc":external})
         .to_string();
         check()?;

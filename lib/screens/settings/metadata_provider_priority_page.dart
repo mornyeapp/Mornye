@@ -18,7 +18,8 @@ class MetadataProviderPriorityPage extends StatelessWidget {
           .setMetadataProviderPriority(priority),
       title: (c) => c.l10n.metadataProviderPriorityTitle,
       description: (c) => c.l10n.metadataProviderPriorityDescription,
-      infoText: (c) => c.l10n.metadataProviderPriorityInfo,
+      infoText: (c) => c.l10n.metadataProviderOrderInfo,
+      emptyTitle: (c) => c.l10n.extensionsNoMetadataProvider,
       savedSnackbar: (c) => c.l10n.snackbarMetadataProviderSaved,
     );
   }

@@ -2,13 +2,18 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/download_fallback_extensions_page.dart';
+import 'package:mornye/screens/settings/download_settings_page.dart';
 import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/screens/settings/metadata_provider_priority_page.dart';
 import 'package:mornye/screens/settings/provider_priority_page.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/fixed_settings.dart';
@@ -141,5 +146,190 @@ void main() {
         });
       }
     }
+
+    for (final page in [ExtensionsPage, DownloadSettingsPage]) {
+      testWidgets('Fallback Extensions says it needs Auto Fallback '
+          '($mornye, $page)', (tester) async {
+        tester.view.physicalSize = const Size(430, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(
+                () => FixedSettingsNotifier(
+                  const AppSettings(autoFallback: false),
+                ),
+              ),
+              extensionProvider.overrideWith(() => _Extensions(extension)),
+            ],
+            child: MaterialApp(
+              theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: page == ExtensionsPage
+                  ? const ExtensionsPage()
+                  : const DownloadSettingsPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.textContaining('Used only while Auto Fallback is on.'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+
+    testWidgets('Primary Provider without a search extension keeps its width '
+        'and a short choice ($mornye)', (tester) async {
+      tester.view.physicalSize = const Size(430, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            extensionProvider.overrideWith(() => _Extensions(extension)),
+          ],
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const DownloadSettingsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      SettingsSearchTarget target(String label) => tester.widget(
+        find.byWidgetPredicate(
+          (widget) => widget is SettingsSearchTarget && widget.label == label,
+        ),
+      );
+      double width(String label) => tester
+          .getSize(find.byWidget(target(label), skipOffstage: false))
+          .width;
+      expect(width('Primary Provider'), width('Default Search Tab'));
+      // The reason has its own line; the choice is not cut off.
+      expect(find.text('Auto'), findsOneWidget);
+      expect(
+        find.textContaining('No extensions with custom search'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    for (final metadata in [true, false]) {
+      testWidgets('metadata priority page words ($mornye, $metadata)', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(FixedSettingsNotifier.new),
+              extensionProvider.overrideWith(
+                () => _Extensions(
+                  extension.copyWith(hasMetadataProvider: metadata),
+                ),
+              ),
+            ],
+            child: MaterialApp(
+              theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const MetadataProviderPriorityPage(),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          find.text('No extensions with metadata provider'),
+          metadata ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.text('Providers are asked in this order, from top to bottom.'),
+          metadata ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.text('Example Music'),
+          metadata ? findsOneWidget : findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
+
+  for (final chosen in ['', 'example.music']) {
+    testWidgets('the form picks the download service from a pop-up '
+        '(${chosen.isEmpty ? 'unset' : 'set'})', (tester) async {
+      tester.view.physicalSize = const Size(1200, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(AppSettings(defaultService: chosen)),
+            ),
+            extensionProvider.overrideWith(() => _Extensions(extension)),
+          ],
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const MornyeSettingsForm(child: DownloadSettingsPage()),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final service = find.byWidgetPredicate(
+        (widget) =>
+            widget is SettingsFormPopUp && widget.semanticLabel == 'Service',
+      );
+      expect(service, findsOneWidget);
+      expect(
+        find.descendant(
+          of: service,
+          matching: find.text(chosen.isEmpty ? 'Not set' : 'Example Music'),
+        ),
+        findsOneWidget,
+      );
+      expect(find.byType(SettingsChoiceChip), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('an empty priority page is a note in the desktop form', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          extensionProvider.overrideWith(
+            () => _Extensions(extension.copyWith(hasMetadataProvider: false)),
+          ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const MornyeSettingsForm(child: MetadataProviderPriorityPage()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: find.text('No extensions with metadata provider'),
+        matching: find.byType(SettingsInfoCard),
+      ),
+      findsOneWidget,
+    );
+    expect(find.byType(EmptyState), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }

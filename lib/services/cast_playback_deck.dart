@@ -2,10 +2,29 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:mornye/services/cast_output.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('CastPlaybackDeck');
+
+/// A queue item no cast receiver can play as a buffered file.
+class CastUnsupportedMedia implements Exception {
+  const CastUnsupportedMedia(this.kind);
+  final MediaKind kind;
+  @override
+  String toString() => 'CastUnsupportedMedia(${kind.name})';
+}
+
+/// The receiver refused a song: its load failed, or it reported that it
+/// could not play it. [format] names the song's format for the notice.
+class CastSongRefused implements Exception {
+  const CastSongRefused(this.format, this.cause);
+  final String format;
+  final Object cause;
+  @override
+  String toString() => '$cause';
+}
 
 /// Plays the queue on a Cast receiver. Songs reach it through the native
 /// media server (`serve`, `register`), which exposes only the registered
@@ -26,6 +45,9 @@ class CastPlaybackDeck implements PlaybackDeck {
   static int _nextToken = 0;
   int _token = 0;
   bool _ready = false;
+  // The receiver played the loaded song to its end.
+  bool _finished = false;
+  String _format = '';
   Duration _position = Duration.zero, _duration = Duration.zero;
   PlaybackDeckState _state = PlaybackDeckState.stopped;
 
@@ -65,7 +87,12 @@ class CastPlaybackDeck implements PlaybackDeck {
     if (event['failed'] == true || event['error'] != null) {
       _ready = false;
       _setState(PlaybackDeckState.paused);
-      _states.addError(StateError('TV could not play this audio file'));
+      _states.addError(
+        CastSongRefused(
+          _format,
+          StateError('The cast device could not play this audio file'),
+        ),
+      );
       return;
     }
     _position = Duration(
@@ -79,14 +106,17 @@ class CastPlaybackDeck implements PlaybackDeck {
       _duration = duration;
       _durations.add(duration);
     }
-    if (event['finished'] == true && _state != PlaybackDeckState.completed) {
+    if (event['finished'] == true) {
+      if (_finished) return;
+      _finished = true;
       _setState(PlaybackDeckState.completed);
       _completions.add(null);
     } else if (event['suspended'] == true) {
       _setState(PlaybackDeckState.paused);
     } else if (event['state'] == 2) {
       _setState(PlaybackDeckState.playing);
-    } else if (event['state'] == 3) {
+    } else if (event['state'] == 3 || event['state'] == 1) {
+      // Idle without finishing: stopped on the receiver itself.
       _setState(PlaybackDeckState.paused);
     }
   }
@@ -94,27 +124,40 @@ class CastPlaybackDeck implements PlaybackDeck {
   static String mimeType(String? format) => switch (format?.toLowerCase()) {
     'mp3' => 'audio/mpeg',
     'flac' => 'audio/flac',
-    'm4a' || 'mp4' || 'alac' => 'audio/mp4',
+    // An m4b audiobook is an MP4 audio file with chapters.
+    'm4a' || 'm4b' || 'mp4' || 'alac' => 'audio/mp4',
     'aac' => 'audio/aac',
     'ogg' || 'opus' => 'audio/ogg',
     'wav' => 'audio/wav',
     'webm' => 'audio/webm',
-    _ => throw UnsupportedError(
-      'This audio format is not supported by Google Cast',
-    ),
+    _ => throw UnsupportedError('This audio format cannot be cast'),
   };
+
+  /// The extension of the last segment of [path], or '' without one; a dot
+  /// in a folder or host name is no extension.
+  static String _extension(String path) {
+    final name = path.substring(path.lastIndexOf(RegExp(r'[/\\]')) + 1);
+    final dot = name.lastIndexOf('.');
+    return dot < 0 ? '' : name.substring(dot + 1);
+  }
 
   Future<void> _load(String source) async {
     final token = _token = ++_nextToken;
     _ready = false;
+    _finished = false;
     final item = metadata();
+    // A receiver loads a buffered file; an endless station never ends one.
+    final kind = mediaKindOf(item);
+    if (kind.isLive) throw CastUnsupportedMedia(kind);
     final path = Uri.tryParse(source)?.path ?? source;
-    final format = item?.extras?['format'] as String?;
-    final mime = mimeType(
-      format == null || format.isEmpty ? path.split('.').last : format,
-    );
+    final named = item?.extras?['format'] as String?;
+    final format = named == null || named.isEmpty ? _extension(path) : named;
+    final mime = mimeType(format);
+    _format = format.toUpperCase();
     final serving = _serving ??= output.command('serve', {
-      'host': output.host ?? (throw StateError('TV has no network address')),
+      'host':
+          output.host ??
+          (throw StateError('The cast device has no network address')),
     });
     try {
       await serving;
@@ -140,16 +183,20 @@ class CastPlaybackDeck implements PlaybackDeck {
     }
     // A TV that cannot reach the media server answers nothing. The platform
     // gives up first, and its error says why; this limit is the backstop.
-    await output.command('load', {
-      'url': url,
-      'mime': mime,
-      'token': token,
-      'title': item?.title ?? '',
-      'artist': item?.artist ?? '',
-      'album': item?.album ?? '',
-      'duration': _duration.inMilliseconds,
-      'artwork': ?artwork,
-    }, const Duration(seconds: 35));
+    try {
+      await output.command('load', {
+        'url': url,
+        'mime': mime,
+        'token': token,
+        'title': item?.title ?? '',
+        'artist': item?.artist ?? '',
+        'album': item?.album ?? '',
+        'duration': _duration.inMilliseconds,
+        'artwork': ?artwork,
+      }, CastOutput.loadTimeout);
+    } on Object catch (error) {
+      throw CastSongRefused(_format, error);
+    }
     if (token != _token || _state == PlaybackDeckState.disposed) return;
     _position = Duration.zero;
     _ready = true;
@@ -166,7 +213,9 @@ class CastPlaybackDeck implements PlaybackDeck {
       'mime': mime,
     });
     final url = reply?['url'];
-    if (url is! String) throw StateError('TV media server did not answer');
+    if (url is! String) {
+      throw StateError('The cast media server did not answer');
+    }
     return url;
   }
 
@@ -180,6 +229,7 @@ class CastPlaybackDeck implements PlaybackDeck {
     bool allowFixedVolume = false,
     bool dapExclusive = false,
     int usbMaxSampleRate = 0,
+    bool usbDitherHighPass = false,
   }) => _load(path);
   @override
   Future<void> setNetworkSource(String url, {bool arriving = false}) =>
@@ -199,14 +249,18 @@ class CastPlaybackDeck implements PlaybackDeck {
 
   @override
   Future<void> resume() async {
-    if (!_ready) throw StateError('TV source is not ready');
+    if (!_ready) throw StateError('The cast source is not ready');
     await output.command('play');
     _setState(PlaybackDeckState.playing);
   }
 
+  /// The receiver still holds the loaded song. One that finished it has no
+  /// media session left and answers a transport command with an error.
+  bool get _holdsSong => _ready && !_finished && output.connected;
+
   @override
   Future<void> pause() async {
-    if (_ready && output.connected) await output.command('pause');
+    if (_holdsSong) await output.command('pause');
     _setState(PlaybackDeckState.paused);
   }
 
@@ -220,9 +274,17 @@ class CastPlaybackDeck implements PlaybackDeck {
 
   @override
   Future<void> stop() async {
-    final loaded = _ready;
+    final holdsSong = _holdsSong;
     _ready = false;
-    if (loaded && output.connected) await output.command('stop');
+    if (holdsSong) {
+      try {
+        await output.command('stop');
+      } on Object catch (error) {
+        // The song change that asked for this must go on: the next load
+        // replaces whatever the receiver still plays.
+        _log.w('TV did not stop: $error');
+      }
+    }
     _setState(PlaybackDeckState.stopped);
   }
 

@@ -14,9 +14,10 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -109,6 +110,9 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
   tearDown(() => debugDesktopPlatformOverride = null);
 
+  // The header's More button, on a phone and on desktop.
+  final more = findByTooltip('Show menu').hitTestable().first;
+
   Future<_Collections> open(
     WidgetTester tester, {
     bool desktop = false,
@@ -152,7 +156,7 @@ void main() {
     );
     await tester.pumpAndSettle();
     if (!editOrder) return collections;
-    await tester.tap(find.byType(HeaderMoreButton));
+    await tester.tap(more);
     await tester.pumpAndSettle();
     await tester.tap(find.text('Edit order'));
     await tester.pumpAndSettle();
@@ -218,6 +222,19 @@ void main() {
                 holdRow: !desktop,
               );
               expect(collections._writes, 0);
+              // A computer has no touch to hold.
+              expect(
+                find.text('Drag a track by its handle to move it.'),
+                desktop && mornye ? findsOneWidget : findsNothing,
+              );
+              // A Mornye computer saves from a capsule push button.
+              expect(
+                find.descendant(
+                  of: find.byKey(const ValueKey('collection-order-save')),
+                  matching: find.byType(DesktopPushButton),
+                ),
+                desktop && mornye ? findsOneWidget : findsNothing,
+              );
               await tester.tap(
                 find.byKey(const ValueKey('collection-order-save')),
               );
@@ -250,11 +267,14 @@ void main() {
         mode: LibraryTracksFolderMode.playlist,
         editOrder: false,
       );
-      expect(find.byType(HeaderMoreButton), findsOneWidget);
-      expect(find.byIcon(Icons.ios_share), findsNothing);
+      // A phone pairs More with Share; the desktop header has More alone.
+      expect(
+        findByTooltip('Share').hitTestable(),
+        desktop ? findsNothing : findsWidgets,
+      );
       expect(find.byIcon(Icons.camera_alt_outlined), findsNothing);
 
-      await tester.tap(find.byType(HeaderMoreButton));
+      await tester.tap(more);
       await tester.pumpAndSettle();
       for (final label in [
         'Export as M3U8',
@@ -274,6 +294,59 @@ void main() {
       }
       // Nothing to remove without a cover of the listener's own.
       expect(find.text('Remove cover image'), findsNothing);
+    });
+  }
+
+  for (final (desktop, mornye) in [
+    (true, true),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets('order rows (desktop: $desktop, Mornye: $mornye)', (
+      tester,
+    ) async {
+      await open(
+        tester,
+        desktop: desktop,
+        mornye: mornye,
+        mode: LibraryTracksFolderMode.playlist,
+      );
+      final sliver = find.byType(CollectionReorderSliver);
+      final cards = find.descendant(
+        of: sliver,
+        matching: find.byType(TrackCard),
+      );
+      final handle = find.byKey(const ValueKey('collection-order-handle-a'));
+      if (!(desktop && mornye)) {
+        // Phones and the Material style keep the track cards.
+        expect(cards, findsNWidgets(3));
+        return;
+      }
+      // Mornye on a computer: 44 pt rows numbered in the table's column, a
+      // 13 pt title, a 28 pt handle and a 12 pt note above.
+      expect(cards, findsNothing);
+      expect(tester.getSize(find.byKey(const ValueKey('a')).first).height, 44);
+      expect(
+        find.descendant(of: sliver, matching: find.text('1')),
+        findsOneWidget,
+      );
+      expect(
+        tester
+            .widget<Text>(
+              find.descendant(of: sliver, matching: find.text('Song a')),
+            )
+            .style
+            ?.fontSize,
+        13,
+      );
+      expect(tester.getSize(handle), const Size.square(28));
+      expect(
+        tester
+            .widget<Text>(find.text('Drag a track by its handle to move it.'))
+            .style
+            ?.fontSize,
+        12,
+      );
     });
   }
 

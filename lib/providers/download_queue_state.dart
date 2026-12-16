@@ -309,9 +309,7 @@ class DownloadQueueState {
       return copyWith(items: items.where((item) => item.id != id).toList());
     }
     if (index == null) return this;
-    final nextItems = ChunkedList<DownloadItem>.from(
-      List<DownloadItem>.of(items)..removeAt(index),
-    );
+    final nextItems = ChunkedList<DownloadItem>.from(items).withoutAt(index);
     return copyWith(
       items: nextItems,
       lookup: lookup.withoutIndex(items, nextItems, index),
@@ -349,13 +347,31 @@ class DownloadQueueLookup {
   final List<DownloadItem> _items;
   final int? _firstDownloadingIndex;
   final int? _firstFinalizingIndex;
+  final List<int> _inFlightIndices;
   final _QueuedPositions _queuedPositions;
   final Map<String, List<int>>? _duplicateTrackPositions;
+  final int _lookupId;
+  final int? _sparseParentId;
+  final List<String> _justCompletedItemIds;
+
+  static int _nextLookupId = 1;
 
   DownloadItem? get firstDownloading =>
       _firstDownloadingIndex == null ? null : _items[_firstDownloadingIndex];
   DownloadItem? get firstFinalizing =>
       _firstFinalizingIndex == null ? null : _items[_firstFinalizingIndex];
+
+  /// Downloading and finalizing items in queue order, without visiting the
+  /// waiting rows. Positions are shared across progress-only snapshots.
+  Iterable<DownloadItem> get inFlightItems =>
+      _inFlightIndices.map((index) => _items[index]);
+
+  /// The items a sparse update of [previous] completed, or null when this
+  /// lookup did not come from one and [previous.notCompletedItemIds] is needed.
+  List<String>? justCompletedFrom(DownloadQueueLookup previous) =>
+      _sparseParentId != null && _sparseParentId == previous._lookupId
+      ? _justCompletedItemIds
+      : null;
 
   const DownloadQueueLookup.empty()
     : byTrackId = const {},
@@ -372,8 +388,12 @@ class DownloadQueueLookup {
       _items = const [],
       _firstDownloadingIndex = null,
       _firstFinalizingIndex = null,
+      _inFlightIndices = const [],
       _queuedPositions = const _QueuedPositions.empty(),
-      _duplicateTrackPositions = null;
+      _duplicateTrackPositions = null,
+      _lookupId = 0,
+      _sparseParentId = null,
+      _justCompletedItemIds = const [];
 
   DownloadQueueLookup._({
     required this.byTrackId,
@@ -390,13 +410,20 @@ class DownloadQueueLookup {
     required List<DownloadItem> items,
     required int? firstDownloadingIndex,
     required int? firstFinalizingIndex,
+    required List<int> inFlightIndices,
     required _QueuedPositions queuedPositions,
     Map<String, List<int>>? duplicateTrackPositions,
+    int? sparseParentId,
+    List<String> justCompletedItemIds = const [],
   }) : _items = items,
        _firstDownloadingIndex = firstDownloadingIndex,
        _firstFinalizingIndex = firstFinalizingIndex,
+       _inFlightIndices = inFlightIndices,
        _queuedPositions = queuedPositions,
-       _duplicateTrackPositions = duplicateTrackPositions;
+       _duplicateTrackPositions = duplicateTrackPositions,
+       _lookupId = _nextLookupId++,
+       _sparseParentId = sparseParentId,
+       _justCompletedItemIds = justCompletedItemIds;
 
   static int? _firstAfterRemoval(
     int? first,
@@ -536,6 +563,13 @@ class DownloadQueueLookup {
         finalizingCount,
         nextItems,
       ),
+      inFlightIndices: _inFlightIndices.isEmpty || _inFlightIndices.last < index
+          ? _inFlightIndices
+          : [
+              for (final position in _inFlightIndices)
+                if (position != index)
+                  position > index ? position - 1 : position,
+            ],
       queuedPositions: _queuedPositions.removing(index, nextItems.length),
       duplicateTrackPositions: duplicates,
     );
@@ -547,6 +581,7 @@ class DownloadQueueLookup {
     final itemIds = <String>[];
     final notCompletedItemIds = <String>[];
     final activeItemIds = <String>[];
+    final inFlightIndices = <int>[];
     var queuedCount = 0;
     var completedCount = 0;
     var failedCount = 0;
@@ -575,10 +610,12 @@ class DownloadQueueLookup {
       if (item.status == DownloadStatus.downloading) {
         activeDownloadsCount++;
         firstDownloadingIndex ??= index;
+        inFlightIndices.add(index);
       }
       if (item.status == DownloadStatus.finalizing) {
         finalizingCount++;
         firstFinalizingIndex ??= index;
+        inFlightIndices.add(index);
       }
     }
     final snapshot = ChunkedList<DownloadItem>.from(items);
@@ -598,12 +635,15 @@ class DownloadQueueLookup {
       items: snapshot,
       firstDownloadingIndex: firstDownloadingIndex,
       firstFinalizingIndex: firstFinalizingIndex,
+      inFlightIndices: inFlightIndices,
       queuedPositions: _QueuedPositions.fromWords(queuedWords),
     );
   }
 
   static bool _countsAsQueued(DownloadStatus status) =>
-      status == DownloadStatus.queued ||
+      status == DownloadStatus.queued || _isInFlight(status);
+
+  static bool _isInFlight(DownloadStatus status) =>
       status == DownloadStatus.downloading ||
       status == DownloadStatus.finalizing;
 
@@ -645,6 +685,8 @@ class DownloadQueueLookup {
     var nextFinalizingCount = finalizingCount;
     var notCompletedMembershipChanged = false;
     var activeMembershipChanged = false;
+    List<String>? justCompletedItemIds;
+    Set<int>? nextInFlightIndices;
 
     for (final index in normalizedChanged) {
       final previous = previousItems[index];
@@ -652,13 +694,27 @@ class DownloadQueueLookup {
       if (previous.id != next.id || previous.track.id != next.track.id) {
         return DownloadQueueLookup.fromItems(nextItems);
       }
+      if (previous.status == next.status) continue;
 
       if ((previous.status == DownloadStatus.completed) !=
           (next.status == DownloadStatus.completed)) {
         notCompletedMembershipChanged = true;
+        if (_countsAsQueued(previous.status) &&
+            next.status == DownloadStatus.completed) {
+          (justCompletedItemIds ??= <String>[]).add(next.id);
+        }
       }
       if (_countsAsQueued(previous.status) != _countsAsQueued(next.status)) {
         activeMembershipChanged = true;
+      }
+      final isInFlight = _isInFlight(next.status);
+      if (_isInFlight(previous.status) != isInFlight) {
+        nextInFlightIndices ??= _inFlightIndices.toSet();
+        if (isInFlight) {
+          nextInFlightIndices.add(index);
+        } else {
+          nextInFlightIndices.remove(index);
+        }
       }
 
       nextQueuedCount += _deltaForStatus(
@@ -732,12 +788,19 @@ class DownloadQueueLookup {
         snapshot,
         normalizedChanged,
       ),
+      inFlightIndices: nextInFlightIndices == null
+          ? _inFlightIndices
+          : (nextInFlightIndices.toList()..sort()),
       queuedPositions: _queuedPositions.updated(
         previousItems,
         snapshot,
         normalizedChanged,
       ),
       duplicateTrackPositions: _duplicateTrackPositions,
+      sparseParentId: _lookupId,
+      justCompletedItemIds: justCompletedItemIds == null
+          ? const []
+          : List.unmodifiable(justCompletedItemIds),
     );
   }
 }

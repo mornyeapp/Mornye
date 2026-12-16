@@ -154,6 +154,13 @@ abstract final class HistorySchema {
     }
     if (oldVersion < 17) {
       await sqlite.backfillPathKeys(db, 'history', 'history_path_keys');
+    } else if (oldVersion < 20) {
+      await sqlite.backfillPathKeys(
+        db,
+        'history',
+        'history_path_keys',
+        networkOnly: true,
+      );
     }
     if (oldVersion < 16) {
       // Idempotent: an older build lowers user_version without a downgrade
@@ -166,6 +173,9 @@ abstract final class HistorySchema {
     if (oldVersion < 18) {
       await addColumn('origin_file_path', 'TEXT');
       await _createOriginIndex(db);
+    }
+    if (oldVersion < 19) {
+      await sqlite.backfillLibraryArtistKeys(db, history: true);
     }
   }
 

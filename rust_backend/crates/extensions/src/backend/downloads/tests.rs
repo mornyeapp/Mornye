@@ -87,6 +87,114 @@ fn unavailable_catalog_match_reports_the_provider_reason() {
     assert_eq!(result["error_type"], "not_found");
     assert!(text(&result, "error").contains("No verified track match found"));
     assert!(!text(&result, "error").contains("No extension download providers"));
+    // One provider was asked, so the app must not blame every service.
+    assert_eq!(result["providers_tried"], 1);
+    backend.shutdown();
+}
+
+#[test]
+fn source_catalog_can_download_as_a_fallback_and_failures_count_distinct_providers() {
+    let directory = tempfile::tempdir().unwrap();
+    let sources = directory.path().join("sources");
+    for name in ["example.first", "example.second"] {
+        let provider = sources.join(name);
+        std::fs::create_dir_all(&provider).unwrap();
+        std::fs::write(
+            provider.join("manifest.json"),
+            json!({
+                "name":name, "version":"1", "description":"Generic catalog fixture",
+                "type":["download_provider"], "permissions":{"storage":true,"file":true},
+                "skipMetadataEnrichment":true
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            provider.join("index.js"),
+            r#"registerExtension({
+            enableMatch(){storage.set('available',true);},
+            checkAvailability(isrc,title,artist,options){
+                if (storage.get('available') && options.track.id === 'source-track') {
+                    return {available:true};
+                }
+                return {available:false,reason:'No verified track match found'};
+            },
+            download(id,quality,path){
+                if (!storage.get('available') || id !== 'source-track') {
+                    return {success:false,error_message:'Track not found'};
+                }
+                file.writeBytes(path,'SUQzZXhhbXBsZSBhdWRpbw==');
+                return {success:true,file_path:path,actual_extension:'.mp3'};
+            }
+        });"#,
+        )
+        .unwrap();
+    }
+    let backend = Backend::new(
+        &sources,
+        &directory.path().join("data"),
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "1",
+        RuntimeLimits::default(),
+    )
+    .unwrap();
+    backend.load_all().unwrap();
+    backend.set_enabled("example.first", true).unwrap();
+    backend.set_enabled("example.second", true).unwrap();
+    let output = directory.path().join("output");
+    std::fs::create_dir_all(&output).unwrap();
+    backend
+        .environment()
+        .set_allowed_download_directories(std::slice::from_ref(&output))
+        .unwrap();
+    backend
+        .set_provider_priority(
+            "download",
+            vec!["example.first".into(), "example.second".into()],
+        )
+        .unwrap();
+    let download = |source: &str, fallback: bool| -> Value {
+        let response = backend
+            .download_by_strategy(
+                &json!({
+                    "service":"example.first", "source":source, "use_extensions":true, "use_fallback":fallback,
+                    "output_dir":output, "track_name":"Signal", "spotify_id":"source-track",
+                    "quality":"best"
+                })
+                .to_string(),
+                &|| Ok(()),
+            )
+            .unwrap();
+        serde_json::from_str(&response).unwrap()
+    };
+    let both = download("example.second", true);
+    assert_eq!(both["error_type"], "not_found");
+    assert_eq!(both["providers_tried"], 2);
+    assert_eq!(both["service"], "example.second");
+    backend
+        .call("example.second", "enableMatch", "[]", None, 1000)
+        .unwrap();
+    // With fallback off only the chosen provider is asked.
+    let one = download("example.second", false);
+    assert_eq!(one["error_type"], "not_found");
+    assert_eq!(one["service"], "example.first");
+    assert_eq!(one["providers_tried"], 1);
+    backend.set_fallback_providers(Some(Vec::new())).unwrap();
+    assert_eq!(download("example.second", true)["providers_tried"], 1);
+    // A direct attempt followed by a catalog lookup still uses just one provider.
+    let retried = download("example.first", false);
+    assert_eq!(retried["providers_tried"], 1, "{retried}");
+    assert!(!text(&retried, "error").contains("All providers failed"));
+    backend
+        .set_fallback_providers(Some(vec!["example.second".into()]))
+        .unwrap();
+    let recovered = download("example.second", true);
+    assert_eq!(recovered["success"], true, "{recovered}");
+    assert_eq!(recovered["service"], "example.second");
+    assert_eq!(
+        std::fs::read(text(&recovered, "file_path")).unwrap(),
+        b"ID3example audio"
+    );
     backend.shutdown();
 }
 
@@ -147,6 +255,39 @@ fn download_caller_heartbeat_slows_down_while_the_planner_works() {
     let checks = checks.into_inner();
     assert!(checks <= 20, "{checks} caller checks");
     backend.shutdown();
+}
+
+#[test]
+fn same_recording_on_another_release_keeps_selected_artwork_and_numbering() {
+    let mut request = DownloadRequest {
+        album_name: "Album".into(),
+        cover_url: "https://example.test/standard.jpg".into(),
+        total_tracks: 12,
+        ..Default::default()
+    };
+    let other = json!({"album_name":"Album (Deluxe)", "album":"Album (Deluxe)",
+        "isrc":"TEST123", "cover_url":"https://example.test/deluxe.jpg",
+        "total_tracks":24, "disc_number":2, "upc":"different-release"});
+    for source in [true, false] {
+        apply_metadata(&mut request, &other, source);
+        assert_eq!(request.isrc, "TEST123");
+        assert_eq!(request.cover_url, "https://example.test/standard.jpg");
+        assert_eq!(request.disc_number, 0);
+    }
+    let response = success(
+        &request,
+        &other,
+        "track.flac",
+        false,
+        &ExtensionManifest::default(),
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(response["album"], "Album");
+    assert_eq!(response["cover_url"], request.cover_url);
+    assert_eq!(response["total_tracks"], 12);
+    assert_eq!(response["disc_number"], 0);
+    assert_eq!(response["upc"], "");
 }
 
 #[test]

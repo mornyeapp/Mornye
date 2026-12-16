@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -24,11 +25,18 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/settings_form_choice.dart'
+    show SettingsFormPopUp;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -38,10 +46,11 @@ import 'support/app_icon_finder.dart';
 import 'support/tooltip_finder.dart';
 
 class _Settings extends SettingsNotifier {
-  _Settings(this.viewMode, {this.filterMode = 'all'});
+  _Settings(this.viewMode, {this.filterMode = 'all', this.songsTable = true});
 
   final String viewMode;
   final String filterMode;
+  final bool songsTable;
 
   // The Rewind banner animates for as long as it is shown; keep it off so
   // the page settles.
@@ -51,6 +60,7 @@ class _Settings extends SettingsNotifier {
     historyFilterMode: filterMode,
     historyViewMode: viewMode,
     listeningStatisticsEnabled: false,
+    desktopSongsTable: songsTable,
   );
 }
 
@@ -81,13 +91,15 @@ class _Local extends LocalLibraryNotifier {
 }
 
 class _Collections extends LibraryCollectionsNotifier {
-  _Collections({this.withPlaylistTracks = false});
+  _Collections({this.withPlaylistTracks = false, this.lovedKeys = const {}});
 
   final bool withPlaylistTracks;
+  final Set<String> lovedKeys;
 
   @override
   LibraryCollectionsState build() => LibraryCollectionsState(
     isLoaded: true,
+    lovedKeys: lovedKeys,
     playlists: [
       if (withPlaylistTracks)
         UserPlaylistCollection(
@@ -217,12 +229,14 @@ void main() {
     String filterMode = 'all',
     bool withPlaylistTracks = false,
     bool root = false,
+    bool songsTable = true,
     PlaybackController? playback,
     MusicPlayerController? player,
     MediaItem? currentItem,
     bool playing = false,
     bool loading = false,
     bool? tapPlays,
+    Set<String> lovedKeys = const {},
   }) async {
     debugDesktopPlatformOverride = desktop;
     tester.view.physicalSize = desktop
@@ -249,12 +263,19 @@ void main() {
       ProviderScope(
         overrides: [
           settingsProvider.overrideWith(
-            () => _Settings(viewMode, filterMode: filterMode),
+            () => _Settings(
+              viewMode,
+              filterMode: filterMode,
+              songsTable: songsTable,
+            ),
           ),
           downloadHistoryProvider.overrideWith(_History.new),
           localLibraryProvider.overrideWith(_Local.new),
           libraryCollectionsProvider.overrideWith(
-            () => _Collections(withPlaylistTracks: withPlaylistTracks),
+            () => _Collections(
+              withPlaylistTracks: withPlaylistTracks,
+              lovedKeys: lovedKeys,
+            ),
           ),
           downloadQueueProvider.overrideWith(_Queue.new),
           downloadQueueLookupProvider.overrideWithValue(queue),
@@ -307,7 +328,11 @@ void main() {
       final preferences = await SharedPreferences.getInstance();
       expect(loadBootstrapSettings(preferences).historySortMode, 'a-z');
     });
+  }
 
+  // Material: Mornye's striped table marks a row on a click instead and has
+  // no row buttons; see its own tests below.
+  for (final mornye in const [false]) {
     testWidgets(
       'list play button starts the full queue without opening details '
       '(mornye: $mornye)',
@@ -514,7 +539,9 @@ void main() {
       expect(playback.started, isEmpty);
       expect(find.byType(TrackMetadataScreen), findsNothing);
     });
+  }
 
+  for (final mornye in [false, true]) {
     testWidgets('a Shift-click still selects instead of playing '
         '(mornye: $mornye)', (tester) async {
       final playback = _Playback();
@@ -577,6 +604,389 @@ void main() {
       expect(toolbar, findsOneWidget);
     });
   }
+
+  group('Mornye desktop striped table', () {
+    const menu = DefaultMaterialLocalizations();
+    Finder row(String title) => find
+        .ancestor(of: find.text(title), matching: find.byType(InkWell))
+        .first;
+    Finder fill(String title) => find
+        .ancestor(of: find.text(title), matching: find.byType(ColoredBox))
+        .first;
+    Color? fillColor(WidgetTester tester, String title) =>
+        tester.widget<ColoredBox>(fill(title)).color;
+    Color? textColor(WidgetTester tester, String title) =>
+        tester.widget<Text>(find.text(title)).style?.color;
+    ColorScheme schemeOf(WidgetTester tester) =>
+        Theme.of(tester.element(find.text('Alpha'))).colorScheme;
+    Future<void> click(WidgetTester tester, Finder finder) async {
+      final gesture = await tester.startGesture(
+        tester.getCenter(finder),
+        kind: PointerDeviceKind.mouse,
+      );
+      await gesture.up();
+      await _settle(tester);
+    }
+
+    testWidgets('a 23 pt header and 22 pt striped rows in the reference '
+        'column order', (tester) async {
+      await pumpLibrary(tester, desktop: true, mornye: true);
+      final scheme = schemeOf(tester);
+      final table = tester.widget<SliverTrackTable>(
+        find.byType(SliverTrackTable),
+      );
+      expect(table.libraryLayout, isTrue);
+
+      // The header sits right under the 52 pt toolbar, a 22 pt fill over a
+      // 1 pt line, with 12 pt labels 5 pt into their columns.
+      final title = find.text('Title');
+      expect(tester.getCenter(title).dy, 52 + 11.5);
+      expect(tester.getTopLeft(title).dx, 25 + 5);
+      expect(tester.widget<Text>(title).style?.fontSize, 12);
+      // Rows follow at a 22 pt pitch across the whole pane, every other one
+      // a step off the page.
+      expect(
+        tester.getRect(row('Bravo')),
+        const Rect.fromLTWH(0, 75, 1280, 22),
+      );
+      expect(tester.getRect(row('Alpha')).top, 97);
+      expect(fillColor(tester, 'Bravo'), Colors.transparent);
+      expect(
+        fillColor(tester, 'Alpha'),
+        scheme.onSurface.withValues(alpha: 0.05),
+      );
+      expect(tester.widget<Text>(find.text('Alpha')).style?.fontSize, 13);
+      expect(tester.getTopLeft(find.text('Alpha')).dx, 25 + 5);
+
+      // Title, Time, Artist, Album, Genre, the favorite star, Quality.
+      double startOf(Finder finder) => tester.getTopLeft(finder).dx;
+      final headerArtist = find.text('Artist').first;
+      expect(tester.getCenter(headerArtist).dy, 52 + 11.5);
+      expect(find.text('Duration'), findsNothing);
+      expect(tester.getTopRight(find.text('Time')).dx, 25 + 200 + 59 - 6);
+      expect(startOf(headerArtist), 284 + 5);
+      expect(startOf(find.text('Album')), 409 + 5);
+      expect(startOf(find.text('Genre')), 534 + 5);
+      expect(tester.getCenter(findAppIcon(Icons.star_border)).dx, 614 + 27 / 2);
+      expect(startOf(find.text('Quality')), 641 + 5);
+
+      // A More button at the title's end on every row; no artwork and no
+      // play or details button.
+      final more = find.descendant(
+        of: find.byType(SliverTrackTable),
+        matching: findByTooltip(menu.showMenuTooltip),
+      );
+      expect(more, findsNWidgets(2));
+      expect(tester.getCenter(more.first).dx, 25 + 200 - 12);
+      expect(findByTooltip('Show details'), findsNothing);
+      expect(findByTooltip(RegExp(r'^Play ')), findsNothing);
+
+      // Empty stripes run on to the bottom of the pane.
+      final stripes = find.descendant(
+        of: find.byType(SliverTrackTableFill),
+        matching: find.byType(CustomPaint),
+      );
+      expect(tester.getRect(stripes).top, 119);
+      expect(tester.getRect(stripes).bottom, 900);
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final playing in [false, true]) {
+      testWidgets('the current song shows a speaker (playing: $playing)', (
+        tester,
+      ) async {
+        await pumpLibrary(
+          tester,
+          desktop: true,
+          mornye: true,
+          currentItem: const MediaItem(
+            id: '/music/Alpha.flac',
+            title: 'Alpha',
+            artist: 'Artist',
+          ),
+          playing: playing,
+        );
+        final scheme = schemeOf(tester);
+        final speaker = find.descendant(
+          of: row('Alpha'),
+          matching: find.byKey(const ValueKey('library-row-speaker')),
+        );
+        expect(speaker, findsOneWidget);
+        // Two waves while it plays, none while paused, in the label color.
+        final icon = tester.widget<Icon>(speaker);
+        expect(
+          icon.icon,
+          playing ? CupertinoIcons.speaker_2_fill : CupertinoIcons.speaker_fill,
+        );
+        expect(icon.color, scheme.onSurface);
+        expect(tester.getCenter(speaker).dx, 25 / 2);
+        expect(tester.getCenter(speaker).dy, tester.getCenter(row('Alpha')).dy);
+        // Every header label is as bright as the sorted one.
+        final album = tester.widget<Text>(find.text('Album').first);
+        expect(album.style?.color, scheme.onSurface);
+        expect(album.style?.fontWeight, FontWeight.w400);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the toolbar holds More, Filters and the search field', (
+      tester,
+    ) async {
+      await pumpLibrary(tester, desktop: true, mornye: true);
+      final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
+      // No band of tools over the table.
+      expect(find.text(l10n.actionShuffle), findsNothing);
+      expect(find.text('2 tracks'), findsNothing);
+      expect(find.text(l10n.libraryFilterTitle), findsNothing);
+      expect(find.text(l10n.collectionCreatePlaylist), findsNothing);
+      final search = find.byType(AppSearchField);
+      expect(search, findsOneWidget);
+      expect(tester.widget<AppSearchField>(search).compact, isTrue);
+      expect(tester.getSize(search).width, 220);
+      expect(tester.getRect(search).bottom, lessThanOrEqualTo(52));
+      expect(
+        tester.widget<AppSearchField>(search).hintText,
+        l10n.libraryFindIn(l10n.searchSongs),
+      );
+
+      final more = findByTooltip(menu.moreButtonTooltip);
+      final filters = findByTooltip(l10n.libraryFilterTitle);
+      expect(tester.getCenter(more).dx, lessThan(tester.getCenter(filters).dx));
+      expect(
+        tester.getCenter(filters).dx,
+        lessThan(tester.getRect(search).left),
+      );
+
+      // More keeps Shuffle and Create playlist.
+      await click(tester, more);
+      expect(find.text(l10n.actionShuffle), findsOneWidget);
+      expect(find.text(l10n.collectionCreatePlaylist), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _settle(tester);
+
+      // Filters opens the page's filters.
+      await click(tester, filters);
+      expect(find.text(l10n.libraryFilterTitle), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the filters are a form of pop-ups with capsule buttons', (
+      tester,
+    ) async {
+      await pumpLibrary(tester, desktop: true, mornye: true);
+      final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
+      await click(tester, findByTooltip(l10n.libraryFilterTitle));
+      expect(
+        find.byKey(const ValueKey('library-filter-desktop')),
+        findsOneWidget,
+      );
+      // One pop-up per group in place of rows of chips.
+      expect(find.byType(SettingsFormPopUp), findsNWidgets(5));
+      expect(find.byType(AppChoiceChip), findsNothing);
+      final buttons = find.byType(DesktopPushButton);
+      expect(buttons, findsNWidgets(3));
+      // Nothing to reset yet; Apply is the accent capsule at the end.
+      expect(tester.widget<DesktopPushButton>(buttons.first).onPressed, isNull);
+      expect(tester.widget<DesktopPushButton>(buttons.last).accent, isTrue);
+      expect(tester.getSize(buttons.last).height, 28);
+      await click(tester, find.text(l10n.dialogCancel));
+      expect(find.text(l10n.libraryFilterApply), findsNothing);
+    });
+
+    testWidgets('Material on a computer keeps the filter chips', (
+      tester,
+    ) async {
+      await pumpLibrary(tester, desktop: true);
+      final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
+      await tester.tap(find.text(l10n.libraryFilterTitle).hitTestable());
+      await _settle(tester);
+      expect(find.byType(AppChoiceChip), findsWidgets);
+      expect(find.byType(SettingsFormPopUp), findsNothing);
+      expect(
+        find.byKey(const ValueKey('library-filter-desktop')),
+        findsNothing,
+      );
+    });
+
+    testWidgets('a click marks a row, a double click or Enter plays', (
+      tester,
+    ) async {
+      final playback = _Playback();
+      await pumpLibrary(
+        tester,
+        desktop: true,
+        mornye: true,
+        playback: playback,
+      );
+      final scheme = schemeOf(tester);
+
+      await click(tester, find.text('Alpha'));
+      expect(playback.started, isEmpty);
+      expect(find.byType(LibraryTrackSelectionBar), findsNothing);
+      expect(fillColor(tester, 'Alpha'), albumRowSelectionColor(scheme));
+      expect(textColor(tester, 'Alpha'), Colors.white);
+      expect(
+        tester.getSize(fill('Alpha')).width,
+        1280,
+        reason: 'the fill spans the pane',
+      );
+
+      await click(tester, find.text('Alpha'));
+      expect(playback.started, ['/music/Alpha.flac']);
+      expect(playback._queue.map((item) => item.source), [
+        '/music/Bravo.flac',
+        '/music/Alpha.flac',
+      ]);
+
+      // One marked row at a time, and Enter plays it.
+      DesktopDoubleClick.reset();
+      await click(tester, find.text('Bravo'));
+      expect(fillColor(tester, 'Alpha'), isNot(albumRowSelectionColor(scheme)));
+      expect(fillColor(tester, 'Bravo'), albumRowSelectionColor(scheme));
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await _settle(tester);
+      expect(playback.started, ['/music/Alpha.flac', '/music/Bravo.flac']);
+    });
+
+    testWidgets('the mark turns gray while the table does not take the keys', (
+      tester,
+    ) async {
+      await pumpLibrary(tester, desktop: true, mornye: true);
+      final scheme = schemeOf(tester);
+      final gray = desktopRowSelectionColor(scheme, focused: false);
+      expect(gray, isNot(albumRowSelectionColor(scheme)));
+
+      await click(tester, find.text('Alpha'));
+      expect(fillColor(tester, 'Alpha'), albumRowSelectionColor(scheme));
+
+      // Typing in the search field.
+      await click(tester, find.byType(AppSearchField));
+      expect(fillColor(tester, 'Alpha'), gray);
+      expect(textColor(tester, 'Alpha'), scheme.onSurface);
+
+      // Back in the table, then in an inactive window.
+      DesktopDoubleClick.reset();
+      await click(tester, find.text('Alpha'));
+      expect(fillColor(tester, 'Alpha'), albumRowSelectionColor(scheme));
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await _settle(tester);
+      expect(fillColor(tester, 'Alpha'), gray);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await _settle(tester);
+      expect(fillColor(tester, 'Alpha'), albumRowSelectionColor(scheme));
+    });
+
+    testWidgets('a right-click marks the row under its menu', (tester) async {
+      await pumpLibrary(tester, desktop: true, mornye: true);
+      final scheme = schemeOf(tester);
+      await _rightClick(tester, find.text('Bravo'));
+      expect(find.text('Play next'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await _settle(tester);
+      expect(find.text('Play next'), findsNothing);
+      expect(find.byType(LibraryTrackSelectionBar), findsNothing);
+      expect(fillColor(tester, 'Bravo'), albumRowSelectionColor(scheme));
+    });
+
+    testWidgets('a right-click on the header shows or hides a column', (
+      tester,
+    ) async {
+      addTearDown(() => desktopSongsHiddenColumns.value = const {});
+      await pumpLibrary(tester, desktop: true, mornye: true);
+      Finder inMenu(String label) => find.descendant(
+        of: find.byType(CompactMenu),
+        matching: find.text(label),
+      );
+
+      // Every column but Title, by name, checked while shown.
+      await _rightClick(tester, find.text('Genre'));
+      for (final label in [
+        'Album',
+        'Artist',
+        'Favorite',
+        'Genre',
+        'Quality',
+        'Time',
+      ]) {
+        expect(inMenu(label), findsOneWidget, reason: label);
+      }
+      expect(inMenu('Title'), findsNothing);
+      expect(find.byIcon(CupertinoIcons.checkmark), findsNWidgets(6));
+
+      await tester.tap(inMenu('Genre'));
+      await _settle(tester);
+      expect(find.text('Genre'), findsNothing);
+      expect(desktopSongsHiddenColumns.value, {'genre'});
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getStringList('desktop_songs_hidden_columns'), ['genre']);
+
+      await _rightClick(tester, find.text('Title'));
+      expect(find.byIcon(CupertinoIcons.checkmark), findsNWidgets(5));
+      await tester.tap(inMenu('Genre'));
+      await _settle(tester);
+      expect(find.text('Genre'), findsOneWidget);
+      expect(desktopSongsHiddenColumns.value, isEmpty);
+    });
+
+    testWidgets('favorites show a star; the pointer shows an empty one', (
+      tester,
+    ) async {
+      await pumpLibrary(
+        tester,
+        desktop: true,
+        mornye: true,
+        lovedKeys: {'example-provider:song-1'},
+      );
+      Finder star(String title, IconData icon) =>
+          find.descendant(of: row(title), matching: findAppIcon(icon));
+      expect(star('Alpha', Icons.star), findsOneWidget);
+      expect(star('Bravo', Icons.star), findsNothing);
+      expect(star('Bravo', Icons.star_border), findsNothing);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: tester.getCenter(row('Bravo')));
+      addTearDown(mouse.removePointer);
+      await tester.pump();
+      expect(star('Bravo', Icons.star_border), findsOneWidget);
+      await mouse.moveTo(const Offset(640, 600));
+      await tester.pump();
+      expect(star('Bravo', Icons.star_border), findsNothing);
+    });
+
+    testWidgets('Material keeps its table', (tester) async {
+      await pumpLibrary(tester, desktop: true);
+      final table = tester.widget<SliverTrackTable>(
+        find.byType(SliverTrackTable),
+      );
+      expect(table.libraryLayout, isFalse);
+      expect(table.columns, isNot(contains(TrackTableColumn.genre)));
+      expect(find.byType(SliverTrackTableFill), findsNothing);
+      // The in-page search field and its tools stay.
+      expect(
+        tester.widget<AppSearchField>(find.byType(AppSearchField)).compact,
+        isFalse,
+      );
+    });
+
+    testWidgets('turned off in Appearance, Songs is the earlier list', (
+      tester,
+    ) async {
+      await pumpLibrary(tester, desktop: true, mornye: true, songsTable: false);
+      final table = tester.widget<SliverTrackTable>(
+        find.byType(SliverTrackTable),
+      );
+      expect(table.libraryLayout, isFalse);
+      expect(table.columns, [
+        TrackTableColumn.title,
+        TrackTableColumn.artist,
+        TrackTableColumn.album,
+        TrackTableColumn.quality,
+        TrackTableColumn.duration,
+      ]);
+      expect(find.byType(SliverTrackTableFill), findsNothing);
+      expect(find.text('Alpha'), findsOneWidget);
+    });
+  });
 
   testWidgets('desktop Songs grid keeps the cover grid', (tester) async {
     await pumpLibrary(tester, desktop: true, viewMode: 'grid');
@@ -710,7 +1120,14 @@ void main() {
                 filterMode: mode,
                 withPlaylistTracks: true,
               );
-              expect(find.text('2 tracks'), findsWidgets);
+              // The playlist's row, and the song count where the page
+              // shows one: Mornye's table on a computer has none.
+              expect(
+                find.text('2 tracks'),
+                desktop && mornye && mode == 'singles'
+                    ? findsNothing
+                    : findsWidgets,
+              );
               expect(find.text('Alpha'), findsOneWidget);
               expect(find.text('Bravo'), findsOneWidget);
               expect(tester.takeException(), isNull);

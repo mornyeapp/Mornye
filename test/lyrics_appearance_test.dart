@@ -143,6 +143,51 @@ void main() {
     expect(loadBootstrapThemeSettings(prefs).lyricsOffsetMs, 0);
   });
 
+  for (final brightness in Brightness.values) {
+    testWidgets('Mornye lyrics take the ink of a ${brightness.name} surface', (
+      tester,
+    ) async {
+      final preview = ValueNotifier<Duration?>(const Duration(seconds: 3));
+      addTearDown(preview.dispose);
+      final theme = MornyeTheme.build(brightness);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: theme,
+            home: Scaffold(
+              body: SyncedLyricsView(
+                lyrics: const ParsedLyrics(
+                  synced: true,
+                  wordSynced: false,
+                  plainText: '',
+                  lines: [
+                    LyricLine(time: Duration.zero, text: 'First line'),
+                    LyricLine(time: Duration(seconds: 2), text: 'Second line'),
+                  ],
+                ),
+                seekPreview: preview,
+                colorScheme: theme.colorScheme,
+                isActive: true,
+                showPronunciation: false,
+                showTranslation: false,
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // A line that is not being sung must still show on a light panel.
+      expect(
+        tester.widget<Text>(find.text('First line')).style?.color,
+        brightness == Brightness.light
+            ? theme.colorScheme.onSurface
+            : Colors.white,
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
+
   testWidgets('lyrics timing decides which line is current', (tester) async {
     final preview = ValueNotifier<Duration?>(const Duration(seconds: 3));
     addTearDown(preview.dispose);

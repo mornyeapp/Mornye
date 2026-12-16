@@ -1,3 +1,4 @@
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -5,18 +6,24 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/library_artist_songs_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/screens/artist_screen.dart';
+import 'package:mornye/screens/library_artist_screen.dart';
 import 'package:mornye/services/artist_snapshot_store.dart';
+import 'package:mornye/services/connectivity_monitor.dart';
 import 'package:mornye/screens/album_screen.dart';
 import 'package:mornye/screens/extension_collection_screens.dart'
     show ExtensionArtistScreen, ExtensionAlbumScreen;
 import 'package:mornye/services/shell_navigation_service.dart';
+import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 
 final _log = AppLogger('ClickableMetadata');
 
@@ -78,9 +85,25 @@ List<String> _metadataSearchProviderCandidates(
   String? sourceProviderId,
 }) {
   final container = ProviderScope.containerOf(context, listen: false);
-  final extensionState = container.read(extensionProvider);
-  final settings = container.read(settingsProvider);
-  final extensionNotifier = container.read(extensionProvider.notifier);
+  return metadataLookupOrder(
+    extensionState: container.read(extensionProvider),
+    allMetadataProviders: container
+        .read(extensionProvider.notifier)
+        .getAllMetadataProviders(),
+    sourceProviderId: sourceProviderId,
+    searchProvider: container.read(settingsProvider).searchProvider,
+  );
+}
+
+/// The extensions a lookup by name asks, in order: the item's own provider,
+/// then the Metadata Priority list from the top, then the search provider
+/// and every other extension that can search.
+List<String> metadataLookupOrder({
+  required ExtensionState extensionState,
+  required List<String> allMetadataProviders,
+  String? sourceProviderId,
+  String? searchProvider,
+}) {
   final candidates = <String>[];
 
   void addProvider(String? providerId) {
@@ -95,12 +118,11 @@ List<String> _metadataSearchProviderCandidates(
   }
 
   addProvider(sourceProviderId);
-  addProvider(settings.searchProvider);
-
   for (final providerId in extensionState.metadataProviderPriority) {
     addProvider(providerId);
   }
-  for (final providerId in extensionNotifier.getAllMetadataProviders()) {
+  addProvider(searchProvider);
+  for (final providerId in allMetadataProviders) {
     addProvider(providerId);
   }
 
@@ -137,7 +159,10 @@ Future<void> navigateToArtistCredits(
   String? extensionId,
 }) async {
   final artists = _buildArtistTapTargets(artistNames, artistIds);
-  if (artists.isEmpty) return;
+  if (artists.isEmpty) {
+    _showUnavailable(context, context.l10n.trackArtist);
+    return;
+  }
   final selected = artists.length == 1
       ? artists.single
       : await showAppBottomSheet<_ArtistTapTarget>(
@@ -147,13 +172,18 @@ Future<void> navigateToArtistCredits(
           maxHeightFactor: 0.6,
           builder: (context) => ListView(
             shrinkWrap: true,
+            padding: const EdgeInsets.only(bottom: 16),
             children: [
-              for (final artist in artists)
-                AppSheetOption(
-                  leading: const Icon(Icons.person_outline),
-                  title: Text(artist.name),
-                  onTap: () => Navigator.pop(context, artist),
-                ),
+              AppSheetOptions(
+                children: [
+                  for (final artist in artists)
+                    AppSheetOption(
+                      leading: const Icon(Icons.person_outline),
+                      title: Text(artist.name),
+                      onTap: () => Navigator.pop(context, artist),
+                    ),
+                ],
+              ),
             ],
           ),
         );
@@ -166,22 +196,35 @@ Future<void> navigateToArtistCredits(
   );
 }
 
+/// Opens the artist's page. Without a connection, or when no catalog knows
+/// the artist, the page saved earlier opens, else the Library's own page of
+/// that artist unless [libraryFallback] is off (the caller is that page).
 Future<void> navigateToArtist(
   BuildContext context, {
   required String artistName,
   String? artistId,
   String? coverUrl,
   String? extensionId,
+  bool libraryFallback = true,
 }) async {
-  if (artistName.isEmpty) return;
+  if (artistName.trim().isEmpty) {
+    _showUnavailable(context, context.l10n.trackArtist);
+    return;
+  }
+
+  // No lookup can answer without a network: skip its wait and its error.
+  if (await _deviceOffline()) {
+    if (!context.mounted) return;
+    await _openArtistWithoutCatalog(context, artistName, libraryFallback);
+    return;
+  }
+  if (!context.mounted) return;
 
   final normalizedArtistId = _normalizeArtistId(artistId);
 
-  if (normalizedArtistId != null &&
-      _canNavigateArtistDirectly(
-        artistId: normalizedArtistId,
-        extensionId: extensionId,
-      )) {
+  // An ID opens directly only with the provider it belongs to. Without one
+  // (the player, the Library), the lookup follows the Metadata Priority.
+  if (normalizedArtistId != null && extensionId != null) {
     _pushArtistScreen(
       context,
       artistId: normalizedArtistId,
@@ -205,18 +248,23 @@ Future<void> navigateToArtist(
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
 
     final artistList = searchResult?.items ?? const <Map<String, dynamic>>[];
-    if (artistList.isEmpty) {
-      await _openSavedArtistOrReport(context, artistName);
+    // The result carrying the known ID wins over a namesake.
+    final bestMatch = artistList.isEmpty
+        ? null
+        : artistList
+                  .where(
+                    (item) =>
+                        normalizedArtistId != null &&
+                        item['id']?.toString() == normalizedArtistId,
+                  )
+                  .firstOrNull ??
+              _pickBestResultByName(artistList, artistName);
+    final resolvedId = bestMatch?['id'] as String? ?? '';
+    if (bestMatch == null || resolvedId.isEmpty) {
+      await _openArtistWithoutCatalog(context, artistName, libraryFallback);
       return;
     }
 
-    final bestMatch = _pickBestResultByName(artistList, artistName);
-    if (bestMatch == null) {
-      _showUnavailable(context, context.l10n.trackArtist);
-      return;
-    }
-
-    final resolvedId = bestMatch['id'] as String? ?? '';
     final resolvedName = bestMatch['name'] as String? ?? artistName;
     final resolvedImage = bestMatch['images'] as String?;
     final resolvedProviderId = _resolveResultProviderId(
@@ -224,12 +272,6 @@ Future<void> navigateToArtist(
       searchResult?.providerId,
     );
 
-    if (resolvedId.isEmpty) {
-      _showUnavailable(context, context.l10n.trackArtist);
-      return;
-    }
-
-    if (!context.mounted) return;
     _pushArtistScreen(
       context,
       artistId: resolvedId,
@@ -241,19 +283,82 @@ Future<void> navigateToArtist(
     _log.e('Failed to look up artist "$artistName": $e', e);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    await _openSavedArtistOrReport(context, artistName);
+    await _openArtistWithoutCatalog(context, artistName, libraryFallback);
   }
 }
 
-/// Offline, a lookup finds nothing: the page saved earlier still opens.
-Future<void> _openSavedArtistOrReport(
+/// Whether the device has no network at all. Unknown counts as online.
+Future<bool> _deviceOffline() async {
+  try {
+    final results = await ConnectivityMonitor.instance.check();
+    return results.isNotEmpty &&
+        results.every((result) => result == ConnectivityResult.none);
+  } on Object {
+    return false;
+  }
+}
+
+/// The name the Library knows the artist of [credit] by: the whole credit,
+/// else the first of its names with songs. Null when the Library has none.
+@visibleForTesting
+Future<String?> libraryArtistFor(
+  ProviderContainer container,
+  String credit,
+) async {
+  for (final name in _creditNames(credit)) {
+    // Held while it loads: nothing else listens to this provider here.
+    final songs = container.listen(
+      libraryArtistSongsProvider(name).future,
+      (_, _) {},
+    );
+    try {
+      if ((await songs.read()).isNotEmpty) return name;
+    } on Object catch (error) {
+      _log.w('Could not read the Library artist: ${error.runtimeType}');
+    } finally {
+      songs.close();
+    }
+  }
+  return null;
+}
+
+/// The whole credit first, then each of the names it lists.
+Set<String> _creditNames(String credit) =>
+    {credit.trim(), ...splitArtistNames(credit)}..remove('');
+
+Future<ArtistSnapshot?> _savedArtistPage(String credit) async {
+  for (final name in _creditNames(credit)) {
+    final saved = await ArtistSnapshotStore.instance.read(name);
+    if (saved != null) return saved;
+  }
+  return null;
+}
+
+/// Without a catalog answer: the page saved earlier, else the Library's
+/// page of the artist, which needs nothing but the songs on the device.
+Future<void> _openArtistWithoutCatalog(
   BuildContext context,
   String artistName,
+  bool libraryFallback,
 ) async {
-  final saved = await ArtistSnapshotStore.instance.read(artistName);
+  final saved = await _savedArtistPage(artistName);
   if (!context.mounted) return;
   if (saved == null) {
-    _showUnavailable(context, context.l10n.trackArtist);
+    final artist = libraryFallback
+        ? await libraryArtistFor(
+            ProviderScope.containerOf(context, listen: false),
+            artistName,
+          )
+        : null;
+    if (!context.mounted) return;
+    if (artist == null) {
+      _showUnavailable(context, context.l10n.trackArtist);
+      return;
+    }
+    pushViaPreferredNavigator(
+      context,
+      (context) => LibraryArtistScreen(artist: artist),
+    );
     return;
   }
   pushViaPreferredNavigator(
@@ -282,7 +387,12 @@ Future<void> navigateToAlbum(
   String? coverUrl,
   String? extensionId,
 }) async {
-  if (albumName.isEmpty) return;
+  if (albumName.trim().isEmpty) {
+    _showUnavailable(context, context.l10n.trackAlbum);
+    return;
+  }
+  // Taken before the lookup, so an album card still zooms open after it.
+  final card = takeTappedCard();
 
   if (albumId != null && albumId.isNotEmpty && !_isUnknownResourceId(albumId)) {
     _pushAlbumScreen(
@@ -291,11 +401,12 @@ Future<void> navigateToAlbum(
       albumName: albumName,
       coverUrl: coverUrl,
       extensionId: extensionId,
+      card: card,
     );
     return;
   }
 
-  _showLoadingSnackBar(context, 'Looking up album...');
+  _showLoadingSnackBar(context, context.l10n.clickableLookingUpAlbum);
   try {
     final query = artistName != null && artistName.isNotEmpty
         ? '$albumName $artistName'
@@ -313,13 +424,13 @@ Future<void> navigateToAlbum(
 
     final albumList = searchResult?.items ?? const <Map<String, dynamic>>[];
     if (albumList.isEmpty) {
-      _showUnavailable(context, 'Album');
+      _showUnavailable(context, context.l10n.trackAlbum);
       return;
     }
 
     final bestMatch = _pickBestResultByName(albumList, albumName);
     if (bestMatch == null) {
-      _showUnavailable(context, 'Album');
+      _showUnavailable(context, context.l10n.trackAlbum);
       return;
     }
 
@@ -332,7 +443,7 @@ Future<void> navigateToAlbum(
     );
 
     if (resolvedId.isEmpty) {
-      _showUnavailable(context, 'Album');
+      _showUnavailable(context, context.l10n.trackAlbum);
       return;
     }
 
@@ -343,12 +454,13 @@ Future<void> navigateToAlbum(
       albumName: resolvedName,
       coverUrl: resolvedImage ?? coverUrl,
       extensionId: resolvedProviderId,
+      card: card,
     );
   } catch (e) {
     _log.e('Failed to look up album "$albumName": $e', e);
     if (!context.mounted) return;
     ScaffoldMessenger.of(context).hideCurrentSnackBar();
-    _showUnavailable(context, 'Album');
+    _showUnavailable(context, context.l10n.trackAlbum);
   }
 }
 
@@ -381,7 +493,7 @@ Future<void> navigateToTrackAlbum(BuildContext context, Track track) async {
     return;
   }
 
-  _showLoadingSnackBar(context, 'Looking up album...');
+  _showLoadingSnackBar(context, context.l10n.clickableLookingUpAlbum);
   try {
     final searchResult = await _searchMetadataProviders(
       context,
@@ -476,6 +588,7 @@ void _pushAlbumScreen(
   required String albumName,
   String? coverUrl,
   String? extensionId,
+  TappedCard? card,
 }) {
   final isExtension = extensionId != null;
   final resolvedExtensionId = extensionId;
@@ -497,6 +610,7 @@ void _pushAlbumScreen(
             tracks: const [],
           ),
     page: DetailPage.album(albumId, providerId: extensionId),
+    card: card,
   );
 }
 
@@ -539,11 +653,13 @@ class DetailPage {
 /// Pushes detail pages into the active tab navigator when invoked from a root
 /// modal such as Now Playing. The root modal is dismissed first so the album
 /// is immediately visible instead of being hidden behind it. A [page] that
-/// is already on top is not pushed again.
+/// is already on top is not pushed again. A [card] that was tapped in the
+/// same navigator opens the page with a zoom out of it.
 void pushViaPreferredNavigator(
   BuildContext context,
   WidgetBuilder builder, {
   DetailPage? page,
+  TappedCard? card,
 }) {
   final currentNavigator = Navigator.of(context);
   final rootNavigator = Navigator.of(context, rootNavigator: true);
@@ -551,7 +667,11 @@ void pushViaPreferredNavigator(
 
   void push(NavigatorState navigator) {
     if (page != null && DetailPage._isOnTop(navigator, page)) return;
-    navigator.push(MaterialPageRoute<void>(builder: builder));
+    navigator.push(
+      card == null
+          ? SteadyPageRoute<void>(builder: builder)
+          : cardPageRoute<void>(navigator, builder, card: card),
+    );
   }
 
   final shouldRouteToTabNavigator =
@@ -579,26 +699,26 @@ void pushViaPreferredNavigator(
 }
 
 Future<T?> pushPage<T>(BuildContext context, WidgetBuilder builder) =>
-    Navigator.push(context, MaterialPageRoute<T>(builder: builder));
+    Navigator.push(context, SteadyPageRoute<T>(builder: builder));
 
 void _showLoadingSnackBar(BuildContext context, String message) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Row(
-        children: [
-          const AppLoadingIndicator(size: 16, strokeWidth: 2),
-          const SizedBox(width: 12),
-          Text(message),
-        ],
-      ),
-      duration: const Duration(seconds: 10),
+  showAppSnackBar(
+    context,
+    content: Row(
+      children: [
+        const AppLoadingIndicator(size: 16, strokeWidth: 2),
+        const SizedBox(width: 12),
+        Text(message),
+      ],
     ),
+    duration: const Duration(seconds: 10),
   );
 }
 
 void _showUnavailable(BuildContext context, String type) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(content: Text(context.l10n.clickableInformationUnavailable(type))),
+  showAppSnackBar(
+    context,
+    content: Text(context.l10n.clickableInformationUnavailable(type)),
   );
 }
 
@@ -833,14 +953,6 @@ String? _resolveResultProviderId(
   return fallback != null && fallback.isNotEmpty ? fallback : null;
 }
 
-bool _canNavigateArtistDirectly({
-  required String artistId,
-  required String? extensionId,
-}) {
-  if (extensionId != null) return true;
-  return _spotifyArtistIdPattern.hasMatch(artistId);
-}
-
 /// Selects the result whose name best matches [query] instead of blindly
 /// trusting the provider's first result. This prevents tapping an artist like
 /// "creo" from opening a completely unrelated artist (e.g. "Tyler, the
@@ -924,8 +1036,6 @@ double _nameMatchScore(String query, String candidate) {
 
   return jaccard > containment ? jaccard : containment;
 }
-
-final RegExp _spotifyArtistIdPattern = RegExp(r'^[A-Za-z0-9]{22}$');
 
 class ClickableAlbumName extends StatelessWidget {
   final String albumName;

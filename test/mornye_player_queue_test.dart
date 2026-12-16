@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +9,12 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_selection.dart'
+    show DesktopDoubleClick;
 import 'package:mornye/widgets/mornye_player_queue.dart';
+import 'package:mornye/widgets/mornye_queue_panel_row.dart';
+import 'package:mornye/widgets/player_queue_artwork.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -17,12 +23,18 @@ class _Player extends MusicPlayerController {
   (int, int)? moved;
   bool? shuffled;
   AudioServiceRepeatMode? repeat;
+  final removed = <String>[];
 
   @override
   Future<void> jumpTo(int index) async => jumpedTo = index;
   @override
   void moveQueueItem(int oldIndex, int newIndex) =>
       moved = (oldIndex, newIndex);
+  @override
+  void removeQueuedItem(MediaItem item) => removed.add(item.title);
+  @override
+  void removeQueuedItems(List<MediaItem> items) =>
+      removed.addAll(items.map((item) => item.title));
   @override
   Future<void> setShuffle(bool enabled) async => shuffled = enabled;
   @override
@@ -39,6 +51,10 @@ class _Settings extends SettingsNotifier {
 
   @override
   void setAutoplay(bool enabled) => state = state.copyWith(autoplay: enabled);
+
+  @override
+  void setQueueLocked(bool locked) =>
+      state = state.copyWith(queueLocked: locked);
 }
 
 void main() {
@@ -115,6 +131,258 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  group('desktop panel', () {
+    setUp(() => debugDesktopPlatformOverride = true);
+    tearDown(() {
+      debugDesktopPlatformOverride = null;
+      TestWidgetsFlutterBinding.instance.handleAppLifecycleStateChanged(
+        AppLifecycleState.resumed,
+      );
+    });
+
+    testWidgets('rows are 48 pt, mark on a click, play on a double click '
+        'and open their menu', (tester) async {
+      final player = _Player();
+      final queue = [
+        for (final name in ['Previous', 'Current', 'Next', 'Last'])
+          MediaItem(id: name, title: name, artist: 'Artist'),
+      ];
+      final theme = MornyeTheme.build(Brightness.dark);
+      final scheme = theme.colorScheme;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(player),
+            currentMediaItemProvider.overrideWithBuild(
+              (ref, notifier) => Stream.value(queue[1]),
+            ),
+            playQueueProvider.overrideWith((ref) => Stream.value(queue)),
+            playbackStateProvider.overrideWith(
+              (ref) => Stream.value(PlaybackState(queueIndex: 1)),
+            ),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.topLeft,
+                child: SizedBox(
+                  width: 257.5,
+                  height: 600,
+                  child: MornyePlayerQueue(
+                    colorScheme: scheme,
+                    foreground: scheme.onSurface,
+                    panel: true,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      Finder row(String title) => find.ancestor(
+        of: find.text(title),
+        matching: find.byType(MornyeQueuePanelRow),
+      );
+      Color? fill(String title) {
+        final box = tester.widget<DecoratedBox>(
+          find.descendant(of: row(title), matching: find.byType(DecoratedBox)),
+        );
+        return (box.decoration as BoxDecoration).color;
+      }
+
+      Color? dots(String title) => tester
+          .widget<IconButton>(
+            find.descendant(of: row(title), matching: find.byType(IconButton)),
+          )
+          .style
+          ?.foregroundColor
+          ?.resolve({});
+
+      // A 48 pt row: the cover 34 pt square 15.5 pt in, the title in 13 pt
+      // and the artist in 11 pt 12 pt after it.
+      expect(tester.getSize(row('Next')), const Size(257.5, 48));
+      final cover = find.descendant(
+        of: row('Next'),
+        matching: find.byType(PlayerQueueArtwork),
+      );
+      expect(tester.getSize(cover), const Size.square(34));
+      expect(tester.getTopLeft(cover).dx, 15.5);
+      expect(tester.widget<Text>(find.text('Next')).style?.fontSize, 13);
+      expect(tester.getTopLeft(find.text('Next')).dx, 15.5 + 34 + 12);
+      final artist = find.descendant(
+        of: row('Next'),
+        matching: find.text('Artist'),
+      );
+      expect(tester.widget<Text>(artist).style?.fontSize, 11);
+
+      // The pointer on a row turns its More dots to the accent.
+      expect(dots('Next'), scheme.onSurfaceVariant);
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: tester.getCenter(row('Next')));
+      await tester.pump();
+      expect(dots('Next'), scheme.primary);
+      expect(dots('Last'), scheme.onSurfaceVariant);
+
+      // A click marks the row without playing it; a second one plays it.
+      await tester.tap(find.text('Last'));
+      await tester.pump();
+      expect(player.jumpedTo, isNull);
+      expect(fill('Last'), queuePanelSelectionColor(scheme));
+      expect(fill('Next'), isNull);
+      expect(dots('Last'), Colors.white);
+      // With another app in front the mark turns gray and the text keeps
+      // its colors.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      await tester.pump();
+      expect(fill('Last'), scheme.onSurface.withValues(alpha: 0.15));
+      expect(
+        tester.widget<Text>(find.text('Last')).style?.color,
+        isNot(Colors.white),
+      );
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pump();
+      expect(fill('Last'), queuePanelSelectionColor(scheme));
+      DesktopDoubleClick.reset();
+      await tester.tap(find.text('Last'));
+      await tester.pump();
+      await tester.tap(find.text('Last'));
+      await tester.pump();
+      expect(player.jumpedTo, 3);
+
+      // A right click opens the menu that removes the song or plays it next.
+      await tester.tap(find.text('Last'), buttons: kSecondaryButton);
+      await tester.pumpAndSettle();
+      expect(find.text('Remove from Queue'), findsOneWidget);
+      await tester.tap(find.text('Play next'));
+      await tester.pumpAndSettle();
+      expect(player.moved, (3, 2));
+      await tester.tap(
+        find.descendant(of: row('Next'), matching: find.byType(IconButton)),
+      );
+      await tester.pumpAndSettle();
+      // The first song after the playing one has nowhere sooner to go.
+      expect(find.text('Play next'), findsNothing);
+      await tester.tap(find.text('Remove from Queue'));
+      await tester.pumpAndSettle();
+      expect(player.removed, ['Next']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Clear removes every song after the current one and hides '
+        'while the queue is locked', (tester) async {
+      final player = _Player();
+      final queue = [
+        for (final name in ['Previous', 'Current', 'Next', 'Last'])
+          MediaItem(id: name, title: name, artist: 'Artist'),
+      ];
+      final theme = MornyeTheme.build(Brightness.dark);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(player),
+            currentMediaItemProvider.overrideWithBuild(
+              (ref, notifier) => Stream.value(queue[1]),
+            ),
+            playQueueProvider.overrideWith((ref) => Stream.value(queue)),
+            playbackStateProvider.overrideWith(
+              (ref) => Stream.value(PlaybackState(queueIndex: 1)),
+            ),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: SizedBox(
+                width: 257.5,
+                height: 600,
+                child: MornyePlayerQueue(
+                  colorScheme: theme.colorScheme,
+                  foreground: theme.colorScheme.onSurface,
+                  panel: true,
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final clear = find.byKey(const ValueKey('queue-panel-clear'));
+      final label = tester.widget<Text>(
+        find.descendant(of: clear, matching: find.byType(Text)),
+      );
+      expect(label.data, 'Clear');
+      expect(label.style?.fontSize, 13);
+      expect(
+        label.style?.color,
+        isSameColorAs(const Color.fromRGBO(255, 69, 58, 1)),
+      );
+
+      await tester.tap(clear);
+      await tester.pump();
+      expect(player.removed, ['Next', 'Last']);
+
+      await tester.tap(findByTooltip('Lock queue'));
+      await tester.pumpAndSettle();
+      expect(clear, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
+  for (final empty in [false, true]) {
+    testWidgets('nothing after the playing song reads right (empty: $empty)', (
+      tester,
+    ) async {
+      final song = MediaItem(id: 'Only', title: 'Only', artist: 'Artist');
+      final theme = MornyeTheme.build(Brightness.dark);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(_Player()),
+            currentMediaItemProvider.overrideWithBuild(
+              (ref, notifier) => Stream.value(empty ? null : song),
+            ),
+            playQueueProvider.overrideWith(
+              (ref) => Stream.value(empty ? const <MediaItem>[] : [song]),
+            ),
+            playbackStateProvider.overrideWith(
+              (ref) => Stream.value(PlaybackState(queueIndex: empty ? -1 : 0)),
+            ),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: MornyePlayerQueue(colorScheme: theme.colorScheme),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Queue is empty'),
+        empty ? findsOneWidget : findsNothing,
+      );
+      expect(
+        find.text('Nothing queued after this song'),
+        empty ? findsNothing : findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a list left far down opens there without building the rows '
       'above', (tester) async {

@@ -3,15 +3,21 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 /// Album-style track row: track number, title/subtitle, and a trailing play
 /// button that's hidden once selection mode is active. The Library song tap
-/// setting can swap the tap and the button (see [songRowTap]).
+/// setting can swap the tap and the button (see [songRowTap]). A Mornye phone
+/// or tablet given [onMore] shows a More glyph there instead, as the reference
+/// phone's album rows do; the tap keeps the setting.
 ///
 /// A thin arrangement over [TrackCard]; the container, selection tick, padding
 /// and typography all come from there.
@@ -20,7 +26,11 @@ class AlbumTrackTile extends ConsumerWidget {
     super.key,
     required this.trackNumber,
     required this.trackName,
-    required this.subtitle,
+    required this.artist,
+    required this.filePath,
+    this.fileName,
+    this.format,
+    this.durationSeconds,
     required this.isSelectionMode,
     required this.isSelected,
     required this.onToggleSelection,
@@ -30,12 +40,24 @@ class AlbumTrackTile extends ConsumerWidget {
     this.isCurrent = false,
     this.isPlaying = false,
     this.queueSwipe,
-    this.filePath,
+    this.albumArtist,
+    this.onMore,
   });
+
+  /// The album's artist: a row with [onMore] names only other artists.
+  final String? albumArtist;
+
+  /// Opens the song's menu from its More glyph.
+  final void Function(BuildContext button)? onMore;
 
   final int? trackNumber;
   final String trackName;
-  final Widget subtitle;
+
+  final String artist;
+  final String filePath;
+  final String? fileName;
+  final String? format;
+  final int? durationSeconds;
   final bool isSelectionMode;
   final bool isSelected;
   final VoidCallback onToggleSelection;
@@ -52,13 +74,24 @@ class AlbumTrackTile extends ConsumerWidget {
   /// See [TrackCard.queueSwipe].
   final QueueSwipeActions? queueSwipe;
 
-  /// The track's file. A CUE virtual track's tap opens it ([songRowTap]).
-  final String? filePath;
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final (showFormat, time) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.showAlbumTrackFormat, s.albumTrackTime),
+      ),
+    );
+    final onMore = context.isMornye && !isDesktopPlatform ? this.onMore : null;
+    final credit = albumTrackCredit(
+      onMore != null && albumRowOmitsArtist(context, artist, albumArtist)
+          ? ''
+          : artist,
+      showFormat
+          ? libraryTrackFileFormat(format, filePath, fileName: fileName)
+          : null,
+    );
     return TrackCard(
-      style: TrackCardStyle.flat,
+      style: collectionTrackCardStyle(context),
       queueSwipe: queueSwipe,
       isSelectionMode: isSelectionMode,
       isSelected: isSelected,
@@ -66,8 +99,9 @@ class AlbumTrackTile extends ConsumerWidget {
       isPlaying: isPlaying,
       onTap: isSelectionMode
           ? onToggleSelection
-          : songRowTap(ref, path: filePath, openDetails: onOpen, play: onPlay),
-      onLongPress: isSelectionMode ? null : onEnterSelectionMode,
+          : songRowTap(ref, openDetails: onOpen, play: onPlay),
+      onLongPress: onEnterSelectionMode,
+      leadingWidth: 24,
       leading: SizedBox(
         width: 24,
         // Takes the row's supporting colour, which follows a current fill.
@@ -78,14 +112,57 @@ class AlbumTrackTile extends ConsumerWidget {
         ),
       ),
       title: trackName,
-      subtitle: subtitle,
-      trailing: SongRowButton(
-        playButton: AlbumTrackPlayButton(isPlaying: isPlaying, onPlay: onPlay),
-        onOpenDetails: onOpen,
-        path: filePath,
-      ),
+      durationLabel: time.label(durationSeconds),
+      subtitle: credit.isEmpty
+          ? null
+          : Text(credit, maxLines: 1, overflow: TextOverflow.ellipsis),
+      trailing: onMore != null
+          ? Builder(
+              builder: (button) => AppIconButton(
+                tooltip: MaterialLocalizations.of(button).showMenuTooltip,
+                icon: Icon(
+                  CupertinoIcons.ellipsis,
+                  size: 18,
+                  color: Theme.of(button).colorScheme.onSurfaceVariant,
+                ),
+                onPressed: () => onMore(button),
+              ),
+            )
+          : SongRowButton(
+              playButton: AlbumTrackPlayButton(
+                isPlaying: isPlaying,
+                onPlay: onPlay,
+              ),
+              onOpenDetails: onOpen,
+            ),
     );
   }
+}
+
+/// Opens a row's More menu under [button]: [groups] with Play, or Pause
+/// while the row plays, first.
+void showAlbumRowMenu(
+  BuildContext button, {
+  required bool isPlaying,
+  required VoidCallback onPlay,
+  required List<List<ContextMenuAction>> groups,
+}) {
+  final position = contextMenuPositionBelow(button);
+  if (position == null) return;
+  final play = ContextMenuAction(
+    icon: isPlaying ? Icons.pause_rounded : Icons.play_arrow_rounded,
+    label: isPlaying ? button.l10n.actionPause : button.l10n.trackMetadataPlay,
+    onSelected: onPlay,
+  );
+  showContextMenu(
+    button,
+    position: position,
+    origin: contextMenuOriginOf(button),
+    groups: [
+      [play, if (groups.isNotEmpty) ...groups.first],
+      ...groups.skip(1),
+    ],
+  );
 }
 
 /// The play or pause button at the end of an album track row.

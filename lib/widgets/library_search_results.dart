@@ -21,14 +21,19 @@ import 'package:mornye/services/local_track_redownload_service.dart';
 import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -87,6 +92,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   // Hidden while a right-click selection exists only for its open menu.
   bool _menuSelection = false;
   List<LibrarySearchHit> _visibleSongs = const [];
+  Widget? _chips;
+  (LibrarySearchKind?, bool, bool)? _chipsFor;
 
   bool get _selecting => _selected.isNotEmpty;
 
@@ -100,6 +107,12 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       _suppressSelectionBar = false;
       _selectionOverlay.hide();
     }
+  }
+
+  @override
+  void reassemble() {
+    super.reassemble();
+    _chips = null;
   }
 
   @override
@@ -156,6 +169,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   void _finishSelectionAction() {
     _exitSelection();
     ref.invalidate(librarySearchProvider);
+    ref.invalidate(libraryTypoSearchProvider);
   }
 
   void _hideSelectionBar() {
@@ -321,12 +335,25 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     if (!chosen) _exitSelection();
   }
 
-  String _label(LibrarySearchKind kind) => switch (kind) {
-    LibrarySearchKind.songs => context.l10n.searchSongs,
-    LibrarySearchKind.albums => context.l10n.searchAlbums,
-    LibrarySearchKind.artists => context.l10n.searchArtists,
-    LibrarySearchKind.playlists => context.l10n.searchPlaylists,
-  };
+  String _label(LibrarySearchKind kind) => _kindLabel(context, kind);
+
+  /// The filter chips, made again only when the chosen filter changes: each
+  /// kind's results arrive on their own and rebuild the slivers around them.
+  Widget _kindChips() {
+    final showKinds = !widget.shelves || _kind != null;
+    final shown = (_kind, _lyricsSearch, showKinds);
+    if (_chips == null || shown != _chipsFor) {
+      _chipsFor = shown;
+      _chips = _LibrarySearchChips(
+        kind: _kind,
+        lyrics: _lyricsSearch,
+        showKinds: showKinds,
+        onSelect: _select,
+        onSelectLyrics: _selectLyrics,
+      );
+    }
+    return _chips!;
+  }
 
   void _select(LibrarySearchKind? kind) => setState(() {
     _lyricsSearch = false;
@@ -403,9 +430,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       }
     } catch (error) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.snackbarCannotOpenFile('$error'))),
-      );
+      showCannotOpenFileSnackBar(context, error);
     }
   }
 
@@ -431,8 +456,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               .where(
                 (song) =>
                     identical(song, placed.item) ||
-                    (song.filePath.trim().isNotEmpty &&
-                        !isCueVirtualPath(song.filePath)),
+                    song.filePath.trim().isNotEmpty,
               )
               .toList(growable: false);
     final start = placed == null ? 0 : songs.indexOf(placed.item);
@@ -455,7 +479,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     final subtitle = hit.kind == LibrarySearchKind.songs
         ? hit.artist
         : [
-            if (hit.kind == LibrarySearchKind.albums) hit.artist,
+            if (hit.kind == LibrarySearchKind.albums && hit.artist.isNotEmpty)
+              hit.artist,
             context.l10n.queueTrackCount(hit.trackCount),
           ].join(' · ');
     Widget fallback(BuildContext context) => ColoredBox(
@@ -464,72 +489,143 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     );
     final song = hit.kind == LibrarySearchKind.songs;
     final key = ValueKey('${hit.kind.name}:${hit.source}:${hit.id}');
-    final swipe = song
-        ? resolvedLibraryItemQueueSwipe(ref, () => _resolve(hit))
-        : null;
     VoidCallback play(MediaPlaybackUi? playback) => playback?.isCurrent ?? false
         ? () => ref
               .read(musicPlayerControllerProvider)
               .togglePlayPause(playback!.isPlaying)
         : () => _open(hit, play: true);
-    Widget card({MediaPlaybackUi? playback}) => TrackCard(
-      key: playback == null ? key : null,
-      style: hit.kind == LibrarySearchKind.songs && !context.isMornye
-          ? TrackCardStyle.filled
-          : TrackCardStyle.flat,
-      leading: ClipRRect(
-        borderRadius: BorderRadius.circular(
-          hit.kind == LibrarySearchKind.artists ? 28 : 8,
-        ),
-        child: SizedBox.square(
-          dimension: 52,
-          child: hit.cover?.isNotEmpty == true
-              ? LocalOrNetworkCoverImage(url: hit.cover!, placeholder: fallback)
-              : fallback(context),
-        ),
-      ),
-      title: hit.title,
-      subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-      isCurrent: playback?.isCurrent ?? false,
-      isPlaying: playback?.isPlaying ?? false,
-      leadingArtwork: song,
-      trailing: song
-          ? SongRowButton(
-              playButton: AppIconButton(
-                tooltip: playback?.isPlaying ?? false
-                    ? context.l10n.actionPause
-                    : context.l10n.tooltipPlay,
-                icon: Icon(
-                  playback?.isPlaying ?? false
-                      ? Icons.pause_rounded
-                      : Icons.play_arrow_rounded,
-                ),
-                onPressed: play(playback),
-              ),
-              onOpenDetails: () => _open(hit),
-              path: hit.samplePath,
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer's list row: a 34 pt cover, 13 pt title, 11 pt gray line.
+      final gray = Theme.of(context).colorScheme.onSurfaceVariant;
+      final hasCover = hit.cover?.isNotEmpty == true;
+      Widget emptyCover(BuildContext context) => ColoredBox(
+        color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
+        child: Center(child: Icon(icon, size: 16, color: gray)),
+      );
+      final art = hasCover
+          ? LocalOrNetworkCoverImage(
+              url: hit.cover!,
+              placeholder: emptyCover,
+              songFile: hit.samplePath,
             )
-          : const Icon(Icons.chevron_right),
-      // Long-press selects songs for the Library batch actions; while
-      // selecting, song taps toggle and other results stay inert.
-      isSelectionMode: song && _selecting,
-      isSelected: song && _selected.containsKey(_itemId(hit)),
-      onTap: !_selecting
-          ? song
-                ? songRowTap(
-                    ref,
-                    path: hit.samplePath,
-                    openDetails: () => _open(hit),
-                    play: play(playback),
-                  )
-                : () => _open(hit)
-          : song
-          ? () => _toggleSelection(hit)
-          : null,
-      onLongPress: song ? () => _toggleSelection(hit) : null,
-      onContextMenu: (position) => _showHitMenu(hit, position),
-      queueSwipe: swipe,
-    );
+          : emptyCover(context);
+      Widget row({MediaPlaybackUi? playback}) => Builder(
+        key: playback == null ? key : null,
+        builder: (context) => Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4),
+          child: DesktopMediaRow(
+            title: hit.title,
+            mark: playback?.isCurrent ?? false
+                ? DesktopMediaSpeaker(playing: playback!.isPlaying)
+                : null,
+            cover: hit.kind == LibrarySearchKind.artists
+                ? ClipOval(child: art)
+                : art,
+            subtitle: subtitle.isEmpty ? null : Text(subtitle),
+            selected: song && _selected.containsKey(_itemId(hit)),
+            rule:
+                !(context
+                        .dependOnInheritedWidgetOfExactType<TrackCardSegment>()
+                        ?.last ??
+                    false),
+            actions: song
+                ? null
+                : (_) => [
+                    AppIcon.adaptive(
+                      Icons.chevron_right,
+                      size: 13,
+                      color: gray,
+                    ),
+                  ],
+            onTap: !_selecting
+                ? song
+                      ? songRowTap(
+                          ref,
+                          openDetails: () => _open(hit),
+                          play: play(playback),
+                        )
+                      : () => _open(hit)
+                : song
+                ? () => _toggleSelection(hit)
+                : null,
+            onLongPress: song ? () => _toggleSelection(hit) : null,
+            onMenu: (position) => _showHitMenu(hit, position),
+          ),
+        ),
+      );
+      if (!song) return row();
+      return Consumer(
+        key: key,
+        builder: (context, ref, _) => row(
+          playback: ref.watch(
+            mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
+          ),
+        ),
+      );
+    }
+    Widget card({MediaPlaybackUi? playback, QueueSwipeActions? swipe}) =>
+        TrackCard(
+          key: playback == null ? key : null,
+          style: collectionTrackCardStyle(context),
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(
+              hit.kind == LibrarySearchKind.artists ? 28 : 8,
+            ),
+            child: SizedBox.square(
+              dimension: 52,
+              child: hit.cover?.isNotEmpty == true
+                  ? LocalOrNetworkCoverImage(
+                      url: hit.cover!,
+                      placeholder: fallback,
+                      songFile: hit.samplePath,
+                    )
+                  : fallback(context),
+            ),
+          ),
+          title: hit.title,
+          subtitle: Text(
+            subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          isCurrent: playback?.isCurrent ?? false,
+          isPlaying: playback?.isPlaying ?? false,
+          leadingArtwork: song,
+          trailing: song
+              ? SongRowButton(
+                  playButton: AppIconButton(
+                    tooltip: playback?.isPlaying ?? false
+                        ? context.l10n.actionPause
+                        : context.l10n.tooltipPlay,
+                    icon: Icon(
+                      playback?.isPlaying ?? false
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+                    onPressed: play(playback),
+                  ),
+                  onOpenDetails: () => _open(hit),
+                )
+              : const Icon(Icons.chevron_right),
+          // Long-press selects songs for the Library batch actions; while
+          // selecting, song taps toggle and other results stay inert.
+          isSelectionMode: song && _selecting,
+          isSelected: song && _selected.containsKey(_itemId(hit)),
+          onTap: !_selecting
+              ? song
+                    ? songRowTap(
+                        ref,
+                        openDetails: () => _open(hit),
+                        play: play(playback),
+                      )
+                    : () => _open(hit)
+              : song
+              ? () => _toggleSelection(hit)
+              : null,
+          onLongPress: song ? () => _toggleSelection(hit) : null,
+          onContextMenu: (position) => _showHitMenu(hit, position),
+          queueSwipe: swipe,
+        );
     if (!song) return card();
     // Song rows follow the file they play, so a track change rebuilds only
     // the rows involved.
@@ -539,6 +635,60 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         playback: ref.watch(
           mediaItemPlaybackUiProvider((id: hit.id, path: hit.samplePath)),
         ),
+        swipe: resolvedLibraryItemQueueSwipe(ref, () => _resolve(hit)),
+      ),
+    );
+  }
+
+  /// A kind's heading above its rows on a Mornye computer: 15 pt semibold,
+  /// with a small gray chevron while it opens that kind alone.
+  Widget _desktopHeading(LibrarySearchKind kind, Widget? viewToggle) {
+    final theme = Theme.of(context);
+    final gray = theme.colorScheme.onSurfaceVariant;
+    final open = _kind == null;
+    final label = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(
+            _label(kind),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              fontSize: 15,
+              fontWeight: FontWeight.w600,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
+        if (open) ...[
+          const SizedBox(width: 3),
+          AppIcon.adaptive(Icons.chevron_right, size: 13, color: gray),
+        ],
+      ],
+    );
+    // Every heading is as tall as the one that carries the view toggle.
+    return Container(
+      constraints: const BoxConstraints(minHeight: 40),
+      padding: const EdgeInsetsDirectional.fromSTEB(20, 6, 12, 0),
+      child: Row(
+        children: [
+          Expanded(
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Semantics(
+                header: true,
+                button: open,
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: open ? () => _select(kind) : null,
+                  child: label,
+                ),
+              ),
+            ),
+          ),
+          ?viewToggle,
+        ],
       ),
     );
   }
@@ -563,6 +713,9 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   }
 
   Widget _shelfHeader(LibrarySearchKind kind, {Widget? trailing}) {
+    if (context.isMornye && isDesktopPlatform) {
+      return _desktopHeading(kind, trailing);
+    }
     final header = Align(
       alignment: AlignmentDirectional.centerStart,
       child: Semantics(
@@ -613,6 +766,10 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     final scaler = MediaQuery.textScalerOf(context);
     double line(TextStyle? style, double fontSize) =>
         scaler.scale(style?.fontSize ?? fontSize) * (style?.height ?? 1.3);
+    // A Mornye computer sets the Library album grid's two 13 pt lines.
+    if (context.isMornye && isDesktopPlatform) {
+      return scaler.scale(13) * 16 / 13 * (artist ? 1 : 2);
+    }
     return line(textTheme.bodyLarge, 17) +
         (artist ? 0 : line(textTheme.bodyMedium, 15));
   }
@@ -646,89 +803,109 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     return SizedBox(
       key: ValueKey('${hit.kind.name}:${hit.source}:${hit.id}'),
       width: size,
-      child: GestureDetector(
-        onSecondaryTapUp: (details) =>
-            _showHitMenu(hit, details.globalPosition),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          // While selecting, song taps toggle and other results stay inert.
-          onTap: !_selecting
-              ? () => _open(hit)
-              : song
-              ? () => _toggleSelection(hit)
-              : null,
-          onLongPress: song ? () => _toggleSelection(hit) : null,
-          child: Column(
-            crossAxisAlignment: artist
-                ? CrossAxisAlignment.center
-                : CrossAxisAlignment.start,
-            children: [
-              SizedBox.square(
-                dimension: size,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    ClipRRect(
-                      borderRadius: radius,
-                      child: hit.cover?.isNotEmpty == true
-                          ? LocalOrNetworkCoverImage(
-                              url: hit.cover!,
-                              placeholder: fallback,
-                            )
-                          : fallback(context),
-                    ),
-                    if (selected) ...[
+      // On a computer the shared region opens the menu (on the press in
+      // Mornye) and takes the menu key.
+      child: DesktopContextMenuRegion(
+        onContextMenu: (position) => _showHitMenu(hit, position),
+        child: GestureDetector(
+          onSecondaryTapUp: isDesktopPlatform || isAndroidTv
+              ? null
+              : (details) => _showHitMenu(hit, details.globalPosition),
+          child: InkWell(
+            borderRadius: BorderRadius.circular(8),
+            // While selecting, song taps toggle and other results stay inert.
+            onTap: !_selecting
+                ? () => _open(hit)
+                : song
+                ? () => _toggleSelection(hit)
+                : null,
+            onLongPress: song ? () => _toggleSelection(hit) : null,
+            child: Column(
+              crossAxisAlignment: artist
+                  ? CrossAxisAlignment.center
+                  : CrossAxisAlignment.start,
+              children: [
+                SizedBox.square(
+                  dimension: size,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
                       ClipRRect(
                         borderRadius: radius,
-                        child: ColoredBox(
-                          color: colorScheme.primary.withValues(alpha: 0.35),
-                        ),
+                        child: hit.cover?.isNotEmpty == true
+                            ? LocalOrNetworkCoverImage(
+                                url: hit.cover!,
+                                placeholder: fallback,
+                                songFile: hit.samplePath,
+                              )
+                            : fallback(context),
                       ),
-                      PositionedDirectional(
-                        top: 8,
-                        end: 8,
-                        child: Container(
-                          decoration: BoxDecoration(
-                            color: colorScheme.primary,
-                            shape: BoxShape.circle,
-                          ),
-                          padding: const EdgeInsets.all(2),
-                          child: Icon(
-                            Icons.check,
-                            size: 18,
-                            color: colorScheme.onPrimary,
+                      if (selected) ...[
+                        ClipRRect(
+                          borderRadius: radius,
+                          child: ColoredBox(
+                            color: colorScheme.primary.withValues(alpha: 0.35),
                           ),
                         ),
-                      ),
+                        PositionedDirectional(
+                          top: 8,
+                          end: 8,
+                          child: Container(
+                            decoration: BoxDecoration(
+                              color: colorScheme.primary,
+                              shape: BoxShape.circle,
+                            ),
+                            padding: const EdgeInsets.all(2),
+                            child: Icon(
+                              Icons.check,
+                              size: 18,
+                              color: colorScheme.onPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                      if (song && !_selecting)
+                        DesktopHoverPlayButton(
+                          tooltip: context.l10n.tooltipPlay,
+                          onPlay: () => _open(hit, play: true),
+                        ),
                     ],
-                    if (song && !_selecting)
-                      DesktopHoverPlayButton(
-                        tooltip: context.l10n.tooltipPlay,
-                        onPlay: () => _open(hit, play: true),
-                      ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                hit.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: artist ? TextAlign.center : TextAlign.start,
-                style: textTheme.bodyLarge,
-              ),
-              if (!artist)
-                Text(
-                  hit.kind == LibrarySearchKind.playlists
-                      ? context.l10n.queueTrackCount(hit.trackCount)
-                      : hit.artist,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-            ],
+                const SizedBox(height: 8),
+                Text(
+                  hit.title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: artist ? TextAlign.center : TextAlign.start,
+                  style: context.isMornye && isDesktopPlatform
+                      ? textTheme.bodyMedium?.copyWith(
+                          fontSize: 13,
+                          height: 16 / 13,
+                          fontWeight: FontWeight.w500,
+                          color: colorScheme.onSurface,
+                        )
+                      : textTheme.bodyLarge,
+                ),
+                if (!artist)
+                  Text(
+                    hit.kind == LibrarySearchKind.playlists
+                        ? context.l10n.queueTrackCount(hit.trackCount)
+                        : hit.artist,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: context.isMornye && isDesktopPlatform
+                        ? textTheme.bodyMedium?.copyWith(
+                            fontSize: 13,
+                            height: 16 / 13,
+                            color: colorScheme.onSurfaceVariant,
+                          )
+                        : textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                  ),
+              ],
+            ),
           ),
         ),
       ),
@@ -737,7 +914,10 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
 
   Widget _shelf(LibrarySearchKind kind, List<LibrarySearchHit> hits) {
     final artist = kind == LibrarySearchKind.artists;
-    final size = artist ? 160.0 : 180.0;
+    // A Mornye computer takes the online search's shelf covers (Home's).
+    final size = context.isMornye && isDesktopPlatform
+        ? searchShelfExtentFor(context, 0, round: artist)
+        : (artist ? 160.0 : 180.0);
     return SizedBox(
       height: size + 8 + _tileTextHeight(artist: artist) + 16,
       // Shelves have no paging arrows, so they keep the desktop scrollbar
@@ -767,12 +947,18 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       sliver: SliverLayoutInfoBuilder<double>(
         select: (constraints) => constraints.crossAxisExtent,
         builder: (context, width) {
-          final extent = searchCoverGridExtent(width);
+          // A Mornye computer takes the Library album grid's columns.
+          final desktop = context.isMornye && isDesktopPlatform;
+          final columns = desktop
+              ? DesktopAlbumGrid.columns(width)
+              : searchCoverGridColumns(width);
+          final gap = desktop ? DesktopAlbumGrid.spacing : searchCoverGap;
+          final extent = (width - gap * (columns - 1)) / columns;
           return SliverGrid.builder(
             gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: searchCoverGridColumns(width),
-              mainAxisSpacing: searchCoverGap,
-              crossAxisSpacing: searchCoverGap,
+              crossAxisCount: columns,
+              mainAxisSpacing: gap,
+              crossAxisSpacing: gap,
               mainAxisExtent: extent + 8 + _tileTextHeight(artist: artist) + 4,
             ),
             itemCount: hits.length,
@@ -825,37 +1011,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       return taken;
     }
 
-    final slivers = <Widget>[
-      SliverToBoxAdapter(
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-          child: Row(
-            spacing: 8,
-            children: [
-              if (!widget.shelves || _kind != null)
-                for (final kind in [null, ...LibrarySearchKind.values])
-                  AppChoiceChip(
-                    label: Text(
-                      kind == null
-                          ? context.l10n.historyFilterAll
-                          : _label(kind),
-                    ),
-                    selected: !_lyricsSearch && _kind == kind,
-                    singleChoice: true,
-                    onSelected: (_) => _select(kind),
-                  ),
-              AppChoiceChip(
-                label: Text(context.l10n.trackLyrics),
-                selected: _lyricsSearch,
-                singleChoice: true,
-                onSelected: (_) => _selectLyrics(),
-              ),
-            ],
-          ),
-        ),
-      ),
-    ];
+    final slivers = <Widget>[SliverToBoxAdapter(child: _kindChips())];
     var hasResults = false;
     var loading = false;
     var failed = false;
@@ -929,7 +1085,29 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
             LibrarySearchKind.playlists,
           ]
         : LibrarySearchKind.values;
+    // An exact hit in any visible section wins. Use page zero to keep that
+    // decision stable when the user asks for more songs or artists.
+    final useTypos =
+        !_lyricsSearch &&
+        kinds.any((kind) => kind.supportsTypos) &&
+        LibrarySearchQuery(widget.query).allowsTypos &&
+        kinds.every((kind) {
+          final first = ref.watch(
+            librarySearchProvider((
+              query: widget.query,
+              kind: kind,
+              limit: (_kind == null ? _overviewPageLimit : 40) + 1,
+              offset: 0,
+            )),
+          );
+          return !first.isLoading &&
+              !first.hasError &&
+              first.value?.isEmpty == true;
+        });
     for (final kind in kinds) {
+      final metadataProvider = useTypos && kind.supportsTypos
+          ? libraryTypoSearchProvider
+          : librarySearchProvider;
       // In the cover layout songs take a shelf too, as every other kind.
       final shelf = shelves && (cover || kind != LibrarySearchKind.songs);
       // A filtered kind's pages fill one grid, so rows run on across pages.
@@ -956,7 +1134,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         final result = ref.watch(
           _lyricsSearch
               ? libraryLyricsSearchProvider(request)
-              : librarySearchProvider(request),
+              : metadataProvider(request),
         );
         loading |= result.isLoading;
         failed |= result.hasError;
@@ -976,22 +1154,31 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
             final viewToggle = takeToggle();
             slivers.add(
               SliverToBoxAdapter(
-                child: ListTile(
-                  title: Text(
-                    _label(kind),
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  trailing: viewToggle == null && _kind != null
-                      ? null
-                      : Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            ?viewToggle,
-                            if (_kind == null) const Icon(Icons.chevron_right),
-                          ],
+                child: context.isMornye && isDesktopPlatform
+                    ? _desktopHeading(kind, viewToggle)
+                    : ListTile(
+                        contentPadding: context.isMornye
+                            ? null
+                            : const EdgeInsetsDirectional.only(
+                                start: connectedRunTitleInset,
+                                end: connectedRunTrailingInset,
+                              ),
+                        title: Text(
+                          _label(kind),
+                          style: Theme.of(context).textTheme.titleLarge,
                         ),
-                  onTap: _kind == null ? () => _select(kind) : null,
-                ),
+                        trailing: viewToggle == null && _kind != null
+                            ? null
+                            : Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  ?viewToggle,
+                                  if (_kind == null)
+                                    const Icon(Icons.chevron_right),
+                                ],
+                              ),
+                        onTap: _kind == null ? () => _select(kind) : null,
+                      ),
               ),
             );
           }
@@ -1005,21 +1192,18 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                     )
                   : SliverList.builder(
                       itemCount: hits.length.clamp(0, pageSize),
-                      // Material joins the filled song rows into one
+                      // Material joins a kind's filled rows into one
                       // connected list, which runs on across pages and ends
                       // at the last row shown.
-                      itemBuilder: (context, index) =>
-                          kind != LibrarySearchKind.songs
-                          ? _row(hits[index])
-                          : TrackCardSegment(
-                              first: page == 0 && index == 0,
-                              last:
-                                  index == hits.length.clamp(0, pageSize) - 1 &&
-                                  (_kind == null ||
-                                      page == _pages - 1 ||
-                                      hits.length <= pageSize),
-                              child: _row(hits[index]),
-                            ),
+                      itemBuilder: (context, index) => TrackCardSegment(
+                        first: page == 0 && index == 0,
+                        last:
+                            index == hits.length.clamp(0, pageSize) - 1 &&
+                            (_kind == null ||
+                                page == _pages - 1 ||
+                                hits.length <= pageSize),
+                        child: _row(hits[index]),
+                      ),
                     ),
             );
           }
@@ -1029,18 +1213,23 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           slivers.add(
             SliverToBoxAdapter(
               child: Center(
-                child: ExpressiveButton(
-                  text: true,
-                  icon: const Icon(Icons.refresh),
-                  onPressed: () {
-                    if (_lyricsSearch) {
-                      ref.invalidate(libraryLyricsIndexProvider);
-                      ref.invalidate(libraryLyricsSearchProvider(request));
-                    } else {
-                      ref.invalidate(librarySearchProvider(request));
-                    }
-                  },
-                  child: Text('${_label(kind)} · ${context.l10n.dialogRetry}'),
+                // A Mornye computer draws it as a small push button.
+                child: DesktopPushButtonScope(
+                  child: ExpressiveButton(
+                    text: true,
+                    icon: const Icon(Icons.refresh),
+                    onPressed: () {
+                      if (_lyricsSearch) {
+                        ref.invalidate(libraryLyricsIndexProvider);
+                        ref.invalidate(libraryLyricsSearchProvider(request));
+                      } else {
+                        ref.invalidate(metadataProvider(request));
+                      }
+                    },
+                    child: Text(
+                      '${_label(kind)} · ${context.l10n.dialogRetry}',
+                    ),
+                  ),
                 ),
               ),
             ),
@@ -1053,7 +1242,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           SliverToBoxAdapter(
             child: Center(
               child: AppIconButton(
-                tooltip: _label(kind),
+                tooltip: context.l10n.librarySearchShowMore,
                 icon: const Icon(Icons.expand_more),
                 onPressed: () => setState(() => _pages++),
               ),
@@ -1072,14 +1261,13 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       );
     } else if (!hasResults && !failed) {
+      // Titled like the online search's empty result.
       slivers.add(
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(32),
-            child: Text(
-              context.l10n.searchEmptyResultSubtitle,
-              textAlign: TextAlign.center,
-            ),
+          child: EmptyState(
+            icon: Icons.manage_search,
+            title: context.l10n.searchNoResults,
+            message: context.l10n.searchEmptyResultSubtitle,
           ),
         ),
       );
@@ -1095,4 +1283,59 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     }
     return slivers;
   }
+}
+
+String _kindLabel(BuildContext context, LibrarySearchKind kind) =>
+    switch (kind) {
+      LibrarySearchKind.songs => context.l10n.searchSongs,
+      LibrarySearchKind.albums => context.l10n.searchAlbums,
+      LibrarySearchKind.artists => context.l10n.searchArtists,
+      LibrarySearchKind.playlists => context.l10n.searchPlaylists,
+    };
+
+/// The row of search filters: every kind unless [showKinds] is false, then
+/// Lyrics.
+class _LibrarySearchChips extends StatelessWidget {
+  const _LibrarySearchChips({
+    required this.kind,
+    required this.lyrics,
+    required this.showKinds,
+    required this.onSelect,
+    required this.onSelectLyrics,
+  });
+
+  final LibrarySearchKind? kind;
+  final bool lyrics;
+  final bool showKinds;
+  final ValueChanged<LibrarySearchKind?> onSelect;
+  final VoidCallback onSelectLyrics;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    scrollDirection: Axis.horizontal,
+    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+    child: Row(
+      spacing: 8,
+      children: [
+        if (showKinds)
+          for (final kind in [null, ...LibrarySearchKind.values])
+            AppChoiceChip(
+              label: Text(
+                kind == null
+                    ? context.l10n.historyFilterAll
+                    : _kindLabel(context, kind),
+              ),
+              selected: !lyrics && this.kind == kind,
+              singleChoice: true,
+              onSelected: (_) => onSelect(kind),
+            ),
+        AppChoiceChip(
+          label: Text(context.l10n.trackLyrics),
+          selected: lyrics,
+          singleChoice: true,
+          onSelected: (_) => onSelectLyrics(),
+        ),
+      ],
+    ),
+  );
 }

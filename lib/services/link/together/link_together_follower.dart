@@ -65,7 +65,8 @@ class LinkTogetherFollower {
   /// outwards, the next ones first.
   int? find(TrackRef track) {
     final length = _deck.length;
-    if (length == 0) return null;
+    // Only songs play together.
+    if (length == 0 || !track.kind.isSong) return null;
     final current = _deck.read().index;
     final start = current < 0 || current >= length ? 0 : current;
     bool matches(int index) => linkTogetherSameTrack(_deck.refAt(index), track);

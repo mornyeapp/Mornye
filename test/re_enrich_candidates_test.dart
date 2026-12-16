@@ -6,7 +6,12 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/metadata_editor_fields.dart';
 import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
 
@@ -172,6 +177,84 @@ void main() {
     expect((await picked)?['id'], '4');
   });
 
+  for (final computer in [true, false]) {
+    testWidgets(
+      computer
+          ? 'a Mornye computer panel lists results as plain rows'
+          : 'a Mornye phone keeps its result tiles',
+      (tester) async {
+        debugDesktopPlatformOverride = computer;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        tester.view.physicalSize = const Size(1400, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        Future<Map<String, dynamic>?>? picked;
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: MornyeTheme.build(Brightness.dark),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => picked = showReEnrichCandidateSheet(
+                      context,
+                      candidates: [
+                        _candidate('1', 'exact'),
+                        _candidate('2', 'weak'),
+                        _candidate('3', 'other'),
+                      ],
+                      title: 'Re-enrich',
+                      providerName: (id) => 'Provider A',
+                    ),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        final desktop = find.byKey(
+          const ValueKey('re-enrich-candidates-desktop'),
+        );
+        if (!computer) {
+          expect(desktop, findsNothing);
+          expect(find.byType(ListTile), findsWidgets);
+          return;
+        }
+        expect(desktop, findsOneWidget);
+        expect(find.byType(ListTile), findsNothing);
+        expect(find.byType(MetadataEditorOptions), findsNothing);
+        expect(tester.widget<Text>(find.text('Song 1')).style?.fontSize, 13);
+        final line = tester.widget<Text>(find.text('Provider A · Same ISRC'));
+        expect(line.style?.fontSize, 11);
+        expect(
+          find.widgetWithText(DesktopTextAction, 'Show 1 more result'),
+          findsOneWidget,
+        );
+        await tester.tap(find.text('Show 1 more result'));
+        await tester.pumpAndSettle();
+        expect(find.text('Song 3'), findsOneWidget);
+        expect(find.byType(DesktopHairline), findsOneWidget);
+
+        await tester.tap(find.text('Song 3'));
+        await tester.pumpAndSettle();
+        expect((await picked)?['id'], '3');
+
+        await tester.tap(find.text('Open'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.widgetWithText(DesktopPushButton, 'Cancel'));
+        await tester.pumpAndSettle();
+        expect(await picked, isNull);
+        expect(desktop, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   testWidgets('with nothing close, the other results show at once', (
     tester,
   ) async {
@@ -243,6 +326,55 @@ void main() {
     final applied = await result;
     expect(applied?.single.chosen?['id'], 'x');
     expect(applied?.single.changes.single.newValue, 'Genre x');
+  });
+
+  testWidgets('a picked result that cannot be looked up says so', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(800, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final unmatched = BatchReEnrichPreview(
+      item: _song('1'),
+      updateFields: const ['genre'],
+      enrichedMetadata: const {},
+      changes: const [],
+      match: ReEnrichMatch.none,
+      candidates: [_candidate('x', 'weak'), _candidate('y', 'other')],
+    );
+    var fail = true;
+    await tester.pumpWidget(
+      _host(
+        (context) => showReEnrichReviewSheet(
+          context,
+          previews: [unmatched],
+          providerName: (id) => 'Provider A',
+          onChoose: (preview, candidate) async => fail
+              ? null
+              : preview.withChoice(candidate, {'genre': candidate['genre']}),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    const message =
+        'This result could not be loaded. Try again or pick another one.';
+    expect(find.text(message), findsNothing);
+
+    await tester.tap(find.text('Choose a result'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Song x'));
+    await tester.pumpAndSettle();
+    expect(find.text(message), findsOneWidget);
+    expect(find.text('Choose a result'), findsOneWidget);
+
+    fail = false;
+    await tester.tap(find.text('Choose a result'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Song x'));
+    await tester.pumpAndSettle();
+    expect(find.text(message), findsNothing);
+    expect(find.text('Change result'), findsOneWidget);
   });
 
   test('candidate requests ask for results only in previews', () {

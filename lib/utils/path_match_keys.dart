@@ -169,7 +169,9 @@ Set<String> _buildPathMatchKeys(
   addNormalized(cleaned);
   if (windowsPath != null) addNormalized(windowsPath);
 
-  if (includeExtensionless) {
+  // NAS downloads are converted before upload. Files in two formats can
+  // coexist under the same name on the server.
+  if (includeExtensionless && !cleaned.startsWith('network://')) {
     final extensionStrippedKeys = <String>{};
     for (final key in keys) {
       if (key.startsWith('windows-file:')) continue;

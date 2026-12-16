@@ -20,6 +20,7 @@ void main() {
     required String source,
     required String path,
     String? isrc,
+    String albumName = 'LP',
   }) => db.insert(
     'library',
     LibraryRowMapper.encode(
@@ -28,7 +29,7 @@ void main() {
         sourceId: source,
         trackName: 'Song',
         artistName: 'Band',
-        albumName: 'LP',
+        albumName: albumName,
         filePath: path,
         scannedAt: DateTime.utc(2026, 11, 1),
         format: 'flac',
@@ -100,6 +101,32 @@ void main() {
       expect(found[1]?['filePath'], '/music/Band/Song.flac');
       // A row asked for by its id is still that row.
       expect(found[2]?['id'], 'a-host');
+    },
+  );
+
+  test(
+    'a scanned recording in another edition does not skip an album download',
+    () async {
+      final library = LibraryDatabase.instance;
+      const query = LocalLibraryBatchLookupRequest(
+        trackName: 'Song',
+        artistName: 'Band',
+        isrc: 'USAAA2600001',
+        albumName: 'LP (Deluxe)',
+      );
+      expect((await library.findExistingBatch([query])).single, isNull);
+      await add(
+        await library.database,
+        id: 'deluxe',
+        source: 'music',
+        path: '/deluxe/Song.flac',
+        isrc: query.isrc,
+        albumName: query.albumName!,
+      );
+      expect(
+        (await library.findExistingBatch([query])).single?['id'],
+        'deluxe',
+      );
     },
   );
 

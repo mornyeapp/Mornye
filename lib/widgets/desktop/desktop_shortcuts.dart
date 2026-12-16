@@ -189,10 +189,10 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
   }
 
   void _selectDestination(int position) {
-    final context = _rootNavigator?.context ?? this.context;
+    final settings = ref.read(settingsProvider);
     final tabs = desktopDestinationTabs(
-      mornye: context.isMornye,
-      showStore: ref.read(settingsProvider).showExtensionStore,
+      showStore: settings.showExtensionStore,
+      showRadio: settings.showsRadioTab,
     );
     if (position < 1 || position > tabs.length) return;
     final tab = tabs[position - 1];
@@ -219,7 +219,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
 
   bool get _canCloseTopLayer =>
       _rootNavigator?.canPop() == true ||
-      canDismissDesktopPlayerLayer(_windowWidth, mornye: context.isMornye) ||
+      canDismissDesktopPlayerLayer(_windowWidth) ||
       ShellNavigationService.activeBackNavigator()?.canPop() == true;
 
   /// Closes what Escape closes: a dialog or page over the shell first, then
@@ -231,7 +231,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
       unawaited(root.maybePop());
       return;
     }
-    if (dismissDesktopPlayerLayer(_windowWidth, mornye: context.isMornye)) {
+    if (dismissDesktopPlayerLayer(_windowWidth)) {
       return;
     }
     final tab = ShellNavigationService.activeBackNavigator();
@@ -408,6 +408,9 @@ class _DesktopMenuBarState extends ConsumerState<_DesktopMenuBar> {
     final showStore = ref.watch(
       settingsProvider.select((s) => s.showExtensionStore),
     );
+    final showRadio = ref.watch(
+      settingsProvider.select((s) => s.showsRadioTab),
+    );
     final fullScreen = desktopWindowFullScreen.value;
     final mode = desktopWindowMode.value;
     final shown = (
@@ -417,6 +420,7 @@ class _DesktopMenuBarState extends ConsumerState<_DesktopMenuBar> {
       mornye,
       showPlayer,
       showStore,
+      showRadio,
       fullScreen,
       mode,
       desktopMiniPlayerSupported,
@@ -426,7 +430,10 @@ class _DesktopMenuBarState extends ConsumerState<_DesktopMenuBar> {
       _menus = _buildMenus(
         l10n: l10n,
         material: material,
-        tabs: desktopDestinationTabs(mornye: mornye, showStore: showStore),
+        tabs: desktopDestinationTabs(
+          showStore: showStore,
+          showRadio: showRadio,
+        ),
         showPlayer: showPlayer,
         fullScreen: fullScreen,
         mode: mode,
@@ -447,6 +454,7 @@ class _DesktopMenuBarState extends ConsumerState<_DesktopMenuBar> {
     String tabLabel(ShellTab tab) => switch (tab) {
       ShellTab.home => l10n.navHome,
       ShellTab.library => l10n.navLibrary,
+      ShellTab.radio => l10n.navRadio,
       ShellTab.repository => l10n.navStore,
       ShellTab.search => l10n.mornyeSearch,
       ShellTab.settings => l10n.navSettings,

@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Каталог радіостанцій із прямим ефіром, який підтримує спільнота.",
   "aboutLinks": "Посилання",
   "@aboutLinks": {
     "description": "Section for external links"
@@ -2158,6 +2159,8 @@
   "@trackDiscNumber": {
     "description": "Metadata label - disc number"
   },
+  "albumTrackFormatSetting": "Показувати формат файлу в альбомах",
+  "albumTrackDurationSetting": "Тривалість треків в альбомах",
   "trackDuration": "Тривалість",
   "@trackDuration": {
     "description": "Metadata label - track length"
@@ -2194,7 +2197,7 @@
   "@trackGenre": {
     "description": "Metadata label - music genre"
   },
-  "trackLabel": "Обкладинка",
+  "trackLabel": "Лейбл",
   "@trackLabel": {
     "description": "Metadata label - record label"
   },
@@ -5314,7 +5317,7 @@
   "@editMetadataFieldIsrc": {
     "description": "Chip label for ISRC field in auto-fill selector"
   },
-  "editMetadataFieldLabel": "Обкладинка",
+  "editMetadataFieldLabel": "Лейбл",
   "@editMetadataFieldLabel": {
     "description": "Chip label for label field in auto-fill selector"
   },
@@ -8285,18 +8288,6 @@
         "type": "String"
       }
     }
-  },
-  "homeTaglineListening": "Що слухаємо?",
-  "@homeTaglineListening": {
-    "description": "Rotating Home prompt under the greeting"
-  },
-  "homeTaglineLink": "Маєте посилання? Вставте його в пошук",
-  "@homeTaglineLink": {
-    "description": "Rotating Home prompt explaining that links can be pasted into search"
-  },
-  "homeTaglineDiscover": "Шукайте наступний улюблений альбом",
-  "@homeTaglineDiscover": {
-    "description": "Rotating Home prompt under the greeting"
   },
   "homeContinueListening": "Продовжити відтворення",
   "@homeContinueListening": {

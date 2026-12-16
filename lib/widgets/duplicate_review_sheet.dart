@@ -1,10 +1,20 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoColors, CupertinoDynamicColor, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart'
+    show desktopInfoNoteStyle;
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopGlyphButton, DesktopHairline, DesktopTextAction;
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
@@ -54,6 +64,11 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
   late Future<List<IsrcDuplicateGroup>> _groupsFuture;
   bool _deletedLocalRows = false;
   bool _deleteActionInProgress = false;
+
+  /// What the last delete did. It shows in the sheet, as a page snackbar
+  /// would be painted behind it.
+  String? _notice;
+  bool _noticeIsError = false;
 
   @override
   void initState() {
@@ -159,9 +174,13 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
       },
     );
     if (!mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.snackbarDeletedTracks(deleted))),
-    );
+    final failed = entries.length - deleted;
+    _notice = [
+      if (deleted > 0 || failed == 0)
+        context.l10n.snackbarDeletedTracks(deleted),
+      if (failed > 0) context.l10n.duplicatesCopiesNotDeleted(failed),
+    ].join('\n');
+    _noticeIsError = failed > 0;
     _reload();
   }
 
@@ -179,9 +198,8 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
       }
     } catch (error) {
       if (mounted) {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(SnackBar(content: Text(context.friendlyError(error))));
+        _notice = context.friendlyError(error);
+        _noticeIsError = true;
         _reload();
       }
     } finally {
@@ -237,6 +255,9 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
     return FutureBuilder<List<IsrcDuplicateGroup>>(
       future: _groupsFuture,
       builder: (context, snapshot) {
+        if (context.isMornye && isDesktopPlatform) {
+          return _desktop(context, snapshot);
+        }
         if (snapshot.connectionState != ConnectionState.done) {
           return const Padding(
             padding: EdgeInsets.all(32),
@@ -268,11 +289,18 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
         if (groups.isEmpty) {
           return Padding(
             padding: const EdgeInsets.fromLTRB(24, 8, 24, 32),
-            child: Text(
-              context.l10n.duplicatesEmpty,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ?_buildNotice(context, colorScheme),
+                Text(
+                  context.l10n.duplicatesEmpty,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ],
             ),
           );
         }
@@ -295,6 +323,221 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
     );
   }
 
+  /// The review on a computer panel: each song a 13 pt heading with Keep
+  /// best at its end over plain rows for its copies, and the panel's push
+  /// buttons at the bottom right.
+  Widget _desktop(
+    BuildContext context,
+    AsyncSnapshot<List<IsrcDuplicateGroup>> snapshot,
+  ) {
+    final l10n = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    final gutter = context.tokens.gapXl;
+    final gray = desktopInfoNoteStyle(context);
+    final groups = snapshot.data ?? const <IsrcDuplicateGroup>[];
+    final done = snapshot.connectionState == ConnectionState.done;
+    final notice = _notice;
+    Widget quiet(String text) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      child: Text(text, textAlign: TextAlign.center, style: gray),
+    );
+    final Widget body;
+    if (!done) {
+      body = const Padding(
+        padding: EdgeInsets.all(18),
+        child: Center(
+          heightFactor: 1,
+          child: AppLoadingIndicator(size: 16, strokeWidth: 2),
+        ),
+      );
+    } else if (snapshot.hasError) {
+      body = quiet(context.friendlyError(snapshot.error!));
+    } else if (groups.isEmpty) {
+      body = quiet(l10n.duplicatesEmpty);
+    } else {
+      body = ListView.builder(
+        shrinkWrap: groups.length <= 12,
+        padding: EdgeInsets.zero,
+        itemCount: groups.length,
+        itemBuilder: (context, index) => _desktopGroup(
+          context,
+          groups[index],
+          last: index == groups.length - 1,
+        ),
+      );
+    }
+    return Padding(
+      key: const ValueKey('duplicate-review-desktop'),
+      padding: EdgeInsets.symmetric(horizontal: gutter),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (notice != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(
+                notice,
+                style: gray.copyWith(
+                  color: _noticeIsError ? colors.error : colors.onSurface,
+                ),
+              ),
+            ),
+          if (done && !snapshot.hasError && groups.isNotEmpty)
+            const DesktopHairline(),
+          Flexible(child: body),
+          if (done && !snapshot.hasError && groups.isNotEmpty)
+            const DesktopHairline(),
+          DesktopSheetButtons(
+            children: [
+              if (done && snapshot.hasError)
+                DesktopPushButton(label: l10n.dialogRetry, onPressed: _reload)
+              else if (groups.isNotEmpty)
+                DesktopPushButton(
+                  label: l10n.duplicatesKeepBestAll,
+                  destructive: true,
+                  busy: _deleteActionInProgress,
+                  onPressed: _deleteActionInProgress
+                      ? null
+                      : () => _keepBestAll(groups),
+                ),
+              DesktopPushButton(
+                label: l10n.dialogDone,
+                accent: true,
+                onPressed: () => Navigator.maybePop(context),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _desktopGroup(
+    BuildContext context,
+    IsrcDuplicateGroup group, {
+    required bool last,
+  }) {
+    final l10n = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    final first = group.entries.first;
+    final busy = _deleteActionInProgress;
+    final red = CupertinoDynamicColor.resolve(
+      CupertinoColors.systemRed,
+      context,
+    );
+    const indent = 16.0;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(top: 10, bottom: 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      first.trackName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        height: 16 / 13,
+                        fontWeight: FontWeight.w600,
+                        color: colors.onSurface,
+                      ),
+                    ),
+                    Text(
+                      [
+                        first.artistName,
+                        group.isrc,
+                      ].where((part) => part.trim().isNotEmpty).join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 14 / 11,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              DesktopTextAction(
+                label: l10n.duplicatesKeepBest,
+                onPressed: busy ? null : () => _keepBest(group),
+              ),
+            ],
+          ),
+        ),
+        for (var i = 0; i < group.entries.length; i++) ...[
+          const DesktopHairline(indent: indent),
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(indent, 6, 0, 6),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        _qualityLabel(group.entries[i]),
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 16 / 13,
+                          color: colors.onSurface,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      Text(
+                        _displayPath(group.entries[i].filePath),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 14 / 11,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                DesktopGlyphButton(
+                  icon: CupertinoIcons.trash,
+                  label: l10n.dialogDelete,
+                  color: red,
+                  onPressed: busy
+                      ? null
+                      : () => _deleteSingle(group, group.entries[i]),
+                ),
+              ],
+            ),
+          ),
+        ],
+        if (!last) ...[const SizedBox(height: 4), const DesktopHairline()],
+      ],
+    );
+  }
+
+  Widget? _buildNotice(BuildContext context, ColorScheme colorScheme) {
+    final notice = _notice;
+    if (notice == null) return null;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Text(
+        notice,
+        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+          color: _noticeIsError ? colorScheme.error : colorScheme.onSurface,
+        ),
+      ),
+    );
+  }
+
   Widget _buildKeepBestAllAction(
     BuildContext context,
     ColorScheme colorScheme,
@@ -302,25 +545,29 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
   ) {
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      child: SizedBox(
-        width: double.infinity,
-        child: ExpressiveButton(
-          onPressed: _deleteActionInProgress
-              ? null
-              : () => _keepBestAll(groups),
-          style: FilledButton.styleFrom(
-            backgroundColor: colorScheme.error,
-            foregroundColor: colorScheme.onError,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ?_buildNotice(context, colorScheme),
+          ExpressiveButton(
+            onPressed: _deleteActionInProgress
+                ? null
+                : () => _keepBestAll(groups),
+            style: FilledButton.styleFrom(
+              backgroundColor: colorScheme.error,
+              foregroundColor: colorScheme.onError,
+            ),
+            icon: _deleteActionInProgress
+                ? AppLoadingIndicator(
+                    size: 18,
+                    strokeWidth: 2,
+                    color: colorScheme.onError,
+                  )
+                : const Icon(Icons.delete_sweep_outlined),
+            child: Text(context.l10n.duplicatesKeepBestAll),
           ),
-          icon: _deleteActionInProgress
-              ? AppLoadingIndicator(
-                  size: 18,
-                  strokeWidth: 2,
-                  color: colorScheme.onError,
-                )
-              : const Icon(Icons.delete_sweep_outlined),
-          child: Text(context.l10n.duplicatesKeepBestAll),
-        ),
+        ],
       ),
     );
   }

@@ -4,6 +4,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
 
+import '../utils/raster_snapshots.dart';
+
 /// A Gaussian blur of [child] that is drawn from a cached image once the
 /// child has stopped changing.
 ///
@@ -103,8 +105,15 @@ class RenderSettledBlur extends RenderProxyBox with WidgetsBindingObserver {
   @visibleForTesting
   ui.Image? get debugImage => _image;
 
-  bool get _canSnapshot =>
-      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+  bool get _canSnapshot {
+    final state = WidgetsBinding.instance.lifecycleState;
+    return (state == null || state == AppLifecycleState.resumed) &&
+        RasterSnapshots.ready;
+  }
+
+  void _snapshotsChanged() {
+    if (RasterSnapshots.ready) markNeedsPaint();
+  }
 
   // Keeps the blur on its own layer, so moving it reuses that layer.
   @override
@@ -206,6 +215,7 @@ class RenderSettledBlur extends RenderProxyBox with WidgetsBindingObserver {
   void attach(PipelineOwner owner) {
     super.attach(owner);
     WidgetsBinding.instance.addObserver(this);
+    RasterSnapshots.readiness.addListener(_snapshotsChanged);
     // Moved boxes repaint, as their old layer may hold an unchecked live blur.
     markNeedsPaint();
   }
@@ -220,6 +230,7 @@ class RenderSettledBlur extends RenderProxyBox with WidgetsBindingObserver {
   @override
   void detach() {
     WidgetsBinding.instance.removeObserver(this);
+    RasterSnapshots.readiness.removeListener(_snapshotsChanged);
     _live.layer = null;
     _disposeImage();
     super.detach();

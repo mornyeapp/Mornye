@@ -152,7 +152,7 @@ void main() {
         expect(accepted, 1);
         // Ends like a conversion on this phone: progress, then the result.
         expect(find.byType(BatchProgressDialog), findsNothing);
-        expect(find.text('Converted 1 of 1 tracks to FLAC'), findsOneWidget);
+        expect(find.text('Converted 1 of 1 track to FLAC'), findsOneWidget);
         await tester.pumpWidget(const SizedBox.shrink());
       },
     );
@@ -199,6 +199,8 @@ void main() {
         // The same words as the actions on this phone's songs.
         expect(find.text(label), findsOneWidget);
       }
+      // A download would land on this phone, not beside the computer's file.
+      expect(find.text('Re-download'), findsNothing);
       expect(find.textContaining('on Studio PC'), findsNothing);
       expect(client.posts, isEmpty);
       await tester.pumpWidget(const SizedBox.shrink());
@@ -352,6 +354,65 @@ void main() {
     );
     // The selection sheet would cover the message.
     expect(selectionEnded, 1);
+    expect(client.posts, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('songs no format can take say so instead of a failure', (
+    tester,
+  ) async {
+    final client = FakeLinkClient();
+    final container = ProviderContainer(
+      overrides: [linkPhoneClientProvider.overrideWithValue(client)],
+    );
+    addTearDown(() async {
+      container.dispose();
+      await client.close();
+    });
+    final odd = UnifiedLibraryItem.fromLocalLibrary(
+      LocalLibraryItem(
+        id: 'phone_odd',
+        trackName: 'Odd',
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: linkDesktopSongSource(
+          linkTestServer,
+          'l:odd_song',
+          format: 'xyz',
+        ),
+        format: 'xyz',
+        scannedAt: DateTime(2026),
+      ),
+    );
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => unawaited(
+                  runLinkLibraryAction(context, container, [
+                    odd,
+                  ], LinkLibraryAction.convert),
+                ),
+                child: const Text('Remote convert'),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Remote convert'));
+    await tester.pump();
+
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(find.text(l10n.selectionConvertNoConvertible), findsOneWidget);
+    expect(find.text(l10n.trackConvertFailed), findsNothing);
+    expect(find.byType(BatchConvertSheet), findsNothing);
     expect(client.posts, isEmpty);
     await tester.pumpWidget(const SizedBox.shrink());
   });

@@ -5,10 +5,6 @@ use base64::Engine;
 use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Seek, SeekFrom};
 
-pub(super) fn flac(reader: &mut (impl Read + Seek)) -> Result<AudioMetadata, String> {
-    flac_inner(reader, None).map_err(|error| format!("failed to parse FLAC file: {error}"))
-}
-
 pub(super) fn flac_cover(reader: &mut (impl Read + Seek)) -> Result<CoverArt, String> {
     let mut cover = None;
     flac_with_cover(reader, &mut cover)?;
@@ -19,9 +15,17 @@ pub(super) fn flac_with_cover(
     reader: &mut (impl Read + Seek),
     cover: &mut Option<CoverArt>,
 ) -> Result<AudioMetadata, String> {
-    let metadata = flac_inner(reader, Some(cover))
+    flac_with_options(reader, Some(cover), None)
+}
+
+pub(super) fn flac_with_options(
+    reader: &mut (impl Read + Seek),
+    mut cover: Option<&mut Option<CoverArt>>,
+    quality: Option<&mut Option<crate::media::AudioQuality>>,
+) -> Result<AudioMetadata, String> {
+    let metadata = flac_inner(reader, cover.as_deref_mut(), quality)
         .map_err(|error| format!("failed to parse FLAC file: {error}"))?;
-    if let Some(cover) = cover {
+    if let Some(Some(cover)) = cover {
         cover.mime = if cover.data.len() > 8 && &cover.data[1..4] == b"PNG" {
             "image/png"
         } else {
@@ -55,6 +59,7 @@ pub(super) fn flac_start(reader: &mut (impl Read + Seek)) -> Result<u64, String>
 fn flac_inner(
     reader: &mut (impl Read + Seek),
     mut cover: Option<&mut Option<CoverArt>>,
+    mut quality: Option<&mut Option<crate::media::AudioQuality>>,
 ) -> Result<AudioMetadata, String> {
     let start = flac_start(reader)?;
     let end = seek(reader, SeekFrom::End(0))?;
@@ -62,9 +67,11 @@ fn flac_inner(
     let mut metadata = AudioMetadata::default();
     let mut found = false;
     let mut front_cover = false;
+    let mut first_block = true;
     loop {
         let mut header = [0; 4];
         exact(reader, &mut header)?;
+        let block_type = header[0] & 0x7f;
         let length = u32::from_be_bytes([0, header[1], header[2], header[3]]);
         let position = reader
             .stream_position()
@@ -77,7 +84,13 @@ fn flac_inner(
             }
             .into());
         }
-        if header[0] & 0x7f == 4 && !found {
+        if first_block && block_type == 0 && length == 34 && quality.is_some() {
+            let mut info = [0u8; 34];
+            exact(reader, &mut info)?;
+            if let Some(slot) = quality.as_deref_mut() {
+                *slot = Some(crate::media::flac_quality(&info));
+            }
+        } else if block_type == 4 && !found {
             let data = bytes(reader, length as usize)?;
             // FLAC uses the first valid Vorbis block; later blocks do not merge.
             if valid_comments(&data) {
@@ -87,7 +100,7 @@ fn flac_inner(
                 );
                 found = true;
             }
-        } else if header[0] & 0x7f == 6 && !front_cover && cover.is_some() {
+        } else if block_type == 6 && !front_cover && cover.is_some() {
             let data = bytes(reader, length as usize)?;
             if let Some((kind, picture)) = picture_block(&data, false)
                 && let Some(cover) = cover.as_deref_mut()
@@ -99,11 +112,20 @@ fn flac_inner(
         } else {
             seek(reader, SeekFrom::Current(i64::from(length)))?;
         }
+        first_block = false;
         if header[0] & 0x80 != 0 {
             let mut sync = [0; 2];
             exact(reader, &mut sync)?;
             if sync[0] != 0xff || sync[1] >> 2 != 0x3e {
                 return Err("frames do not begin with sync code".into());
+            }
+            if let Some(Some(found)) = quality.as_deref_mut() {
+                let start = reader
+                    .stream_position()
+                    .map_err(|error| error.to_string())?
+                    - 2;
+                let bitrate = crate::media::flac_audio_bitrate(reader, start, found);
+                found.bitrate = bitrate;
             }
             return Ok(metadata);
         }
@@ -319,6 +341,44 @@ pub(crate) fn ogg_stream_is_opus(packets: &[Vec<u8>]) -> Option<bool> {
 }
 
 pub(super) fn ogg(reader: &mut impl Read) -> Result<AudioMetadata, String> {
+    ogg_inner(reader, None)
+}
+
+pub(super) fn ogg_with_cover(
+    reader: &mut impl Read,
+    cover: &mut Option<CoverArt>,
+) -> Result<AudioMetadata, String> {
+    ogg_inner(reader, Some(cover))
+}
+
+fn decode_ogg_picture_base64(value: &[u8]) -> Option<CoverArt> {
+    let has_whitespace = value
+        .iter()
+        .any(|byte| matches!(byte, b' ' | b'\t' | b'\r' | b'\n'));
+    let decoded = if has_whitespace {
+        let stripped: Vec<u8> = value
+            .iter()
+            .copied()
+            .filter(|byte| !matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
+            .collect();
+        base64::engine::general_purpose::STANDARD
+            .decode(&stripped)
+            .or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(&stripped))
+    } else {
+        base64::engine::general_purpose::STANDARD
+            .decode(value)
+            .or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(value))
+    };
+    decoded
+        .ok()
+        .and_then(|bytes| picture_block(&bytes, true))
+        .map(|(_, art)| art)
+}
+
+fn ogg_inner(
+    reader: &mut impl Read,
+    mut cover: Option<&mut Option<CoverArt>>,
+) -> Result<AudioMetadata, String> {
     let packets = ogg_comment_packets(reader)?;
     let stream = ogg_stream_is_opus(&packets);
     let packet = packets.iter().find_map(|packet| {
@@ -332,9 +392,23 @@ pub(super) fn ogg(reader: &mut impl Read) -> Result<AudioMetadata, String> {
     });
     // Every Opus and Vorbis stream has this header, so a complete one without
     // a title or artist is an untagged or partly tagged song, not a failed read.
-    packet
-        .map(|data| comments::ogg(comments::parse(data, 512 * 1024), stream == Some(true)))
-        .ok_or_else(|| "no Vorbis comments found".into())
+    let Some(data) = packet else {
+        return Err("no Vorbis comments found".into());
+    };
+    // One streaming pass: a large tag of many fields is never held at once.
+    // Only the picture may exceed the 512 KiB limit for other fields.
+    let items = comments::parse_raw(data, MAX_TAG_BYTES).filter_map(move |(key, value)| {
+        if let Some(slot) = cover.as_deref_mut()
+            && slot.is_none()
+            && key.eq_ignore_ascii_case(b"METADATA_BLOCK_PICTURE")
+        {
+            *slot = decode_ogg_picture_base64(value);
+            return None;
+        }
+        (key.len() + 1 + value.len() <= 512 * 1024).then(|| (utf8(key), utf8(value)))
+    });
+    let metadata = comments::ogg(items, stream == Some(true));
+    Ok(metadata)
 }
 
 pub(super) fn ogg_cover(reader: &mut impl Read) -> Result<CoverArt, String> {
@@ -348,20 +422,11 @@ pub(super) fn ogg_cover(reader: &mut impl Read) -> Result<CoverArt, String> {
         } else {
             continue;
         };
-        for (key, value) in comments::parse(comments, MAX_TAG_BYTES) {
-            if !key.eq_ignore_ascii_case("METADATA_BLOCK_PICTURE") {
+        for (key, value) in comments::parse_raw(comments, MAX_TAG_BYTES) {
+            if !key.eq_ignore_ascii_case(b"METADATA_BLOCK_PICTURE") {
                 continue;
             }
-            let value: Vec<_> = value
-                .bytes()
-                .filter(|byte| !matches!(byte, b' ' | b'\t' | b'\r' | b'\n'))
-                .collect();
-            let decoded = base64::engine::general_purpose::STANDARD
-                .decode(&value)
-                .or_else(|_| base64::engine::general_purpose::STANDARD_NO_PAD.decode(&value));
-            if let Ok(decoded) = decoded
-                && let Some((_, cover)) = picture_block(&decoded, true)
-            {
+            if let Some(cover) = decode_ogg_picture_base64(value) {
                 return Ok(cover);
             }
         }
@@ -463,8 +528,18 @@ fn ape_at(reader: &mut (impl Read + Seek), footer: u64) -> Result<AudioMetadata,
     Ok(metadata)
 }
 
-pub(super) fn riff(reader: &mut (impl Read + Seek), aiff: bool) -> Result<AudioMetadata, String> {
+pub(super) fn riff(
+    reader: &mut (impl Read + Seek),
+    aiff: bool,
+    cover: Option<&mut Option<CoverArt>>,
+) -> Result<AudioMetadata, String> {
     let (tag, info) = riff_chunks(reader, aiff)?;
+    if let Some(slot) = cover
+        && !tag.is_empty()
+        && let Some((data, mime)) = super::write::embedded_cover(&tag)
+    {
+        *slot = Some(CoverArt { data, mime });
+    }
     riff_metadata(&tag, &info, aiff)
 }
 

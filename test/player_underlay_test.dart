@@ -1,0 +1,185 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/widgets/motion_header_banner.dart';
+import 'package:mornye/widgets/player_underlay.dart';
+
+void main() {
+  tearDown(() {
+    NowPlayingRoute.moving.value = false;
+    NowPlayingRoute.coverLanding.value = false;
+    MotionHeaderBanner.activeVideoCount.value = 0;
+  });
+
+  SnapshotController picture(WidgetTester tester) =>
+      tester.widget<SnapshotWidget>(find.byType(SnapshotWidget)).controller;
+
+  testWidgets('the page is a picture only while the player moves', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+    );
+    expect(picture(tester).allowSnapshotting, isFalse);
+
+    NowPlayingRoute.moving.value = true;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+
+    NowPlayingRoute.moving.value = false;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a cover that starts or ends its landing takes a new picture', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+    );
+    NowPlayingRoute.moving.value = true;
+    await tester.pump();
+    var retaken = 0;
+    void count() => retaken++;
+    final controller = picture(tester)..addListener(count);
+
+    NowPlayingRoute.coverLanding.value = true;
+    expect(retaken, 1);
+    await tester.pump();
+    NowPlayingRoute.coverLanding.value = false;
+    expect(retaken, 2);
+    await tester.pump();
+    controller.removeListener(count);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a page whose mini player dips is live for the rest of the '
+      'move', (tester) async {
+    addTearDown(() => NowPlayingRoute.landingDip.value = 0);
+    await tester.pumpWidget(
+      const PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+    );
+    NowPlayingRoute.moving.value = true;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+
+    NowPlayingRoute.landingDip.value = 4;
+    expect(picture(tester).allowSnapshotting, isFalse);
+    NowPlayingRoute.landingDip.value = 0;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+
+    NowPlayingRoute.moving.value = false;
+    NowPlayingRoute.moving.value = true;
+    expect(picture(tester).allowSnapshotting, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a touched page is live for the rest of the move', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+      ),
+    );
+    NowPlayingRoute.moving.value = true;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+
+    final touch = await tester.startGesture(const Offset(100, 100));
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+    await touch.up();
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+
+    // The next move takes a picture again.
+    NowPlayingRoute.moving.value = false;
+    await tester.pump();
+    NowPlayingRoute.moving.value = true;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a touch on a resting page changes nothing', (tester) async {
+    await tester.pumpWidget(
+      const Directionality(
+        textDirection: TextDirection.ltr,
+        child: PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+      ),
+    );
+    await tester.tapAt(const Offset(100, 100));
+    await tester.pump();
+    NowPlayingRoute.moving.value = true;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a disabled underlay always paints the live page', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const PlayerUnderlay(
+        enabled: false,
+        child: ColoredBox(color: Colors.blue),
+      ),
+    );
+    NowPlayingRoute.moving.value = true;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+
+    await tester.pumpWidget(
+      const PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+    );
+    expect(picture(tester).allowSnapshotting, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('overlapping overlay motions keep the underlay snapshotted until '
+      'every overlay settles', (tester) async {
+    await tester.pumpWidget(
+      const PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+    );
+    expect(picture(tester).allowSnapshotting, isFalse);
+
+    final releaseFirst = PlayerUnderlay.beginOverlayMotion();
+    final releaseSecond = PlayerUnderlay.beginOverlayMotion();
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+
+    // Idempotent duplicate release must not underflow the ref count.
+    releaseFirst();
+    releaseFirst();
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+
+    releaseSecond();
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+  });
+
+  testWidgets('an active motion video banner keeps the underlay live', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      const PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+    );
+    final release = PlayerUnderlay.beginOverlayMotion();
+    addTearDown(release);
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+
+    MotionHeaderBanner.activeVideoCount.value = 1;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isFalse);
+
+    MotionHeaderBanner.activeVideoCount.value = 0;
+    await tester.pump();
+    expect(picture(tester).allowSnapshotting, isTrue);
+  });
+}

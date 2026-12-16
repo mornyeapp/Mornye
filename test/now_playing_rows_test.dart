@@ -399,6 +399,51 @@ void main() {
       expect(_scheme(tester, find.text('Other')).primary, isNot(cover.primary));
     });
 
+    testWidgets('a row that becomes current or stops being current swaps its '
+        'colours in one step', (tester) async {
+      final cover = ColorScheme.fromSeed(seedColor: Colors.orange);
+      PlayerArtworkTheme.debugPalette = _CachedPalette(cover);
+      addTearDown(() => PlayerArtworkTheme.debugPalette = null);
+      // Built once, so the app theme does not animate between two copies.
+      final current = ValueNotifier(0);
+      addTearDown(current.dispose);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<int>(
+            valueListenable: current,
+            builder: (context, playing, _) => Column(
+              children: [
+                for (final index in [0, 1])
+                  TrackCard(
+                    key: ValueKey(index),
+                    leading: const SizedBox.square(dimension: 56),
+                    title: 'Song $index',
+                    isCurrent: index == playing,
+                    isPlaying: true,
+                    leadingArtwork: true,
+                  ),
+              ],
+            ),
+          ),
+          currentId: 'media',
+          artUri: 'https://example.com/cover.jpg',
+        ),
+      );
+      await _pumpFor(tester, _settle);
+      final app = _scheme(tester, find.text('Song 1'));
+      expect(app, isNot(cover));
+      expect(_scheme(tester, find.text('Song 0')), cover);
+
+      current.value = 1;
+      await tester.pump();
+      for (var i = 0; i < 3; i++) {
+        expect(_scheme(tester, find.text('Song 0')), app);
+        expect(_scheme(tester, find.text('Song 1')), cover);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await _pumpFor(tester, _settle);
+    });
+
     testWidgets('text and controls on the fill take its content colour', (
       tester,
     ) async {
@@ -411,18 +456,29 @@ void main() {
       );
       PlayerArtworkTheme.debugPalette = _CachedPalette(cover);
       addTearDown(() => PlayerArtworkTheme.debugPalette = null);
-      Widget row(String title, String number, {bool current = false}) =>
-          TrackCard(
-            leading: Text(number),
-            title: title,
-            subtitle: Text('$title artist'),
-            trailing: Icon(Icons.more_vert, key: ValueKey(title)),
-            isCurrent: current,
-          );
+      Widget row(
+        String title,
+        String number,
+        String duration, {
+        bool current = false,
+        bool selected = false,
+      }) => TrackCard(
+        leading: Text(number),
+        title: title,
+        durationLabel: duration,
+        subtitle: Text('$title artist'),
+        trailing: Icon(Icons.more_vert, key: ValueKey(title)),
+        isCurrent: current,
+        isSelected: selected,
+      );
       await tester.pumpWidget(
         _app(
           Column(
-            children: [row('Song', '1', current: true), row('Other', '2')],
+            children: [
+              row('Song', '1', '3:46', current: true),
+              row('Other', '2', '2:58'),
+              row('Selected', '3', '4:21', selected: true),
+            ],
           ),
           currentId: 'media',
           artUri: 'https://example.com/cover.jpg',
@@ -439,13 +495,16 @@ void main() {
           _scheme(tester, find.byKey(ValueKey(title)));
 
       expect(textColor('Song artist'), cover.onPrimaryContainer);
+      expect(textColor('3:46'), cover.onPrimaryContainer);
       expect(textColor('1'), cover.onPrimaryContainer);
       expect(trailing('Song').onSurfaceVariant, cover.onPrimaryContainer);
       expect(trailing('Song').primary, cover.onPrimaryContainer);
       expect(trailing('Song').onPrimary, cover.primaryContainer);
       // Other rows keep the app's supporting colour.
       final app = _scheme(tester, find.text('Other'));
+      expect(textColor('4:21'), app.onSecondaryContainer);
       expect(textColor('Other artist'), app.onSurfaceVariant);
+      expect(textColor('2:58'), app.onSurfaceVariant);
       expect(textColor('2'), app.onSurfaceVariant);
       expect(trailing('Other'), app);
     });
@@ -672,7 +731,8 @@ void main() {
     Widget tile({required bool current}) => AlbumTrackTile(
       trackNumber: 1,
       trackName: 'Song',
-      subtitle: const Text('Artist'),
+      artist: 'Artist',
+      filePath: '/music/song.flac',
       isSelectionMode: false,
       isSelected: false,
       onToggleSelection: () {},

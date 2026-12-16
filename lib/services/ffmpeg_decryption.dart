@@ -1,8 +1,11 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
+import 'package:mornye/services/dolby_audio_file.dart';
 import 'package:mornye/services/ffmpeg_models.dart';
 import 'package:mornye/services/ffmpeg_support.dart';
+import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/logger.dart';
 
 final _log = AppLogger('FFmpeg');
@@ -73,6 +76,55 @@ abstract final class FFmpegDecryption {
     return '.flac';
   }
 
+  static Future<bool> _writeAc4Mp4(
+    String input,
+    String key,
+    Uint8List entry,
+    String output,
+  ) async {
+    final work = await File(output).parent.createTemp('mornye-ac4-');
+    try {
+      final result = await FFmpegExecution.arguments([
+        '-v',
+        'error',
+        '-xerror',
+        '-decryption_key',
+        key,
+        '-i',
+        input,
+        for (final (muxer, name) in [
+          ('data', 'packets.bin'),
+          ('framecrc', 'packets.crc'),
+        ]) ...[
+          '-map',
+          '0:a:0',
+          '-c:a',
+          'copy',
+          '-f',
+          muxer,
+          '${work.path}/$name',
+        ],
+      ]);
+      if (!result.success) return false;
+      final muxed = await PlatformBridge.runNativeDataJob({
+        'operation': 'mux_ac4_mp4',
+        'directory': work.path,
+      }, bytes: entry);
+      if (muxed['written'] != true) return false;
+      await File('${work.path}/audio.partial.mp4').rename(output);
+      return true;
+    } catch (error) {
+      _log.w('Could not package AC-4 packets as MP4: $error');
+      return false;
+    } finally {
+      try {
+        await work.delete(recursive: true);
+      } on FileSystemException catch (error) {
+        _log.w('Could not clean AC-4 staging files: $error');
+      }
+    }
+  }
+
   static Future<String?> _decryptMovKeyFile({
     required String inputPath,
     required String decryptionKey,
@@ -100,8 +152,12 @@ abstract final class FFmpegDecryption {
           ? '-f mov '
           : outputPath.toLowerCase().endsWith('.flac')
           ? '-f flac '
+          : outputPath.toLowerCase().endsWith('.m4a')
+          // FFmpeg infers the iPod muxer from .m4a. Its codec list rejects
+          // E-AC-3, which the standard ISO MP4 muxer can copy unchanged.
+          ? '-f mp4 '
           : '';
-      return '-v error -decryption_key "$key" -f $demuxer -i "$inputPath" $map-c copy $muxer"$outputPath" -y';
+      return '-v error -xerror -abort_on empty_output -decryption_key "$key" -f $demuxer -i "$inputPath" $map-c copy $muxer"$outputPath" -y';
     }
 
     final candidates = _keyCandidates(decryptionKey);
@@ -138,9 +194,23 @@ abstract final class FFmpegDecryption {
     }
 
     try {
+      final ac4 = demuxer == 'mov'
+          ? await clearAc4SampleEntry(inputPath)
+          : null;
       for (final key in candidates) {
         _log.d('Executing FFmpeg decrypt command (key length: ${key.length})');
-        if (await attempt(preferredExt, key) ||
+        var packaged = false;
+        if (ac4 != null) {
+          if (plan != null) await FFmpegOutput.cleanup(plan!.workingPath);
+          plan = await FFmpegOutput.plan(
+            inputPath,
+            '.mp4',
+            deleteOriginal: deleteOriginal,
+          );
+          packaged = await _writeAc4Mp4(inputPath, key, ac4, plan!.workingPath);
+        }
+        if (packaged ||
+            await attempt(preferredExt, key) ||
             (preferredExt == '.flac' && await attempt('.m4a', key)) ||
             ((preferredExt == '.flac' || preferredExt == '.m4a') &&
                 await attempt('.mp4', key)) ||

@@ -61,6 +61,7 @@ class _Player implements MusicPlayerController {
   Future<void> playAll(
     List<PlayableMedia> items, {
     int initialIndex = 0,
+    Duration? initialPosition,
   }) async => queues.add([for (final media in items) media.source]);
 
   @override

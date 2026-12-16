@@ -13,12 +13,16 @@ import 'package:mornye/providers/runtime_profile_provider.dart'
     show mornyeGlassLevelProvider;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
 
@@ -42,6 +46,11 @@ class _LogScreenState extends State<LogScreen> {
   LogEntry? _selectionAnchor;
   int? _logUpdateFrame;
   int _scrollGeneration = 0;
+
+  /// Whether the reader scrolled away from the newest row: more than
+  /// [_readingFrom] of the list is below the screen.
+  bool _reading = false;
+  static const double _readingFrom = 24;
 
   final List<String> _levels = ['ALL', 'DEBUG', 'INFO', 'WARN', 'ERROR'];
 
@@ -84,17 +93,27 @@ class _LogScreenState extends State<LogScreen> {
         }
       }
       setState(() {});
-      if (_autoScroll && _scrollController.hasClients) {
+      if (_autoScroll && !_reading && _scrollController.hasClients) {
         _scrollToLatest(++_scrollGeneration);
       }
     });
   }
 
   void _onScroll() {
-    if (_scrollController.position.userScrollDirection !=
-        ScrollDirection.idle) {
-      _scrollGeneration++;
-    }
+    final position = _scrollController.position;
+    if (position.userScrollDirection == ScrollDirection.idle) return;
+    _scrollGeneration++;
+    // A reader who scrolled away from the newest row is left there; the
+    // page follows again once they are back at it.
+    _reading = position.extentAfter > _readingFrom;
+  }
+
+  /// Turning it on takes the reader back to the newest row at once.
+  void _toggleAutoScroll() {
+    setState(() => _autoScroll = !_autoScroll);
+    if (!_autoScroll) return;
+    _reading = false;
+    if (_scrollController.hasClients) _scrollToLatest(++_scrollGeneration);
   }
 
   Future<void> _scrollToLatest(int generation) async {
@@ -104,6 +123,7 @@ class _LogScreenState extends State<LogScreen> {
     while (mounted &&
         generation == _scrollGeneration &&
         _autoScroll &&
+        !_reading &&
         !_selectionMode &&
         _scrollController.hasClients) {
       final position = _scrollController.position;
@@ -141,15 +161,10 @@ class _LogScreenState extends State<LogScreen> {
     final logs = await _exportLogs();
     Clipboard.setData(ClipboardData(text: logs));
     if (mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(context.l10n.logCopied),
-          behavior: SnackBarBehavior.floating,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          duration: const Duration(seconds: 2),
-        ),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.logCopied),
+        duration: const Duration(seconds: 2),
       );
     }
   }
@@ -222,18 +237,15 @@ class _LogScreenState extends State<LogScreen> {
     );
     if (!mounted) return;
     _exitSelectionMode();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(context.l10n.logCopied),
-        behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-        duration: const Duration(seconds: 2),
-      ),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.logCopied),
+      duration: const Duration(seconds: 2),
     );
   }
 
   void _shareLogs() async {
-    final subject = '${context.l10n.appName} Logs';
+    final subject = context.l10n.logShareSubject(context.l10n.appName);
     final logs = await _exportLogs();
     SharePlus.instance.share(ShareParams(text: logs, subject: subject));
   }
@@ -244,7 +256,7 @@ class _LogScreenState extends State<LogScreen> {
     SharePlus.instance.share(
       ShareParams(
         text: formatLogEntries(selectedInUserOrder),
-        subject: '${context.l10n.appName} Logs',
+        subject: context.l10n.logShareSubject(context.l10n.appName),
       ),
     );
   }
@@ -266,7 +278,6 @@ class _LogScreenState extends State<LogScreen> {
   }
 
   Future<void> _showLevelPicker(BuildContext context) async {
-    final colorScheme = Theme.of(context).colorScheme;
     final level = await showAppBottomSheet<String>(
       context: context,
       title: context.l10n.logFilterLevel,
@@ -276,11 +287,9 @@ class _LogScreenState extends State<LogScreen> {
           children: [
             for (final level in _levels)
               SettingsItem(
-                title: level,
+                title: _levelLabel(context, level),
                 selected: level == _selectedLevel,
-                trailing: level == _selectedLevel
-                    ? AppIcon(Icons.check, color: colorScheme.primary)
-                    : null,
+                trailing: SettingsChoiceMark(selected: level == _selectedLevel),
                 showDivider: level != _levels.last,
                 onTap: () => Navigator.pop(sheetContext, level),
               ),
@@ -290,6 +299,10 @@ class _LogScreenState extends State<LogScreen> {
     );
     if (level != null && mounted) setState(() => _selectedLevel = level);
   }
+
+  // Level names stay as the entries print them; only "all" is a word.
+  String _levelLabel(BuildContext context, String level) =>
+      level == 'ALL' ? context.l10n.logLevelAll : level;
 
   Color _getLevelColor(String level, ColorScheme colorScheme) {
     switch (level) {
@@ -310,266 +323,329 @@ class _LogScreenState extends State<LogScreen> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final logs = _filteredLogs;
+    final isFiltered = _selectedLevel != 'ALL' || _searchQuery.isNotEmpty;
 
-    return PopScope(
-      canPop: !_selectionMode,
-      onPopInvokedWithResult: (didPop, result) {
-        if (!didPop && _selectionMode) _exitSelectionMode();
-      },
-      child: Scaffold(
-        body: CustomScrollView(
-          controller: _scrollController,
-          slivers: [
-            AppSliverHeader.page(
-              title: _selectionMode
-                  ? context.l10n.selectionSelected(_selectedEntries.length)
-                  : context.l10n.logTitle,
-              leading: _selectionMode
-                  ? AppIconButton(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).closeButtonTooltip,
-                      icon: const AppIcon(Icons.close),
-                      onPressed: _exitSelectionMode,
-                    )
-                  : null,
-              actions: _selectionMode
-                  ? [
-                      AppIconButton(
-                        icon: AppIcon(
-                          logs.isNotEmpty &&
-                                  logs.every(_selectedEntries.contains)
-                              ? Icons.deselect
-                              : Icons.select_all,
-                        ),
-                        tooltip:
-                            logs.isNotEmpty &&
-                                logs.every(_selectedEntries.contains)
-                            ? context.l10n.actionDeselect
-                            : context.l10n.actionSelectAll,
-                        onPressed: _toggleSelectAllVisible,
-                      ),
-                      AppIconButton(
-                        icon: const AppIcon(Icons.copy),
-                        tooltip: context.l10n.logCopyLogs,
-                        onPressed: _selectedEntries.isEmpty
-                            ? null
-                            : _copySelectedLogs,
-                      ),
-                      AppIconButton(
-                        icon: const AppIcon(Icons.share),
-                        tooltip: context.l10n.logShareLogs,
-                        onPressed: _selectedEntries.isEmpty
-                            ? null
-                            : _shareSelectedLogs,
-                      ),
-                    ]
-                  : [
-                      AppIconButton(
-                        icon: AppIcon(
-                          _autoScroll
-                              ? Icons.vertical_align_bottom
-                              : Icons.vertical_align_center,
-                        ),
-                        tooltip: _autoScroll
-                            ? context.l10n.logAutoScrollOn
-                            : context.l10n.logAutoScrollOff,
-                        onPressed: () =>
-                            setState(() => _autoScroll = !_autoScroll),
-                      ),
-                      AppIconButton(
-                        icon: const AppIcon(Icons.copy),
-                        tooltip: context.l10n.logCopyLogs,
-                        onPressed: _copyLogs,
-                      ),
-                      AppMenuButton<String>(
-                        icon: const AppIcon(Icons.more_vert),
+    return MornyeSettingsTheme(
+      child: PopScope(
+        canPop: !_selectionMode,
+        onPopInvokedWithResult: (didPop, result) {
+          if (!didPop && _selectionMode) _exitSelectionMode();
+        },
+        child: Scaffold(
+          body: CustomScrollView(
+            controller: _scrollController,
+            slivers: [
+              AppSliverHeader.page(
+                title: _selectionMode
+                    ? context.l10n.selectionSelected(_selectedEntries.length)
+                    : context.l10n.logTitle,
+                leading: _selectionMode
+                    ? AppIconButton(
                         tooltip: MaterialLocalizations.of(
                           context,
-                        ).showMenuTooltip,
-                        onSelected: (value) {
-                          switch (value) {
-                            case 'share':
-                              _shareLogs();
-                              break;
-                            case 'clear':
-                              _clearLogs();
-                              break;
-                          }
-                        },
-                        items: [
-                          AppMenuItem(
-                            value: 'share',
-                            label: context.l10n.logShareLogs,
-                            leading: const AppIcon(Icons.share),
+                        ).closeButtonTooltip,
+                        icon: const AppIcon.adaptive(Icons.close),
+                        onPressed: _exitSelectionMode,
+                      )
+                    : null,
+                actions: _selectionMode
+                    ? [
+                        AppIconButton(
+                          icon: AppIcon(
+                            logs.isNotEmpty &&
+                                    logs.every(_selectedEntries.contains)
+                                ? Icons.deselect
+                                : Icons.select_all,
                           ),
-                          AppMenuItem(
-                            value: 'clear',
-                            label: context.l10n.logClearLogs,
-                            leading: const AppIcon(Icons.delete_outline),
+                          tooltip:
+                              logs.isNotEmpty &&
+                                  logs.every(_selectedEntries.contains)
+                              ? context.l10n.actionDeselect
+                              : context.l10n.actionSelectAll,
+                          onPressed: _toggleSelectAllVisible,
+                        ),
+                        AppIconButton(
+                          icon: const AppIcon.adaptive(Icons.copy),
+                          tooltip: context.l10n.logCopyLogs,
+                          onPressed: _selectedEntries.isEmpty
+                              ? null
+                              : _copySelectedLogs,
+                        ),
+                        AppIconButton(
+                          icon: const AppIcon.adaptive(Icons.share),
+                          tooltip: context.l10n.logShareLogs,
+                          onPressed: _selectedEntries.isEmpty
+                              ? null
+                              : _shareSelectedLogs,
+                        ),
+                      ]
+                    : [
+                        AppIconButton(
+                          icon: AppIcon.adaptive(
+                            _autoScroll
+                                ? Icons.vertical_align_bottom
+                                : Icons.vertical_align_center,
                           ),
-                        ],
-                      ),
-                    ],
-            ),
-
-            const SliverToBoxAdapter(child: AppCrashBanner(diagnostic: true)),
-            ...settingsSectionSlivers(
-              title: context.l10n.logFilterSection,
-              children: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                  child: Row(
-                    children: [
-                      AppIcon(
-                        Icons.filter_list,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      const SizedBox(width: 16),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              context.l10n.logFilterLevel,
-                              style: Theme.of(context).textTheme.bodyLarge,
+                          tooltip: _autoScroll
+                              ? context.l10n.logAutoScrollOn
+                              : context.l10n.logAutoScrollOff,
+                          onPressed: _toggleAutoScroll,
+                        ),
+                        AppIconButton(
+                          icon: const AppIcon.adaptive(Icons.copy),
+                          tooltip: context.l10n.logCopyLogs,
+                          onPressed: _copyLogs,
+                        ),
+                        AppMenuButton<String>(
+                          icon: const AppIcon.adaptive(Icons.more_vert),
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).showMenuTooltip,
+                          onSelected: (value) {
+                            switch (value) {
+                              case 'share':
+                                _shareLogs();
+                                break;
+                              case 'clear':
+                                _clearLogs();
+                                break;
+                            }
+                          },
+                          items: [
+                            AppMenuItem(
+                              value: 'share',
+                              label: context.l10n.logShareLogs,
+                              leading: const AppIcon.adaptive(Icons.share),
                             ),
-                            const SizedBox(height: 2),
-                            Text(
-                              context.l10n.logFilterBySeverity,
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
+                            AppMenuItem(
+                              value: 'clear',
+                              label: context.l10n.logClearLogs,
+                              leading: const AppIcon.adaptive(
+                                Icons.delete_outline,
+                              ),
                             ),
                           ],
                         ),
-                      ),
-                      ExpressiveButton(
-                        tonal: true,
-                        onPressed: () => _showLevelPicker(context),
-                        icon: const Icon(Icons.arrow_drop_down, size: 20),
-                        style: FilledButton.styleFrom(
-                          minimumSize: const Size(0, 40),
-                          padding: const EdgeInsets.symmetric(horizontal: 14),
-                        ),
-                        child: Text(
-                          _selectedLevel,
-                          style: TextStyle(
-                            color: _selectedLevel == 'ALL'
-                                ? null
-                                : _getLevelColor(_selectedLevel, colorScheme),
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                if (context.isMornye)
-                  Divider(
-                    height: 1,
-                    indent: 56,
-                    endIndent: 20,
-                    color: colorScheme.outlineVariant.withValues(alpha: 0.3),
-                  ),
-                Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 12,
-                  ),
-                  child: AppSearchField(
-                    controller: _searchController,
-                    hintText: context.l10n.logSearchHint,
-                    clearTooltip: context.l10n.logClearSearch,
-                    onClear: () => setState(() => _searchQuery = ''),
-                    onChanged: (value) => setState(() => _searchQuery = value),
-                  ),
-                ),
-              ],
-            ),
-
-            SliverToBoxAdapter(
-              child: SettingsSectionHeader(
-                title: _selectedLevel != 'ALL' || _searchQuery.isNotEmpty
-                    ? context.l10n.logEntriesFiltered(logs.length)
-                    : context.l10n.logEntries(logs.length),
-              ),
-            ),
-
-            SliverToBoxAdapter(
-              child: _LogSummaryCard(logs: LogBuffer().entries),
-            ),
-
-            logs.isEmpty
-                ? SliverToBoxAdapter(
-                    child: SettingsGroup(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 48),
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AppIcon(
-                                Icons.article_outlined,
-                                size: 48,
-                                color: colorScheme.onSurfaceVariant.withValues(
-                                  alpha: 0.5,
-                                ),
-                              ),
-                              const SizedBox(height: 16),
-                              Text(
-                                context.l10n.logNoLogsYet,
-                                style: Theme.of(context).textTheme.bodyLarge
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
-                              ),
-                              const SizedBox(height: 4),
-                              Text(
-                                context.l10n.logNoLogsYetSubtitle,
-                                style: Theme.of(context).textTheme.bodyMedium
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant
-                                          .withValues(alpha: 0.7),
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
                       ],
-                    ),
-                  )
-                : SliverLayoutInfoBuilder<double>(
-                    select: (constraints) => constraints.crossAxisExtent,
-                    builder: (context, width) => SliverSettingsGroup(
-                      margin: EdgeInsets.symmetric(
-                        horizontal: settingsHorizontalInset(context, width),
-                        vertical: 4,
+              ),
+
+              const SliverToBoxAdapter(child: AppCrashBanner(diagnostic: true)),
+              ...settingsSectionSlivers(
+                title: context.l10n.logFilterSection,
+                children: [
+                  if (MornyeSettingsForm.of(context))
+                    SettingsFormChoiceRow(
+                      title: context.l10n.logFilterLevel,
+                      labels: [
+                        for (final level in _levels)
+                          _levelLabel(context, level),
+                      ],
+                      selectedIndex: _levels.indexOf(_selectedLevel),
+                      onChanged: (index) =>
+                          setState(() => _selectedLevel = _levels[index]),
+                      note: context.l10n.logFilterBySeverity,
+                    )
+                  else
+                    Padding(
+                      padding: settingsRowPadding(
+                        context,
+                        const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 12,
+                        ),
                       ),
-                      itemCount: logs.length,
-                      itemBuilder: (context, index) {
-                        final log = logs[index];
-                        return _LogEntryTile(
-                          entry: log,
-                          levelColor: _getLevelColor(log.level, colorScheme),
-                          showDivider: index < logs.length - 1,
-                          selectionMode: _selectionMode,
-                          selected: _selectedEntries.contains(log),
-                          onTap: () => _toggleEntrySelection(log),
-                          onLongPress: () => _selectionMode
-                              ? _selectRangeTo(log)
-                              : _enterSelectionMode(log),
-                        );
-                      },
+                      child: Row(
+                        children: [
+                          // A computer's rows carry no leading glyph.
+                          if (!MornyeSettingsTheme.desktopList(context)) ...[
+                            AppIcon(
+                              Icons.filter_list,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 16),
+                          ],
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  context.l10n.logFilterLevel,
+                                  style: Theme.of(context).textTheme.bodyLarge,
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  context.l10n.logFilterBySeverity,
+                                  style: Theme.of(context).textTheme.bodyMedium
+                                      ?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          ExpressiveButton(
+                            tonal: true,
+                            onPressed: () => _showLevelPicker(context),
+                            icon: const Icon(Icons.arrow_drop_down, size: 20),
+                            style: FilledButton.styleFrom(
+                              minimumSize: const Size(0, 40),
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 14,
+                              ),
+                            ),
+                            child: Text(
+                              _levelLabel(context, _selectedLevel),
+                              style: TextStyle(
+                                color: _selectedLevel == 'ALL'
+                                    ? null
+                                    : _getLevelColor(
+                                        _selectedLevel,
+                                        colorScheme,
+                                      ),
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  if (context.isMornye &&
+                      !MornyeSettingsForm.of(context) &&
+                      !MornyeSettingsTheme.desktopList(context))
+                    Divider(
+                      height: 1,
+                      indent: 56,
+                      endIndent: 20,
+                      color: colorScheme.outlineVariant.withValues(alpha: 0.3),
+                    ),
+                  Padding(
+                    padding: settingsRowPadding(
+                      context,
+                      const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    ),
+                    child: AppSearchField(
+                      compact:
+                          MornyeSettingsForm.of(context) ||
+                          MornyeSettingsTheme.desktopList(context),
+                      controller: _searchController,
+                      hintText: context.l10n.logSearchHint,
+                      clearTooltip: context.l10n.logClearSearch,
+                      onClear: () => setState(() => _searchQuery = ''),
+                      onChanged: (value) =>
+                          setState(() => _searchQuery = value),
                     ),
                   ),
+                ],
+              ),
 
-            const SliverToBoxAdapter(child: SizedBox(height: 32)),
-          ],
+              SliverToBoxAdapter(
+                child: SettingsSectionHeader(
+                  title: isFiltered
+                      ? context.l10n.logEntriesFiltered(logs.length)
+                      : context.l10n.logEntries(logs.length),
+                ),
+              ),
+
+              SliverToBoxAdapter(
+                child: _LogSummaryCard(logs: LogBuffer().entries),
+              ),
+
+              // The desktop Settings form says it as a note on its column.
+              logs.isEmpty && MornyeSettingsForm.of(context)
+                  ? SliverToBoxAdapter(
+                      child: SettingsInfoCard(
+                        icon: Icons.article_outlined,
+                        title: isFiltered ? null : context.l10n.logNoLogsYet,
+                        message: isFiltered
+                            ? context.l10n.logNoFilterMatches
+                            : context.l10n.logNoLogsYetSubtitle,
+                      ),
+                    )
+                  : logs.isEmpty
+                  ? SliverToBoxAdapter(
+                      child: SettingsGroup(
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 48),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                AppIcon(
+                                  Icons.article_outlined,
+                                  size: 48,
+                                  color: colorScheme.onSurfaceVariant
+                                      .withValues(alpha: 0.5),
+                                ),
+                                const SizedBox(height: 16),
+                                Text(
+                                  isFiltered
+                                      ? context.l10n.logNoFilterMatches
+                                      : context.l10n.logNoLogsYet,
+                                  textAlign: TextAlign.center,
+                                  style: Theme.of(context).textTheme.bodyLarge
+                                      ?.copyWith(
+                                        color: colorScheme.onSurfaceVariant,
+                                      ),
+                                ),
+                                if (!isFiltered) ...[
+                                  const SizedBox(height: 4),
+                                  Text(
+                                    context.l10n.logNoLogsYetSubtitle,
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(
+                                          color: colorScheme.onSurfaceVariant
+                                              .withValues(alpha: 0.7),
+                                        ),
+                                  ),
+                                ],
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : SliverLayoutInfoBuilder<double>(
+                      select: (constraints) => constraints.crossAxisExtent,
+                      builder: (context, width) => SliverSettingsGroup(
+                        // In the desktop form the rows' text starts on the
+                        // control column, under the section header.
+                        margin: MornyeSettingsForm.of(context)
+                            ? EdgeInsetsDirectional.fromSTEB(
+                                settingsFormColumn(width).controls - 8,
+                                4,
+                                settingsFormColumn(width).right - 8,
+                                4,
+                              )
+                            : EdgeInsets.symmetric(
+                                horizontal: settingsHorizontalInset(
+                                  context,
+                                  width,
+                                ),
+                                vertical: 4,
+                              ),
+                        itemCount: logs.length,
+                        itemBuilder: (context, index) {
+                          final log = logs[index];
+                          return _LogEntryTile(
+                            entry: log,
+                            levelColor: _getLevelColor(log.level, colorScheme),
+                            showDivider: index < logs.length - 1,
+                            selectionMode: _selectionMode,
+                            selected: _selectedEntries.contains(log),
+                            onTap: () => _toggleEntrySelection(log),
+                            onLongPress: () => _selectionMode
+                                ? _selectRangeTo(log)
+                                : _enterSelectionMode(log),
+                          );
+                        },
+                      ),
+                    ),
+
+              const NavBarSliverSpacer(),
+            ],
+          ),
         ),
       ),
     );

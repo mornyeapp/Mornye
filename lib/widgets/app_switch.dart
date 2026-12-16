@@ -1,11 +1,19 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoColors;
 import 'package:flutter/physics.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassBackdropGroup;
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 
 /// One switch style for settings, extension controls and editing sheets.
 /// Mornye keeps its wide oval thumb even when glass or motion is disabled.
@@ -36,17 +44,25 @@ class AppSwitch extends StatelessWidget {
       );
     }
     if (!context.isMornye) {
-      return adaptive
-          ? Switch.adaptive(value: value, onChanged: onChanged)
-          : Switch(value: value, onChanged: onChanged);
+      return Switch(value: value, onChanged: onChanged);
     }
 
-    return _MornyeSwitch(
+    final toggle = _MornyeSwitch(
       value: value,
       onChanged: onChanged,
       semanticLabel: semanticLabel,
     );
+    // A computer's Settings takes a smaller switch.
+    return MornyeSettingsTheme.desktopList(context)
+        ? SizedBox(
+            height: desktopHeight,
+            child: FittedBox(child: toggle),
+          )
+        : toggle;
   }
+
+  /// The switch's height in a computer's Settings.
+  static const double desktopHeight = 24;
 }
 
 class _MornyeSwitch extends StatefulWidget {
@@ -65,9 +81,20 @@ class _MornyeSwitch extends StatefulWidget {
 }
 
 class _MornyeSwitchState extends State<_MornyeSwitch>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   /// How far the thumb travels, from off to on.
   static const double _travel = 22;
+
+  /// The held lens at iOS 27's size: 58 x 38.33 around the 37 x 24 thumb.
+  static const double _heldWidthGrowth = 21;
+  static const double _heldHeightGrowth = 43 / 3;
+
+  /// The iOS 27 switch lens bends more than the selection lens.
+  static const double _heldRefractiveIndex = 1.38;
+
+  /// A tap lifts its finger before this, and keeps the thumb white.
+  static const _liftDelay = Duration(milliseconds: 200);
+  Timer? _lift;
 
   double? _dragPosition;
   bool _dragCancelled = false;
@@ -87,10 +114,41 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
   /// The finger's velocity, in thumb travels a second, for the next move.
   double? _releaseVelocity;
 
+  /// How far a held thumb has turned to glass.
+  late final AnimationController _press = AnimationController.unbounded(
+    vsync: this,
+  );
+
+  @override
+  void didUpdateWidget(_MornyeSwitch oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.onChanged == null) {
+      _lift?.cancel();
+      if (_press.value != 0) _press.value = 0;
+    }
+  }
+
   @override
   void dispose() {
+    _lift?.cancel();
     _thumb.dispose();
+    _press.dispose();
     super.dispose();
+  }
+
+  /// The lens lifts within about 120 ms and settles more slowly, as on iOS 27.
+  void _hold(bool held) {
+    _lift?.cancel();
+    if (!held && _press.value == 0 && !_press.isAnimating) return;
+    _press.animateWith(
+      SpringSimulation(
+        held ? MornyeMotion.effectsFastSpring : MornyeMotion.fastSpring,
+        _press.value,
+        held ? 1 : 0,
+        _press.velocity,
+        snapToEnd: true,
+      ),
+    );
   }
 
   /// Sends the thumb to the current value's side unless a drag holds it.
@@ -120,13 +178,77 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
   }
 
   void _place(double position) {
+    final wasOn = (_dragPosition ?? (widget.value ? 1.0 : 0.0)) >= 0.5;
     _dragPosition = position;
     _thumbTarget = null;
     _thumb.value = position;
+    if ((position >= 0.5) != wasOn) setState(() {});
   }
 
   @override
   Widget build(BuildContext context) {
+    // Only a device that draws shader lenses reads the glass settings.
+    final lensPossible =
+        MornyeGlass.shaderFiltersSupported &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (!lensPossible) return _build(context, lens: false);
+    return Consumer(
+      builder: (context, ref, _) => _build(
+        context,
+        // Where MornyeGlass would draw a lens: liquid level, clarity above
+        // its lens threshold, no contrast request.
+        lens:
+            widget.onChanged != null &&
+            ref.watch(mornyeLiquidGlassProvider) &&
+            ref.watch(mornyeBlurEnabledProvider) &&
+            MornyeTheme.glassClarityOf(context) > 0.2 &&
+            !ref.watch(
+              mornyeGlassContrastBlockedProvider(
+                MediaQuery.highContrastOf(context),
+              ),
+            ),
+      ),
+    );
+  }
+
+  /// The thumb as a clear lens, grown around its resting center.
+  Widget _heldThumb(double held) {
+    final height = 24 + _heldHeightGrowth * held;
+    final radius = BorderRadius.circular(height / 2);
+    return SizedBox(
+      width: 37,
+      height: 24,
+      child: OverflowBox(
+        minWidth: 37 + _heldWidthGrowth * held,
+        maxWidth: 37 + _heldWidthGrowth * held,
+        minHeight: height,
+        maxHeight: height,
+        // A held lens lies over the track and reads it, even inside a group.
+        child: GlassBackdropGroup(
+          enabled: false,
+          child: MornyeLiquidBackdrop(
+            borderRadius: radius,
+            interaction: true,
+            progress: held,
+            refractiveIndex: 1 + (_heldRefractiveIndex - 1) * held,
+            pinch: 1 - (1 - held) * (1 - held),
+            // The white thumb fills the growing lens and fades as it lifts.
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: Colors.white.withValues(
+                  alpha: (1 - held * 1.4).clamp(0.0, 1.0),
+                ),
+                borderRadius: radius,
+              ),
+              child: const SizedBox.expand(),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _build(BuildContext context, {required bool lens}) {
     final value = widget.value;
     final onChanged = widget.onChanged;
     final scheme = Theme.of(context).colorScheme;
@@ -135,8 +257,12 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
     final fade = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
         : MornyeMotion.effectsFast.duration;
+    // A computer's group box is lighter than a phone's, so its dark track is
+    // iOS's translucent fill rather than the gray it gives on a phone.
     final inactive = scheme.brightness == Brightness.dark
-        ? const Color(0xff39393d)
+        ? (MornyeSettingsTheme.desktopList(context)
+              ? const Color(0x5c787880)
+              : const Color(0xff39393d))
         : const Color(0xff8e8e93);
     _followValue();
 
@@ -161,12 +287,19 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
           ),
           child: child,
         ),
-        child: Container(
-          width: 37,
-          height: 24,
-          decoration: BoxDecoration(
-            color: Colors.white,
-            borderRadius: BorderRadius.circular(12),
+        child: AnimatedBuilder(
+          animation: _press,
+          builder: (context, child) {
+            final held = lens ? _press.value.clamp(0.0, 1.0) : 0.0;
+            return held > 0 ? _heldThumb(held) : child!;
+          },
+          child: Container(
+            width: 37,
+            height: 24,
+            decoration: BoxDecoration(
+              color: Colors.white,
+              borderRadius: BorderRadius.circular(12),
+            ),
           ),
         ),
       ),
@@ -174,7 +307,11 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
 
     return Listener(
       onPointerDown: (_) => _dragCancelled = false,
-      onPointerCancel: (_) => _dragCancelled = true,
+      onPointerUp: (_) => _hold(false),
+      onPointerCancel: (_) {
+        _dragCancelled = true;
+        _hold(false);
+      },
       child: Semantics(
         label: widget.semanticLabel,
         toggled: value,
@@ -190,10 +327,20 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
               // thumb uses only paint/layout, even on a page of switches.
               child: ExcludeSemantics(
                 child: GestureDetector(
+                  // The thumb turns to glass under a finger that rests on it
+                  // or drags it. A tap would only blink it clear mid-move.
+                  onHorizontalDragDown: enabled && lens
+                      ? (_) {
+                          _lift?.cancel();
+                          _lift = Timer(_liftDelay, () => _hold(true));
+                        }
+                      : null,
                   // A drag picks the thumb up where it is, also mid-move.
                   onHorizontalDragStart: enabled
-                      ? (_) =>
-                            setState(() => _place(_thumb.value.clamp(0.0, 1.0)))
+                      ? (_) {
+                          if (lens) _hold(true);
+                          _place(_thumb.value.clamp(0.0, 1.0));
+                        }
                       : null,
                   onHorizontalDragUpdate: enabled
                       ? (event) {
@@ -201,12 +348,10 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
                               Directionality.of(context) == TextDirection.rtl
                               ? -1.0
                               : 1.0;
-                          setState(
-                            () => _place(
-                              ((_dragPosition ?? (value ? 1 : 0)) +
-                                      event.delta.dx * direction / _travel)
-                                  .clamp(0.0, 1.0),
-                            ),
+                          _place(
+                            ((_dragPosition ?? (value ? 1 : 0)) +
+                                    event.delta.dx * direction / _travel)
+                                .clamp(0.0, 1.0),
                           );
                         }
                       : null,
@@ -226,11 +371,15 @@ class _MornyeSwitchState extends State<_MornyeSwitch>
                                 direction /
                                 _travel;
                           });
+                          _hold(false);
                           if (!_dragCancelled && next != value) onChanged(next);
                         }
                       : null,
                   onHorizontalDragCancel: enabled
-                      ? () => setState(() => _dragPosition = null)
+                      ? () {
+                          setState(() => _dragPosition = null);
+                          _hold(false);
+                        }
                       : null,
                   child: SizedBox(
                     width: 71,
@@ -268,21 +417,13 @@ class AppSwitchListTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!context.isMornye && !materialExpressiveEnabled(context)) {
-      return adaptive
-          ? SwitchListTile.adaptive(
-              value: value,
-              onChanged: onChanged,
-              title: title,
-              subtitle: subtitle,
-              contentPadding: contentPadding,
-            )
-          : SwitchListTile(
-              value: value,
-              onChanged: onChanged,
-              title: title,
-              subtitle: subtitle,
-              contentPadding: contentPadding,
-            );
+      return SwitchListTile(
+        value: value,
+        onChanged: onChanged,
+        title: title,
+        subtitle: subtitle,
+        contentPadding: contentPadding,
+      );
     }
     return MergeSemantics(
       child: ListTile(

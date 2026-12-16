@@ -4,14 +4,19 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/donate_icons.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 /// Fill of the donate cards. Material puts them on the settings group tier;
 /// Mornye keeps the tone it blends over its surface.
@@ -74,42 +79,116 @@ class _DonatePageState extends State<DonatePage> {
     });
   }
 
+  /// The desktop Settings form: plain sections of link rows and notes on
+  /// the control column, without cards.
+  Widget _buildForm(BuildContext context) {
+    final theme = Theme.of(context);
+    final monthlyGoal = _config.monthlyGoal;
+    final note = theme.textTheme.bodyMedium?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(title: 'Donate'),
+          if (monthlyGoal != null && monthlyGoal.isVisible)
+            ...settingsSectionSlivers(
+              title: monthlyGoal.title,
+              children: [_MonthlyDonationGoalCard(goal: monthlyGoal)],
+            ),
+          ...settingsSectionSlivers(
+            title: _config.title,
+            children: [
+              if (!_config.enabled)
+                const SettingsItem(
+                  title: 'Donation links are currently unavailable.',
+                )
+              else
+                for (final method in _config.methods)
+                  _DonateMethodItem(
+                    method: method,
+                    colorScheme: theme.colorScheme,
+                  ),
+            ],
+          ),
+          ...settingsSectionSlivers(
+            title: 'Recent Supporters',
+            children: [
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 5),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      _config.supporters.isEmpty
+                          ? 'No recent supporters to show.'
+                          : _config.supporters.join(', '),
+                      style: theme.textTheme.bodyLarge,
+                    ),
+                    Text('Thank you for your generosity!', style: note),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          ...settingsSectionSlivers(
+            title: 'Good to Know',
+            children: [
+              for (final (index, notice) in _config.notices.indexed)
+                _NoticeLine(
+                  icon: _noticeIcon(index),
+                  text: notice,
+                  colorScheme: theme.colorScheme,
+                ),
+            ],
+          ),
+          const NavBarSliverSpacer(),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final monthlyGoal = _config.monthlyGoal;
 
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          AppSliverHeader.page(title: 'Donate'),
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: EdgeInsets.fromLTRB(
-                16 + wideListInset(context),
-                16,
-                16 + wideListInset(context),
-                16,
-              ),
-              child: Column(
-                children: [
-                  if (monthlyGoal != null && monthlyGoal.isVisible) ...[
-                    _MonthlyDonationGoalCard(goal: monthlyGoal),
+    if (MornyeSettingsForm.of(context)) return _buildForm(context);
+
+    return MornyeSettingsTheme(
+      child: Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            AppSliverHeader.page(title: 'Donate'),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.fromLTRB(
+                  16 + wideListInset(context),
+                  16,
+                  16 + wideListInset(context),
+                  16,
+                ),
+                child: Column(
+                  children: [
+                    if (monthlyGoal != null && monthlyGoal.isVisible) ...[
+                      _MonthlyDonationGoalCard(goal: monthlyGoal),
+                      const SizedBox(height: 16),
+                    ],
+                    _DonateLinksCard(colorScheme: colorScheme, config: _config),
                     const SizedBox(height: 16),
+                    _RecentSupportersCard(supporters: _config.supporters),
+                    const SizedBox(height: 16),
+                    _DonateNoticeCard(
+                      colorScheme: colorScheme,
+                      notices: _config.notices,
+                    ),
                   ],
-                  _DonateLinksCard(colorScheme: colorScheme, config: _config),
-                  const SizedBox(height: 16),
-                  _RecentSupportersCard(supporters: _config.supporters),
-                  const SizedBox(height: 16),
-                  _DonateNoticeCard(
-                    colorScheme: colorScheme,
-                    notices: _config.notices,
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-        ],
+            const NavBarSliverSpacer(),
+          ],
+        ),
       ),
     );
   }
@@ -135,120 +214,130 @@ class _MonthlyDonationGoalCard extends StatelessWidget {
       period = DateFormat.yMMMM(locale).format(DateTime.parse('$period-01'));
     }
     final cardColor = _donateCardColor(context);
+    // The form names the goal in its section header, without a card.
+    final form = MornyeSettingsForm.of(context);
 
+    final content = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (!form)
+          Text(
+            goal.title,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: colorScheme.onSurface,
+            ),
+          ),
+        if (period.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            period,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        if (goal.description.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Text(
+            goal.description,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        const SizedBox(height: 16),
+        if (goal.showPercentage) ...[
+          Text(
+            '${numberFormat.format(goal.progressPercent)}%',
+            style:
+                (form ? theme.textTheme.bodyLarge : theme.textTheme.titleLarge)
+                    ?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.primary,
+                    ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        AppProgressIndicator.linear(
+          wavy: false,
+          value: goal.progressRatio,
+          minHeight: form ? 6 : 8,
+          borderRadius: BorderRadius.circular(4),
+          semanticsLabel: goal.title,
+          semanticsValue: goal.showPercentage
+              ? '${numberFormat.format(goal.progressPercent)}%'
+              : null,
+        ),
+        if (goal.goalReached) ...[
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              AppIcon(
+                Icons.check_circle_outline,
+                size: 20,
+                color: colorScheme.primary,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Goal reached',
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.primary,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ],
+        if (goal.showAmounts &&
+            goal.raisedAmount != null &&
+            goal.targetAmount != null) ...[
+          const SizedBox(height: 12),
+          Text(
+            '${currencyFormat.format(goal.raisedAmount)} / '
+            '${currencyFormat.format(goal.targetAmount)}',
+            style: theme.textTheme.bodyMedium,
+          ),
+        ],
+        if (goal.showSourceBreakdown && goal.sources.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          for (final entry in goal.sources.entries)
+            Padding(
+              padding: const EdgeInsets.only(top: 4),
+              child: Text(
+                [
+                  switch (entry.key) {
+                    'kofi' => 'Ko-fi',
+                    'patreon' => 'Patreon',
+                    'manual' => 'Manual',
+                    _ => entry.key,
+                  },
+                  if (goal.showAmounts && entry.value.amount != null)
+                    currencyFormat.format(entry.value.amount),
+                ].join(' · '),
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+        ],
+      ],
+    );
+
+    if (form) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 5),
+        child: content,
+      );
+    }
     return AppContentCard(
       elevation: 0,
       mornyeSurface: false,
       color: cardColor,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              goal.title,
-              style: theme.textTheme.titleMedium?.copyWith(
-                fontWeight: FontWeight.w700,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            if (period.isNotEmpty) ...[
-              const SizedBox(height: 4),
-              Text(
-                period,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            if (goal.description.isNotEmpty) ...[
-              const SizedBox(height: 8),
-              Text(
-                goal.description,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-            const SizedBox(height: 16),
-            if (goal.showPercentage) ...[
-              Text(
-                '${numberFormat.format(goal.progressPercent)}%',
-                style: theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: colorScheme.primary,
-                ),
-              ),
-              const SizedBox(height: 8),
-            ],
-            AppProgressIndicator.linear(
-              wavy: false,
-              value: goal.progressRatio,
-              minHeight: 8,
-              borderRadius: BorderRadius.circular(4),
-              semanticsLabel: goal.title,
-              semanticsValue: goal.showPercentage
-                  ? '${numberFormat.format(goal.progressPercent)}%'
-                  : null,
-            ),
-            if (goal.goalReached) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  AppIcon(
-                    Icons.check_circle_outline,
-                    size: 20,
-                    color: colorScheme.primary,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      'Goal reached',
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.primary,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-            if (goal.showAmounts &&
-                goal.raisedAmount != null &&
-                goal.targetAmount != null) ...[
-              const SizedBox(height: 12),
-              Text(
-                '${currencyFormat.format(goal.raisedAmount)} / '
-                '${currencyFormat.format(goal.targetAmount)}',
-                style: theme.textTheme.bodyMedium,
-              ),
-            ],
-            if (goal.showSourceBreakdown && goal.sources.isNotEmpty) ...[
-              const SizedBox(height: 16),
-              for (final entry in goal.sources.entries)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    [
-                      switch (entry.key) {
-                        'kofi' => 'Ko-fi',
-                        'patreon' => 'Patreon',
-                        'manual' => 'Manual',
-                        _ => entry.key,
-                      },
-                      if (goal.showAmounts && entry.value.amount != null)
-                        currencyFormat.format(entry.value.amount),
-                    ].join(' · '),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-            ],
-          ],
-        ),
-      ),
+      child: Padding(padding: const EdgeInsets.all(20), child: content),
     );
   }
 }
@@ -475,6 +564,19 @@ class _DonateMethodItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsFormLinkRow(
+        leading: FittedBox(
+          child: _methodIcon(method, colorScheme.onSurfaceVariant),
+        ),
+        title: method.title,
+        subtitle: method.subtitle.isEmpty
+            ? method.walletAddress ?? method.url ?? ''
+            : method.subtitle,
+        trailingIcon: method.isWallet ? Icons.copy_rounded : Icons.open_in_new,
+        onTap: () => _handleTap(context),
+      );
+    }
     // Every method shares the icon container role; the glyph identifies it.
     return InkWell(
       onTap: () => _handleTap(context),
@@ -534,12 +636,10 @@ class _DonateMethodItem extends StatelessWidget {
     if (method.isWallet) {
       await Clipboard.setData(ClipboardData(text: method.walletAddress!));
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('${method.title} address copied to clipboard'),
-            behavior: SnackBarBehavior.floating,
-            duration: const Duration(seconds: 2),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.donateAddressCopied(method.title)),
+          duration: const Duration(seconds: 2),
         );
       }
       return;
@@ -549,9 +649,20 @@ class _DonateMethodItem extends StatelessWidget {
     if (url == null || url.isEmpty) return;
 
     final uri = Uri.tryParse(url);
-    if (uri == null) return;
-
-    await launchUrl(uri, mode: LaunchMode.externalApplication);
+    var opened = false;
+    try {
+      if (uri != null) {
+        opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      }
+    } on Object {
+      // Reported below.
+    }
+    if (!opened && context.mounted) {
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.announcementUnableToOpenLink),
+      );
+    }
   }
 }
 
@@ -568,6 +679,30 @@ class _NoticeLine extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // The form lists the notes as plain lines with gray glyphs.
+    if (MornyeSettingsForm.of(context)) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: [
+            SizedBox.square(
+              dimension: 24,
+              child: Center(
+                child: AppIcon.adaptive(
+                  icon,
+                  size: 14,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(text, style: Theme.of(context).textTheme.bodyLarge),
+            ),
+          ],
+        ),
+      );
+    }
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

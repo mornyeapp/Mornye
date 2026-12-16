@@ -3,6 +3,8 @@
 #include <shobjidl.h>
 #include <windows.h>
 
+#include <dxgi.h>
+
 #include <string>
 
 #include "app_links/app_links_plugin_c_api.h"
@@ -73,6 +75,43 @@ void RegisterUrlScheme() {
   SetUserRegistryString(kUrlCommandKey, nullptr, command);
 }
 
+constexpr UINT kAmdVendorId = 0x1002;
+
+// Whether the adapter Direct3D 11 picks by default is an AMD one.
+bool DefaultAdapterIsAmd() {
+  IDXGIFactory1* factory = nullptr;
+  if (FAILED(::CreateDXGIFactory1(__uuidof(IDXGIFactory1),
+                                  reinterpret_cast<void**>(&factory)))) {
+    return false;
+  }
+  bool amd = false;
+  IDXGIAdapter1* adapter = nullptr;
+  if (SUCCEEDED(factory->EnumAdapters1(0, &adapter))) {
+    DXGI_ADAPTER_DESC1 description = {};
+    amd = SUCCEEDED(adapter->GetDesc1(&description)) &&
+          description.VendorId == kAmdVendorId;
+    adapter->Release();
+  }
+  factory->Release();
+  return amd;
+}
+
+// AMD's Direct3D 11 driver crashes under Impeller, so AMD adapters draw
+// with Skia. MORNYE_IMPELLER=1 or 0 overrides the choice.
+flutter::ImpellerSwitch ChosenImpellerSwitch() {
+  wchar_t forced[8];
+  const DWORD length =
+      ::GetEnvironmentVariableW(L"MORNYE_IMPELLER", forced, 8);
+  if (length == 1 && forced[0] == L'1') {
+    return flutter::ImpellerSwitch::Enabled;
+  }
+  if (length == 1 && forced[0] == L'0') {
+    return flutter::ImpellerSwitch::Disabled;
+  }
+  return DefaultAdapterIsAmd() ? flutter::ImpellerSwitch::Disabled
+                               : flutter::ImpellerSwitch::Default;
+}
+
 }  // namespace
 
 int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
@@ -111,6 +150,7 @@ int APIENTRY wWinMain(_In_ HINSTANCE instance, _In_opt_ HINSTANCE prev,
       GetCommandLineArguments();
 
   project.set_dart_entrypoint_arguments(std::move(command_line_arguments));
+  project.set_impeller_switch(ChosenImpellerSwitch());
 
   FlutterWindow window(project);
   Win32Window::Point origin(10, 10);

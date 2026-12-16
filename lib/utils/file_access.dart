@@ -12,6 +12,15 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/ios_container_paths.dart';
 import 'package:mornye/utils/mime_utils.dart';
 
+/// Returns whether [path] is an absolute local filesystem path (POSIX `/...`
+/// or Windows drive/UNC path, excluding root-relative `\...` paths).
+bool isAbsoluteLocalPath(String path) {
+  final trimmed = path.trim();
+  if (trimmed.isEmpty) return false;
+  if (trimmed.startsWith('/')) return true;
+  return p.windows.isAbsolute(trimmed) && !p.windows.isRootRelative(trimmed);
+}
+
 /// Whether the queue should run its iOS output-directory path-shape check
 /// (which can replace [outputDir] with the default Documents folder when the
 /// path looks like iCloud Drive or an invalid container path).
@@ -280,7 +289,7 @@ bool isSameContentUri(String? first, String? second) {
 }
 
 /// Pattern matching CUE virtual path suffixes like #track01, #track12, etc.
-final _cueTrackSuffix = RegExp(r'#track\d+$');
+final _cueTrackSuffix = RegExp(r'#track(\d+)$');
 
 const cueVirtualTrackRequiresSplitMessage =
     'This CUE track is virtual. Use Split into Tracks first.';
@@ -293,6 +302,12 @@ bool isCueVirtualPath(String? path) {
 /// Returns the path unchanged if it's not a CUE virtual path.
 String stripCueTrackSuffix(String path) {
   return path.replaceFirst(_cueTrackSuffix, '');
+}
+
+/// The track number of a CUE virtual path, or null for any other path.
+int? cueTrackNumber(String path) {
+  final digits = _cueTrackSuffix.firstMatch(path)?.group(1);
+  return digits == null ? null : int.tryParse(digits);
 }
 
 Future<bool> fileExists(String? path) async {

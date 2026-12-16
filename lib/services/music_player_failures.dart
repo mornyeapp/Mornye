@@ -16,7 +16,9 @@ class _MusicFailures {
   bool get checking => _checkingGeneration == handler._playRequestGeneration;
 
   void started(PlayableMedia media, String? path) {
-    _failures = 0;
+    // A receiver can take a song and fail it at play: a run of such skips
+    // goes on counting.
+    if (!handler._cast.active) _failures = 0;
     _startedMedia = media;
     _startedPath = path;
   }
@@ -48,17 +50,25 @@ class _MusicFailures {
     handler._sourceReady = false;
     _checkingGeneration = generation;
     try {
+      final startPaused = handler._userPaused || handler._interruptionActive;
       if (await skipMissing(
         media,
         resolved,
         generation,
-        startPaused: handler._userPaused || handler._interruptionActive,
+        startPaused: startPaused,
       )) {
         return;
       }
-      if (handler._isCurrentPlayRequest(generation, media)) {
-        handler._reportPlaybackError(player, error, stack);
+      if (!handler._isCurrentPlayRequest(generation, media) ||
+          handler._cast.skipRefused(
+            media,
+            error,
+            generation,
+            startPaused: startPaused,
+          )) {
+        return;
       }
+      handler._reportPlaybackError(player, error, stack);
     } finally {
       if (_checkingGeneration == generation) _checkingGeneration = null;
     }
@@ -94,13 +104,14 @@ class _MusicFailures {
     if (removed == null) return false;
     handler._autoplay.dismiss(media);
     _log.w('Removing missing local audio from the queue: ${media.title}');
+    handler._runtime.notifyMissingSong(media.title);
     final count = handler._media.length;
     final next = removed.nextIndex;
     // Source changes are serialized. Do not await a new one from _loadIndex.
     final Future<void> reaction;
     if (count == 0 ||
         (next >= count && handler._repeatMode != AudioServiceRepeatMode.all)) {
-      reaction = handler.stop();
+      reaction = handler.stop(keepResume: false);
     } else {
       reaction = handler._playIndex(
         next < count

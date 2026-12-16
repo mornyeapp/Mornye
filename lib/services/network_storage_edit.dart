@@ -101,8 +101,8 @@ extension NetworkStorageEdit on NetworkStorageService {
     final token = NetworkStorageService.newId();
     // No leading dot, which Samba would keep as a hidden attribute on the
     // song (see publishUpload).
-    final staging = '${parent}mornye-edit-$token.part';
-    final backup = '${parent}mornye-original-$token.part';
+    final staging = '${parent}mornye-edit-$token.mornye-tmp';
+    final backup = '${parent}mornye-original-$token.mornye-tmp';
     final stagingSource = NetworkStorageService.source(connection.id, staging);
     final backupSource = NetworkStorageService.source(connection.id, backup);
     final editedLength = await edited.length();
@@ -162,7 +162,7 @@ extension NetworkStorageEdit on NetworkStorageService {
       }
     } finally {
       // A phone that slept mid-save has no connection for a moment. Retry, so
-      // the song is put back and no `.part` file is left behind.
+      // the song is put back and no temporary file is left behind.
       if (movedOriginal && !committed) {
         await _recoverEdit(
           'restore network file; recovery copy: $backup',

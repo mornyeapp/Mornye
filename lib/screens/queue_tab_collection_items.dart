@@ -14,11 +14,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     final progress = item.progress.clamp(0.0, 1.0);
 
     final cover = item.track.coverUrl != null
-        ? CachedCoverImage(
-            imageUrl: item.track.coverUrl!,
-            borderRadius: radius,
-            fadeInDuration: const Duration(milliseconds: 180),
-          )
+        ? CachedCoverImage(imageUrl: item.track.coverUrl!, borderRadius: radius)
         : const TrackCoverPlaceholder();
 
     final onTap = isFailed || item.status == DownloadStatus.skipped
@@ -30,6 +26,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       animate: _shouldAnimateDownloadProgress(context, item),
       child: TrackGridCard(
         onTap: onTap,
+        onLongPress: () => _showDownloadItemMenu(context, item),
+        onContextMenu: (position) =>
+            _showDownloadItemMenu(context, item, position: position),
         semanticLabel: context.l10n.a11yTrackByArtist(
           item.track.name,
           item.track.artistName,
@@ -266,7 +265,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     if (!grid) {
       return TrackCard(
         onTap: onTap,
-        leading: Hero(tag: heroTag, child: cover),
+        leading: Hero(
+          tag: heroTag,
+          transitionOnUserGestures: heroFollowsBackSwipe(context),
+          child: cover,
+        ),
         title: trackName,
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -300,7 +303,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     return TrackGridCard(
       semanticLabel: context.l10n.a11yTrackByArtist(trackName, artistName),
       onTap: onTap,
-      cover: Hero(tag: heroTag, child: cover),
+      cover: Hero(
+        tag: heroTag,
+        transitionOnUserGestures: heroFollowsBackSwipe(context),
+        child: cover,
+      ),
       overlays: [
         PositionedDirectional(
           end: 4,
@@ -521,6 +528,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                   .renamePlaylist(playlist.id, trimmed);
             },
           ),
+          homePinMenuAction(
+            context,
+            ref,
+            HomePin.playlist(id: playlist.id, name: playlist.name),
+          ),
         ],
         [
           ContextMenuAction(
@@ -547,7 +559,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     Color? iconBgColor,
     Widget? coverWidget,
     required String title,
-    required int count,
+    required String countLabel,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
     ValueChanged<Offset>? onContextMenu,
@@ -579,7 +591,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         colorScheme: colorScheme,
         cover: cover,
         title: title,
-        count: count,
+        countLabel: countLabel,
         onTap: onTap,
         onLongPress: onLongPress,
       ),
@@ -591,13 +603,21 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required ColorScheme colorScheme,
     required Widget cover,
     required String title,
-    required int count,
+    required String countLabel,
     required VoidCallback onTap,
     VoidCallback? onLongPress,
   }) {
+    // A computer captions the tile as the album grid: two 13 pt lines.
+    final desktop = context.isMornye && isDesktopPlatform;
+    final dark = colorScheme.brightness == Brightness.dark;
     return Semantics(
       button: true,
-      label: context.l10n.a11yOpenItemCount(title, count),
+      // Reads the count as the card shows it: tracks or artists.
+      label: context.l10n.a11yOpenTitleDetails(title, countLabel),
+      // The label says it all: the texts under it are not read again.
+      excludeSemantics: true,
+      onTap: onTap,
+      onLongPress: onLongPress,
       child: GestureDetector(
         onTap: onTap,
         onLongPress: onLongPress,
@@ -611,22 +631,40 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                 child: cover,
               ),
             ),
-            const SizedBox(height: 6),
+            SizedBox(height: desktop ? 5 : 6),
             Text(
               title,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w500),
+              // Mornye's small body text is the secondary colour.
+              style: desktop
+                  ? TextStyle(
+                      fontSize: 13,
+                      height: 16 / 13,
+                      fontWeight: FontWeight.w500,
+                      color: dark ? Colors.white : colorScheme.onSurface,
+                    )
+                  : Theme.of(context).textTheme.bodySmall?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: colorScheme.onSurface,
+                    ),
             ),
             Text(
-              context.l10n.itemCount(count),
+              // Songs or artists, as the list rows of the same tiles say.
+              countLabel,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
+              style: desktop
+                  ? TextStyle(
+                      fontSize: 13,
+                      height: 16 / 13,
+                      color: dark
+                          ? const Color(0xffa9a9a9)
+                          : colorScheme.onSurfaceVariant,
+                    )
+                  : Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
             ),
           ],
         ),
@@ -757,7 +795,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         icon: icon,
         iconBgColor: color,
         title: title,
-        count: count,
+        countLabel: entry.type == _CollectionEntryType.favoriteArtists
+            ? context.l10n.collectionArtistCount(count)
+            : context.l10n.collectionPlaylistTracks(count),
         onTap: onTap,
       );
     }
@@ -775,7 +815,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
             colorScheme: colorScheme,
             coverWidget: _buildPlaylistCover(context, playlist, colorScheme),
             title: playlist.name,
-            count: playlist.trackCount,
+            countLabel: context.l10n.collectionPlaylistTracks(
+              playlist.trackCount,
+            ),
             onTap: onTap,
             onLongPress: onLongPress,
             onContextMenu: (position) =>
@@ -833,7 +875,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       );
       final countText = entry.type == _CollectionEntryType.favoriteArtists
           ? context.l10n.collectionArtistCount(count)
-          : '$count ${count == 1 ? 'track' : 'tracks'}';
+          : context.l10n.collectionPlaylistTracks(count);
       return _buildCollectionListItem(
         context: context,
         colorScheme: colorScheme,
@@ -887,8 +929,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                 56,
               ),
               title: playlist.name,
-              subtitle:
-                  '${playlist.trackCount} ${playlist.trackCount == 1 ? 'track' : 'tracks'}',
+              subtitle: context.l10n.collectionPlaylistTracks(
+                playlist.trackCount,
+              ),
               onTap: onTap,
               onLongPress: onLongPress,
               onContextMenu: (position) =>

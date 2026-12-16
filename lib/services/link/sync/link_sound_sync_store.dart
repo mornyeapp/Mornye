@@ -44,17 +44,21 @@ abstract interface class LinkSoundSyncStorage {
 }
 
 class LinkSoundPreferencesStorage implements LinkSoundSyncStorage {
-  const LinkSoundPreferencesStorage();
+  const LinkSoundPreferencesStorage({this.name = key});
 
+  /// Where the sound settings keep their state.
   static const key = 'link_sound_sync_v1';
+
+  /// The preference this state is kept under; each synced group has one.
+  final String name;
 
   @override
   Future<String?> read() async =>
-      (await SharedPreferences.getInstance()).getString(key);
+      (await SharedPreferences.getInstance()).getString(name);
 
   @override
   Future<void> write(String value) async {
-    if (!await (await SharedPreferences.getInstance()).setString(key, value)) {
+    if (!await (await SharedPreferences.getInstance()).setString(name, value)) {
       throw StateError('Could not save the sound sync state');
     }
   }
@@ -107,6 +111,7 @@ class LinkSoundExchange {
 class LinkSoundSync {
   LinkSoundSync({
     required this.access,
+    this.kinds = LinkSoundKinds.sound,
     LinkSoundSyncStorage? storage,
     int Function()? clock,
     Random? random,
@@ -115,6 +120,9 @@ class LinkSoundSync {
        _random = random ?? Random.secure();
 
   final LinkSoundSettingsAccess access;
+
+  /// The item kinds this group keeps; any other kind is dropped unread.
+  final Set<String> kinds;
   final LinkSoundSyncStorage _storage;
   final int Function() _clock;
   final Random _random;
@@ -127,6 +135,10 @@ class LinkSoundSync {
 
   /// This device's sync id (the `origin` of its own edits).
   Future<String> deviceId() => _locked(() async => _device!);
+
+  /// The newest version of [id] this device knows, if any.
+  Future<LinkSoundItem?> itemOf(LinkSoundId id) =>
+      _locked(() async => _items[id]);
 
   /// Records local edits and returns how many were found.
   Future<int> captureLocal() => _locked(() async {
@@ -142,6 +154,7 @@ class LinkSoundSync {
         final captured = await _capture();
         final winners = <LinkSoundItem>[];
         for (final item in incoming) {
+          if (!kinds.contains(item.kind)) continue;
           final current = _items[item.id];
           if (current != null && !item.winsOver(current)) continue;
           _items[item.id] = item;
@@ -188,7 +201,7 @@ class LinkSoundSync {
           _device = json['device'] as String;
           for (final entry in json['items'] as List? ?? const []) {
             final item = LinkSoundItem.fromJson(entry);
-            if (item == null) continue;
+            if (item == null || !kinds.contains(item.kind)) continue;
             _items[item.id] = item;
             if (entry is Map && entry['here'] == true) _here.add(item.id);
           }
@@ -455,6 +468,11 @@ class LinkSoundProviderAccess implements LinkSoundSettingsAccess {
     }
     if (value<bool>(LinkSoundSettingKeys.autoMixLowPass) case final low?) {
       notifier.setAutoMixLowPass(low);
+    }
+    if (value<String>(LinkSoundSettingKeys.autoMixMatching) case final name?) {
+      for (final level in AutoMixMatching.values) {
+        if (level.name == name) notifier.setAutoMixMatching(level);
+      }
     }
   }
 }

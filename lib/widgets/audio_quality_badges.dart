@@ -17,7 +17,7 @@ class AudioQualityBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
       decoration: BoxDecoration(
-        color: colorScheme.primaryContainer.withValues(alpha: 0.6),
+        color: colorScheme.primaryContainer,
         borderRadius: context.tokens.borderRadiusBadge,
       ),
       child: Text(
@@ -47,26 +47,158 @@ class ExplicitBadge extends StatelessWidget {
       child: Semantics(
         label: label,
         child: ExcludeSemantics(
-          child: Container(
-            width: 18,
-            height: 18,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
-              borderRadius: context.tokens.borderRadiusBadge,
-            ),
-            child: Text(
-              'E',
-              style: TextStyle(
-                fontSize: context.tokens.badgeFontSize,
-                fontWeight: FontWeight.w700,
-                color: colorScheme.surface,
-                height: 1.0,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                color: colorScheme.onSurfaceVariant.withValues(alpha: 0.85),
+                borderRadius: context.tokens.borderRadiusBadge,
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 4),
+                child: Center(
+                  widthFactor: 1,
+                  heightFactor: 1,
+                  child: Text(
+                    'E',
+                    style: TextStyle(
+                      fontSize: context.tokens.badgeFontSize,
+                      fontWeight: FontWeight.w700,
+                      color: colorScheme.surface,
+                      height: 1.0,
+                    ),
+                  ),
+                ),
               ),
             ),
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The reference app's explicit mark in its grids and shelves: a square as
+/// tall as the title's capitals, in the details' tone, with the E cut out.
+class ExplicitCutMark extends StatelessWidget {
+  const ExplicitCutMark({super.key, required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Tooltip(
+      message: context.l10n.metadataExplicitValue,
+      excludeFromSemantics: true,
+      child: CustomPaint(
+        size: Size.square(size),
+        painter: _ExplicitCutMarkPainter(
+          color: theme.colorScheme.onSurface.withValues(alpha: 0.55),
+          family: theme.textTheme.bodyMedium?.fontFamily,
+        ),
+      ),
+    );
+  }
+}
+
+class _ExplicitCutMarkPainter extends CustomPainter {
+  const _ExplicitCutMarkPainter({required this.color, required this.family});
+
+  final Color color;
+  final String? family;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final bounds = Offset.zero & size;
+    canvas.saveLayer(bounds, Paint());
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(bounds, const Radius.circular(1.5)),
+      Paint()..color = color,
+    );
+    // Measured: a 6pt E in a 7.8pt square, a little larger in larger ones.
+    final letter = TextPainter(
+      text: TextSpan(
+        text: 'E',
+        style: TextStyle(
+          fontFamily: family,
+          fontSize: 6 + (size.height - 7.8) * 0.3,
+          height: 1,
+          fontWeight: FontWeight.w600,
+          foreground: Paint()..blendMode = BlendMode.dstOut,
+        ),
+      ),
+      textDirection: TextDirection.ltr,
+      textScaler: TextScaler.noScaling,
+    )..layout();
+    letter.paint(
+      canvas,
+      Offset(
+        (size.width - letter.width) / 2,
+        (size.height - letter.height) / 2,
+      ),
+    );
+    letter.dispose();
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_ExplicitCutMarkPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.family != family;
+}
+
+/// A one-line title ending with [ExplicitCutMark] on its baseline; a long
+/// title is cut short before the mark, so the mark stays.
+class ExplicitMarkedTitle extends StatelessWidget {
+  const ExplicitMarkedTitle({
+    super.key,
+    required this.title,
+    required this.explicit,
+    required this.style,
+  });
+
+  final String title;
+  final bool explicit;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final text = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      // A cut title ends at its ellipsis, so the mark follows it closely.
+      textWidthBasis: explicit
+          ? TextWidthBasis.longestLine
+          : TextWidthBasis.parent,
+      style: style,
+    );
+    if (!explicit) return text;
+    // The square is the capitals' height; the gap scales with it.
+    final size = (style?.fontSize ?? 13) * 0.71;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.baseline,
+      textBaseline: TextBaseline.alphabetic,
+      children: [
+        Flexible(child: text),
+        // The zero-width space gives this line the title's font metrics.
+        Text.rich(
+          TextSpan(
+            text: '​',
+            children: [
+              WidgetSpan(
+                alignment: PlaceholderAlignment.baseline,
+                baseline: TextBaseline.alphabetic,
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(start: size * 0.58),
+                  child: ExplicitCutMark(size: size),
+                ),
+              ),
+            ],
+          ),
+          style: style,
+        ),
+      ],
     );
   }
 }
@@ -80,6 +212,11 @@ class ExplicitTrackTitle extends StatelessWidget {
   final TextOverflow overflow;
   final ColorScheme? colorScheme;
 
+  /// Drawn instead of the phone badge, [badgeGap] after the title and
+  /// centered on its line.
+  final Widget? badge;
+  final double badgeGap;
+
   const ExplicitTrackTitle({
     super.key,
     required this.title,
@@ -89,15 +226,26 @@ class ExplicitTrackTitle extends StatelessWidget {
     this.maxLines,
     this.overflow = TextOverflow.clip,
     this.colorScheme,
+    this.badge,
+    this.badgeGap = 4,
   });
 
   @override
   Widget build(BuildContext context) {
+    final badge = this.badge;
     return Text.rich(
       TextSpan(
         children: [
           TextSpan(text: title),
-          if (explicit)
+          if (explicit && badge != null)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(start: badgeGap),
+                child: badge,
+              ),
+            )
+          else if (explicit)
             WidgetSpan(
               alignment: PlaceholderAlignment.baseline,
               baseline: TextBaseline.alphabetic,

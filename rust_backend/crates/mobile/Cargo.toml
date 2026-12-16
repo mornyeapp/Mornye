@@ -9,16 +9,22 @@ publish.workspace = true
 [lib]
 crate-type = ["lib", "cdylib", "staticlib"]
 
+[features]
+default = ["uniffi"]
+uniffi = ["dep:uniffi", "dep:mornye-cast", "dep:mornye-link"]
+
 [dependencies]
-mornye-cast.workspace = true
+containr = { version = "=0.1.1", features = ["mp4"] }
+mornye-cast = { workspace = true, optional = true }
 mornye-core.workspace = true
-mornye-link.workspace = true
+mornye-link = { path = "../link", default-features = false, optional = true }
 mornye-network.workspace = true
 mornye-providers.workspace = true
 base64.workspace = true
 mornye-extensions.workspace = true
 thiserror.workspace = true
-uniffi.workspace = true
+# UniFFI 0.33 emits the FFI scaffolding only with this feature.
+uniffi = { workspace = true, optional = true, features = ["macro-scaffolding"] }
 serde_json.workspace = true
 serde.workspace = true
 zeroize.workspace = true
@@ -28,6 +34,7 @@ scraper.workspace = true
 url.workspace = true
 chrono.workspace = true
 regex.workspace = true
+unicode-normalization.workspace = true
 zip.workspace = true
 roxmltree.workspace = true
 rusqlite.workspace = true

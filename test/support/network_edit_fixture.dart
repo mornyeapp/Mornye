@@ -183,7 +183,7 @@ class _Handle {
 class _Share implements NetworkSmbShare {
   _Share(this.fixture);
   final NetworkEditFixture fixture;
-  static final _uploadName = RegExp(r'^mornye-[0-9a-f]{64}\.part$');
+  static final _uploadName = RegExp(r'^mornye-[0-9a-f]{64}\.mornye-tmp$');
 
   List<int> _file(String path) =>
       fixture.files[path] ??

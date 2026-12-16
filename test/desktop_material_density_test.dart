@@ -175,6 +175,23 @@ void main() {
     }
   });
 
+  testWidgets('a Mornye computer spaces a tab title as the reference app', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      app(
+        mornye: true,
+        child: const CustomScrollView(
+          slivers: [AppSliverHeader.tabRoot(title: 'Home')],
+        ),
+      ),
+    );
+    final style = DefaultTextStyle.of(
+      tester.element(find.text('Home')),
+    ).style.merge(tester.widget<Text>(find.text('Home')).style);
+    expect(style.letterSpacing, 0.4);
+  });
+
   for (final height in [1000.0, 700.0]) {
     testWidgets('a pushed page title clears its back button at $height', (
       tester,

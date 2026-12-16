@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -6,11 +7,19 @@ import 'package:mornye/screens/concert_detail_screen.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/desktop/artist_album_sections.dart';
+import 'package:mornye/widgets/desktop/detail_header.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 
 class ArtistConcertsScreen extends StatefulWidget {
   const ArtistConcertsScreen({
@@ -51,11 +60,92 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
         );
       }
     }
+    if (context.isMornye && isDesktopPlatform) return _buildDesktop(context);
     return _buildPage(context);
+  }
+
+  /// A Mornye computer lists the dates as the artist page sets its albums:
+  /// the name over a hairline, then quiet rows with a gray date column.
+  Widget _buildDesktop(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final inset = wideListInset(context);
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          SliverAppBar(
+            pinned: true,
+            automaticallyImplyLeading: false,
+            toolbarHeight: 52,
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            scrolledUnderElevation: 0,
+            leadingWidth: 64,
+            leading: Padding(
+              padding: const EdgeInsetsDirectional.only(start: 8),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: HeaderCircleButton(
+                  icon: CupertinoIcons.back,
+                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                  buttonSize: 36,
+                  iconSize: 18,
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            sliver: SliverToBoxAdapter(
+              child: DesktopArtistHeader(
+                name: widget.artistName,
+                count: context.l10n.artistUpcomingConcerts,
+                buttons: const [],
+              ),
+            ),
+          ),
+          if (widget.concerts.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 48),
+                child: Text(
+                  context.l10n.artistNoUpcomingConcerts,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    fontSize: 13,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: EdgeInsetsDirectional.only(
+                start: inset + DesktopArtistLayout.headerStart,
+                end: inset + DesktopArtistLayout.headerLineEnd,
+              ),
+              sliver: SliverList.builder(
+                itemCount: widget.concerts.length,
+                itemBuilder: (context, index) => _DesktopConcertRow(
+                  concert: widget.concerts[index],
+                  last: index == widget.concerts.length - 1,
+                  onTap: () => _openConcert(context, widget.concerts[index]),
+                ),
+              ),
+            ),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: desktopDetailBottomInset),
+          ),
+        ],
+      ),
+    );
   }
 
   Widget _buildPage(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final mornye = context.isMornye;
     final inset = wideListInset(context) + 24;
     final locale = Localizations.localeOf(context).toString();
     return Scaffold(
@@ -84,13 +174,15 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                     child: SizedBox.square(
                       dimension: 96,
                       child: widget.coverUrl == null || widget.coverUrl!.isEmpty
-                          ? const Icon(Icons.person, size: 56)
+                          ? const AppIcon.adaptive(Icons.person, size: 56)
                           : CachedCoverImage(
                               imageUrl: widget.coverUrl!,
                               fit: BoxFit.cover,
                               memCacheWidth: 288,
-                              errorWidget: (_, _, _) =>
-                                  const Icon(Icons.person, size: 56),
+                              errorWidget: (_, _, _) => const AppIcon.adaptive(
+                                Icons.person,
+                                size: 56,
+                              ),
                             ),
                     ),
                   ),
@@ -101,17 +193,15 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                       children: [
                         Text(
                           context.l10n.artistUpcomingConcerts,
-                          style: TextStyle(
+                          style: textTheme.labelLarge?.copyWith(
                             color: scheme.onSurfaceVariant,
-                            fontSize: 13,
                             fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 4),
                         Text(
                           widget.artistName,
-                          style: const TextStyle(
-                            fontSize: 28,
+                          style: textTheme.headlineMedium?.copyWith(
                             fontWeight: FontWeight.bold,
                           ),
                         ),
@@ -127,8 +217,7 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
             sliver: SliverToBoxAdapter(
               child: Text(
                 context.l10n.artistAllUpcomingConcerts,
-                style: const TextStyle(
-                  fontSize: 21,
+                style: textTheme.titleLarge?.copyWith(
                   fontWeight: FontWeight.bold,
                 ),
               ),
@@ -138,7 +227,10 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
             SliverPadding(
               padding: EdgeInsets.all(inset),
               sliver: SliverToBoxAdapter(
-                child: Text(context.l10n.artistNoUpcomingConcerts),
+                child: EmptyState(
+                  icon: Icons.event_busy_outlined,
+                  title: context.l10n.artistNoUpcomingConcerts,
+                ),
               ),
             )
           else
@@ -146,8 +238,9 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
               padding: EdgeInsets.symmetric(horizontal: inset),
               sliver: SliverList.separated(
                 itemCount: widget.concerts.length,
-                separatorBuilder: (_, _) =>
-                    const Divider(height: 1, indent: 60),
+                separatorBuilder: (_, _) => mornye
+                    ? const Divider(height: 1, indent: 60)
+                    : const SizedBox(height: 2),
                 itemBuilder: (context, index) {
                   final concert = widget.concerts[index];
                   final date = DateFormat.MMMEd(locale).format(concert.date);
@@ -158,11 +251,16 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                     if (concert.hasTime)
                       DateFormat.Hm(locale).format(concert.date),
                   ].join(' · ');
-                  return InkWell(
+                  final row = InkWell(
                     onTap: () => _openConcert(context, concert),
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: mornye ? BorderRadius.circular(12) : null,
                     child: Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 5),
+                      padding: mornye
+                          ? const EdgeInsets.symmetric(vertical: 5)
+                          : const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 10,
+                            ),
                       child: Row(
                         children: [
                           Semantics(
@@ -172,11 +270,13 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                               width: 48,
                               padding: const EdgeInsets.symmetric(vertical: 3),
                               decoration: BoxDecoration(
-                                color: scheme.surfaceContainerHigh,
+                                color: mornye
+                                    ? scheme.surfaceContainerHigh
+                                    : scheme.surfaceContainerHighest,
                                 borderRadius: BorderRadius.circular(9),
-                                border: Border.all(
-                                  color: scheme.outlineVariant,
-                                ),
+                                border: mornye
+                                    ? Border.all(color: scheme.outlineVariant)
+                                    : null,
                               ),
                               child: Column(
                                 children: [
@@ -189,7 +289,7 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                                       maxLines: 1,
                                       style: TextStyle(
                                         color: scheme.primary,
-                                        fontSize: 10,
+                                        fontSize: 11,
                                         fontWeight: FontWeight.w600,
                                       ),
                                     ),
@@ -198,8 +298,7 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                                     fit: BoxFit.scaleDown,
                                     child: Text(
                                       DateFormat.d(locale).format(concert.date),
-                                      style: const TextStyle(
-                                        fontSize: 28,
+                                      style: textTheme.headlineMedium?.copyWith(
                                         height: 1.05,
                                       ),
                                     ),
@@ -215,7 +314,7 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                               children: [
                                 Text(
                                   concert.location,
-                                  style: const TextStyle(fontSize: 16),
+                                  style: textTheme.bodyLarge,
                                 ),
                                 const SizedBox(height: 2),
                                 Text(
@@ -234,8 +333,7 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                                           1.3
                                       ? null
                                       : TextOverflow.ellipsis,
-                                  style: TextStyle(
-                                    fontSize: 13,
+                                  style: textTheme.bodySmall?.copyWith(
                                     color: scheme.onSurfaceVariant,
                                   ),
                                 ),
@@ -245,6 +343,17 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                         ],
                       ),
                     ),
+                  );
+                  if (mornye) return row;
+                  return Material(
+                    color: settingsGroupColor(context),
+                    clipBehavior: Clip.antiAlias,
+                    borderRadius: connectedRowRadius(
+                      context,
+                      first: index == 0,
+                      last: index == widget.concerts.length - 1,
+                    ),
+                    child: row,
                   );
                 },
               ),
@@ -264,6 +373,105 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
           coverUrl: widget.coverUrl,
           providerId: widget.providerId,
           concert: concert,
+        ),
+      ),
+    );
+  }
+}
+
+/// One date on a Mornye computer: the day in a gray column, the venue in
+/// 13 pt over its city, and a hairline under every row but the last.
+class _DesktopConcertRow extends StatelessWidget {
+  const _DesktopConcertRow({
+    required this.concert,
+    required this.last,
+    required this.onTap,
+  });
+
+  static const double height = 50;
+  static const double dateWidth = 112;
+
+  final ArtistConcert concert;
+  final bool last;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final locale = Localizations.localeOf(context).toString();
+    final date = concert.date;
+    final day = DateFormat.MMMEd(locale).format(date);
+    final when = [
+      DateFormat.y(locale).format(date),
+      if (concert.hasTime) DateFormat.Hm(locale).format(date),
+    ].join(' · ');
+    final venue = concert.venue.isEmpty ? concert.location : concert.venue;
+    final city = concert.venue.isEmpty ? '' : concert.location;
+    final small = desktopArtistSmallStyle(theme);
+    final body = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13,
+      height: 16 / 13,
+      color: scheme.onSurface,
+    );
+    return ShelfTileInk(
+      onTap: onTap,
+      borderRadius: BorderRadius.zero,
+      child: Container(
+        constraints: const BoxConstraints(minHeight: height),
+        padding: const EdgeInsets.symmetric(vertical: 8),
+        decoration: BoxDecoration(
+          border: last
+              ? null
+              : Border(bottom: albumCompactSeparatorSide(scheme)),
+        ),
+        child: Row(
+          children: [
+            SizedBox(
+              width: dateWidth,
+              child: Semantics(
+                label: '$day $when',
+                excludeSemantics: true,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      day,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: body?.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w500,
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(when, maxLines: 1, style: small),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    venue,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: body,
+                  ),
+                  if (city.isNotEmpty)
+                    Text(
+                      city,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: small,
+                    ),
+                ],
+              ),
+            ),
+          ],
         ),
       ),
     );

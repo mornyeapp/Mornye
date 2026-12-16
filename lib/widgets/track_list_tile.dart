@@ -28,10 +28,23 @@ class TrackListTile extends ConsumerWidget {
   final bool isSelectionMode;
   final bool isSelected;
   final VoidCallback? onToggleSelection;
+
+  /// A long press, which selects the row; called in selection mode too.
   final VoidCallback? onEnterSelectionMode;
 
   /// [leading] is cover art. See [TrackCard.leadingArtwork].
   final bool leadingArtwork;
+
+  /// See [TrackCard.leadingWidth].
+  final double? leadingWidth;
+
+  /// The album or playlist holding [track] at [queueIndex]; a local tap plays
+  /// on through it. See [playLocalIfAvailable].
+  final List<Track>? queue;
+  final int queueIndex;
+
+  /// The artist of the album listing [track]. See [albumRowOmitsArtist].
+  final String? albumArtist;
 
   const TrackListTile({
     super.key,
@@ -46,6 +59,10 @@ class TrackListTile extends ConsumerWidget {
     this.onToggleSelection,
     this.onEnterSelectionMode,
     this.leadingArtwork = false,
+    this.leadingWidth,
+    this.queue,
+    this.queueIndex = 0,
+    this.albumArtist,
   }) : assert(!isSelectionMode || onToggleSelection != null);
 
   @override
@@ -77,39 +94,49 @@ class TrackListTile extends ConsumerWidget {
             ),
           )
         : false;
+    final badges = [
+      ...buildQualityBadges(
+        audioQuality: showQualityBadges ? track.audioQuality : null,
+        audioModes: showQualityBadges ? track.audioModes : null,
+        colorScheme: colorScheme,
+        explicit: track.isExplicit,
+      ),
+      if (isInLocalLibrary || isInHistory) const InLibraryBadge(),
+    ];
+    final omitArtist = albumRowOmitsArtist(
+      context,
+      track.artistName,
+      albumArtist,
+    );
 
     return TrackCard(
-      style: TrackCardStyle.flat,
+      style: collectionTrackCardStyle(context),
       isSelectionMode: isSelectionMode,
       isSelected: isSelected,
       isCurrent: playback.isCurrent,
       isPlaying: playback.isPlaying,
       leadingArtwork: leadingArtwork,
+      leadingWidth: leadingWidth,
       leading: leading,
       title: track.name,
-      subtitle: TrackMetadataBadgesLine(
-        primary: clickableArtist && !isSelectionMode
-            ? ClickableArtistName(
-                artistName: track.artistName,
-                artistId: track.artistId,
-                coverUrl: track.coverUrl,
-                extensionId: track.source,
-              )
-            : Text(
-                track.artistName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-        badges: [
-          ...buildQualityBadges(
-            audioQuality: showQualityBadges ? track.audioQuality : null,
-            audioModes: showQualityBadges ? track.audioModes : null,
-            colorScheme: colorScheme,
-            explicit: track.isExplicit,
-          ),
-          if (isInLocalLibrary || isInHistory) const InLibraryBadge(),
-        ],
-      ),
+      titleBadges: omitArtist ? badges : const [],
+      subtitle: omitArtist
+          ? null
+          : TrackMetadataBadgesLine(
+              primary: clickableArtist && !isSelectionMode
+                  ? ClickableArtistName(
+                      artistName: track.artistName,
+                      artistId: track.artistId,
+                      coverUrl: track.coverUrl,
+                      extensionId: track.source,
+                    )
+                  : Text(
+                      track.artistName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+              badges: badges,
+            ),
       trailing: Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -128,15 +155,17 @@ class TrackListTile extends ConsumerWidget {
               isQueued: isQueued,
               isInLocalLibrary: isInLocalLibrary,
             ),
-      onLongPress: isSelectionMode
-          ? null
-          : onEnterSelectionMode ??
-                () => TrackCollectionQuickActions.showTrackOptionsSheet(
+      onLongPress:
+          onEnterSelectionMode ??
+          (isSelectionMode
+              ? null
+              : () => TrackCollectionQuickActions.showTrackOptionsSheet(
                   context,
                   ref,
                   track,
+                  held: true,
                   hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
-                ),
+                )),
     );
   }
 
@@ -154,7 +183,13 @@ class TrackListTile extends ConsumerWidget {
       return;
     }
 
-    final playedLocal = await playLocalIfAvailable(context, ref, track);
+    final playedLocal = await playLocalIfAvailable(
+      context,
+      ref,
+      track,
+      queue: queue,
+      queueIndex: queueIndex,
+    );
     if (playedLocal) {
       return;
     }
@@ -170,6 +205,8 @@ class TrackListTile extends ConsumerWidget {
     Track track, {
     required bool isInHistory,
     required void Function({bool forceQualityPicker}) onDownload,
+    List<Track>? queue,
+    int queueIndex = 0,
   }) async {
     if (ref.read(downloadQueueLookupProvider).byTrackId.containsKey(track.id)) {
       return;
@@ -189,7 +226,15 @@ class TrackListTile extends ConsumerWidget {
       onDownload(forceQualityPicker: true);
       return;
     }
-    if (await playLocalIfAvailable(context, ref, track)) return;
+    if (await playLocalIfAvailable(
+      context,
+      ref,
+      track,
+      queue: queue,
+      queueIndex: queueIndex,
+    )) {
+      return;
+    }
     onDownload();
   }
 }

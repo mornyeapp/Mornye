@@ -1,0 +1,176 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/link/features/link_connect_devices.dart';
+import 'package:mornye/services/link/features/link_phone_client.dart';
+import 'package:mornye/services/link/link_protocol.dart';
+
+import 'support/link_fakes.dart';
+
+Map<String, dynamic> _devices({
+  String? activeId,
+  String? targetId,
+  List<Map<String, dynamic>> devices = const [],
+}) => {'activeId': activeId, 'targetId': targetId, 'devices': devices};
+
+void main() {
+  group('connect.devices', () {
+    test(
+      'does not request devices when the host omitted the feature list',
+      () async {
+        final client = FakeLinkClient();
+        final container = ProviderContainer(
+          overrides: [linkPhoneClientProvider.overrideWithValue(client)],
+        );
+        addTearDown(container.dispose);
+
+        expect(container.read(linkConnectDevicesProvider).enabled, isFalse);
+        await Future<void>.delayed(Duration.zero);
+
+        expect(client.gets, isEmpty);
+      },
+    );
+
+    test('reads devices and applies devices push frames', () async {
+      final response = _devices(
+        devices: [
+          {
+            'id': 'browser-1',
+            'name': 'Browser',
+            'kind': 'browser',
+            'canPlay': true,
+            'active': false,
+            'self': false,
+            'extra': 'ignored',
+          },
+        ],
+      );
+      final client = FakeLinkClient(
+        server: linkTestServer.copyWith(
+          features: const [LinkHostFeatures.connectDevices],
+        ),
+        onGet: (op, _) => op == LinkOps.devices ? response : null,
+      );
+      final container = ProviderContainer(
+        overrides: [linkPhoneClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+
+      final initial = container.read(linkConnectDevicesProvider);
+      expect(initial.enabled, isTrue);
+      await Future<void>.delayed(Duration.zero);
+
+      var state = container.read(linkConnectDevicesProvider);
+      expect(client.gets, [LinkOps.devices]);
+      expect(state.activeId, isNull);
+      expect(state.targetId, isNull);
+      expect(state.devices.single.kind, 'browser');
+
+      client.push({
+        'type': LinkMessageTypes.devices,
+        ..._devices(
+          activeId: 'mornye-1',
+          targetId: 'browser-1',
+          devices: [
+            {
+              'id': 'mornye-1',
+              'name': 'Mornye',
+              'kind': 'mornye',
+              'canPlay': true,
+              'active': true,
+              'self': true,
+            },
+          ],
+        ),
+      });
+      state = container.read(linkConnectDevicesProvider);
+      expect(state.activeId, 'mornye-1');
+      expect(state.targetId, 'browser-1');
+      expect(state.selectedId, 'mornye-1');
+      expect(state.devices.single.self, isTrue);
+    });
+
+    test('selects the active device when the host has no targetId', () {
+      final state = LinkConnectDevicesState.fromJson(
+        _devices(
+          activeId: 'mornye-1',
+          devices: [
+            {
+              'id': 'mornye-1',
+              'name': 'Mornye',
+              'kind': 'mornye',
+              'canPlay': true,
+              'active': true,
+              'self': true,
+            },
+          ],
+        ),
+        enabled: true,
+      )!;
+
+      expect(state.targetId, isNull);
+      expect(state.selectedId, 'mornye-1');
+    });
+
+    test('transfer posts the selected target and stores the reply', () async {
+      final client = FakeLinkClient(
+        server: linkTestServer.copyWith(
+          features: const [LinkHostFeatures.connectDevices],
+        ),
+        onGet: (op, _) => op == LinkOps.devices ? _devices() : null,
+        onPost: (op, body) =>
+            op == LinkOps.transfer && body['target'] == 'cast-1'
+            ? _devices(activeId: 'cast-1', targetId: 'cast-1')
+            : null,
+      );
+      final container = ProviderContainer(
+        overrides: [linkPhoneClientProvider.overrideWithValue(client)],
+      );
+      addTearDown(container.dispose);
+      container.read(linkConnectDevicesProvider);
+      await Future<void>.delayed(Duration.zero);
+
+      await container
+          .read(linkConnectDevicesProvider.notifier)
+          .transferTo('cast-1');
+
+      expect(client.posts.single.op, LinkOps.transfer);
+      expect(client.posts.single.body, {'target': 'cast-1'});
+      expect(container.read(linkConnectDevicesProvider).selectedId, 'cast-1');
+    });
+
+    test(
+      'target helpers preserve legacy requests and add explicit targets',
+      () {
+        expect(linkTargetBody({'action': 'pause'}, null), {'action': 'pause'});
+        expect(linkTargetBody({'action': 'pause'}, 'cast-1'), {
+          'action': 'pause',
+          'target': 'cast-1',
+        });
+        expect(linkTargetQuery(const {}, null), isEmpty);
+        expect(linkTargetQuery(const {}, 'cast-1'), {'target': 'cast-1'});
+      },
+    );
+
+    test('ignores malformed and unknown device fields safely', () {
+      final state = LinkConnectDevicesState.fromJson({
+        'activeId': 7,
+        'targetId': null,
+        'devices': [
+          null,
+          {'name': 'Missing id'},
+          {
+            'id': 'unknown-1',
+            'kind': 'future-kind',
+            'canPlay': true,
+            'state': {'playing': true},
+          },
+        ],
+      }, enabled: true)!;
+      expect(state.activeId, isNull);
+      expect(state.targetId, isNull);
+      expect(state.devices, hasLength(1));
+      expect(state.devices.single.kind, 'future-kind');
+      expect(state.devices.single.state?.playing, isTrue);
+    });
+  });
+}

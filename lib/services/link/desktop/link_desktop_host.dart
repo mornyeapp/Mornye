@@ -27,10 +27,14 @@ import 'package:mornye/services/link/desktop/link_phone_sources.dart';
 import 'package:mornye/services/link/desktop/link_player.dart';
 import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
 import 'package:mornye/services/link/desktop/link_web_covers.dart';
+import 'package:mornye/services/link/features/link_library_lookup.dart';
+import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_lyrics_translations.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
+import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
+import 'package:mornye/services/link/sync/link_profile_sync.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_handlers.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_protocol.dart';
 import 'package:mornye/services/link/sync/link_sync_handlers.dart';
@@ -668,6 +672,17 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       receivedDir: () => state.server?.receivedDir ?? '',
       phoneCovers: (fileIds) async =>
           await _phoneCatalogs?.coversFor(fileIds) ?? const {},
+      // The catalog index has no network source songs; a phone's track of
+      // one still plays from the Library.
+      networkPlayable: LinkTrackResolver(
+        lookup: LinkNetworkLookup(
+          library: ref
+              .read(musicPlayerRuntimeProvider)
+              .dependencies
+              .libraryDatabase,
+          includeLibrary: () => ref.read(settingsProvider).localLibraryEnabled,
+        ),
+      ).resolve,
       arriving: _arrivingFiles(),
       autoplay: () => ref.read(settingsProvider).autoplay,
       autoMix: () => ref.read(settingsProvider).autoMix,
@@ -712,6 +727,28 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         if (!ref.mounted || !state.running || state.clients.isEmpty) return;
         unawaited(_send({'type': LinkSoundSyncMessages.preferencesChanged}));
       },
+    );
+    // A phone shares with phones that may be someone else's: their profile
+    // and app settings never replace this phone's.
+    if (_phone) return;
+    void Function() changed(String scope) => () {
+      if (!ref.mounted || !state.running || state.clients.isEmpty) return;
+      unawaited(
+        _send({
+          'type': LinkSoundSyncMessages.preferencesChanged,
+          'scope': scope,
+        }),
+      );
+    };
+    registerLinkProfileSyncHandlers(
+      router,
+      ref,
+      notifyPhones: changed(LinkSyncScopes.profile),
+    );
+    registerLinkAppSettingsSyncHandlers(
+      router,
+      ref,
+      notifyPhones: changed(LinkSyncScopes.app),
     );
   }
 
@@ -1083,6 +1120,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// [ref], a track a phone plays, as the desktop shows it: its Library
   /// song or the file the phone sent, else the phone's song with its cover.
   Future<PlayableMedia?> phoneTrackMedia(String deviceId, TrackRef ref) async {
+    // A station, episode or audiobook file shows as the phone describes it.
+    if (!ref.kind.isSong) return null;
     try {
       final media = await _ops?.resolveRef(ref);
       if (media != null) return media;
@@ -1384,8 +1423,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       }, deviceId: deviceId) >
       0;
 
-  /// Whether the desktop has a current song to continue on a phone.
-  bool hasCurrentTrack() => _player?.snapshot().current != null;
+  /// Whether the desktop has a current song to continue on a phone; a
+  /// station, episode or audiobook file is none.
+  bool hasCurrentTrack() => _player?.snapshot().current?.kind.isSong ?? false;
 
   /// Selects an already playing or paused phone without restarting it.
   bool followPhone(String deviceId) {
@@ -1398,7 +1438,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   Future<bool> continueOnComputer() async {
     final deviceId = state.followedPhone;
     if (deviceId == null || !state.running) return false;
-    if (state.phoneStates[deviceId]?.track == null) {
+    // A station, episode or audiobook file stays on the phone.
+    if (!(state.phoneStates[deviceId]?.track?.kind.isSong ?? false)) {
       stopFollowingPhone();
       return true;
     }
@@ -1421,7 +1462,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     }
     final serverRun = _serverRun;
     final current = ops.state();
-    if (current.track == null || current.index < 0) return false;
+    if (current.track?.kind.isSong != true || current.index < 0) return false;
     final position = current.positionAt(DateTime.now().millisecondsSinceEpoch);
     final delivered = await sendCommand(
       deviceId,

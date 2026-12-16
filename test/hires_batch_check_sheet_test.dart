@@ -1,14 +1,20 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/hires_report_content.dart';
 import 'package:mornye/widgets/hires_report_view.dart';
+import 'package:mornye/widgets/settings_form.dart';
 
 UnifiedLibraryItem _song(String name, {String extension = 'flac'}) =>
     UnifiedLibraryItem(
@@ -209,6 +215,28 @@ void main() {
     );
   });
 
+  testWidgets('a platform failure reads as plain words', (tester) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: HiResBatchCheck(
+            songs: [_song('Broken')],
+            check: (path) async => throw PlatformException(
+              code: 'read_failed',
+              message: 'File not found',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Hi-Res check failed: File not found'), findsOneWidget);
+    expect(find.textContaining('PlatformException'), findsNothing);
+  });
+
   testWidgets('songs past the eighth share one color', (tester) async {
     late BuildContext context;
     await tester.pumpWidget(
@@ -264,4 +292,52 @@ void main() {
     expect(text, contains('Pattern strength: 3.4 (found from 12)'));
     expect(text, endsWith('No analysis can certify the original master.'));
   });
+
+  for (final desktop in [true, false]) {
+    testWidgets(
+      desktop
+          ? 'a Mornye computer lists the songs as plain rows'
+          : 'a Mornye phone keeps its sheet rows',
+      (tester) async {
+        debugDesktopPlatformOverride = desktop;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        tester.view.physicalSize = const Size(720, 1600);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: MornyeTheme.build(Brightness.light),
+            localizationsDelegates: appLocalizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: HiResBatchCheck(
+                songs: [_song('First'), _song('Second')],
+                check: (_) async => _result(spectrum: true),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        await tester.pump();
+        await tester.pump();
+
+        expect(find.byType(DesktopPlainRow), findsNWidgets(desktop ? 2 : 0));
+        expect(find.byType(AppSheetOption), findsNWidgets(desktop ? 0 : 2));
+        expect(
+          find.ancestor(
+            of: find.text('Share report'),
+            matching: find.byType(SettingsFormPushButton),
+          ),
+          desktop ? findsOneWidget : findsNothing,
+        );
+        if (desktop) {
+          // The outcome sits under the title in the list's 11pt.
+          final status = tester.widget<Text>(
+            find.text('No problems found').first,
+          );
+          expect(status.style?.fontSize, 11);
+        }
+      },
+    );
+  }
 }

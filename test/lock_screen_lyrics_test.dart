@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:audio_service_platform_interface/audio_service_platform_interface.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/models/theme_settings.dart';
@@ -29,6 +30,12 @@ class _Os extends AudioServicePlatform {
   List<String> get titles => [
     for (final request in requests)
       if (request case SetMediaItemRequest(:final mediaItem)) mediaItem.title,
+  ];
+
+  /// The artists the system was given, in order.
+  List<String?> get artists => [
+    for (final request in requests)
+      if (request case SetMediaItemRequest(:final mediaItem)) mediaItem.artist,
   ];
 
   @override
@@ -84,10 +91,16 @@ class _Harness {
   final bool? storedOffsets;
   final os = _Os();
   final _lockScreen = StreamController<bool>.broadcast(sync: true);
+  final _screenOn = StreamController<bool>.broadcast(sync: true);
+
+  /// What the player widget is given of the line.
+  final widget = ValueNotifier<PlacedLyricLine?>(null);
 
   late final session = LockScreenLyrics(
     os,
+    widgetLine: widget,
     lockScreen: () => _lockScreen.stream,
+    screenOn: () => _screenOn.stream,
     metadata: () => PlayerMetadataController(
       readMetadata: (path) async => {'lyrics': _lyrics[path] ?? ''},
       parseLyrics: (raw) async => LyricsParser.parse(raw),
@@ -108,6 +121,12 @@ class _Harness {
     return flush();
   }
 
+  /// Turns the display on or off.
+  Future<void> screen(bool on) {
+    _screenOn.add(on);
+    return flush();
+  }
+
   /// Plays [id] from the start.
   Future<void> play(String id, String title, {String? source}) {
     session.setMediaItem(_item(id, title, source: source));
@@ -120,6 +139,7 @@ class _Harness {
     session.enabled = false;
     await elapse(1);
     await _lockScreen.close();
+    await _screenOn.close();
   }
 }
 
@@ -283,6 +303,149 @@ void main() {
       await h.elapse(0.5);
       expect(h.os.titles.last, 'Song');
       await h.close();
+    });
+
+    testWidgets('with the title kept, the line takes the artist\'s place', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      h.session
+        ..keepTitle = true
+        ..enabled = true;
+      await h.play('a', 'Song');
+      await h.lock(true);
+      await h.elapse(1);
+      expect(h.os.titles.last, 'Song');
+      expect(h.os.artists.last, 'First line');
+      // In a break the artist is back.
+      await h.elapse(20);
+      expect(h.os.artists.last, 'Artist');
+      expect(h.os.titles.toSet(), {'Song'});
+
+      // Changing the place moves a line on show.
+      await h.elapse(9);
+      expect(h.os.artists.last, 'Third line');
+      h.session.keepTitle = false;
+      await h.flush();
+      expect(h.os.titles.last, 'Third line');
+      expect(h.os.artists.last, 'Artist');
+      await h.close();
+    });
+
+    testWidgets('in the notification, the line shows unlocked too', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      h.session
+        ..inNotification = true
+        ..enabled = true;
+      await h.play('a', 'Song');
+      await h.elapse(1);
+      expect(h.os.titles.last, 'First line');
+      // Locking and unlocking change nothing of it.
+      await h.lock(true);
+      await h.lock(false);
+      await h.elapse(3);
+      expect(h.os.titles.last, 'Second line');
+      expect(h.os.titles, ['Song', 'First line', 'Second line']);
+      // The widget has its own switch.
+      expect(h.widget.value, isNull);
+
+      // Without the option the line is back to the lock screen alone.
+      h.session.inNotification = false;
+      await h.elapse(1);
+      expect(h.os.titles.last, 'Song');
+      await h.close();
+    });
+
+    testWidgets('the widget gets the line while the system keeps the title', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      h.session
+        ..inWidget = true
+        ..enabled = true;
+      await h.play('a', 'Song');
+      await h.elapse(1);
+      expect(h.widget.value, (text: 'First line', keepTitle: false));
+      await h.elapse(3);
+      expect(h.widget.value, (text: 'Second line', keepTitle: false));
+      // Nothing more went to the system than the song itself.
+      expect(h.os.titles, ['Song']);
+
+      // The line the widget already shows reaches a lock screen at once.
+      await h.elapse(1);
+      await h.lock(true);
+      expect(h.os.titles.last, 'Second line');
+      await h.lock(false);
+      await h.elapse(1);
+      expect(h.os.titles.last, 'Song');
+      expect(h.widget.value?.text, 'Second line');
+
+      h.session.keepTitle = true;
+      expect(h.widget.value, (text: 'Second line', keepTitle: true));
+
+      // A break, a pause and another song all clear it.
+      await h.elapse(16);
+      expect(h.widget.value, isNull);
+      await h.elapse(10);
+      expect(h.widget.value?.text, 'Third line');
+      h.session.setState(_state(h.now, playing: false, position: 31));
+      await h.elapse(1);
+      expect(h.widget.value, isNull);
+      h.session.setState(_state(h.now, position: 31));
+      await h.elapse(1);
+      expect(h.widget.value?.text, 'Third line');
+      await h.play('b', 'Other');
+      expect(h.widget.value, isNull);
+      await h.elapse(2);
+      expect(h.widget.value?.text, 'Another song');
+
+      h.session.inWidget = false;
+      await h.elapse(1);
+      expect(h.widget.value, isNull);
+      await h.close();
+    });
+
+    testWidgets('the widget line rests while the display is off', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      h.session
+        ..inWidget = true
+        ..enabled = true;
+      await h.play('a', 'Song');
+      await h.elapse(1);
+      expect(h.widget.value?.text, 'First line');
+
+      await h.screen(false);
+      await h.elapse(1);
+      expect(h.widget.value, isNull);
+      // The song went on meanwhile: the line is the one sung now.
+      await h.elapse(2);
+      await h.screen(true);
+      await h.elapse(1);
+      expect(h.widget.value?.text, 'Second line');
+      expect(h.os.titles, ['Song']);
+      await h.close();
+    });
+
+    testWidgets('turning it off clears the widget and the notification', (
+      tester,
+    ) async {
+      final h = _Harness(tester);
+      h.session
+        ..inNotification = true
+        ..inWidget = true
+        ..enabled = true;
+      await h.play('a', 'Song');
+      await h.elapse(1);
+      expect(h.os.titles.last, 'First line');
+      expect(h.widget.value?.text, 'First line');
+
+      await h.close();
+      expect(h.os.titles.last, 'Song');
+      expect(h.widget.value, isNull);
     });
 
     testWidgets('keeps the title while off, paused, or for another song', (

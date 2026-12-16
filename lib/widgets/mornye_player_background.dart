@@ -33,16 +33,47 @@ LinearGradient mornyePlayerGradient(
   );
 }
 
-/// Height of the full-bleed artwork on a screen of [size].
+/// Height of the full-bleed artwork on a screen of [size]. [immersion] grows
+/// it from there (0) to the whole screen (1).
 double mornyeArtworkHeight(
   Size size, {
   required bool squareArtwork,
   required double? aspectRatio,
-}) => aspectRatio != null && aspectRatio > 0
-    ? (size.width / aspectRatio).clamp(0.0, size.height * 0.75)
-    : squareArtwork
-    ? size.width
-    : size.height * 0.66;
+  double immersion = 0,
+}) {
+  final height = aspectRatio != null && aspectRatio > 0
+      ? (size.width / aspectRatio).clamp(0.0, size.height * 0.75)
+      : squareArtwork
+      ? size.width
+      : size.height * 0.66;
+  return immersion <= 0
+      ? height
+      : ui.lerpDouble(height, size.height, immersion.clamp(0.0, 1.0))!;
+}
+
+/// Runs [builder] with how far an animated cover has grown over the screen,
+/// from 0 to 1, on the player's panel motion.
+class MornyeCoverImmersion extends StatelessWidget {
+  const MornyeCoverImmersion({
+    super.key,
+    required this.immersive,
+    required this.builder,
+  });
+
+  final bool immersive;
+  final Widget Function(BuildContext context, double immersion) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = mornyePlayerPanelMotion(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: immersive ? 1 : 0),
+      duration: motion.duration,
+      curve: motion.curve,
+      builder: (context, value, _) => builder(context, value.clamp(0.0, 1.0)),
+    );
+  }
+}
 
 /// Opaque cover-derived surface, with full-bleed artwork on the player page
 /// and a muted two-tone gradient behind lyrics and the queue.
@@ -54,6 +85,7 @@ class MornyePlayerBackground extends StatelessWidget {
     this.squareArtwork = true,
     this.artworkAspectRatio,
     this.fadeStart = 0.58,
+    this.immersion = 0,
   });
 
   final Uri? artUri;
@@ -63,6 +95,10 @@ class MornyePlayerBackground extends StatelessWidget {
 
   /// Fraction of the artwork's height that stays sharp before fading out.
   final double fadeStart;
+
+  /// See [mornyeArtworkHeight]. The fade into the background leaves with it:
+  /// a cover that fills the screen has nothing below it to fade into.
+  final double immersion;
 
   @override
   Widget build(BuildContext context) {
@@ -88,6 +124,7 @@ class MornyePlayerBackground extends StatelessWidget {
             MediaQuery.sizeOf(context),
             squareArtwork: squareArtwork,
             aspectRatio: artworkAspectRatio,
+            immersion: immersion,
           );
           return TweenAnimationBuilder<LinearGradient>(
             tween: _GradientTween(end: background),
@@ -101,12 +138,16 @@ class MornyePlayerBackground extends StatelessWidget {
                   artworkLayer!,
                   // An outgoing cover fades out while the gradient leaves
                   // the full-bleed layout.
-                  if (artwork != null || gradient.begin != background.begin)
-                    CustomPaint(
-                      painter: _ArtworkFade(
-                        gradient,
-                        artworkHeight * fadeStart,
-                        artworkHeight,
+                  if (immersion < 1 &&
+                      (artwork != null || gradient.begin != background.begin))
+                    Opacity(
+                      opacity: 1 - immersion,
+                      child: CustomPaint(
+                        painter: _ArtworkFade(
+                          gradient,
+                          artworkHeight * fadeStart,
+                          artworkHeight,
+                        ),
                       ),
                     ),
                 ],
@@ -173,6 +214,7 @@ class MornyeControlsDim extends StatelessWidget {
     this.squareArtwork = true,
     this.artworkAspectRatio,
     this.fadeStart = 0.58,
+    this.immersion = 0,
   });
 
   /// From 0 (no layer) to 1 (all of it).
@@ -181,6 +223,9 @@ class MornyeControlsDim extends StatelessWidget {
   final double? artworkAspectRatio;
   final double fadeStart;
 
+  /// See [mornyeArtworkHeight].
+  final double immersion;
+
   @override
   Widget build(BuildContext context) {
     final size = MediaQuery.sizeOf(context);
@@ -188,29 +233,36 @@ class MornyeControlsDim extends StatelessWidget {
       size,
       squareArtwork: squareArtwork,
       aspectRatio: artworkAspectRatio,
+      immersion: immersion,
     );
     final start = (artworkHeight * fadeStart / size.height).clamp(0.0, 1.0);
     final end = ((start + artworkHeight / size.height) / 2).clamp(start, 1.0);
     final motion = mornyePlayerPanelMotion(context);
     return IgnorePointer(
-      child: AnimatedOpacity(
-        opacity: strength.clamp(0.0, 1.0),
+      child: TweenAnimationBuilder<double>(
+        tween: Tween(end: strength.clamp(0.0, 1.0)),
         duration: motion.duration,
         curve: motion.curve,
-        child: DecoratedBox(
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topCenter,
-              end: Alignment.bottomCenter,
-              stops: [start, end],
-              colors: [
-                Colors.black.withValues(alpha: 0),
-                // 4.5:1 for white over a white frame mid-fade.
-                Colors.black.withValues(alpha: mornyeControlsDimAlpha),
-              ],
+        builder: (context, value, _) {
+          final alpha = value.clamp(0.0, 1.0);
+          if (alpha <= 0) return const SizedBox.shrink();
+          return DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                stops: [start, end],
+                colors: [
+                  Colors.black.withValues(alpha: 0),
+                  // 4.5:1 for white over a white frame mid-fade.
+                  Colors.black.withValues(
+                    alpha: mornyeControlsDimAlpha * alpha,
+                  ),
+                ],
+              ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

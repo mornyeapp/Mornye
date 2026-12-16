@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/scrobbling/scrobble_listening.dart';
 import 'package:mornye/services/scrobbling/scrobble_store.dart';
 
@@ -206,12 +207,21 @@ abstract class Scrobbler<S extends ScrobbleAccount> extends ChangeNotifier {
     if (unknownTitle != null) _unknownTitle = unknownTitle;
     if (unknownArtist != null) _unknownArtist = unknownArtist;
     if (handler != null) {
-      void update(Object? _) {
-        if (identical(handler, _handler)) _updateListening();
-      }
-
-      _subscriptions.add(handler.mediaItem.listen(update));
-      _subscriptions.add(handler.playbackState.listen(update));
+      _subscriptions.add(
+        handler.mediaItem.listen((_) {
+          if (identical(handler, _handler)) _updateListening();
+        }),
+      );
+      // Ignore steady 2 Hz position-only ticks; scrobble thresholds only
+      // depend on transport state changes and are timed by _scheduleTick().
+      _subscriptions.add(
+        handler.playbackState
+            .map((s) => (s.playing, s.speed, s.processingState))
+            .distinct()
+            .listen((_) {
+              if (identical(handler, _handler)) _updateListening();
+            }),
+      );
     }
     unawaited(initialize());
     _updateListening();
@@ -219,8 +229,10 @@ abstract class Scrobbler<S extends ScrobbleAccount> extends ChangeNotifier {
 
   void _updateListening() {
     final handler = _handler;
+    final item = handler?.mediaItem.value;
     _listening.update(
-      handler?.mediaItem.value,
+      // Stations, episodes and audiobook files are never scrobbled.
+      mediaKindOf(item).isSong ? item : null,
       handler?.playbackState.value ?? PlaybackState(),
       enabled: _initialized && _active,
       unknownTitle: _unknownTitle(),

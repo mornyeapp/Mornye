@@ -188,15 +188,28 @@ pub fn signature_from_pcm16(
     Ok(generator.signature)
 }
 
-struct Generator {
+struct SignatureTables {
     fft: Radix2Fft,
     window: Vec<f64>,
+}
+
+static SIGNATURE_TABLES: std::sync::LazyLock<SignatureTables> = std::sync::LazyLock::new(|| {
+    let window = (0..WINDOW)
+        .map(|i| 0.5 - 0.5 * (std::f64::consts::TAU * (i + 1) as f64 / (WINDOW + 1) as f64).cos())
+        .collect();
+    SignatureTables {
+        fft: Radix2Fft::new(WINDOW),
+        window,
+    }
+});
+
+struct Generator {
     samples: Vec<f64>,
     sample_cursor: usize,
-    /// Power spectra of the latest frames, oldest overwritten first.
-    spectra: Vec<Vec<f64>>,
+    /// Power spectra of the latest frames (HISTORY * BINS), oldest overwritten first.
+    spectra: Vec<f64>,
     /// The same frames after spreading each peak over nearby bins and frames.
-    spread: Vec<Vec<f64>>,
+    spread: Vec<f64>,
     cursor: usize,
     frames: usize,
     re: Vec<f64>,
@@ -206,18 +219,11 @@ struct Generator {
 
 impl Generator {
     fn new() -> Self {
-        let window = (0..WINDOW)
-            .map(|i| {
-                0.5 - 0.5 * (std::f64::consts::TAU * (i + 1) as f64 / (WINDOW + 1) as f64).cos()
-            })
-            .collect();
         Self {
-            fft: Radix2Fft::new(WINDOW),
-            window,
             samples: vec![0.0; WINDOW],
             sample_cursor: 0,
-            spectra: vec![vec![0.0; BINS]; HISTORY],
-            spread: vec![vec![0.0; BINS]; HISTORY],
+            spectra: vec![0.0; HISTORY * BINS],
+            spread: vec![0.0; HISTORY * BINS],
             cursor: 0,
             frames: 0,
             re: vec![0.0; WINDOW],
@@ -247,14 +253,28 @@ impl Generator {
 
     /// Windows the latest 2048 samples, oldest first, into a power spectrum.
     fn transform(&mut self) {
-        for i in 0..WINDOW {
-            self.re[i] = self.samples[(self.sample_cursor + i) % WINDOW] * self.window[i];
-            self.im[i] = 0.0;
+        let tables = &*SIGNATURE_TABLES;
+        let split = WINDOW - self.sample_cursor;
+        for (dst, (&sample, &weight)) in self.re[..split].iter_mut().zip(
+            self.samples[self.sample_cursor..]
+                .iter()
+                .zip(&tables.window[..split]),
+        ) {
+            *dst = sample * weight;
         }
-        self.fft.transform(&mut self.re, &mut self.im);
-        let spectrum = &mut self.spectra[self.cursor];
-        for (bin, value) in spectrum.iter_mut().enumerate() {
-            let power = (self.re[bin].powi(2) + self.im[bin].powi(2)) / f64::from(1 << 17);
+        for (dst, (&sample, &weight)) in self.re[split..].iter_mut().zip(
+            self.samples[..self.sample_cursor]
+                .iter()
+                .zip(&tables.window[split..]),
+        ) {
+            *dst = sample * weight;
+        }
+        tables.fft.transform_real(&mut self.re, &mut self.im);
+        let row = self.cursor * BINS;
+        let spectrum = &mut self.spectra[row..row + BINS];
+        const SCALE: f64 = 1.0 / (1_u32 << 17) as f64;
+        for ((value, &re), &im) in spectrum.iter_mut().zip(&self.re).zip(&self.im) {
+            let power = (re * re + im * im) * SCALE;
             *value = power.max(1e-10);
         }
     }
@@ -262,23 +282,45 @@ impl Generator {
     /// Spreads the new spectrum over the next two bins, then raises three
     /// earlier spread frames to it, so a peak must beat its surroundings.
     fn spread_latest(&mut self) {
-        let mut spread = self.spectra[self.cursor].clone();
+        let cur_row = self.cursor * BINS;
+        self.spread[cur_row..cur_row + BINS]
+            .copy_from_slice(&self.spectra[cur_row..cur_row + BINS]);
+        let current = &mut self.spread[cur_row..cur_row + BINS];
         for bin in 0..BINS - 2 {
-            spread[bin] = spread[bin].max(spread[bin + 1]).max(spread[bin + 2]);
+            current[bin] = current[bin].max(current[bin + 1]).max(current[bin + 2]);
         }
         for back in SPREAD_BACK {
             let index = self.frame(-(back as isize));
-            for (earlier, &value) in self.spread[index].iter_mut().zip(&spread) {
-                *earlier = earlier.max(value);
+            if index == self.cursor {
+                continue;
+            }
+            let target_row = index * BINS;
+            if target_row < cur_row {
+                let (left, right) = self.spread.split_at_mut(cur_row);
+                for (earlier, &value) in left[target_row..target_row + BINS]
+                    .iter_mut()
+                    .zip(&right[..BINS])
+                {
+                    *earlier = earlier.max(value);
+                }
+            } else {
+                let (left, right) = self.spread.split_at_mut(target_row);
+                for (earlier, &value) in
+                    right[..BINS].iter_mut().zip(&left[cur_row..cur_row + BINS])
+                {
+                    *earlier = earlier.max(value);
+                }
             }
         }
-        self.spread[self.cursor] = spread;
     }
 
     fn find_peaks(&mut self) {
         // The cursor already points past the newest frame.
-        let spectrum = &self.spectra[self.frame(-(PEAK_DELAY as isize))];
-        let spread = &self.spread[self.frame(-(SPREAD_DELAY as isize))];
+        let spec_row = self.frame(-(PEAK_DELAY as isize)) * BINS;
+        let spread_row = self.frame(-(SPREAD_DELAY as isize)) * BINS;
+        let spectrum = &self.spectra[spec_row..spec_row + BINS];
+        let spread = &self.spread[spread_row..spread_row + BINS];
+        let neighbor_rows = NEIGHBOR_FRAMES.map(|offset| self.frame(offset) * BINS);
         let pass = (self.frames - PEAK_DELAY) as u32;
         for bin in 10..=1014 {
             let energy = spectrum[bin];
@@ -292,9 +334,9 @@ impl Generator {
             if energy <= nearby {
                 continue;
             }
-            let around = NEIGHBOR_FRAMES
+            let around = neighbor_rows
                 .iter()
-                .map(|&offset| self.spread[self.frame(offset)][bin - 1])
+                .map(|&row| self.spread[row + bin - 1])
                 .fold(nearby, f64::max);
             if energy <= around {
                 continue;

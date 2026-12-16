@@ -1,5 +1,7 @@
 import 'dart:async';
+import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -80,7 +82,8 @@ class _Queue extends DownloadQueueNotifier {
   final playlists = <String?>[];
 
   @override
-  DownloadQueueState build() => DownloadQueueState(items: items);
+  DownloadQueueState build() =>
+      const DownloadQueueState().copyWith(items: items);
 
   @override
   void addMultipleToQueue(
@@ -96,6 +99,68 @@ class _Queue extends DownloadQueueNotifier {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'flat folder collisions keep both editions on disk and in an Android document tree',
+    () async {
+      final root = await Directory.systemTemp.createTemp(
+        'album-edition-filenames-',
+      );
+      addTearDown(() => root.delete(recursive: true));
+      await File('${root.path}/Song.flac').writeAsBytes([1]);
+      const channel = MethodChannel('com.zarz.mornye/backend');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => switch (call.method) {
+          'buildFilename' || 'sanitizeFilename' => 'Song',
+          'inspectSafFiles' => {
+            'results': [
+              {
+                'status': 'found',
+                'relative_dir': '',
+                'file_name': 'Song.flac',
+                'uri': 'content://example/document/song',
+              },
+            ],
+          },
+          'readAudioMetadata' => {'albumName': 'Album'},
+          _ => null,
+        },
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final container = ProviderContainer(
+        overrides: [downloadQueueProvider.overrideWith(() => _Queue())],
+      );
+      addTearDown(container.dispose);
+      final notifier = container.read(downloadQueueProvider.notifier);
+      for (final saf in [false, true]) {
+        for (final album in ['Album', 'Album (Deluxe)']) {
+          final track = _isrcTrack.copyWith(albumName: album);
+          final item = DownloadItem(
+            id: 'test',
+            track: track,
+            service: 'example-provider',
+            createdAt: DateTime(2026),
+          );
+          expect(
+            await notifier.filenameFormatForItem(
+              item,
+              '{title}',
+              track: track,
+              settings: const AppSettings(),
+              quality: 'LOSSLESS',
+              outputDir: saf ? '' : root.path,
+              outputExt: '.flac',
+              saf: saf,
+            ),
+            album == 'Album' ? '{title}' : '{album} - {title}',
+          );
+        }
+      }
+    },
+  );
   for (final showIndicator in [false, true]) {
     testWidgets(
       'bulk download checks persisted local files with indicator=$showIndicator',
@@ -144,7 +209,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(queue.added, isEmpty);
     expect(
-      find.text('0 added, 2 already downloaded or queued'),
+      find.text('All 2 tracks are already downloaded or queued'),
       findsOneWidget,
     );
     expect(tester.takeException(), isNull);
@@ -164,7 +229,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(queue.added, isEmpty);
       expect(
-        find.text('0 added, 3 already downloaded or queued'),
+        find.text('All 3 tracks are already downloaded or queued'),
         findsOneWidget,
       );
     },
@@ -181,6 +246,56 @@ void main() {
     const settings = AppSettings(
       defaultService: 'example-provider',
       askQualityBeforeDownload: false,
+    );
+
+    testWidgets(
+      'an album can queue a second edition while the first is downloading',
+      (tester) async {
+        final other = _missingTrack.copyWith(albumName: 'Album (Deluxe)');
+        final queue = _Queue([
+          entry(_missingTrack, DownloadStatus.downloading),
+        ]);
+        await _pump(
+          tester,
+          database: _Database(),
+          queue: queue,
+          settings: settings,
+          tracks: [other],
+          matchAlbum: true,
+        );
+        await tester.tap(find.text('Download All'));
+        await tester.pumpAndSettle();
+        expect(queue.added, [other]);
+      },
+    );
+
+    test(
+      'parallel editions reserve distinct names before either file exists',
+      () async {
+        final first = entry(_missingTrack, DownloadStatus.downloading);
+        final other = _missingTrack.copyWith(albumName: 'Album (Deluxe)');
+        final next = entry(other, DownloadStatus.queued).copyWith(id: 'new');
+        final container = ProviderContainer(
+          overrides: [
+            downloadQueueProvider.overrideWith(() => _Queue([first, next])),
+          ],
+        );
+        addTearDown(container.dispose);
+        final queue = container.read(downloadQueueProvider.notifier);
+        expect(
+          await queue.filenameFormatForItem(
+            next,
+            '{title}',
+            track: other,
+            settings: settings,
+            quality: 'LOSSLESS',
+            outputDir: '/music',
+            outputExt: '.flac',
+            saf: false,
+          ),
+          '{album} - {title}',
+        );
+      },
     );
 
     for (final status in [
@@ -201,7 +316,7 @@ void main() {
         await tester.pumpAndSettle();
         expect(queue.added, isEmpty);
         expect(
-          find.text('0 added, 1 already downloaded or queued'),
+          find.text('This track is already downloaded or queued'),
           findsOneWidget,
         );
       });
@@ -357,6 +472,7 @@ Future<void> _pump(
   List<Track> tracks = const [_isrcTrack, _nameTrack, _missingTrack],
   bool historyHasMissing = false,
   bool failHistory = false,
+  bool matchAlbum = false,
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -384,6 +500,7 @@ Future<void> _pump(
                 ref,
                 tracks,
                 artistNameForPicker: 'Example playlist',
+                matchAlbum: matchAlbum,
                 playlistName: 'Example playlist',
                 resolveDefaultService: false,
               ),

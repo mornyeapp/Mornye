@@ -253,6 +253,23 @@ void main() {
       'args': args,
     });
 
+    testWidgets('reports a short remote seek while the phone is paused', (
+      tester,
+    ) async {
+      await player.pause();
+      final linked = session()..start();
+      addTearDown(linked.dispose);
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(client.sentStates.single.positionMs, 0);
+
+      await command(linked, LinkActions.seek, {'positionMs': 1000});
+      await tester.pump(const Duration(milliseconds: 250));
+
+      expect(client.sentStates, hasLength(2));
+      expect(client.sentStates.last.positionMs, 1000);
+      expect(client.sentStates.last.playing, isFalse);
+    });
+
     testWidgets('every command drives the phone player', (tester) async {
       final linked = session()..start();
       await command(linked, LinkActions.pause);
@@ -285,6 +302,23 @@ void main() {
         'jump 2',
       ]);
       await tester.pump(const Duration(milliseconds: 250));
+      linked.dispose();
+    });
+
+    testWidgets('a command frame drives local playback while it is playing', (
+      tester,
+    ) async {
+      final linked = session()..start();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(player.snapshot.playing, isTrue);
+
+      client.push({
+        'type': LinkMessageTypes.command,
+        'action': LinkActions.next,
+      });
+      await tester.pump();
+
+      expect(player.calls, ['next']);
       linked.dispose();
     });
 
@@ -354,6 +388,37 @@ void main() {
       expect(client.posts.single.body['queue'], hasLength(3));
       expect(player.calls, ['pause']);
       expect(desktopStarts, 1);
+      expect(client.sentStates, hasLength(1));
+      expect(client.sentStates.single.playing, isFalse);
+      linked.dispose();
+    });
+
+    test('Play on desktop immediately reports the phone paused once', () async {
+      client.onPost = (op, body) => {'resolved': 3, 'missing': <int>[]};
+      final linked = session()..start();
+      final stateCount = client.sentStates.length;
+
+      await command(linked, LinkActions.playOnDesktop);
+
+      expect(player.snapshot.playing, isFalse);
+      expect(client.sentStates.length, stateCount + 1);
+      expect(client.sentStates.last.playing, isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(client.sentStates.length, stateCount + 1);
+      linked.dispose();
+    });
+
+    test('the in-app handoff publishes paused state immediately', () async {
+      client.onPost = (op, body) => {'resolved': 3, 'missing': <int>[]};
+      final linked = session()..start();
+
+      final result = await linked.handoff.playOnDesktop();
+
+      expect(result?.started, isTrue);
+      expect(client.sentStates, hasLength(1));
+      expect(client.sentStates.single.playing, isFalse);
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+      expect(client.sentStates, hasLength(1));
       linked.dispose();
     });
 

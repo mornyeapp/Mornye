@@ -8,6 +8,7 @@ import 'package:mornye/services/link/desktop/link_host_files.dart';
 import 'package:mornye/services/link/desktop/link_phone_host_lifetime.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/link/sync/link_sound_sync_protocol.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -223,7 +224,14 @@ void main() {
       for (final op in [LinkOps.state, LinkOps.handoffPlay, LinkOps.resolve]) {
         expect(router.handles(op), isTrue, reason: op);
       }
-      for (final op in [LinkOps.downloads, LinkOps.open, LinkOps.libraryJobs]) {
+      // Another person's phone never sets this phone's profile or settings.
+      for (final op in [
+        LinkOps.downloads,
+        LinkOps.open,
+        LinkOps.libraryJobs,
+        LinkSoundSyncOps.profile,
+        LinkSoundSyncOps.app,
+      ]) {
         expect(router.handles(op), isFalse, reason: op);
       }
       // The server borrows storage access songs through the app.

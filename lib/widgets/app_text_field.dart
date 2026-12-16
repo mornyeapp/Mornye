@@ -75,6 +75,7 @@ class AppTextField extends StatelessWidget {
     TextEditingController? fieldController,
     String? formError,
     ValueChanged<String>? onChanged,
+    FocusNode? formFocusNode,
   }) => MaterialExpressiveScope(
     child: M3ETextField(
       // The dependency retains its initial controller for its lifetime.
@@ -95,11 +96,13 @@ class AppTextField extends StatelessWidget {
       autofocus: autofocus,
       onChanged: onChanged ?? this.onChanged,
       onSubmitted: onSubmitted,
+      focusNode: formFocusNode,
+      onTapOutside: formFocusNode != null ? (_) {} : null,
     ),
   );
 
   Widget _plainField() {
-    final decoration =
+    final base =
         this.decoration ??
         InputDecoration(
           labelText: label,
@@ -107,22 +110,12 @@ class AppTextField extends StatelessWidget {
           prefixIcon: leading,
           errorText: errorText,
         );
+    // A long error wraps instead of ending in an ellipsis.
+    final decoration = base.errorMaxLines == null
+        ? base.copyWith(errorMaxLines: 3)
+        : base;
     if (validator != null) {
-      return TextFormField(
-        controller: controller,
-        decoration: decoration,
-        keyboardType: keyboardType,
-        textInputAction: textInputAction,
-        inputFormatters: inputFormatters,
-        maxLines: maxLines,
-        maxLength: maxLength,
-        autofocus: autofocus,
-        onChanged: onChanged,
-        onFieldSubmitted: onSubmitted,
-        validator: validator,
-        scrollPadding: scrollPadding,
-        autocorrect: autocorrect,
-      );
+      return _PlainTextFormField(field: this, decoration: decoration);
     }
     return TextField(
       controller: controller,
@@ -141,6 +134,46 @@ class AppTextField extends StatelessWidget {
   }
 }
 
+class _PlainTextFormField extends StatefulWidget {
+  const _PlainTextFormField({required this.field, required this.decoration});
+
+  final AppTextField field;
+  final InputDecoration decoration;
+
+  @override
+  State<_PlainTextFormField> createState() => _PlainTextFormFieldState();
+}
+
+class _PlainTextFormFieldState extends State<_PlainTextFormField> {
+  final _fieldKey = GlobalKey<FormFieldState<String>>();
+
+  @override
+  Widget build(BuildContext context) {
+    final field = widget.field;
+    return TextFormField(
+      key: _fieldKey,
+      controller: field.controller,
+      decoration: widget.decoration,
+      keyboardType: field.keyboardType,
+      textInputAction: field.textInputAction,
+      inputFormatters: field.inputFormatters,
+      maxLines: field.maxLines,
+      maxLength: field.maxLength,
+      autofocus: field.autofocus,
+      onChanged: (value) {
+        // An error shown follows the typing instead of waiting for submit.
+        final state = _fieldKey.currentState;
+        if (state != null && state.hasError) state.validate();
+        field.onChanged?.call(value);
+      },
+      onFieldSubmitted: field.onSubmitted,
+      validator: field.validator,
+      scrollPadding: field.scrollPadding,
+      autocorrect: field.autocorrect,
+    );
+  }
+}
+
 class _ExpressiveTextFormField extends FormField<String> {
   _ExpressiveTextFormField({required this.field})
     : super(
@@ -149,8 +182,14 @@ class _ExpressiveTextFormField extends FormField<String> {
         builder: (state) => field._expressiveField(
           fieldController: (state as _ExpressiveTextFormFieldState)._controller,
           formError: state.errorText,
+          // The button that submits the form is outside the field: a
+          // rejected value must leave the cursor and keyboard in place.
+          formFocusNode: state._focusNode,
           onChanged: (value) {
             state.didChange(value);
+            // An error shown follows the typing instead of waiting for
+            // submit.
+            if (state.hasError) state.validate();
             field.onChanged?.call(value);
           },
         ),
@@ -164,6 +203,16 @@ class _ExpressiveTextFormField extends FormField<String> {
 
 class _ExpressiveTextFormFieldState extends FormFieldState<String> {
   late TextEditingController _controller;
+  final _focusNode = FocusNode();
+
+  @override
+  bool validate() {
+    final valid = super.validate();
+    // The submit button takes focus when pressed, which would close the
+    // keyboard under the error: the field asks for it back.
+    if (!valid && _focusNode.hasFocus) _focusNode.requestFocus();
+    return valid;
+  }
 
   @override
   _ExpressiveTextFormField get widget =>
@@ -197,6 +246,7 @@ class _ExpressiveTextFormFieldState extends FormFieldState<String> {
   @override
   void dispose() {
     if (widget.field.controller == null) _controller.dispose();
+    _focusNode.dispose();
     super.dispose();
   }
 }

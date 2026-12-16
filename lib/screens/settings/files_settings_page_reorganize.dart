@@ -13,11 +13,8 @@ Future<void> _reorganizeExistingDownloads(
   final history = ref.read(downloadHistoryProvider.notifier);
   final library = ref.read(localLibraryProvider.notifier);
   final collections = ref.read(libraryCollectionsProvider.notifier);
-  final messenger = ScaffoldMessenger.of(context);
   if (queue.hasActiveDownloads) {
-    messenger.showSnackBar(
-      SnackBar(content: Text(context.l10n.reorganizeLibraryBusy)),
-    );
+    showAppSnackBar(context, content: Text(context.l10n.reorganizeLibraryBusy));
     return;
   }
 
@@ -40,12 +37,11 @@ Future<void> _reorganizeExistingDownloads(
   if (!context.mounted) return;
 
   if (plan == null) {
-    messenger.showSnackBar(
-      SnackBar(
-        content: Text(
-          context.l10n.reorganizeLibraryFailed(
-            context.friendlyError(planError ?? 'unknown'),
-          ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        context.l10n.reorganizeLibraryFailed(
+          context.friendlyError(planError ?? 'unknown'),
         ),
       ),
     );
@@ -116,11 +112,10 @@ Future<void> _reorganizeExistingDownloads(
     if (context.mounted) ref.invalidate(playbackResumeProvider);
   } catch (error) {
     if (context.mounted) {
-      messenger.showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.reorganizeLibraryFailed(context.friendlyError(error)),
-          ),
+      showAppSnackBar(
+        context,
+        content: Text(
+          context.l10n.reorganizeLibraryFailed(context.friendlyError(error)),
         ),
       );
     }
@@ -130,25 +125,28 @@ Future<void> _reorganizeExistingDownloads(
   }
 
   if (!context.mounted) return;
+  showAppSnackBar(
+    context,
+    content: Text(
+      reorganizeLibraryResultMessage(context.l10n, result, ready.moves.length),
+    ),
+  );
+}
+
+/// The snackbar after moving files; a cancelled run says it stopped.
+@visibleForTesting
+String reorganizeLibraryResultMessage(
+  AppLocalizations l10n,
+  LibraryReorganizationResult result,
+  int total,
+) {
   final failed = result.failed + result.missing;
-  messenger
-    ..clearSnackBars()
-    ..showSnackBar(
-      SnackBar(
-        content: Text(
-          failed == 0
-              ? context.l10n.reorganizeLibraryDone(
-                  result.moved,
-                  ready.moves.length,
-                )
-              : context.l10n.reorganizeLibraryDoneWithFailures(
-                  result.moved,
-                  ready.moves.length,
-                  failed,
-                ),
-        ),
-      ),
-    );
+  if (result.cancelled) {
+    return l10n.reorganizeLibraryStopped(result.moved, total, failed);
+  }
+  return failed == 0
+      ? l10n.reorganizeLibraryDone(result.moved, total)
+      : l10n.reorganizeLibraryDoneWithFailures(result.moved, total, failed);
 }
 
 class _ReorganizeScanningDialog extends StatelessWidget {

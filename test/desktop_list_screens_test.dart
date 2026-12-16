@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -7,14 +9,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/screens/local_album_screen.dart';
+import 'package:mornye/services/library_album_artwork.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -40,6 +46,19 @@ class _Playback extends PlaybackController {
   }
 }
 
+class _Artwork extends LibraryAlbumArtworkNotifier {
+  final lookup = Completer<AlbumArtworkSummary?>();
+
+  @override
+  bool canLookUp() => true;
+
+  @override
+  Future<AlbumArtworkSummary?> findForAlbum(
+    String albumKey, {
+    required bool motion,
+  }) => lookup.future;
+}
+
 final _tracks = [
   for (final (number, name) in [(1, 'Bravo'), (2, 'Alpha'), (3, 'Charlie')])
     LocalLibraryItem(
@@ -54,10 +73,16 @@ final _tracks = [
     ),
 ];
 
-Future<_Playback> _pumpAlbum(WidgetTester tester, {bool mornye = false}) async {
+Future<_Playback> _pumpAlbum(
+  WidgetTester tester, {
+  bool mornye = false,
+  String? coverPath,
+  double pixelRatio = 1,
+  _Artwork? artwork,
+}) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(1280, 900);
-  tester.view.devicePixelRatio = 1;
+  tester.view.physicalSize = const Size(1280, 900) * pixelRatio;
+  tester.view.devicePixelRatio = pixelRatio;
   addTearDown(tester.view.reset);
   final playback = _Playback();
   final navigator = GlobalKey<NavigatorState>();
@@ -70,12 +95,20 @@ Future<_Playback> _pumpAlbum(WidgetTester tester, {bool mornye = false}) async {
         playbackPlayingProvider.overrideWith((ref) => false),
         musicPlayerControllerProvider.overrideWithValue(_Player()),
         playbackProvider.overrideWith(() => playback),
+        if (artwork != null) ...[
+          libraryAlbumArtworkProvider.overrideWith(() => artwork),
+          libraryAlbumArtworkForSongProvider.overrideWith(
+            (ref, path) async => (albumKey: 'album', record: null),
+          ),
+        ],
       ],
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         navigatorKey: navigator,
+        // The app's messenger, where a new message replaces the shown one.
+        builder: (_, child) => AppScaffoldMessenger(child: child!),
         home: const SizedBox(),
       ),
     ),
@@ -87,6 +120,7 @@ Future<_Playback> _pumpAlbum(WidgetTester tester, {bool mornye = false}) async {
         albumName: 'Album',
         artistName: 'Artist',
         tracks: _tracks,
+        coverPath: coverPath,
       ),
     ),
   );
@@ -106,6 +140,53 @@ Future<void> _click(WidgetTester tester, Finder finder, {int buttons = 1}) =>
 void main() {
   setUp(DesktopDoubleClick.reset);
   tearDown(() => debugDesktopPlatformOverride = null);
+
+  testWidgets('a desktop header cover decodes once at its largest size', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    await _pumpAlbum(tester, coverPath: '/music/cover.jpg', pixelRatio: 2);
+    final cover = find.byWidgetPredicate(
+      (widget) => widget is Image && widget.image is ResizeImage,
+    );
+    int decodeWidth() =>
+        (tester.widget<Image>(cover).image as ResizeImage).width!;
+    // 300 dp at 2x, wide enough for a 16:9 cover to fill the square.
+    expect(decodeWidth(), 1067);
+    // A pane that narrows, as when a panel opens beside it, keeps the decode.
+    for (final width in [1180.0, 1060.0, 940.0]) {
+      tester.view.physicalSize = Size(width, 900) * 2;
+      await tester.pump();
+      expect(decodeWidth(), 1067, reason: '$width');
+    }
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('Find Artwork shows that it runs (mornye: $mornye)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      final artwork = _Artwork();
+      await _pumpAlbum(tester, mornye: mornye, artwork: artwork);
+      await tester.tap(find.byType(HeaderMoreButton));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Find Artwork'));
+      await tester.pump();
+      // A Mornye menu row blinks before its action runs.
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Finding artwork...'), findsOneWidget);
+
+      artwork.lookup.complete(const AlbumArtworkSummary());
+      // The running message gives way to the result.
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Finding artwork...'), findsNothing);
+      expect(find.text('No matching album found'), findsOneWidget);
+    });
+  }
 
   testWidgets('phones keep the album track tiles', (tester) async {
     debugDesktopPlatformOverride = false;
@@ -145,10 +226,12 @@ void main() {
       expect(find.byType(SelectionBottomBar), findsNothing);
       expect(find.text('Play next'), findsNothing);
 
-      // A click plays the row, as a tap does on a phone, and the second
-      // click of a double click does not play it again.
+      // Material plays on a click, as a tap does on a phone, and the second
+      // click of a double click does not play it again. Mornye album rows
+      // mark on the first click and play on the second.
       await _click(tester, find.text('Alpha'));
       await tester.pump();
+      expect(playback.started, mornye ? isEmpty : ['2']);
       await _click(tester, find.text('Alpha'));
       await tester.pumpAndSettle();
       expect(playback.started, ['2']);
@@ -231,29 +314,30 @@ void main() {
       final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
       addTearDown(mouse.removePointer);
       if (mornye) {
-        // Album rows of Apple Music: 46pt, no column headers, the number
-        // turns into a play button under the pointer and "More" shows.
+        // Compact album rows: 46pt, no column headers, "More" always shown,
+        // and the number stays under the pointer; a double click plays.
         expect(find.text('#'), findsNothing);
         expect(tester.getSize(row).height, 46);
-        final more = find.descendant(
-          of: row,
-          matching: find.byType(AnimatedOpacity),
+        expect(
+          find.descendant(
+            of: row,
+            matching: findByTooltip(
+              const DefaultMaterialLocalizations().showMenuTooltip,
+            ),
+          ),
+          findsOne,
         );
-        double opacity() => tester.widget<AnimatedOpacity>(more).opacity;
-        expect(opacity(), 0);
         expect(find.descendant(of: row, matching: find.text('2')), findsOne);
         await mouse.addPointer(location: tester.getCenter(find.text('Alpha')));
         await tester.pumpAndSettle();
-        expect(opacity(), 1);
+        expect(find.descendant(of: row, matching: find.text('2')), findsOne);
         expect(
-          find.descendant(of: row, matching: find.text('2')),
+          find.descendant(of: row, matching: findByTooltip('Play')),
           findsNothing,
         );
-        final rowPlay = find.descendant(
-          of: row,
-          matching: findByTooltip('Play'),
-        );
-        await tester.tap(rowPlay);
+        await tester.tap(find.text('Alpha'), kind: PointerDeviceKind.mouse);
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tap(find.text('Alpha'), kind: PointerDeviceKind.mouse);
         await tester.pumpAndSettle();
         expect(playback.started, ['2']);
         return;

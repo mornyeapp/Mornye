@@ -7,13 +7,22 @@ handling. Desktop builds ship unmodified, separately executable `ffmpeg` and
 LAME (LGPL 2.0 or later), the SoX Resampler library (LGPL 2.1 or later) and
 Opus (BSD 3-Clause). The macOS programs are built from source under the GNU
 Lesser General Public License version 2.1 or later (text below). The Linux and
-Windows programs are the BtbN/FFmpeg-Builds "lgpl" variant, configured with
+Windows programs are the FFmpeg-Builds/FFmpeg-Builds "lgpl" variant, configured with
 --enable-version3, and are licensed under the GNU Lesser General Public
 License version 3. Mobile builds include FFmpegKit
 (https://github.com/arthenica/ffmpeg-kit), which is licensed under the GNU
 Lesser General Public License version 3. The text of version 3 is listed
 separately under FFmpegKit; it incorporates the GNU General Public License
 version 3, available at https://www.gnu.org/licenses/gpl-3.0.html.
+
+Android also ships a separate audio decoder built from FFmpeg 6.0.1 with
+Paul B Mahol's AC-4 decoder (LGPL 2.1 or later). Its corresponding source is
+https://github.com/ferrellsl/ffmpeg-ac4/tree/7c650ca1dd1928c4d521fd905d52571d2e8035ae
+The Media3 renderer and JNI bridge are from the Android Open Source Project
+(Apache License 2.0), https://github.com/androidx/media/tree/1.11.1/libraries/decoder_ffmpeg .
+Mornye adds AC-4 format detection and handling for unsupported presentations
+and invalid packets. Build and relink instructions are in
+scripts/build_android_dolby.sh in the Mornye source tree.
 
 FFmpeg is free software; you can redistribute it and/or modify it under the
 terms of the GNU Lesser General Public License as published by the Free

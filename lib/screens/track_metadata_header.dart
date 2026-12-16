@@ -1,5 +1,8 @@
 part of 'track_metadata_screen.dart';
 
+/// The cover side of the desktop info layout's header.
+const double _desktopInfoCoverSize = 136;
+
 extension _TrackMetadataHeader on _TrackMetadataScreenState {
   List<Widget> _headerMetadataItems(BuildContext context) => [
     if (_displayAudioQuality != null && _displayAudioQuality!.isNotEmpty)
@@ -31,7 +34,8 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
     BuildContext from,
     BuildContext to,
   ) {
-    final header = direction == HeroFlightDirection.push ? to : from;
+    final push = direction == HeroFlightDirection.push;
+    final header = push ? to : from;
     // The desktop Mornye header clips with continuous corners instead.
     final headerCorners =
         header.findAncestorWidgetOfExactType<ClipRRect>()?.borderRadius ??
@@ -40,13 +44,48 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       begin: flight.tokens.borderRadiusThumb,
       end: headerCorners?.resolve(Directionality.of(flight)),
     ).animate(animation);
-    return AnimatedBuilder(
+    // A row may lay a mark over its picture (where a server's song is
+    // kept). The mark is the row's: it never rides on to the header.
+    final rowCover = ((push ? from : to).widget as Hero).child;
+    final marked = rowCover is OfflineAvailabilityCover ? rowCover : null;
+    final rowPicture = marked?.child ?? rowCover;
+    if (push) {
+      // Kept for the landing: the flight can end before the decode does.
+      _flownCover = rowPicture;
+      _flownCoverItem = _itemId;
+    }
+    final cover = AnimatedBuilder(
       animation: corners,
       builder: (context, cover) => ClipRRect(
         borderRadius: corners.value ?? BorderRadius.zero,
         child: cover,
       ),
-      child: (header.widget as Hero).child,
+      // Opening, this page's cover may still be decoding and would fly as
+      // nothing: the row's own picture flies under it until it is there.
+      child: push
+          ? Stack(
+              fit: StackFit.expand,
+              children: [rowPicture, (header.widget as Hero).child],
+            )
+          : (header.widget as Hero).child,
+    );
+    if (marked == null) return cover;
+    // The mark fades over the flight's row end, out on the way to the header
+    // and in on the way back, instead of being cut with the row's cover.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        cover,
+        FadeTransition(
+          opacity: animation.drive(
+            Tween<double>(
+              begin: 1,
+              end: 0,
+            ).chain(CurveTween(curve: const Interval(0, 0.4))),
+          ),
+          child: Stack(children: [marked.badge]),
+        ),
+      ],
     );
   }
 
@@ -83,10 +122,13 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       ),
     );
 
+    // [landing] is the cover a list row's picture flies into: until its own
+    // picture is decoded it shows the row's, read when it is built.
     Widget artworkImage({
       required int cacheWidth,
       int? cacheHeight,
       required double iconSize,
+      bool landing = false,
     }) {
       final source = artworkSource;
       if (source == null) return placeholder(iconSize);
@@ -96,7 +138,9 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
           fit: BoxFit.cover,
           memCacheWidth: cacheWidth,
           memCacheHeight: cacheHeight,
-          placeholder: (_, _) => ColoredBox(color: colorScheme.surface),
+          placeholder: (_, _) =>
+              (landing ? _landedCover : null) ??
+              ColoredBox(color: colorScheme.surface),
           errorWidget: (_, _, _) => placeholder(iconSize),
         );
       }
@@ -109,30 +153,54 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
         cacheHeight: cacheHeight,
         gaplessPlayback: true,
         filterQuality: FilterQuality.low,
+        frameBuilder: landing
+            ? (_, picture, frame, _) =>
+                  frame == null ? _landedCover ?? picture : picture
+            : null,
         errorBuilder: (_, _, _) => placeholder(iconSize),
       );
     }
 
-    // Watched here: the header builds its actions outside this build.
-    final showPlayer = ref.watch(playerUiEnabledProvider);
-    final back = HeaderCircleButton(
-      icon: context.isMornye ? CupertinoIcons.back : Icons.arrow_back,
-      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-      onPressed: _popWithMetadataResult,
+    final backdropKey = (
+      _itemId,
+      artworkSource,
+      backdropCacheWidth,
+      colorScheme,
     );
-    return AlbumDetailHeader(
-      title: trackName,
-      expandedHeight: calculateExpandedHeight(context),
-      showTitleInAppBar: false,
-      showTitleListenable: showTitleNotifier,
-      background: RepaintBoundary(
+    if (backdropKey != _backdropKey) {
+      _backdropKey = backdropKey;
+      _backdrop = RepaintBoundary(
         key: ValueKey<String>('metadata_backdrop_$_itemId'),
         child: artworkImage(
           cacheWidth: backdropCacheWidth,
           cacheHeight: backdropCacheWidth,
           iconSize: 80,
         ),
-      ),
+      );
+    }
+
+    // Watched here: the header builds its actions outside this build.
+    final showPlayer = ref.watch(playerUiEnabledProvider);
+    final info = desktopInfoLayout(context);
+    // An info page keeps the album pages' toolbar: a 36pt back button and a
+    // More button that opens its menu on the press.
+    final back = HeaderCircleButton(
+      icon: context.isMornye ? CupertinoIcons.back : Icons.arrow_back,
+      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+      buttonSize: info ? 36 : null,
+      iconSize: info ? 18 : 22,
+      onPressed: _popWithMetadataResult,
+    );
+    return AlbumDetailHeader(
+      desktopCompactArtworkSize: info ? _desktopInfoCoverSize : null,
+      moreMenu: info
+          ? () => _desktopMenuGroups(context, ref, colorScheme)
+          : null,
+      title: trackName,
+      expandedHeight: calculateExpandedHeight(context),
+      showTitleInAppBar: false,
+      showTitleListenable: showTitleNotifier,
+      background: _backdrop!,
       paletteSource: artworkSource == null || isHttpCoverUrl(artworkSource)
           ? artworkSource
           : coverFilePath(artworkSource),
@@ -141,10 +209,15 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       // it itself.
       coverBuilder: (context, coverSize) => Hero(
         tag: _coverHeroTag,
+        transitionOnUserGestures: heroFollowsBackSwipe(context),
         flightShuttleBuilder: _coverFlight,
         child: SizedBox.square(
           dimension: coverSize,
-          child: artworkImage(cacheWidth: coverCacheWidth, iconSize: 48),
+          child: artworkImage(
+            cacheWidth: coverCacheWidth,
+            iconSize: 48,
+            landing: true,
+          ),
         ),
       ),
       // Built inside the header, so it reads the header's artwork scheme.
@@ -154,18 +227,21 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
         builder: (header) => _buildHeaderActions(header, showPlayer),
       ),
       appBarActions: [
-        Builder(
-          builder: (buttonContext) => HeaderCircleButton(
-            icon: context.isMornye ? CupertinoIcons.ellipsis : Icons.more_vert,
-            tooltip: MaterialLocalizations.of(context).showMenuTooltip,
-            onPressed: () => _showOptionsMenu(
-              context,
-              ref,
-              colorScheme,
-              anchor: mornyeMenuAnchor(buttonContext),
+        if (!info)
+          Builder(
+            builder: (buttonContext) => HeaderCircleButton(
+              icon: context.isMornye
+                  ? CupertinoIcons.ellipsis
+                  : Icons.more_vert,
+              tooltip: MaterialLocalizations.of(context).showMenuTooltip,
+              onPressed: () => _showOptionsMenu(
+                context,
+                ref,
+                colorScheme,
+                anchor: mornyeMenuAnchor(buttonContext),
+              ),
             ),
           ),
-        ),
       ],
       // Centered so the tight leading slot of Material cannot stretch it.
       leading: context.isMornye || isDesktopPlatform
@@ -179,7 +255,12 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
   Widget _buildHeaderSubtitle(BuildContext header) {
     final scheme = HeaderPalette.of(header);
     final mornye = header.isMornye;
-    final artistStyle = isDesktopPlatform
+    final info = desktopInfoLayout(header);
+    final artistStyle = info
+        ? desktopDetailSubtitleStyle(
+            header,
+          ).copyWith(fontSize: 17, height: 1.25)
+        : isDesktopPlatform
         ? desktopDetailSubtitleStyle(header)
         : Theme.of(header).textTheme.titleMedium?.copyWith(
             color: mornye
@@ -205,9 +286,13 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
         if (album.isNotEmpty)
           line(
             album,
-            style: Theme.of(
-              header,
-            ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+            style: info
+                ? desktopInfoValueStyle(
+                    header,
+                  ).copyWith(color: scheme.onSurfaceVariant)
+                : Theme.of(header).textTheme.bodyMedium?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                  ),
           ),
       ],
     );
@@ -254,7 +339,8 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
     if (isDesktopPlatform) {
       return Row(
         mainAxisSize: MainAxisSize.min,
-        spacing: tokens.gapSm,
+        // The album pages' gap between the Play capsule and its circles.
+        spacing: desktopInfoLayout(header) ? 12 : tokens.gapSm,
         children: [play, ?edit, ?queue],
       );
     }
@@ -288,22 +374,20 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
   ) {
     return RoundedRectangleBorder(
       borderRadius: context.tokens.borderRadiusCard,
-      side: BorderSide(
-        color: colorScheme.outlineVariant.withValues(alpha: 0.5),
-      ),
     );
   }
 
-  /// The surface of one section of the page, shared by both styles.
+  /// The surface of one section of the page, shared by both styles. The
+  /// desktop info layout has none: its sections draw their own hairline.
   Widget _metadataSectionSurface(
     BuildContext context,
     ColorScheme scheme, {
     required Widget child,
   }) {
+    if (desktopInfoLayout(context)) return child;
     if (context.isMornye) {
       return Material(
         color: MornyeTheme.controlFill(context),
-        // The radius of Mornye's grouped lists (see SettingsGroup).
         borderRadius: BorderRadius.circular(28),
         clipBehavior: Clip.antiAlias,
         child: DividerTheme(
@@ -314,7 +398,7 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
         ),
       );
     }
-    return Card(
+    return AppContentCard(
       elevation: 0,
       color: settingsGroupColor(context),
       shape: _sectionCardShape(context, scheme),

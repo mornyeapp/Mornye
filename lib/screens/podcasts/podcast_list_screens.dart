@@ -1,0 +1,260 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_refresh_indicator.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart';
+import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/podcasts/podcast_common.dart';
+import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
+import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
+import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
+import 'package:mornye/widgets/track_card.dart';
+
+/// The newest episodes across followed shows.
+class PodcastLatestScreen extends ConsumerWidget {
+  const PodcastLatestScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final latest = ref.watch(podcastLatestProvider);
+    final views = latest.value;
+    return Scaffold(
+      body: AppRefreshIndicator(
+        onRefresh: () => ref.read(podcastsProvider.notifier).refreshAll(),
+        child: CustomScrollView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          slivers: [
+            AppSliverHeader.page(title: context.l10n.podcastNewEpisodes),
+            AppRefreshIndicator.sliver(),
+            if (views == null)
+              const SliverToBoxAdapter(
+                child: TrackListSkeleton(itemCount: 8, underHeader: false),
+              )
+            else if (views.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: PodcastEmptyNote(
+                  icon: Icons.podcasts,
+                  title: context.l10n.podcastEmptyTitle,
+                  message: context.l10n.podcastEmptyMessage,
+                ),
+              )
+            else
+              PodcastEpisodeSliver(views: views, showShowTitle: true),
+            const NavBarSliverSpacer(),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A lazy connected run of episode rows, the run itself as the queue.
+class PodcastEpisodeSliver extends StatelessWidget {
+  const PodcastEpisodeSliver({
+    super.key,
+    required this.views,
+    this.showShowTitle = false,
+  });
+
+  final List<PodcastEpisodeView> views;
+  final bool showShowTitle;
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+    padding: _podcastListPadding(context),
+    sliver: SliverList.builder(
+      itemCount: views.length,
+      itemBuilder: (context, index) => TrackCardSegment.at(
+        key: ValueKey(views[index].id),
+        index: index,
+        count: views.length,
+        child: PodcastEpisodeRow(
+          view: views[index],
+          queue: views,
+          index: index,
+          showShowTitle: showShowTitle,
+        ),
+      ),
+    ),
+  );
+}
+
+/// A list's side padding: the wide column, and on a Mornye computer the
+/// Downloads page's gutter as well.
+EdgeInsetsGeometry _podcastListPadding(BuildContext context) =>
+    context.isMornye && isDesktopPlatform
+    ? EdgeInsetsDirectional.only(
+        start: desktopMediaListInset(context, detail: false),
+        end: desktopMediaListInset(context, detail: false) - 8,
+      )
+    : EdgeInsets.symmetric(horizontal: wideListInset(context));
+
+/// A lazy connected run of shows found by a search or the chart. A
+/// [ranked] chart numbers its rows on a Mornye computer.
+class PodcastShowSliver extends StatelessWidget {
+  const PodcastShowSliver({
+    super.key,
+    required this.results,
+    this.ranked = false,
+  });
+
+  final List<PodcastSearchResult> results;
+  final bool ranked;
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+    padding: _podcastListPadding(context),
+    sliver: SliverList.builder(
+      itemCount: results.length,
+      itemBuilder: (context, index) => TrackCardSegment.at(
+        key: ValueKey(results[index].feedUrl),
+        index: index,
+        count: results.length,
+        child: PodcastShowRow(
+          result: results[index],
+          rank: ranked ? index + 1 : null,
+        ),
+      ),
+    ),
+  );
+}
+
+/// Why a search or the chart failed, and Try again.
+class PodcastDirectoryErrorState extends StatelessWidget {
+  const PodcastDirectoryErrorState({
+    super.key,
+    required this.error,
+    required this.onRetry,
+  });
+
+  final Object? error;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) => context.isMornye && isDesktopPlatform
+      ? NetworkDesktopNote(
+          message: podcastDirectoryErrorText(context, error),
+          action: NetworkDesktopCapsule(
+            label: context.l10n.podcastTryAgain,
+            onPressed: onRetry,
+          ),
+        )
+      : EmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: podcastDirectoryErrorText(context, error),
+          action: ExpressiveButton(
+            tonal: true,
+            onPressed: onRetry,
+            icon: const AppIcon(Icons.refresh),
+            child: Text(context.l10n.podcastTryAgain),
+          ),
+        );
+}
+
+/// An empty list: the phone's [EmptyState], or on a Mornye computer a
+/// short centered gray line with the message under it.
+class PodcastEmptyNote extends StatelessWidget {
+  const PodcastEmptyNote({
+    super.key,
+    required this.icon,
+    required this.title,
+    this.message,
+  });
+
+  final IconData icon;
+  final String title;
+  final String? message;
+
+  @override
+  Widget build(BuildContext context) => context.isMornye && isDesktopPlatform
+      ? NetworkDesktopNote(message: title, detail: message)
+      : EmptyState(icon: icon, title: title, message: message);
+}
+
+/// Every followed show as a grid of covers.
+class PodcastShowsScreen extends ConsumerWidget {
+  const PodcastShowsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shows = ref.watch(podcastsProvider.select((state) => state.shows));
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(title: context.l10n.podcastYourShows),
+          SliverPadding(
+            padding: EdgeInsets.only(top: context.tokens.gapMd),
+            sliver: PodcastShowGrid(
+              inset: podcastPageInset(context),
+              itemCount: shows.length,
+              itemBuilder: (context, index) =>
+                  podcastFollowedShowTile(context, shows[index]),
+            ),
+          ),
+          const NavBarSliverSpacer(),
+        ],
+      ),
+    );
+  }
+}
+
+/// A whole chart of the listener's country: the popular shows, or those of
+/// one category by [genreId] under its [title].
+class PodcastChartScreen extends ConsumerWidget {
+  const PodcastChartScreen({super.key, this.genreId, this.title});
+
+  final String? genreId;
+
+  /// Null names the page after the popular chart.
+  final String? title;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final chart = ref.watch(podcastChartProvider(genreId));
+    final results = chart.value;
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(
+            title: title ?? context.l10n.podcastPopularTitle,
+          ),
+          if (results != null && results.isEmpty)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: PodcastEmptyNote(
+                icon: Icons.podcasts,
+                title: context.l10n.podcastEmptyTitle,
+              ),
+            )
+          else if (results != null)
+            PodcastShowSliver(results: results, ranked: true)
+          else if (chart.hasError)
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: PodcastDirectoryErrorState(
+                error: chart.error,
+                onRetry: () => ref.invalidate(podcastChartProvider(genreId)),
+              ),
+            )
+          else
+            const SliverToBoxAdapter(
+              child: TrackListSkeleton(itemCount: 10, underHeader: false),
+            ),
+          const NavBarSliverSpacer(),
+        ],
+      ),
+    );
+  }
+}

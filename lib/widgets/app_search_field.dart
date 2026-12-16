@@ -6,7 +6,10 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart'
+    show DesktopNoWindowDrag, desktopWindowActive;
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/settings_form.dart';
 
 /// The standard search field used by top-level app surfaces.
 ///
@@ -27,10 +30,18 @@ class AppSearchField extends StatelessWidget {
     this.autofocus = false,
     this.samplesBackdrop = true,
     this.compact = false,
+    this.besideToolbar = false,
   });
 
   /// The height of a [compact] Mornye desktop toolbar field.
   static const compactHeight = 36.0;
+
+  /// The height of a [compact] field in the desktop Settings form, where
+  /// the other controls are 22 pt.
+  static const formHeight = 22.0;
+
+  /// The height of a Mornye toolbar's glass buttons.
+  static const toolbarHeight = 44.0;
 
   final TextEditingController controller;
   final String hintText;
@@ -50,12 +61,31 @@ class AppSearchField extends StatelessWidget {
   /// A pointer-sized field for a desktop toolbar.
   final bool compact;
 
+  /// The field shares its row with a toolbar's glass buttons: in Mornye it
+  /// is as tall as they are ([toolbarHeight]). Material keeps its height.
+  final bool besideToolbar;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
-    final height = MediaQuery.textScalerOf(context).scale(compactHeight);
-    final glassRadius = compact ? height / 2 : 28.0;
+    final level = !compact && mornye && besideToolbar;
+    final fixed = compact || level;
+    final form = compact && mornye && MornyeSettingsForm.of(context);
+    // A Mornye toolbar field's placeholder and glass, which render as the
+    // reference's #afafaf and #b8b8b8 in a dark window.
+    final toolbar = compact && mornye && !form;
+    final darkToolbar = toolbar && colorScheme.brightness == Brightness.dark;
+    final hintColor = darkToolbar
+        ? const Color(0xff9e9e9e)
+        : colorScheme.onSurfaceVariant;
+    final glassColor = darkToolbar
+        ? const Color(0xffa9a9a9)
+        : colorScheme.onSurfaceVariant;
+    final height = MediaQuery.textScalerOf(
+      context,
+    ).scale(form ? formHeight : (compact ? compactHeight : toolbarHeight));
+    final glassRadius = fixed ? height / 2 : 28.0;
     final radius = BorderRadius.circular(
       mornye ? glassRadius : context.tokens.radiusSheet,
     );
@@ -68,32 +98,63 @@ class AppSearchField extends StatelessWidget {
         autofocus: autofocus,
         textInputAction: TextInputAction.search,
         style: compact
-            ? Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 14)
+            ? Theme.of(
+                context,
+              ).textTheme.bodyMedium?.copyWith(fontSize: mornye ? 13 : 14)
             : null,
         decoration: InputDecoration(
           hintText: hintText,
+          // A Mornye toolbar sets its placeholder in semibold, as the
+          // reference's toolbar fields.
           hintStyle: compact
               ? Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  fontSize: 14,
-                  color: colorScheme.onSurfaceVariant,
+                  fontSize: mornye ? 13 : 14,
+                  fontWeight: toolbar ? FontWeight.w600 : null,
+                  color: hintColor,
                 )
               : null,
-          isDense: compact,
+          isDense: fixed,
+          // The default 48pt icon slot would make the field taller.
           prefixIconConstraints: compact
               ? BoxConstraints.tightFor(height: height)
+              : level
+              ? BoxConstraints.tightFor(width: 48, height: height)
               : null,
           suffixIconConstraints: compact
               ? BoxConstraints.tightFor(height: height)
+              : level
+              ? BoxConstraints.tightFor(width: 48, height: height)
               : null,
           prefixIcon:
               prefixIcon ??
-              AppIcon(mornye ? CupertinoIcons.search : Icons.search),
+              (compact && mornye
+                  ? Padding(
+                      padding: EdgeInsetsDirectional.only(
+                        start: form ? 7 : 10,
+                        end: 3,
+                      ),
+                      child: AppIcon(
+                        CupertinoIcons.search,
+                        size: form ? 12 : 15.5,
+                        color: form ? null : glassColor,
+                      ),
+                    )
+                  : AppIcon(mornye ? CupertinoIcons.search : Icons.search)),
           suffixIcon:
               suffixIcon ??
               (value.text.isEmpty
                   ? null
                   : AppIconButton(
                       tooltip: clearTooltip,
+                      style: form
+                          ? IconButton.styleFrom(
+                              fixedSize: Size.square(height),
+                              minimumSize: Size.square(height),
+                              padding: EdgeInsets.zero,
+                              iconSize: 13,
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            )
+                          : null,
                       icon: AppIcon(
                         mornye
                             ? CupertinoIcons.clear_circled_solid
@@ -125,7 +186,9 @@ class AppSearchField extends StatelessWidget {
               ? Colors.transparent
               : colorScheme.surfaceContainerHigh,
           contentPadding: compact
-              ? const EdgeInsets.symmetric(horizontal: 8, vertical: 8)
+              ? EdgeInsets.symmetric(horizontal: 8, vertical: form ? 3 : 8)
+              : level
+              ? const EdgeInsets.symmetric(horizontal: 20, vertical: 11)
               : const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
         ),
         onChanged: onChanged,
@@ -134,6 +197,11 @@ class AppSearchField extends StatelessWidget {
       ),
     );
     if (!mornye) return field;
+    if (compact) {
+      return _CompactFieldFrame(
+        child: SizedBox(height: height, child: field),
+      );
+    }
     return Consumer(
       builder: (context, ref, child) => MornyeGlass.navigation(
         radius: glassRadius,
@@ -141,7 +209,101 @@ class AppSearchField extends StatelessWidget {
         samplesBackdrop: samplesBackdrop,
         child: child!,
       ),
-      child: compact ? SizedBox(height: height, child: field) : field,
+      child: fixed ? SizedBox(height: height, child: field) : field,
+    );
+  }
+}
+
+/// A Mornye toolbar field: a filled capsule like the toolbar's discs, with
+/// a focus ring that closes in on it from a wider, faint ring.
+class _CompactFieldFrame extends StatefulWidget {
+  const _CompactFieldFrame({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_CompactFieldFrame> createState() => _CompactFieldFrameState();
+}
+
+class _CompactFieldFrameState extends State<_CompactFieldFrame>
+    with SingleTickerProviderStateMixin {
+  late final _ring = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 200),
+  );
+
+  @override
+  void dispose() {
+    _ring.dispose();
+    super.dispose();
+  }
+
+  void _focusChanged(bool focused) {
+    if (!focused) {
+      _ring.value = 0;
+    } else if (MediaQuery.disableAnimationsOf(context)) {
+      _ring.value = 1;
+    } else {
+      _ring.forward(from: 0);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final dark = colorScheme.brightness == Brightness.dark;
+    final ringColor = Color.lerp(colorScheme.primary, Colors.white, 0.3)!;
+    // In the title bar row, a drag on the field selects its text instead of
+    // moving the window.
+    return DesktopNoWindowDrag(
+      child: Focus(
+        canRequestFocus: false,
+        skipTraversal: true,
+        onFocusChange: _focusChanged,
+        child: AnimatedBuilder(
+          animation: _ring,
+          builder: (context, child) {
+            final t = Curves.easeOut.transform(_ring.value);
+            return DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: _ring.value == 0
+                  ? const BoxDecoration()
+                  : ShapeDecoration(
+                      shape: StadiumBorder(
+                        side: BorderSide(
+                          color: ringColor.withValues(alpha: 0.5 * t),
+                          width: 3.5,
+                          // Starts 24pt out and settles on the edge.
+                          strokeAlign:
+                              BorderSide.strokeAlignOutside +
+                              (1 - t) * 24 / 1.75,
+                        ),
+                      ),
+                    ),
+              child: child,
+            );
+          },
+          // An inactive window flattens the fill, as it does the discs.
+          child: ValueListenableBuilder<bool>(
+            valueListenable: desktopWindowActive,
+            child: widget.child,
+            builder: (context, active, child) => DecoratedBox(
+              decoration: ShapeDecoration(
+                color: colorScheme.onSurface.withValues(
+                  alpha: (dark ? 0.1 : 0.05) * (active ? 1 : 0.6),
+                ),
+                shape: StadiumBorder(
+                  side: BorderSide(
+                    color: Colors.black.withValues(alpha: dark ? 0.6 : 0.1),
+                    width: 0.5,
+                  ),
+                ),
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

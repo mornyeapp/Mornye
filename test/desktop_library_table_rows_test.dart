@@ -16,6 +16,8 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/queue_tab.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/sqlite_helpers.dart'
+    show ensureAppDatabaseFactory;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
@@ -126,6 +128,14 @@ Future<void> _shiftClick(WidgetTester tester, Finder finder) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  // A Linux or Windows desktop switches sqflite to FFI on its first open.
+  // Switch now, so the mocked plugin set up below stays in place.
+  setUpAll(() {
+    debugDesktopPlatformOverride = true;
+    ensureAppDatabaseFactory();
+    debugDesktopPlatformOverride = null;
+  });
 
   setUp(() {
     _renamed.clear();

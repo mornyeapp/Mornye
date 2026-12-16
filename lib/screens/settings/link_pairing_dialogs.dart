@@ -17,6 +17,9 @@ String linkPairingErrorMessage(AppLocalizations l10n, LinkPairingError error) =>
       LinkPairingError.badPin => l10n.linkErrorBadPin,
       LinkPairingError.pairingClosed => l10n.linkErrorPairingClosed,
       LinkPairingError.tooManyAttempts => l10n.linkErrorTooManyAttempts,
+      LinkPairingError.requestDenied => l10n.linkPairRequestDenied,
+      LinkPairingError.requestExpired => l10n.linkPairRequestExpired,
+      LinkPairingError.cancelled => l10n.linkPairRequestCancelled,
       LinkPairingError.certificateMismatch => l10n.linkErrorCertificate,
       LinkPairingError.incompatible => l10n.linkErrorIncompatible,
       LinkPairingError.invalidAddress => l10n.linkErrorInvalidAddress,
@@ -26,6 +29,127 @@ String linkPairingErrorMessage(AppLocalizations l10n, LinkPairingError error) =>
       LinkPairingError.timeout => l10n.linkErrorTimeout,
       LinkPairingError.failed => l10n.linkErrorFailed,
     };
+
+/// How [LinkPairRequestDialog] closed, other than cancelled (null).
+enum LinkPairRequestOutcome { paired, usePin }
+
+/// Asks a host with `pair.request` to approve this phone and shows the code
+/// to compare while it waits; "Use PIN instead" falls back to the PIN.
+class LinkPairRequestDialog extends StatefulWidget {
+  const LinkPairRequestDialog({
+    super.key,
+    required this.serverName,
+    required this.shortFingerprint,
+    required this.onPair,
+  });
+
+  final String serverName;
+
+  /// The fingerprint's first 8 hex characters, shown on the host too.
+  final String shortFingerprint;
+  final Future<void> Function(LinkPairingCancellation cancellation) onPair;
+
+  @override
+  State<LinkPairRequestDialog> createState() => _LinkPairRequestDialogState();
+}
+
+class _LinkPairRequestDialogState extends State<LinkPairRequestDialog> {
+  var _cancellation = LinkPairingCancellation();
+  LinkPairingError? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _pair());
+  }
+
+  @override
+  void dispose() {
+    // Closing the dialog any other way (Back, a route change) must not leave
+    // the request waiting: a later approval would pair this phone unseen.
+    _cancellation.cancel();
+    super.dispose();
+  }
+
+  Future<void> _pair() async {
+    if (!mounted) return;
+    final cancellation = _cancellation;
+    try {
+      await widget.onPair(cancellation);
+      if (mounted) Navigator.of(context).pop(LinkPairRequestOutcome.paired);
+    } on LinkPairingException catch (error) {
+      if (!mounted || cancellation.isCancelled) return;
+      setState(() => _error = error.error);
+    } on Object {
+      if (!mounted || cancellation.isCancelled) return;
+      setState(() => _error = LinkPairingError.failed);
+    }
+  }
+
+  void _retry() {
+    setState(() {
+      _cancellation = LinkPairingCancellation();
+      _error = null;
+    });
+    _pair();
+  }
+
+  void _close([LinkPairRequestOutcome? outcome]) {
+    _cancellation.cancel();
+    Navigator.of(context).pop(outcome);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final error = _error;
+    return AppAlertDialog(
+      title: Text(l10n.linkPinTitle(widget.serverName)),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (error == null) ...[
+            Text(
+              l10n.linkPairRequestPending(
+                widget.serverName,
+                widget.shortFingerprint,
+              ),
+            ),
+            const SizedBox(height: 16),
+            const AppProgressIndicator.linear(),
+          ] else
+            Text(
+              linkPairingErrorMessage(l10n, error),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+        ],
+      ),
+      actions: error == null
+          ? [
+              AppDialogAction(
+                onPressed: _close,
+                child: Text(l10n.dialogCancel),
+              ),
+              AppDialogAction(
+                onPressed: () => _close(LinkPairRequestOutcome.usePin),
+                child: Text(l10n.linkPairUsePin),
+              ),
+            ]
+          : [
+              AppDialogAction(onPressed: _close, child: Text(l10n.dialogClose)),
+              AppDialogAction(
+                filled: true,
+                onPressed: _retry,
+                child: Text(l10n.dialogRetry),
+              ),
+            ],
+    );
+  }
+}
 
 /// Host and port from what someone typed: `192.168.1.20`, `host:47710`,
 /// `https://[fe80::2]:47710/` and the like. [portInput] is used when the
@@ -214,6 +338,136 @@ class _LinkPinDialogState extends State<LinkPinDialog> {
           filled: true,
           onPressed: _busy || !_complete ? null : _submit,
           child: Text(l10n.linkPair),
+        ),
+      ],
+    );
+  }
+}
+
+/// Edits this host's user-selected public HTTPS origin. A host advertisement
+/// only pre-fills the field and never activates itself. Pops the normalized
+/// address, '' to remove it, or null when cancelled.
+class LinkPublicUrlDialog extends StatefulWidget {
+  const LinkPublicUrlDialog({
+    super.key,
+    required this.currentAddress,
+    required this.suggestedAddress,
+  });
+
+  static const fieldKey = ValueKey('link-public-url');
+
+  final String? currentAddress;
+  final String? suggestedAddress;
+
+  @override
+  State<LinkPublicUrlDialog> createState() => _LinkPublicUrlDialogState();
+}
+
+class _LinkPublicUrlDialogState extends State<LinkPublicUrlDialog> {
+  static const _example = 'https://music.example.net';
+
+  late final TextEditingController _address = TextEditingController(
+    text: widget.currentAddress ?? widget.suggestedAddress ?? '',
+  );
+  var _invalid = false;
+
+  @override
+  void dispose() {
+    _address.dispose();
+    super.dispose();
+  }
+
+  void _submit() {
+    final value = _address.text.trim();
+    final normalized = value.isEmpty ? '' : linkPublicUrl(value);
+    if (normalized == null) {
+      setState(() => _invalid = true);
+      return;
+    }
+    Navigator.of(context).pop(normalized);
+  }
+
+  Widget _field() {
+    if (context.isMornye) {
+      return CupertinoTextField(
+        key: LinkPublicUrlDialog.fieldKey,
+        autofocus: true,
+        controller: _address,
+        placeholder: _example,
+        keyboardType: TextInputType.url,
+        autocorrect: false,
+        enableSuggestions: false,
+        padding: const EdgeInsets.all(12),
+        textInputAction: TextInputAction.done,
+        onSubmitted: (_) => _submit(),
+      );
+    }
+    return AppTextField(
+      key: LinkPublicUrlDialog.fieldKey,
+      autofocus: true,
+      controller: _address,
+      hint: _example,
+      keyboardType: TextInputType.url,
+      autocorrect: false,
+      outlined: true,
+      textInputAction: TextInputAction.done,
+      onSubmitted: (_) => _submit(),
+      decoration: const InputDecoration(
+        hintText: _example,
+        border: OutlineInputBorder(),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final current = widget.currentAddress;
+    final suggested = widget.suggestedAddress;
+    return AppAlertDialog(
+      title: Text(l10n.linkPublicUrlTitle),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _field(),
+          if (_invalid) ...[
+            const SizedBox(height: 12),
+            Text(
+              l10n.linkPublicUrlError,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.error,
+              ),
+            ),
+          ],
+          // Without a saved address the suggestion is already in the field.
+          if (current != null && suggested != null && suggested != current) ...[
+            const SizedBox(height: 12),
+            Text(
+              l10n.linkPublicUrlSuggested(suggested),
+              style: theme.textTheme.bodyMedium?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        AppDialogAction(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(l10n.dialogCancel),
+        ),
+        if (current != null)
+          AppDialogAction(
+            isDestructive: true,
+            onPressed: () => Navigator.of(context).pop(''),
+            child: Text(l10n.dialogRemove),
+          ),
+        AppDialogAction(
+          filled: true,
+          onPressed: _submit,
+          child: Text(l10n.dialogSave),
         ),
       ],
     );

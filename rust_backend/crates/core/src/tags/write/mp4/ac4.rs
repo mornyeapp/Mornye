@@ -114,7 +114,8 @@ pub(in super::super) fn config<R: Read + Seek>(
     }
     let (_, header) = audio_header(data, location.entry)?;
     let position = location.entry.payload + header;
-    if find(data, position, location.entry.end, b"dac4", check)?.is_none() {
+    let needs_config = find(data, position, location.entry.end, b"dac4", check)?.is_none();
+    if needs_config {
         check()?;
         let mut reference = reference()?;
         let mut reference = BufReader::new(CheckedReader {
@@ -152,7 +153,9 @@ pub(in super::super) fn config<R: Read + Seek>(
             check,
         )?;
     }
-    sections.push(section);
+    if version == 1 || needs_config {
+        sections.push(section);
+    }
     Ok(sections)
 }
 

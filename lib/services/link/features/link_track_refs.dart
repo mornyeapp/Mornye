@@ -5,6 +5,7 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/playable_media.dart';
 
@@ -68,7 +69,18 @@ TrackRef _ref({
   String? isrc,
   String? source,
   LinkServerRecord? server,
+  MediaKind kind = MediaKind.song,
 }) {
+  // A station, episode or audiobook file carries nothing to match on.
+  if (!kind.isSong) {
+    return TrackRef(
+      title: title,
+      artist: artist,
+      album: _text(album),
+      durationMs: durationMs != null && durationMs > 0 ? durationMs : null,
+      kind: kind,
+    );
+  }
   final songId = source == null || server == null
       ? null
       : linkDesktopSongId(source, server);
@@ -98,6 +110,7 @@ TrackRef linkTrackRefFromMedia(
   isrc: isrc,
   source: media.source,
   server: server,
+  kind: media.kind,
 );
 
 /// [linkTrackRefFromMedia] for a queued [MediaItem], whose file is its
@@ -114,7 +127,30 @@ TrackRef linkTrackRefFromMediaItem(
   isrc: isrc,
   source: item.extras?['source']?.toString(),
   server: server,
+  kind: mediaKindOf(item),
 );
+
+/// Whether [item] is a song, the only kind of queue item another device
+/// can find; stations, episodes and audiobook files stay where they play.
+bool linkSendable(MediaItem item) => mediaKindOf(item).isSong;
+
+/// The songs of [items] for another device, with [index] moved along: the
+/// same entry when it is a song, else the next song, else the last song
+/// before it; -1 when [items] hold no song.
+({List<MediaItem> items, int index}) linkSongsOf(
+  List<MediaItem> items,
+  int index,
+) {
+  final songs = <MediaItem>[];
+  var at = -1;
+  for (var i = 0; i < items.length; i++) {
+    if (!linkSendable(items[i])) continue;
+    if (at < 0 && i >= index) at = songs.length;
+    songs.add(items[i]);
+  }
+  if (at < 0) at = songs.length - 1;
+  return (items: songs, index: at);
+}
 
 TrackRef linkTrackRefFromHistory(
   DownloadHistoryItem item, {

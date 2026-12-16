@@ -46,9 +46,10 @@ class ExtensionMimeTablesTest {
         for ((input, expected) in listOf(
             "audio/mp4" to ".m4a",
             "audio/aac" to ".aac",
-            "audio/eac3" to ".m4a",
-            "audio/ac3" to ".m4a",
-            "audio/ac4" to ".m4a",
+            "audio/eac3" to ".eac3",
+            "audio/eac3-joc" to ".eac3",
+            "audio/ac3" to ".ac3",
+            "audio/ac4" to ".ac4",
             "audio/mpeg" to ".mp3",
             "audio/ogg" to ".opus",
             "audio/flac" to ".flac",

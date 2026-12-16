@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
+import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/link_client_api.dart';
@@ -148,7 +149,11 @@ class LinkPlayTogether extends Notifier<LinkTogetherState> {
     }
     final generation = ++_generation;
     final session = _newSession();
-    final peer = LinkClientTogetherPeer(client, session);
+    final peer = LinkClientTogetherPeer(
+      client,
+      session,
+      target: handoff.target,
+    );
     final clock = LinkTogetherCoordinator.linkTogetherClock();
     final deck = ref.read(linkTogetherPhoneDeckProvider);
     var started = false;
@@ -167,12 +172,15 @@ class LinkPlayTogether extends Notifier<LinkTogetherState> {
       final desktop = await linkTogetherMeasureClock(peer, clock);
       if (generation != _generation) return LinkTogetherStart.failed;
       if (desktop == null) return await abort(LinkTogetherStart.failed);
+      final phone = deck.read();
       final phoneLeads = phoneLeadsFor(
-        phone: deck.read(),
+        phone: phone,
         desktop: desktop,
         onDesktop: ref.read(linkPlaysOnDesktopProvider),
       );
-      if (phoneLeads == null) {
+      // A station, episode or audiobook file plays on one device only.
+      if (phoneLeads == null ||
+          !((phoneLeads ? phone : desktop).track?.kind.isSong ?? false)) {
         return await abort(LinkTogetherStart.nothingPlaying);
       }
       _log.i(
@@ -338,7 +346,10 @@ class LinkPlayTogether extends Notifier<LinkTogetherState> {
     LinkHandoff handoff,
   ) async {
     final current = LinkHandoffQueue.fromJson(
-      await client.get(LinkOps.handoffCurrent),
+      await client.get(
+        LinkOps.handoffCurrent,
+        linkTargetQuery(const {}, handoff.target),
+      ),
     );
     if (current.queue.isEmpty) return false;
     final result = await handoff.play(

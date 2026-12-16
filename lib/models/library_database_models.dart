@@ -191,7 +191,7 @@ class LocalLibraryItem {
   }
 
   String get albumKey =>
-      '${sqlite.normalizeLookupText(albumName)}|${sqlite.normalizeLookupText(albumArtist ?? artistName)}';
+      sqlite.libraryAlbumKey(albumName, albumArtist, artistName);
 }
 
 class LocalLibrarySource {
@@ -270,12 +270,14 @@ class LocalLibraryBatchLookupRequest {
   final String? isrc;
   final String trackName;
   final String artistName;
+  final String? albumName;
 
   const LocalLibraryBatchLookupRequest({
     this.id,
     this.isrc,
     required this.trackName,
     required this.artistName,
+    this.albumName,
   });
 }
 
@@ -312,6 +314,13 @@ class IsrcDuplicateGroup {
 
 class QueueLibraryDbQuery {
   final bool includeSingleTrackAlbums;
+
+  /// Groups downloads and scanned tracks under their shared release key.
+  /// Source-specific consumers can still request separate rows.
+  final bool combineAlbumSources;
+
+  /// The normalized release key when opening an album across both sources.
+  final String? albumKey;
   final String? albumArtist;
 
   /// Songs whose genre tag, trimmed and case-folded, is one of these. A
@@ -337,6 +346,8 @@ class QueueLibraryDbQuery {
 
   const QueueLibraryDbQuery({
     this.includeSingleTrackAlbums = false,
+    this.combineAlbumSources = false,
+    this.albumKey,
     this.albumArtist,
     this.genreTags,
     this.creditedArtist,

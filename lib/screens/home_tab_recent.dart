@@ -12,8 +12,20 @@ extension _HomeTabRecentUI on _HomeTabState {
       slivers: [
         SliverToBoxAdapter(child: _buildRecentAccessHeader(view, colorScheme)),
         if (view.uniqueItems.isNotEmpty && _recentAccessAsCards)
-          SliverToBoxAdapter(
-            child: _buildRecentAccessCardRow(view, colorScheme),
+          _buildSearchDesktopTileShelf(
+            view.uniqueItems.length,
+            key: const ValueKey('recent-access-cards'),
+            (context, index) {
+              final item = view.uniqueItems[index];
+              return KeyedSubtree(
+                key: ValueKey('${item.type.name}:${item.id}'),
+                child: _buildRecentAccessDesktopTile(
+                  item,
+                  colorScheme,
+                  view.downloadFilePathByRecentKey,
+                ),
+              );
+            },
           )
         else if (view.uniqueItems.isNotEmpty)
           SliverPadding(
@@ -46,6 +58,51 @@ extension _HomeTabRecentUI on _HomeTabState {
     final uniqueItems = view.uniqueItems;
     final hasHiddenDownloads = view.hasHiddenDownloads;
 
+    // The desktop page: a 15 pt heading with Clear All as small accent text,
+    // and a gray line while there is nothing yet.
+    if (_recentAccessAsCards) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          _SearchDesktopHeading(
+            title: context.l10n.searchRecentlySearched,
+            trailing: uniqueItems.isEmpty
+                ? null
+                : _SearchDesktopTextAction(
+                    label: context.l10n.dialogClearAll,
+                    onPressed: _confirmClearRecentAccess,
+                  ),
+          ),
+          if (uniqueItems.isEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 12, bottom: 20),
+              child: Column(
+                children: [
+                  Text(
+                    context.l10n.recentEmpty,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      fontSize: 13,
+                      letterSpacing: 0,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (hasHiddenDownloads) ...[
+                    const SizedBox(height: 6),
+                    _SearchDesktopTextAction(
+                      label: context.l10n.recentShowAllDownloads,
+                      onPressed: () => ref
+                          .read(recentAccessProvider.notifier)
+                          .clearHiddenDownloads(),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+        ],
+      );
+    }
+
     return Padding(
       padding:
           EdgeInsets.fromLTRB(16, 8, 16, uniqueItems.isEmpty ? 8 : 0) +
@@ -58,51 +115,17 @@ extension _HomeTabRecentUI on _HomeTabState {
             children: [
               Semantics(
                 header: true,
-                child: _recentAccessAsCards
-                    ? Text(
-                        context.l10n.searchRecentlySearched,
-                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.w700,
-                        ),
-                      )
-                    : Text(
-                        context.l10n.homeRecent,
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
+                child: Text(
+                  context.l10n.homeRecent,
+                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
               ),
               if (uniqueItems.isNotEmpty)
                 ExpressiveButton(
                   text: true,
-                  onPressed: () async {
-                    // Clearing history is not undoable, so ask first.
-                    final confirmed = await showAppDialog<bool>(
-                      context: context,
-                      builder: (dialogContext) => AppAlertDialog(
-                        title: Text(dialogContext.l10n.dialogClearAll),
-                        content: Text(dialogContext.l10n.recentClearAllMessage),
-                        actions: [
-                          AppDialogAction(
-                            onPressed: () =>
-                                Navigator.of(dialogContext).pop(false),
-                            child: Text(dialogContext.l10n.dialogCancel),
-                          ),
-                          AppDialogAction(
-                            filled: true,
-                            isDestructive: true,
-                            onPressed: () =>
-                                Navigator.of(dialogContext).pop(true),
-                            child: Text(dialogContext.l10n.dialogClearAll),
-                          ),
-                        ],
-                      ),
-                    );
-                    if (confirmed != true) return;
-                    await ref
-                        .read(recentAccessProvider.notifier)
-                        .clearHistory();
-                  },
+                  onPressed: _confirmClearRecentAccess,
                   child: Text(
                     context.l10n.dialogClearAll,
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
@@ -158,6 +181,31 @@ extension _HomeTabRecentUI on _HomeTabState {
     );
   }
 
+  /// Clears the recents after asking, since it cannot be undone.
+  Future<void> _confirmClearRecentAccess() async {
+    final confirmed = await showAppDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AppAlertDialog(
+        title: Text(dialogContext.l10n.dialogClearAll),
+        content: Text(dialogContext.l10n.recentClearAllMessage),
+        actions: [
+          AppDialogAction(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: Text(dialogContext.l10n.dialogCancel),
+          ),
+          AppDialogAction(
+            filled: true,
+            isDestructive: true,
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: Text(dialogContext.l10n.dialogClearAll),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true) return;
+    await ref.read(recentAccessProvider.notifier).clearHistory();
+  }
+
   (IconData, String) _recentAccessType(
     RecentAccessItem item,
   ) => switch (item.type) {
@@ -178,6 +226,9 @@ extension _HomeTabRecentUI on _HomeTabState {
     final subtitle = item.subtitle;
     return subtitle != null ? '$label • $subtitle' : label;
   }
+
+  static String _recentKey(RecentAccessItem item) =>
+      '${item.type.name}:${item.id}';
 
   void _removeRecentAccessItem(RecentAccessItem item) {
     final notifier = ref.read(recentAccessProvider.notifier);
@@ -203,7 +254,7 @@ extension _HomeTabRecentUI on _HomeTabState {
           : '${item.subtitle} - ${item.name}',
       child: _DownloadedOrRemoteCover(
         downloadedFilePath: item.providerId == 'download'
-            ? downloadFilePathByRecentKey['${item.type.name}:${item.id}']
+            ? downloadFilePathByRecentKey[_recentKey(item)]
             : null,
         imageUrl: item.imageUrl,
         width: size,
@@ -217,70 +268,51 @@ extension _HomeTabRecentUI on _HomeTabState {
     );
   }
 
-  Widget _buildRecentAccessCardRow(
-    _RecentAccessView view,
-    ColorScheme colorScheme,
-  ) {
-    final scaler = MediaQuery.textScalerOf(context);
-    final textTheme = Theme.of(context).textTheme;
-    // Two lines of text or the cover, whichever is taller, inside the
-    // card's padding; grows with the text size instead of clipping.
-    final textHeight =
-        scaler.scale(textTheme.bodyLarge?.fontSize ?? 17) * 1.3 +
-        scaler.scale(textTheme.bodySmall?.fontSize ?? 13) * 1.3 +
-        2;
-    final cardHeight =
-        math.max(context.tokens.coverList, textHeight) + 2 * _recentCardPadding;
-    final inset = 16 + homeContentInset(context);
-    return SizedBox(
-      height: cardHeight + 20,
-      child: DesktopScrollArrows(
-        builder: (context, controller) => ListView.separated(
-          key: const ValueKey('recent-access-cards'),
-          controller: controller,
-          scrollDirection: Axis.horizontal,
-          padding: EdgeInsets.fromLTRB(inset, 4, inset, 16),
-          itemCount: view.uniqueItems.length,
-          separatorBuilder: (_, _) => const SizedBox(width: 16),
-          itemBuilder: (context, index) {
-            final item = view.uniqueItems[index];
-            return KeyedSubtree(
-              key: ValueKey('${item.type.name}:${item.id}'),
-              child: _buildRecentAccessCard(
-                item,
-                colorScheme,
-                view.downloadFilePathByRecentKey,
-              ),
-            );
-          },
-        ),
-      ),
-    );
-  }
-
-  static const double _recentCardPadding = 12;
-
-  Widget _buildRecentAccessCard(
+  /// A recent on the Mornye desktop Search page: a filled tile whose right
+  /// click, and a song's More dots, offer Remove.
+  Widget _buildRecentAccessDesktopTile(
     RecentAccessItem item,
     ColorScheme colorScheme,
     Map<String, String> downloadFilePathByRecentKey,
   ) {
     final (typeIcon, typeLabel) = _recentAccessType(item);
-    final textTheme = Theme.of(context).textTheme;
-    final tokens = context.tokens;
-
-    void showMenu(BuildContext anchorContext) {
-      final box = anchorContext.findRenderObject();
-      showMornyeContextMenu<void>(
-        context: anchorContext,
-        anchor: box is RenderBox && box.hasSize
-            ? box.localToGlobal(Offset.zero) & box.size
-            : null,
+    const size = _SearchDesktopTile.artworkSize;
+    final downloadedFilePath = item.providerId == 'download'
+        ? downloadFilePathByRecentKey[_recentKey(item)]
+        : null;
+    return _SearchDesktopTile(
+      artwork: DownloadableCover(
+        coverUrl: item.imageUrl,
+        baseName: item.subtitle == null
+            ? item.name
+            : '${item.subtitle} - ${item.name}',
+        child: _DownloadedOrRemoteCover(
+          downloadedFilePath: downloadedFilePath,
+          imageUrl: item.imageUrl,
+          width: size,
+          height: size,
+          borderRadius: BorderRadius.zero,
+          fallbackIcon: typeIcon,
+          colorScheme: colorScheme,
+        ),
+      ),
+      round: item.type == RecentAccessType.artist,
+      chevron: item.type != RecentAccessType.track,
+      title: item.name,
+      subtitle: _recentAccessSubtitle(item, typeLabel),
+      onTap: () => _navigateToRecentItem(
+        item,
+        filePath: downloadFilePathByRecentKey[_recentKey(item)],
+      ),
+      onMenu: (anchor) => showMornyeContextMenu<void>(
+        context: context,
+        anchor: anchor,
         builder: (menuContext) => MornyeContextMenu(
+          dense: true,
           groups: [
             [
               MornyeMenuAction(
-                icon: mornyeIconFor(Icons.delete_outline),
+                icon: null,
                 label: menuContext.l10n.dialogRemove,
                 destructive: true,
                 onPressed: () {
@@ -290,78 +322,6 @@ extension _HomeTabRecentUI on _HomeTabState {
               ),
             ],
           ],
-        ),
-      );
-    }
-
-    // A plain grouped fill: recents are content, not floating controls.
-    return SizedBox(
-      width: 320,
-      child: Material(
-        color: MornyeTheme.controlFill(context),
-        borderRadius: BorderRadius.circular(tokens.radiusCard),
-        clipBehavior: Clip.antiAlias,
-        child: Builder(
-          builder: (cardContext) => InkWell(
-            onTap: () => _navigateToRecentItem(item),
-            onSecondaryTap: () => showMenu(cardContext),
-            onLongPress: () => showMenu(cardContext),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(
-                _recentCardPadding,
-                _recentCardPadding,
-                4,
-                _recentCardPadding,
-              ),
-              child: Row(
-                children: [
-                  _buildRecentAccessCover(
-                    item,
-                    colorScheme,
-                    downloadFilePathByRecentKey,
-                    fallbackIcon: typeIcon,
-                    radius: tokens.radiusThumb,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          item.name,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodyLarge,
-                        ),
-                        const SizedBox(height: 2),
-                        Text(
-                          _recentAccessSubtitle(item, typeLabel),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Builder(
-                    builder: (buttonContext) => AppIconButton(
-                      tooltip: MaterialLocalizations.of(
-                        buttonContext,
-                      ).moreButtonTooltip,
-                      icon: Icon(
-                        Icons.more_horiz,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                      onPressed: () => showMenu(buttonContext),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
         ),
       ),
     );
@@ -378,7 +338,10 @@ extension _HomeTabRecentUI on _HomeTabState {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: InkWell(
-        onTap: () => _navigateToRecentItem(item),
+        onTap: () => _navigateToRecentItem(
+          item,
+          filePath: downloadFilePathByRecentKey[_recentKey(item)],
+        ),
         borderRadius: BorderRadius.circular(8),
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
@@ -447,7 +410,11 @@ extension _HomeTabRecentUI on _HomeTabState {
         );
   }
 
-  Future<void> _navigateToRecentItem(RecentAccessItem item) async {
+  /// Opens [item]; [filePath] is the file of a downloaded recent.
+  Future<void> _navigateToRecentItem(
+    RecentAccessItem item, {
+    String? filePath,
+  }) async {
     _searchFocusNode.unfocus();
 
     switch (item.type) {
@@ -505,22 +472,25 @@ extension _HomeTabRecentUI on _HomeTabState {
         }
         return;
       case RecentAccessType.track:
-        final historyItem = await ref
-            .read(downloadHistoryProvider.notifier)
-            .getBySpotifyIdAsync(item.id);
+        // The file first: songs sent over Link have no source id.
+        final history = ref.read(downloadHistoryProvider.notifier);
+        final historyItem =
+            (filePath == null
+                ? null
+                : await history.getByFilePathAsync(filePath)) ??
+            await history.getBySpotifyIdAsync(item.id);
         if (!mounted) return;
         if (historyItem != null) {
           _navigateToMetadataScreen(historyItem);
         } else {
-          ScaffoldMessenger.of(
-            context,
-          ).showSnackBar(SnackBar(content: Text(item.name)));
+          showAppSnackBar(context, content: Text(item.name));
         }
         return;
       case RecentAccessType.playlist:
         if (item.id.trim().isEmpty) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.recentPlaylistInfo(item.name))),
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.recentPlaylistInfo(item.name)),
           );
           return;
         }

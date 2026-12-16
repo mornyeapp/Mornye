@@ -19,6 +19,7 @@ class FakeMpvEngine implements MpvEngine, MpvPlaylistEngine {
   Duration? openDuration = const Duration(seconds: 90);
   MpvLogError? openError;
   Completer<void>? openBarrier;
+  Completer<void>? reloadBarrier;
   bool rejectFilters = false;
 
   /// The device refuses exclusive access: a source opened while
@@ -138,8 +139,10 @@ class FakeMpvEngine implements MpvEngine, MpvPlaylistEngine {
   Future<String> getProperty(String name) async => properties[name] ?? '';
 
   @override
-  Future<void> command(List<String> args) async =>
-      calls.add(['command', ...args]);
+  Future<void> command(List<String> args) async {
+    calls.add(['command', ...args]);
+    if (args.first == 'ao-reload') await reloadBarrier?.future;
+  }
 
   @override
   Future<void> dispose() async {

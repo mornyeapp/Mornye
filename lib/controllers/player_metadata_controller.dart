@@ -4,11 +4,14 @@ import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:mornye/services/lyrics_sidecar.dart';
 import 'package:mornye/services/lyrics_translation.dart';
+import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_metadata.dart';
 import 'package:mornye/services/player_lyrics_persistence.dart';
 import 'package:mornye/services/saf_siblings.dart';
 import 'package:mornye/services/source_metadata_events.dart';
+import 'package:mornye/utils/audio_format_utils.dart';
+import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/int_utils.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_draft.dart';
@@ -66,6 +69,8 @@ Future<String> _fetchOnlineLyrics(MediaItem item) async {
     item.artist ?? '',
     durationMs: item.duration?.inMilliseconds ?? 0,
   ).timeout(const Duration(seconds: 30));
+  // An instrumental answer comes back as the file tag that says so.
+  if (result['instrumental'] == true) return '[instrumental:true]';
   return result['lyrics']?.toString() ?? '';
 }
 
@@ -141,6 +146,8 @@ class PlayerMetadataController extends ChangeNotifier {
   MediaItem? _item;
   bool _searchingOnline = false;
   bool _onlineSearchMissed = false;
+  bool _onlineSearchFailed = false;
+  bool _onlineInstrumental = false;
   bool _onlineLyricsSaveFailed = false;
   (String, String, String?)? _requestKey;
   String? _loadedPath;
@@ -172,9 +179,21 @@ class PlayerMetadataController extends ChangeNotifier {
   bool get searchingOnline => _searchingOnline;
 
   bool get onlineSearchMissed => _onlineSearchMissed;
+
+  /// The last online search could not finish (no connection, a timeout),
+  /// rather than finding nothing.
+  bool get onlineSearchFailed => _onlineSearchFailed;
   bool get onlineLyricsSaveFailed => _onlineLyricsSaveFailed;
 
+  /// The song has no lyrics because it is instrumental: its file says so, or
+  /// the online search did.
+  bool get instrumental =>
+      _lyrics.isEmpty &&
+      (_onlineInstrumental || isInstrumentalLyricsMarker(_lyricsRaw));
+
+  /// Only songs: a station's name or an episode title finds no lyrics.
   bool get canSearchOnline =>
+      mediaKindOf(_item).isSong &&
       (_item?.title.trim().isNotEmpty ?? false) &&
       (_item?.artist?.trim().isNotEmpty ?? false);
 
@@ -192,20 +211,31 @@ class PlayerMetadataController extends ChangeNotifier {
     final source = this.source!;
     _searchingOnline = true;
     _onlineSearchMissed = false;
+    _onlineSearchFailed = false;
+    _onlineInstrumental = false;
     _onlineLyricsSaveFailed = false;
     notifyListeners();
     var parsed = ParsedLyrics.empty;
     var raw = '';
+    var fetched = false;
     try {
       raw = await _fetchOnline(item);
+      fetched = true;
       if (_disposed || generation != _generation) return;
-      if (raw.trim().isNotEmpty) parsed = await _parseLyrics(raw);
+      if (raw.trim().isNotEmpty && !isInstrumentalLyricsMarker(raw)) {
+        parsed = await _parseLyrics(raw);
+      }
     } catch (error) {
       _log.w('Failed to search lyrics online: $error');
     }
     if (_disposed || generation != _generation) return;
     _searchingOnline = false;
-    if (parsed.isEmpty) {
+    if (!fetched) {
+      _onlineSearchFailed = true;
+    } else if (parsed.isEmpty && isInstrumentalLyricsMarker(raw)) {
+      // Nothing to show or embed; the player says the song is instrumental.
+      _onlineInstrumental = true;
+    } else if (parsed.isEmpty) {
       _onlineSearchMissed = true;
     } else {
       _setFileLyrics(parsed, raw);
@@ -288,6 +318,8 @@ class PlayerMetadataController extends ChangeNotifier {
     if (edit.inLrcFile) _lrcFileLyrics = raw;
     _setFileLyrics(parsed, raw);
     _onlineSearchMissed = false;
+    _onlineSearchFailed = false;
+    _onlineInstrumental = false;
     _onlineLyricsSaveFailed = false;
     notifyListeners();
   }
@@ -321,10 +353,15 @@ class PlayerMetadataController extends ChangeNotifier {
   /// set or those cannot carry them (TTML, lyrics without timing, none at
   /// all); then into a `.mlrc` file next to the song. An existing `.mlrc`
   /// file is kept in step with the song's file.
+  /// With [clearMissingTranslations], a translation [shown] no longer
+  /// carries is removed from the song's file and its `.mlrc` file, instead
+  /// of being kept: the translation editor sets this when the user cleared
+  /// a line.
   /// Throws [LyricsSaveUnsupported] when neither can be written.
   Future<LyricsSaveTarget> saveShownLyrics(
     ParsedLyrics shown, {
     required bool preferSidecar,
+    bool clearMissingTranslations = false,
   }) async {
     final source = this.source;
     if (_disposed || _item == null || source == null || source.isEmpty) {
@@ -334,7 +371,11 @@ class PlayerMetadataController extends ChangeNotifier {
     final raw = _lyricsRaw;
     final inLrcFile = _lyricsInLrcFile;
     final embedded = _songFileTakesTranslations
-        ? lyricsWithTranslations(raw, shown)
+        ? lyricsWithTranslations(
+            raw,
+            shown,
+            clearMissingTranslations: clearMissingTranslations,
+          )
         : null;
     final sidecarWritable = _sidecar.canWrite(source);
     final LyricsSaveTarget target;
@@ -352,11 +393,19 @@ class PlayerMetadataController extends ChangeNotifier {
         await _saveSongLyrics(source, embedded!, inLrcFile: inLrcFile);
         // An older .mlrc file would bring back what the song now replaces.
         if (_saved != null && sidecarWritable) {
-          mlrc = buildMlrc(raw: embedded, shown: shown);
+          mlrc = buildMlrc(
+            raw: embedded,
+            shown: shown,
+            clearMissingTranslations: clearMissingTranslations,
+          );
           await _sidecar.write(source, mlrc);
         }
       } else {
-        mlrc = buildMlrc(raw: raw, shown: shown);
+        mlrc = buildMlrc(
+          raw: raw,
+          shown: shown,
+          clearMissingTranslations: clearMissingTranslations,
+        );
         await _sidecar.write(source, mlrc);
       }
       await _metadataEvents.publish(source);
@@ -588,6 +637,8 @@ class PlayerMetadataController extends ChangeNotifier {
   void _resetOnlineSearch() {
     _searchingOnline = false;
     _onlineSearchMissed = false;
+    _onlineSearchFailed = false;
+    _onlineInstrumental = false;
     _onlineLyricsSaveFailed = false;
   }
 
@@ -670,6 +721,18 @@ class PlayerMetadataController extends ChangeNotifier {
     final bitrate = readPositiveInt(meta['bitrate']) ?? 0;
     if (bitDepth == 0 && bitrate > 0) parts.add('$bitrate kbps');
     return parts.isEmpty ? null : parts.join('  ·  ');
+  }
+
+  /// [qualityLabel] as one short word, for the Simple quality label mode.
+  String? get simpleQualityLabel {
+    final meta = metadata;
+    if (meta == null) return null;
+    return simpleAudioQualityLabel(
+      format:
+          detectedAudioFormatFromMetadata(meta) ??
+          (meta['format'] ?? meta['audio_codec'])?.toString(),
+      bitDepth: readPositiveInt(meta['bit_depth']),
+    );
   }
 
   @override

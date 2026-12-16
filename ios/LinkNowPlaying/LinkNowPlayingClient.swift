@@ -10,8 +10,7 @@ final class LinkNowPlayingClient: Sendable {
 
     init(_ connection: LinkNowPlayingConnection) throws {
         guard connection.address.scheme == "https", connection.address.host != nil,
-              connection.fingerprint.count == 64,
-              connection.fingerprint.allSatisfy({ $0.isHexDigit }),
+              connection.fingerprint.map({ $0.count == 64 && $0.allSatisfy(\.isHexDigit) }) ?? true,
               !connection.apiKey.isEmpty else { throw LinkNowPlayingError.invalidConnection }
         self.connection = connection
         let configuration = URLSessionConfiguration.ephemeral
@@ -102,15 +101,22 @@ private final class LinkNowPlayingPin: NSObject, URLSessionDelegate, URLSessionT
         guard space.authenticationMethod == NSURLAuthenticationMethodServerTrust,
               space.host == connection.address.host,
               space.port == (connection.address.port ?? 443),
-              let trust = space.serverTrust,
-              let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
+              let trust = space.serverTrust else {
+            completionHandler(.cancelAuthenticationChallenge, nil)
+            return
+        }
+        guard let pin = connection.fingerprint else {
+            completionHandler(.performDefaultHandling, nil)
+            return
+        }
+        guard let chain = SecTrustCopyCertificateChain(trust) as? [SecCertificate],
               let certificate = chain.first else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }
         let fingerprint = SHA256.hash(data: SecCertificateCopyData(certificate) as Data)
             .map { String(format: "%02x", $0) }.joined()
-        guard fingerprint == connection.fingerprint.lowercased() else {
+        guard fingerprint == pin.lowercased() else {
             completionHandler(.cancelAuthenticationChallenge, nil)
             return
         }

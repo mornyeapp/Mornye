@@ -22,6 +22,8 @@ LinkPairingTarget linkTestTarget(
   String serverId, {
   String host = '10.0.0.2',
   bool pairing = true,
+  LinkPublicEndpoint? publicEndpoint,
+  List<String>? features,
 }) => LinkPairingTarget(
   address: 'https://$host:47710',
   info: LinkServerInfo(
@@ -31,10 +33,12 @@ LinkPairingTarget linkTestTarget(
     appVersion: '5.3.0',
     fingerprint: linkTestFingerprint(serverId),
     pairing: pairing,
+    publicEndpoint: publicEndpoint,
+    features: features,
   ),
 );
 
-class FakeLinkSession implements LinkSession {
+class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
   FakeLinkSession(this.server, this.apiKey);
 
   @override
@@ -50,6 +54,14 @@ class FakeLinkSession implements LinkSession {
 
   @override
   LinkSessionIssue? issue;
+  Uri? publicOrigin;
+  bool usingSystemTrust = false;
+
+  @override
+  Uri get activeOrigin => publicOrigin ?? Uri.parse(server.address);
+
+  @override
+  bool get activeOriginUsesSystemTrust => usingSystemTrust;
 
   void emit(LinkConnectionState state, [LinkSessionIssue? reason]) {
     connectionState = state;
@@ -168,8 +180,18 @@ class FakeLinkBridge implements LinkLibraryBridge {
   }
 
   @override
-  Future<void> updateAddress(String connectionId, String address) async =>
-      calls.add('address $connectionId $address');
+  Future<void> updateAddress(
+    String connectionId,
+    String address, {
+    bool clearCertificatePin = false,
+    String? certificatePin,
+  }) async => calls.add(
+    'address $connectionId $address${clearCertificatePin
+        ? ' unpinned'
+        : certificatePin != null
+        ? ' pinned'
+        : ''}',
+  );
 
   @override
   Future<void> addLibrarySource(NetworkConnection connection) async {
@@ -212,9 +234,19 @@ class FakeLinkPairing implements LinkPairingApi {
   final probes = <({Uri address, String? expectedFingerprint})>[];
   final pins = <String>[];
   final devices = <LinkDeviceIdentity>[];
+  final requestCancellations = <LinkPairingCancellation>[];
+  final requestPending = <bool>[];
   String key = 'key-1';
   LinkPairingError? probeError;
   LinkPairingError? error;
+  LinkPairingError? requestError;
+
+  /// Holds `pairWithoutPin` after it reports pending, as a host waiting for
+  /// approval does; a cancellation seen once it is released throws.
+  Completer<void>? requestHold;
+
+  /// Runs once the host approved, before the result is returned.
+  void Function(LinkPairingCancellation cancellation)? onRequestApproved;
 
   @override
   Future<LinkPairingTarget> probe(
@@ -239,6 +271,33 @@ class FakeLinkPairing implements LinkPairingApi {
     pins.add(pin);
     devices.add(device);
     if (error case final error?) throw LinkPairingException(error);
+    return LinkPairingResult(
+      apiKey: key,
+      serverId: target.info.serverId,
+      name: target.info.name,
+      fingerprint: target.fingerprint,
+    );
+  }
+
+  @override
+  Future<LinkPairingResult> pairWithoutPin(
+    LinkPairingTarget target, {
+    required LinkDeviceIdentity device,
+    required LinkPairingCancellation cancellation,
+    void Function(bool pending)? onPending,
+  }) async {
+    devices.add(device);
+    requestCancellations.add(cancellation);
+    onPending?.call(true);
+    requestPending.add(true);
+    if (requestError case final error?) throw LinkPairingException(error);
+    if (requestHold case final hold?) await hold.future;
+    if (cancellation.isCancelled) {
+      throw const LinkPairingException(LinkPairingError.cancelled);
+    }
+    onRequestApproved?.call(cancellation);
+    onPending?.call(false);
+    requestPending.add(false);
     return LinkPairingResult(
       apiKey: key,
       serverId: target.info.serverId,

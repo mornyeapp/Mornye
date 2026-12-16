@@ -21,8 +21,45 @@ Future<void> pickOpenAudio(
       await controller.pickFiles();
     }
   } catch (error) {
-    if (context.mounted) showCannotOpenFileSnackBar(context, error);
+    if (context.mounted) showOpenAudioError(context, error);
   }
+}
+
+/// Says why an open request played nothing, from the picker or "Open with".
+void showOpenAudioError(BuildContext context, Object error) {
+  if (error is OpenAudioNoFilesException) {
+    showAppSnackBar(context, content: Text(context.l10n.openAudioNoFiles));
+  } else {
+    showCannotOpenFileSnackBar(context, error);
+  }
+}
+
+/// Offers files or a folder to play, in a menu below [context]'s box.
+void showOpenAudioMenu(BuildContext context, WidgetRef ref) {
+  final box = context.findRenderObject()! as RenderBox;
+  unawaited(
+    showContextMenu(
+      context,
+      position: box.localToGlobal(Offset(0, box.size.height)),
+      origin: contextMenuOriginOf(context),
+      groups: [
+        [
+          ContextMenuAction(
+            icon: Icons.audio_file_outlined,
+            label: context.l10n.openAudioFiles,
+            onSelected: () =>
+                unawaited(pickOpenAudio(context, ref, folder: false)),
+          ),
+          ContextMenuAction(
+            icon: Icons.folder_open_outlined,
+            label: context.l10n.openAudioFolder,
+            onSelected: () =>
+                unawaited(pickOpenAudio(context, ref, folder: true)),
+          ),
+        ],
+      ],
+    ),
+  );
 }
 
 /// A direct playback entry point, separate from adding a Library source.
@@ -35,36 +72,7 @@ class OpenAudioButton extends ConsumerWidget {
     return AppIconButton(
       icon: const Icon(Icons.folder_open_outlined),
       tooltip: context.l10n.openAudio,
-      onPressed: busy
-          ? null
-          : () {
-              final box = context.findRenderObject()! as RenderBox;
-              unawaited(
-                showContextMenu(
-                  context,
-                  position: box.localToGlobal(Offset(0, box.size.height)),
-                  origin: contextMenuOriginOf(context),
-                  groups: [
-                    [
-                      ContextMenuAction(
-                        icon: Icons.audio_file_outlined,
-                        label: context.l10n.openAudioFiles,
-                        onSelected: () => unawaited(
-                          pickOpenAudio(context, ref, folder: false),
-                        ),
-                      ),
-                      ContextMenuAction(
-                        icon: Icons.folder_open_outlined,
-                        label: context.l10n.openAudioFolder,
-                        onSelected: () => unawaited(
-                          pickOpenAudio(context, ref, folder: true),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              );
-            },
+      onPressed: busy ? null : () => showOpenAudioMenu(context, ref),
     );
   }
 }

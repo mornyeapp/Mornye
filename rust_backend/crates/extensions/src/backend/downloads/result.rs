@@ -1,3 +1,4 @@
+use super::metadata::{different_album, release_field};
 use super::paths::{album_folder, filename};
 use crate::download::native_error_response;
 use crate::manifest::ExtensionManifest;
@@ -22,6 +23,7 @@ pub(super) fn success(
         "requires_container_conversion":result["requires_container_conversion"] == true,
         "skip_metadata_enrichment":manifest.skip_metadata_enrichment,
         "explicit":request.explicit || result["explicit"] == true});
+    let other_release = different_album(&request.album_name, text(result, "album"));
     for (key, requested, prefer_request) in [
         ("title", request.track_name.trim(), true),
         // Preserve source credits: an audio provider may list only the lead artist.
@@ -40,7 +42,10 @@ pub(super) fn success(
         ("upc", request.upc.as_str(), false),
     ] {
         let provided = text(result, key);
-        response[key] = if (prefer_request && !requested.is_empty()) || provided.is_empty() {
+        response[key] = if (other_release && release_field(key))
+            || (prefer_request && !requested.is_empty())
+            || provided.is_empty()
+        {
             requested
         } else {
             provided
@@ -53,7 +58,7 @@ pub(super) fn success(
         ("total_tracks", request.total_tracks),
         ("total_discs", request.total_discs),
     ] {
-        response[key] = if value != 0 {
+        response[key] = if value != 0 || other_release {
             json!(value)
         } else {
             result.get(key).cloned().unwrap_or(json!(0))
@@ -135,6 +140,13 @@ pub(super) fn failure(service: &str, message: &str, kind: &str, retry: i64) -> V
     }
     response["service"] = service.into();
     response["retry_after_seconds"] = retry.into();
+    response
+}
+
+/// Notes how many providers were asked, so the app can name the only one
+/// instead of saying that every service failed.
+pub(super) fn asked(mut response: Value, providers: usize) -> Value {
+    response["providers_tried"] = providers.into();
     response
 }
 

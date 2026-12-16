@@ -431,8 +431,14 @@ void main() {
     testWidgets('plain lyrics mixing directions keep each line\'s own '
         '($style)', (tester) async {
       final metadata = PlayerMetadataController(
-        readMetadata: (_) async => const {
-          'lyrics': '$_arabicCat\n$_latin\n...\n$_arabicDoor',
+        readMetadata: (_) async => {
+          'lyrics': [
+            _arabicCat,
+            _latin,
+            '...',
+            _arabicDoor,
+            for (var i = 0; i < 100; i++) 'Garden verse $i',
+          ].join('\n'),
         },
         parseLyrics: (raw) async => LyricsParser.parse(raw),
       );
@@ -470,6 +476,11 @@ void main() {
       expect(_ink(tester, _latin).direction, TextDirection.ltr);
       expect(_ink(tester, '...').direction, TextDirection.ltr);
       expect(_ink(tester, _arabicDoor).direction, TextDirection.rtl);
+      final last = find.text('Garden verse 99', skipOffstage: false);
+      expect(last, findsNothing);
+      await tester.scrollUntilVisible(find.text('Garden verse 99'), 500);
+      await tester.pumpAndSettle();
+      expect(_ink(tester, 'Garden verse 99').direction, TextDirection.ltr);
       expect(tester.takeException(), isNull);
     });
   }

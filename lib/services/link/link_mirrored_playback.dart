@@ -430,15 +430,20 @@ abstract class LinkMirroredPlayback implements RemotePlayback {
     genre: media?.genre,
     autoplay: media?.autoplay ?? false,
     displayMetadata: media?.displayMetadata ?? const {},
+    kind: ref.kind,
   );
 
   /// Looks [ref] up once, with its cover: the one embedded in a local file,
-  /// else the network cover its item, or the device's own song, names.
+  /// else the network cover its item, or the device's own song, names. A
+  /// station, episode or audiobook file only shows as [ref] describes it.
   Future<void> _resolve(TrackRef ref) async {
     final generation = _lookupGeneration;
     bool current() => !_disposed && generation == _lookupGeneration;
     try {
-      final media = _playable(ref, await resolvePlayable(ref));
+      final media = _playable(
+        ref,
+        ref.kind.isSong ? await resolvePlayable(ref) : null,
+      );
       if (!current()) return;
       var artwork = media.artUri;
       if (!media.isNetwork) {
@@ -524,6 +529,8 @@ abstract class LinkMirroredPlayback implements RemotePlayback {
     if (_disposed) return Future.value();
     final player = _player;
     final track = player?.track;
+    // A station has no timeline to move along.
+    if (track != null && track.kind.isLive) return Future.value();
     if (player == null || track == null) {
       return _send(
         LinkCommand(LinkActions.seek, {'positionMs': position.inMilliseconds}),

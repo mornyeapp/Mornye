@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -122,6 +124,26 @@ DesktopClick? handleDesktopRowClick(
   return kind;
 }
 
+/// Applies a desktop click on a row that is marked before it plays: a plain
+/// click runs [mark], the second click of a double click runs [activate],
+/// and Cmd/Ctrl-click or Shift-click runs [select] with the click kind.
+void handleDesktopRowMarkClick(
+  Object target, {
+  required ValueChanged<DesktopClick> select,
+  required VoidCallback mark,
+  required VoidCallback activate,
+}) {
+  final kind = desktopClickKind();
+  if (kind != DesktopClick.replace) {
+    DesktopDoubleClick.reset();
+    select(kind);
+  } else if (DesktopDoubleClick.register(target)) {
+    activate();
+  } else {
+    mark();
+  }
+}
+
 /// An item that can open its context menu from the keyboard.
 abstract interface class DesktopContextMenuTarget {
   bool get mounted;
@@ -169,18 +191,67 @@ class DesktopListScope extends StatefulWidget {
         target;
   }
 
+  /// Lets [handler] answer Enter before [onActivate], for a list that marks
+  /// a row without selecting it. It returns whether it played a row.
+  static void markActivation(BuildContext context, bool Function() handler) {
+    context.findAncestorStateOfType<_DesktopListScopeState>()?._activate =
+        handler;
+  }
+
+  /// Whether the list around [context] has focus in an active window, with
+  /// no text field being edited. Null on phones, tablets and outside a scope.
+  static ValueListenable<bool>? focusOf(BuildContext context) {
+    if (!isDesktopPlatform) return null;
+    return context.findAncestorStateOfType<_DesktopListScopeState>()?._focused;
+  }
+
   @override
   State<DesktopListScope> createState() => _DesktopListScopeState();
 }
 
 class _DesktopListScopeState extends State<DesktopListScope> {
   final _node = FocusScopeNode(debugLabel: 'DesktopListScope');
+  final _focused = ValueNotifier(false);
+  late final AppLifecycleListener _lifecycle;
   DesktopContextMenuTarget? _current;
+  bool Function()? _activate;
+
+  @override
+  void initState() {
+    super.initState();
+    FocusManager.instance.addListener(_updateFocused);
+    _lifecycle = AppLifecycleListener(onStateChange: (_) => _updateFocused());
+  }
 
   @override
   void dispose() {
+    FocusManager.instance.removeListener(_updateFocused);
+    _lifecycle.dispose();
+    _focused.dispose();
     _node.dispose();
     super.dispose();
+  }
+
+  void _updateFocused() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
+      _focused.value = false;
+      return;
+    }
+    if (_editingText) {
+      _focused.value = false;
+      return;
+    }
+    if (_node.hasFocus) {
+      _focused.value = true;
+      return;
+    }
+    // Focus that went back up, as when a field lets go, leaves the list. A
+    // menu or dialog holds it only until it closes and gives it back.
+    final primary = FocusManager.instance.primaryFocus;
+    if (primary == null || _node.ancestors.contains(primary)) {
+      _focused.value = false;
+    }
   }
 
   bool get _editingText =>
@@ -227,11 +298,13 @@ class _DesktopListScopeState extends State<DesktopListScope> {
       return KeyEventResult.handled;
     }
     final onActivate = widget.onActivate;
-    if ((key == LogicalKeyboardKey.enter ||
-            key == LogicalKeyboardKey.numpadEnter) &&
-        onActivate != null) {
-      onActivate();
-      return KeyEventResult.handled;
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter) {
+      if (_activate?.call() ?? false) return KeyEventResult.handled;
+      if (onActivate != null) {
+        onActivate();
+        return KeyEventResult.handled;
+      }
     }
     return KeyEventResult.ignored;
   }
@@ -251,6 +324,12 @@ class _DesktopListScopeState extends State<DesktopListScope> {
           )) {
         return;
       }
+      // A field that lets go on a click outside sends focus above the list,
+      // so the list takes it once that has happened.
+      scheduleMicrotask(() {
+        if (mounted) _node.requestScopeFocus();
+      });
+      return;
     }
     _node.requestScopeFocus();
   }

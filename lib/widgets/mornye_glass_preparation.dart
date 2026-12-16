@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassAccessibilityScope, LiquidGlassWidgets;
 import 'package:mornye/controllers/mornye_glass_warmup.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -15,16 +17,26 @@ class MornyeGlassPreparation extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (context.isMornye &&
+    final contrastBlocked = ref.watch(
+      mornyeGlassContrastBlockedProvider(MediaQuery.highContrastOf(context)),
+    );
+    if (!MornyeGlassWarmup.isReady &&
+        context.isMornye &&
         ref.watch(mornyeGlassLevelProvider) == MornyeGlassLevel.liquid &&
         MornyeTheme.glassClarityOf(context) > 0.2 &&
-        !ref.watch(
-          mornyeGlassContrastBlockedProvider(
-            MediaQuery.highContrastOf(context),
-          ),
-        )) {
-      unawaited(MornyeGlassWarmup.prepare(View.of(context)));
+        !contrastBlocked) {
+      final view = View.maybeOf(context);
+      if (view != null) unawaited(MornyeGlassWarmup.prepare(view));
     }
-    return child;
+    // The glass package follows the app's theme rather than the system's,
+    // and the app's own rule for when contrast turns glass off.
+    return LiquidGlassWidgets.wrap(
+      brightnessResolver: Theme.maybeBrightnessOf,
+      child: GlassAccessibilityScope(
+        reduceMotion: MornyeTheme.glassReduceMotionOf(context),
+        reduceTransparency: contrastBlocked,
+        child: child,
+      ),
+    );
   }
 }

@@ -11,6 +11,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/lyrics_ai_translation_page.dart';
 import 'package:mornye/screens/settings/lyrics_provider_priority_page.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -49,62 +50,138 @@ class LyricsSettingsPage extends ConsumerWidget {
               title: context.l10n.sectionLyrics,
               connected: true,
               children: [
-                const LyricsSizeSetting(),
-                // Lyrics blur only where the player draws it.
-                if (context.isMornye && ref.watch(mornyeLiquidGlassProvider))
-                  const LyricsBlurSetting(),
-                const LyricsOffsetSetting(),
-                SettingsSwitchItem(
-                  icon: Icons.light_mode_outlined,
-                  title: context.l10n.lyricsKeepScreenOn,
-                  subtitle: context.l10n.lyricsKeepScreenOnSubtitle,
-                  value: settings.keepScreenOnLyrics,
-                  onChanged: (value) => ref
-                      .read(settingsProvider.notifier)
-                      .setKeepScreenOnLyrics(value),
-                ),
-                if (Platform.isAndroid || Platform.isIOS)
+                // How the built-in player shows lyrics; another app has its
+                // own lyrics view.
+                if (settings.usesBuiltInPlayer) ...[
+                  const LyricsSizeSetting(),
+                  // Lyrics blur only where the player draws it.
+                  if (context.isMornye && ref.watch(mornyeLiquidGlassProvider))
+                    const LyricsBlurSetting(),
+                  const LyricsOffsetSetting(),
                   SettingsSwitchItem(
-                    icon: Icons.screen_lock_portrait_outlined,
-                    title: context.l10n.lyricsLockScreen,
-                    subtitle: Platform.isIOS
-                        ? context.l10n.lyricsLockScreenSubtitleIos
-                        : context.l10n.lyricsLockScreenSubtitle,
-                    value: settings.lockScreenLyrics,
+                    icon: Icons.light_mode_outlined,
+                    title: context.l10n.lyricsKeepScreenOn,
+                    subtitle: context.l10n.lyricsKeepScreenOnSubtitle,
+                    value: settings.keepScreenOnLyrics,
                     onChanged: (value) => ref
                         .read(settingsProvider.notifier)
-                        .setLockScreenLyrics(value),
+                        .setKeepScreenOnLyrics(value),
                   ),
-                SettingsSwitchItem(
-                  key: const ValueKey('lyric-snippet-preview'),
-                  icon: Icons.lyrics_outlined,
-                  title: context.l10n.lyricsPlayerPreview,
-                  subtitle: context.l10n.lyricsPlayerPreviewSubtitle,
-                  value: settings.playerShowLyricSnippet,
-                  onChanged: (value) => ref
-                      .read(settingsProvider.notifier)
-                      .setPlayerShowLyricSnippet(value),
-                ),
-                SettingsSwitchItem(
-                  key: const ValueKey('lyrics-romanize'),
-                  icon: Icons.record_voice_over_outlined,
-                  title: context.l10n.lyricsRomanize,
-                  subtitle: context.l10n.lyricsRomanizeSubtitle,
-                  value: settings.lyricsRomanize,
-                  onChanged: (value) => ref
-                      .read(settingsProvider.notifier)
-                      .setLyricsRomanize(value),
-                ),
-                SettingsSwitchItem(
-                  key: const ValueKey('lyrics-romanized-main-line'),
-                  icon: Icons.swap_vert_rounded,
-                  title: context.l10n.lyricsRomanizedMainLine,
-                  subtitle: context.l10n.lyricsRomanizedMainLineSubtitle,
-                  value: settings.lyricsRomanizedMainLine,
-                  onChanged: (value) => ref
-                      .read(settingsProvider.notifier)
-                      .setLyricsRomanizedMainLine(value),
-                ),
+                  if (Platform.isAndroid || Platform.isIOS)
+                    SettingsSwitchItem(
+                      icon: Icons.screen_lock_portrait_outlined,
+                      title: context.l10n.lyricsLockScreen,
+                      subtitle: Platform.isIOS
+                          ? context.l10n.lyricsLockScreenSubtitleIos
+                          : context.l10n.lyricsLockScreenSubtitle,
+                      value: settings.lockScreenLyrics,
+                      onChanged: (value) => ref
+                          .read(settingsProvider.notifier)
+                          .setLockScreenLyrics(value),
+                    ),
+                  if (Platform.isAndroid || Platform.isIOS)
+                    SettingsSwitchItem(
+                      key: const ValueKey('lock-screen-lyrics-keep-title'),
+                      icon: Icons.title_rounded,
+                      title: context.l10n.lyricsLockScreenKeepTitle,
+                      subtitle: [
+                        context.l10n.lyricsLockScreenKeepTitleSubtitle,
+                        if (!settings.lockScreenLyrics)
+                          context.l10n.lyricsSettingNeedsSwitch(
+                            context.l10n.lyricsLockScreen,
+                          ),
+                      ].join('\n\n'),
+                      value: settings.lockScreenLyricsKeepTitle,
+                      enabled: settings.lockScreenLyrics,
+                      onChanged: (value) => ref
+                          .read(settingsProvider.notifier)
+                          .setLockScreenLyricsKeepTitle(value),
+                    ),
+                  // iOS shows the line wherever Mornye is in the background.
+                  if (Platform.isAndroid)
+                    SettingsSwitchItem(
+                      key: const ValueKey('lock-screen-lyrics-notification'),
+                      icon: Icons.notifications_outlined,
+                      title: context.l10n.lyricsLockScreenNotification,
+                      subtitle: [
+                        context.l10n.lyricsLockScreenNotificationSubtitle,
+                        if (!settings.lockScreenLyrics)
+                          context.l10n.lyricsSettingNeedsSwitch(
+                            context.l10n.lyricsLockScreen,
+                          ),
+                      ].join('\n\n'),
+                      value: settings.lockScreenLyricsInNotification,
+                      enabled: settings.lockScreenLyrics,
+                      onChanged: (value) => ref
+                          .read(settingsProvider.notifier)
+                          .setLockScreenLyricsInNotification(value),
+                    ),
+                  if (Platform.isAndroid || Platform.isIOS)
+                    SettingsSwitchItem(
+                      key: const ValueKey('lock-screen-lyrics-widget'),
+                      icon: Icons.widgets_outlined,
+                      title: context.l10n.lyricsLockScreenWidget,
+                      subtitle: [
+                        context.l10n.lyricsLockScreenWidgetSubtitle,
+                        if (!settings.lockScreenLyrics)
+                          context.l10n.lyricsSettingNeedsSwitch(
+                            context.l10n.lyricsLockScreen,
+                          ),
+                      ].join('\n\n'),
+                      value: settings.lockScreenLyricsInWidget,
+                      enabled: settings.lockScreenLyrics,
+                      onChanged: (value) => ref
+                          .read(settingsProvider.notifier)
+                          .setLockScreenLyricsInWidget(value),
+                    ),
+                  SettingsSwitchItem(
+                    key: const ValueKey('lyric-snippet-preview'),
+                    icon: Icons.lyrics_outlined,
+                    title: context.l10n.lyricsPlayerPreview,
+                    subtitle: context.l10n.lyricsPlayerPreviewSubtitle,
+                    value: settings.playerShowLyricSnippet,
+                    onChanged: (value) => ref
+                        .read(settingsProvider.notifier)
+                        .setPlayerShowLyricSnippet(value),
+                  ),
+                  SettingsSwitchItem(
+                    key: const ValueKey('lyric-snippet-translation'),
+                    icon: Icons.translate_rounded,
+                    title: context.l10n.lyricsPlayerPreviewTranslation,
+                    subtitle: [
+                      context.l10n.lyricsPlayerPreviewTranslationSubtitle,
+                      if (!settings.playerShowLyricSnippet)
+                        context.l10n.lyricsSettingNeedsSwitch(
+                          context.l10n.lyricsPlayerPreview,
+                        ),
+                    ].join('\n\n'),
+                    value: settings.playerLyricSnippetTranslation,
+                    enabled: settings.playerShowLyricSnippet,
+                    onChanged: (value) => ref
+                        .read(settingsProvider.notifier)
+                        .setPlayerLyricSnippetTranslation(value),
+                  ),
+                  SettingsSwitchItem(
+                    key: const ValueKey('lyrics-romanize'),
+                    icon: Icons.record_voice_over_outlined,
+                    title: context.l10n.lyricsRomanize,
+                    subtitle: context.l10n.lyricsRomanizeSubtitle,
+                    value: settings.lyricsRomanize,
+                    onChanged: (value) => ref
+                        .read(settingsProvider.notifier)
+                        .setLyricsRomanize(value),
+                  ),
+                  SettingsSwitchItem(
+                    key: const ValueKey('lyrics-romanized-main-line'),
+                    icon: Icons.swap_vert_rounded,
+                    title: context.l10n.lyricsRomanizedMainLine,
+                    subtitle: context.l10n.lyricsRomanizedMainLineSubtitle,
+                    value: settings.lyricsRomanizedMainLine,
+                    onChanged: (value) => ref
+                        .read(settingsProvider.notifier)
+                        .setLyricsRomanizedMainLine(value),
+                  ),
+                ],
                 SettingsItem(
                   key: const ValueKey('lyrics-ai-translation'),
                   icon: Icons.auto_awesome_outlined,
@@ -130,15 +207,16 @@ class LyricsSettingsPage extends ConsumerWidget {
                   showDivider: settings.embedMetadata && settings.embedLyrics,
                 ),
                 if (settings.embedMetadata && settings.embedLyrics) ...[
-                  SettingsItem(
+                  SettingsChoiceItem<String>(
                     icon: Icons.lyrics_outlined,
                     title: context.l10n.lyricsMode,
+                    description: context.l10n.lyricsModeDescription,
                     subtitle: _getLyricsModeLabel(context, settings.lyricsMode),
-                    onTap: () => _showLyricsModePicker(
-                      context,
-                      ref,
-                      settings.lyricsMode,
-                    ),
+                    selected: settings.lyricsMode,
+                    choices: _lyricsModeChoices(context),
+                    onSelected: ref
+                        .read(settingsProvider.notifier)
+                        .setLyricsMode,
                   ),
                   SettingsItem(
                     icon: Icons.source_outlined,
@@ -271,38 +349,26 @@ class LyricsSettingsPage extends ConsumerWidget {
         .join(' > ');
   }
 
-  void _showLyricsModePicker(
-    BuildContext context,
-    WidgetRef ref,
-    String current,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.lyricsMode,
-    subtitle: context.l10n.lyricsModeDescription,
-    selected: current,
-    choices: [
-      AppChoice(
-        'embed',
-        Icons.audiotrack,
-        context.l10n.lyricsModeEmbed,
-        subtitle: context.l10n.lyricsModeEmbedSubtitle,
-      ),
-      AppChoice(
-        'external',
-        Icons.insert_drive_file_outlined,
-        context.l10n.lyricsModeExternal,
-        subtitle: context.l10n.lyricsModeExternalSubtitle,
-      ),
-      AppChoice(
-        'both',
-        Icons.library_music_outlined,
-        context.l10n.lyricsModeBoth,
-        subtitle: context.l10n.lyricsModeBothSubtitle,
-      ),
-    ],
-    onSelected: (mode) =>
-        ref.read(settingsProvider.notifier).setLyricsMode(mode),
-  );
+  List<AppChoice<String>> _lyricsModeChoices(BuildContext context) => [
+    AppChoice(
+      'embed',
+      Icons.audiotrack,
+      context.l10n.lyricsModeEmbed,
+      subtitle: context.l10n.lyricsModeEmbedSubtitle,
+    ),
+    AppChoice(
+      'external',
+      Icons.insert_drive_file_outlined,
+      context.l10n.lyricsModeExternal,
+      subtitle: context.l10n.lyricsModeExternalSubtitle,
+    ),
+    AppChoice(
+      'both',
+      Icons.library_music_outlined,
+      context.l10n.lyricsModeBoth,
+      subtitle: context.l10n.lyricsModeBothSubtitle,
+    ),
+  ];
 
   void _showMusixmatchLanguagePicker(
     BuildContext context,

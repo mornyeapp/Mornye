@@ -13,6 +13,7 @@ import 'package:mornye/models/library_collections.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/autoplay_personalization.dart';
 import 'package:mornye/services/autoplay_history.dart';
@@ -20,10 +21,14 @@ import 'package:mornye/services/autoplay_ranker.dart';
 import 'package:mornye/services/autoplay_taste.dart';
 import 'package:mornye/services/background_favorites.dart';
 import 'package:mornye/services/cover_store.dart';
+import 'package:mornye/services/track_artwork_folder.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/services/cast_output.dart';
+import 'package:mornye/services/cast_playback_deck.dart' show CastSongRefused;
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/library_mixes.dart' show LibraryMixKind;
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/link/desktop/link_player.dart';
@@ -35,7 +40,12 @@ import 'package:mornye/services/link/features/link_remote_playback.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/media_library_browser.dart';
+import 'package:mornye/services/media3_playback_deck.dart'
+    show Media3EngineDeck;
+import 'package:mornye/services/music_playback_deck.dart'
+    show UsbAudioStatus, UsbVolumeState, usbAudioStatus, usbHardwareVolume;
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/network_metadata_service.dart';
 import 'package:mornye/services/network_playback_cache.dart';
@@ -43,8 +53,10 @@ import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_notification.dart';
+import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/services/source_metadata_events.dart';
+import 'package:mornye/services/suggestion_outcomes.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
@@ -53,6 +65,8 @@ import 'package:path/path.dart' as p;
 import 'package:sqflite_common_ffi/sqflite_ffi.dart'
     show databaseFactoryFfi, sqfliteFfiInit;
 
+import 'support/fixed_settings.dart';
+import 'support/animated_cover.dart';
 import 'support/link_fakes.dart';
 import 'support/virtual_time.dart';
 
@@ -93,7 +107,7 @@ class _Deck implements PlaybackDeck {
   Future<void> Function()? beforeDispose;
 
   @override
-  bool get isDirect => false;
+  bool isDirect = false;
   @override
   PlaybackTempoSupport get tempoSupport => PlaybackTempoSupport.full;
   @override
@@ -112,6 +126,8 @@ class _Deck implements PlaybackDeck {
   Future<void> configureOutput() async {}
   @override
   Future<void> setVolume(double volume) async => volumes.add(volume);
+  @override
+  Future<void> setPlaybackRate(double rate) async {}
   @override
   Future<void> cancelPreparation() async {}
   @override
@@ -146,6 +162,7 @@ class _Deck implements PlaybackDeck {
     bool allowFixedVolume = false,
     bool dapExclusive = false,
     int usbMaxSampleRate = 0,
+    bool usbDitherHighPass = false,
   }) async {
     sources.add(path);
     outputOptions = {
@@ -193,6 +210,38 @@ class _CastDeck extends _Deck {
     await states.close();
     await completions.close();
     await super.dispose();
+  }
+}
+
+/// A receiver that refuses to load the sources in [refused].
+class _RefusingCastDeck extends _CastDeck {
+  _RefusingCastDeck(this.refused);
+
+  final Set<String> refused;
+
+  @override
+  Future<void> setFileSource(
+    String path, {
+    bool preferBitPerfect = false,
+    bool directUsb = false,
+    bool allowDop = false,
+    bool requiresDsd = false,
+    bool allowFixedVolume = false,
+    bool dapExclusive = false,
+    int usbMaxSampleRate = 0,
+    bool usbDitherHighPass = false,
+  }) async {
+    sources.add(path);
+    if (refused.contains(path)) {
+      throw CastSongRefused('FLAC', StateError('TV could not load the song'));
+    }
+  }
+
+  /// The receiver reports that it could not play the loaded song.
+  void fail() {
+    state = PlaybackDeckState.paused;
+    states.add(state);
+    states.addError(CastSongRefused('FLAC', StateError('TV failed')));
   }
 }
 
@@ -280,6 +329,20 @@ class _TickingDeck extends _Deck {
   }
 }
 
+/// Reports the durations a test sends.
+class _DurationDeck extends _Deck {
+  final durationEvents = StreamController<Duration>.broadcast();
+
+  @override
+  Stream<Duration> get onDurationChanged => durationEvents.stream;
+
+  @override
+  Future<void> dispose() async {
+    await durationEvents.close();
+    await super.dispose();
+  }
+}
+
 class _HandoffDeck extends _TickingDeck {
   final preparing = Completer<void>();
   final prepared = Completer<void>();
@@ -295,6 +358,7 @@ class _HandoffDeck extends _TickingDeck {
     bool allowFixedVolume = false,
     bool dapExclusive = false,
     int usbMaxSampleRate = 0,
+    bool usbDitherHighPass = false,
   }) async {
     await super.setFileSource(path);
     preparing.complete();
@@ -307,6 +371,8 @@ class _HandoffDeck extends _TickingDeck {
     await super.resume();
   }
 }
+
+class _FakeRemote extends Fake implements RemotePlayback {}
 
 class _Session implements AudioSession {
   int configurations = 0;
@@ -642,6 +708,8 @@ class _BrowsedLibrary implements LibraryDatabase {
     required bool includeLocal,
     int limit = 40,
     int offset = 0,
+    bool typosOnly = false,
+    bool Function()? isCancelled,
   }) async => kind == LibrarySearchKind.songs && query == 'song b'
       ? const [
           LibrarySearchHit(
@@ -701,6 +769,11 @@ class _Loved implements LibraryCollectionsDatabase {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+/// With Local Library on, the Resume card reads neither History nor Library.
+final _localLibraryOn = settingsProvider.overrideWith(
+  () => FixedSettingsNotifier(const AppSettings(localLibraryEnabled: true)),
+);
+
 MusicPlayerRuntime _runtime({
   AppSettings settings = const AppSettings(pauseOnMute: false),
   Future<MusicPlayerHandler> Function(MusicPlayerHandler Function())?
@@ -717,6 +790,7 @@ MusicPlayerRuntime _runtime({
   AutoplayPersonalization Function()? createPersonalization,
   AutoplayTaste Function()? createTaste,
   AutoplayRanker Function()? createRanker,
+  SuggestionOutcomes Function()? createSuggestionOutcomes,
   bool isIOS = false,
   bool isAndroid = false,
   Future<void> Function()? synchronizePlaybackState,
@@ -733,6 +807,7 @@ MusicPlayerRuntime _runtime({
   NetworkPlaybackCache? networkCache,
   Future<Map<String, dynamic>> Function(String)? readNetworkMetadata,
   CoverStore? coverStore,
+  Future<bool> Function()? callActive,
 }) {
   if (isAndroid) {
     const channel = MethodChannel(
@@ -752,6 +827,8 @@ MusicPlayerRuntime _runtime({
           createPersonalization ?? AutoplayPersonalization.new,
       createTaste: createTaste ?? AutoplayTaste.new,
       createRanker: createRanker ?? AutoplayRanker.new,
+      createSuggestionOutcomes:
+          createSuggestionOutcomes ?? SuggestionOutcomes.new,
       createDeck:
           createDeck ??
           (_) {
@@ -776,6 +853,7 @@ MusicPlayerRuntime _runtime({
       readNetworkMetadata:
           readNetworkMetadata ?? NetworkMetadataService.instance.read,
       coverStore: coverStore,
+      callActive: callActive ?? () async => false,
       sessionDatabase: sessionDatabase ?? _SessionStore(),
       libraryDatabase: libraryDatabase,
       historyDatabase: historyDatabase,
@@ -887,6 +965,35 @@ void main() {
     other.configure(other.settings.copyWith(media3Engine: true));
     expect(playbackMedia3Engine.value, isFalse);
   });
+
+  test(
+    'NAS codec and container reach the player behind an opaque URL',
+    () async {
+      const proxy = 'http://127.0.0.1:1/stream/123';
+      final primary = _Deck();
+      final media3 = _Deck();
+      final handler = await _runtime(
+        isAndroid: true,
+        settings: const AppSettings(media3Engine: false, pauseOnMute: false),
+        createDeck: (_) =>
+            Media3EngineDeck(audioplayers: primary, createMedia3: () => media3),
+        resolveNetworkSource: (_) async => proxy,
+      ).initialize();
+      for (final codec in ['alac', null, 'aac']) {
+        await handler.setQueueAndPlay([
+          PlayableMedia(
+            id: 'track-$codec',
+            source: 'network://nas/track-$codec.m4a',
+            title: 'Song',
+            artist: 'Artist',
+            format: codec,
+          ),
+        ]);
+      }
+      expect(media3.sources, ['stream $proxy', 'stream $proxy']);
+      expect(primary.sources, ['stream $proxy']);
+    },
+  );
 
   test('skip silence needs Android, the media3 engine and no AutoMix', () {
     addTearDown(() {
@@ -1229,6 +1336,250 @@ void main() {
     expect(tv.sources, [_track.source]);
     expect(tv.state, isNot(PlaybackDeckState.playing));
     expect(handler.playbackState.value.playing, isFalse);
+    await runtime.dispose();
+    output.dispose();
+    await events.close();
+  });
+
+  group('songs a cast device refuses', () {
+    late Directory directory;
+    late List<PlayableMedia> songs;
+    late StreamController<Object?> events;
+    late CastOutput output;
+
+    setUp(() async {
+      directory = await Directory.systemTemp.createTemp('cast-refused-');
+      songs = [
+        for (final name in ['a', 'b', 'c'])
+          PlayableMedia(
+            id: name,
+            source: (await File(
+              p.join(directory.path, '$name.flac'),
+            ).writeAsBytes([1, 2, 3])).path,
+            title: name,
+            artist: 'Artist',
+          ),
+      ];
+      const channel = MethodChannel('refused-cast-test');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        channel,
+        (call) async => call.method == 'state' ? {'connected': false} : null,
+      );
+      events = StreamController<Object?>.broadcast(sync: true);
+      output = CastOutput(channel: channel, events: events.stream);
+      addTearDown(() async {
+        messenger.setMockMethodCallHandler(channel, null);
+        output.dispose();
+        await events.close();
+        await directory.delete(recursive: true);
+      });
+      await output.initialize();
+    });
+
+    Future<void> settle() async {
+      for (var i = 0; i < 30; i++) {
+        await _settle();
+      }
+    }
+
+    test('a refused load plays the next song instead', () async {
+      final tv = _RefusingCastDeck({songs[0].source});
+      final runtime = _runtime(createCastDeck: (_, _) => tv);
+      final handler = MusicPlayerHandler(runtime: runtime, castOutput: output);
+      final notices = <UnplayableSong>[];
+      final subscription = runtime.unplayableSongs.listen(notices.add);
+      await handler.setQueueAndPlay(songs);
+      events.add({'connected': true, 'deviceId': 'tv', 'host': '192.0.2.10'});
+      await settle();
+      expect(tv.sources, [songs[0].source, songs[1].source]);
+      expect(notices, [(format: 'FLAC', skipped: true)]);
+      expect(handler.playbackState.value.queueIndex, 1);
+      expect(handler.playbackState.value.playing, isTrue);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.ready,
+      );
+      await subscription.cancel();
+      await runtime.dispose();
+    });
+
+    test('a song the receiver fails at play gives way to the next', () async {
+      final tv = _RefusingCastDeck({});
+      final runtime = _runtime(createCastDeck: (_, _) => tv);
+      final handler = MusicPlayerHandler(runtime: runtime, castOutput: output);
+      await handler.setQueueAndPlay(songs);
+      events.add({'connected': true, 'deviceId': 'tv', 'host': '192.0.2.10'});
+      await settle();
+      tv.remotePlay();
+      tv.fail();
+      await settle();
+      expect(tv.sources.last, songs[1].source);
+      expect(handler.playbackState.value.queueIndex, 1);
+      expect(handler.playbackState.value.playing, isTrue);
+      // Every song failing at play stops after one pass, not forever.
+      await handler.setRepeatMode(AudioServiceRepeatMode.all);
+      for (var i = 0; i < 6; i++) {
+        tv.remotePlay();
+        tv.fail();
+        await settle();
+      }
+      expect(tv.sources, hasLength(3));
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.error,
+      );
+      await runtime.dispose();
+    });
+
+    test('the last refused song stops with an error, never idle, so the '
+        'session keeps its foreground service', () async {
+      final tv = _RefusingCastDeck({songs[2].source});
+      final runtime = _runtime(createCastDeck: (_, _) => tv);
+      final handler = MusicPlayerHandler(runtime: runtime, castOutput: output);
+      final states = <AudioProcessingState>[];
+      final subscription = handler.playbackState.listen(
+        (state) => states.add(state.processingState),
+      );
+      await handler.setQueueAndPlay(songs, initialIndex: 2);
+      states.clear();
+      events.add({'connected': true, 'deviceId': 'tv', 'host': '192.0.2.10'});
+      await settle();
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.error,
+      );
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(states, isNot(contains(AudioProcessingState.idle)));
+      await subscription.cancel();
+      await runtime.dispose();
+    });
+  });
+
+  test('Android volume buttons and slider use the active DAC range', () async {
+    const channel = MethodChannel('com.zarz.mornye/usb_pcm');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final levels = <double>[];
+    final reply = Completer<void>();
+    const dac = {'available': true, 'minDb': -80.0, 'maxDb': 0.0, 'token': 72};
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      expect(call.method, 'volume');
+      final args = call.arguments as Map;
+      expect(args['token'], dac['token']);
+      final db = args['db'] as double;
+      levels.add(db);
+      await reply.future;
+      // The hardware supports 4 dB steps and rounds down.
+      return {...dac, 'currentDb': (db / 4).floor() * 4.0};
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    addTearDown(() => usbHardwareVolume.value = null);
+    final handler = await _runtime(isAndroid: true).initialize();
+    expect(handler.androidPlaybackInfo.value, isA<LocalAndroidPlaybackInfo>());
+    usbHardwareVolume.value = UsbVolumeState({...dac, 'currentDb': -40.0});
+    RemoteAndroidPlaybackInfo info() =>
+        handler.androidPlaybackInfo.value as RemoteAndroidPlaybackInfo;
+    expect(info().volumeControlType, AndroidVolumeControlType.absolute);
+    expect(info().volume, 50);
+    expect(info().maxVolume, 100);
+    final keys = [
+      for (final direction in [
+        AndroidVolumeDirection.raise,
+        AndroidVolumeDirection.raise,
+        AndroidVolumeDirection.lower,
+        AndroidVolumeDirection.same,
+      ])
+        handler.androidAdjustRemoteVolume(direction),
+    ];
+    reply.complete();
+    await Future.wait(keys);
+    expect(levels, [-38, -36, -38]);
+    expect(info().volume, 50);
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+    expect(info().volume, 55);
+    await handler.androidSetRemoteVolume(120);
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+    await handler.androidSetRemoteVolume(-1);
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.lower);
+    expect(levels, [-38, -36, -38, -36, 0, -80]);
+    expect(info().volume, 0);
+
+    usbHardwareVolume.value = UsbVolumeState({'available': false, 'token': 73});
+    expect(info().volumeControlType, AndroidVolumeControlType.fixed);
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+    await handler.androidSetRemoteVolume(80);
+    usbHardwareVolume.value = null;
+    expect(handler.androidPlaybackInfo.value, isA<LocalAndroidPlaybackInfo>());
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.lower);
+    expect(levels, hasLength(6));
+  });
+
+  test('a receiver without a volume level gets no remote volume', () async {
+    const channel = MethodChannel('volume-cast-test');
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    final calls = <String>[];
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call.method);
+      return call.method == 'state' ? {'connected': false} : null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    final events = StreamController<Object?>.broadcast(sync: true);
+    final output = CastOutput(channel: channel, events: events.stream);
+    final runtime = _runtime(
+      isAndroid: true,
+      createCastDeck: (_, _) => _Deck(),
+    );
+    final handler = MusicPlayerHandler(runtime: runtime, castOutput: output);
+    await output.initialize();
+    await handler.setQueueAndPlay([_track]);
+    await handler.pause();
+    addTearDown(() => usbHardwareVolume.value = null);
+    usbHardwareVolume.value = UsbVolumeState({
+      'available': true,
+      'minDb': -80,
+      'maxDb': 0,
+      'currentDb': -60,
+      'token': 84,
+    });
+    expect(
+      (handler.androidPlaybackInfo.value as RemoteAndroidPlaybackInfo).volume,
+      25,
+    );
+    events.add({
+      'connected': true,
+      'deviceId': 'dlna:uuid-1',
+      'host': '192.0.2.40',
+      'kind': 'dlna',
+    });
+    for (var i = 0; i < 20; i++) {
+      await _settle();
+    }
+    expect(
+      handler.androidPlaybackInfo.value,
+      isNot(isA<RemoteAndroidPlaybackInfo>()),
+    );
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+    expect(calls, isNot(contains('volume')));
+
+    events.add({
+      'connected': true,
+      'deviceId': 'dlna:uuid-1',
+      'host': '192.0.2.40',
+      'kind': 'dlna',
+      'volume': 0.3,
+    });
+    final info = handler.androidPlaybackInfo.value;
+    expect(info, isA<RemoteAndroidPlaybackInfo>());
+    expect((info as RemoteAndroidPlaybackInfo).volume, 30);
+    await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.raise);
+    expect(calls, contains('volume'));
+    events.add({'connected': false});
+    await handler.androidPlaybackInfo.firstWhere(
+      (info) => info is RemoteAndroidPlaybackInfo && info.volume == 25,
+    );
     await runtime.dispose();
     output.dispose();
     await events.close();
@@ -1651,7 +2002,10 @@ void main() {
       await fresh.restoreSession();
       expect(fresh.handler, isNull);
       final container = ProviderContainer(
-        overrides: [musicPlayerRuntimeProvider.overrideWithValue(fresh)],
+        overrides: [
+          musicPlayerRuntimeProvider.overrideWithValue(fresh),
+          _localLibraryOn,
+        ],
       );
       addTearDown(container.dispose);
       final preview = await container.read(playbackResumeProvider.future);
@@ -1700,6 +2054,64 @@ void main() {
       expect(store.resumeReads, 0);
     },
   );
+
+  for (final dismissed in [false, true]) {
+    test('a ${dismissed ? 'dismissed notification' : 'stop from the system'} '
+        'keeps the queue for Home to resume', () async {
+      final store = _ResumeSessionStore();
+      final decks = <_Deck>[];
+      final runtime = _runtime(sessionDatabase: store, decks: decks);
+      final handler = await runtime.initialize();
+      await handler.setQueueAndPlay([_track]);
+      decks.single.position = const Duration(seconds: 23);
+      await handler.pause();
+
+      // Both arrive from the system session without arguments.
+      await (dismissed ? handler.onNotificationDeleted() : handler.stop());
+
+      expect(decks.single.state, PlaybackDeckState.stopped);
+      expect(handler.mediaItem.value, isNull);
+      expect(store.active, isNull);
+      expect(store.archived?['positionMs'], 23000);
+      expect(store.preview?['media'], containsPair('id', _track.id));
+    });
+  }
+
+  for (final paused in [false, true]) {
+    test('clearing the app from recent apps stops a '
+        '${paused ? 'paused' : 'playing'} song only when chosen', () async {
+      final store = _ResumeSessionStore();
+      final decks = <_Deck>[];
+      final runtime = _runtime(sessionDatabase: store, decks: decks);
+      final handler = await runtime.initialize();
+      await handler.setQueueAndPlay([_track]);
+      decks.single.position = const Duration(seconds: 23);
+      if (paused) await handler.pause();
+
+      await handler.onTaskRemoved();
+      expect(handler.mediaItem.value?.id, _track.id);
+      expect(handler.playbackState.value.playing, !paused);
+      expect(
+        decks.single.state,
+        paused ? PlaybackDeckState.paused : PlaybackDeckState.playing,
+      );
+
+      runtime.configure(
+        runtime.settings.copyWith(stopWhenClearedFromRecents: true),
+      );
+      await handler.onTaskRemoved();
+      expect(decks.single.state, PlaybackDeckState.stopped);
+      expect(handler.mediaItem.value, isNull);
+      expect(handler.playbackState.value.playing, isFalse);
+      expect(
+        handler.playbackState.value.processingState,
+        AudioProcessingState.idle,
+      );
+      // The queue stays for Home's Resume.
+      expect(store.archived?['positionMs'], 23000);
+      expect(store.preview?['media'], containsPair('id', _track.id));
+    });
+  }
 
   test(
     'external startup does not initialize the internal player or restore a session',
@@ -1798,7 +2210,10 @@ void main() {
         sourceDeletionEvents: events,
       );
       final container = ProviderContainer(
-        overrides: [musicPlayerRuntimeProvider.overrideWithValue(runtime)],
+        overrides: [
+          musicPlayerRuntimeProvider.overrideWithValue(runtime),
+          _localLibraryOn,
+        ],
       );
       addTearDown(container.dispose);
       expect(await container.read(playbackResumeProvider.future), isNotNull);
@@ -2184,6 +2599,71 @@ void main() {
     expect(await ranker.readOutcomes(), isEmpty);
   });
 
+  test('a mix counts its songs while the queue it started plays', () async {
+    sqfliteFfiInit();
+    final directory = await Directory.systemTemp.createTemp('suggestions-');
+    addTearDown(() => directory.delete(recursive: true));
+    final db = await SuggestionOutcomes.openWithFactory(
+      databaseFactoryFfi,
+      '${directory.path}/suggestions.db',
+    );
+    addTearDown(db.close);
+    final outcomes = SuggestionOutcomes(open: () async => db);
+    var elapsed = Duration.zero;
+    final learning = AutoplayPersonalization(
+      load: () async => null,
+      save: (_) async {},
+      elapsed: () => elapsed,
+    );
+    final runtime = _runtime(
+      settings: const AppSettings(
+        pauseOnMute: false,
+        autoplayPersonalization: true,
+      ),
+      createPersonalization: () => learning,
+      createSuggestionOutcomes: () => outcomes,
+    );
+    final handler = await runtime.initialize();
+    await learning.ensureLoaded();
+    PlayableMedia song(String id) => PlayableMedia(
+      id: id,
+      source: '/$id.flac',
+      title: id,
+      artist: 'Artist $id',
+      duration: const Duration(seconds: 60),
+    );
+    await MusicPlayerController(
+      runtime: runtime,
+    ).playMix(LibraryMixKind.genre, [_track, song('two'), song('three')]);
+    await _settle();
+    final mixQueue = handler.queueGeneration;
+    // Shuffling reorders the mix's queue; it stays the same queue.
+    await handler.setShuffleMode(AudioServiceShuffleMode.all);
+    await handler.setShuffleMode(AudioServiceShuffleMode.none);
+    expect(handler.queueGeneration, mixQueue);
+    elapsed += const Duration(seconds: 40);
+    await handler.skipToNext();
+    await _settle();
+    elapsed += const Duration(seconds: 5);
+    await handler.skipToNext();
+    await _settle();
+    // The third song plays on, but another queue replaces the mix.
+    elapsed += const Duration(seconds: 40);
+    await handler.setQueueAndPlay([song('four')]);
+    await _settle();
+    expect(handler.queueGeneration, mixQueue + 1);
+    expect(
+      [
+        for (final outcome in await outcomes.readMixOutcomes())
+          (outcome.kind, outcome.played),
+      ],
+      [(LibraryMixKind.genre, true), (LibraryMixKind.genre, false)],
+    );
+
+    await resetAutoplayLearning(runtime: runtime);
+    expect(await outcomes.readMixOutcomes(), isEmpty);
+  });
+
   test(
     'player learns explicit skips, excludes pauses and obeys live opt-out',
     () async {
@@ -2464,6 +2944,187 @@ void main() {
       cache.want([]);
     });
 
+    group('with the USB output on', () {
+      const usb = MethodChannel('com.zarz.mornye/usb_pcm');
+      const settings = AppSettings(pauseOnMute: false, usbBitPerfect: true);
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+      void outputPresent(bool present) {
+        messenger.setMockMethodCallHandler(
+          usb,
+          (call) async => call.method == 'outputPresent' ? present : null,
+        );
+        addTearDown(() => messenger.setMockMethodCallHandler(usb, null));
+      }
+
+      test('a song still downloading waits for its whole copy', () async {
+        outputPresent(true);
+        final release = Completer<void>();
+        final cache = await networkCache(release: release.future);
+        final decks = <_Deck>[];
+        final handler = await _runtime(
+          settings: settings,
+          isAndroid: true,
+          decks: decks,
+          networkCache: cache,
+          resolveNetworkSource: (_) async => 'http://127.0.0.1:1/song.flac',
+        ).initialize();
+
+        final playing = handler.setQueueAndPlay([song]);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(decks.single.sources, isEmpty);
+        release.complete();
+        await playing;
+
+        expect(cache.owns(decks.single.sources.single), isTrue);
+      });
+
+      test('a song whose download fails streams', () async {
+        outputPresent(true);
+        final release = Completer<void>();
+        final cache = await networkCache(release: release.future);
+        final decks = <_Deck>[];
+        final handler = await _runtime(
+          settings: settings,
+          isAndroid: true,
+          decks: decks,
+          networkCache: cache,
+          resolveNetworkSource: (_) async => 'http://127.0.0.1:1/song.flac',
+        ).initialize();
+
+        final playing = handler.setQueueAndPlay([song]);
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        release.completeError(StateError('server gone'));
+        await playing;
+
+        expect(decks.single.sources, ['stream http://127.0.0.1:1/song.flac']);
+      });
+
+      test('a saved copy that is gone plays from a fetched copy', () async {
+        outputPresent(true);
+        final cache = await networkCache();
+        final temp = await Directory.systemTemp.createTemp('player-gone-');
+        addTearDown(() => temp.delete(recursive: true));
+        final decks = <_Deck>[];
+        var remoteRequests = 0;
+        final handler = await _runtime(
+          settings: settings,
+          isAndroid: true,
+          decks: decks,
+          networkCache: cache,
+          resolveNetworkSource: (_) async {
+            remoteRequests++;
+            return 'http://127.0.0.1:1/song.flac';
+          },
+        ).initialize();
+
+        await handler.setQueueAndPlay([
+          PlayableMedia(
+            id: 'saved-song',
+            source: '${temp.path}/gone.flac',
+            originSource: source,
+            title: 'NAS song',
+            artist: 'Artist',
+          ),
+        ]);
+
+        expect(cache.owns(decks.single.sources.single), isTrue);
+        expect(remoteRequests, 0);
+      });
+
+      test('a newer song does not wait for the one before it', () async {
+        outputPresent(true);
+        final cache = await networkCache(release: Completer<void>().future);
+        final temp = await Directory.systemTemp.createTemp('player-local-');
+        addTearDown(() => temp.delete(recursive: true));
+        final local = await File('${temp.path}/local.flac').writeAsBytes([4]);
+        final decks = <_Deck>[];
+        final handler = await _runtime(
+          settings: settings,
+          isAndroid: true,
+          decks: decks,
+          networkCache: cache,
+          resolveNetworkSource: (_) async => 'http://127.0.0.1:1/song.flac',
+        ).initialize();
+
+        unawaited(handler.setQueueAndPlay([song]));
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+        await handler
+            .setQueueAndPlay([
+              PlayableMedia(
+                id: 'local-song',
+                source: local.path,
+                title: 'Local song',
+                artist: 'Artist',
+              ),
+            ])
+            .timeout(const Duration(seconds: 5));
+
+        expect(decks.single.sources, [local.path]);
+        cache.want([]);
+      });
+
+      test('without a connected output the song streams at once', () async {
+        outputPresent(false);
+        final cache = await networkCache(release: Completer<void>().future);
+        final decks = <_Deck>[];
+        final handler = await _runtime(
+          settings: settings,
+          isAndroid: true,
+          decks: decks,
+          networkCache: cache,
+          resolveNetworkSource: (_) async => 'http://127.0.0.1:1/song.flac',
+        ).initialize();
+
+        await handler
+            .setQueueAndPlay([song])
+            .timeout(const Duration(seconds: 5));
+
+        expect(decks.single.sources, ['stream http://127.0.0.1:1/song.flac']);
+        cache.want([]);
+      });
+
+      for (final direct in [true, false]) {
+        test('stopping hands a Direct USB DAC back: $direct', () async {
+          final calls = <String>[];
+          messenger.setMockMethodCallHandler(usb, (call) async {
+            calls.add(call.method);
+            return call.method == 'outputPresent' ? false : null;
+          });
+          addTearDown(() => messenger.setMockMethodCallHandler(usb, null));
+          final temp = await Directory.systemTemp.createTemp('player-usb-');
+          addTearDown(() => temp.delete(recursive: true));
+          final local = await File('${temp.path}/local.flac').writeAsBytes([4]);
+          final handler = await _runtime(
+            settings: AppSettings(
+              pauseOnMute: false,
+              usbBitPerfect: true,
+              usbDirect: direct,
+            ),
+            isAndroid: true,
+          ).initialize();
+          await handler.setQueueAndPlay([
+            PlayableMedia(
+              id: 'local-song',
+              source: local.path,
+              title: 'Local song',
+              artist: 'Artist',
+            ),
+          ]);
+          // A song change lets go of the DAC without touching its level.
+          expect(calls, isNot(contains('endSession')));
+
+          await handler.stop();
+
+          expect(
+            calls.where((call) => call == 'endSession'),
+            hasLength(direct ? 1 : 0),
+          );
+        });
+      }
+    });
+
     test('a saved offline copy plays before a prefetched one', () async {
       final cache = await networkCache();
       cache.want([source]);
@@ -2588,6 +3249,57 @@ void main() {
       handler.playbackState.value.errorMessage,
       contains('Audio file is unavailable'),
     );
+  });
+
+  test('learning follows the kind of output music plays on', () async {
+    // ignore: experimental_member_use
+    AudioDevice output(String id, AudioDeviceType type) =>
+        // ignore: experimental_member_use
+        AudioDevice(
+          id: id,
+          name: id,
+          isInput: false,
+          isOutput: true,
+          type: type,
+        );
+    // ignore: experimental_member_use
+    final speaker = output('speaker', AudioDeviceType.builtInSpeaker);
+    // ignore: experimental_member_use
+    final headset = output('headset', AudioDeviceType.bluetoothA2dp);
+    final session = _Session()..devices = {speaker, headset};
+    final learning = AutoplayPersonalization(
+      load: () async => null,
+      save: (_) async {},
+    );
+    final runtime = _runtime(
+      settings: const AppSettings(
+        pauseOnMute: false,
+        autoplayPersonalization: true,
+      ),
+      session: session,
+      createPersonalization: () => learning,
+    );
+    await runtime.initialize();
+    await _settle();
+    expect(learning.output, AutoplayOutput.bluetooth);
+    session.route({speaker});
+    await _settle();
+    await _settle();
+    expect(learning.output, AutoplayOutput.speaker);
+    // A remote device playing in this one's place.
+    await runtime.showRemote(_FakeRemote());
+    expect(learning.output, AutoplayOutput.remote);
+    runtime.soundsBesideRemote = true;
+    expect(learning.output, AutoplayOutput.speaker);
+    runtime.soundsBesideRemote = false;
+    await runtime.showRemote(null);
+    expect(learning.output, AutoplayOutput.speaker);
+    // Learning off: the outputs are no longer read.
+    runtime.configure(
+      const AppSettings(pauseOnMute: false, autoplayPersonalization: false),
+    );
+    await _settle();
+    expect(learning.output, AutoplayOutput.unknown);
   });
 
   group('resume when headphones reconnect', () {
@@ -2734,6 +3446,104 @@ void main() {
     });
   });
 
+  group('a DAC that Direct USB takes and hands back', () {
+    // Android gives the DAC a new id each time it returns.
+    // ignore: experimental_member_use
+    AudioDevice dac(String id) => AudioDevice(
+      id: id,
+      name: 'DAC',
+      isInput: false,
+      isOutput: true,
+      // ignore: experimental_member_use
+      type: AudioDeviceType.usbAudio,
+    );
+    final owner = Object();
+    tearDown(directUsbHandover.reset);
+
+    Future<(MusicPlayerHandler, _Session, _Deck)> start(String mode) async {
+      final session = _Session()..devices = {dac('dac-1')};
+      final decks = <_Deck>[];
+      final handler = await _runtime(
+        settings: AppSettings(pauseOnMute: false, headphoneResume: mode),
+        session: session,
+        decks: decks,
+      ).initialize();
+      await handler.setQueueAndPlay([_track]);
+      await _settle();
+      return (handler, session, decks.single);
+    }
+
+    Future<void> route(_Session session, Set<AudioDevice> devices) async {
+      session.route(devices);
+      await _settle();
+      await _settle();
+    }
+
+    test('Always: taking it plays on, and a pause stays paused when it '
+        'comes back', () async {
+      final (handler, session, deck) = await start('always');
+      directUsbHandover.claim(owner);
+      await route(session, {});
+      expect(deck.state, PlaybackDeckState.playing);
+      await handler.pause();
+      directUsbHandover.release(owner);
+      await route(session, {dac('dac-2')});
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(handler.playbackState.value.playing, isFalse);
+    });
+
+    test('Always: a real unplug still pauses', () async {
+      final (handler, session, deck) = await start('always');
+      await route(session, {});
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(handler.playbackState.value.playing, isFalse);
+    });
+
+    test('Reconnect: an unplug report while it is taken is ignored, so '
+        'nothing resumes later', () async {
+      await VirtualTime().run(() async {
+        final (handler, session, deck) = await start('after_disconnect');
+        directUsbHandover.claim(owner);
+        session.noisy.add(null);
+        await route(session, {});
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(deck.state, PlaybackDeckState.playing);
+        // The load opens its Direct USB output.
+        deck.isDirect = true;
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(deck.state, PlaybackDeckState.playing);
+        expect(handler.playbackState.value.playing, isTrue);
+        await handler.pause();
+        directUsbHandover.release(owner);
+        await route(session, {dac('dac-2')});
+        expect(deck.state, PlaybackDeckState.paused);
+      });
+    });
+
+    test('an unplug report while it is taken pauses when the load ends '
+        'without Direct USB', () async {
+      await VirtualTime().run(() async {
+        final (handler, session, deck) = await start('after_disconnect');
+        directUsbHandover.claim(owner);
+        session.noisy.add(null);
+        await _settle();
+        // The DAC really left: the load gives up on Direct USB.
+        directUsbHandover.release(owner);
+        await Future<void>.delayed(const Duration(milliseconds: 300));
+        expect(deck.state, PlaybackDeckState.paused);
+        expect(handler.playbackState.value.playing, isFalse);
+      });
+    });
+
+    test('an unplug report pauses when Direct USB holds nothing', () async {
+      final (handler, session, deck) = await start('after_disconnect');
+      session.noisy.add(null);
+      await route(session, {});
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(handler.playbackState.value.playing, isFalse);
+    });
+  });
+
   test('denied or failed audio focus cannot resume a paused source', () async {
     final session = _Session();
     final decks = <_Deck>[];
@@ -2805,6 +3615,256 @@ void main() {
       expect(decks.single.state, PlaybackDeckState.playing);
     },
   );
+
+  group('another app taking focus while Direct USB plays', () {
+    const active = UsbAudioStatus(reason: 'active', driver: 'usb_direct');
+    tearDown(() => usbAudioStatus.value = const UsbAudioStatus());
+
+    Future<(MusicPlayerHandler, _Deck)> playing(
+      _Session session,
+      Future<bool> Function() callActive,
+    ) async {
+      final decks = <_Deck>[];
+      final handler = await _runtime(
+        session: session,
+        decks: decks,
+        callActive: callActive,
+      ).initialize();
+      await handler.setQueueAndPlay([_track]);
+      decks.single.isDirect = true;
+      usbAudioStatus.value = active;
+      return (handler, decks.single);
+    }
+
+    test('keeps playing, and a paused song still pauses', () async {
+      final time = VirtualTime();
+      await time.run(() async {
+        final session = _Session();
+        var asked = 0;
+        final (handler, deck) = await playing(session, () async {
+          asked++;
+          return false;
+        });
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.unknown),
+        );
+        await Future<void>.delayed(const Duration(seconds: 2));
+        expect(deck.state, PlaybackDeckState.playing);
+        expect(handler.playbackState.value.playing, isTrue);
+        expect(asked, 2);
+
+        usbAudioStatus.value = const UsbAudioStatus(reason: 'unsupported');
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.pause),
+        );
+        await _settle();
+        expect(deck.state, PlaybackDeckState.paused);
+      });
+    });
+
+    test('an unplug report keeps playing while Direct USB holds the DAC, '
+        'and pauses any other output', () async {
+      final session = _Session();
+      final (handler, deck) = await playing(session, () async => false);
+      // Taking the DAC from Android can itself raise the report.
+      session.noisy.add(null);
+      await _settle();
+      expect(deck.state, PlaybackDeckState.playing);
+      expect(handler.playbackState.value.playing, isTrue);
+
+      usbAudioStatus.value = const UsbAudioStatus(reason: 'unsupported');
+      session.noisy.add(null);
+      await _settle();
+      expect(deck.state, PlaybackDeckState.paused);
+      expect(handler.playbackState.value.playing, isFalse);
+    });
+
+    test('a call that starts a second later pauses and resumes', () async {
+      final time = VirtualTime();
+      await time.run(() async {
+        final session = _Session();
+        var asked = 0;
+        final (handler, deck) = await playing(session, () async => ++asked > 1);
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.pause),
+        );
+        await _settle();
+        expect(deck.state, PlaybackDeckState.playing);
+        await Future<void>.delayed(const Duration(seconds: 2));
+        expect(deck.state, PlaybackDeckState.paused);
+        expect(handler.playbackState.value.playing, isFalse);
+
+        session.interruptions.add(
+          AudioInterruptionEvent(false, AudioInterruptionType.pause),
+        );
+        await _settle();
+        expect(deck.state, PlaybackDeckState.playing);
+      });
+    });
+  });
+
+  group('calls on Android', () {
+    Future<(MusicPlayerHandler, List<_Deck>)> playing(
+      _Session session,
+      Future<bool> Function() callActive,
+    ) async {
+      final decks = <_Deck>[];
+      final handler = await _runtime(
+        session: session,
+        decks: decks,
+        isAndroid: true,
+        callActive: callActive,
+      ).initialize();
+      await handler.setQueueAndPlay([_track]);
+      return (handler, decks);
+    }
+
+    test('a call that keeps focus resumes the music once it ends', () async {
+      final time = VirtualTime();
+      await time.run(() async {
+        final session = _Session();
+        var inCall = true;
+        final (handler, decks) = await playing(session, () async => inCall);
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.unknown),
+        );
+        await Future<void>.delayed(const Duration(seconds: 5));
+        expect(decks.single.state, PlaybackDeckState.paused);
+        expect(handler.playbackState.value.playing, isFalse);
+
+        inCall = false;
+        await Future<void>.delayed(const Duration(seconds: 2));
+        expect(decks.single.state, PlaybackDeckState.playing);
+        expect(handler.playbackState.value.playing, isTrue);
+      });
+    });
+
+    test('focus lost for good without a call stays paused', () async {
+      final time = VirtualTime();
+      await time.run(() async {
+        final session = _Session();
+        final (handler, decks) = await playing(session, () async => false);
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.unknown),
+        );
+        await Future<void>.delayed(const Duration(seconds: 5));
+        expect(decks.single.state, PlaybackDeckState.paused);
+        expect(handler.playbackState.value.playing, isFalse);
+      });
+    });
+
+    test('a pause during the call keeps the music paused after it', () async {
+      final time = VirtualTime();
+      await time.run(() async {
+        final session = _Session();
+        var inCall = true;
+        final (handler, decks) = await playing(session, () async => inCall);
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.unknown),
+        );
+        await Future<void>.delayed(const Duration(seconds: 2));
+        await handler.pause();
+        inCall = false;
+        await Future<void>.delayed(const Duration(seconds: 3));
+        expect(decks.single.state, PlaybackDeckState.paused);
+      });
+    });
+
+    test('focus back while still in call mode waits for its end', () async {
+      final time = VirtualTime();
+      await time.run(() async {
+        final session = _Session();
+        var inCall = true;
+        final (handler, decks) = await playing(session, () async => inCall);
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.pause),
+        );
+        await _settle();
+        session.interruptions.add(
+          AudioInterruptionEvent(false, AudioInterruptionType.pause),
+        );
+        await Future<void>.delayed(const Duration(seconds: 3));
+        expect(decks.single.state, PlaybackDeckState.paused);
+
+        inCall = false;
+        await Future<void>.delayed(const Duration(seconds: 2));
+        expect(decks.single.state, PlaybackDeckState.playing);
+        expect(handler.playbackState.value.playing, isTrue);
+      });
+    });
+
+    test('a refused resume drops the request and tries again', () async {
+      final time = VirtualTime();
+      await time.run(() async {
+        final session = _Session();
+        var inCall = true;
+        final (handler, decks) = await playing(session, () async => inCall);
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.unknown),
+        );
+        await Future<void>.delayed(const Duration(seconds: 2));
+        session.activations.clear();
+        session.focusGranted = false;
+        inCall = false;
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        // Each refused request is dropped before the next one asks.
+        expect(session.activations.take(2), [true, false]);
+        expect(session.activations.last, isFalse);
+        expect(decks.single.state, PlaybackDeckState.paused);
+
+        session.focusGranted = true;
+        await Future<void>.delayed(const Duration(milliseconds: 1500));
+        expect(session.activations.last, isTrue);
+        expect(decks.single.state, PlaybackDeckState.playing);
+        expect(handler.playbackState.value.playing, isTrue);
+      });
+    });
+
+    test('a resume that does not move reloads the song in place', () async {
+      final time = VirtualTime();
+      await time.run(() async {
+        final session = _Session();
+        final (_, decks) = await playing(session, () async => false);
+        final deck = decks.last;
+        deck.position = const Duration(seconds: 23);
+        final loads = deck.sources.length;
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.pause),
+        );
+        await _settle();
+        session.interruptions.add(
+          AudioInterruptionEvent(false, AudioInterruptionType.pause),
+        );
+        await Future<void>.delayed(const Duration(seconds: 3));
+        expect(decks.expand((deck) => deck.sources), hasLength(loads + 1));
+        expect(decks.last.position, const Duration(seconds: 23));
+        expect(decks.last.state, PlaybackDeckState.playing);
+      });
+    });
+
+    test('a resume that moves is left alone', () async {
+      final time = VirtualTime();
+      await time.run(() async {
+        final session = _Session();
+        final (_, decks) = await playing(session, () async => false);
+        final deck = decks.single;
+        final loads = deck.sources.length;
+        session.interruptions.add(
+          AudioInterruptionEvent(true, AudioInterruptionType.pause),
+        );
+        await _settle();
+        session.interruptions.add(
+          AudioInterruptionEvent(false, AudioInterruptionType.pause),
+        );
+        await _settle();
+        deck.position = const Duration(seconds: 1);
+        await Future<void>.delayed(const Duration(seconds: 3));
+        expect(decks, hasLength(1));
+        expect(deck.sources, hasLength(loads));
+        expect(deck.state, PlaybackDeckState.playing);
+      });
+    });
+  });
 
   test('pause cancels a resume awaiting foreground promotion', () async {
     final session = _Session();
@@ -4033,6 +5093,52 @@ void main() {
     expect(handler.playbackState.value.playing, isFalse);
   });
 
+  test('play with nothing queued stays silent with the shuffle off', () async {
+    final runtime = _runtime(
+      settings: const AppSettings(
+        pauseOnMute: false,
+        shuffleLibraryWhenEmpty: false,
+      ),
+      libraryDatabase: _BrowsedLibrary(),
+      historyDatabase: _NoHistory(),
+    );
+    final handler = await runtime.initialize();
+
+    // A car that sends play as it connects.
+    await handler.play();
+
+    expect(handler.queue.value, isEmpty);
+    expect(handler.playbackState.value.playing, isFalse);
+  });
+
+  test(
+    'a spoken request without words shuffles with the shuffle off',
+    () async {
+      final runtime = _runtime(
+        settings: const AppSettings(
+          pauseOnMute: false,
+          shuffleLibraryWhenEmpty: false,
+        ),
+        libraryDatabase: _BrowsedLibrary(),
+        historyDatabase: _NoHistory(),
+      );
+      final handler = await runtime.initialize();
+
+      await handler.playFromSearch('');
+
+      expect(handler.queue.value.map((item) => item.id).toSet(), {
+        'a',
+        'b',
+        'c',
+      });
+      expect(handler.playbackState.value.playing, isTrue);
+      expect(
+        handler.playbackState.value.shuffleMode,
+        AudioServiceShuffleMode.all,
+      );
+    },
+  );
+
   test('the star loves songs until the app shell takes it over', () async {
     final loved = _Loved();
     final runtime = _runtime(
@@ -4469,6 +5575,46 @@ void main() {
         await directory.delete(recursive: true);
       });
     });
+
+    test(
+      'track artwork overrides the notification while the original NAS cover stays available',
+      () async {
+        SharedPreferences.setMockInitialValues({});
+        const paths = MethodChannel('plugins.flutter.io/path_provider');
+        final messenger =
+            TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+        addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+        final pictures = await Directory('${directory.path}/pictures').create();
+        await File(
+          '${pictures.path}/01.gif',
+        ).writeAsBytes(base64Decode(animatedCoverGif));
+        final artwork = TrackArtworkFolder.instance;
+        await artwork.select((
+          path: pictures.path,
+          name: 'Covers',
+          bookmark: '',
+        ));
+        addTearDown(() => artwork.select(null));
+        final original = Uri.file((await covers.file(cover))!);
+        final handler = await _runtime(
+          coverStore: covers,
+          resolveNetworkSource: resolve,
+          readNetworkMetadata: (_) async => {},
+        ).initialize();
+        await handler.setQueueAndPlay([song]);
+        final item = await shown(
+          handler,
+          (item) => item.extras?['trackArtwork'] == true,
+        );
+        expect(item.artUri!.path, endsWith('.png'));
+        expect(item.extras!['trackArtworkAnimation'], endsWith('.gif'));
+        expect(handler.queue.value.single.artUri, original);
+        await File('${pictures.path}/01.gif').delete();
+        await artwork.refresh();
+        expect(handler.mediaItem.value!.artUri, original);
+      },
+    );
 
     test(
       'a stored cover shows from the first item, the same every play',
@@ -5191,5 +6337,27 @@ void main() {
         expect(preview.media.toMediaItem(covers: covers).artUri, isNull);
       },
     );
+  });
+
+  test('a duration the song already has publishes nothing again', () async {
+    final deck = _DurationDeck();
+    var created = 0;
+    final handler = await _runtime(
+      createDeck: (_) => created++ == 0 ? deck : _Deck(),
+    ).initialize();
+    await handler.setQueueAndPlay([_track]);
+    await _settle();
+    final published = <Duration?>[];
+    final subscription = handler.mediaItem
+        .skip(1)
+        .listen((item) => published.add(item?.duration));
+    addTearDown(subscription.cancel);
+    deck.durationEvents.add(const Duration(seconds: 60));
+    deck.durationEvents.add(const Duration(seconds: 60));
+    await _settle();
+    expect(published, isEmpty);
+    deck.durationEvents.add(const Duration(seconds: 61));
+    await _settle();
+    expect(published, [const Duration(seconds: 61)]);
   });
 }

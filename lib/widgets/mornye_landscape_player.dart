@@ -7,7 +7,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
+import 'package:mornye/widgets/player_fitted_pane.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 
 /// Landscape opens on the player. Lyrics can hide their bottom actions until
@@ -28,7 +30,11 @@ class MornyeLandscapePlayer extends StatefulWidget {
     this.controlsHeldOpen = false,
     this.autoHideLyricsControls = true,
     this.autoHideLyricsControlsWithAccessibility = false,
+    this.leadingAction,
   });
+
+  /// In place of the lyrics button, for an item without lyrics.
+  final Widget? leadingAction;
 
   final Widget artwork;
   final Widget header;
@@ -51,6 +57,10 @@ class MornyeLandscapePlayer extends StatefulWidget {
 }
 
 class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
+  /// The height a short window needs over its actions to keep the volume row
+  /// under the transport: with less, the hardware buttons set the volume.
+  static const double _volumeRoom = 160;
+
   Timer? _hideTimer;
   bool _actionsVisible = true;
   bool _audioOutputOpen = false;
@@ -96,11 +106,13 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
         widget.controlsHeldOpen ||
         !_actionsVisible ||
         _audioOutputOpen ||
-        _accessibilityBlocksAutoHide) {
+        _accessibilityBlocksAutoHide ||
+        !TickerMode.valuesOf(context).enabled) {
       return;
     }
     _hideTimer = Timer(const Duration(seconds: 5), () {
       if (!mounted) return;
+      if (!TickerMode.valuesOf(context).enabled) return;
       if (ModalRoute.of(context)?.isCurrent == false) {
         _scheduleHide();
         return;
@@ -191,7 +203,25 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                                   ),
                               ],
                             ),
-                            child: widget.page == 0
+                            // A phone on its side: the controls shrink to fit
+                            // over the actions. The volume row stays only
+                            // where it leaves the transport near full size.
+                            child:
+                                widget.page == 0 &&
+                                    isShortWindow(MediaQuery.sizeOf(context))
+                                ? Padding(
+                                    key: const ValueKey('landscape-controls'),
+                                    padding: const EdgeInsets.only(bottom: 48),
+                                    child: PlayerFittedPane(
+                                      children: [
+                                        widget.controls,
+                                        if (constraints.maxHeight - 48 >=
+                                            _volumeRoom)
+                                          ?widget.volume,
+                                      ],
+                                    ),
+                                  )
+                                : widget.page == 0
                                 ? SingleChildScrollView(
                                     key: const ValueKey('landscape-controls'),
                                     child: ConstrainedBox(
@@ -271,31 +301,36 @@ class _MornyeLandscapePlayerState extends State<MornyeLandscapePlayer> {
                                         mainAxisAlignment:
                                             MainAxisAlignment.spaceBetween,
                                         children: [
-                                          IconButton(
-                                            tooltip: widget.page == 1
-                                                ? context
-                                                      .l10n
-                                                      .nowPlayingTabPlayer
-                                                : context
-                                                      .l10n
-                                                      .nowPlayingTabLyrics,
-                                            isSelected: widget.page == 1,
-                                            color: Colors.white,
-                                            style: IconButton.styleFrom(
-                                              backgroundColor: widget.page == 1
-                                                  ? Colors.white.withValues(
-                                                      alpha: 0.16,
-                                                    )
-                                                  : Colors.transparent,
+                                          if (widget.leadingAction
+                                              case final action?)
+                                            action
+                                          else
+                                            IconButton(
+                                              tooltip: widget.page == 1
+                                                  ? context
+                                                        .l10n
+                                                        .nowPlayingTabPlayer
+                                                  : context
+                                                        .l10n
+                                                        .nowPlayingTabLyrics,
+                                              isSelected: widget.page == 1,
+                                              color: Colors.white,
+                                              style: IconButton.styleFrom(
+                                                backgroundColor:
+                                                    widget.page == 1
+                                                    ? Colors.white.withValues(
+                                                        alpha: 0.16,
+                                                      )
+                                                    : Colors.transparent,
+                                              ),
+                                              icon: const Icon(
+                                                CupertinoIcons.quote_bubble,
+                                              ),
+                                              onPressed: () =>
+                                                  widget.onPageChanged(
+                                                    widget.page == 1 ? 0 : 1,
+                                                  ),
                                             ),
-                                            icon: const Icon(
-                                              CupertinoIcons.quote_bubble,
-                                            ),
-                                            onPressed: () =>
-                                                widget.onPageChanged(
-                                                  widget.page == 1 ? 0 : 1,
-                                                ),
-                                          ),
                                           AudioOutputButton(
                                             color: Colors.white,
                                             onPickerChanged: (open) {
@@ -376,6 +411,7 @@ class _LandscapeLyricsViewport extends ConsumerWidget {
           children: [
             MornyeLyricsFadeMask(
               opaque: progress == 0,
+              maskKey: progress,
               shaderCallback: (bounds) => LinearGradient(
                 begin: Alignment.topCenter,
                 end: Alignment.bottomCenter,
@@ -408,34 +444,74 @@ class MornyeLyricsFadeMask extends ShaderMask {
   const MornyeLyricsFadeMask({
     super.key,
     required this.opaque,
+    this.maskKey,
+    this.clipBottom,
     required super.shaderCallback,
     super.child,
   }) : super(blendMode: BlendMode.dstIn);
 
   final bool opaque;
 
+  /// When provided, unchanged rebuilds with a fresh [shaderCallback] closure
+  /// keep the retained shader layer instead of marking the mask dirty.
+  final Object? maskKey;
+
+  /// Caps the offscreen mask height when everything below [clipBottom] is
+  /// fully transparent, shrinking the [ShaderMaskLayer] render target.
+  final double? clipBottom;
+
   @override
   RenderShaderMask createRenderObject(BuildContext context) =>
-      _RenderLyricsFadeMask(opaque: opaque, shaderCallback: shaderCallback);
+      _RenderLyricsFadeMask(
+        opaque: opaque,
+        maskKey: maskKey,
+        clipBottom: clipBottom,
+        shaderCallback: shaderCallback,
+      );
 
   @override
   void updateRenderObject(BuildContext context, RenderShaderMask renderObject) {
-    super.updateRenderObject(context, renderObject);
-    (renderObject as _RenderLyricsFadeMask).opaque = opaque;
+    final mask = renderObject as _RenderLyricsFadeMask;
+    mask
+      ..opaque = opaque
+      ..clipBottom = clipBottom
+      ..blendMode = blendMode
+      ..updateShader(shaderCallback, maskKey: maskKey);
   }
 }
 
 class _RenderLyricsFadeMask extends RenderShaderMask {
-  _RenderLyricsFadeMask({required bool opaque, required super.shaderCallback})
-    : _opaque = opaque,
-      super(blendMode: BlendMode.dstIn);
+  _RenderLyricsFadeMask({
+    required bool opaque,
+    required Object? maskKey,
+    required double? clipBottom,
+    required super.shaderCallback,
+  }) : _opaque = opaque,
+       _maskKey = maskKey,
+       _clipBottom = clipBottom,
+       super(blendMode: BlendMode.dstIn);
 
   bool _opaque;
+  Object? _maskKey;
+  double? _clipBottom;
+  final _clip = LayerHandle<ClipRectLayer>();
 
   set opaque(bool value) {
     if (_opaque == value) return;
     _opaque = value;
     markNeedsPaint();
+  }
+
+  set clipBottom(double? value) {
+    if (_clipBottom == value) return;
+    _clipBottom = value;
+    markNeedsPaint();
+  }
+
+  void updateShader(ShaderCallback callback, {Object? maskKey}) {
+    if (maskKey != null && _maskKey == maskKey) return;
+    _maskKey = maskKey;
+    shaderCallback = callback;
   }
 
   @override
@@ -444,9 +520,40 @@ class _RenderLyricsFadeMask extends RenderShaderMask {
     if (_opaque && lyrics != null) {
       // Drop the layer retained from a frame that faded the lyrics.
       layer = null;
+      _clip.layer = null;
       context.paintChild(lyrics, offset);
-    } else {
-      super.paint(context, offset);
+      return;
     }
+    final clipBottom = _clipBottom;
+    if (lyrics == null || clipBottom == null || clipBottom >= size.height) {
+      _clip.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    final visible = Rect.fromLTWH(
+      0,
+      0,
+      size.width,
+      clipBottom.clamp(0.0, size.height),
+    );
+    layer = (layer ?? ShaderMaskLayer())
+      ..shader = shaderCallback(Offset.zero & size)
+      ..maskRect = visible.shift(offset)
+      ..blendMode = blendMode;
+    context.pushLayer(layer!, (context, offset) {
+      _clip.layer = context.pushClipRect(
+        lyrics.needsCompositing,
+        offset,
+        visible,
+        (context, offset) => context.paintChild(lyrics, offset),
+        oldLayer: _clip.layer,
+      );
+    }, offset);
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
   }
 }

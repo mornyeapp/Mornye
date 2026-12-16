@@ -7,6 +7,7 @@ import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/screens/settings/metadata_provider_priority_page.dart';
 import 'package:mornye/screens/settings/metadata_separator_settings_page.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -40,18 +41,19 @@ class MetadataSettingsPage extends ConsumerWidget {
                   showDivider: settings.embedMetadata,
                 ),
                 if (settings.embedMetadata) ...[
-                  SettingsItem(
+                  SettingsChoiceItem<String>(
                     icon: Icons.people_alt_outlined,
                     title: context.l10n.optionsArtistTagMode,
+                    description: context.l10n.optionsArtistTagModeDescription,
                     subtitle: _getArtistTagModeLabel(
                       context,
                       settings.artistTagMode,
                     ),
-                    onTap: () => _showArtistTagModePicker(
-                      context,
-                      ref,
-                      settings.artistTagMode,
-                    ),
+                    selected: settings.artistTagMode,
+                    choices: _artistTagModeChoices(context),
+                    onSelected: ref
+                        .read(settingsProvider.notifier)
+                        .setArtistTagMode,
                   ),
                   SettingsItem(
                     icon: Icons.format_list_bulleted,
@@ -61,18 +63,35 @@ class MetadataSettingsPage extends ConsumerWidget {
                       (_) => const MetadataSeparatorSettingsPage(),
                     ),
                   ),
-                  SettingsItem(
+                  SettingsChoiceItem<int>(
                     icon: Icons.photo_size_select_large_outlined,
                     title: context.l10n.optionsEmbeddedCoverSize,
+                    description:
+                        context.l10n.optionsEmbeddedCoverSizeDescription,
                     subtitle: _getEmbeddedCoverSizeLabel(
                       context,
                       settings.embeddedCoverMaxDimension,
                     ),
-                    onTap: () => _showEmbeddedCoverSizePicker(
-                      context,
-                      ref,
-                      settings.embeddedCoverMaxDimension,
-                    ),
+                    selected: settings.embeddedCoverMaxDimension,
+                    choices: [
+                      for (final maxDimension in const [
+                        0,
+                        500,
+                        1000,
+                        1500,
+                        2000,
+                      ])
+                        AppChoice(
+                          maxDimension,
+                          maxDimension == 0
+                              ? Icons.image_outlined
+                              : Icons.compress_outlined,
+                          _getEmbeddedCoverSizeLabel(context, maxDimension),
+                        ),
+                    ],
+                    onSelected: ref
+                        .read(settingsProvider.notifier)
+                        .setEmbeddedCoverMaxDimension,
                   ),
                   SettingsSwitchItem(
                     icon: Icons.graphic_eq,
@@ -163,58 +182,24 @@ class MetadataSettingsPage extends ConsumerWidget {
     return '$maxDimension × $maxDimension px';
   }
 
-  void _showEmbeddedCoverSizePicker(
-    BuildContext context,
-    WidgetRef ref,
-    int currentMaxDimension,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.optionsEmbeddedCoverSize,
-    subtitle: context.l10n.optionsEmbeddedCoverSizeDescription,
-    selected: currentMaxDimension,
-    choices: [
-      for (final maxDimension in const [0, 500, 1000, 1500, 2000])
-        AppChoice(
-          maxDimension,
-          maxDimension == 0 ? Icons.image_outlined : Icons.compress_outlined,
-          _getEmbeddedCoverSizeLabel(context, maxDimension),
-        ),
-    ],
-    onSelected: (maxDimension) => ref
-        .read(settingsProvider.notifier)
-        .setEmbeddedCoverMaxDimension(maxDimension),
-  );
-
-  void _showArtistTagModePicker(
-    BuildContext context,
-    WidgetRef ref,
-    String currentMode,
-  ) => showAppChoiceSheet(
-    context: context,
-    title: context.l10n.optionsArtistTagMode,
-    subtitle: context.l10n.optionsArtistTagModeDescription,
-    selected: currentMode,
-    choices: [
-      AppChoice(
-        artistTagModeJoined,
-        Icons.segment_outlined,
-        context.l10n.optionsArtistTagModeJoined,
-        subtitle: context.l10n.optionsArtistTagModeJoinedSubtitle,
-      ),
-      AppChoice(
-        artistTagModeSplitVorbis,
-        Icons.library_music_outlined,
-        context.l10n.optionsArtistTagModeSplitVorbis,
-        subtitle: context.l10n.optionsArtistTagModeSplitVorbisSubtitle,
-      ),
-      AppChoice(
-        artistTagModePrimary,
-        Icons.person_outline,
-        context.l10n.optionsArtistTagModePrimary,
-        subtitle: context.l10n.optionsArtistTagModePrimarySubtitle,
-      ),
-    ],
-    onSelected: (mode) =>
-        ref.read(settingsProvider.notifier).setArtistTagMode(mode),
-  );
+  List<AppChoice<String>> _artistTagModeChoices(BuildContext context) => [
+    AppChoice(
+      artistTagModeJoined,
+      Icons.segment_outlined,
+      context.l10n.optionsArtistTagModeJoined,
+      subtitle: context.l10n.optionsArtistTagModeJoinedSubtitle,
+    ),
+    AppChoice(
+      artistTagModeSplitVorbis,
+      Icons.library_music_outlined,
+      context.l10n.optionsArtistTagModeSplitVorbis,
+      subtitle: context.l10n.optionsArtistTagModeSplitVorbisSubtitle,
+    ),
+    AppChoice(
+      artistTagModePrimary,
+      Icons.person_outline,
+      context.l10n.optionsArtistTagModePrimary,
+      subtitle: context.l10n.optionsArtistTagModePrimarySubtitle,
+    ),
+  ];
 }

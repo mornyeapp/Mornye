@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -17,8 +20,10 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -137,9 +142,8 @@ void main() {
     expect(find.text('$_root/Artist A/Album A'), findsOneWidget);
     expect(find.text('3 tracks'), findsOneWidget);
 
-    // A tap on a song queues the folder's songs from it, and its button
-    // opens the details instead; the CUE track needs splitting first, so it
-    // stays out of the queue.
+    // A tap on a song queues the folder's songs from it, the CUE track
+    // among them, and its button opens the details instead.
     final song = find.widgetWithText(TrackCard, 'Song a2');
     expect(
       find.descendant(of: song, matching: findByTooltip('Show details')),
@@ -147,7 +151,7 @@ void main() {
     );
     await tester.tap(song);
     await tester.pumpAndSettle();
-    expect(playback.queues.single, [_paths['a1'], _paths['a2']]);
+    expect(playback.queues.single, [_paths['a1'], _paths['a2'], _paths['cue']]);
     expect(playback.starts.single, 1);
   });
 
@@ -162,9 +166,29 @@ void main() {
       _paths['loose'],
       _paths['a1'],
       _paths['a2'],
+      _paths['cue'],
       _paths['b1'],
     ]);
     expect(playback.starts.single, 0);
+  });
+
+  testWidgets('Play on a folder of CUE tracks alone plays them', (
+    tester,
+  ) async {
+    final playback = await _pump(
+      tester,
+      index: _index({'cue': _paths['cue']!}),
+    );
+
+    await tester.tap(find.text('Play').first);
+    await tester.pumpAndSettle();
+    expect(playback.queues.single, [_paths['cue']]);
+    expect(
+      find.text(
+        'This track is part of a CUE sheet. Use Split into Tracks first.',
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('a long press selects songs for the Library actions', (
@@ -188,6 +212,47 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(LibraryTrackSelectionBar), findsNothing);
     expect(find.byType(LibraryDirectoryView), findsOneWidget);
+  });
+
+  testWidgets('a held finger slides over songs to select them', (tester) async {
+    await _pump(tester);
+    await tester.tap(find.widgetWithText(TrackCard, 'Artist A'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(TrackCard, 'Album A'));
+    await tester.pumpAndSettle();
+    bool selected(String title) => tester
+        .widget<TrackCard>(find.widgetWithText(TrackCard, title))
+        .isSelected;
+
+    final rows = find.byType(TrackCard);
+    final gesture = await tester.startGesture(tester.getCenter(rows.at(0)));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(
+      [for (var i = 0; i < 3; i++) i].where((i) {
+        return tester.widget<TrackCard>(rows.at(i)).isSelected;
+      }),
+      [0],
+    );
+
+    await gesture.moveTo(tester.getCenter(rows.at(2)));
+    await tester.pump();
+    expect(selected('Song a1'), isTrue);
+    expect(selected('Song a2'), isTrue);
+    expect(selected('Song cue'), isTrue);
+
+    // Sliding back releases the songs it had passed.
+    await gesture.moveTo(tester.getCenter(rows.at(1)));
+    await tester.pump();
+    expect(
+      [
+        for (var i = 0; i < 3; i++) tester.widget<TrackCard>(rows.at(i)),
+      ].where((row) => row.isSelected).length,
+      2,
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.byType(LibraryTrackSelectionBar), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('lists each volume by its path', (tester) async {
@@ -219,6 +284,27 @@ void main() {
 
     expect(find.text('This folder is no longer in your Library'), findsOne);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('songs that fail to load say so (Mornye: $mornye)', (
+      tester,
+    ) async {
+      var fail = true;
+      await _pump(
+        tester,
+        mornye: mornye,
+        song: (id) => fail ? throw StateError('unreadable') : _item(id),
+      );
+
+      expect(find.text("Couldn't read the songs in this folder"), findsOne);
+      expect(find.widgetWithText(TrackCard, 'Song loose'), findsNothing);
+      fail = false;
+      await tester.tap(find.text('Retry'));
+      await tester.pumpAndSettle();
+      expect(find.text("Couldn't read the songs in this folder"), findsNothing);
+      expect(find.widgetWithText(TrackCard, 'Song loose'), findsOneWidget);
+    });
+  }
 
   testWidgets('Mornye lists folders and songs as flat rows', (tester) async {
     await _pump(tester, mornye: true);
@@ -342,6 +428,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Open'), findsOneWidget);
     expect(find.text('Shuffle'), findsOneWidget);
+    // Tests run as the generic desktop, which names the file manager.
+    expect(find.text('Show in File Manager'), findsOneWidget);
     await tester.tapAt(Offset.zero);
     await tester.pumpAndSettle();
 
@@ -352,13 +440,131 @@ void main() {
 
     // An opened folder takes the album pages' header.
     expect(find.text('$_root/Artist A/Album A'), findsOneWidget);
+    // The path is the way to the folder in the file manager.
+    expect(find.byKey(const ValueKey('folder-path-reveal')), findsOneWidget);
+    expect(findByTooltip('Show in File Manager'), findsOneWidget);
     expect(find.text('3 tracks'), findsOneWidget);
     expect(findByTooltip('Add to playlist'), findsOneWidget);
     expect(find.text('Songs'), findsNothing);
     await tester.tap(find.text('Play'));
     await tester.pumpAndSettle();
-    expect(playback.queues.single, [_paths['a1'], _paths['a2']]);
+    expect(playback.queues.single, [_paths['a1'], _paths['a2'], _paths['cue']]);
     expect(playback.starts.single, 0);
+  });
+
+  testWidgets('Mornye on a computer lists folders as a compact file list', (
+    tester,
+  ) async {
+    final playback = await _pump(tester, mornye: true, desktop: true);
+
+    // No cover grid, no phone cards and no artwork over the page.
+    expect(find.byType(DesktopHoverPlayButton), findsNothing);
+    expect(find.byType(TrackCard), findsNothing);
+    // The page title at 26 pt and the Folders heading at 15 pt.
+    expect(
+      tester
+          .widgetList<Text>(find.text('Folders'))
+          .map((t) => t.style?.fontSize),
+      containsAll([26.0, 15.0]),
+    );
+    expect(find.text(_root), findsOneWidget);
+    expect(find.text('2 folders'), findsOneWidget);
+    expect(find.text('5 tracks'), findsOneWidget);
+
+    // Rows: 44 pt, a 32 pt bare folder glyph, a 13 pt name and the counts.
+    final row = find.ancestor(
+      of: find.text('Artist A'),
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget.key is ValueKey<String> &&
+            (widget.key! as ValueKey<String>).value.startsWith('folder:'),
+      ),
+    );
+    expect(tester.getSize(row).height, 44);
+    expect(tester.widget<Text>(find.text('Artist A')).style?.fontSize, 13);
+    expect(
+      find.descendant(of: row, matching: find.text('1 folder · 3 tracks')),
+      findsOneWidget,
+    );
+    final glyph = find.descendant(
+      of: row,
+      matching: find.byIcon(CupertinoIcons.folder_fill),
+    );
+    expect(tester.getSize(glyph).width, closeTo(21.76, 0.01));
+    // Nothing fills the row or the glyph.
+    expect(
+      find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is ColoredBox && widget.color.a == 1,
+        ),
+      ),
+      findsNothing,
+    );
+
+    // The songs keep the numbered song table under their own heading.
+    expect(tester.widget<Text>(find.text('Songs')).style?.fontSize, 15);
+    expect(find.text('#'), findsOneWidget);
+
+    // More opens the folder menu; a click opens the folder.
+    await tester.tap(
+      find.descendant(of: row, matching: findByTooltip('Show menu')),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Open'), findsOneWidget);
+    expect(find.text('Show in File Manager'), findsOneWidget);
+    await tester.tapAt(Offset.zero);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Artist A'));
+    await tester.pumpAndSettle();
+    expect(find.text('$_root/Artist A'), findsOneWidget);
+    await tester.tap(find.text('Album A'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('folder-path-reveal')), findsOneWidget);
+    expect(find.text('3 tracks'), findsOneWidget);
+    expect(findByTooltip('Add to playlist'), findsOneWidget);
+    await tester.tap(find.text('Play'));
+    await tester.pumpAndSettle();
+    expect(playback.queues.single, [_paths['a1'], _paths['a2'], _paths['cue']]);
+  });
+
+  testWidgets('Mornye on a computer shows no back button on a sidebar root', (
+    tester,
+  ) async {
+    await _pump(tester, mornye: true, desktop: true, home: const SizedBox());
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              const SidebarRootPage(child: LibraryDirectoryScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(findByTooltip('Back'), findsNothing);
+
+    unawaited(
+      navigator.push(
+        MaterialPageRoute<void>(builder: (_) => const LibraryDirectoryScreen()),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(findByTooltip('Back'), findsOneWidget);
+  });
+
+  testWidgets('Mornye on a computer says an empty Library in a gray line', (
+    tester,
+  ) async {
+    await _pump(tester, mornye: true, desktop: true, index: _index(const {}));
+
+    expect(find.text('No folders yet'), findsOneWidget);
+    expect(find.textContaining('Local Library settings'), findsOneWidget);
+    expect(find.byType(EmptyState), findsNothing);
+    expect(
+      tester.widget<Text>(find.text('No folders yet')).style?.fontSize,
+      13,
+    );
   });
 
   test('Folders is a default Library view', () {

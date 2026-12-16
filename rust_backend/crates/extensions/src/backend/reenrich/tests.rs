@@ -62,6 +62,55 @@ fn request() -> Request {
 }
 
 #[test]
+fn wav_apply_writes_only_reviewed_tags_and_preserves_pcm() {
+    let (_root, backend) = fixture();
+    let path = backend.environment().data_directory().join("selected.WAV");
+    let data_chunk = b"data\x08\0\0\0\x11\x22\x33\x44\x55\x66\x77\x88";
+    let wav = [
+        b"RIFF\x2c\0\0\0WAVEfmt \x10\0\0\0".as_slice(),
+        // Mono PCM, 8000 Hz, 16 bits per sample.
+        b"\x01\0\x01\0\x40\x1f\0\0\x80\x3e\0\0\x02\0\x10\0",
+        data_chunk,
+    ]
+    .concat();
+    std::fs::write(&path, wav).unwrap();
+    backend
+        .edit_file_metadata(
+            path.to_str().unwrap(),
+            r#"{"title":"Original","track_number":"3","track_total":"5"}"#,
+            &|| Ok(()),
+        )
+        .unwrap();
+    let request = json!({
+        "file_path": path, "genre": "Jazz", "track_name": "Unselected title",
+        "album_artist": "First; Second", "artist_tag_mode": "primary", "label": "Example label",
+        "track_number": 1, "total_tracks": 12,
+        "update_fields": ["genre", "total_tracks", "album_artist", "label"]
+    });
+    let response: Value = serde_json::from_str(
+        &backend
+            .reenrich_file(&request.to_string(), &|| Ok(()))
+            .unwrap(),
+    )
+    .unwrap();
+    assert_eq!(response["method"], "native");
+    assert_eq!(response["success"], true);
+    let mut file = std::fs::File::open(&path).unwrap();
+    let tags = mornye_core::tags::read_audio_tags(&mut file, "wav", &|| Ok(())).unwrap();
+    assert_eq!(tags.genre, "Jazz");
+    assert_eq!(tags.title, "Original");
+    assert_eq!(tags.album_artist, "First");
+    assert_eq!(tags.label, "Example label");
+    assert_eq!((tags.track_number, tags.total_tracks), (3, 12));
+    let bytes = std::fs::read(path).unwrap();
+    assert!(
+        bytes
+            .windows(data_chunk.len())
+            .any(|chunk| chunk == data_chunk)
+    );
+}
+
+#[test]
 fn cover_preview_resolves_album_motion_without_replacing_the_still_image() {
     let (_root, backend) = fixture();
     let mut request = request();

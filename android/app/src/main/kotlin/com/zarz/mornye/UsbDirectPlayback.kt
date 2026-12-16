@@ -14,6 +14,7 @@ import android.os.Handler
 import android.os.HandlerThread
 import android.os.Looper
 import android.os.PowerManager
+import android.os.SystemClock
 import com.mornye.backend.UsbDirectOutput
 import com.mornye.backend.UsbOutputFormat
 import com.mornye.backend.UsbHardwareVolume
@@ -35,7 +36,8 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
     private data class Permission(val device: UsbDevice, val call: MethodCall, val revision: Int, val done: (Any?, String?) -> Unit)
     private var permission: Permission? = null
     @Volatile private var revision = 0
-    private var output: UsbDirectOutput? = null
+    @Volatile private var output: UsbDirectOutput? = null
+    val hasOpenOutput: Boolean get() = output != null
     private var connection: UsbDeviceConnection? = null
     @Volatile private var deviceId: Int? = null
     private var format: UsbOutputFormat? = null
@@ -50,6 +52,9 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
     private var baseUs = 0L
     private var durationUs = 0L
     private var writtenFrames = 0L
+    // Transfers the host skipped, last told to the app log, and when it was read.
+    private var reportedLost = 0L
+    private var lostReadAt = 0L
     private var pausedPositionUs = 0L
     private var needsSeek = false
     private var allowFixedVolume = false
@@ -57,6 +62,9 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
     // app last let go of that DAC: a reopen right after is a track change.
     private val deviceVolumes = mutableMapOf<Int, Double>()
     private val deviceReleases = mutableMapOf<Int, Long>()
+    // The level each DAC had before the app first lowered it, written back
+    // when playback ends so other apps do not play through a lowered DAC.
+    private val deviceOriginals = mutableMapOf<Int, Double>()
     // The rate each DAC played a song rate at, so a rate it refused once is
     // not asked of it again for every song.
     private val deviceRates = mutableMapOf<Int, MutableMap<Int, Int>>()
@@ -81,6 +89,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 worker.post {
                     deviceVolumes.remove(device.deviceId)
                     deviceReleases.remove(device.deviceId)
+                    deviceOriginals.remove(device.deviceId)
                     deviceRates.remove(device.deviceId)
                     if (device.deviceId == deviceId) fail("USB disconnected")
                 }
@@ -111,7 +120,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
             done(null, null)
             return
         }
-        if (call.method == "prepare" || call.method == "stop") {
+        if (call.method == "prepare" || call.method == "stop" || call.method == "endSession") {
             revision++
             permission?.done?.invoke(mapOf("reason" to "cancelled"), null)
             permission = null
@@ -149,6 +158,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
         worker.post {
             try {
                 val value: Any? = when (call.method) {
+                    "endSession" -> { handBack(); null }
                     "resume" -> { resume(); null }
                     "pause" -> { pause(); null }
                     "seek" -> { seek((call.argument<Number>("position")?.toLong() ?: 0) * 1000); null }
@@ -324,12 +334,14 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 // The first refusal names the format the song asked for.
                 val audio = opened ?: throw requireNotNull(refused)
                 output = audio
+                reportedLost = 0
                 format = audio.format()
                 val outputRate = audio.format().sampleRate
                 if (!isDsd) playedRates[rate] = outputRate.toInt()
                 if (!isDsd && outputRate.toInt() != rate) {
                     resampler = UsbResampler.create(rate.toUInt(), outputRate, channels.toUByte(),
-                        audio.format().subslot, audio.format().bits)
+                        audio.format().subslot, audio.format().bits,
+                        request.call.argument<Boolean>("ditherHighPass") ?: false)
                     android.util.Log.i("UsbDirect", "Converting $rate Hz to $outputRate Hz for the DAC")
                 }
                 // What the DAC read when it was opened, for the log: a level
@@ -338,6 +350,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 val volumeTrace = mutableMapOf<String, Any>("connectedDb" to connected.restoreLimitDb)
                 if (connected.available) {
                     val id = request.device.deviceId
+                    deviceOriginals.putIfAbsent(id, connected.restoreLimitDb)
                     val since = deviceReleases[id]?.let { android.os.SystemClock.elapsedRealtime() - it }
                     since?.let { volumeTrace["sinceReleaseMs"] = it }
                     deviceVolumes[id]?.let {
@@ -467,17 +480,39 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
             if (!playing) return
             try {
                 fill()
-                val frames = requireNotNull(output).frames().toLong()
+                val audio = requireNotNull(output)
+                val frames = audio.frames().toLong()
+                reportLost(audio)
                 if (ended && pending == null && frames >= writtenFrames) {
                     pause()
                     emit(mapOf("token" to token, "event" to "complete"))
-                } else worker.postDelayed(this, 5)
+                } else {
+                    val sampleRate = format?.sampleRate?.toLong()?.coerceAtLeast(1L) ?: 48000L
+                    val bufferedMs = ((writtenFrames - frames).coerceAtLeast(0L) * 1000L) / sampleRate
+                    val delayMs = if (!ended && pending == null && bufferedMs > 80L) {
+                        (bufferedMs / 4L).coerceIn(15L, 40L)
+                    } else {
+                        5L
+                    }
+                    worker.postDelayed(this, delayMs)
+                }
             } catch (error: Exception) {
                 val reason = if (error is UsbDirectException) UsbDirectFormats.DECODE_FAILED else "route_changed"
                 fail(listOfNotNull((error as? UsbDirectException)?.info?.describe(), error.message ?: "USB transfer failed")
                     .joinToString(": "), reason)
             }
         }
+    }
+
+    // Short gaps the output played through, for a tester's exported log.
+    private fun reportLost(audio: UsbDirectOutput) {
+        val now = SystemClock.elapsedRealtime()
+        if (now - lostReadAt < 2000) return
+        lostReadAt = now
+        val lost = audio.lostTransfers().toLong()
+        if (lost == reportedLost) return
+        reportedLost = lost
+        emit(mapOf("token" to token, "event" to "dropouts", "count" to lost))
     }
 
     private fun positionUs(): Long {
@@ -526,7 +561,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
         output = null
         connection?.close()
         connection = null
-        emit(mapOf("token" to token, "event" to "paused", "reason" to reason))
+        emit(mapOf("token" to token, "event" to "paused", "reason" to reason, "detail" to message))
     }
 
     private fun closeSource() {
@@ -557,11 +592,36 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
         writtenFrames = 0
     }
 
+    /**
+     * The DAC goes back to the level it connected with and is let go, when
+     * playback ends or has sat idle. Never between two songs, where the next
+     * one could play through Android's mixer at that higher level.
+     */
+    private fun handBack() {
+        val audio = output
+        val original = deviceId?.let { deviceOriginals[it] }
+        // A session that ends without the DAC open learns its level afresh.
+        deviceOriginals.clear()
+        if (audio != null && !failed) {
+            runCatching {
+                // Nothing is in flight when the level rises.
+                pause()
+                val now = audio.volume()
+                val level = if (now.available) UsbDirectFormats.levelToHandBack(original, now.currentDb) else null
+                if (level != null) {
+                    val set = audio.setVolume(level)
+                    android.util.Log.i("UsbDirect", "DAC handed back at ${set.currentDb} dB (played at ${now.currentDb} dB)")
+                }
+            }.onFailure { android.util.Log.w("UsbDirect", "DAC level not handed back: ${it.message}") }
+        }
+        closeSource()
+    }
+
     fun dispose() {
         revision++
         permission?.done?.invoke(mapOf("reason" to "cancelled"), null)
         permission = null
         context.unregisterReceiver(receiver)
-        worker.post { closeSource(); writeBuffer = ByteArray(0); thread.quitSafely() }
+        worker.post { handBack(); writeBuffer = ByteArray(0); thread.quitSafely() }
     }
 }

@@ -11,6 +11,7 @@
 #include <string>
 #include <vector>
 
+#include "dolby_media_player.h"
 #include "taskbar_controls.h"
 #include "win32_window.h"
 
@@ -51,6 +52,11 @@ class FlutterWindow : public Win32Window {
   void FitFullScreen();
   void ZoomWindow();
 
+  // Gives the native title bar and window border the app's color |rgb|
+  // (0xRRGGBB), with light caption buttons when |dark|.
+  void SetTitleBarColor(int rgb, bool dark);
+  void ApplyTitleBarColor();
+
   flutter::DartProject project_;
 
   std::unique_ptr<flutter::FlutterViewController> flutter_controller_;
@@ -60,6 +66,9 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> audio_channel_;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> taskbar_channel_;
   std::unique_ptr<TaskbarControls> taskbar_controls_;
+  // Windows media engine players for Dolby songs
+  // (lib/services/windows_media_playback_deck.dart).
+  std::unique_ptr<DolbyMediaPlayers> dolby_media_players_;
   flutter::EncodableList pending_audio_;
   bool audio_ready_ = false;
 
@@ -78,6 +87,10 @@ class FlutterWindow : public Win32Window {
   LONG_PTR windowed_style_ = 0;
   LONG_PTR windowed_ex_style_ = 0;
   WINDOWPLACEMENT fullscreen_restore_placement_ = {};
+
+  // The title bar color the app asked for, once it has.
+  std::optional<COLORREF> title_bar_color_;
+  bool title_bar_dark_ = false;
 };
 
 #endif  // RUNNER_FLUTTER_WINDOW_H_

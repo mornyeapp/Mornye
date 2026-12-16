@@ -5,7 +5,39 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
+
+/// Whether the player's [mediaItem] is a loved song.
+bool watchPlayerItemLoved(WidgetRef ref, MediaItem mediaItem) {
+  final track = ref.watch(playerCollectionTrackProvider(mediaItem)).value;
+  return ref.watch(
+    libraryCollectionsProvider.select(
+      (state) => track != null && state.isLoved(track),
+    ),
+  );
+}
+
+/// Loves or unloves the player's [mediaItem], with a snack bar on failure.
+Future<void> togglePlayerItemLoved(
+  BuildContext context,
+  WidgetRef ref,
+  MediaItem mediaItem,
+) async {
+  try {
+    final provider = playerCollectionTrackProvider(mediaItem);
+    if (ref.read(provider).hasError) ref.invalidate(provider);
+    final track = await ref.read(provider.future);
+    if (!context.mounted) return;
+    await ref.read(libraryCollectionsProvider.notifier).toggleLoved(track);
+  } catch (error) {
+    if (!context.mounted) return;
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.snackbarError(context.friendlyError(error))),
+    );
+  }
+}
 
 class MornyePlayerFavoriteButton extends ConsumerStatefulWidget {
   const MornyePlayerFavoriteButton({
@@ -36,20 +68,7 @@ class _MornyePlayerFavoriteButtonState
     if (_saving) return;
     setState(() => _saving = true);
     try {
-      final provider = playerCollectionTrackProvider(widget.mediaItem);
-      if (ref.read(provider).hasError) ref.invalidate(provider);
-      final track = await ref.read(provider.future);
-      if (!mounted) return;
-      await ref.read(libraryCollectionsProvider.notifier).toggleLoved(track);
-    } catch (error) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            context.l10n.snackbarError(context.friendlyError(error)),
-          ),
-        ),
-      );
+      await togglePlayerItemLoved(context, ref, widget.mediaItem);
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -57,14 +76,7 @@ class _MornyePlayerFavoriteButtonState
 
   @override
   Widget build(BuildContext context) {
-    final track = ref
-        .watch(playerCollectionTrackProvider(widget.mediaItem))
-        .value;
-    final loved = ref.watch(
-      libraryCollectionsProvider.select(
-        (state) => track != null && state.isLoved(track),
-      ),
-    );
+    final loved = watchPlayerItemLoved(ref, widget.mediaItem);
     return Semantics(
       toggled: loved,
       child: MornyePlaybackButton(

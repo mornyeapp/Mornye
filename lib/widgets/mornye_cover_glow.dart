@@ -6,6 +6,7 @@ import 'dart:ui' as ui;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_artwork_contrast.dart'
     show mornyeLabelBackgroundLuminance;
@@ -93,8 +94,29 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
 
   /// The glow of [_art], drawn while the glow is visible.
   _Glow? _glow;
+  ui.Image? _glowArt;
+  Size? _glowPage;
+  double? _glowFadeStart;
+  double? _glowDpr;
+  // The artwork's shape inputs; a change redraws even without a resize.
+  (bool, double?)? _glowArtworkShape;
+  Timer? _resizeSettle;
+  static const _resizeSettleDelay = Duration(milliseconds: 150);
 
-  /// The previous cover's glow, kept under the new one while it fades in.
+  static bool _stretches(Size drawn, Size current) {
+    if (drawn.isEmpty || current.isEmpty) return false;
+    final change = current.aspectRatio / drawn.aspectRatio;
+    return change > 0.8 && change < 1.25;
+  }
+
+  void _settleResize() {
+    if (!mounted) return;
+    setState(() {
+      _glowPage = null;
+    });
+  }
+
+  /// The previous cover's glow, which gives way to the new one ([_GlowChange]).
   _Glow? _outgoing;
   late final _fade = AnimationController(vsync: this, value: 1)
     ..addStatusListener((status) {
@@ -108,7 +130,17 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    RasterSnapshots.readiness.addListener(_snapshotsChanged);
     _resolve();
+  }
+
+  bool _redrawOnSurface = false;
+
+  void _snapshotsChanged() {
+    if (!RasterSnapshots.ready || !mounted) return;
+    final redraw = _redrawOnSurface;
+    _redrawOnSurface = false;
+    setState(redraw ? _dropGlow : () {});
   }
 
   @override
@@ -119,13 +151,25 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    // A hidden surface may lose its GPU context. Draw the glow again.
+    // A hidden surface may lose its GPU context. Draw the glow again, once a
+    // surface shows the app; until then the old glow stays.
     if (state != AppLifecycleState.resumed || !mounted) return;
-    setState(() {
-      _dropOutgoing();
-      _glow?.image.dispose();
-      _glow = null;
-    });
+    if (RasterSnapshots.ready) {
+      setState(_dropGlow);
+    } else {
+      _redrawOnSurface = true;
+    }
+  }
+
+  void _dropGlow() {
+    _resizeSettle?.cancel();
+    _dropOutgoing();
+    _glow?.image.dispose();
+    _glow = null;
+    _glowArt = null;
+    _glowPage = null;
+    _glowFadeStart = null;
+    _glowDpr = null;
   }
 
   /// Requests the decode the mini player already holds: the glow shows
@@ -183,10 +227,15 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
     );
   }
 
-  /// Moves the shown glow under the next one, which fades in over it.
+  /// Makes the shown glow the outgoing one, which the next one replaces.
   void _replaceGlow() {
+    _resizeSettle?.cancel();
     final previous = _glow;
     _glow = null;
+    _glowArt = null;
+    _glowPage = null;
+    _glowFadeStart = null;
+    _glowDpr = null;
     if (previous == null) return;
     _dropOutgoing();
     // Reduced motion swaps at once.
@@ -209,6 +258,8 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    RasterSnapshots.readiness.removeListener(_snapshotsChanged);
+    _resizeSettle?.cancel();
     _stream?.removeListener(_listener);
     _fade.dispose();
     _art?.dispose();
@@ -284,11 +335,13 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
       width.toDouble(),
       artworkHeight * scale,
     );
+    // Whole pixels: a last row the box covered in part would keep part of
+    // the soft copy under the mask and show as a line at the cover's edge.
     final soft = Rect.fromLTWH(
       0,
       0,
       width.toDouble(),
-      (artworkHeight - fadeTop) * scale,
+      math.max(1, ((artworkHeight - fadeTop) * scale).roundToDouble()),
     );
     // Starts under the part of the soft copy that hides the cover, so its
     // upper edge is never seen.
@@ -372,7 +425,20 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
         page.height > fadeTop) {
       final dpr = MediaQuery.devicePixelRatioOf(context);
       final inputs = (art, page, artworkHeight, fadeTop, dpr);
-      if (_glow?.inputs != inputs) {
+      final drawnPage = _glowPage;
+      final artworkShape = (widget.squareArtwork, widget.artworkAspectRatio);
+      final needsRender =
+          _glow == null ||
+          _glowArt != art ||
+          _glowFadeStart != widget.fadeStart ||
+          _glowDpr != dpr ||
+          _glowArtworkShape != artworkShape ||
+          drawnPage == null ||
+          !_stretches(drawnPage, page);
+      if (needsRender && !RasterSnapshots.ready) {
+        // Drawn when the surface shows the app again (_snapshotsChanged).
+      } else if (needsRender) {
+        _resizeSettle?.cancel();
         _glow?.image.dispose();
         _glow = (
           image: _render(
@@ -392,6 +458,22 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
           height: page.height - fadeTop,
           inputs: inputs,
         );
+        _glowArt = art;
+        _glowPage = page;
+        _glowFadeStart = widget.fadeStart;
+        _glowDpr = dpr;
+        _glowArtworkShape = artworkShape;
+      } else if (drawnPage != page) {
+        _resizeSettle?.cancel();
+        _resizeSettle = Timer(_resizeSettleDelay, _settleResize);
+        _glow = (
+          image: _glow!.image,
+          top: fadeTop,
+          height: page.height - fadeTop,
+          inputs: _glow!.inputs,
+        );
+      } else {
+        _resizeSettle?.cancel();
       }
     }
     final glow = _glow;
@@ -405,14 +487,57 @@ class _MornyeCoverGlowState extends State<MornyeCoverGlow>
         child: Stack(
           fit: StackFit.expand,
           children: [
-            // Under a new glow the previous one stays whole; with no cover
-            // after it, it leaves on its own.
-            if (outgoing != null)
-              _layer(outgoing, glow == null ? ReverseAnimation(fade) : null),
-            if (glow != null) _layer(glow, fade),
+            if (outgoing != null && glow != null)
+              CustomPaint(painter: _GlowChange(outgoing, glow, fade))
+            // With no cover after it, the previous glow leaves on its own.
+            else if (outgoing != null)
+              _layer(outgoing, ReverseAnimation(fade))
+            else if (glow != null)
+              _layer(glow, fade),
           ],
         ),
       ),
     );
   }
+}
+
+/// One glow giving way to the next. A glow is clear where its cover shows
+/// through, so the old one left whole under the new one would keep its upper
+/// edge to the end and then cut: the two are mixed pixel by pixel instead.
+class _GlowChange extends CustomPainter {
+  _GlowChange(this.from, this.to, this.progress) : super(repaint: progress);
+
+  final _Glow from;
+  final _Glow to;
+  final Animation<double> progress;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final change = progress.value.clamp(0.0, 1.0);
+    void draw(_Glow glow, double opacity, BlendMode blendMode) {
+      final image = glow.image;
+      canvas.drawImageRect(
+        image,
+        Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+        Rect.fromLTWH(0, glow.top, size.width, glow.height),
+        Paint()
+          ..color = Color.fromRGBO(0, 0, 0, opacity)
+          ..blendMode = blendMode
+          ..filterQuality = FilterQuality.low,
+      );
+    }
+
+    final top = math.min(from.top, to.top);
+    canvas.saveLayer(Rect.fromLTRB(0, top, size.width, size.height), Paint());
+    draw(from, 1 - change, BlendMode.srcOver);
+    // Adds up to the weighted mix of the two, colour and coverage alike.
+    draw(to, change, BlendMode.plus);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_GlowChange oldDelegate) =>
+      oldDelegate.from != from ||
+      oldDelegate.to != to ||
+      oldDelegate.progress != progress;
 }

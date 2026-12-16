@@ -244,9 +244,7 @@ internal fun NativeDownloadFinalizer.embedBasicMetadata(context: Context, path: 
     val artist = resultString(input, "artist").ifBlank {
         trackString(input, "artistName", requestString(input, "artist_name"))
     }
-    val album = resultString(input, "album").ifBlank {
-        trackString(input, "albumName", requestString(input, "album_name"))
-    }
+    val album = selectedAlbum(input).ifBlank { resultString(input, "album") }
     val albumArtist = resolvedAlbumArtist(input)
     val date = resultString(input, "release_date").ifBlank {
         resultString(input, "date").ifBlank {
@@ -488,7 +486,7 @@ internal fun NativeDownloadFinalizer.detectCoverMimeType(coverFile: File, imageD
 }
 
 internal fun NativeDownloadFinalizer.downloadCoverForMetadata(context: Context, input: NativeDownloadFinalizer.FinalizeInput): File? {
-    val coverUrl = metadataCoverUrl(input).ifBlank { resultString(input, "cover_url") }
+    val coverUrl = metadataCoverUrl(input)
     if (coverUrl.isBlank()) return null
 
     val safeItemId = input.itemId.ifBlank { "item" }.replace(Regex("[^A-Za-z0-9._-]"), "_")

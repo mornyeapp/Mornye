@@ -1,13 +1,14 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'package:file_picker/file_picker.dart';
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
@@ -17,7 +18,11 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/compact_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_step_panel.dart';
 import 'package:mornye/widgets/extension_storage_setting.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
@@ -25,6 +30,7 @@ import 'package:go_router/go_router.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/local_network_access.dart';
+import 'package:mornye/services/saf_migration_prompt_store.dart';
 import 'package:mornye/services/setup_progress_store.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -38,6 +44,7 @@ import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/widgets/scroll_edge_fade.dart';
 import 'package:mornye/utils/logger.dart';
 
+part 'setup_desktop.dart';
 part 'setup_steps.dart';
 
 final _log = AppLogger('SetupScreen');
@@ -304,8 +311,9 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
         if (!mounted) return;
         setState(() => _storagePermissionGranted = allGranted);
         if (!allGranted && mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.setupPermissionDeniedMessage)),
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.setupPermissionDeniedMessage),
           );
         }
       } else {
@@ -452,7 +460,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
             final useDefault = await showAppConfirmDialog(
               context,
               title: context.l10n.setupUseDefaultFolder,
-              message: '${context.l10n.setupNoFolderSelected}\n\n$defaultDir',
+              message: '${context.l10n.setupNoFolderUseDefault}\n\n$defaultDir',
               confirmLabel: context.l10n.setupUseDefault,
             );
             if (useDefault) {
@@ -477,7 +485,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   /// Desktop folders are plain paths: no SAF tree and no iOS bookmark.
   Future<void> _pickDesktopDirectory() async {
     final title = context.l10n.setupDownloadLocationTitle;
-    final picked = await FilePicker.getDirectoryPath(
+    final picked = await pickDesktopDirectoryPath(
       dialogTitle: title,
       initialDirectory: await resolveDesktopPickerInitialDirectory(
         _selectedDirectory,
@@ -518,86 +526,101 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
                 ),
               ),
             ),
-            ListTile(
-              leading: Icon(Icons.folder_special, color: colorScheme.primary),
-              title: Text(context.l10n.setupAppDocumentsFolder),
-              onTap: () async {
-                final dir = await _getDefaultDirectory();
-                if (!mounted) return;
-                setState(() {
-                  _selectedDirectory = dir;
-                  _selectedDirectoryBookmark = null;
-                });
-                if (ctx.mounted) Navigator.pop(ctx);
-                await _saveProgress();
-              },
-            ),
-            ListTile(
-              leading: Icon(Icons.cloud, color: colorScheme.onSurfaceVariant),
-              title: Text(context.l10n.setupChooseFromFiles),
-              onTap: () async {
-                Navigator.pop(ctx);
-                await Future<void>.delayed(const Duration(milliseconds: 250));
+            AppSheetOptions(
+              children: [
+                ListTile(
+                  leading: Icon(
+                    Icons.folder_special,
+                    color: colorScheme.primary,
+                  ),
+                  title: Text(context.l10n.setupAppDocumentsFolder),
+                  onTap: () async {
+                    final dir = await _getDefaultDirectory();
+                    if (!mounted) return;
+                    setState(() {
+                      _selectedDirectory = dir;
+                      _selectedDirectoryBookmark = null;
+                    });
+                    if (ctx.mounted) Navigator.pop(ctx);
+                    await _saveProgress();
+                  },
+                ),
+                ListTile(
+                  leading: Icon(
+                    Icons.cloud,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  title: Text(context.l10n.setupChooseFromFiles),
+                  onTap: () async {
+                    Navigator.pop(ctx);
+                    await Future<void>.delayed(
+                      const Duration(milliseconds: 250),
+                    );
 
-                IosPickedDirectory? picked;
-                try {
-                  picked = await PlatformBridge.pickIosDirectory();
-                } catch (e) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          context.l10n.snackbarFolderPickerFailed(
-                            context.friendlyError(e),
+                    IosPickedDirectory? picked;
+                    try {
+                      picked = await PlatformBridge.pickIosDirectory();
+                    } catch (e) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              context.l10n.snackbarFolderPickerFailed(
+                                context.friendlyError(e),
+                              ),
+                            ),
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.error,
+                            duration: const Duration(seconds: 4),
                           ),
-                        ),
-                        backgroundColor: Theme.of(context).colorScheme.error,
-                        duration: const Duration(seconds: 4),
-                      ),
-                    );
-                  }
-                  return;
-                }
+                        );
+                      }
+                      return;
+                    }
 
-                if (picked == null) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(context.l10n.setupNoFolderSelected),
-                      ),
-                    );
-                  }
-                  return;
-                }
+                    if (picked == null) {
+                      if (mounted) {
+                        showAppSnackBar(
+                          context,
+                          content: Text(context.l10n.setupNoFolderPicked),
+                        );
+                      }
+                      return;
+                    }
 
-                final validation = validateIosPath(
-                  picked.path,
-                  bookmark: picked.bookmark,
-                );
-                if (!validation.isValid) {
-                  if (mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(
-                        content: Text(
-                          validation.errorReason ??
-                              context.l10n.errorInvalidFolderSelected,
-                        ),
-                        backgroundColor: Theme.of(context).colorScheme.error,
-                        duration: const Duration(seconds: 4),
-                      ),
+                    final validation = validateIosPath(
+                      picked.path,
+                      bookmark: picked.bookmark,
                     );
-                  }
-                  return;
-                }
+                    if (!validation.isValid) {
+                      if (mounted) {
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          SnackBar(
+                            content: Text(
+                              validation.errorReason ??
+                                  context.l10n.errorInvalidFolderSelected,
+                            ),
+                            backgroundColor: Theme.of(
+                              context,
+                            ).colorScheme.error,
+                            duration: const Duration(seconds: 4),
+                          ),
+                        );
+                      }
+                      return;
+                    }
 
-                final pickedDir = picked;
-                if (!mounted) return;
-                setState(() {
-                  _selectedDirectory = pickedDir.path;
-                  _selectedDirectoryBookmark = pickedDir.bookmark;
-                });
-                await _saveProgress();
-              },
+                    final pickedDir = picked;
+                    if (!mounted) return;
+                    setState(() {
+                      _selectedDirectory = pickedDir.path;
+                      _selectedDirectoryBookmark = pickedDir.bookmark;
+                    });
+                    await _saveProgress();
+                  },
+                ),
+              ],
             ),
             const SizedBox(height: 16),
           ],
@@ -661,16 +684,20 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
             );
       }
 
+      // The folder was just chosen: the one-time prompt for older installs
+      // must not ask a new one again on its first Home.
+      if (_platform == TargetPlatform.android) {
+        await const SafMigrationPromptStore().markShown();
+      }
       await ref.read(settingsProvider.notifier).setFirstLaunchComplete();
       await _progressStore.clear();
 
       if (mounted) context.go('/tutorial');
     } catch (e) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.snackbarError(context.friendlyError(e))),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.snackbarError(context.friendlyError(e))),
         );
       }
     } finally {
@@ -763,6 +790,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
     if (_initializing) {
       return const Scaffold(body: Center(child: AppLoadingIndicator()));
     }
+    // A Mornye computer shows setup as one small centered panel.
+    if (_isDesktop && context.isMornye) {
+      return _buildFrame(colorScheme, _buildDesktopPanel(colorScheme), null);
+    }
 
     final progress = (_currentStep + 1) / _totalSteps;
     final stepMotion = AppMotion.spatial(
@@ -788,7 +819,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
             icon: const SizedBox.shrink(), // Custom layout
           )
         : FloatingActionButton.extended(
-            onPressed: _isLoading ? null : _completeSetup,
+            // Like Next, it waits for this step: no folder, nothing to save.
+            onPressed: _isLoading || _selectedDirectory == null
+                ? null
+                : _completeSetup,
             label: _isLoading
                 ? AppLoadingIndicator(size: 20, color: colorScheme.onPrimary)
                 : Text(context.l10n.setupGetStarted),
@@ -890,11 +924,26 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
         ),
       );
     }
+    return _buildFrame(colorScheme, content, nextButton);
+  }
 
-    final scaffold = Scaffold(
-      backgroundColor: colorScheme.surface,
-      body: SafeArea(child: content),
-      floatingActionButton: _isDesktop ? null : nextButton,
+  Widget _buildFrame(
+    ColorScheme colorScheme,
+    Widget content,
+    Widget? nextButton,
+  ) {
+    // System back goes to the previous step, as the on-screen arrow does;
+    // the first step still leaves normally.
+    final scaffold = PopScope(
+      canPop: _currentStep == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) _prevPage();
+      },
+      child: Scaffold(
+        backgroundColor: colorScheme.surface,
+        body: SafeArea(child: content),
+        floatingActionButton: _isDesktop ? null : nextButton,
+      ),
     );
     if (!_isDesktop) return scaffold;
     // Enter moves on, as the default button of a desktop window would.

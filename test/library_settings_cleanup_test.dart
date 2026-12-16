@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -14,8 +15,10 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/app_icon_finder.dart';
 import 'support/fixed_settings.dart';
 
 class _Library extends LocalLibraryNotifier {
@@ -225,6 +228,33 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('a running cleanup keeps its row as tall ($mornye)', (
+      tester,
+    ) async {
+      final done = Completer<int>();
+      await _mount(
+        tester,
+        mornye: mornye,
+        library: _Library(LocalLibraryState(), () => done.future),
+        history: _History(8, () async => 0),
+      );
+      // The idle row keeps the spinner's place, so the spinner cannot push
+      // a word of the subtitle to a new line.
+      final idle = tester.widget<SettingsItem>(_cleanupRow).trailing;
+      final title = tester.getRect(find.text('Cleanup Missing Files'));
+      await tester.tap(find.text('Cleanup Missing Files'));
+      await tester.pump();
+      final spinner = find.descendant(
+        of: _cleanupRow,
+        matching: find.byType(AppLoadingIndicator),
+      );
+      expect(idle, isA<SizedBox>());
+      expect((idle! as SizedBox).width, tester.getSize(spinner).width);
+      expect(tester.getRect(find.text('Cleanup Missing Files')), title);
+      done.complete(0);
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('cleanup reports errors and can retry ($mornye)', (
       tester,
     ) async {
@@ -247,6 +277,14 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.byType(SnackBar), findsOneWidget);
       expect(find.textContaining('Error:'), findsOneWidget);
+      // The Mornye style shows its own glass message, not a plain bar.
+      expect(
+        find.ancestor(
+          of: find.textContaining('Error:'),
+          matching: find.byType(MornyeGlassPanel),
+        ),
+        mornye ? findsOneWidget : findsNothing,
+      );
       expect(downloadCalls, 0);
       expect(tester.widget<SettingsItem>(_cleanupRow).onTap, isNotNull);
       await tester.tap(find.text('Cleanup Missing Files'));
@@ -256,6 +294,23 @@ void main() {
       expect(find.text('Removed 3 missing files from library'), findsOneWidget);
       expect(calls, 2);
       expect(downloadCalls, 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Find Moved Downloads says why it is off ($mornye)', (
+      tester,
+    ) async {
+      await _mount(
+        tester,
+        mornye: mornye,
+        library: _Library(LocalLibraryState(totalCount: 5), () async => 0),
+        history: _History(0, () async => 0),
+      );
+      await tester.ensureVisible(find.text('Find Moved Downloads'));
+      await tester.pumpAndSettle();
+      final row = tester.widget<SettingsItem>(_findMovedRow);
+      expect(row.onTap, isNull);
+      expect(row.subtitle, 'No downloads to look for yet');
       expect(tester.takeException(), isNull);
     });
 
@@ -376,7 +431,12 @@ void main() {
       expect(tester.widget<SettingsItem>(_cleanupRow).onTap, isNotNull);
       await tester.tap(find.text('Cleanup Missing Files'));
       await tester.pumpAndSettle();
-      expect(find.text('Removed 0 missing files from library'), findsOneWidget);
+      expect(
+        find.text(
+          'Nothing to clean up. Every download and Library song still has its file.',
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
     });
 
@@ -406,7 +466,56 @@ void main() {
       expect(downloadCalls, 0);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('rows that act at once show no page arrow ($mornye)', (
+      tester,
+    ) async {
+      await _mount(
+        tester,
+        mornye: mornye,
+        library: _Library(LocalLibraryState(totalCount: 1), () async => 0),
+        history: _History(1, () async => 0),
+      );
+      final arrow = mornye ? CupertinoIcons.forward : Icons.chevron_right;
+      Finder arrowOf(String title) => find.descendant(
+        of: find.byWidgetPredicate(
+          (widget) => widget is SettingsItem && widget.title == title,
+        ),
+        matching: findAppIcon(arrow),
+      );
+      expect(arrowOf('Cleanup Missing Files'), findsNothing);
+      expect(arrowOf('Find Moved Downloads'), findsNothing);
+      // Clear Library asks first, so it keeps its arrow.
+      await tester.scrollUntilVisible(find.text('Clear Library'), 200);
+      await tester.pumpAndSettle();
+      expect(arrowOf('Clear Library'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
   }
+
+  test('cleanup results use the singular for one', () async {
+    final l10n = await AppLocalizations.delegate.load(const Locale('en'));
+    expect(
+      l10n.libraryRemovedMissingFiles(1),
+      'Removed 1 missing file from library',
+    );
+    expect(
+      l10n.libraryRemovedMissingFiles(4),
+      'Removed 4 missing files from library',
+    );
+    expect(
+      l10n.cleanupOrphanedDownloadsResult(1),
+      'Removed 1 orphaned entry from history',
+    );
+    expect(
+      l10n.cacheCleanupResult(1, 1),
+      'Cleanup completed: 1 orphaned download, 1 missing library entry',
+    );
+    expect(
+      l10n.cacheCleanupResult(2, 0),
+      'Cleanup completed: 2 orphaned downloads, 0 missing library entries',
+    );
+  });
 
   test('the Find Moved Downloads result reads naturally', () async {
     final l10n = await AppLocalizations.delegate.load(const Locale('en'));

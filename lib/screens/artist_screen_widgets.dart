@@ -1,7 +1,7 @@
 // ignore_for_file: invalid_use_of_protected_member
 part of 'artist_screen.dart';
 
-const double _mornyeSectionInset = 24;
+double get _mornyeSectionInset => mornyePageMargin();
 
 const double _mornyeHighlightGap = 16;
 
@@ -117,6 +117,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     }
 
     if (context.isMornye) {
+      final showPlayer = ref.watch(playerUiEnabledProvider);
       final artwork = hasValidImage
           ? DownloadableCover(
               coverUrl: imageUrl,
@@ -180,12 +181,15 @@ extension _ArtistScreenSections on _ArtistScreenState {
             ? const []
             : [
                 // Balances the star, keeping the larger button centered.
-                if (_isLoadingDiscography || hasDiscography)
+                // Shuffle plays here, so another player keeps only the space.
+                if ((_isLoadingDiscography || hasDiscography) && !showPlayer)
+                  const SizedBox.square(dimension: 50)
+                else if (_isLoadingDiscography || hasDiscography)
                   HeaderCircleButton(
                     icon: CupertinoIcons.shuffle,
                     buttonSize: 50,
                     iconSize: 24,
-                    iconColor: colorScheme.primary,
+                    iconColor: Colors.white,
                     glassTintColor: Colors.white,
                     glassTintOpacity: 0.10,
                     tooltip: context.l10n.actionShuffle,
@@ -220,9 +224,11 @@ extension _ArtistScreenSections on _ArtistScreenState {
                       : CupertinoIcons.star,
                   buttonSize: 50,
                   iconSize: 24,
-                  iconColor: colorScheme.primary,
-                  glassTintColor: Colors.white,
-                  glassTintOpacity: 0.10,
+                  iconColor: Colors.white,
+                  glassTintColor: isFavoriteArtist
+                      ? colorScheme.primary
+                      : Colors.white,
+                  glassTintOpacity: isFavoriteArtist ? 0.45 : 0.10,
                   tooltip: isFavoriteArtist
                       ? context.l10n.artistOptionRemoveFromFavorites
                       : context.l10n.artistOptionAddToFavorites,
@@ -287,8 +293,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 imageUrl: imageUrl,
                 fit: BoxFit.cover,
                 alignment: Alignment.topCenter,
-                memCacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
-                    .round(),
+                memCacheWidth: detailHeaderCoverCacheWidth(context),
                 errorWidget: (_, _, _) => placeholder,
               ),
             ),
@@ -664,9 +669,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
         .read(musicPlayerControllerProvider)
         .shuffleLibrary(artist: widget.artistName);
     if (shuffled || !context.mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.artistShuffleEmpty)));
+    showAppSnackBar(context, content: Text(context.l10n.artistShuffleEmpty));
   }
 
   void _showShareSheet(BuildContext context) {
@@ -759,9 +762,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 physics: _ColumnSnapPhysics(
                   extent: width + _mornyeHighlightGap,
                 ),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: _mornyeSectionInset,
-                ),
+                padding: EdgeInsets.symmetric(horizontal: _mornyeSectionInset),
                 itemCount: columns.length,
                 separatorBuilder: (_, _) =>
                     const SizedBox(width: _mornyeHighlightGap),
@@ -861,12 +862,19 @@ extension _ArtistScreenSections on _ArtistScreenState {
     );
     const tracksPerPage = 5;
     final pageCount = (tracks.length / tracksPerPage).ceil();
+    // Material joins a page's rows into one connected list, 2dp apart.
+    final rowGap = context.isMornye ? 0.0 : 2.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
+          padding: EdgeInsetsDirectional.fromSTEB(
+            context.isMornye ? 16 : connectedRunTitleInset,
+            24,
+            16,
+            12,
+          ),
           child: Text(
             context.l10n.artistPopular,
             style: Theme.of(
@@ -875,7 +883,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
           ),
         ),
         SizedBox(
-          height: tracksPerPage * 64.0,
+          height: tracksPerPage * 64.0 + (tracksPerPage - 1) * rowGap,
           child: PageView.builder(
             controller: _popularPageController,
             itemCount: pageCount,
@@ -900,6 +908,8 @@ extension _ArtistScreenSections on _ArtistScreenState {
                     entry.value,
                     colorScheme,
                     existingHistoryKeys.contains(historyKeys[globalIndex]),
+                    first: entry.key == 0,
+                    last: entry.key == pageTracks.length - 1,
                   );
                 }).toList(),
               );
@@ -940,7 +950,11 @@ extension _ArtistScreenSections on _ArtistScreenState {
     bool isInHistory, {
     bool compact = false,
     bool separated = true,
+    bool first = false,
+    bool last = false,
   }) {
+    // A filled row of a connected list in Material; Mornye rows are plain.
+    final joined = !context.isMornye && !compact;
     return Consumer(
       builder: (context, ref, child) {
         final queueItem = ref.watch(
@@ -989,11 +1003,14 @@ extension _ArtistScreenSections on _ArtistScreenState {
                   context,
                   ref,
                   track,
+                  held: true,
                   hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
                 ),
             child: Padding(
               padding: compact
                   ? const EdgeInsets.symmetric(vertical: 4)
+                  : joined
+                  ? const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8)
                   : EdgeInsetsDirectional.fromSTEB(
                       context.isMornye ? 20 : 16,
                       8,
@@ -1119,6 +1136,23 @@ extension _ArtistScreenSections on _ArtistScreenState {
             ),
           ),
         );
+        if (joined) {
+          return Padding(
+            padding: EdgeInsets.fromLTRB(16, 0, 16, last ? 0 : 2),
+            child: Material(
+              color: settingsGroupColor(context),
+              clipBehavior: Clip.antiAlias,
+              shape: RoundedRectangleBorder(
+                borderRadius: connectedRowRadius(
+                  context,
+                  first: first,
+                  last: last,
+                ),
+              ),
+              child: row,
+            ),
+          );
+        }
         if (!context.isMornye || !separated) return row;
         return Stack(
           children: [
@@ -1190,8 +1224,9 @@ extension _ArtistScreenSections on _ArtistScreenState {
       extensionState,
     );
     if (service.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.extensionsNoDownloadProvider),
       );
       return;
     }
@@ -1241,7 +1276,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
             headingStyle: Theme.of(
               context,
             ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold),
-            headingPadding: const EdgeInsets.fromLTRB(
+            headingPadding: EdgeInsets.fromLTRB(
               _mornyeSectionInset,
               28,
               _mornyeSectionInset,
@@ -1506,59 +1541,62 @@ extension _ArtistScreenSections on _ArtistScreenState {
           width: tileSize,
           height: sectionHeight,
           margin: const EdgeInsets.symmetric(horizontal: 4),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox.square(
-                dimension: tileSize,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _ArtistAlbumCover(
-                      album: album,
-                      size: tileSize,
-                      enabled: !isSelectionMode,
-                    ),
-                    DesktopCoverHover(borderRadius: BorderRadius.circular(8)),
-                    if (isSelected || showsSelectionBar)
-                      Positioned.fill(
-                        child: AnimatedContainer(
-                          duration: selectionTint.duration,
-                          curve: selectionTint.curve,
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(8),
-                            color: isSelected
-                                ? colorScheme.primary.withValues(alpha: 0.3)
-                                : Colors.black.withValues(alpha: 0.1),
-                            border: isSelected
-                                ? Border.all(
-                                    color: colorScheme.primary,
-                                    width: 3,
-                                  )
-                                : null,
+          child: MornyeZoomSource(
+            radius: 8,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox.square(
+                  dimension: tileSize,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      _ArtistAlbumCover(
+                        album: album,
+                        size: tileSize,
+                        enabled: !isSelectionMode,
+                      ),
+                      DesktopCoverHover(borderRadius: BorderRadius.circular(8)),
+                      if (isSelected || showsSelectionBar)
+                        Positioned.fill(
+                          child: AnimatedContainer(
+                            duration: selectionTint.duration,
+                            curve: selectionTint.curve,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(8),
+                              color: isSelected
+                                  ? colorScheme.primary.withValues(alpha: 0.3)
+                                  : Colors.black.withValues(alpha: 0.1),
+                              border: isSelected
+                                  ? Border.all(
+                                      color: colorScheme.primary,
+                                      width: 3,
+                                    )
+                                  : null,
+                            ),
                           ),
                         ),
-                      ),
-                    if (showsSelectionBar)
-                      PositionedDirectional(
-                        top: 8,
-                        end: 8,
-                        child: AnimatedSelectionCheckbox(
-                          selected: isSelected,
-                          colorScheme: colorScheme,
-                          size: 28,
-                          unselectedColor: colorScheme.surface.withValues(
-                            alpha: 0.9,
+                      if (showsSelectionBar)
+                        PositionedDirectional(
+                          top: 8,
+                          end: 8,
+                          child: AnimatedSelectionCheckbox(
+                            selected: isSelected,
+                            colorScheme: colorScheme,
+                            size: 28,
+                            unselectedColor: colorScheme.surface.withValues(
+                              alpha: 0.9,
+                            ),
                           ),
                         ),
-                      ),
-                    if (showTypeBadge) _ArtistAlbumTypeBadge(album: album),
-                  ],
+                      if (showTypeBadge) _ArtistAlbumTypeBadge(album: album),
+                    ],
+                  ),
                 ),
-              ),
-              const SizedBox(height: 8),
-              Expanded(child: _ArtistAlbumCaption(album: album)),
-            ],
+                const SizedBox(height: 8),
+                Expanded(child: _ArtistAlbumCaption(album: album)),
+              ],
+            ),
           ),
         ),
       ),
@@ -1566,12 +1604,13 @@ extension _ArtistScreenSections on _ArtistScreenState {
   }
 
   Future<void> _navigateToAlbum(ArtistAlbum album) async {
-    if (_savedCopy && await _openLibraryAlbum(album)) return;
+    final card = takeTappedCard();
+    if (_savedCopy && await _openLibraryAlbum(album, card)) return;
     if (!mounted) return;
     ref.read(settingsProvider.notifier).setHasSearchedBefore();
 
     if (album.providerId != null && album.providerId!.isNotEmpty) {
-      pushPage<void>(
+      pushCardPage<void>(
         context,
         (context) => ExtensionAlbumScreen(
           extensionId: album.providerId!,
@@ -1581,15 +1620,17 @@ extension _ArtistScreenSections on _ArtistScreenState {
           initialAlbumType: album.albumType,
           initialTotalTracks: album.totalTracks,
         ),
+        card: card,
       );
     } else {
-      pushPage<void>(
+      pushCardPage<void>(
         context,
         (context) => AlbumScreen(
           albumId: album.id,
           albumName: album.name,
           coverUrl: album.coverUrl,
         ),
+        card: card,
       );
     }
   }

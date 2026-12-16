@@ -268,14 +268,17 @@ import UniformTypeIdentifiers
 
         let timer = DispatchSource.makeTimerSource(queue: streamQueue)
         timer.schedule(deadline: .now(), repeating: .milliseconds(800))
+        var lastPayload: String?
         timer.setEventHandler { [weak self] in
             guard let self else { return }
             let payload = (try? self.coreBackend.getLibraryScanProgress()) ?? "{}"
+            guard payload != lastPayload else { return }
+            lastPayload = payload
+            let parsed = self.parseJsonPayload(payload)
             DispatchQueue.main.async { [weak self] in
-                guard let self, self.libraryScanProgressGeneration == generation,
-                      payload != self.lastLibraryScanProgressPayload else { return }
+                guard let self, self.libraryScanProgressGeneration == generation else { return }
                 self.lastLibraryScanProgressPayload = payload
-                eventSink(self.parseJsonPayload(payload))
+                eventSink(parsed)
             }
         }
         libraryScanProgressTimer = timer
@@ -721,6 +724,12 @@ import UniformTypeIdentifiers
         let picker = UIDocumentPickerViewController(forOpeningContentTypes: [UTType.folder])
         picker.delegate = self
         picker.allowsMultipleSelection = false
+        // Opened without a folder the picker returns to its last tab, and on
+        // Recents its Open button looks active but does nothing.
+        picker.directoryURL = FileManager.default.urls(
+            for: .documentDirectory,
+            in: .userDomainMask
+        ).first
         topController.present(picker, animated: true)
     }
 
@@ -815,30 +824,37 @@ extension AppDelegate: UIDocumentPickerDelegate {
             result(nil)
             return
         }
-        // The bookmark must be created here, from the picker's own URL, while
-        // its security-scoped grant is active. A URL rebuilt from the path
-        // string later has no grant, so bookmark creation either fails or
-        // yields a bookmark that cannot re-open the folder.
-        let didStartAccess = url.startAccessingSecurityScopedResource()
-        defer {
-            if didStartAccess { url.stopAccessingSecurityScopedResource() }
-        }
-        do {
-            let bookmarkData = try url.bookmarkData(
-                options: [],
-                includingResourceValuesForKeys: nil,
-                relativeTo: nil
-            )
-            result([
-                "path": url.path,
-                "bookmark": bookmarkData.base64EncodedString(),
-            ])
-        } catch {
-            result(FlutterError(
-                code: "BOOKMARK_FAILED",
-                message: "Failed to create bookmark for \(url.path): \(error.localizedDescription)",
-                details: nil
-            ))
+        // The bookmark must be created from the picker's own URL while its
+        // security-scoped grant is active; run off the main thread because
+        // cloud/network providers (iCloud Drive, SMB) can perform blocking IPC.
+        DispatchQueue.global(qos: .userInitiated).async {
+            let didStartAccess = url.startAccessingSecurityScopedResource()
+            defer {
+                if didStartAccess { url.stopAccessingSecurityScopedResource() }
+            }
+            do {
+                let bookmarkData = try url.bookmarkData(
+                    options: [],
+                    includingResourceValuesForKeys: nil,
+                    relativeTo: nil
+                )
+                let response: [String: Any] = [
+                    "path": url.path,
+                    "bookmark": bookmarkData.base64EncodedString(),
+                ]
+                DispatchQueue.main.async {
+                    result(response)
+                }
+            } catch {
+                let errorResponse = FlutterError(
+                    code: "BOOKMARK_FAILED",
+                    message: "Failed to create bookmark for \(url.path): \(error.localizedDescription)",
+                    details: nil
+                )
+                DispatchQueue.main.async {
+                    result(errorResponse)
+                }
+            }
         }
     }
 

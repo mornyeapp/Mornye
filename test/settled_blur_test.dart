@@ -3,7 +3,9 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show MethodCall, MethodChannel;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/settled_blur.dart';
 
 const _capture = ValueKey('capture');
@@ -283,6 +285,32 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('blurs live until a frame shows on the surface', (tester) async {
+    const surface = MethodChannel('com.zarz.mornye/surface');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(surface, (_) async => false);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(surface, null);
+      RasterSnapshots.debugReset();
+    });
+    await RasterSnapshots.start();
+
+    await tester.pumpWidget(_scene(const _Pattern()));
+    for (var frame = 0; frame < 3; frame++) {
+      await _frame(tester);
+      expect(_image(tester), isNull);
+      expect(_blursLive(tester), isTrue);
+    }
+
+    await messenger.handlePlatformMessage(
+      surface.name,
+      surface.codec.encodeMethodCall(const MethodCall('displayed', true)),
+      (_) {},
+    );
+    await tester.pump();
+    await _settleFrames(tester);
   });
 
   testWidgets('blurs live, then draws one image once a frame shows it '

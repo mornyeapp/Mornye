@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -38,6 +39,7 @@ Future<ProviderContainer> _pumpPage(
   WidgetTester tester, {
   bool mornye = false,
   AppSettings settings = const AppSettings(),
+  String target = _title,
 }) async {
   SharedPreferences.setMockInitialValues({});
   // A phone width, so both choices must share one row.
@@ -65,7 +67,7 @@ Future<ProviderContainer> _pumpPage(
   );
   await tester.pumpAndSettle();
   await tester.scrollUntilVisible(
-    find.text(_title),
+    find.text(target),
     200,
     scrollable: find.byType(Scrollable).first,
   );
@@ -81,14 +83,116 @@ void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
 
   for (final mornye in [false, true]) {
+    testWidgets('album duration choices apply in place and persist ($mornye)', (
+      tester,
+    ) async {
+      const title = 'Track duration in albums';
+      final container = await _pumpPage(tester, mornye: mornye, target: title);
+      final row = find.byWidgetPredicate(
+        (w) => w is SettingsSegmentedRow && w.title == title,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: mornye
+              ? find.byType(MornyeSegmentedControl)
+              : find.byType(SettingsSegmentedChoice<String>),
+        ),
+        findsOneWidget,
+      );
+      final l10n = tester.element(row).l10n;
+      expect(
+        SettingsSearchCatalog(l10n).library
+            .singleWhere((e) => e.title == title)
+            .matches(SettingsSearchQuery('duration')),
+        isTrue,
+      );
+      for (final mode in [
+        AlbumTrackTime.padded,
+        AlbumTrackTime.hidden,
+        AlbumTrackTime.compact,
+      ]) {
+        final label = mode.label(226) ?? l10n.audioInfoOff;
+        final option = find
+            .descendant(of: row, matching: find.text(label))
+            .first;
+        await tester.ensureVisible(option);
+        await tester.tap(option);
+        await tester.pumpAndSettle();
+        expect(container.read(settingsProvider).albumTrackTime, mode);
+        expect(tester.widget<SettingsSegmentedRow>(row).selected, mode.name);
+        final prefs = await SharedPreferences.getInstance();
+        expect(
+          jsonDecode(prefs.getString('app_settings')!),
+          containsPair('albumTrackTime', mode.name),
+        );
+      }
+    });
+
+    testWidgets('the album file format switch saves its value ($mornye)', (
+      tester,
+    ) async {
+      const title = 'Show file format in albums';
+      final container = await _pumpPage(tester, mornye: mornye, target: title);
+      final row = find.byWidgetPredicate(
+        (w) => w is SettingsSwitchItem && w.title == title,
+      );
+      expect(tester.widget<SettingsSwitchItem>(row).value, isFalse);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SettingsSwitchItem>(row).value, isTrue);
+      expect(container.read(settingsProvider).showAlbumTrackFormat, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        jsonDecode(prefs.getString('app_settings')!),
+        containsPair('showAlbumTrackFormat', true),
+      );
+    });
+
+    testWidgets('the artist pictures switch is off, saves on and is found '
+        'by search ($mornye)', (tester) async {
+      const title = 'Find artist pictures';
+      final container = await _pumpPage(tester, mornye: mornye, target: title);
+      final row = find.byWidgetPredicate(
+        (w) => w is SettingsSwitchItem && w.title == title,
+      );
+      expect(tester.widget<SettingsSwitchItem>(row).value, isFalse);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(tester.widget<SettingsSwitchItem>(row).value, isTrue);
+      expect(container.read(settingsProvider).libraryArtistPictures, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      expect(
+        jsonDecode(prefs.getString('app_settings')!),
+        containsPair('libraryArtistPictures', true),
+      );
+      final l10n = AppLocalizations.of(
+        tester.element(find.byType(LibrarySettingsPage)),
+      );
+      expect(
+        SettingsSearchCatalog(l10n).library
+            .where(
+              (entry) => entry.matches(SettingsSearchQuery('artist photo')),
+            )
+            .map((entry) => entry.title),
+        [title],
+      );
+    });
+
     testWidgets('a two-way choice that opens details by default ($mornye)', (
       tester,
     ) async {
       final container = await _pumpPage(tester, mornye: mornye);
+      final row = find.byWidgetPredicate(
+        (w) => w is SettingsSearchTarget && w.label == _title,
+      );
       expect(
-        mornye
-            ? find.byType(MornyeSegmentedControl)
-            : find.byType(SettingsSegmentedChoice<String>),
+        find.descendant(
+          of: row,
+          matching: mornye
+              ? find.byType(MornyeSegmentedControl)
+              : find.byType(SettingsSegmentedChoice<String>),
+        ),
         findsOneWidget,
       );
       expect(find.text(_detailsDescription), findsOneWidget);
@@ -196,24 +300,23 @@ void main() {
     });
   }
 
-  testWidgets('a CUE virtual track opens its details on a tap and keeps its '
-      'play button', (tester) async {
+  testWidgets('a song row plays on a tap and its button opens the details', (
+    tester,
+  ) async {
     SharedPreferences.setMockInitialValues({});
     final log = <String>[];
-    Widget row(String name, String path) => Consumer(
+    Widget row(String name) => Consumer(
       builder: (context, ref, _) => Row(
         children: [
           TextButton(
             onPressed: songRowTap(
               ref,
-              path: path,
               openDetails: () => log.add('details $name'),
               play: () => log.add('play $name'),
             ),
             child: Text('row $name'),
           ),
           SongRowButton(
-            path: path,
             playButton: Text('play button $name'),
             onOpenDetails: () {},
           ),
@@ -232,12 +335,7 @@ void main() {
           localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: Scaffold(
-            body: Column(
-              children: [
-                row('song', '/music/song.flac'),
-                row('cue', '/music/album.cue#track02'),
-              ],
-            ),
+            body: Column(children: [row('song'), row('album track')]),
           ),
         ),
       ),
@@ -245,10 +343,10 @@ void main() {
     await tester.pump();
 
     await tester.tap(find.text('row song'));
-    await tester.tap(find.text('row cue'));
-    expect(log, ['play song', 'details cue']);
-    // The song's button opens the details; the CUE track's still plays.
+    await tester.tap(find.text('row album track'));
+    expect(log, ['play song', 'play album track']);
+    // Both buttons open the details while a tap plays.
     expect(find.text('play button song'), findsNothing);
-    expect(find.text('play button cue'), findsOneWidget);
+    expect(find.text('play button album track'), findsNothing);
   });
 }

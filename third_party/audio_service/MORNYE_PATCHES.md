@@ -192,6 +192,13 @@ from the upstream package are not vendored.
   forgets the last window, so the next change goes out at once. In-app
   listeners and other platforms are unaffected. The queue-platform test
   covers it.
+- Android: interpret rapid presses of a headset's single multifunction button
+  (`HEADSETHOOK` or the Android-rerouted `MEDIA_PLAY_PAUSE`) as transport
+  gestures. One press toggles play/pause after Android's 300 ms multi-click
+  window, two presses skip forward and three or more skip back. Dedicated
+  next/previous keys still dispatch immediately, and a pending gesture is
+  discarded when the media session is released. `HeadsetClickTrackerTest.java`
+  covers the gesture mapping.
 
 Android 13+ still chooses the positions and built-in transport icons in System
 UI. We preserve real play/pause/previous/next semantics for headsets, lock screen

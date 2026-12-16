@@ -140,6 +140,27 @@ final playbackSpatialAudio = ValueNotifier<bool>(true);
 /// name. Empty until one is known; the output stays shared meanwhile.
 final playbackExclusiveDevice = ValueNotifier<String>('');
 
+/// Windows: Windows' id of the default output device, where libmpv and the
+/// Windows Dolby engine play. It changes when, for example, Bluetooth
+/// headphones connect or disconnect. Empty where the platform does not
+/// report it.
+final playbackOutputDevice = ValueNotifier<String>('');
+
+/// Asks the platform for the default output device's id now, as
+/// [playbackOutputDevice] names it; null where it cannot tell. Windows sets
+/// it at startup.
+Future<String?> Function() playbackOutputDeviceQuery = () async => null;
+
+/// Windows: the default output's volume as a gain, 0 when muted or at 0 %.
+/// Exclusive mode bypasses Windows' mixer, and on some devices, such as
+/// laptop speakers that report a hardware volume, the volume with it, so a
+/// deck that holds the device exclusively applies it itself: all of its
+/// level in decibels where the device reports a software volume, half where
+/// it reports a hardware volume it may apply as well. Null when Windows
+/// cannot read the current endpoint's volume, so its mixer handles it.
+/// Other platforms use unity gain.
+final playbackSoftwareOutputGain = ValueNotifier<double?>(1);
+
 /// Whether [playbackExclusiveOutput] took the device for the current track.
 enum ExclusiveOutputStatus {
   /// Off, or no track has opened the output since it was turned on.
@@ -224,7 +245,8 @@ abstract interface class PlaybackDeck {
   /// Loads a local file. The output flags request Android's native USB and
   /// exclusive paths; other decks ignore them, except that [requiresDsd]
   /// throws when the deck cannot play DSD. [usbMaxSampleRate] above zero is
-  /// the highest rate the direct USB driver may set on the DAC.
+  /// the highest rate the direct USB driver may set on the DAC, and
+  /// [usbDitherHighPass] picks high-pass dither for a song it converts.
   Future<void> setFileSource(
     String path, {
     bool preferBitPerfect = false,
@@ -234,6 +256,7 @@ abstract interface class PlaybackDeck {
     bool allowFixedVolume = false,
     bool dapExclusive = false,
     int usbMaxSampleRate = 0,
+    bool usbDitherHighPass = false,
   });
 
   /// Abandons a source that is still preparing, if any.

@@ -1,12 +1,10 @@
 import 'dart:async';
 import 'dart:io';
 
-import 'package:file_picker/file_picker.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:path/path.dart' as p;
 import 'package:mornye/controllers/extension_auth_launcher.dart';
 import 'package:mornye/controllers/metadata_editor_controller.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -14,6 +12,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
+import 'package:mornye/services/cover_image_picker.dart';
 import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/services/metadata_autofill_service.dart';
 import 'package:mornye/services/metadata_persistence_service.dart';
@@ -22,6 +21,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
@@ -29,6 +29,12 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopCheckRow;
+import 'package:mornye/widgets/discard_changes_dialog.dart';
+import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
 import 'package:mornye/widgets/lyrics_provider_picker.dart';
 import 'package:mornye/widgets/metadata_editor_fields.dart';
 import 'package:mornye/widgets/metadata_text_field.dart';
@@ -91,8 +97,8 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   final Set<String> _coverDetailLoads = {};
   String? _selectedMetadataProviderId;
   _AutoFillPreview? _autoFillPreview;
-  final GlobalKey<ScaffoldMessengerState> _sheetMessengerKey =
-      GlobalKey<ScaffoldMessengerState>();
+  // Below the sheet's own messenger, so its messages show over the sheet.
+  final GlobalKey<ScaffoldState> _sheetScaffoldKey = GlobalKey<ScaffoldState>();
 
   /// setState is @protected, so the extension part files route rebuilds
   /// through this forwarder.
@@ -179,7 +185,9 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                                 onTap: () =>
                                     Navigator.pop(sheetContext, items[index]),
                               ),
-                              if (index != items.length - 1)
+                              // Material rows are set apart by their gaps.
+                              if (sheetContext.isMornye &&
+                                  index != items.length - 1)
                                 Divider(
                                   height: 1,
                                   indent: 60,
@@ -203,19 +211,37 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   }
 
   void _showSheetSnackBar(String message) {
-    final snackBar = SnackBar(content: Text(message));
-    final messenger = _sheetMessengerKey.currentState;
-    if (messenger != null) {
-      messenger
-        ..hideCurrentSnackBar()
-        ..showSnackBar(snackBar);
+    final sheetContext = _sheetScaffoldKey.currentContext ?? context;
+    if (!sheetContext.mounted ||
+        ScaffoldMessenger.maybeOf(sheetContext) == null) {
       return;
     }
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(snackBar);
+    showAppSnackBar(sheetContext, content: Text(message));
   }
 
   late final MetadataEditorController _form;
+  late final Listenable _textChanges;
+  bool _textChanged = false;
   bool _fetchingMusicBrainz = false;
+
+  bool get _hasChanges =>
+      _form.hasChanges ||
+      _selectedCoverPath != null ||
+      _selectedMotionArtworkUrl != null ||
+      _coverMaxDimension != null;
+
+  // Rebuilds only when typing first changes a field or undoes the last edit.
+  void _onTextChanged() {
+    final changed = _form.hasChanges;
+    if (changed != _textChanged) setState(() => _textChanged = changed);
+  }
+
+  Future<void> _close() async {
+    if (!_saving && _hasChanges && !await showDiscardChangesDialog(context)) {
+      return;
+    }
+    if (mounted) Navigator.of(context).pop();
+  }
 
   /// Lets the user compare every enabled lyrics provider's result and puts
   /// the chosen lyrics in the field (saved with the other edits).
@@ -279,11 +305,13 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   void initState() {
     super.initState();
     _form = MetadataEditorController(widget.initialValues);
+    _textChanges = _form.textChanges..addListener(_onTextChanged);
     if (widget.saveTags == null) unawaited(_loadCurrentCoverPreview());
   }
 
   @override
   void dispose() {
+    _textChanges.removeListener(_onTextChanged);
     unawaited(_covers.dispose());
     _form.dispose();
     super.dispose();
@@ -360,25 +388,39 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
   @override
   Widget build(BuildContext context) {
     final cs = widget.colorScheme;
-
-    return Padding(
-      padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom),
-      child: DraggableScrollableSheet(
-        initialChildSize: 0.85,
-        minChildSize: 0.5,
-        maxChildSize: 0.95,
-        expand: false,
-        builder: (context, scrollController) => AppScaffoldMessenger(
-          key: _sheetMessengerKey,
-          child: Scaffold(
-            backgroundColor: Colors.transparent,
-            resizeToAvoidBottomInset: false,
-            body: Column(
-              children: [
+    // A swipe down on the header would close the sheet without asking, so
+    // while there are unsaved edits it asks instead.
+    final guardSwipe = _hasChanges && !_saving;
+    final info = desktopInfoLayout(context);
+    Widget swipeGuard(Widget child) => GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onVerticalDragStart: guardSwipe ? (_) {} : null,
+      onVerticalDragEnd: guardSwipe
+          ? (details) {
+              if ((details.primaryVelocity ?? 0) > 0) unawaited(_close());
+            }
+          : null,
+      child: child,
+    );
+    final sheet = DraggableScrollableSheet(
+      initialChildSize: 0.85,
+      minChildSize: 0.5,
+      maxChildSize: 0.95,
+      expand: false,
+      builder: (context, scrollController) => AppScaffoldMessenger(
+        child: Scaffold(
+          key: _sheetScaffoldKey,
+          backgroundColor: Colors.transparent,
+          resizeToAvoidBottomInset: false,
+          body: Column(
+            children: [
+              swipeGuard(
                 Padding(
                   padding: const EdgeInsets.only(top: 12, bottom: 8),
                   child: const AppSheetHandle(),
                 ),
+              ),
+              swipeGuard(
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
                   child: Row(
@@ -386,23 +428,31 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                       Expanded(
                         child: Text(
                           context.l10n.trackEditMetadata,
-                          style: Theme.of(context).textTheme.titleLarge
-                              ?.copyWith(fontWeight: FontWeight.bold),
+                          style: info
+                              ? desktopInfoHeadingStyle(context)
+                              : Theme.of(context).textTheme.titleLarge
+                                    ?.copyWith(fontWeight: FontWeight.bold),
                         ),
                       ),
                       if (_saving)
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                        const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: 12),
                           child: SizedBox(
                             width: 22,
                             height: 22,
-                            child: context.isMornye
-                                ? const CupertinoActivityIndicator()
-                                : const AppLoadingIndicator(
-                                    size: 22,
-                                    strokeWidth: 2,
-                                  ),
+                            child: AppLoadingIndicator(
+                              size: 22,
+                              strokeWidth: 2,
+                            ),
                           ),
+                        )
+                      else if (info)
+                        DesktopPushButton(
+                          accent: true,
+                          label: context.l10n.dialogSave,
+                          onPressed: _fetching || _fetchingMusicBrainz
+                              ? null
+                              : _save,
                         )
                       else
                         AppActionButton(
@@ -416,124 +466,143 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                               horizontal: 18,
                               vertical: 12,
                             ),
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(14),
-                            ),
                           ),
                         ),
                     ],
                   ),
                 ),
+              ),
+              // Each group of the info layout opens with its own hairline.
+              if (context.isMornye && !info)
                 Divider(
                   height: 1,
                   color: cs.outlineVariant.withValues(alpha: 0.5),
                 ),
-                Expanded(
-                  child: ListView(
-                    controller: scrollController,
-                    padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
-                    children: [
-                      if (widget.saveTags == null) ...[
-                        _buildCoverEditor(cs),
-                        _buildAutoFillSection(cs),
+              Expanded(
+                child: ListView(
+                  controller: scrollController,
+                  padding: const EdgeInsets.fromLTRB(20, 6, 20, 24),
+                  children: [
+                    if (widget.saveTags == null) ...[
+                      _buildCoverEditor(cs),
+                      _buildAutoFillSection(cs),
+                    ],
+                    MetadataEditorSectionCard(
+                      colorScheme: widget.colorScheme,
+                      icon: Icons.info_outline,
+                      title: context.l10n.trackMetadata,
+                      children: [
+                        MetadataTextField(
+                          cs,
+                          context.l10n.editMetadataFieldTitle,
+                          _form['title']!,
+                        ),
+                        MetadataTextField(
+                          cs,
+                          context.l10n.editMetadataFieldArtist,
+                          _form['artist']!,
+                        ),
+                        MetadataTextField(
+                          cs,
+                          context.l10n.editMetadataFieldAlbum,
+                          _form['album']!,
+                        ),
+                        MetadataTextField(
+                          cs,
+                          context.l10n.editMetadataFieldAlbumArtist,
+                          _form['album_artist']!,
+                        ),
+                        MetadataTextField(
+                          cs,
+                          context.l10n.editMetadataFieldDate,
+                          _form['date']!,
+                          hint: context.l10n.editMetadataFieldDateHint,
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: MetadataTextField(
+                                cs,
+                                context.l10n.editMetadataFieldTrackNum,
+                                _form['track_number']!,
+                                keyboard: TextInputType.number,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: MetadataTextField(
+                                cs,
+                                context.l10n.editMetadataFieldTrackTotal,
+                                _form['total_tracks']!,
+                                keyboard: TextInputType.number,
+                              ),
+                            ),
+                          ],
+                        ),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: MetadataTextField(
+                                cs,
+                                context.l10n.editMetadataFieldDiscNum,
+                                _form['disc_number']!,
+                                keyboard: TextInputType.number,
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: MetadataTextField(
+                                cs,
+                                context.l10n.editMetadataFieldDiscTotal,
+                                _form['total_discs']!,
+                                keyboard: TextInputType.number,
+                              ),
+                            ),
+                          ],
+                        ),
+                        MetadataTextField(
+                          cs,
+                          context.l10n.editMetadataFieldGenre,
+                          _form['genre']!,
+                        ),
+                        MetadataTextField(
+                          cs,
+                          context.l10n.editMetadataFieldIsrc,
+                          _form['isrc']!,
+                        ),
                       ],
-                      MetadataEditorSectionCard(
-                        colorScheme: widget.colorScheme,
-                        icon: Icons.info_outline,
-                        title: context.l10n.trackMetadata,
-                        children: [
-                          MetadataTextField(
-                            cs,
-                            context.l10n.editMetadataFieldTitle,
-                            _form['title']!,
-                          ),
-                          MetadataTextField(
-                            cs,
-                            context.l10n.editMetadataFieldArtist,
-                            _form['artist']!,
-                          ),
-                          MetadataTextField(
-                            cs,
-                            context.l10n.editMetadataFieldAlbum,
-                            _form['album']!,
-                          ),
-                          MetadataTextField(
-                            cs,
-                            context.l10n.editMetadataFieldAlbumArtist,
-                            _form['album_artist']!,
-                          ),
-                          MetadataTextField(
-                            cs,
-                            context.l10n.editMetadataFieldDate,
-                            _form['date']!,
-                            hint: context.l10n.editMetadataFieldDateHint,
-                          ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: MetadataTextField(
-                                  cs,
-                                  context.l10n.editMetadataFieldTrackNum,
-                                  _form['track_number']!,
-                                  keyboard: TextInputType.number,
-                                ),
+                    ),
+                    MetadataEditorSectionCard(
+                      colorScheme: widget.colorScheme,
+                      icon: Icons.lyrics_outlined,
+                      title: context.l10n.trackLyrics,
+                      children: [
+                        MetadataTextField(
+                          cs,
+                          context.l10n.trackLyrics,
+                          _form['lyrics']!,
+                          maxLines: 8,
+                          keyboard: TextInputType.multiline,
+                        ),
+                        if (info)
+                          Padding(
+                            padding: const EdgeInsetsDirectional.only(
+                              start:
+                                  metadataEditorLabelWidth +
+                                  desktopInfoLabelGap,
+                            ),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: SettingsFormPushButton(
+                                key: const ValueKey('find-lyrics-online'),
+                                title: context.l10n.editMetadataLyricsSearch,
+                                onPressed: _fetching || _saving
+                                    ? null
+                                    : _findLyricsOnline,
                               ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: MetadataTextField(
-                                  cs,
-                                  context.l10n.editMetadataFieldTrackTotal,
-                                  _form['total_tracks']!,
-                                  keyboard: TextInputType.number,
-                                ),
-                              ),
-                            ],
-                          ),
-                          Row(
-                            children: [
-                              Expanded(
-                                child: MetadataTextField(
-                                  cs,
-                                  context.l10n.editMetadataFieldDiscNum,
-                                  _form['disc_number']!,
-                                  keyboard: TextInputType.number,
-                                ),
-                              ),
-                              const SizedBox(width: 12),
-                              Expanded(
-                                child: MetadataTextField(
-                                  cs,
-                                  context.l10n.editMetadataFieldDiscTotal,
-                                  _form['total_discs']!,
-                                  keyboard: TextInputType.number,
-                                ),
-                              ),
-                            ],
-                          ),
-                          MetadataTextField(
-                            cs,
-                            context.l10n.editMetadataFieldGenre,
-                            _form['genre']!,
-                          ),
-                          MetadataTextField(
-                            cs,
-                            context.l10n.editMetadataFieldIsrc,
-                            _form['isrc']!,
-                          ),
-                        ],
-                      ),
-                      MetadataEditorSectionCard(
-                        colorScheme: widget.colorScheme,
-                        icon: Icons.lyrics_outlined,
-                        title: context.l10n.trackLyrics,
-                        children: [
-                          MetadataTextField(
-                            cs,
-                            context.l10n.trackLyrics,
-                            _form['lyrics']!,
-                            maxLines: 8,
-                            keyboard: TextInputType.multiline,
-                          ),
+                            ),
+                          )
+                        else
                           SizedBox(
                             width: double.infinity,
                             child: AppActionButton(
@@ -559,73 +628,88 @@ class _EditMetadataSheetState extends State<EditMetadataSheet> {
                               ),
                             ),
                           ),
+                      ],
+                    ),
+                    MetadataEditorSectionCard(
+                      colorScheme: widget.colorScheme,
+                      icon: Icons.tune,
+                      title: context.l10n.editMetadataAdvanced,
+                      onHeaderTap: () =>
+                          setState(() => _showAdvanced = !_showAdvanced),
+                      expanded: _showAdvanced,
+                      children: [
+                        if (_showAdvanced) ...[
+                          MetadataTextField(
+                            cs,
+                            context.l10n.editMetadataFieldLabel,
+                            _form['label']!,
+                          ),
+                          MetadataTextField(
+                            cs,
+                            context.l10n.editMetadataFieldCopyright,
+                            _form['copyright']!,
+                          ),
+                          MetadataTextField(
+                            cs,
+                            context.l10n.editMetadataFieldComposer,
+                            _form['composer']!,
+                          ),
+                          MetadataTextField(
+                            cs,
+                            context.l10n.trackAlbumType,
+                            _form['album_type']!,
+                            hint: context.l10n.editMetadataFieldAlbumTypeHint,
+                          ),
+                          MetadataEditorSwitchField(
+                            colorScheme: widget.colorScheme,
+                            label: context.l10n.editMetadataFieldExplicit,
+                            subtitle:
+                                context.l10n.editMetadataFieldExplicitHint,
+                            value: _form.explicit,
+                            onChanged: (value) =>
+                                setState(() => _form.explicit = value),
+                          ),
+                          MetadataTextField(
+                            cs,
+                            context.l10n.editMetadataFieldUpc,
+                            _form['upc']!,
+                            hint: context.l10n.editMetadataFieldUpcHint,
+                            keyboard: TextInputType.number,
+                            inputFormatters: [
+                              FilteringTextInputFormatter.digitsOnly,
+                              LengthLimitingTextInputFormatter(18),
+                            ],
+                          ),
+                          MetadataTextField(
+                            cs,
+                            context.l10n.editMetadataFieldComment,
+                            _form['comment']!,
+                            maxLines: 3,
+                          ),
                         ],
-                      ),
-                      MetadataEditorSectionCard(
-                        colorScheme: widget.colorScheme,
-                        icon: Icons.tune,
-                        title: context.l10n.editMetadataAdvanced,
-                        onHeaderTap: () =>
-                            setState(() => _showAdvanced = !_showAdvanced),
-                        expanded: _showAdvanced,
-                        children: [
-                          if (_showAdvanced) ...[
-                            MetadataTextField(
-                              cs,
-                              context.l10n.editMetadataFieldLabel,
-                              _form['label']!,
-                            ),
-                            MetadataTextField(
-                              cs,
-                              context.l10n.editMetadataFieldCopyright,
-                              _form['copyright']!,
-                            ),
-                            MetadataTextField(
-                              cs,
-                              context.l10n.editMetadataFieldComposer,
-                              _form['composer']!,
-                            ),
-                            MetadataTextField(
-                              cs,
-                              context.l10n.trackAlbumType,
-                              _form['album_type']!,
-                              hint: context.l10n.editMetadataFieldAlbumTypeHint,
-                            ),
-                            MetadataEditorSwitchField(
-                              colorScheme: widget.colorScheme,
-                              label: context.l10n.editMetadataFieldExplicit,
-                              subtitle:
-                                  context.l10n.editMetadataFieldExplicitHint,
-                              value: _form.explicit,
-                              onChanged: (value) =>
-                                  setState(() => _form.explicit = value),
-                            ),
-                            MetadataTextField(
-                              cs,
-                              context.l10n.editMetadataFieldUpc,
-                              _form['upc']!,
-                              hint: context.l10n.editMetadataFieldUpcHint,
-                              keyboard: TextInputType.number,
-                              inputFormatters: [
-                                FilteringTextInputFormatter.digitsOnly,
-                                LengthLimitingTextInputFormatter(18),
-                              ],
-                            ),
-                            MetadataTextField(
-                              cs,
-                              context.l10n.editMetadataFieldComment,
-                              _form['comment']!,
-                              maxLines: 3,
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ),
+                      ],
+                    ),
+                  ],
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
+        ),
+      ),
+    );
+    // Unsaved edits ask before back or a tap outside closes the sheet, as
+    // the lyrics editor does; a save in progress closes as before.
+    return PopScope(
+      canPop: _saving || !_hasChanges,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) unawaited(_close());
+      },
+      child: Builder(
+        builder: (context) => Padding(
+          padding: EdgeInsets.only(
+            bottom: MediaQuery.viewInsetsOf(context).bottom,
+          ),
+          child: sheet,
         ),
       ),
     );

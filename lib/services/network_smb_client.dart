@@ -5,7 +5,6 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:dart_smb2/dart_smb2.dart';
-import 'package:synchronized/synchronized.dart';
 
 /// The calls a [NetworkSmbClient] makes on a connected share: an [Smb2Pool]
 /// in the app. Handles are what the open calls return, passed back as is.
@@ -51,13 +50,12 @@ typedef _SmbSessionKey = ({String id, NetworkSmbLogin login});
 
 /// SMB2/3 only. Native network and crypto work runs off the UI isolate.
 ///
-/// Serialize native calls across pools: libsmb2 maintains a process-wide
-/// context list. Lock individual reads, never an entire audio stream, so cover
-/// and metadata requests can run between bounded playback chunks.
+/// Calls take no lock: each pool worker owns its libsmb2 context and serves
+/// its calls in turn. Read in bounded chunks, never an entire audio stream in
+/// one call, so other requests on the worker run between playback chunks.
 class NetworkSmbClient {
   NetworkSmbClient._(this._share, this.path, this._release, [this._broken]);
 
-  static final _native = Lock();
   final NetworkSmbShare _share;
   final String path;
   final FutureOr<void> Function() _release;
@@ -80,12 +78,8 @@ class NetworkSmbClient {
       encrypt: encrypt,
       timeout: timeout,
     );
-    final share = await _native.synchronized(() => _connectPool(login));
-    return NetworkSmbClient._(
-      share,
-      path,
-      () => _native.synchronized(share.disconnect),
-    );
+    final share = await _connectPool(login);
+    return NetworkSmbClient._(share, path, share.disconnect);
   }
 
   static ({NetworkSmbLogin login, String path}) _target(
@@ -111,13 +105,13 @@ class NetworkSmbClient {
     );
   }
 
-  /// Runs [action] under the native lock. A failure that may come from a
-  /// shared session rather than the path retires that session. Answers
-  /// about a path carry it; a refused reconnect, which the pool repeats for
-  /// minutes without asking the server, does not.
+  /// Runs [action]. A failure that may come from a shared session rather
+  /// than the path retires that session. Answers about a path carry it; a
+  /// refused reconnect, which the pool repeats for minutes without asking
+  /// the server, does not.
   Future<T> _call<T>(Future<T> Function() action) async {
     try {
-      return await _native.synchronized(action);
+      return await action();
     } catch (error) {
       if (_breaksSession(error)) _broken?.call();
       rethrow;
@@ -150,14 +144,12 @@ class NetworkSmbClient {
     required String password,
     required String domain,
     required Duration timeout,
-  }) => _native.synchronized(
-    () => Smb2Pool.listSharesOn(
-      host: target.hasPort ? target.authority : target.host,
-      user: username,
-      password: password,
-      domain: domain,
-      timeout: timeout,
-    ),
+  }) => Smb2Pool.listSharesOn(
+    host: target.hasPort ? target.authority : target.host,
+    user: username,
+    password: password,
+    domain: domain,
+    timeout: timeout,
   );
 
   Future<Smb2Stat> stat() => _call(() => _share.stat(path));
@@ -281,13 +273,18 @@ class NetworkSmbClient {
 /// its connection, or after a call on it fails in a way the session may have
 /// caused; leases still holding it finish first. Its own worker reconnects a
 /// dropped connection and repeats the call once, as a new session would.
+///
+/// A read session keeps a few connections, so two files stream side by side
+/// and a listing does not wait behind them. A write session keeps one.
 class NetworkSmbSessions {
   NetworkSmbSessions({
     Future<NetworkSmbShare> Function(NetworkSmbLogin login)? open,
     this.idle = const Duration(seconds: 20),
-  }) : _open = open ?? _connectPool;
+  }) : _open = open ?? _connectPool,
+       _openShared = open ?? _connectReadPool;
 
   final Future<NetworkSmbShare> Function(NetworkSmbLogin login) _open;
+  final Future<NetworkSmbShare> Function(NetworkSmbLogin login) _openShared;
   final Duration idle;
   final _current = <_SmbSessionKey, _SmbSession>{};
   final _live = <_SmbSession>{};
@@ -309,14 +306,8 @@ class NetworkSmbSessions {
       encrypt: encrypt,
       timeout: timeout,
     );
-    final share = await NetworkSmbClient._native.synchronized(
-      () => _open(login),
-    );
-    return NetworkSmbClient._(
-      share,
-      path,
-      () => NetworkSmbClient._native.synchronized(share.disconnect),
-    );
+    final share = await _open(login);
+    return NetworkSmbClient._(share, path, share.disconnect);
   }
 
   /// A client for [target] on the shared session of connection [id] and
@@ -378,10 +369,7 @@ class NetworkSmbSessions {
   }
 
   _SmbSession _start(_SmbSessionKey key) {
-    final session = _SmbSession(
-      key,
-      NetworkSmbClient._native.synchronized(() => _open(key.login)),
-    );
+    final session = _SmbSession(key, Future.sync(() => _openShared(key.login)));
     _live.add(session);
     return session;
   }
@@ -408,7 +396,7 @@ class NetworkSmbSessions {
       session.closing ??= () async {
         try {
           final share = await session.share;
-          await NetworkSmbClient._native.synchronized(share.disconnect);
+          await share.disconnect();
         } catch (_) {
           // A session that never opened has nothing to close.
         } finally {
@@ -428,25 +416,44 @@ class _SmbSession {
   Future<void>? closing;
 }
 
-Future<NetworkSmbShare> _connectPool(NetworkSmbLogin login) async => _PoolShare(
-  await Smb2Pool.connect(
-    host: login.host,
-    share: login.share,
-    user: login.username,
-    password: login.password,
-    domain: login.domain,
-    workers: 1,
-    timeout: login.timeout,
-    // Encryption exists only in SMB 3.x, so never fall back to 2.x with it.
-    seal: login.encrypt,
-    version: login.encrypt ? Smb2Version.any3 : Smb2Version.any,
-  ),
-);
+Future<Smb2Pool> _pool(NetworkSmbLogin login, {int workers = 1}) =>
+    Smb2Pool.connect(
+      host: login.host,
+      share: login.share,
+      user: login.username,
+      password: login.password,
+      domain: login.domain,
+      workers: workers,
+      timeout: login.timeout,
+      // Encryption exists only in SMB 3.x, so never fall back to 2.x with it.
+      seal: login.encrypt,
+      version: login.encrypt ? Smb2Version.any3 : Smb2Version.any,
+    );
 
+Future<NetworkSmbShare> _connectPool(NetworkSmbLogin login) async =>
+    _PoolShare(await _pool(login));
+
+/// One connection proves the login before two more open for file reads, so
+/// a refused password is tried once and not on every connection.
+Future<NetworkSmbShare> _connectReadPool(NetworkSmbLogin login) async =>
+    _PoolShare(await _pool(login), _pool(login, workers: 2));
+
+typedef _PoolHandle = ({Smb2Pool pool, Smb2PoolHandle handle});
+
+/// One pool for every call. With [files], that pool takes the file reads
+/// once it is connected; before that, or when the server refuses it, they
+/// stay on the first.
 final class _PoolShare implements NetworkSmbShare {
-  _PoolShare(this._pool);
+  _PoolShare(this._pool, [Future<Smb2Pool>? files]) {
+    _opening = files?.then<Smb2Pool?>(
+      (pool) => _files = pool,
+      onError: (Object _) => null,
+    );
+  }
 
   final Smb2Pool _pool;
+  Smb2Pool? _files;
+  Future<Smb2Pool?>? _opening;
 
   @override
   Future<List<Smb2DirEntry>> listDirectory(String path) =>
@@ -468,41 +475,60 @@ final class _PoolShare implements NetworkSmbShare {
   Future<void> rename(String from, String to) => _pool.rename(from, to);
 
   @override
-  Future<Object> openFile(String path) => _pool.openFile(path);
+  Future<Object> openFile(String path) async {
+    final pool = _files ?? _pool;
+    return (pool: pool, handle: await pool.openFile(path));
+  }
 
   @override
-  Future<(Object, int)> openFileWithSize(String path) =>
-      _pool.openFileWithSize(path);
+  Future<(Object, int)> openFileWithSize(String path) async {
+    final pool = _files ?? _pool;
+    final (handle, size) = await pool.openFileWithSize(path);
+    return ((pool: pool, handle: handle), size);
+  }
 
   @override
-  Future<Object> openFileWrite(String path) => _pool.openFileWrite(path);
+  Future<Object> openFileWrite(String path) async =>
+      (pool: _pool, handle: await _pool.openFileWrite(path));
 
   @override
   Future<Uint8List> readFromHandle(
     Object handle, {
     required int offset,
     required int length,
-  }) => _pool.readFromHandle(
-    handle as Smb2PoolHandle,
-    offset: offset,
-    length: length,
-  );
+  }) {
+    final (:pool, handle: file) = handle as _PoolHandle;
+    return pool.readFromHandle(file, offset: offset, length: length);
+  }
 
   @override
   Future<void> writeToHandle(
     Object handle,
     Uint8List data, {
     required int offset,
-  }) => _pool.writeToHandle(handle as Smb2PoolHandle, data, offset: offset);
+  }) {
+    final (:pool, handle: file) = handle as _PoolHandle;
+    return pool.writeToHandle(file, data, offset: offset);
+  }
 
   @override
-  Future<void> fsyncHandle(Object handle) =>
-      _pool.fsyncHandle(handle as Smb2PoolHandle);
+  Future<void> fsyncHandle(Object handle) {
+    final (:pool, handle: file) = handle as _PoolHandle;
+    return pool.fsyncHandle(file);
+  }
 
   @override
-  Future<void> closeHandle(Object handle) =>
-      _pool.closeHandle(handle as Smb2PoolHandle);
+  Future<void> closeHandle(Object handle) {
+    final (:pool, handle: file) = handle as _PoolHandle;
+    return pool.closeHandle(file);
+  }
 
   @override
-  Future<void> disconnect() => _pool.disconnect();
+  Future<void> disconnect() async {
+    try {
+      await _pool.disconnect();
+    } finally {
+      await (await _opening)?.disconnect();
+    }
+  }
 }

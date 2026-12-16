@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Danh bạ các đài phát thanh trực tiếp do cộng đồng duy trì.",
   "aboutLinks": "Liên kết",
   "@aboutLinks": {
     "description": "Section for external links"
@@ -2158,6 +2159,8 @@
   "@trackDiscNumber": {
     "description": "Metadata label - disc number"
   },
+  "albumTrackFormatSetting": "Hiện định dạng tệp trong album",
+  "albumTrackDurationSetting": "Thời lượng bài hát trong album",
   "trackDuration": "Thời lượng",
   "@trackDuration": {
     "description": "Metadata label - track length"
@@ -8285,18 +8288,6 @@
         "type": "String"
       }
     }
-  },
-  "homeTaglineListening": "Hôm nay nghe gì nào?",
-  "@homeTaglineListening": {
-    "description": "Rotating Home prompt under the greeting"
-  },
-  "homeTaglineLink": "Có sẵn liên kết nhạc? Dán ngay vào ô tìm kiếm nhé",
-  "@homeTaglineLink": {
-    "description": "Rotating Home prompt explaining that links can be pasted into search"
-  },
-  "homeTaglineDiscover": "Khám phá album yêu thích tiếp theo của bạn",
-  "@homeTaglineDiscover": {
-    "description": "Rotating Home prompt under the greeting"
   },
   "homeContinueListening": "Tiếp tục thưởng thức",
   "@homeContinueListening": {

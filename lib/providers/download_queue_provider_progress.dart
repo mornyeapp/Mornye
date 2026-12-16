@@ -12,7 +12,8 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
     // Native progress maps are only read here, so view them without copying
     // the queue map and every item map on each tick.
     final items = rawItems is Map ? rawItems : const <Object?, Object?>{};
-    final lookup = state.lookup;
+    final queue = state;
+    final lookup = queue.lookup;
     _progressTracker.pruneLogs(lookup);
     final queuedCount = lookup.queuedCount;
     final downloadingCount = lookup.activeDownloadsCount;
@@ -21,14 +22,15 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
     bool hasFinalizingItem = lookup.finalizingCount > 0;
     String? finalizingTrackName = firstFinalizing?.track.name;
     String? finalizingArtistName = firstFinalizing?.track.artistName;
-    final replacements = <int, DownloadItem>{};
+    Map<int, DownloadItem>? replacements;
 
     for (final entry in items.entries) {
       final itemId = entry.key.toString();
-      final localItem = lookup.byItemId[itemId];
-      if (localItem == null) {
+      final index = lookup.indexByItemId[itemId];
+      if (index == null) {
         continue;
       }
+      final localItem = queue.items[index];
       if (_isPausePending(itemId)) {
         PlatformBridge.clearItemProgress(itemId).catchError((_) {});
         continue;
@@ -55,7 +57,7 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
       final sample = DownloadProgressSample.fromNative(rawItemProgress);
       final next = sample.applyTo(localItem);
       if (!identical(next, localItem)) {
-        replacements[lookup.indexByItemId[itemId]!] = next;
+        (replacements ??= {})[index] = next;
       }
       if (sample.status == 'finalizing') {
         hasFinalizingItem = true;
@@ -91,8 +93,8 @@ extension _DownloadQueueProgress on DownloadQueueNotifier {
       }
     }
 
-    if (replacements.isNotEmpty) {
-      state = state.withItemReplacements(replacements);
+    if (replacements != null) {
+      state = queue.withItemReplacements(replacements);
     }
 
     if (hasFinalizingItem && finalizingTrackName != null) {

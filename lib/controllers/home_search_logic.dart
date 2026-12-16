@@ -59,6 +59,22 @@ enum HomeSearchSortOption {
   dateDesc,
 }
 
+/// Release dates in the chosen direction. A song without a release date
+/// always sorts last, in both directions.
+int _compareSearchReleaseDates(
+  String? first,
+  String? second, {
+  required bool newest,
+}) {
+  final firstDate = (first ?? '').trim();
+  final secondDate = (second ?? '').trim();
+  if (firstDate.isEmpty && secondDate.isEmpty) return 0;
+  if (firstDate.isEmpty) return 1;
+  if (secondDate.isEmpty) return -1;
+  final order = firstDate.compareTo(secondDate);
+  return newest ? -order : order;
+}
+
 List<T> sortHomeSearchItems<T>({
   required List<T> items,
   required HomeSearchSortOption option,
@@ -66,41 +82,64 @@ List<T> sortHomeSearchItems<T>({
   required String Function(T) artistOf,
   required int Function(T) durationOf,
   required String? Function(T) dateOf,
+  String Function(T)? albumOf,
+  int? Function(T)? discOf,
+  int? Function(T)? trackOf,
 }) {
-  if (option == HomeSearchSortOption.defaultOrder) return items;
+  List<T> byText(String Function(T) read, {required bool descending}) {
+    // Normalize each title or artist once, outside the sort comparisons.
+    final keyed = [for (final item in items) (read(item).toLowerCase(), item)];
+    keyed.sort(
+      (a, b) => descending ? b.$1.compareTo(a.$1) : a.$1.compareTo(b.$1),
+    );
+    return [for (final entry in keyed) entry.$2];
+  }
 
-  final sorted = List<T>.of(items);
   switch (option) {
     case HomeSearchSortOption.defaultOrder:
-      break;
+      return items;
     case HomeSearchSortOption.titleAsc:
-      sorted.sort(
-        (a, b) => nameOf(a).toLowerCase().compareTo(nameOf(b).toLowerCase()),
-      );
     case HomeSearchSortOption.titleDesc:
-      sorted.sort(
-        (a, b) => nameOf(b).toLowerCase().compareTo(nameOf(a).toLowerCase()),
+      return byText(
+        nameOf,
+        descending: option == HomeSearchSortOption.titleDesc,
       );
     case HomeSearchSortOption.artistAsc:
-      sorted.sort(
-        (a, b) =>
-            artistOf(a).toLowerCase().compareTo(artistOf(b).toLowerCase()),
-      );
     case HomeSearchSortOption.artistDesc:
-      sorted.sort(
-        (a, b) =>
-            artistOf(b).toLowerCase().compareTo(artistOf(a).toLowerCase()),
+      return byText(
+        artistOf,
+        descending: option == HomeSearchSortOption.artistDesc,
       );
     case HomeSearchSortOption.durationAsc:
-      sorted.sort((a, b) => durationOf(a).compareTo(durationOf(b)));
+      return List.of(items)
+        ..sort((a, b) => durationOf(a).compareTo(durationOf(b)));
     case HomeSearchSortOption.durationDesc:
-      sorted.sort((a, b) => durationOf(b).compareTo(durationOf(a)));
+      return List.of(items)
+        ..sort((a, b) => durationOf(b).compareTo(durationOf(a)));
     case HomeSearchSortOption.dateAsc:
-      sorted.sort((a, b) => (dateOf(a) ?? '').compareTo(dateOf(b) ?? ''));
     case HomeSearchSortOption.dateDesc:
-      sorted.sort((a, b) => (dateOf(b) ?? '').compareTo(dateOf(a) ?? ''));
+      // Songs of one album stay together, in track order.
+      final newest = option == HomeSearchSortOption.dateDesc;
+      return List.of(items)..sort((a, b) {
+        final date = _compareSearchReleaseDates(
+          dateOf(a),
+          dateOf(b),
+          newest: newest,
+        );
+        if (date != 0) return date;
+        final album = (albumOf?.call(a) ?? '').toLowerCase().compareTo(
+          (albumOf?.call(b) ?? '').toLowerCase(),
+        );
+        if (album != 0) return album;
+        final disc = (discOf?.call(a) ?? 1).compareTo(discOf?.call(b) ?? 1);
+        if (disc != 0) return disc;
+        final number = (trackOf?.call(a) ?? 999).compareTo(
+          trackOf?.call(b) ?? 999,
+        );
+        if (number != 0) return number;
+        return nameOf(a).toLowerCase().compareTo(nameOf(b).toLowerCase());
+      });
   }
-  return sorted;
 }
 
 /// Provider and filter selection rules shared by the home search surface and
@@ -135,24 +174,6 @@ class HomeSearchProviderPolicy {
     List<Extension> extensions,
   ) {
     return resolveProvider(explicitSearchProvider, extensions) != null;
-  }
-
-  /// Keeps the Home search surface stable while extension/provider state is
-  /// being reconciled. A transient missing search capability must not remove
-  /// the field above an already-visible Home feed; changing providers should
-  /// never be required just to make Search reappear.
-  static bool shouldShowSearchBar({
-    required bool hasSearchProvider,
-    required bool isSearchProviderLoading,
-    required bool hasHomeFeedExtension,
-    required bool hasExploreContent,
-    required bool hasSearchInput,
-  }) {
-    return hasSearchProvider ||
-        isSearchProviderLoading ||
-        hasHomeFeedExtension ||
-        hasExploreContent ||
-        hasSearchInput;
   }
 
   static String? sanitizeFilter(

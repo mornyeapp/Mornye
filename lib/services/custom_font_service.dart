@@ -3,6 +3,7 @@ import 'dart:isolate';
 
 import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/services/platform_bridge.dart';
 import 'package:path_provider/path_provider.dart';
 
 /// Copies imported fonts into app storage; never persists a picker/container path.
@@ -30,10 +31,14 @@ class CustomFontService {
     await loader.load();
   }
 
-  static void validate(Uint8List bytes) {
-    if (bytes.length < 12 || bytes.length > maxBytes) {
+  static void _checkSize(int length) {
+    if (length < 12 || length > maxBytes) {
       throw const FormatException('Invalid font size');
     }
+  }
+
+  static void validate(Uint8List bytes) {
+    _checkSize(bytes.length);
     final data = ByteData.sublistView(bytes);
     final signature = data.getUint32(0);
     if (signature != 0x00010000 && signature != 0x4f54544f) {
@@ -58,28 +63,83 @@ class CustomFontService {
     return sha256.convert(bytes).toString();
   }
 
-  // Hashing a large font would block the UI isolate (at launch, for restore).
-  static Future<String> _idOf(Uint8List bytes) =>
-      Isolate.run(() => _validatedId(bytes));
+  static Future<String> _idOf(Uint8List bytes) async {
+    final Map<String, dynamic> result;
+    try {
+      result = await PlatformBridge.runNativeDataJob({
+        'operation': 'validate_custom_font',
+      }, bytes: bytes);
+    } on MissingPluginException {
+      return Isolate.run(() => _validatedId(bytes));
+    }
+    final invalid = result['invalid'];
+    if (invalid is String &&
+        const {
+          'Invalid font size',
+          'Expected a TTF or OTF font',
+          'Invalid font table directory',
+          'Truncated font table',
+        }.contains(invalid) &&
+        !result.containsKey('sha256')) {
+      throw FormatException(invalid);
+    }
+    final id = result['sha256'];
+    if (id is String &&
+        id.length == 64 &&
+        _idPattern.hasMatch(id) &&
+        !result.containsKey('invalid')) {
+      return id;
+    }
+    throw const FormatException('Invalid font validation response');
+  }
 
-  static Future<Uint8List?> _readStored(String path, String id) =>
-      Isolate.run(() async {
-        final file = File(path);
-        if (await file.length() > maxBytes) return null;
-        final bytes = await file.readAsBytes();
-        return _validatedId(bytes) == id ? bytes : null;
-      });
+  static Future<Uint8List?> _readStored(String path) async {
+    final file = await File(path).open();
+    try {
+      final length = await file.length();
+      _checkSize(length);
+      var bytes = await file.read(length);
+      if (bytes.length < length) {
+        var offset = bytes.length;
+        if (offset == 0) return null;
+        bytes = Uint8List(length)..setRange(0, offset, bytes);
+        while (offset < length) {
+          final count = await file.readInto(bytes, offset, length);
+          if (count == 0) return null;
+          offset += count;
+        }
+      }
+      // A growing file must still fit the size that was validated.
+      if (await file.readByte() != -1) return null;
+      return bytes;
+    } finally {
+      await file.close();
+    }
+  }
 
-  Future<String> import(Uint8List bytes) async {
+  Future<String> import(Uint8List source) async {
+    _checkSize(source.length);
+    // The picker or caller can reuse its buffer while validation is in flight.
+    final bytes = Uint8List.fromList(source).asUnmodifiableView();
     final id = await _idOf(bytes);
     await _load(id, bytes);
     final directory = await _directory();
     final destination = File('${directory.path}/$id.font');
     if (!await destination.exists()) {
-      final staged = await File(
-        '${directory.path}/$id.tmp',
-      ).writeAsBytes(bytes, flush: true);
-      await staged.rename(destination.path);
+      final staging = await directory.createTemp('.install-');
+      try {
+        final staged = await File(
+          '${staging.path}/font',
+        ).writeAsBytes(bytes, flush: true);
+        try {
+          await staged.rename(destination.path);
+        } on FileSystemException {
+          // A concurrent import can already have published this digest.
+          if (!await destination.exists()) rethrow;
+        }
+      } finally {
+        await staging.delete(recursive: true);
+      }
     }
     return id;
   }
@@ -99,11 +159,8 @@ class CustomFontService {
   Future<String?> restore(String id) async {
     if (!_idPattern.hasMatch(id)) return null;
     try {
-      final bytes = await _readStored(
-        '${(await _directory()).path}/$id.font',
-        id,
-      );
-      if (bytes == null) return null;
+      final bytes = await _readStored('${(await _directory()).path}/$id.font');
+      if (bytes == null || await _idOf(bytes) != id) return null;
       return await _load(id, bytes);
     } catch (_) {
       // Missing fonts after restoring preferences fall back to the theme font.

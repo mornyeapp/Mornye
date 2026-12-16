@@ -8,6 +8,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -157,6 +158,30 @@ void main() {
       expect(findByTooltip('Close'), mornye ? findsNothing : findsOneWidget);
       await tester.pumpWidget(const SizedBox.shrink());
     }
+  });
+
+  testWidgets('a Mornye computer\'s panel is tinted nearly solid', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      mornye: true,
+      (context) => showAppBottomSheet<void>(
+        context: context,
+        title: 'Title',
+        builder: (_) => const Text('Body'),
+      ),
+    );
+    // Its text sits over whole pages, so the page must not show through it.
+    final glass = tester.widget<MornyeGlassPanel>(
+      find.descendant(
+        of: find.byKey(_dialogKey),
+        matching: find.byType(MornyeGlassPanel),
+      ),
+    );
+    expect(glass.tintOpacity, MornyeGlassPanel.desktopPanelTint);
+    expect(glass.refracts, isFalse);
+    expect(MornyeGlassPanel.desktopPanelTint, greaterThan(0.9));
   });
 
   group('Material alert dialogs stay within M3 widths', () {

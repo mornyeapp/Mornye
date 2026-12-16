@@ -157,6 +157,8 @@ class LibraryDatabase {
     required bool includeLocal,
     int limit = 40,
     int offset = 0,
+    bool typosOnly = false,
+    bool Function()? isCancelled,
   }) async {
     final db = await database;
     await _ensureHistoryAttached(db);
@@ -177,20 +179,22 @@ class LibraryDatabase {
             includeLocal: includeLocal,
             limit: limit,
             offset: offset,
+            typosOnly: typosOnly,
+            isCancelled: isCancelled,
           ),
       rebuild: false,
     );
   }
 
-  /// Lyrics keeps a disposable cache beside the authoritative song indexes.
-  Future<Database> openLyricsSearchDatabase() async {
+  /// The library connection with download history attached as history_db.
+  Future<Database> openWithHistory() async {
     final db = await database;
     await _ensureHistoryAttached(db);
     return db;
   }
 
   Future<void> invalidateLyricsSearch(String path) async {
-    final db = await openLyricsSearchDatabase();
+    final db = await openWithHistory();
     await LibraryLyricsSearchStore.invalidateStored(db, path);
   }
 
@@ -217,6 +221,8 @@ class LibraryDatabase {
         rethrow;
       }
     }
+    // From here every write transaction on this connection locks history.db.
+    sqlite.joinWriterQueue(db, sqlite.historyWriterQueue);
     _historyAttached = true;
   }
 
@@ -235,7 +241,7 @@ class LibraryDatabase {
     String? albumArtist,
     String artistName,
   ) {
-    return '${normalizeLookupText(albumName)}|${normalizeLookupText(albumArtist ?? artistName)}';
+    return sqlite.libraryAlbumKey(albumName, albumArtist, artistName);
   }
 
   /// Removes rows from one source whose normalized path keys already exist in
@@ -580,6 +586,28 @@ class LibraryDatabase {
     includeLocal: includeLocal,
   );
 
+  /// The release date, format and resolution of the Library songs with
+  /// [matchKeys]; see [LibraryQueueStore.detailsOfSongs].
+  Future<List<Map<String, Object?>>> getDetailsOfSongs(
+    List<String> matchKeys, {
+    required bool includeLocal,
+  }) => _queueRead(
+    (store) => store.detailsOfSongs(matchKeys, includeLocal: includeLocal),
+    includeLocal: includeLocal,
+  );
+
+  /// Genre, release date, format, bit depth and sample rate of each song
+  /// among [matchKeys] in a single pass; see
+  /// [LibraryQueueStore.genresAndDetailsOfSongs].
+  Future<List<Map<String, Object?>>> getGenresAndDetailsOfSongs(
+    List<String> matchKeys, {
+    required bool includeLocal,
+  }) => _queueRead(
+    (store) =>
+        store.genresAndDetailsOfSongs(matchKeys, includeLocal: includeLocal),
+    includeLocal: includeLocal,
+  );
+
   Future<List<Map<String, dynamic>>> getQueueLocalAlbumTracks(
     String albumName,
     String artistName,
@@ -594,6 +622,18 @@ class LibraryDatabase {
           'COALESCE(disc_number, 0), COALESCE(track_number, 0), track_name',
     );
     return rows.map(LibraryRowMapper.decode).toList(growable: false);
+  }
+
+  /// The place each scanned song of an album holds and the totals its tags
+  /// give: `disc`, `track_number`, `total_tracks` and `total_discs`.
+  Future<List<Map<String, Object?>>> getAlbumSlotRows(String albumKey) async {
+    final db = await database;
+    return db.rawQuery(
+      'SELECT COALESCE(NULLIF(disc_number, 0), 1) AS disc, track_number, '
+      'total_tracks, total_discs FROM $visibleLibraryView '
+      'WHERE album_key = ? AND track_number > 0',
+      [albumKey],
+    );
   }
 
   Future<List<Map<String, dynamic>>> getQueueLocalAlbumTracksByKey(
@@ -728,6 +768,9 @@ class LibraryDatabase {
     final byId = <String, Map<String, dynamic>>{};
     final byIsrc = <String, Map<String, dynamic>>{};
     final byMatchKey = <String, Map<String, dynamic>>{};
+    final indexByAlbum = requests.any(
+      (request) => request.albumName?.isNotEmpty == true,
+    );
 
     Future<void> loadColumn(
       String column,
@@ -742,6 +785,7 @@ class LibraryDatabase {
         destination: destination,
         mapRow: LibraryRowMapper.decode,
         orderBy: "file_path LIKE 'network://%', id",
+        indexByAlbum: indexByAlbum,
       );
     }
 
@@ -759,11 +803,15 @@ class LibraryDatabase {
 
     return requests
         .map((request) {
-          final id = request.id?.trim() ?? '';
+          String key(String value) =>
+              sqlite.albumLookupKey(value, request.albumName);
+          final id = key(request.id?.trim() ?? '');
           if (id.isNotEmpty && byId[id] != null) return byId[id];
-          final isrc = request.isrc?.trim() ?? '';
+          final isrc = key(request.isrc?.trim() ?? '');
           if (isrc.isNotEmpty && byIsrc[isrc] != null) return byIsrc[isrc];
-          return byMatchKey[matchKeyFor(request.trackName, request.artistName)];
+          return byMatchKey[key(
+            matchKeyFor(request.trackName, request.artistName),
+          )];
         })
         .toList(growable: false);
   }
@@ -819,6 +867,11 @@ class LibraryDatabase {
 
   Future<List<String>> getPhysicalFileIds(Iterable<String> filePaths) async =>
       sqlite.findPhysicalFileRowIds(await database, 'library', filePaths);
+
+  Future<Map<String, String>> getPhysicalFileIdsByPath(
+    Iterable<String> filePaths,
+  ) async =>
+      sqlite.findPhysicalFileRowIdsByPath(await database, 'library', filePaths);
 
   Future<void> deleteByPath(String filePath) async {
     final db = await database;

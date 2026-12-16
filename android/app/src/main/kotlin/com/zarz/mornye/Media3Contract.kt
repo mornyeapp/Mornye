@@ -56,6 +56,18 @@ internal object Media3Errors {
 
     fun sourceDetails(errorCode: String): Map<String, Any?> = mapOf("errorCode" to errorCode)
 
+    /** Exception messages and stack file names can contain paths or URLs. */
+    fun diagnostic(error: Throwable): String =
+        generateSequence(error) { it.cause }.take(4).joinToString(" caused by ") { cause ->
+            buildString {
+                append(cause.javaClass.name)
+                for (frame in cause.stackTrace.take(2)) {
+                    append(" at ${frame.className}.${frame.methodName}")
+                    if (frame.lineNumber > 0) append(":${frame.lineNumber}")
+                }
+            }
+        }
+
     /** A failure after `setSource` replied; [prepared] picks the message. */
     fun errorEvent(errorCode: String, prepared: Boolean): Map<String, Any?> = mapOf(
         "event" to "error",
@@ -63,6 +75,29 @@ internal object Media3Errors {
         "errorCode" to errorCode,
         "prepared" to prepared,
     )
+}
+
+/**
+ * The position being heard. media3 1.11.1 lets its playback thread sleep
+ * until the output needs more audio (half the buffered time, up to a
+ * second) and `Player.getCurrentPosition` returns the value of the last
+ * wake, not the time since, so lyrics ran up to that far behind the song.
+ */
+internal object Media3Position {
+    /** The longest media3 sleeps while playing; an older refresh is not the audio clock's. */
+    const val MAX_AGE_MS = 1000L
+
+    /**
+     * [refreshedMs] is media3's position, refreshed [ageMs] ago. While
+     * [playing] the time since is added at [speed], up to [durationMs]
+     * when the duration is known.
+     */
+    fun heard(refreshedMs: Long, playing: Boolean, ageMs: Long, speed: Float, durationMs: Long): Long {
+        val refreshed = refreshedMs.coerceAtLeast(0)
+        if (!playing || ageMs !in 0..MAX_AGE_MS) return refreshed
+        val position = refreshed + (ageMs * speed).toLong()
+        return if (durationMs > 0) position.coerceAtMost(maxOf(durationMs, refreshed)) else position
+    }
 }
 
 /**

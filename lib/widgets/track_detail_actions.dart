@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/track.dart';
@@ -10,11 +11,14 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/view_queue_snackbar_action.dart';
 
 /// Shared single-track "add to queue" flow for detail screens: shows the
@@ -28,6 +32,9 @@ void downloadSingleTrack(
   String? playlistName,
   int? playlistPosition,
   bool forceQualityPicker = false,
+
+  /// Saves beside an existing file of the same name instead of skipping.
+  bool keepBoth = false,
 }) {
   final settings = ref.read(settingsProvider);
 
@@ -54,6 +61,7 @@ void downloadSingleTrack(
               qualityOverride: quality,
               playlistName: playlistName,
               playlistPosition: playlistPosition,
+              keepBoth: keepBoth,
             );
         notifyQueued();
       },
@@ -66,8 +74,9 @@ void downloadSingleTrack(
     );
     if (service.isEmpty) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.extensionsNoDownloadProvider),
       );
       return;
     }
@@ -78,6 +87,7 @@ void downloadSingleTrack(
           service,
           playlistName: playlistName,
           playlistPosition: playlistPosition,
+          keepBoth: keepBoth,
         );
     notifyQueued();
   }
@@ -121,7 +131,9 @@ void confirmDownloadAllDialog(
 void showQueuedSnackbar(BuildContext context, int added, int skipped) {
   if (!context.mounted) return;
   final message = skipped > 0
-      ? context.l10n.discographySkippedDownloaded(added, skipped)
+      ? added == 0
+            ? context.l10n.snackbarAllAlreadyQueued(skipped)
+            : context.l10n.discographySkippedDownloaded(added, skipped)
       : context.l10n.snackbarAddedTracksToQueue(added);
   showAppSnackBar(context, content: Text(message));
 }
@@ -133,11 +145,12 @@ bool shouldShowBatchDownloadPicker({
 }) => forceQualityPicker || askQualityBeforeDownload || allowQualityVariants;
 
 /// What makes two download queue entries the same song.
-Iterable<String> _queueKeys(Track track) sync* {
+Iterable<String> _queueKeys(Track track, {required bool matchAlbum}) sync* {
+  final edition = matchAlbum ? track.albumName.trim().toLowerCase() : '';
   final id = track.id.trim();
-  if (id.isNotEmpty) yield 'id:$id';
+  if (id.isNotEmpty) yield '$edition\u0000id:$id';
   final isrc = track.isrc?.trim().toUpperCase();
-  if (isrc != null && isrc.isNotEmpty) yield 'isrc:$isrc';
+  if (isrc != null && isrc.isNotEmpty) yield '$edition\u0000isrc:$isrc';
 }
 
 /// Positions of [tracks] already in the Local Library, matched by ISRC and
@@ -146,8 +159,9 @@ Iterable<String> _queueKeys(Track track) sync* {
 /// lookup fails so the caller can still queue.
 Future<Set<int>> localLibraryMatchIndices(
   WidgetRef ref,
-  List<Track> tracks,
-) async {
+  List<Track> tracks, {
+  bool matchAlbum = false,
+}) async {
   if (tracks.isEmpty || !ref.read(settingsProvider).localLibraryEnabled) {
     return const {};
   }
@@ -160,6 +174,7 @@ Future<Set<int>> localLibraryMatchIndices(
               isrc: track.isrc,
               trackName: track.name,
               artistName: track.artistName,
+              albumName: matchAlbum ? track.albumName : null,
             ),
         ]);
     return {
@@ -189,6 +204,7 @@ Future<void> queueTracksSkippingDownloaded(
   WidgetRef ref,
   List<Track> tracks, {
   required String artistNameForPicker,
+  bool matchAlbum = false,
   String? recommendedService,
   String? playlistName,
   bool resolveDefaultService = true,
@@ -201,7 +217,7 @@ Future<void> queueTracksSkippingDownloaded(
   final skipExisting =
       settings.deduplicateDownloads && !settings.allowQualityVariants;
   final historyLookups = tracks
-      .map(historyLookupForTrack)
+      .map((track) => historyLookupForTrack(track, matchAlbum: matchAlbum))
       .toList(growable: false);
   Set<String> existingHistoryKeys = const {};
   if (skipExisting) {
@@ -221,7 +237,7 @@ Future<void> queueTracksSkippingDownloaded(
   }
   if (!context.mounted) return;
   final existingLocalIndices = skipExisting
-      ? await localLibraryMatchIndices(ref, tracks)
+      ? await localLibraryMatchIndices(ref, tracks, matchAlbum: matchAlbum)
       : const <int>{};
   if (!context.mounted) return;
   // Quality variants ask for a second copy of a song on purpose.
@@ -232,7 +248,7 @@ Future<void> queueTracksSkippingDownloaded(
             if (item.status == DownloadStatus.queued ||
                 item.status == DownloadStatus.downloading ||
                 item.status == DownloadStatus.finalizing)
-              ..._queueKeys(item.track),
+              ..._queueKeys(item.track, matchAlbum: matchAlbum),
         };
   final tracksToQueue = <Track>[];
   var skippedCount = 0;
@@ -243,7 +259,10 @@ Future<void> queueTracksSkippingDownloaded(
         skipExisting &&
         existingHistoryKeys.contains(historyLookups[i].lookupKey);
     final isInLocal = existingLocalIndices.contains(i);
-    final isWaiting = _queueKeys(track).any(waiting.contains);
+    final isWaiting = _queueKeys(
+      track,
+      matchAlbum: matchAlbum,
+    ).any(waiting.contains);
 
     if (isInHistory || isInLocal || isWaiting) {
       skippedCount++;
@@ -253,12 +272,9 @@ Future<void> queueTracksSkippingDownloaded(
   }
 
   if (tracksToQueue.isEmpty) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          context.l10n.discographySkippedDownloaded(0, skippedCount),
-        ),
-      ),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.snackbarAllAlreadyQueued(skippedCount)),
     );
     return;
   }
@@ -270,7 +286,7 @@ Future<void> queueTracksSkippingDownloaded(
   )) {
     DownloadServicePicker.show(
       context,
-      trackName: '${tracksToQueue.length} tracks',
+      trackName: context.l10n.tracksCount(tracksToQueue.length),
       artistName: artistNameForPicker,
       recommendedService: recommendedService,
       onSelect: (quality, service) {
@@ -297,8 +313,9 @@ Future<void> queueTracksSkippingDownloaded(
       extensionState,
     );
     if (service.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.extensionsNoDownloadProvider),
       );
       return;
     }
@@ -330,12 +347,14 @@ String formatReleaseDate(String date) {
 
 /// Shared release-date/track-count/duration footer for album/playlist detail
 /// screens. Set [excludeEpochReleaseDate] to hide a `1970-...` placeholder
-/// release date (playlists can carry one; albums never do).
+/// release date (playlists can carry one; albums never do). Set
+/// [albumLayout] under a [SliverTrackTable.albumLayout] list.
 Widget buildTrackListFooter(
   BuildContext context,
   ColorScheme colorScheme,
   List<Track> tracks, {
   bool excludeEpochReleaseDate = false,
+  bool albumLayout = false,
 }) {
   if (tracks.isEmpty) {
     return const SliverToBoxAdapter(child: SizedBox.shrink());
@@ -348,34 +367,56 @@ Widget buildTrackListFooter(
   );
   final totalMinutes = (totalSeconds / 60).round();
 
+  // A Mornye phone writes the platform's album footer: a long date and
+  // "12 songs, 53 minutes" in body text.
+  final phone = context.isMornye && !isDesktopPlatform;
   final lines = <String>[];
   final hasReleaseDate =
       releaseDate != null &&
       releaseDate.isNotEmpty &&
       (!excludeEpochReleaseDate || !releaseDate.startsWith('1970'));
   if (hasReleaseDate) {
-    lines.add(formatReleaseDate(releaseDate));
+    lines.add(
+      phone
+          ? formatLongReleaseDate(context, releaseDate)
+          : formatReleaseDate(releaseDate),
+    );
   }
   final countText = context.l10n.tracksCount(tracks.length);
-  lines.add(totalMinutes > 0 ? '$countText • $totalMinutes min' : countText);
+  lines.add(
+    totalMinutes <= 0
+        ? countText
+        : phone
+        ? context.l10n.albumFooterLength(tracks.length, totalMinutes)
+        : '$countText • ${context.l10n.listeningStatsMinutes(totalMinutes)}',
+  );
 
-  // Lines up with the track list, which centers on tablets.
-  final inset = wideListInset(context);
+  // Lines up with the track list, which centers on tablets, and on desktop
+  // with the album layout's disc headings. Under a Mornye computer's song
+  // table it starts with the song titles.
+  final inset =
+      wideListInset(context) +
+      (isDesktopPlatform && albumLayout
+          ? TrackTableLayout.albumNoteStart
+          : isDesktopPlatform && context.isMornye
+          ? TrackTableLayout.titleStartFor(context)
+          : 20);
   return SliverToBoxAdapter(
     child: Padding(
-      padding: EdgeInsets.fromLTRB(20 + inset, 8, 20 + inset, 8),
+      padding: EdgeInsets.fromLTRB(inset, phone ? 16 : 8, inset, 8),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           for (final line in lines)
             Padding(
-              padding: const EdgeInsets.only(bottom: 2),
+              padding: EdgeInsets.only(bottom: phone ? 0 : 2),
               child: Text(
                 line,
                 style: TextStyle(
                   color: colorScheme.onSurfaceVariant,
-                  fontSize: 13,
-                  fontWeight: FontWeight.w500,
+                  fontSize: phone ? 15 : 13,
+                  height: phone ? 20 / 15 : null,
+                  fontWeight: phone ? FontWeight.w400 : FontWeight.w500,
                 ),
               ),
             ),
@@ -383,6 +424,21 @@ Widget buildTrackListFooter(
       ),
     ),
   );
+}
+
+/// A release date as "17 April 2019" in the app's language, "April 2019"
+/// for a month and the year alone for a year.
+String formatLongReleaseDate(BuildContext context, String date) {
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  final parsed = DateTime.tryParse(
+    date.length >= 10 ? date.substring(0, 10) : '',
+  );
+  if (parsed != null) return DateFormat.yMMMMd(locale).format(parsed);
+  final month = date.length >= 7
+      ? DateTime.tryParse('${date.substring(0, 7)}-01')
+      : null;
+  if (month != null) return DateFormat.yMMMM(locale).format(month);
+  return date;
 }
 
 /// Shared "love all / unlove all" batch toggle for album/playlist detail
@@ -397,13 +453,12 @@ Future<void> loveAllTracks(
       .read(libraryCollectionsProvider.notifier)
       .toggleLovedTracks(tracks);
   if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.removed
-              ? context.l10n.snackbarRemovedTracksFromLoved(result.count)
-              : context.l10n.snackbarAddedTracksToLoved(result.count),
-        ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        result.removed
+            ? context.l10n.snackbarRemovedTracksFromLoved(result.count)
+            : context.l10n.snackbarAddedTracksToLoved(result.count),
       ),
     );
   }

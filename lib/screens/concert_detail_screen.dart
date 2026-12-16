@@ -12,6 +12,8 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -19,9 +21,14 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_shape.dart';
+import 'package:mornye/widgets/desktop/artist_album_sections.dart';
+import 'package:mornye/widgets/desktop/detail_header.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 
 class ConcertDetailScreen extends StatefulWidget {
   const ConcertDetailScreen({
@@ -89,28 +96,31 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
   @override
   Widget build(BuildContext context) {
     final source = _detail.coverUrl ?? widget.coverUrl;
+    if (context.isMornye && isDesktopPlatform) {
+      final theme = Theme.of(context);
+      final route = ModalRoute.of(context);
+      if (route != null) {
+        ShellNavigationService.setChromeBrightness(
+          owner: this,
+          route: route,
+          brightness: theme.brightness,
+          surface: theme.colorScheme.surface,
+        );
+      }
+      return _desktopPage(context, source);
+    }
     if (!context.isMornye) {
-      // Material follows the app brightness with a cover-seeded scheme.
-      return CoverPaletteBuilder(
-        imageSource: source,
-        builder: (context, palette) => Theme(
-          data: Theme.of(context).copyWith(colorScheme: palette),
-          child: Builder(builder: (context) => _materialPage(context, source)),
-        ),
-      );
+      // Material keeps the page on the app scheme; only the header takes the
+      // cover-derived palette.
+      return _materialPage(context, source);
     }
     final base = MornyeTheme.fromContext(context, brightness: Brightness.dark);
     return Theme(
       data: base,
-      child: CoverPaletteBuilder(
+      child: CoverSourceColorBuilder(
         imageSource: source,
-        builder: (context, palette) {
-          final color = HSLColor.fromColor(
-            source == null
-                ? Colors.grey
-                : CoverPalette.sourceColor(source, Brightness.dark) ??
-                      Colors.grey,
-          );
+        builder: (context, sourceColor) {
+          final color = HSLColor.fromColor(sourceColor ?? Colors.grey);
           final top = color
               .withSaturation((color.saturation * 1.2).clamp(0, 0.65))
               .withLightness(0.27)
@@ -208,12 +218,15 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                           child: SizedBox.square(
                             dimension: photoSize,
                             child: source == null
-                                ? const Icon(Icons.person, size: 96)
+                                ? const AppIcon.adaptive(Icons.person, size: 96)
                                 : CachedCoverImage(
                                     imageUrl: source,
                                     fit: BoxFit.cover,
                                     errorWidget: (_, _, _) =>
-                                        const Icon(Icons.person, size: 96),
+                                        const AppIcon.adaptive(
+                                          Icons.person,
+                                          size: 96,
+                                        ),
                                   ),
                           ),
                         ),
@@ -224,7 +237,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                             width: 64,
                             padding: const EdgeInsets.symmetric(vertical: 4),
                             decoration: BoxDecoration(
-                              color: const Color(0xff202023),
+                              color: Theme.of(
+                                context,
+                              ).colorScheme.surfaceContainer,
                               borderRadius: BorderRadius.circular(12),
                               border: Border.all(color: Colors.white24),
                             ),
@@ -232,9 +247,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                               children: [
                                 Text(
                                   DateFormat.MMM(locale).format(date),
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 13,
-                                    color: Color(0xffff646b),
+                                    color: CupertinoColors.systemRed.darkColor,
                                     fontWeight: FontWeight.w600,
                                   ),
                                 ),
@@ -341,8 +356,8 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                             ),
                             const Divider(color: Colors.white24, height: 1),
                             _infoRow(
-                              _detail.venue ?? widget.concert.venue,
-                              _detail.address ?? widget.concert.location,
+                              _place.$1,
+                              _place.$2,
                               CupertinoIcons.map_pin_ellipse,
                               _detail.mapUrl == null
                                   ? null
@@ -406,7 +421,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                                   child: SizedBox.square(
                                     dimension: 88,
                                     child: _detail.setListCover == null
-                                        ? const Icon(Icons.queue_music)
+                                        ? const AppIcon.adaptive(
+                                            Icons.queue_music,
+                                          )
                                         : CachedCoverImage(
                                             imageUrl: _detail.setListCover!,
                                             fit: BoxFit.cover,
@@ -443,14 +460,245 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     );
   }
 
+  /// A Mornye computer sets the concert as an artist page: the photo beside
+  /// the name, place and date, its actions under them, then the set list.
+  Widget _desktopPage(BuildContext context, String? source) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final locale = Localizations.localeOf(context).toString();
+    final date = widget.concert.date;
+    final artist = _detail.artistName ?? widget.artistName;
+    final (venue, address) = _place;
+    final hasTicket = _detail.ticketUrl != null;
+    final hasSetList = _detail.setListId != null && widget.providerId != null;
+    final hasCalendar = _detail.start != null;
+    final hasMap = _detail.mapUrl != null;
+    final inset = wideListInset(context) + TrackTableLayout.albumListInset;
+    final small = desktopArtistSmallStyle(theme);
+    final body = theme.textTheme.bodyMedium?.copyWith(
+      fontSize: 13,
+      height: 16 / 13,
+      color: scheme.onSurface,
+    );
+    // Opaque, so the artwork's shadow stays under it.
+    Widget placeholder(double size) => ColoredBox(
+      color: Color.alphaBlend(
+        scheme.onSurface.withValues(alpha: 0.06),
+        scheme.surface,
+      ),
+      child: AppIcon.adaptive(
+        Icons.person,
+        size: size * 0.4,
+        color: scheme.onSurfaceVariant,
+      ),
+    );
+    final Widget? actions = _loading
+        ? const ShimmerLoading(
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 12,
+              children: [
+                SkeletonBox(width: 130, height: 36, borderRadius: 18),
+                SkeletonBox(width: 36, height: 36, borderRadius: 18),
+              ],
+            ),
+          )
+        : hasTicket || hasSetList || hasCalendar || hasMap
+        ? Row(
+            mainAxisSize: MainAxisSize.min,
+            spacing: 12,
+            children: [
+              if (hasTicket)
+                HeaderFilledButton(
+                  icon: CupertinoIcons.tickets_fill,
+                  label: l10n.concertGetTickets,
+                  onPressed: () => _openLink(_detail.ticketUrl!),
+                ),
+              if (hasSetList)
+                HeaderFilledButton(
+                  tonal: true,
+                  icon: CupertinoIcons.music_note_list,
+                  label: l10n.concertSetListButton,
+                  onPressed: _openSetList,
+                ),
+              if (hasCalendar)
+                HeaderCircleButton(
+                  tonal: true,
+                  icon: CupertinoIcons.calendar_badge_plus,
+                  tooltip: l10n.concertAddToCalendar,
+                  onPressed: _addToCalendar,
+                ),
+              if (hasMap)
+                HeaderCircleButton(
+                  tonal: true,
+                  icon: CupertinoIcons.map_pin_ellipse,
+                  tooltip: l10n.concertOpenMaps,
+                  onPressed: () => _openLink(_detail.mapUrl!),
+                ),
+            ],
+          )
+        : null;
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          ...desktopDetailHeaderSlivers(
+            context,
+            title: artist,
+            circularArtwork: true,
+            artwork: (context, size) => source == null
+                ? placeholder(size)
+                : CachedCoverImage(
+                    imageUrl: source,
+                    fit: BoxFit.cover,
+                    alignment: Alignment.topCenter,
+                    errorWidget: (_, _, _) => placeholder(size),
+                  ),
+            subtitle: Text(
+              venue,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: desktopDetailSubtitleStyle(
+                context,
+              ).copyWith(color: scheme.onSurfaceVariant),
+            ),
+            meta: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 4,
+              children: [
+                HeaderMetaRow(
+                  items: [
+                    HeaderMetaItem(
+                      '${DateFormat.EEEE(locale).format(date)}, '
+                      '${DateFormat.yMMMMd(locale).format(date)}',
+                    ),
+                    if (widget.concert.hasTime)
+                      HeaderMetaItem(DateFormat.Hm(locale).format(date)),
+                  ],
+                ),
+                if (address.isNotEmpty) HeaderMetaItem(address),
+              ],
+            ),
+            actions: actions,
+            appBarActions: [
+              Builder(
+                builder: (context) => HeaderCircleButton(
+                  icon: CupertinoIcons.share,
+                  tooltip: l10n.trackMetadataShare,
+                  onPressed: () => _share(context),
+                ),
+              ),
+            ],
+          ),
+          SliverPadding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            sliver: SliverToBoxAdapter(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (_detail.attribution != null)
+                    Text(_detail.attribution!, style: small),
+                  if (_failed) ...[
+                    Text(
+                      l10n.concertDetailsUnavailable,
+                      style: body?.copyWith(color: scheme.onSurfaceVariant),
+                    ),
+                    const SizedBox(height: 12),
+                    HeaderFilledButton(
+                      tonal: true,
+                      icon: CupertinoIcons.arrow_clockwise,
+                      label: l10n.dialogRetry,
+                      onPressed: _load,
+                    ),
+                  ],
+                  if (hasSetList && !_loading) ...[
+                    const SizedBox(height: 28),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        l10n.concertSetList,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: scheme.onSurface,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    ShelfTileInk(
+                      onTap: _openSetList,
+                      borderRadius: BorderRadius.zero,
+                      child: Container(
+                        height: 48,
+                        decoration: BoxDecoration(
+                          border: Border(
+                            bottom: albumCompactSeparatorSide(scheme),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            ClipPath(
+                              clipper: const ShapeBorderClipper(
+                                shape: MornyeSquircleBorder(4),
+                              ),
+                              child: SizedBox.square(
+                                dimension: 34,
+                                child: _detail.setListCover == null
+                                    ? ColoredBox(
+                                        color: scheme.onSurface.withValues(
+                                          alpha: 0.06,
+                                        ),
+                                        child: AppIcon.adaptive(
+                                          Icons.queue_music,
+                                          size: 16,
+                                          color: scheme.onSurfaceVariant,
+                                        ),
+                                      )
+                                    : CachedCoverImage(
+                                        imageUrl: _detail.setListCover!,
+                                        fit: BoxFit.cover,
+                                      ),
+                              ),
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                _detail.setListName ?? l10n.concertSetList,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: body,
+                              ),
+                            ),
+                            Icon(
+                              CupertinoIcons.chevron_forward,
+                              size: 13,
+                              color: scheme.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 6),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          const SliverToBoxAdapter(
+            child: SizedBox(height: desktopDetailBottomInset),
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _materialPage(BuildContext context, String? source) {
     final scheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final locale = Localizations.localeOf(context).toString();
     final date = widget.concert.date;
     final artist = _detail.artistName ?? widget.artistName;
-    final venue = _detail.venue ?? widget.concert.venue;
-    final address = _detail.address ?? widget.concert.location;
+    final (venue, address) = _place;
     final hasTicket = _detail.ticketUrl != null;
     final hasSetList = _detail.setListId != null && widget.providerId != null;
     final photoSize = (MediaQuery.sizeOf(context).width * 0.5).clamp(
@@ -481,124 +729,142 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
             ],
           ),
           SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: Column(
-                children: [
-                  Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      AppShapeClip(
-                        kind: AppShapes.artist,
-                        child: SizedBox.square(
-                          dimension: photoSize,
-                          child: source == null
-                              ? ColoredBox(
-                                  color: scheme.surfaceContainerHigh,
-                                  child: placeholder,
-                                )
-                              : CachedCoverImage(
-                                  imageUrl: source,
-                                  fit: BoxFit.cover,
-                                  errorWidget: (_, _, _) => placeholder,
-                                ),
-                        ),
-                      ),
-                      PositionedDirectional(
-                        end: -4,
-                        bottom: -4,
-                        child: Container(
-                          width: 64,
-                          padding: const EdgeInsets.symmetric(vertical: 6),
-                          decoration: BoxDecoration(
-                            color: scheme.primaryContainer,
-                            borderRadius: BorderRadius.circular(16),
-                          ),
-                          child: Column(
+            child: CoverPaletteBuilder(
+              imageSource: source,
+              builder: (context, palette) => Theme(
+                data: Theme.of(context).copyWith(colorScheme: palette),
+                child: Builder(
+                  builder: (context) {
+                    final headerScheme = Theme.of(context).colorScheme;
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                      child: Column(
+                        children: [
+                          Stack(
+                            clipBehavior: Clip.none,
                             children: [
-                              Text(
-                                DateFormat.MMM(locale).format(date),
-                                style: textTheme.labelLarge?.copyWith(
-                                  color: scheme.onPrimaryContainer,
-                                  fontWeight: FontWeight.w600,
+                              AppShapeClip(
+                                kind: AppShapes.artist,
+                                child: SizedBox.square(
+                                  dimension: photoSize,
+                                  child: source == null
+                                      ? ColoredBox(
+                                          color:
+                                              headerScheme.surfaceContainerHigh,
+                                          child: placeholder,
+                                        )
+                                      : CachedCoverImage(
+                                          imageUrl: source,
+                                          fit: BoxFit.cover,
+                                          errorWidget: (_, _, _) => placeholder,
+                                        ),
                                 ),
                               ),
-                              Text(
-                                DateFormat.d(locale).format(date),
-                                style: textTheme.headlineMedium?.copyWith(
-                                  color: scheme.onPrimaryContainer,
-                                  height: 1.1,
+                              PositionedDirectional(
+                                end: -4,
+                                bottom: -4,
+                                child: Container(
+                                  width: 64,
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 6,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: headerScheme.primaryContainer,
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                  child: Column(
+                                    children: [
+                                      Text(
+                                        DateFormat.MMM(locale).format(date),
+                                        style: textTheme.labelLarge?.copyWith(
+                                          color:
+                                              headerScheme.onPrimaryContainer,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      Text(
+                                        DateFormat.d(locale).format(date),
+                                        style: textTheme.headlineMedium
+                                            ?.copyWith(
+                                              color: headerScheme
+                                                  .onPrimaryContainer,
+                                              height: 1.1,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             ],
                           ),
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
-                  Text(
-                    artist,
-                    textAlign: TextAlign.center,
-                    style: textTheme.headlineMedium?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: scheme.onSurface,
-                    ),
-                  ),
-                  if (_loading) ...[
-                    const SizedBox(height: 24),
-                    const ShimmerLoading(
-                      child: Column(
-                        children: [
-                          SkeletonBox(
-                            width: double.infinity,
-                            height: 48,
-                            borderRadius: 24,
+                          const SizedBox(height: 24),
+                          Text(
+                            artist,
+                            textAlign: TextAlign.center,
+                            style: textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.bold,
+                              color: headerScheme.onSurface,
+                            ),
                           ),
-                          SizedBox(height: 16),
-                          SkeletonBox(
-                            width: double.infinity,
-                            height: 144,
-                            borderRadius: 20,
-                          ),
+                          if (_loading) ...[
+                            const SizedBox(height: 24),
+                            const ShimmerLoading(
+                              child: Column(
+                                children: [
+                                  SkeletonBox(
+                                    width: double.infinity,
+                                    height: 48,
+                                    borderRadius: 24,
+                                  ),
+                                  SizedBox(height: 16),
+                                  SkeletonBox(
+                                    width: double.infinity,
+                                    height: 144,
+                                    borderRadius: 20,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ] else if (hasTicket || hasSetList) ...[
+                            const SizedBox(height: 24),
+                            // Tickets are the one filled action; the set list is tonal.
+                            Row(
+                              spacing: 12,
+                              children: [
+                                if (hasTicket)
+                                  Expanded(
+                                    child: ExpressiveButton(
+                                      onPressed: () =>
+                                          _openLink(_detail.ticketUrl!),
+                                      icon: const Icon(
+                                        Icons.confirmation_number_outlined,
+                                      ),
+                                      child: Text(
+                                        context.l10n.concertGetTickets,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                                if (hasSetList)
+                                  Expanded(
+                                    child: ExpressiveButton(
+                                      tonal: true,
+                                      onPressed: _openSetList,
+                                      icon: const Icon(Icons.queue_music),
+                                      child: Text(
+                                        context.l10n.concertSetListButton,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
                         ],
                       ),
-                    ),
-                  ] else if (hasTicket || hasSetList) ...[
-                    const SizedBox(height: 24),
-                    // Tickets are the one filled action; the set list is tonal.
-                    Row(
-                      spacing: 12,
-                      children: [
-                        if (hasTicket)
-                          Expanded(
-                            child: ExpressiveButton(
-                              onPressed: () => _openLink(_detail.ticketUrl!),
-                              icon: const Icon(
-                                Icons.confirmation_number_outlined,
-                              ),
-                              child: Text(
-                                context.l10n.concertGetTickets,
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ),
-                        if (hasSetList)
-                          Expanded(
-                            child: ExpressiveButton(
-                              tonal: true,
-                              onPressed: _openSetList,
-                              icon: const Icon(Icons.queue_music),
-                              child: Text(
-                                context.l10n.concertSetListButton,
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ],
-                ],
+                    );
+                  },
+                ),
               ),
             ),
           ),
@@ -702,6 +968,13 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     );
   }
 
+  /// The venue over its address, or the address alone when no venue is known.
+  (String, String) get _place {
+    final venue = _detail.venue ?? widget.concert.venue;
+    final address = _detail.address ?? widget.concert.location;
+    return venue.isEmpty ? (address, '') : (venue, address);
+  }
+
   BoxDecoration get _glassDecoration => BoxDecoration(
     color: Colors.black.withValues(alpha: 0.15),
     borderRadius: BorderRadius.circular(28),
@@ -802,8 +1075,11 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     final box = context.findRenderObject() as RenderBox?;
     await SharePlus.instance.share(
       ShareParams(
-        text:
-            '${_detail.artistName ?? widget.artistName}\n${_detail.venue ?? widget.concert.venue}\n${_detail.url ?? widget.concert.url ?? ''}',
+        text: [
+          _detail.artistName ?? widget.artistName,
+          _place.$1,
+          _detail.url ?? widget.concert.url ?? '',
+        ].where((line) => line.isNotEmpty).join('\n'),
         sharePositionOrigin: box == null
             ? null
             : box.localToGlobal(Offset.zero) & box.size,
@@ -818,9 +1094,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
       final opened = await ConcertCalendarService.add(
         title: _detail.title ?? widget.artistName,
         location: [
-          _detail.venue ?? widget.concert.venue,
-          _detail.address ?? widget.concert.location,
-        ].join(', '),
+          _place.$1,
+          _place.$2,
+        ].where((part) => part.isNotEmpty).join(', '),
         start: _detail.start!.millisecondsSinceEpoch,
         end: _detail.end?.millisecondsSinceEpoch,
         url: _detail.url ?? widget.concert.url,

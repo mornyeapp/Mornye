@@ -159,6 +159,170 @@ void main() {
     expect(await LinkClientStore().servers(), isEmpty);
   });
 
+  test(
+    'public URL advertisements only prefill the per-host user setting',
+    () async {
+      final harness = await _started();
+      final target = linkTestTarget(
+        'a',
+        publicEndpoint: const LinkPublicEndpoint(
+          url: 'https://music.example.net',
+        ),
+      );
+      final paired = await harness.controller.pair(target, '123456');
+
+      expect(paired.address, target.address);
+      expect(paired.publicAddress, isNull);
+      expect(paired.suggestedPublicAddress, 'https://music.example.net');
+
+      await harness.controller.setPublicAddress(
+        paired.serverId,
+        paired.suggestedPublicAddress,
+      );
+      expect(
+        harness.state.activeServer?.publicAddress,
+        'https://music.example.net',
+      );
+      expect(harness.state.activeServer?.address, target.address);
+
+      await harness.controller.setPublicAddress(paired.serverId, null);
+      expect(harness.state.activeServer?.publicAddress, isNull);
+      expect(
+        harness.state.activeServer?.suggestedPublicAddress,
+        'https://music.example.net',
+      );
+    },
+  );
+
+  test('a mismatched public URL is disabled while LAN stays paired', () async {
+    final harness = await _started();
+    final paired = await harness.controller.pair(linkTestTarget('a'), '123456');
+    await harness.controller.setPublicAddress(
+      paired.serverId,
+      'https://music.example.net',
+    );
+    final session = harness.sessions.single;
+    session.server = session.server.copyWith(publicAddressInvalid: true);
+    session.emit(
+      LinkConnectionState.connected,
+      LinkSessionIssue.identityMismatch,
+    );
+    await pumpEventQueue();
+
+    final saved = harness.state.activeServer!;
+    expect(saved.publicAddress, 'https://music.example.net');
+    expect(saved.publicAddressInvalid, isTrue);
+    expect(saved.address, paired.address);
+    expect(session.server.address, paired.address);
+  });
+
+  test(
+    'the Library follows public TLS and restores the LAN certificate pin',
+    () async {
+      final harness = await _started();
+      final paired = await harness.controller.pair(
+        linkTestTarget('a'),
+        '123456',
+      );
+      await harness.controller.setPublicAddress(
+        paired.serverId,
+        'https://music.example.net',
+      );
+      final session = harness.sessions.single
+        ..publicOrigin = Uri.parse('https://music.example.net')
+        ..usingSystemTrust = true;
+      session.emit(LinkConnectionState.connected);
+      await pumpEventQueue();
+      expect(
+        harness.bridge.calls,
+        contains(
+          'address ${paired.connectionId} https://music.example.net unpinned',
+        ),
+      );
+
+      session
+        ..publicOrigin = null
+        ..usingSystemTrust = false;
+      session.emit(LinkConnectionState.disconnected);
+      await pumpEventQueue();
+      expect(
+        harness.bridge.calls,
+        contains('address ${paired.connectionId} ${paired.address} pinned'),
+      );
+    },
+  );
+
+  test('pair.request saves an approved, fingerprint-pinned host', () async {
+    final harness = await _started();
+    final target = linkTestTarget(
+      'a',
+      features: const [LinkHostFeatures.pairRequest],
+    );
+
+    final record = await harness.controller.pairWithoutPin(
+      target,
+      cancellation: LinkPairingCancellation(),
+    );
+    await pumpEventQueue();
+
+    expect(harness.pairing.pins, isEmpty);
+    expect(harness.pairing.devices.single.deviceId, isNotEmpty);
+    expect(harness.pairing.requestPending, [true, false]);
+    expect(record.fingerprint, target.fingerprint);
+    expect(harness.bridge.connections[record.connectionId]?.apiKey, 'key-1');
+    expect(harness.state.activeServerId, 'a');
+  });
+
+  test(
+    'an approval that arrives as pairing is cancelled is not kept',
+    () async {
+      final harness = await _started();
+      harness.pairing.onRequestApproved = (cancellation) =>
+          cancellation.cancel();
+
+      await expectLater(
+        harness.controller.pairWithoutPin(
+          linkTestTarget('a', features: const [LinkHostFeatures.pairRequest]),
+          cancellation: LinkPairingCancellation(),
+        ),
+        throwsA(
+          isA<LinkPairingException>().having(
+            (error) => error.error,
+            'error',
+            LinkPairingError.cancelled,
+          ),
+        ),
+      );
+      await pumpEventQueue();
+
+      expect(harness.state.servers, isEmpty);
+      expect(harness.bridge.connections, isEmpty);
+    },
+  );
+
+  test(
+    'pair.request is rejected unless info explicitly announced it',
+    () async {
+      final harness = await _started();
+
+      await expectLater(
+        harness.controller.pairWithoutPin(
+          linkTestTarget('a'),
+          cancellation: LinkPairingCancellation(),
+        ),
+        throwsA(
+          isA<LinkPairingException>().having(
+            (error) => error.error,
+            'error',
+            LinkPairingError.incompatible,
+          ),
+        ),
+      );
+      expect(harness.pairing.requestCancellations, isEmpty);
+      expect(harness.bridge.calls, isEmpty);
+    },
+  );
+
   test('re-pairing replaces the key and keeps the connection', () async {
     final harness = await _started();
     final first = await harness.controller.pair(linkTestTarget('a'), '111111');
@@ -517,6 +681,56 @@ void main() {
       harness.state.certificateChanged(harness.state.activeServer!),
       isTrue,
     );
+  });
+
+  test('a typed address is not replaced by one discovery finds', () async {
+    final harness = await _started();
+    // Typed, as a VPN address is: the local network cannot have found it.
+    final typed = linkTestTarget('a', host: '100.64.0.9');
+    final record = await harness.controller.pair(typed, '123456', typed: true);
+    await pumpEventQueue();
+    final session = harness.sessions.single;
+    expect(record.typedAddress, isTrue);
+
+    harness.browser.resolve('a', '10.0.0.7');
+    await pumpEventQueue();
+    expect(harness.state.servers.single.address, typed.address);
+    expect((await LinkClientStore().servers()).single.address, typed.address);
+    expect(
+      harness.bridge.calls.where((call) => call.startsWith('address ')),
+      isEmpty,
+    );
+    // The computer is awake: try the typed address again at once.
+    expect(session.calls.last, 'reconnect');
+
+    // A new PIN for the same computer keeps the typed address.
+    await harness.controller.pair(typed, '123456');
+    await pumpEventQueue();
+    expect(harness.state.servers.single.typedAddress, isTrue);
+
+    // Choosing the computer the network shows follows discovery again.
+    final found = linkTestTarget('a', host: '10.0.0.7', pairing: false);
+    expect(await harness.controller.reconnectPaired(found), isTrue);
+    expect(harness.state.servers.single.typedAddress, isFalse);
+    harness.browser.resolve('a', '10.0.0.8');
+    await pumpEventQueue();
+    expect(harness.state.servers.single.address, 'https://10.0.0.8:47710');
+  });
+
+  test('typing the address of a paired computer keeps it there', () async {
+    final harness = await _started();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    expect(harness.state.servers.single.typedAddress, isFalse);
+
+    // The same address, now typed: nothing moves but discovery lets go.
+    final same = linkTestTarget('a', pairing: false);
+    expect(await harness.controller.reconnectPaired(same, typed: true), isTrue);
+    expect(harness.state.servers.single.typedAddress, isTrue);
+    harness.browser.resolve('a', '10.0.0.7');
+    await pumpEventQueue();
+    expect(harness.state.servers.single.address, same.address);
+    expect((await LinkClientStore().servers()).single.typedAddress, isTrue);
   });
 
   test('iOS pauses in the background without a playback lease', () async {

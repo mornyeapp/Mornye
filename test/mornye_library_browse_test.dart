@@ -1,3 +1,5 @@
+import 'package:flutter/gestures.dart';
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,12 +10,14 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -31,6 +35,11 @@ class _Settings extends SettingsNotifier {
 class _History extends DownloadHistoryNotifier {
   @override
   DownloadHistoryState build() => DownloadHistoryState();
+}
+
+class _Scanning extends LocalLibraryNotifier {
+  @override
+  LocalLibraryState build() => LocalLibraryState(isScanning: true);
 }
 
 LibraryBrowseEntry _album(int index) => LibraryBrowseEntry(
@@ -195,6 +204,354 @@ void main() {
     },
   );
 
+  testWidgets('an empty overview says a first scan is running', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          localLibraryProvider.overrideWith(_Scanning.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue(
+            (page) async => const LibraryBrowsePage([]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: MornyeLibraryScreen(onOpenSection: (_) {})),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Scanning...'), findsOneWidget);
+    expect(find.text('Your music will appear here'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('hiding the search field ends the search', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final requests = <LibraryBrowseRequest>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue((page) async {
+            requests.add(page.browse);
+            return LibraryBrowsePage([
+              if (page.browse.search.isEmpty) _album(0),
+            ]);
+          }),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.albums,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(findByTooltip('Search your library'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'My album');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(requests.last.search, 'My album');
+    expect(find.text('Album 0'), findsNothing);
+    expect(find.text('Nothing matches'), findsOneWidget);
+    expect(find.text('Try another keyword'), findsOneWidget);
+    expect(find.text('Your music will appear here'), findsNothing);
+
+    await tester.tap(findByTooltip('Search your library'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Album 0'), findsOneWidget);
+    await tester.tap(findByTooltip('Search your library'));
+    await tester.pumpAndSettle();
+    expect(find.text('My album'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop keeps the search field in the toolbar, unfocused', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final requests = <LibraryBrowseRequest>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue((page) async {
+            requests.add(page.browse);
+            return LibraryBrowsePage([
+              if (page.browse.search.isEmpty) _album(0),
+            ]);
+          }),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.albums,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final field = find.byKey(const ValueKey('library-toolbar-search'));
+    expect(field, findsOneWidget);
+    expect(find.byType(TextField), findsOneWidget);
+    expect(tester.getSize(field).height, AppSearchField.compactHeight);
+    // No button to press first, and no second field under the header.
+    expect(findByTooltip('Search your library'), findsNothing);
+    // Focus stays out of the field, so one-key shortcuts keep working.
+    expect(
+      tester.widget<EditableText>(find.byType(EditableText)).focusNode.hasFocus,
+      isFalse,
+    );
+
+    await tester.enterText(find.byType(TextField), 'My album');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(requests.last.search, 'My album');
+    expect(find.text('Album 0'), findsNothing);
+    expect(field, findsOneWidget);
+
+    await tester.enterText(find.byType(TextField), '');
+    await tester.pump(const Duration(milliseconds: 350));
+    await tester.pumpAndSettle();
+    expect(find.text('Album 0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop Recently Added heads albums by when they were added', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1400, 500);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final now = DateTime.now();
+    final lastYear = now.subtract(const Duration(days: 500));
+    LibraryBrowseEntry added(int index, DateTime? at) => LibraryBrowseEntry(
+      source: 'downloaded',
+      key: 'album-$index',
+      name: 'Album $index',
+      artist: 'Artist $index',
+      samplePath: '',
+      trackCount: 1,
+      addedAt: at,
+    );
+    final requests = <LibraryBrowseRequest>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue((page) async {
+            requests.add(page.browse);
+            return LibraryBrowsePage([
+              added(0, now.subtract(const Duration(days: 2))),
+              added(1, now.subtract(const Duration(days: 3))),
+              added(2, now.subtract(const Duration(days: 70))),
+              // An unknown time stays with the albums before it.
+              added(3, null),
+              added(4, lastYear),
+            ]);
+          }),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.recent,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(requests.last.sort, 'latest');
+    // Its order is fixed, so only the filter stands beside the field.
+    expect(find.byIcon(Icons.sort), findsNothing);
+    expect(find.text('Find in Recently Added'), findsOneWidget);
+    // The first period names the toolbar; the others head their covers.
+    expect(find.text('This Month'), findsOneWidget);
+    expect(find.text('Last 3 Months'), findsOneWidget);
+    expect(find.text('${lastYear.year}', skipOffstage: false), findsOneWidget);
+    final heading = tester.getTopLeft(find.text('Last 3 Months'));
+    expect(
+      heading.dy,
+      greaterThan(tester.getBottomLeft(find.text('Artist 1')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Album 3')).dy,
+      tester.getTopLeft(find.text('Album 2')).dy,
+    );
+
+    // The toolbar names the period whose heading scrolled under it, as soon
+    // as one scroll carries the heading there.
+    final position = tester
+        .state<ScrollableState>(
+          find
+              .descendant(
+                of: find.byType(CustomScrollView),
+                matching: find.byType(Scrollable),
+              )
+              .first,
+        )
+        .position;
+    position.jumpTo(heading.dy - 50);
+    await tester.pumpAndSettle();
+    expect(find.text('This Month'), findsNothing);
+    expect(find.text('Last 3 Months'), findsWidgets);
+
+    position.jumpTo(heading.dy - 54);
+    await tester.pumpAndSettle();
+    expect(find.text('This Month'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a desktop album menu offers Share; songs it cannot read '
+      'leave out the queue actions', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue(
+            (page) async => LibraryBrowsePage([_album(0), _album(1)]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.albums,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final gesture = await tester.startGesture(
+      tester.getCenter(find.byType(LibraryBrowseArtwork).first),
+      kind: PointerDeviceKind.mouse,
+      buttons: kSecondaryMouseButton,
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    for (final label in ['Open', 'Play', 'Pin to Home', 'Share']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    // A downloaded album's songs are not loaded for a menu.
+    for (final label in ['Shuffle', 'Play next', 'Add to queue']) {
+      expect(find.text(label), findsNothing, reason: label);
+    }
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('desktop rings a held cover on release, not on press', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1200, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          libraryBrowsePageLoaderProvider.overrideWithValue(
+            (page) async => LibraryBrowsePage([_album(0), _album(1)]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeLibraryScreen(
+              page: MornyeLibraryPage.albums,
+              onOpenSection: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final ring = find.byWidgetPredicate(
+      (widget) =>
+          widget is DecoratedBox &&
+          widget.decoration is BoxDecoration &&
+          (widget.decoration as BoxDecoration).border is Border &&
+          ((widget.decoration as BoxDecoration).border! as Border).top.width ==
+              4,
+    );
+    final cover = tester.getCenter(find.byType(LibraryBrowseArtwork).first);
+    final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(mouse.removePointer);
+    await mouse.moveTo(cover);
+    await tester.pump();
+    // Hovering adds nothing over the cover.
+    expect(find.byType(DesktopHoverPlayButton), findsNothing);
+
+    await mouse.down(cover);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(ring, findsNothing);
+    await tester.pump(kLongPressTimeout);
+    expect(ring, findsNothing);
+    await mouse.up();
+    await tester.pumpAndSettle();
+    expect(ring, findsOneWidget);
+    // A held press does not open the album.
+    expect(find.text('Album 0').hitTestable(), findsOneWidget);
+
+    await tester.tapAt(const Offset(1100, 800), kind: PointerDeviceKind.mouse);
+    await tester.pumpAndSettle();
+    expect(ring, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('Library separates browsing and downloads ($brightness)', (
       tester,
@@ -236,6 +593,7 @@ void main() {
               searches.add(request);
               return [];
             }),
+            libraryTypoSearchProvider.overrideWith((ref, request) async => []),
           ],
           child: MaterialApp(
             theme: MornyeTheme.build(brightness),
@@ -379,6 +737,7 @@ void main() {
             (page) async => const LibraryBrowsePage([]),
           ),
           librarySearchProvider.overrideWith((ref, request) async => []),
+          libraryTypoSearchProvider.overrideWith((ref, request) async => []),
         ],
         child: MaterialApp(
           theme: MornyeTheme.build(Brightness.light),

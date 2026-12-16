@@ -7,12 +7,15 @@ import 'package:mornye/providers/lyrics_translation_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/utils/text_direction.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart'
+    show DesktopPushButtonScope;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_editor_sheet.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
@@ -125,38 +128,105 @@ class PlayerLyricsSection extends ConsumerWidget {
     return _lyricsContent(context, visibility, lyrics);
   }
 
-  Widget _noLyrics(BuildContext context) => Padding(
+  String _noLyricsText(BuildContext context) => metadata.instrumental
+      ? context.l10n.trackInstrumental
+      : metadata.onlineSearchFailed
+      ? context.l10n.nowPlayingLyricsSearchFailed
+      : metadata.onlineSearchMissed
+      ? context.l10n.nowPlayingNoLyricsOnline
+      : context.l10n.nowPlayingNoLyrics;
+
+  Future<void> _searchOnline(BuildContext context) async {
+    await metadata.searchOnline();
+    if (context.mounted && metadata.onlineLyricsSaveFailed) {
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.snackbarFailedToEmbedLyrics),
+      );
+    }
+  }
+
+  // A computer says it in one gray line with small capsules under it.
+  Widget _desktopNoLyrics(BuildContext context) {
+    final search = metadata.canSearchOnline && !metadata.instrumental;
+    final write = canEditPlayerLyrics(metadata);
+    return Padding(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            _noLyricsText(context),
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontFamily: Theme.of(context).textTheme.bodyMedium?.fontFamily,
+              fontSize: 13,
+              height: 16 / 13,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          if (search || write) ...[
+            const SizedBox(height: 12),
+            // The capsules take the player's colors, not the page's.
+            Theme(
+              data: Theme.of(context).copyWith(colorScheme: colorScheme),
+              child: DesktopPushButtonScope(
+                child: Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    if (search)
+                      ExpressiveButton(
+                        tonal: true,
+                        onPressed: () => _searchOnline(context),
+                        child: Text(context.l10n.nowPlayingSearchLyricsOnline),
+                      ),
+                    if (write)
+                      ExpressiveButton(
+                        key: const ValueKey('lyrics-write'),
+                        tonal: true,
+                        onPressed: () => openLyricsEditor(context, metadata),
+                        child: Text(context.l10n.lyricsEditWrite),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _noLyrics(BuildContext context) =>
+      context.isMornye && isDesktopPlatform
+      ? _desktopNoLyrics(context)
+      : _phoneNoLyrics(context);
+
+  Widget _phoneNoLyrics(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 16),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
         AppIcon(
-          Icons.lyrics_outlined,
+          metadata.instrumental ? Icons.music_note : Icons.lyrics_outlined,
           size: 40,
           color: colorScheme.onSurfaceVariant,
         ),
         const SizedBox(height: 12),
         Text(
-          metadata.onlineSearchMissed
-              ? context.l10n.nowPlayingNoLyricsOnline
-              : context.l10n.nowPlayingNoLyrics,
+          _noLyricsText(context),
+          textAlign: TextAlign.center,
           style: Theme.of(
             context,
           ).textTheme.bodyMedium?.copyWith(color: colorScheme.onSurfaceVariant),
         ),
-        if (metadata.canSearchOnline) ...[
+        if (metadata.canSearchOnline && !metadata.instrumental) ...[
           const SizedBox(height: 16),
           ExpressiveButton(
             tonal: true,
-            onPressed: () async {
-              await metadata.searchOnline();
-              if (context.mounted && metadata.onlineLyricsSaveFailed) {
-                showAppSnackBar(
-                  context,
-                  content: Text(context.l10n.snackbarFailedToEmbedLyrics),
-                );
-              }
-            },
+            onPressed: () => _searchOnline(context),
             icon: const Icon(Icons.manage_search),
             child: Text(context.l10n.nowPlayingSearchLyricsOnline),
           ),
@@ -205,26 +275,20 @@ class PlayerLyricsSection extends ConsumerWidget {
         ],
       );
     }
-    final plain = SingleChildScrollView(
+    final plain = CustomScrollView(
       // Leaves room for the options button over the end of the text.
-      padding: EdgeInsets.fromLTRB(24, 16, 24, options == null ? 32 : 80),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          GestureDetector(
-            onLongPress: onShareLyrics == null
-                ? null
-                : () {
-                    HapticFeedback.mediumImpact();
-                    onShareLyrics!(null);
-                  },
-            child: LyricsTextScale(
-              child: _plainLyrics(context, visibility, lyrics),
-            ),
+      slivers: [
+        SliverPadding(
+          padding: EdgeInsets.fromLTRB(24, 16, 24, options == null ? 32 : 80),
+          sliver: SliverMainAxisGroup(
+            slivers: [
+              LyricsTextScale(child: _plainLyrics(context, visibility, lyrics)),
+              if (_lyricsCredits() case final credits?)
+                SliverToBoxAdapter(child: credits),
+            ],
           ),
-          ?_lyricsCredits(),
-        ],
-      ),
+        ),
+      ],
     );
     if (options == null) return plain;
     return Stack(
@@ -259,6 +323,15 @@ class PlayerLyricsSection extends ConsumerWidget {
           shown(line.translation, visibility.$2) != null,
     );
     final ambientDirection = Directionality.of(context);
+    Widget shareable(Widget child) => GestureDetector(
+      onLongPress: onShareLyrics == null
+          ? null
+          : () {
+              HapticFeedback.mediumImpact();
+              onShareLyrics!(null);
+            },
+      child: child,
+    );
     final directions = _plainLyricDirections[lyrics] ??= (
       text: lyricLineDirections(lyrics.plainText.split('\n')),
       lines: lyricLineDirections(lyrics.lines.map((line) => line.text)),
@@ -268,34 +341,39 @@ class PlayerLyricsSection extends ConsumerWidget {
       // mixing both directions get a text a line, laid out the same.
       final first = directions.text.firstOrNull;
       if (directions.text.every((direction) => direction == first)) {
-        return Text(
-          lyrics.plainText,
-          textDirection: first ?? ambientDirection,
-          style: style,
-          textAlign: TextAlign.center,
+        return SliverToBoxAdapter(
+          child: shareable(
+            Text(
+              lyrics.plainText,
+              textDirection: first ?? ambientDirection,
+              style: style,
+              textAlign: TextAlign.start,
+            ),
+          ),
         );
       }
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, line) in lyrics.plainText.split('\n').indexed)
-            Text(
-              line,
-              textDirection: directions.text[index] ?? ambientDirection,
-              style: style,
-              textAlign: TextAlign.center,
-            ),
-        ],
+      final lines = lyrics.plainText.split('\n');
+      return SliverList.builder(
+        itemCount: lines.length,
+        itemBuilder: (_, index) => shareable(
+          Text(
+            lines[index],
+            textDirection: directions.text[index] ?? ambientDirection,
+            style: style,
+            textAlign: TextAlign.start,
+          ),
+        ),
       );
     }
     final supplementStyle = Theme.of(context).textTheme.bodyLarge?.copyWith(
       height: 1.4,
       color: colorScheme.onSurfaceVariant,
     );
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (final (index, line) in lyrics.lines.indexed)
+    return SliverList.builder(
+      itemCount: lyrics.lines.length,
+      itemBuilder: (_, index) {
+        final line = lyrics.lines[index];
+        return shareable(
           Padding(
             padding: const EdgeInsets.only(bottom: 12),
             child: Column(
@@ -305,7 +383,7 @@ class PlayerLyricsSection extends ConsumerWidget {
                   line.text,
                   textDirection: directions.lines[index] ?? ambientDirection,
                   style: style,
-                  textAlign: TextAlign.center,
+                  textAlign: TextAlign.start,
                 ),
                 for (final supplement in [
                   shown(line.romanization, visibility.$1),
@@ -319,12 +397,13 @@ class PlayerLyricsSection extends ConsumerWidget {
                           directions.lines[index] ??
                           ambientDirection,
                       style: supplementStyle,
-                      textAlign: TextAlign.center,
+                      textAlign: TextAlign.start,
                     ),
               ],
             ),
           ),
-      ],
+        );
+      },
     );
   }
 

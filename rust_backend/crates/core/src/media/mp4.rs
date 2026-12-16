@@ -15,6 +15,47 @@ pub(crate) struct Atom {
     pub(crate) kind: [u8; 4],
 }
 
+/// Album pictures in covr are metadata, outside the movie's tracks.
+pub(crate) fn has_video_track(file: &mut (impl Read + Seek), is_m4a: bool) -> Result<bool, String> {
+    let size = file.seek(SeekFrom::End(0)).map_err(|e| e.to_string())?;
+    let mut reader = Reader {
+        file,
+        size,
+        check: &|| Ok(()),
+    };
+    let Some(moov) = reader.find(0, size, b"moov")? else {
+        return Ok(false);
+    };
+    let mut next = moov.payload;
+    let mut has_picture = false;
+    let mut has_audio = false;
+    while let Some(track) = reader.find(next, moov.end, b"trak")? {
+        next = track.end;
+        let Some(media) = reader.find(track.payload, track.end, b"mdia")? else {
+            continue;
+        };
+        let Some(handler) = reader.find(media.payload, media.end, b"hdlr")? else {
+            continue;
+        };
+        if handler.end - handler.payload >= 12 {
+            match &read_at::<4>(reader.file, handler.payload + 8)? {
+                b"soun" => has_audio = true,
+                b"vide" => {
+                    if !reader
+                        .is_still_picture_track(media, moov, is_m4a)
+                        .unwrap_or(false)
+                    {
+                        return Ok(true);
+                    }
+                    has_picture = true;
+                }
+                _ => {}
+            }
+        }
+    }
+    Ok(has_picture && !has_audio)
+}
+
 pub(super) fn probe(
     file: &mut (impl Read + Seek),
     check: &dyn Fn() -> Result<(), String>,
@@ -53,8 +94,16 @@ pub(super) fn probe(
         }
     }
     (reader.check)()?;
-    let bitrate = if duration > 0 {
-        (size as f64 * 8.0 / duration as f64 / 1000.0).round() as i64
+    let bitrate = if let Some(bps) = reader
+        .audio_entry_bitrate(offset)
+        .or_else(|| reader.audio_sample_bitrate(moov, offset).ok().flatten())
+    {
+        (bps / 1000.0).round() as i64
+    } else if duration > 0
+        && let Some(bytes) = reader.media_data_bytes()
+    {
+        // The cover lives in moov; mdat holds the media alone.
+        (bytes as f64 * 8.0 / duration as f64 / 1000.0).round() as i64
     } else {
         0
     };
@@ -80,6 +129,124 @@ pub(super) fn probe(
 }
 
 impl<R: Read + Seek> Reader<'_, R> {
+    fn audio_entry_bitrate(&mut self, offset: u64) -> Option<f64> {
+        let entry = self.atom(offset.checked_sub(4)?, self.size).ok()?;
+        let atom = self.find(offset + 32, entry.end, b"btrt").ok()??;
+        if atom.end - atom.payload < 12 {
+            return None;
+        }
+        let rate = u32::from_be_bytes(read_at(self.file, atom.payload + 8).ok()?);
+        (rate > 0).then_some(f64::from(rate))
+    }
+
+    fn media_data_bytes(&mut self) -> Option<u64> {
+        let (mut start, mut bytes) = (0, 0);
+        while start + 8 <= self.size {
+            let atom = self.atom(start, self.size).ok()?;
+            if &atom.kind == b"mdat" {
+                bytes += atom.end.min(self.size) - atom.payload;
+            }
+            start = atom.end;
+        }
+        (bytes > 0).then_some(bytes)
+    }
+
+    fn sample_table(&mut self, media: Atom) -> Result<Option<Atom>, String> {
+        let Some(info) = self.find(media.payload, media.end, b"minf")? else {
+            return Ok(None);
+        };
+        self.find(info.payload, info.end, b"stbl")
+    }
+
+    // Sum only this stream's compressed samples. Covers, padding and other
+    // tracks can account for most of the bytes in a short recording.
+    fn audio_sample_bitrate(&mut self, moov: Atom, offset: u64) -> Result<Option<f64>, String> {
+        let mut next = moov.payload;
+        while let Some(track) = self.find(next, moov.end, b"trak")? {
+            next = track.end;
+            if !(track.payload..track.end).contains(&offset) {
+                continue;
+            }
+            let Some(media) = self.find(track.payload, track.end, b"mdia")? else {
+                break;
+            };
+            let Some(header) = self.find(media.payload, media.end, b"mdhd")? else {
+                break;
+            };
+            let seconds = self.duration_seconds(header)?;
+            let Some(table) = self.sample_table(media)? else {
+                break;
+            };
+            let Some(sizes) = self.find(table.payload, table.end, b"stsz")? else {
+                break;
+            };
+            if seconds <= 0.0 || sizes.end > self.size || sizes.end - sizes.payload < 12 {
+                break;
+            }
+            let fixed = u64::from(u32::from_be_bytes(read_at(self.file, sizes.payload + 4)?));
+            let count = u64::from(u32::from_be_bytes(read_at(self.file, sizes.payload + 8)?));
+            let mut bytes = fixed * count;
+            if fixed == 0 {
+                let mut remaining = count * 4;
+                if remaining > sizes.end - sizes.payload - 12 {
+                    break;
+                }
+                let mut buffer = [0; 4096];
+                // The preceding read ended immediately before the size table.
+                while remaining > 0 {
+                    (self.check)()?;
+                    let n = remaining.min(buffer.len() as u64) as usize;
+                    self.file
+                        .read_exact(&mut buffer[..n])
+                        .map_err(|e| e.to_string())?;
+                    for size in buffer[..n].as_chunks::<4>().0 {
+                        bytes += u64::from(u32::from_be_bytes(*size));
+                    }
+                    remaining -= n as u64;
+                }
+            }
+            return Ok((bytes > 0).then_some(bytes as f64 * 8.0 / seconds));
+        }
+        Ok(None)
+    }
+
+    fn is_still_picture_track(
+        &mut self,
+        media: Atom,
+        moov: Atom,
+        is_m4a: bool,
+    ) -> Result<bool, String> {
+        let Some(table) = self.sample_table(media)? else {
+            return Ok(false);
+        };
+        let Some(desc) = self.find(table.payload, table.end, b"stsd")? else {
+            return Ok(false);
+        };
+        if desc.end - desc.payload < 16 {
+            return Ok(false);
+        }
+        let sizes = match self.find(table.payload, table.end, b"stsz")? {
+            Some(atom) => Some(atom),
+            None => self.find(table.payload, table.end, b"stz2")?,
+        };
+        let Some(sizes) = sizes else { return Ok(false) };
+        if sizes.end - sizes.payload < 12
+            || u32::from_be_bytes(read_at(self.file, sizes.payload + 8)?) != 1
+        {
+            return Ok(false);
+        }
+        match &read_at::<4>(self.file, desc.payload + 12)? {
+            b"jpeg" | b"mjpg" | b"png " => Ok(true),
+            // M4A artwork can be one H.264 sample. In a fragmented movie the
+            // initial sample table does not account for frames in later fragments.
+            b"avc1" | b"avc3" if is_m4a => {
+                let entries = u32::from_be_bytes(read_at(self.file, desc.payload + 4)?);
+                Ok(entries == 1 && self.find(moov.payload, moov.end, b"mvex")?.is_none())
+            }
+            _ => Ok(false),
+        }
+    }
+
     pub(crate) fn atom(&mut self, offset: u64, end: u64) -> Result<Atom, String> {
         (self.check)()?;
         if offset.checked_add(8).is_none_or(|value| value > self.size) {
@@ -124,6 +291,10 @@ impl<R: Read + Seek> Reader<'_, R> {
     }
 
     fn duration(&mut self, atom: Atom) -> Result<i64, String> {
+        Ok(self.duration_seconds(atom)?.round() as i64)
+    }
+
+    fn duration_seconds(&mut self, atom: Atom) -> Result<f64, String> {
         let version = read_at::<1>(self.file, atom.payload)?[0];
         let (scale, duration) = if version == 1 {
             let bytes = read_at::<32>(self.file, atom.payload)?;
@@ -139,9 +310,9 @@ impl<R: Read + Seek> Reader<'_, R> {
             )
         };
         Ok(if scale > 0 {
-            (duration as f64 / scale as f64).round() as i64
+            duration as f64 / scale as f64
         } else {
-            0
+            0.0
         })
     }
 
@@ -169,9 +340,63 @@ impl<R: Read + Seek> Reader<'_, R> {
         Ok(())
     }
 
+    // Walks the box tree so large udta/covr/stsz boxes are skipped by seeking;
+    // the byte scan remains for files that nest entries unexpectedly.
+    fn sample_entry(&mut self, atom: Atom) -> Result<(u64, [u8; 4]), String> {
+        if let Ok(Some(found)) = self.find_sample_entry(atom.payload, atom.end, 0) {
+            return Ok(found);
+        }
+        self.sample_entry_scan(atom)
+    }
+
+    fn find_sample_entry(
+        &mut self,
+        mut start: u64,
+        end: u64,
+        depth: usize,
+    ) -> Result<Option<(u64, [u8; 4])>, String> {
+        if depth >= 32 {
+            return Ok(None);
+        }
+        while start.checked_add(8).is_some_and(|value| value <= end) {
+            let atom = self.atom(start, end)?;
+            match &atom.kind {
+                b"mp4a" | b"alac" | b"fLaC" | b"ec-3" | b"ac-3" | b"ac-4" | b"Opus" => {
+                    let absolute = atom.start + 4;
+                    if absolute
+                        .checked_add(32)
+                        .is_none_or(|value| value > self.size)
+                    {
+                        return Err("audio info not found in M4A file".into());
+                    }
+                    return Ok(Some((absolute, atom.kind)));
+                }
+                b"trak" | b"mdia" | b"minf" | b"stbl" | b"dinf" => {
+                    if let Some(found) =
+                        self.find_sample_entry(atom.payload, atom.end, depth + 1)?
+                    {
+                        return Ok(Some(found));
+                    }
+                }
+                b"stsd" => {
+                    if let Some(children) = atom.payload.checked_add(8)
+                        && children < atom.end
+                        && let Some(found) =
+                            self.find_sample_entry(children, atom.end, depth + 1)?
+                    {
+                        return Ok(Some(found));
+                    }
+                }
+                _ => {}
+            }
+            start = atom.end;
+        }
+        Ok(None)
+    }
+
     // Match Go's earliest recognized byte pattern, including chunk boundaries.
     // Do not load moov/mdat in full: some files put large covers in moov.
-    fn sample_entry(&mut self, atom: Atom) -> Result<(u64, [u8; 4]), String> {
+    fn sample_entry_scan(&mut self, atom: Atom) -> Result<(u64, [u8; 4]), String> {
         let mut offset = atom.start;
         let mut data = vec![0; 65536 + 3];
         let mut tail = 0;

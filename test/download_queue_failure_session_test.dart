@@ -170,6 +170,10 @@ void main() {
               ? 'Cancelled'
               : 'Fixture track unavailable',
           'error_type': id == 'cancelled' ? 'cancelled' : 'not_found',
+          if (id == 'backend-failure') ...{
+            'service': 'example-provider',
+            'providers_tried': resetIds.isEmpty ? 1 : 2,
+          },
         };
       });
       addTearDown(() {
@@ -219,6 +223,10 @@ void main() {
         DownloadErrorType.notFound,
       );
       expect(
+        first.lookup.byItemId['backend-failure']!.errorMessage,
+        'Not found on Example Provider',
+      );
+      expect(
         first.lookup.byItemId['exception']!.error,
         contains('Fixture processing error'),
       );
@@ -251,6 +259,14 @@ void main() {
         'backend-failure',
       ]);
       expect(container.read(downloadQueueProvider).lookup.failedCount, 4);
+      expect(
+        container
+            .read(downloadQueueProvider)
+            .lookup
+            .byItemId['backend-failure']!
+            .errorMessage,
+        'Song not found on any service',
+      );
       expect(summaries, ['0 downloaded, 4 failed', '0 downloaded, 1 failed']);
       await queue.flushQueuePersistence();
       await (await AppStateDatabase.instance.database).close();

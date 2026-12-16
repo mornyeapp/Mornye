@@ -23,10 +23,28 @@ export 'package:mornye/providers/system_volume_provider.dart';
 /// Mornye draws its glass slider between speaker glyphs; Material draws the
 /// expressive slider between volume icons.
 class PlayerVolumeControl extends ConsumerStatefulWidget {
-  const PlayerVolumeControl({super.key, this.foreground = Colors.white});
+  const PlayerVolumeControl({
+    super.key,
+    this.foreground = Colors.white,
+    this.compact = false,
+    this.trackOnly = false,
+    this.levelBelow = false,
+  });
 
   /// Mornye only: the tint of the slider and glyphs over the player artwork.
   final Color foreground;
+
+  /// Mornye only: the desktop player's small capsule, with the slider and
+  /// one loud speaker glyph after it.
+  final bool compact;
+
+  /// Mornye only: the player bar's volume pill, a bare track; the pill's
+  /// speaker is a button of its own.
+  final bool trackOnly;
+
+  /// Material only: the level shown while dragging opens under the slider,
+  /// as in desktop Now Playing, where the slider sits at the window's top.
+  final bool levelBelow;
 
   @override
   ConsumerState<PlayerVolumeControl> createState() =>
@@ -71,6 +89,11 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
   /// be a frame old. While asking, the guard already holds the finger's.
   void _end(double value) {
     if (!_loud.asking) _request(value);
+  }
+
+  void _changeEnd(double value) {
+    _dragging = false;
+    _end(value);
   }
 
   Future<void> _confirmLoud(double level) async {
@@ -171,47 +194,82 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
               _request((value - 0.05).clamp(0, 1));
             },
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 28),
+        // The compact track starts 12 pt in; the speaker ends 12.5 pt in.
+        padding: widget.trackOnly
+            ? EdgeInsets.zero
+            : widget.compact
+            ? const EdgeInsetsDirectional.fromSTEB(12, 0, 12.5, 0)
+            : const EdgeInsets.symmetric(horizontal: 28),
         child: !context.isMornye
-            ? _materialSlider(context, value, enabled: volume != null)
+            ? _materialSlider(
+                context,
+                value,
+                enabled: volume != null,
+                level: percentage(value),
+              )
+            : widget.trackOnly
+            ? IgnorePointer(
+                ignoring: volume == null,
+                // An 8 pt white track with no knob, as the reference app's
+                // player bar pill; muted, the whole track is dim.
+                child: MornyePlayerSlider(
+                  value: value,
+                  height: 24,
+                  inset: 0,
+                  trackHeight: 8,
+                  activeColor: widget.foreground,
+                  inactiveColor: widget.foreground.withValues(alpha: 0.33),
+                  onChangeStart: (_) => _startGesture(),
+                  onChanged: _request,
+                  onChangeEnd: _changeEnd,
+                ),
+              )
             : Row(
                 children: [
-                  Icon(
-                    CupertinoIcons.speaker_fill,
-                    size: 16,
-                    color: widget.foreground.withValues(alpha: 0.54),
-                  ),
-                  const SizedBox(width: 10),
+                  if (!widget.compact) ...[
+                    Icon(
+                      CupertinoIcons.speaker_fill,
+                      size: 16,
+                      color: widget.foreground.withValues(alpha: 0.54),
+                    ),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     child: LayoutBuilder(
                       builder: (context, constraints) => IgnorePointer(
                         ignoring: volume == null,
                         child: Opacity(
                           opacity: volume == null ? 0.4 : 1,
+                          // Compact: the capsule's 35 pt, a 6 pt track and a
+                          // 24 by 13 pt white knob, as the reference app's.
                           child: MornyePlayerSlider(
                             value: value,
+                            height: widget.compact ? 35 : 44,
+                            inset: widget.compact
+                                ? 0
+                                : MornyePlayerSlider.horizontalInset,
+                            knob: widget.compact ? const Size(24, 13) : null,
                             activeColor: widget.foreground.withValues(
-                              alpha: 0.70,
+                              alpha: widget.compact ? 0.85 : 0.70,
                             ),
                             inactiveColor: widget.foreground.withValues(
                               alpha: 0.12,
                             ),
                             onChangeStart: (_) => _startGesture(),
                             onChanged: _request,
-                            onChangeEnd: (value) {
-                              _dragging = false;
-                              _end(value);
-                            },
+                            onChangeEnd: _changeEnd,
                           ),
                         ),
                       ),
                     ),
                   ),
-                  const SizedBox(width: 10),
+                  SizedBox(width: widget.compact ? 13 : 10),
                   Icon(
                     CupertinoIcons.speaker_3_fill,
-                    size: 16,
-                    color: widget.foreground.withValues(alpha: 0.54),
+                    size: widget.compact ? 22 : 16,
+                    color: widget.foreground.withValues(
+                      alpha: widget.compact ? 0.9 : 0.54,
+                    ),
                   ),
                 ],
               ),
@@ -222,10 +280,12 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
 
   /// The expressive slider has no drag-start callback, so the pointer marks
   /// the drag that keeps system-volume echoes from resetting the thumb.
+  /// [level] is the percentage its bubble shows while held.
   Widget _materialSlider(
     BuildContext context,
     double value, {
     required bool enabled,
+    required String level,
   }) {
     final colors = Theme.of(context).colorScheme;
     void release() {
@@ -257,6 +317,8 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
                   trackThickness: 4,
                   thumbLength: 20,
                   value: value,
+                  label: level,
+                  valueIndicatorBelow: widget.levelBelow,
                   onChanged: enabled ? _request : null,
                   onChangeEnd: _end,
                 ),

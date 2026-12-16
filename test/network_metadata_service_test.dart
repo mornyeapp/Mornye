@@ -440,7 +440,7 @@ void main() {
         methods.where((method) => method == 'getCoverArt.view'),
         hasLength(1),
       );
-      expect(methods, hasLength(13));
+      expect(methods, hasLength(14));
       expect(http.clients, 1);
       expect(server.remotePorts.length, lessThanOrEqualTo(2));
     });

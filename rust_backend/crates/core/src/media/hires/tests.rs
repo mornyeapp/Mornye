@@ -720,6 +720,92 @@ fn a_long_stereo_flac_is_read_from_the_middle() {
     assert_eq!(r.effective_bit_depth, 16);
 }
 
+/// Where block `number` of a stereo 24-bit [write_flac] file starts, counted
+/// from the first frame.
+fn stereo_block_offset(number: u64) -> u64 {
+    (0..number)
+        .map(|block| (4 + utf8_number(block).len() + 3 + 2 * (1 + 3 * 4096) + 2) as u64)
+        .sum()
+}
+
+/// A [write_flac] file with a SEEKTABLE of (first sample, byte offset from
+/// the first frame) points after its STREAMINFO.
+fn with_seek_table(flac: &[u8], points: &[(u64, u64)]) -> Vec<u8> {
+    let mut bytes = flac.to_vec();
+    bytes[4] = 0; // STREAMINFO is no longer the last block
+    let mut table = vec![0x83];
+    table.extend_from_slice(&((points.len() * 18) as u32).to_be_bytes()[1..]);
+    for &(sample, offset) in points {
+        table.extend_from_slice(&sample.to_be_bytes());
+        table.extend_from_slice(&offset.to_be_bytes());
+        table.extend_from_slice(&4096u16.to_be_bytes());
+    }
+    bytes.splice(42..42, table);
+    bytes
+}
+
+/// A seek table takes the check to the window without decoding what comes
+/// before it, and the answer is the one a decode from the start gives.
+#[test]
+fn a_seek_table_skips_to_the_window() {
+    let dir = TempDir::new("seek");
+    let path = dir.file("seek.flac");
+    let samples = pcm_using_bits(16, 24, CD_SR as usize * 70, 1);
+    write_flac(&path, &samples, CD_SR, 24, 2);
+    let expected = check(&path);
+    let plain = std::fs::read(&path).expect("flac");
+    let points: Vec<_> = [100, 215, 500]
+        .iter()
+        .map(|&block| (block * 4096, stereo_block_offset(block)))
+        .collect();
+    std::fs::write(&path, with_seek_table(&plain, &points)).expect("seek table");
+    assert_eq!(check(&path), expected);
+
+    // The window starts at 20 s, inside block 215.
+    let start = u64::from(CD_SR) * 20;
+    let mut file = File::open(&path).unwrap();
+    let (mut source, seeked) = Source::open_flac_at(&mut file, start).unwrap();
+    assert!(seeked);
+    let mut plan = StftPlan::new(1024, CD_SR);
+    let read = source
+        .analyze_window(start, u64::from(CD_SR) * 30, &mut plan, &|| Ok(()))
+        .unwrap();
+    assert_eq!(read.first_frame, Some(215 * 4096));
+    assert_eq!(read.channels[0].count, CD_SR as usize * 30);
+    assert!(read.decoded_blocks < 330, "{}", read.decoded_blocks);
+}
+
+/// A seek table that points at the wrong place costs time, not the answer:
+/// the check then decodes from the start.
+#[test]
+fn a_wrong_seek_table_is_not_trusted() {
+    let dir = TempDir::new("badseek");
+    let path = dir.file("badseek.flac");
+    let mut samples = pcm_using_bits(16, 24, CD_SR as usize * 70, 1);
+    // Bytes FF F8 inside block 100's audio look like the start of a frame.
+    samples[100 * 4096 + 7] = 0xFFF8C9 - (1 << 24);
+    write_flac(&path, &samples, CD_SR, 24, 2);
+    let expected = check(&path);
+    let plain = std::fs::read(&path).expect("flac");
+
+    // A point whose frame starts after the window ends.
+    let late = [(100 * 4096, stereo_block_offset(600))];
+    std::fs::write(&path, with_seek_table(&plain, &late)).expect("seek table");
+    assert_eq!(check(&path), expected);
+
+    // A point in the middle of a frame: 8 header bytes, the subframe's one,
+    // then seven 24-bit samples.
+    let inside = [(100 * 4096, stereo_block_offset(100) + 8 + 1 + 7 * 3)];
+    std::fs::write(&path, with_seek_table(&plain, &inside)).expect("seek table");
+    let mut file = File::open(&path).unwrap();
+    assert!(
+        Source::open_flac_at(&mut file, u64::from(CD_SR) * 20)
+            .unwrap()
+            .1
+    );
+    assert_eq!(check(&path), expected);
+}
+
 #[test]
 fn wav_is_checked_too() {
     let dir = TempDir::new("wav");

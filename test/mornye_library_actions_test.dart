@@ -356,7 +356,20 @@ void main() {
     await _tapVisible(tester, find.text('Auto-fill from online'));
     await _tapVisible(tester, find.text('None'));
     final search = find.widgetWithText(AppActionButton, 'Find metadata');
-    expect(tester.widget<AppActionButton>(search).onPressed, isNull);
+    // With no field chosen, Find metadata says why in the sheet's glass message.
+    await _tapVisible(tester, search);
+    final message = find.byType(SnackBar);
+    expect(
+      find.descendant(
+        of: message,
+        matching: find.text('Select at least one field to auto-fill'),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      find.descendant(of: message, matching: find.byType(MornyeGlassPanel)),
+      findsOneWidget,
+    );
     await _tapVisible(tester, find.text('All'));
     expect(tester.widget<AppActionButton>(search).onPressed, isNotNull);
     expect(

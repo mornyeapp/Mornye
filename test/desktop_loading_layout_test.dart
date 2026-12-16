@@ -16,6 +16,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class _PendingMetadata implements NativeBackendTransport {
@@ -95,10 +96,12 @@ void main() {
 
   for (final mornye in [false, true]) {
     for (final width in [600.0, 1100.0, 1800.0]) {
-      for (final album in [false, true]) {
+      for (final view in ['songs', 'catalog album', 'library album']) {
         testWidgets(
-          'desktop loading matches table at $width, Mornye=$mornye, album=$album',
+          'desktop loading matches the $view row geometry at $width, Mornye=$mornye',
           (tester) async {
+            final album = view != 'songs';
+            final showArtistLine = view == 'library album';
             final albumLayout = album && mornye;
             final textScale = width == 600 ? 2.0 : 1.0;
             await mount(
@@ -115,7 +118,7 @@ void main() {
                       ),
                       sliver: SliverTrackTable(
                         albumLayout: albumLayout,
-                        albumArtist: 'Artist',
+                        albumArtist: showArtistLine ? null : 'Artist',
                         rows: [
                           for (var index = 0; index < 2; index++)
                             TrackTableRow(
@@ -168,9 +171,10 @@ void main() {
               width: width,
               textScale: textScale,
               child: album
-                  ? const AlbumTrackListSkeleton(
+                  ? AlbumTrackListSkeleton(
                       itemCount: 2,
                       showCoverHeader: true,
+                      showArtistLine: showArtistLine,
                       showQuality: true,
                     )
                   : const TrackListSkeleton(
@@ -259,6 +263,42 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
       pending.complete();
       await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('a collection that fails says so, Mornye=$mornye', (
+      tester,
+    ) async {
+      final pending = _PendingMetadata();
+      RustFfiBackend.debugShared = RustFfiBackend(
+        openTransport: () => pending,
+        loadConfig: () async => const DesktopBackendConfig(
+          appSupportDir: '/support',
+          documentsDir: '/documents',
+          tempDir: '/tmp',
+        ),
+      );
+      await PlatformBridge.clearTrackCache();
+      await mount(
+        tester,
+        mornye: mornye,
+        width: 900,
+        child: ExtensionAlbumScreen(
+          extensionId: 'example-metadata',
+          albumId: 'failed-$mornye',
+          albumName: 'Album',
+        ),
+      );
+      // An album with no songs is the page's failure.
+      pending.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.text('No tracks found'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      // A Mornye computer says it in a gray line, not a red card.
+      expect(find.byType(ErrorCard), mornye ? findsNothing : findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(seconds: 1));
     });
   }

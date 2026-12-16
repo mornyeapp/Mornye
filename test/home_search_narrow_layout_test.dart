@@ -53,20 +53,25 @@ String _paintFingerprint(WidgetTester tester) {
 /// before search results gained cover grids and shelves on wide screens, with
 /// the Material values re-recorded when sort and view became a grouped
 /// toolbar, the Material desktop value when Home took M3's 24dp window
-/// margin, and the Mornye values when blue became the default accent and the
-/// filter chips gained their glass press layer. A narrow layout must paint
-/// exactly these.
+/// margin, the Mornye values when blue became the default accent, and all
+/// values after Search became its own tab and Mornye search rows and filter
+/// chips dropped content-layer Liquid Glass. Re-recorded when a short window
+/// kept its title in the toolbar (landscape phones), Mornye tab titles moved
+/// under the status bar and the desktop search bar cleared the title bar.
+/// The Mornye phone and tablet values were re-recorded for the reference
+/// phone's 20pt margin, 44pt search field and higher tab title.
+/// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': 'c975d61edc1fef90079a8ac06bf1a8c5307ac43b',
-  'phone Mornye': 'd72fe45a3f9638e3ebe47b549dee17232cd13e4f',
-  'landscape phone Material': '88fd46463538cd4b3d728743a1174612da7a9731',
-  'landscape phone Mornye': 'ad2081a7237deca37d087111c28546cdec9f1781',
-  'portrait tablet Material': '94d41e2ff5146d50d53d7b50f33ec371b88fc11f',
-  'portrait tablet Mornye': 'c4d77afbdcda7e4fbd3b90b586068aa134b1b30b',
-  'narrow desktop window Material': '74198bcea5c9b07d7e5a90075abcb974b99f876e',
-  'narrow desktop window Mornye': '481b5d5c69fc3a5b171e0124a6244c306b9489c0',
+  'phone Material': '204a86619c8ca221608ac2b91683b7c6058df265',
+  'phone Mornye': '369a1e52dab54be7c111c77ca4a8492835e977df',
+  'landscape phone Material': '48da310e2d21f007e96f312b2f8086afc93a7a37',
+  'landscape phone Mornye': '4de032059aa7e963f099582911381f895a73f210',
+  'portrait tablet Material': '748e753957c7b4d253afdd6e2ba6e97310b05640',
+  'portrait tablet Mornye': '527db0c4d98ad9d1f0ab3aa0b72916f44ee5714e',
+  'narrow desktop window Material': 'c8382dbf1a9de137e68eb17799561f71ddcb3045',
+  'narrow desktop window Mornye': 'e851920fd474f7aedab6ef95098845b178f96dd6',
 };
 
 void main() {
@@ -88,7 +93,11 @@ void main() {
           desktop: desktop,
         );
         expect(find.text('Found artist 0'), findsOneWidget);
-        expect(find.byType(SliverGrid), findsNothing);
+        // A Mornye computer sets collections as flat rows in columns.
+        expect(
+          find.byType(SliverGrid),
+          desktop && mornye ? findsWidgets : findsNothing,
+        );
 
         final fingerprint = _paintFingerprint(tester);
         final hash = sha1.convert(utf8.encode(fingerprint)).toString();

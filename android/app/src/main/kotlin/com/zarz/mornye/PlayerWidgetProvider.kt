@@ -42,12 +42,29 @@ class PlayerWidgetProvider : AppWidgetProvider() {
     }
 
     override fun onUpdate(context: Context, manager: AppWidgetManager, ids: IntArray) {
-        update(context, ids)
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        val copy = ids.copyOf()
+        widgetExecutor.execute {
+            try {
+                update(appContext, copy)
+            } finally {
+                pending.finish()
+            }
+        }
         PlayerWidgetBridge.installedWidgetsChanged(context)
     }
 
     override fun onAppWidgetOptionsChanged(context: Context, manager: AppWidgetManager, id: Int, options: Bundle) {
-        update(context, intArrayOf(id))
+        val pending = goAsync()
+        val appContext = context.applicationContext
+        widgetExecutor.execute {
+            try {
+                update(appContext, intArrayOf(id))
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     override fun onDeleted(context: Context, ids: IntArray) {
@@ -104,6 +121,10 @@ class PlayerWidgetProvider : AppWidgetProvider() {
         const val COMMAND = "player_widget_command"
         const val QUEUE_INDEX = "player_widget_queue_index"
         private const val DISABLED_ALPHA = 0.38f
+        // One thread renders every widget update, so an older frame never lands last.
+        internal val widgetExecutor = Executors.newSingleThreadExecutor { runnable ->
+            Thread(runnable, "MornyePlayerWidget").apply { isDaemon = true }
+        }
         fun preferences(context: Context) = context.getSharedPreferences("player_widget", Context.MODE_PRIVATE)
 
         fun installedCount(context: Context): Int = AppWidgetManager.getInstance(context)
@@ -118,12 +139,12 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
-        fun update(context: Context, ids: IntArray? = null) {
+        fun update(context: Context, ids: IntArray? = null, stateOverride: JSONObject? = null) {
             val manager = AppWidgetManager.getInstance(context)
             val widgets = ids ?: manager.getAppWidgetIds(ComponentName(context, PlayerWidgetProvider::class.java))
             if (widgets.isEmpty()) return
             val prefs = preferences(context)
-            val state = state(context)
+            val state = stateOverride ?: state(context)
             val cover = cover(context, state)
             for (id in widgets) {
                 // Move untouched defaults to Vinyl once; preserve an explicit CD choice.
@@ -150,6 +171,45 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             cover?.recycle()
         }
 
+        /**
+         * Sets only the two text lines. A lyric line changes every few
+         * seconds, and drawing the cover again each time would be wasteful.
+         */
+        fun updateText(context: Context, stateOverride: JSONObject? = null) {
+            val manager = AppWidgetManager.getInstance(context)
+            val widgets = manager.getAppWidgetIds(ComponentName(context, PlayerWidgetProvider::class.java))
+            if (widgets.isEmpty()) return
+            val state = stateOverride ?: state(context)
+            for (id in widgets) {
+                val options = manager.getAppWidgetOptions(id)
+                val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280)
+                val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150)
+                val views = RemoteViews(context.packageName, layout(width, height))
+                setText(context, views, state)
+                manager.partiallyUpdateAppWidget(id, views)
+            }
+        }
+
+        // The wide row needs room for the cover and all three controls;
+        // shorter sizes without that width use the full-bleed cover.
+        private fun isWide(width: Int, height: Int) = width >= 340 && height < 240
+
+        private fun isCompact(width: Int, height: Int) = !isWide(width, height) && (width < 200 || height < 240)
+
+        private fun layout(width: Int, height: Int) = when {
+            isWide(width, height) -> R.layout.widget_player_wide
+            isCompact(width, height) -> R.layout.widget_player_compact
+            else -> R.layout.widget_player
+        }
+
+        private fun setText(context: Context, views: RemoteViews, state: JSONObject) {
+            views.setTextViewText(R.id.player_widget_title, state.optString("title").ifEmpty { context.getString(R.string.player_widget_name) })
+            views.setTextViewText(
+                R.id.player_widget_artist,
+                if (state.optBoolean("canPlay")) state.optString("artist") else context.getString(R.string.player_widget_empty),
+            )
+        }
+
         fun state(context: Context): JSONObject =
             runCatching { JSONObject(preferences(context).getString("state", "{}")!!) }.getOrDefault(JSONObject())
 
@@ -162,6 +222,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             context: Context, widgetId: Int, state: JSONObject, cover: Bitmap?, theme: String?,
             style: String, opacity: Int, showArtist: Boolean, showQueue: Boolean,
             width: Int, height: Int,
+            context: Context, state: JSONObject, cover: Bitmap?, theme: String?,
+            showArtist: Boolean, width: Int, height: Int,
+            ownedBitmaps: MutableList<Bitmap>? = null,
         ): RemoteViews {
             val active = state.optBoolean("canPlay")
             val playing = state.optBoolean("playing")
@@ -197,7 +260,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 compact -> filledCover(context, cover, width, height, density, corner, colors)
                 cover != null -> roundedCover(cover)
                 else -> placeholder(context, colors)
-            })
+            }
+            ownedBitmaps?.add(artBitmap)
+            views.setImageViewBitmap(R.id.player_widget_art, artBitmap)
 
             fun bind(root: Int, shape: Int, icon: Int, iconRes: Int, fill: Int, tint: Int, command: String) {
                 val enabled = active && when (command) {
@@ -315,8 +380,13 @@ class PlayerWidgetProvider : AppWidgetProvider() {
         }
 
         private fun roundedCover(source: Bitmap): Bitmap {
-            val size = 384
-            val scaled = Bitmap.createScaledBitmap(source, size, size, true)
+            // Avoid upscaling the 256px artwork written by Dart; skip extra copy when already square.
+            val size = minOf(source.width, source.height, 256).coerceAtLeast(1)
+            val scaled = if (source.width == size && source.height == size) {
+                source
+            } else {
+                Bitmap.createScaledBitmap(source, size, size, true)
+            }
             val result = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
             // Expressive covers use large corners: about a fifth of the side.
             val radius = size * 0.2f
@@ -526,8 +596,10 @@ object PlayerWidgetBridge : FlutterEngine.EngineLifecycleListener {
     private var channel: MethodChannel? = null
     private var ready = false
     private var pendingCommand: String? = null
-    private val worker = Executors.newSingleThreadExecutor()
+    private val worker = PlayerWidgetProvider.widgetExecutor
     private val main = Handler(Looper.getMainLooper())
+    private var cachedState: JSONObject? = null
+    private var cachedPersisted: String? = null
 
     fun attach(context: Context, flutterEngine: FlutterEngine) {
         if (engine !== flutterEngine) {
@@ -546,27 +618,58 @@ object PlayerWidgetBridge : FlutterEngine.EngineLifecycleListener {
                         pendingCommand?.let { command(it) {} }
                         pendingCommand = null
                     }
-                    "getInstalledWidgetCount" -> result.success(PlayerWidgetProvider.installedCount(app))
+                    "getInstalledWidgetCount" -> {
+                        worker.execute {
+                            try {
+                                val count = PlayerWidgetProvider.installedCount(app)
+                                main.post { result.success(count) }
+                            } catch (error: Exception) {
+                                main.post { result.error("widget_count_failed", error.message, null) }
+                            }
+                        }
+                    }
                     "update" -> {
                         val data = call.arguments as? Map<*, *>
                         if (data == null) { result.error("bad_state", "Missing widget state", null); return@setMethodCallHandler }
                         worker.execute {
                             try {
-                                val prefs = PlayerWidgetProvider.preferences(app)
+                                val installed = PlayerWidgetProvider.installedCount(app)
                                 val bytes = data["artwork"] as? ByteArray
-                                val old = JSONObject(prefs.getString("state", "{}")!!)
+                                val state = JSONObject()
+                                data.forEach { (key, value) -> if (key is String && key != "artwork") state.put(key, value) }
+                                val isLyric = state.optBoolean("lyric")
+                                // Transient lyric ticks with no widget installed need no disk or IPC work.
+                                if (installed == 0 && isLyric && bytes == null) {
+                                    main.post { result.success(null) }
+                                    return@execute
+                                }
+                                val prefs = PlayerWidgetProvider.preferences(app)
+                                val old = cachedState ?: JSONObject(prefs.getString("state", "{}")!!)
                                 val cover = File(app.filesDir, "player-widget-cover.png")
-                                if (PlayerWidgetProvider.installedCount(app) > 0 && bytes != null &&
+                                if (installed > 0 && bytes != null &&
                                     (old.optString("artworkKey") != data["artworkKey"] || !cover.isFile)) {
                                     val temp = File(app.filesDir, "player-widget-cover.tmp")
                                     temp.writeBytes(bytes)
                                     check(temp.renameTo(cover))
                                 }
-                                val state = JSONObject()
-                                data.forEach { (key, value) -> if (key is String && key != "artwork") state.put(key, value) }
-                                val serialized = state.toString()
-                                if (serialized != old.toString()) prefs.edit().putString("state", serialized).commit()
-                                PlayerWidgetProvider.update(app)
+                                val textOnly = bytes == null && onlyTextChanged(old, state)
+                                cachedState = state
+                                // A lyric line alone is not stored. Anything else is, since a
+                                // resized or newly added widget draws from the stored state.
+                                if (!isLyric || !textOnly) {
+                                    val serialized = state.toString()
+                                    if (serialized != cachedPersisted) {
+                                        prefs.edit().putString("state", serialized).apply()
+                                        cachedPersisted = serialized
+                                    }
+                                }
+                                if (installed > 0) {
+                                    if (textOnly) {
+                                        PlayerWidgetProvider.updateText(app, state)
+                                    } else {
+                                        PlayerWidgetProvider.update(app, stateOverride = state)
+                                    }
+                                }
                                 main.post { result.success(null) }
                             } catch (error: Exception) {
                                 main.post { result.error("widget_update", error.message, null) }
@@ -577,6 +680,23 @@ object PlayerWidgetBridge : FlutterEngine.EngineLifecycleListener {
                 }
             }
         }
+    }
+
+    /** Whether [new] differs from [old] only in title, artist, or lyric flag. */
+    private fun onlyTextChanged(old: JSONObject, new: JSONObject): Boolean {
+        if (old.length() == 0) return false
+        val checked = HashSet<String>()
+        for (key in new.keys()) {
+            if (key == "title" || key == "artist" || key == "lyric") continue
+            checked.add(key)
+            // Numbers come back from the stored text in another width.
+            if (old.opt(key)?.toString() != new.opt(key)?.toString()) return false
+        }
+        for (key in old.keys()) {
+            if (key == "title" || key == "artist" || key == "lyric" || checked.contains(key)) continue
+            if (old.opt(key)?.toString() != new.opt(key)?.toString()) return false
+        }
+        return true
     }
 
     override fun onPreEngineRestart() {

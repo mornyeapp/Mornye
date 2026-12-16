@@ -129,4 +129,13 @@ void main() {
       expect(merged.coverUrl, track.coverUrl);
     }
   });
+
+  test('a shared recording keeps the cover of the selected release', () {
+    final merged = buildTrackForMetadataEmbedding(track, {
+      'album': 'Album (Deluxe)',
+      'cover_url': 'https://example.test/deluxe.jpg',
+    }, track.albumArtist);
+    expect(merged.albumName, track.albumName);
+    expect(merged.coverUrl, track.coverUrl);
+  });
 }

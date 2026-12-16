@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_form.dart';
 
 /// Shared sheet actions follow the selected design on every platform.
 class AppActionButton extends StatelessWidget {
@@ -33,27 +35,72 @@ class AppActionButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // The desktop Settings form draws a plain push button with the label's
+    // text; it keeps its own width unless its parent stretches it.
+    final label = this.label;
+    if (label is Text && label.data != null && MornyeSettingsForm.of(context)) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: SettingsFormPushButton(title: label.data!, onPressed: onPressed),
+      );
+    }
+    // A computer's Settings takes the capsule push button at its own width.
+    if (MornyeSettingsTheme.desktopList(context)) {
+      return Align(
+        alignment: AlignmentDirectional.centerStart,
+        widthFactor: 1,
+        heightFactor: 1,
+        child: DesktopPushButton(
+          onPressed: onPressed,
+          accent: !isDestructive && !outlined && !tonal,
+          destructive: isDestructive,
+          child: label,
+        ),
+      );
+    }
     if (!context.isMornye) {
+      final resolvedStyle =
+          style ??
+          (!isDestructive
+              ? null
+              : outlined
+              ? OutlinedButton.styleFrom(
+                  foregroundColor: scheme.error,
+                  side: BorderSide(color: scheme.error),
+                )
+              : FilledButton.styleFrom(
+                  backgroundColor: scheme.error,
+                  foregroundColor: scheme.onError,
+                ));
       return ExpressiveButton(
         onPressed: onPressed,
         icon: icon,
-        style: style,
+        style: resolvedStyle,
         outlined: outlined,
-        tonal: tonal,
+        tonal: tonal && !isDestructive,
         child: label,
       );
     }
-    final scheme = Theme.of(context).colorScheme;
+    final destructiveColor = Theme.of(context).brightness == Brightness.dark
+        ? CupertinoColors.systemRed.darkColor
+        : CupertinoColors.systemRed.highContrastColor;
     final prominent = isDestructive || !outlined;
     final foreground = onPressed == null
         ? scheme.onSurfaceVariant.withValues(alpha: 0.5)
+        : isDestructive
+        ? Colors.white
         : prominent
         ? scheme.onPrimary
         : scheme.primary;
     final action = CupertinoButton(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       borderRadius: BorderRadius.circular(28),
-      color: prominent
+      color: isDestructive
+          ? destructiveColor
+          : prominent
           ? scheme.primary
           : tonal
           ? MornyeTheme.controlFill(context)

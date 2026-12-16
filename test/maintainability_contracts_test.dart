@@ -17,18 +17,23 @@ void main() {
     required String id,
     required String name,
     String artist = 'Artist',
+    String album = 'Album',
     int duration = 180,
     String? releaseDate,
     String? itemType,
+    int? number,
+    int? disc,
   }) {
     return Track(
       id: id,
       name: name,
       artistName: artist,
-      albumName: 'Album',
+      albumName: album,
       duration: duration,
       releaseDate: releaseDate,
       itemType: itemType,
+      trackNumber: number,
+      discNumber: disc,
     );
   }
 
@@ -91,6 +96,104 @@ void main() {
       expect(results.first.id, 'later');
     });
 
+    test('reads each text sort key once for a large search result', () {
+      final items = List.generate(2000, (i) => i);
+      String key(int i) =>
+          'Älbum ${(i * 13 % items.length).toString().padLeft(4, '0')}';
+      var reads = 0;
+      final sorted = sortHomeSearchItems(
+        items: items,
+        option: HomeSearchSortOption.titleDesc,
+        nameOf: (i) {
+          reads++;
+          return key(i);
+        },
+        artistOf: (_) => fail('unexpected artist sort'),
+        durationOf: (_) => fail('unexpected duration sort'),
+        dateOf: (_) => fail('unexpected date sort'),
+      );
+      expect(reads, items.length);
+      expect(sorted, [...items]..sort((a, b) => key(b).compareTo(key(a))));
+    });
+
+    test('sorts search results by release date, then album, undated last', () {
+      final results = [
+        track(
+          id: 'a',
+          name: 'Zebra',
+          album: 'Blue',
+          releaseDate: '2026-05-20',
+          number: 2,
+        ),
+        track(
+          id: 'b',
+          name: 'apple 10',
+          album: 'Blue',
+          releaseDate: '2026-05-20',
+          number: 1,
+        ),
+        track(
+          id: 'c',
+          name: 'Apple 2',
+          album: 'Red',
+          releaseDate: '2026-03-10',
+        ),
+        track(
+          id: 'd',
+          name: 'Song',
+          album: 'Green',
+          releaseDate: '2026-07-01',
+          number: 1,
+        ),
+        track(
+          id: 'e',
+          name: 'Song',
+          album: 'Green',
+          releaseDate: '2026-07-01',
+          number: 2,
+        ),
+        track(id: 'f', name: 'Song', album: 'Yellow'),
+        track(
+          id: 'g',
+          name: 'Song',
+          album: 'Amber',
+          releaseDate: '2026-05-20',
+          number: 1,
+        ),
+      ];
+      List<String> sorted(HomeSearchSortOption option) => sortHomeSearchItems(
+        items: results,
+        option: option,
+        nameOf: (item) => item.name,
+        artistOf: (item) => item.artistName,
+        durationOf: (item) => item.duration,
+        dateOf: (item) => item.releaseDate,
+        albumOf: (item) => item.albumName,
+        discOf: (item) => item.discNumber,
+        trackOf: (item) => item.trackNumber,
+      ).map((item) => item.id).toList();
+
+      expect(sorted(HomeSearchSortOption.dateAsc), [
+        'c',
+        'g',
+        'b',
+        'a',
+        'd',
+        'e',
+        'f',
+      ]);
+      expect(sorted(HomeSearchSortOption.dateDesc), [
+        'd',
+        'e',
+        'g',
+        'b',
+        'a',
+        'c',
+        'f',
+      ]);
+      expect(results.first.id, 'a');
+    });
+
     test('recognizes URLs and Spotify URIs without treating text as a URL', () {
       expect(looksLikeUrlOrSpotifyUri('https://example.test/track'), isTrue);
       expect(looksLikeUrlOrSpotifyUri('spotify:track:123'), isTrue);
@@ -118,39 +221,6 @@ void main() {
       expect(
         HomeSearchProviderPolicy.hasProvider('missing', extensions),
         isTrue,
-      );
-    });
-
-    test('keeps Search visible across transient provider reconciliation', () {
-      expect(
-        HomeSearchProviderPolicy.shouldShowSearchBar(
-          hasSearchProvider: false,
-          isSearchProviderLoading: false,
-          hasHomeFeedExtension: true,
-          hasExploreContent: true,
-          hasSearchInput: false,
-        ),
-        isTrue,
-      );
-      expect(
-        HomeSearchProviderPolicy.shouldShowSearchBar(
-          hasSearchProvider: false,
-          isSearchProviderLoading: false,
-          hasHomeFeedExtension: false,
-          hasExploreContent: false,
-          hasSearchInput: true,
-        ),
-        isTrue,
-      );
-      expect(
-        HomeSearchProviderPolicy.shouldShowSearchBar(
-          hasSearchProvider: false,
-          isSearchProviderLoading: false,
-          hasHomeFeedExtension: false,
-          hasExploreContent: false,
-          hasSearchInput: false,
-        ),
-        isFalse,
       );
     });
 

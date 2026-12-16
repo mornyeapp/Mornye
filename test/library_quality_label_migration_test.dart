@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/providers/settings_provider.dart';
 
 void main() {
@@ -28,6 +29,31 @@ void main() {
 
   String persisted(String mode) =>
       jsonEncode(AppSettings(libraryQualityLabelMode: mode).toJson());
+
+  test(
+    'album display preferences survive restart and old settings load their defaults',
+    () {
+      final old = AppSettings.fromJson({});
+      expect(old.showAlbumTrackFormat, isFalse);
+      expect(old.albumTrackTime, AlbumTrackTime.compact);
+      expect(
+        AppSettings.fromJson({'albumTrackTime': 'unknown'}).albumTrackTime,
+        AlbumTrackTime.compact,
+      );
+      for (final mode in AlbumTrackTime.values) {
+        final restored = AppSettings.fromJson(
+          old
+              .copyWith(showAlbumTrackFormat: true, albumTrackTime: mode)
+              .toJson(),
+        );
+        expect(restored.showAlbumTrackFormat, isTrue);
+        expect(restored.albumTrackTime, mode);
+        expect(mode.label(null), isNull);
+        expect(mode.label(0), isNull);
+      }
+      expect(AlbumTrackTime.compact.label(3826), '1:03:46');
+    },
+  );
 
   test('the persisted bitrate default returns to bit depth once', () async {
     expect(

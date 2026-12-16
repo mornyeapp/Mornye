@@ -37,49 +37,59 @@ class DownloadProgressSample {
             status != 'finalizing')) {
       return current;
     }
-    final DownloadItem next;
+    final DownloadStatus nextStatus;
+    final double nextProgress;
+    final double nextSpeed;
+    final int nextBytesReceived;
+    final int nextBytesTotal;
+    final String nextStage;
     if (status == 'finalizing') {
-      next = current.copyWith(
-        status: DownloadStatus.finalizing,
-        progress: 1,
-        preparationStage: '',
-      );
+      nextStatus = DownloadStatus.finalizing;
+      nextProgress = 1;
+      nextSpeed = current.speedMBps;
+      nextBytesReceived = current.bytesReceived;
+      nextBytesTotal = current.bytesTotal;
+      nextStage = '';
     } else if (status == 'preparing') {
-      next = current.copyWith(
-        status: DownloadStatus.downloading,
-        progress: 0,
-        speedMBps: 0,
-        bytesReceived: 0,
-        bytesTotal: 0,
-        preparationStage: preparationStage,
-      );
+      nextStatus = DownloadStatus.downloading;
+      nextProgress = 0;
+      nextSpeed = 0;
+      nextBytesReceived = 0;
+      nextBytesTotal = 0;
+      nextStage = preparationStage;
     } else if (hasProgress) {
       final clamped = progress.clamp(0.0, 1.0).toDouble();
       final rounded = double.parse(clamped.toStringAsFixed(2));
-      next = current.copyWith(
-        status: DownloadStatus.downloading,
-        progress: clamped > 0 && rounded == 0 ? 0.01 : rounded,
-        speedMBps: speedMBps <= 0
-            ? 0
-            : double.parse(speedMBps.toStringAsFixed(1)),
-        // ~0.1 MiB, matching the queue's one-decimal MB display.
-        bytesReceived: bytesReceived <= 0
-            ? 0
-            : (bytesReceived ~/ 104857) * 104857,
-        bytesTotal: bytesTotal,
-        preparationStage: '',
-      );
+      nextStatus = DownloadStatus.downloading;
+      nextProgress = clamped > 0 && rounded == 0 ? 0.01 : rounded;
+      nextSpeed = speedMBps <= 0
+          ? 0
+          : double.parse(speedMBps.toStringAsFixed(1));
+      // ~0.1 MiB, matching the queue's one-decimal MB display.
+      nextBytesReceived = bytesReceived <= 0
+          ? 0
+          : (bytesReceived ~/ 104857) * 104857;
+      nextBytesTotal = bytesTotal;
+      nextStage = '';
     } else {
       return current;
     }
-    return current.status == next.status &&
-            current.progress == next.progress &&
-            current.speedMBps == next.speedMBps &&
-            current.bytesReceived == next.bytesReceived &&
-            current.bytesTotal == next.bytesTotal &&
-            current.preparationStage == next.preparationStage
-        ? current
-        : next;
+    if (current.status == nextStatus &&
+        current.progress == nextProgress &&
+        current.speedMBps == nextSpeed &&
+        current.bytesReceived == nextBytesReceived &&
+        current.bytesTotal == nextBytesTotal &&
+        current.preparationStage == nextStage) {
+      return current;
+    }
+    return current.copyWith(
+      status: nextStatus,
+      progress: nextProgress,
+      speedMBps: nextSpeed,
+      bytesReceived: nextBytesReceived,
+      bytesTotal: nextBytesTotal,
+      preparationStage: nextStage,
+    );
   }
 }
 

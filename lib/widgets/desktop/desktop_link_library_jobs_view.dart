@@ -4,7 +4,11 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart'
+    show NetworkDesktopNote;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -36,6 +40,32 @@ class DesktopLinkLibraryJobsView extends ConsumerWidget {
         )
         .toList();
     final tokens = context.tokens;
+    // Mornye on a computer: plain rows with hairlines, and a gray line
+    // while there are none.
+    if (context.isMornye && isDesktopPlatform) {
+      return ListView(
+        controller: scrollController,
+        shrinkWrap: true,
+        padding: const EdgeInsets.fromLTRB(22, 0, 22, 14),
+        children: [
+          if (jobs.isEmpty)
+            NetworkDesktopNote(
+              message: context.l10n.linkFileJobsEmpty,
+              detail: context.l10n.linkDesktopFileJobsEmptyMessage,
+            )
+          else
+            for (final (i, entry) in jobs.indexed)
+              LinkLibraryJobRow(
+                key: ValueKey('${entry.deviceId}:${entry.job.id}'),
+                job: entry.job,
+                deviceName: host.deviceName(entry.deviceId),
+                showDivider: i < jobs.length - 1,
+                onCancel: () =>
+                    host.cancelLibraryJob(entry.deviceId, entry.job.id),
+              ),
+        ],
+      );
+    }
     return ListView(
       controller: scrollController,
       shrinkWrap: true,

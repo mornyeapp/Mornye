@@ -56,22 +56,26 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
       builder: (ctx) => AppAlertDialog(
         title: Text(title),
         content: SingleChildScrollView(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                item.track.name,
-                style: Theme.of(
-                  ctx,
-                ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 10),
-              SelectableText(
-                message,
-                style: Theme.of(ctx).textTheme.bodyMedium,
-              ),
-            ],
+          // Reads the theme under the dialog, whose text is smaller on a
+          // Mornye computer.
+          child: Builder(
+            builder: (inner) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  item.track.name,
+                  style: Theme.of(
+                    inner,
+                  ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 10),
+                SelectableText(
+                  message,
+                  style: Theme.of(inner).textTheme.bodyMedium,
+                ),
+              ],
+            ),
           ),
         ),
         actions: [
@@ -125,13 +129,10 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
         picked = await PlatformBridge.pickIosDirectory();
       } catch (e) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                context.l10n.snackbarFolderPickerFailed(
-                  context.friendlyError(e),
-                ),
-              ),
+          showAppSnackBar(
+            context,
+            content: Text(
+              context.l10n.snackbarFolderPickerFailed(context.friendlyError(e)),
             ),
           );
         }
@@ -144,11 +145,10 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
       );
       if (!validation.isValid) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                validation.errorReason ?? context.l10n.setupIcloudNotSupported,
-              ),
+          showAppSnackBar(
+            context,
+            content: Text(
+              validation.errorReason ?? context.l10n.setupIcloudNotSupported,
             ),
           );
         }

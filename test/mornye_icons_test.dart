@@ -17,6 +17,13 @@ void main() {
       Icons.computer: CupertinoIcons.desktopcomputer,
       Icons.campaign_outlined: CupertinoIcons.speaker_2,
       Icons.telegram: CupertinoIcons.paperplane,
+      // Podcasts, stations and books each keep a glyph of their own.
+      Icons.podcasts: CupertinoIcons.antenna_radiowaves_left_right,
+      Icons.radio_outlined: CupertinoIcons.dot_radiowaves_left_right,
+      Icons.auto_stories_outlined: CupertinoIcons.book,
+      // The log's follow toggle.
+      Icons.vertical_align_bottom: CupertinoIcons.arrow_down_to_line,
+      Icons.vertical_align_center: CupertinoIcons.arrow_up_arrow_down,
       // Unmapped Material and Cupertino icons pass through.
       Icons.ac_unit: Icons.ac_unit,
       Icons.filter_9_plus: Icons.filter_9_plus,
@@ -27,6 +34,11 @@ void main() {
         expect(mornyeIconFor(icon), glyph, reason: 'pass $pass: $icon');
       }
     }
+    expect(
+      mornyeIconFor(Icons.podcasts),
+      isNot(mornyeIconFor(Icons.mic_none)),
+      reason: 'Artists show the microphone',
+    );
     final back = mornyeIconFor(Icons.arrow_back);
     expect(mornyeIconFor(Icons.arrow_back), same(back));
     expect(back.matchTextDirection, isTrue);

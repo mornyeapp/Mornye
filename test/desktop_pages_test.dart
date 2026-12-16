@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -230,6 +233,8 @@ void main() {
           final key = widget.key;
           return key is ValueKey<String> &&
               key.value.startsWith('settings-category:') &&
+              // The profile page spins until its overview has loaded.
+              key.value != 'settings-category:profile' &&
               key.value != 'settings-category:Appearance';
         }).first;
         await tester.tap(other);
@@ -248,6 +253,69 @@ void main() {
         expect(tester.widget<Opacity>(fade).opacity, 1);
         expect(tester.takeException(), isNull);
       });
+
+      testWidgets('shows a scrollbar and the wheel reaches the last category', (
+        tester,
+      ) async {
+        // A short window: the last categories start below the fold.
+        tester.view.physicalSize = const Size(1400, 480);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          app(
+            mornye: mornye,
+            home: Scaffold(
+              body: SettingsTab(
+                remoteConfigService: AppRemoteConfigService(
+                  client: MockClient((_) async => http.Response('{}', 200)),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final list = find.byKey(const ValueKey('settings-category-list'));
+        // Without a wheel, the bar is the only way down with a mouse.
+        expect(
+          find.descendant(of: list, matching: find.byType(Scrollbar)),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(Navigator).last,
+            matching: find.byType(Scrollbar),
+          ),
+          findsWidgets,
+        );
+        final about = find.byKey(const ValueKey('settings-category:About'));
+        expect(about.hitTestable(), findsNothing);
+        final wheel = TestPointer(1, PointerDeviceKind.mouse);
+        await tester.sendEventToBinding(wheel.hover(tester.getCenter(list)));
+        for (var i = 0; i < 20 && about.hitTestable().evaluate().isEmpty; i++) {
+          await tester.sendEventToBinding(wheel.scroll(const Offset(0, 120)));
+          await tester.pumpAndSettle();
+        }
+        expect(about.hitTestable(), findsOneWidget);
+        expect(tester.takeException(), isNull);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
+
+      testWidgets('the single list shows a scrollbar', (tester) async {
+        await setWindow(tester, 600);
+        await tester.pumpWidget(
+          app(
+            mornye: mornye,
+            home: Scaffold(
+              body: SettingsTab(
+                remoteConfigService: AppRemoteConfigService(
+                  client: MockClient((_) async => http.Response('{}', 200)),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(Scrollbar), findsWidgets);
+      }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
       testWidgets('keeps the single list in narrow panes', (tester) async {
         await setWindow(tester, 600);
@@ -272,9 +340,9 @@ void main() {
     });
 
     group('$style inspector', () {
-      List<Override> playerOverrides() => [
+      List<Override> playerOverrides({Stream<MediaItem?>? items}) => [
         currentMediaItemProvider.overrideWithBuild(
-          (ref, notifier) => Stream.value(_track),
+          (ref, notifier) => items ?? Stream.value(_track),
         ),
         playbackStateProvider.overrideWith(
           (ref) => Stream.value(PlaybackState()),
@@ -288,6 +356,7 @@ void main() {
         WidgetTester tester,
         double width, {
         Widget nowPlaying = const Center(child: Text('now playing')),
+        Stream<MediaItem?>? items,
       }) async {
         await setWindow(tester, width);
         final navigatorKey = GlobalKey<NavigatorState>();
@@ -295,7 +364,7 @@ void main() {
           app(
             mornye: mornye,
             navigatorKey: navigatorKey,
-            overrides: playerOverrides(),
+            overrides: playerOverrides(items: items),
             home: Scaffold(
               body: DesktopShellLayout(
                 destinations: const [
@@ -335,9 +404,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      testWidgets('sits beside the content at 1400, or floats in Mornye', (
-        tester,
-      ) async {
+      testWidgets('sits beside the content at 1400', (tester) async {
         await pumpShell(tester, 1400);
         final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
         expect(lyrics, findsNothing);
@@ -347,7 +414,7 @@ void main() {
         expect(lyrics, findsOneWidget);
         expect(
           tester.getSize(lyrics).width,
-          mornye ? mornyeGlassInspectorWidth : desktopInspectorWidth,
+          mornye ? mornyeInspectorWidth : desktopInspectorWidth,
         );
         final content = tester.getRect(
           find.ancestor(
@@ -355,30 +422,21 @@ void main() {
             matching: find.byType(Center),
           ),
         );
-        if (mornye) {
-          // The glass runs the window's height over a pane that stays put.
-          expect(content.right, 1400);
-          expect(tester.getRect(lyrics).height, 800);
-        } else {
-          expect(content.right, tester.getRect(lyrics).left);
-        }
+        expect(content.right, tester.getRect(lyrics).left);
+        // Mornye's side panel runs the window's height.
+        if (mornye) expect(tester.getRect(lyrics).height, 800);
 
         await pressShortcut(tester, LogicalKeyboardKey.keyU);
         expect(lyrics, findsNothing);
         final upNext = find.byKey(const ValueKey('desktop-inspector-upNext'));
         expect(upNext, findsOneWidget);
-        // Escape closes a floating inspector and leaves one beside the
-        // content open.
+        // Escape leaves an inspector beside the content open.
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
         await tester.pumpAndSettle();
-        expect(upNext, mornye ? findsNothing : findsOneWidget);
+        expect(upNext, findsOneWidget);
 
-        if (!mornye) {
-          await tester.tap(
-            find.byKey(const ValueKey('desktop-player-up-next')),
-          );
-          await tester.pumpAndSettle();
-        }
+        await tester.tap(find.byKey(const ValueKey('desktop-player-up-next')));
+        await tester.pumpAndSettle();
         expect(desktopInspectorPanel.value, isNull);
         expect(tester.takeException(), isNull);
       });
@@ -392,7 +450,7 @@ void main() {
           await pumpShell(tester, 1400);
           await pressShortcut(tester, LogicalKeyboardKey.keyU);
           final upNext = find.byKey(const ValueKey('desktop-inspector-upNext'));
-          expect(tester.getSize(upNext).width, desktopInspectorWidth);
+          expect(tester.getSize(upNext).width, mornyeInspectorWidth);
           expect(tester.getRect(upNext).height, 800);
           expect(tester.takeException(), isNull);
         });
@@ -439,6 +497,45 @@ void main() {
         expect(find.text('content'), findsOneWidget);
       });
 
+      if (mornye) {
+        testWidgets('the Now Playing menu closes when the song changes', (
+          tester,
+        ) async {
+          final items = StreamController<MediaItem?>();
+          addTearDown(items.close);
+          await pumpShell(
+            tester,
+            1400,
+            nowPlaying: const DesktopNowPlaying(),
+            items: items.stream,
+          );
+          items.add(_track);
+          desktopNowPlayingOpen.value = true;
+          await tester.pumpAndSettle();
+          final l10n = AppLocalizations.of(
+            tester.element(find.byType(DesktopNowPlaying)),
+          );
+          await tester.tap(
+            findByTooltip(
+              MaterialLocalizations.of(
+                tester.element(find.byType(DesktopNowPlaying)),
+              ).moreButtonTooltip,
+            ),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(l10n.mornyeGetInfo), findsOneWidget);
+
+          // Its actions would apply to the song that ended.
+          items.add(
+            const MediaItem(id: 'next', title: 'Next song', artist: 'Other'),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text('Next song'), findsWidgets);
+          expect(find.text(l10n.mornyeGetInfo), findsNothing);
+          expect(tester.takeException(), isNull);
+        });
+      }
+
       testWidgets('Now Playing lines the timeline up with the cover', (
         tester,
       ) async {
@@ -452,8 +549,15 @@ void main() {
           ),
         );
         final timeline = tester.getRect(find.byType(PlaybackSeekSlider));
-        expect(timeline.left, cover.left);
-        expect(timeline.right, cover.right);
+        if (mornye) {
+          // A 28% column; paused, the cover steps back to 73% of it.
+          expect(timeline.width, closeTo(1400 * 0.28, 0.01));
+          expect(cover.center.dx, closeTo(timeline.center.dx, 0.01));
+          expect(cover.width, closeTo(timeline.width * 0.73, 0.01));
+        } else {
+          expect(timeline.left, cover.left);
+          expect(timeline.right, cover.right);
+        }
       });
 
       testWidgets('full screen opens lyrics in Now Playing', (tester) async {

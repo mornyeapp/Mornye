@@ -178,6 +178,110 @@ fn adts_aac_behind_an_id3_tag_keeps_its_tags() {
     assert_eq!(details["bitrate"], 127);
 }
 
+fn flac_block(kind: u8, last: bool, body: &[u8]) -> Vec<u8> {
+    let mut block = vec![kind | if last { 0x80 } else { 0 }];
+    block.extend(&(body.len() as u32).to_be_bytes()[1..]);
+    block.extend(body);
+    block
+}
+
+/// Bytes of a picture, as FLAC's PICTURE block and APEv2 items hold them.
+fn cover_bytes(size: usize) -> Vec<u8> {
+    let mut picture = 3_u32.to_be_bytes().to_vec();
+    picture.extend(10_u32.to_be_bytes());
+    picture.extend(b"image/jpeg");
+    picture.extend([0; 20]);
+    picture.extend((size as u32).to_be_bytes());
+    picture.extend(vec![0x42; size]);
+    picture
+}
+
+/// An APEv2 tag with a header and footer around `items` bytes.
+fn ape_tag(items: usize) -> Vec<u8> {
+    let field = |flags: u32| {
+        let mut field = b"APETAGEX".to_vec();
+        field.extend(2000_u32.to_le_bytes());
+        field.extend((items as u32 + 32).to_le_bytes());
+        field.extend(1_u32.to_le_bytes());
+        field.extend(flags.to_le_bytes());
+        field.extend([0; 8]);
+        field
+    };
+    [field(0xa000_0000), vec![0x41; items], field(0x8000_0000)].concat()
+}
+
+fn id3v1() -> Vec<u8> {
+    [b"TAG".as_slice(), &[0x20; 125]].concat()
+}
+
+#[test]
+fn flac_bitrate_counts_frames_without_pictures_padding_or_tags() {
+    // 10 seconds of 44.1 kHz audio in 1,250,000 bytes of frames: 1000 kbit/s.
+    let mut info = [0; 34];
+    let packed = (44_100_u64 << 44) | (1_u64 << 41) | (15_u64 << 36) | 441_000;
+    info[10..18].copy_from_slice(&packed.to_be_bytes());
+    let mut frames = vec![0; 1_250_000];
+    frames[..2].copy_from_slice(&[0xff, 0xf8]);
+    let data = [
+        b"fLaC".to_vec(),
+        flac_block(0, false, &info),
+        flac_block(4, false, &vorbis_comments(&["TITLE=Song".into()])),
+        flac_block(6, false, &cover_bytes(600_000)),
+        flac_block(1, true, &[0; 8192]),
+        frames,
+        ape_tag(200_000),
+        id3v1(),
+    ]
+    .concat();
+    let metadata = scan(&data, "song.flac");
+    assert_readable(&metadata);
+    assert_eq!(metadata["bitrate"], 1000);
+    let details = read_file_metadata(&mut Cursor::new(&data), "song.flac", "", &|| Ok(())).unwrap();
+    assert_eq!(details["bitrate"], 1000);
+}
+
+#[test]
+fn opus_bitrate_leaves_out_a_cover_in_its_tags() {
+    let mut data = opus(Some(&[picture_comment(300_000)]), 255);
+    // Drop the short closing page and end on four audio pages instead.
+    data.truncate(data.len() - 31);
+    let packet = vec![0xfc; 40_000];
+    let mut lacing = vec![255; packet.len() / 255];
+    lacing.push((packet.len() % 255) as u8);
+    let sequence = 1 + data.windows(4).filter(|window| window == b"OggS").count() as u32;
+    for page in 0..4_u32 {
+        let granule = 312 + 120_000 * u64::from(page + 1);
+        let flags = if page == 3 { 0x04 } else { 0 };
+        data.extend(ogg_page(flags, granule, sequence + page, &lacing, &packet));
+    }
+    // Pages with their headers, over the 10 seconds after the pre-skip.
+    let audio = 4 * (27 + lacing.len() + packet.len());
+    let expected = audio * 8 / 10 / 1000;
+    let metadata = scan(&data, "song.opus");
+    assert_readable(&metadata);
+    assert_eq!(metadata["bitrate"], expected);
+    let details = read_file_metadata(&mut Cursor::new(&data), "song.opus", "", &|| Ok(())).unwrap();
+    assert_eq!(details["bitrate"], expected);
+}
+
+#[test]
+fn mp3_bitrate_leaves_out_tags_after_the_frames() {
+    // An MPEG-1 Layer III frame whose Xing header counts frames but not bytes:
+    // 383 frames of 1152 samples at 44.1 kHz.
+    let mut frames = vec![0; 160_000];
+    frames[..4].copy_from_slice(&[0xff, 0xfb, 0x90, 0x00]);
+    frames[36..40].copy_from_slice(b"Xing");
+    frames[40..44].copy_from_slice(&1_u32.to_be_bytes());
+    frames[44..48].copy_from_slice(&383_u32.to_be_bytes());
+    let data = [frames, ape_tag(300_000), id3v1()].concat();
+    let seconds = 383.0 * 1152.0 / 44_100.0;
+    let expected = (160_000.0 * 8.0 / seconds) as i64 / 1000;
+    let metadata = scan(&data, "song.mp3");
+    assert_eq!(metadata["bitrate"], expected);
+    let details = read_file_metadata(&mut Cursor::new(&data), "song.mp3", "", &|| Ok(())).unwrap();
+    assert_eq!(details["bitrate"], expected);
+}
+
 #[test]
 fn flac_behind_an_id3_tag_keeps_its_vorbis_comments() {
     let data = [

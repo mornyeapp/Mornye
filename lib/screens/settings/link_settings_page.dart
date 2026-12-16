@@ -10,16 +10,23 @@ import 'package:mornye/services/link/client/link_client_discovery.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
+import 'package:mornye/services/link/sync/link_profile_sync.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_runner.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/link/link_metadata_update_page.dart';
 import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -56,9 +63,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
 
   void _showMessage(String message) {
     if (!mounted) return;
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(message)));
+    showAppSnackBar(context, content: Text(message));
   }
 
   Future<void> _showCertificateWarning() => showAppDialog<void>(
@@ -77,13 +82,16 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     ),
   );
 
-  /// Reads the computer's `info`, then asks for the PIN and pairs.
+  /// Reads the computer's `info`, then asks for the PIN and pairs. [typed]
+  /// says whether the person typed the address; null keeps what a known
+  /// computer had.
   Future<void> _pair(
     String host,
     int port, {
     String? expectedFingerprint,
     String? name,
     bool reusePairing = false,
+    bool? typed,
   }) async {
     if (_busy) return;
     setState(() => _busy = true);
@@ -96,7 +104,10 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         expectedFingerprint: expectedFingerprint,
       );
       if (reusePairing) {
-        reconnected = await _controller.reconnectPaired(target);
+        reconnected = await _controller.reconnectPaired(
+          target,
+          typed: typed ?? false,
+        );
       }
     } on LinkPairingException catch (error) {
       if (!mounted) return;
@@ -114,6 +125,29 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final serverName = target.info.name.isNotEmpty
         ? target.info.name
         : name ?? host;
+    final requestPairing =
+        target.info.features?.contains(LinkHostFeatures.pairRequest) == true;
+    // A host that takes requests is asked at once; the PIN stays one tap away.
+    if (requestPairing) {
+      final outcome = await showAppDialog<LinkPairRequestOutcome>(
+        context: context,
+        barrierDismissible: false,
+        builder: (_) => LinkPairRequestDialog(
+          serverName: serverName,
+          shortFingerprint: target.shortFingerprint,
+          onPair: (cancellation) => _controller.pairWithoutPin(
+            target,
+            cancellation: cancellation,
+            typed: typed,
+          ),
+        ),
+      );
+      if (!mounted || outcome == null) return;
+      if (outcome == LinkPairRequestOutcome.paired) {
+        _showPaired(serverName);
+        return;
+      }
+    }
     final paired = await showAppDialog<bool>(
       context: context,
       barrierDismissible: false,
@@ -123,7 +157,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         pairingOpen: target.info.pairing,
         onSubmit: (pin) async {
           try {
-            await _controller.pair(target, pin);
+            await _controller.pair(target, pin, typed: typed);
             return null;
           } on LinkPairingException catch (error) {
             return error.error;
@@ -131,29 +165,30 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         },
       ),
     );
-    if (paired == true && mounted) {
-      _showMessage(
-        ref.read(linkPhoneOptionsProvider).showComputerSongs
-            ? context.l10n.linkPaired(serverName)
-            : context.l10n.linkPairedWithoutLibrary(serverName),
-      );
-    }
+    if (paired == true && mounted) _showPaired(serverName);
   }
+
+  void _showPaired(String serverName) => _showMessage(
+    ref.read(linkPhoneOptionsProvider).showComputerSongs
+        ? context.l10n.linkPaired(serverName)
+        : context.l10n.linkPairedWithoutLibrary(serverName),
+  );
 
   Future<void> _pairDiscovered(LinkDiscoveredServer server) => _pair(
     server.host,
     server.port,
     expectedFingerprint: server.fingerprint,
     name: server.name,
+    typed: false,
   );
 
   /// Pairs a known computer again, at its advertised address when the
-  /// network shows it, else at the saved one.
+  /// network shows it, else at the saved one. A typed address is kept.
   Future<void> _pairAgain(LinkServerRecord record) {
     final found = ref
         .read(linkClientControllerProvider)
         .discoveredServer(record.serverId);
-    if (found != null) return _pairDiscovered(found);
+    if (found != null && !record.typedAddress) return _pairDiscovered(found);
     final address = Uri.parse(record.address);
     return _pair(address.host, address.port, name: record.name);
   }
@@ -161,10 +196,12 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   Future<void> _addManually() async {
     final address = await showAppDialog<({String host, int port})>(
       context: context,
+      // A stray tap beside the dialog would drop the typed address.
+      barrierDismissible: false,
       builder: (_) => const LinkManualAddDialog(),
     );
     if (address == null || !mounted) return;
-    await _pair(address.host, address.port, reusePairing: true);
+    await _pair(address.host, address.port, reusePairing: true, typed: true);
   }
 
   Future<void> _forget(LinkServerRecord record) async {
@@ -174,6 +211,24 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     );
     if (removeLibrary == null || !mounted) return;
     await _controller.forget(record.serverId, removeLibrary: removeLibrary);
+    if (mounted) _showMessage(context.l10n.linkForgotten(record.name));
+  }
+
+  Future<void> _editPublicAddress(LinkServerRecord record) async {
+    final address = await showAppDialog<String>(
+      context: context,
+      // A stray tap beside the dialog would drop the typed address.
+      barrierDismissible: false,
+      builder: (_) => LinkPublicUrlDialog(
+        currentAddress: record.publicAddress,
+        suggestedAddress: record.suggestedPublicAddress,
+      ),
+    );
+    if (address == null || !mounted) return;
+    await _controller.setPublicAddress(
+      record.serverId,
+      address.isEmpty ? null : address,
+    );
   }
 
   Future<void> _allowLocalNetwork() async {
@@ -184,10 +239,16 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     }
   }
 
-  String _status(LinkClientState state, LinkServerRecord record) {
+  String _status(
+    LinkClientState state,
+    LinkServerRecord record, {
+    bool overInternet = false,
+  }) {
     final l10n = context.l10n;
     if (record.serverId != state.activeServerId) return l10n.linkStateInactive;
     return switch (state.connection) {
+      LinkConnectionState.connected when overInternet =>
+        l10n.linkStateConnectedInternet,
       LinkConnectionState.connected => l10n.linkStateConnected,
       LinkConnectionState.connecting => l10n.linkStateConnecting,
       LinkConnectionState.disconnected => l10n.linkStateDisconnected,
@@ -222,6 +283,22 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
           message: l10n.linkWifiOffMessage,
         ),
       if (active != null &&
+          (active.publicAddressInvalid ||
+              state.issue == LinkSessionIssue.identityMismatch))
+        // Still works over the home network, so a warning, not an error.
+        SettingsInfoCard(
+          tone: SettingsInfoTone.warning,
+          icon: Icons.public,
+          title: l10n.linkPublicIdentityTitle,
+          message: l10n.linkPublicIdentityMessage(active.name),
+          action: AppActionButton(
+            onPressed: _busy ? null : () => _editPublicAddress(active),
+            icon: const Icon(Icons.edit_outlined),
+            label: Text(l10n.linkPublicUrlChange),
+            tonal: true,
+          ),
+        )
+      else if (active != null &&
           state.connection != LinkConnectionState.connected &&
           (state.issue == LinkSessionIssue.certificate ||
               state.certificateChanged(active)))
@@ -266,6 +343,17 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final l10n = context.l10n;
     final active = record.serverId == state.activeServerId;
     final scheme = Theme.of(context).colorScheme;
+    // The session says whether it reached the host at its public address.
+    final session = ref.watch(linkActiveClientProvider);
+    final publicOrigin = switch (active ? session : null) {
+      LinkPublicOriginClient(
+        activeOriginUsesSystemTrust: true,
+        :final activeOrigin,
+      ) =>
+        activeOrigin,
+      _ => null,
+    };
+    final host = publicOrigin?.host ?? Uri.parse(record.address).host;
     return SettingsItem(
       icon: record.isPhone ? Icons.phone_android : Icons.computer,
       showIconInMornye: true,
@@ -281,7 +369,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
               ).textTheme.labelMedium?.copyWith(color: scheme.primary),
             )
           : null,
-      subtitle: '${_status(state, record)} · ${Uri.parse(record.address).host}',
+      subtitle:
+          '${_status(state, record, overInternet: publicOrigin != null)} · $host',
       onTap: _busy
           ? null
           : active
@@ -298,6 +387,19 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     );
   }
 
+  /// The host's public address under its row, as text rather than a button.
+  Widget _publicAddressRow(LinkServerRecord record) {
+    final l10n = context.l10n;
+    return SettingsItem(
+      key: ValueKey('link-public-address-${record.serverId}'),
+      icon: Icons.public,
+      showIconInMornye: true,
+      title: l10n.linkPublicUrlTitle,
+      subtitle: record.publicAddress ?? l10n.linkPublicUrlNotSet,
+      onTap: _busy ? null : () => _editPublicAddress(record),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
@@ -308,6 +410,8 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
       settingsProvider.select((s) => s.linkHideDisconnectedSongs),
     );
     final soundSync = ref.watch(linkSoundSyncOptionProvider);
+    final profileSync = ref.watch(linkProfileSyncOptionProvider);
+    final settingsSync = ref.watch(linkAppSettingsSyncOptionProvider);
     // A shared phone finds itself on the network; leave it out.
     final ownServerId = ref.watch(
       linkDesktopHostProvider.select((host) => host.server?.serverId),
@@ -317,136 +421,180 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         if (server.serverId != ownServerId) server,
     ];
     final searching = state.discovery == LinkDiscoveryStatus.searching;
+    // Comparing reads the host's songs, so only while it is connected.
+    final metadataUpdate =
+        state.connection == LinkConnectionState.connected &&
+        ref.watch(linkPhoneClientProvider.select((client) => client != null));
     final theme = Theme.of(context);
     final note = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          AppSliverHeader.page(title: l10n.linkPageTitle),
-          SliverToBoxAdapter(
-            child: _LinkInset(
-              child: Text(l10n.linkPageDescription, style: note),
+    return MornyeSettingsTheme(
+      child: Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            AppSliverHeader.page(title: l10n.linkPageTitle),
+            SliverToBoxAdapter(
+              child: _LinkInset(
+                child: Text(l10n.linkPageDescription, style: note),
+              ),
             ),
-          ),
-          if (_busy)
-            const SliverToBoxAdapter(
-              child: _LinkInset(child: AppProgressIndicator.linear()),
-            ),
-          SliverList.list(children: _notices(state)),
-          if (state.servers.isNotEmpty)
+            if (_busy)
+              const SliverToBoxAdapter(
+                child: _LinkInset(child: AppProgressIndicator.linear()),
+              ),
+            SliverList.list(children: _notices(state)),
+            if (state.servers.isNotEmpty)
+              ...settingsSectionSlivers(
+                title: l10n.linkPairedSection,
+                // The Transfers row is its own widget, so mark the rows.
+                connected: true,
+                children: [
+                  for (final record in state.servers) ...[
+                    _pairedRow(state, record),
+                    // A phone host is reached at home, not at a public name.
+                    if (!record.isPhone || record.publicAddress != null)
+                      _publicAddressRow(record),
+                  ],
+                  if (metadataUpdate) const LinkMetadataUpdateSettingsItem(),
+                  const LinkTransfersSettingsItem(),
+                ],
+              ),
+            if (state.servers.isNotEmpty)
+              ...settingsSectionSlivers(
+                title: l10n.linkPhoneSection,
+                children: [
+                  SettingsSwitchItem(
+                    icon: Icons.devices_other_outlined,
+                    title: l10n.linkShowComputerSongsTitle,
+                    subtitle: l10n.linkShowComputerSongsSubtitle,
+                    value: options.showComputerSongs,
+                    onChanged: options.loaded
+                        ? optionsNotifier.setShowComputerSongs
+                        : null,
+                  ),
+                  SettingsSwitchItem(
+                    icon: Icons.visibility_off,
+                    title: l10n.linkHideDisconnectedTitle,
+                    subtitle: options.showComputerSongs
+                        ? l10n.linkHideDisconnectedSubtitle
+                        : l10n.linkHideDisconnectedNeedsSongs,
+                    value: hideDisconnected,
+                    onChanged: options.showComputerSongs
+                        ? ref
+                              .read(settingsProvider.notifier)
+                              .setLinkHideDisconnectedSongs
+                        : null,
+                  ),
+                  SettingsSwitchItem(
+                    icon: Icons.library_music_outlined,
+                    title: l10n.linkShareSongsTitle,
+                    subtitle: l10n.linkShareSongsSubtitle,
+                    value: options.shareSongs,
+                    onChanged: options.loaded
+                        ? optionsNotifier.setShareSongs
+                        : null,
+                  ),
+                  // Always on, so a row to read, not a switch.
+                  SettingsItem(
+                    key: const ValueKey('link-sync-library'),
+                    icon: Icons.sync,
+                    showIconInMornye: true,
+                    title: l10n.linkSyncLibraryTitle,
+                    subtitle: l10n.linkSyncLibrarySubtitle,
+                  ),
+                  SettingsSwitchItem(
+                    icon: Icons.equalizer,
+                    title: l10n.linkSyncSoundTitle,
+                    subtitle: l10n.linkSyncSoundSubtitle,
+                    value: soundSync.enabled,
+                    onChanged: soundSync.loaded
+                        ? ref
+                              .read(linkSoundSyncOptionProvider.notifier)
+                              .setEnabled
+                        : null,
+                  ),
+                  SettingsSwitchItem(
+                    icon: Icons.account_circle_outlined,
+                    title: l10n.linkSyncProfileTitle,
+                    subtitle: l10n.linkSyncProfileSubtitle,
+                    value: profileSync.enabled,
+                    onChanged: profileSync.loaded
+                        ? ref
+                              .read(linkProfileSyncOptionProvider.notifier)
+                              .setEnabled
+                        : null,
+                  ),
+                  SettingsSwitchItem(
+                    icon: Icons.tune,
+                    title: l10n.linkSyncSettingsTitle,
+                    subtitle: l10n.linkSyncSettingsSubtitle,
+                    value: settingsSync.enabled,
+                    onChanged: settingsSync.loaded
+                        ? ref
+                              .read(linkAppSettingsSyncOptionProvider.notifier)
+                              .setEnabled
+                        : null,
+                  ),
+                  SettingsSwitchItem(
+                    icon: Icons.devices_outlined,
+                    title: l10n.linkFollowDesktopTitle,
+                    subtitle: l10n.linkFollowDesktopSubtitle,
+                    value: options.followDesktop,
+                    onChanged: options.loaded
+                        ? optionsNotifier.setFollowDesktop
+                        : null,
+                    showDivider: false,
+                  ),
+                ],
+              ),
             ...settingsSectionSlivers(
-              title: l10n.linkPairedSection,
-              // The Transfers row is its own widget, so mark the rows.
-              connected: true,
+              title: l10n.linkNearbySection,
               children: [
-                for (final record in state.servers) _pairedRow(state, record),
-                const LinkTransfersSettingsItem(),
+                for (final (i, server) in unpaired.indexed)
+                  SettingsItem(
+                    icon: server.isPhone ? Icons.phone_android : Icons.computer,
+                    showIconInMornye: true,
+                    title: server.name,
+                    subtitle: server.host,
+                    showDivider: i < unpaired.length - 1,
+                    onTap: _busy ? null : () => _pairDiscovered(server),
+                  ),
+                if (unpaired.isEmpty)
+                  SettingsItem(
+                    icon: Icons.wifi,
+                    showIconInMornye: true,
+                    title: searching
+                        ? l10n.linkSearching
+                        : l10n.linkNoneFoundTitle,
+                    subtitle: l10n.linkNoneFound,
+                    showDivider: false,
+                    trailing: searching
+                        ? const SizedBox.square(
+                            dimension: 24,
+                            child: AppLoadingIndicator(size: 20),
+                          )
+                        : null,
+                  ),
               ],
             ),
-          if (state.servers.isNotEmpty)
-            ...settingsSectionSlivers(
-              title: l10n.linkPhoneSection,
-              children: [
-                SettingsSwitchItem(
-                  icon: Icons.devices_other_outlined,
-                  title: l10n.linkShowComputerSongsTitle,
-                  subtitle: l10n.linkShowComputerSongsSubtitle,
-                  value: options.showComputerSongs,
-                  onChanged: options.loaded
-                      ? optionsNotifier.setShowComputerSongs
-                      : null,
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.visibility_off,
-                  title: l10n.linkHideDisconnectedTitle,
-                  subtitle: l10n.linkHideDisconnectedSubtitle,
-                  value: hideDisconnected,
-                  onChanged: options.showComputerSongs
-                      ? ref
-                            .read(settingsProvider.notifier)
-                            .setLinkHideDisconnectedSongs
-                      : null,
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.library_music_outlined,
-                  title: l10n.linkShareSongsTitle,
-                  subtitle: l10n.linkShareSongsSubtitle,
-                  value: options.shareSongs,
-                  onChanged: options.loaded
-                      ? optionsNotifier.setShareSongs
-                      : null,
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.equalizer,
-                  title: l10n.linkSyncSoundTitle,
-                  subtitle: l10n.linkSyncSoundSubtitle,
-                  value: soundSync.enabled,
-                  onChanged: soundSync.loaded
-                      ? ref
-                            .read(linkSoundSyncOptionProvider.notifier)
-                            .setEnabled
-                      : null,
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.devices_outlined,
-                  title: l10n.linkFollowDesktopTitle,
-                  subtitle: l10n.linkFollowDesktopSubtitle,
-                  value: options.followDesktop,
-                  onChanged: options.loaded
-                      ? optionsNotifier.setFollowDesktop
-                      : null,
-                  showDivider: false,
-                ),
-              ],
-            ),
-          ...settingsSectionSlivers(
-            title: l10n.linkNearbySection,
-            children: [
-              for (final server in unpaired)
-                SettingsItem(
-                  icon: server.isPhone ? Icons.phone_android : Icons.computer,
-                  showIconInMornye: true,
-                  title: server.name,
-                  subtitle: server.host,
-                  onTap: _busy ? null : () => _pairDiscovered(server),
-                ),
-              if (unpaired.isEmpty)
-                SettingsItem(
-                  icon: Icons.wifi,
-                  showIconInMornye: true,
-                  title: searching
-                      ? l10n.linkSearching
-                      : l10n.linkNoneFoundTitle,
-                  subtitle: l10n.linkNoneFound,
-                  trailing: searching
-                      ? SizedBox.square(
-                          dimension: 24,
-                          child: context.isMornye
-                              ? const CupertinoActivityIndicator()
-                              : const AppProgressIndicator.circular(),
-                        )
-                      : null,
-                ),
-            ],
-          ),
-          SliverToBoxAdapter(
-            child: _LinkInset(
-              child: Align(
-                alignment: AlignmentDirectional.centerStart,
-                child: AppActionButton(
-                  onPressed: _busy ? null : _addManually,
-                  icon: const Icon(Icons.add),
-                  label: Text(l10n.linkAddManually),
-                  tonal: true,
+            SliverToBoxAdapter(
+              child: _LinkInset(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AppActionButton(
+                    onPressed: _busy ? null : _addManually,
+                    icon: const Icon(Icons.add),
+                    label: Text(l10n.linkAddManually),
+                    tonal: true,
+                  ),
                 ),
               ),
             ),
-          ),
-          const SliverToBoxAdapter(child: LinkPhoneHostSection()),
-          const NavBarSliverSpacer(),
-        ],
+            const SliverToBoxAdapter(child: LinkPhoneHostSection()),
+            const NavBarSliverSpacer(),
+          ],
+        ),
       ),
     );
   }

@@ -103,6 +103,40 @@ void main() {
     },
   );
 
+  test('a song on a Windows drive gets its embedded cover', () async {
+    const source = r'D:\Music\Example Album\10 - Song.opus';
+    final cover = File('${directory.path}/embedded.jpg');
+    await cover.writeAsBytes([1]);
+    for (final artwork in [null, r'C:\covers\removed.jpg']) {
+      expect(
+        await resolveEmbeddedArtworkUri(
+          source,
+          artwork,
+          extract: (path) async {
+            expect(path, source);
+            return cover.path;
+          },
+        ),
+        cover.uri.toString(),
+      );
+    }
+  });
+
+  test(
+    'a restored queue replaces a removed cover on a Windows drive',
+    () async {
+      final current = File('${directory.path}/current.jpg');
+      await current.writeAsBytes([1]);
+      expect(
+        await resolveRestoredArtworkUri(
+          r'C:\covers\removed.jpg',
+          loadLibraryCoverPath: () async => current.path,
+        ),
+        current.uri.toString(),
+      );
+    },
+  );
+
   test(
     'restored queue replaces a removed scan cover with current Library art',
     () async {

@@ -133,6 +133,103 @@ void main() {
     },
   );
 
+  test('a receiver idle without finishing shows as paused', () async {
+    var completed = 0;
+    final subscription = deck.onPlayerComplete.listen((_) => completed++);
+    addTearDown(subscription.cancel);
+    await deck.setFileSource('/song.flac');
+    await deck.resume();
+    events.add({'token': load['token'], 'state': 4});
+    expect(deck.state, PlaybackDeckState.playing, reason: 'still buffering');
+    // Stopped on the TV's own remote mid-song.
+    events.add({'token': load['token'], 'state': 1, 'position': 42000});
+    expect(deck.state, PlaybackDeckState.paused);
+    expect(completed, 0);
+    await deck.resume();
+    expect(deck.state, PlaybackDeckState.playing);
+    expect(calls.where((call) => call.method == 'play'), hasLength(2));
+  });
+
+  test('the next song loads after the TV finished one', () async {
+    // A receiver that finished has no media session left to stop or pause.
+    var idle = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (idle && const {'stop', 'pause'}.contains(call.method)) {
+        throw PlatformException(code: 'CAST_TRANSPORT');
+      }
+      if (call.method == 'register') return {'url': 'http://192.0.2.2/m/1'};
+      if (call.method == 'load') {
+        load = call.arguments as Map<Object?, Object?>;
+        idle = false;
+      }
+      return null;
+    });
+    await deck.setFileSource('/first.flac');
+    await deck.resume();
+    idle = true;
+    events.add({
+      'connected': true,
+      'deviceId': 'tv',
+      'host': '192.0.2.10',
+      'token': load['token'],
+      'state': 1,
+      'finished': true,
+    });
+    expect(deck.state, PlaybackDeckState.completed);
+    expect(output.connected, isTrue);
+
+    // The player retires the old song before it loads the next one.
+    await deck.pause();
+    await deck.stop();
+    expect(calls.map((call) => call.method), isNot(contains('stop')));
+    expect(calls.map((call) => call.method), isNot(contains('pause')));
+    await deck.setFileSource('/second.flac');
+    await deck.resume();
+    expect(deck.state, PlaybackDeckState.playing);
+    expect(calls.where((call) => call.method == 'load'), hasLength(2));
+  });
+
+  test('a stop the TV refuses does not block the next song', () async {
+    var refuse = false;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (refuse && call.method == 'stop') {
+        throw PlatformException(code: 'CAST_TRANSPORT');
+      }
+      if (call.method == 'register') return {'url': 'http://192.0.2.2/m/1'};
+      return null;
+    });
+    await deck.setFileSource('/first.flac');
+    await deck.resume();
+    // The receiver went idle before its last status reached the app.
+    refuse = true;
+    await deck.stop();
+    expect(deck.state, PlaybackDeckState.stopped);
+    await deck.setFileSource('/second.flac');
+    expect(calls.last.method, 'load');
+  });
+
+  test('a load the receiver refuses names the song format', () async {
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      if (call.method == 'register') return {'url': 'http://192.0.2.2/m/1'};
+      if (call.method == 'load') {
+        throw PlatformException(code: 'CAST_UNAVAILABLE', message: 'refused');
+      }
+      return null;
+    });
+    await expectLater(
+      deck.setFileSource('/song.flac'),
+      throwsA(
+        isA<CastSongRefused>()
+            .having((e) => e.format, 'format', 'FLAC')
+            .having((e) => e.cause, 'cause', isA<PlatformException>()),
+      ),
+    );
+    await expectLater(deck.resume(), throwsStateError);
+  });
+
   test('closing the deck closes the media server it started', () async {
     await deck.setFileSource('/song.flac');
     await deck.dispose();
@@ -177,11 +274,21 @@ void main() {
           error = failure;
         }),
       );
-      // Google Cast and the Rust sender both give up before 30 seconds.
-      async.elapse(const Duration(seconds: 30));
+      // A DLNA load and its retry take up to 50 seconds in the Rust sender,
+      // and any Rust call ends by 60.
+      async.elapse(const Duration(seconds: 60));
       expect(error, isNull);
       async.elapse(const Duration(seconds: 6));
-      expect(error, isA<TimeoutException>());
+      expect(
+        error,
+        isA<CastSongRefused>()
+            .having(
+              (refused) => refused.cause,
+              'cause',
+              isA<TimeoutException>(),
+            )
+            .having((refused) => refused.format, 'format', 'FLAC'),
+      );
       unawaited(deck.dispose());
       async.flushMicrotasks();
       output.dispose();
@@ -216,7 +323,9 @@ void main() {
       events.add({'token': load['token'], 'state': 2, 'suspended': true});
       expect(deck.state, PlaybackDeckState.paused);
       events.add({'token': load['token'], 'failed': true});
-      expect(errors, hasLength(1));
+      expect(errors, [
+        isA<CastSongRefused>().having((e) => e.format, 'format', 'FLAC'),
+      ]);
       expect(deck.state, isNot(PlaybackDeckState.completed));
     },
   );

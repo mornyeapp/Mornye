@@ -11,13 +11,25 @@ double collectionHeaderExpandedHeight(BuildContext context) {
 /// [ScrollController] and flips [showTitleNotifier] once the header has
 /// scrolled out of view.
 mixin CollapsingHeaderScrollMixin<T extends StatefulWidget> on State<T> {
-  final ScrollController scrollController = ScrollController();
+  // A list built anew, for example after a style change, starts at its own
+  // offset, so the title follows that offset rather than the old list's.
+  late final ScrollController scrollController = ScrollController(
+    onAttach: (position) =>
+        _showTitleAt(position.hasPixels ? position.pixels : 0),
+  );
   final ValueNotifier<bool> showTitleNotifier = ValueNotifier(false);
+  double? _cachedExpandedHeight;
 
   @override
   void initState() {
     super.initState();
     scrollController.addListener(_onHeaderScroll);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _cachedExpandedHeight = calculateExpandedHeight(context);
   }
 
   @override
@@ -31,9 +43,15 @@ mixin CollapsingHeaderScrollMixin<T extends StatefulWidget> on State<T> {
   double calculateExpandedHeight(BuildContext context) =>
       collectionHeaderExpandedHeight(context);
 
-  void _onHeaderScroll() {
-    final expandedHeight = calculateExpandedHeight(context);
-    showTitleNotifier.value =
-        scrollController.offset > (expandedHeight - kToolbarHeight - 20);
+  void _onHeaderScroll() => _showTitleAt(scrollController.offset);
+
+  /// The scroll offset past which the toolbar shows the page's title.
+  double get titleRevealOffset =>
+      (_cachedExpandedHeight ?? calculateExpandedHeight(context)) -
+      kToolbarHeight -
+      20;
+
+  void _showTitleAt(double offset) {
+    showTitleNotifier.value = offset > titleRevealOffset;
   }
 }

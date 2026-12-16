@@ -21,10 +21,15 @@ class CollectionSuggestionSource {
   const CollectionSuggestionSource({
     required this.extensionId,
     required this.related,
+    this.searchExtensionId,
   });
 
   final String extensionId;
   final bool related;
+
+  /// The metadata provider searched by artist when a [related] source fails
+  /// or has no songs like these. Null without one.
+  final String? searchExtensionId;
 }
 
 /// How many songs a collection shows as suggestions.
@@ -36,8 +41,9 @@ const collectionSuggestionCount = 10;
 const collectionSuggestionSeedCount = 3;
 
 /// The extension to ask for suggestions like [seeds]: an enabled one with
-/// `relatedTracks`, preferring the one most seeds came from (it can use
-/// their IDs instead of looking them up), then the metadata provider order.
+/// `relatedTracks`, the earliest in the metadata provider order, as the
+/// person ranked them. Among those the order does not rank, the one most
+/// seeds came from (it can use their IDs instead of looking them up).
 /// Without one, the first enabled metadata provider searches by artist.
 CollectionSuggestionSource? collectionSuggestionSource(
   ExtensionState state,
@@ -54,19 +60,24 @@ CollectionSuggestionSource? collectionSuggestionSource(
 
   final related = enabled.where((e) => e.hasRelatedTracks).toList()
     ..sort((a, b) {
+      final byRank = rank(a).compareTo(rank(b));
+      if (byRank != 0) return byRank;
       int from(Extension extension) =>
           seeds.where((seed) => seed.source == extension.id).length;
-      final bySeeds = from(b).compareTo(from(a));
-      return bySeeds != 0 ? bySeeds : rank(a).compareTo(rank(b));
+      return from(b).compareTo(from(a));
     });
+  final search = enabled.where((e) => e.hasMetadataProvider).toList()
+    ..sort((a, b) => rank(a).compareTo(rank(b)));
   if (related.isNotEmpty) {
     return CollectionSuggestionSource(
       extensionId: related.first.id,
       related: true,
+      // The same extension when it can search: its songs match its seeds.
+      searchExtensionId: related.first.hasMetadataProvider
+          ? related.first.id
+          : search.firstOrNull?.id,
     );
   }
-  final search = enabled.where((e) => e.hasMetadataProvider).toList()
-    ..sort((a, b) => rank(a).compareTo(rank(b)));
   if (search.isEmpty) return null;
   return CollectionSuggestionSource(
     extensionId: search.first.id,
@@ -226,7 +237,8 @@ List<String> collectionSuggestionArtists(List<Track> seeds) {
 
 /// Loads suggestions for [tracks] (most important first) from [source].
 /// [related] asks an extension for songs like the seeds; [search] finds
-/// songs by an artist.
+/// songs by an artist, also when [related] fails or finds none. At most
+/// [limit] come back.
 Future<CollectionSuggestions> loadCollectionSuggestions({
   required List<Track> tracks,
   required CollectionSuggestionSource source,
@@ -242,27 +254,39 @@ Future<CollectionSuggestions> loadCollectionSuggestions({
     String query,
   )
   search,
+  int limit = collectionSuggestionCount,
 }) async {
   final seeds = collectionSuggestionSeeds(tracks, round: round);
   if (seeds.isEmpty) return CollectionSuggestions.empty;
   // Ask for more than shown: some are already in the collection.
-  const asked = collectionSuggestionCount * 3;
+  final asked = limit * 3;
+  final searchId = source.related
+      ? source.searchExtensionId
+      : source.extensionId;
   if (source.related) {
-    final results = await related(source.extensionId, [
-      for (final seed in seeds) collectionSuggestionSeedJson(seed),
-    ], asked);
-    return CollectionSuggestions(
-      tracks: filterCollectionSuggestions(
+    var found = const <Track>[];
+    try {
+      final results = await related(source.extensionId, [
+        for (final seed in seeds) collectionSuggestionSeedJson(seed),
+      ], asked);
+      found = filterCollectionSuggestions(
         results.map((map) => Track.fromBackendMap(map)),
         tracks,
-      ),
-      related: true,
-    );
+        limit: limit,
+      );
+    } on Object {
+      // A service with no songs like these may fail instead of answering
+      // none; the artists' own songs are suggested then.
+      if (searchId == null) rethrow;
+    }
+    if (found.isNotEmpty || searchId == null) {
+      return CollectionSuggestions(tracks: found, related: true);
+    }
   }
   final artists = collectionSuggestionArtists(seeds).take(3).toList();
   final lists = await Future.wait([
     for (final artist in artists)
-      search(source.extensionId, artist).then(
+      search(searchId!, artist).then(
         (results) => [
           for (final map in results)
             if (Track.fromBackendMap(map) case final track
@@ -275,7 +299,11 @@ Future<CollectionSuggestions> loadCollectionSuggestions({
       ),
   ]);
   return CollectionSuggestions(
-    tracks: filterCollectionSuggestions(interleaveSuggestions(lists), tracks),
+    tracks: filterCollectionSuggestions(
+      interleaveSuggestions(lists),
+      tracks,
+      limit: limit,
+    ),
     related: false,
   );
 }

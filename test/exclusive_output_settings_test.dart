@@ -95,7 +95,7 @@ void main() {
         playbackExclusiveStatus.value = ExclusiveOutputStatus.unavailable;
         await tester.pump();
         expect(
-          find.textContaining('The device refused exclusive access'),
+          find.textContaining('This device refused exclusive access'),
           findsOneWidget,
         );
 
@@ -103,6 +103,14 @@ void main() {
         await _scrollTo(tester, find.text('AutoMix'), -300);
         expect(_switch(tester, 'AutoMix').enabled, isFalse);
         expect(_switch(tester, 'AutoMix').value, isFalse);
+        expect(
+          _switch(tester, 'AutoMix').subtitle,
+          endsWith('\n\nOff while exclusive output is on.'),
+        );
+        expect(
+          _switch(tester, 'Gapless playback').subtitle,
+          isNot(contains('Off while')),
+        );
         expect(_switch(tester, 'Gapless playback').enabled, isTrue);
         expect(_switch(tester, 'Gapless playback').value, isTrue);
         expect(container.read(settingsProvider).autoMix, isTrue);
@@ -156,6 +164,38 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'Windows offers Dolby Atmos through Windows',
+    variant: TargetPlatformVariant.only(TargetPlatform.windows),
+    (tester) async {
+      final container = await _pumpPage(tester, mornye: false);
+      const title = 'Dolby Atmos through Windows';
+      await _scrollTo(tester, find.text(title), 300);
+      expect(_switch(tester, title).value, isTrue);
+      await tester.tap(find.text(title));
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).windowsDolbyEngine, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
+    testWidgets(
+      'Dolby Atmos through Windows is searchable on Windows only ($platform)',
+      variant: TargetPlatformVariant.only(platform),
+      (tester) async {
+        await _pumpPage(tester, mornye: false);
+        final l10n = AppLocalizations.of(tester.element(find.byType(Scaffold)));
+        expect(
+          SettingsSearchCatalog(
+            l10n,
+          ).playback.any((entry) => entry.title == l10n.windowsDolbyEngine),
+          platform == TargetPlatform.windows,
+        );
+      },
+    );
+  }
 
   testWidgets('the option is desktop only', (tester) async {
     debugDesktopPlatformOverride = false;

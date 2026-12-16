@@ -2,12 +2,14 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
+import 'package:mornye/services/history_database.dart';
+import 'package:mornye/services/library_database.dart' show LibraryDatabase;
 import 'package:mornye/services/playable_media.dart';
-import 'package:mornye/utils/file_access.dart';
 
 /// Keeps one file lookup for an unchanged, ordered collection selection.
 @immutable
@@ -33,8 +35,40 @@ final collectionTrackFilesProvider = FutureProvider.autoDispose
       ),
     );
 
+/// Reads filenames for artwork, including unavailable NAS songs. The
+/// collection keeps the same immutable track list until its contents change.
+final collectionArtworkSourcesProvider = FutureProvider.autoDispose
+    .family<List<String?>, List<Track>>((ref, tracks) async {
+      ref.watch(localLibraryIndexRevisionProvider);
+      ref.watch(downloadHistoryProvider.select((s) => s.loadedIndexVersion));
+      final (local, history) = await (
+        LibraryDatabase.instance.findExistingBatch([
+          for (final track in tracks)
+            LocalLibraryBatchLookupRequest(
+              id: track.source == 'local' ? track.id : null,
+              isrc: track.isrc,
+              trackName: track.name,
+              artistName: track.artistName,
+              albumName: track.albumName,
+            ),
+        ]),
+        HistoryDatabase.instance.findExistingTracks([
+          for (final track in tracks)
+            historyLookupForTrack(track, matchAlbum: true),
+        ]),
+      ).wait;
+      return [
+        for (var i = 0; i < tracks.length; i++)
+          (local[i]?['filePath'] ??
+                  history[i]?['originFilePath'] ??
+                  history[i]?['filePath'])
+              as String?,
+      ];
+    }, retry: (_, _) => null);
+
 /// The playable files of [tracks] that have a download or a local copy, in
-/// order; tracks without one, and cue sheet entries, are left out.
+/// order; tracks without one are left out. A CUE sheet track plays from its
+/// sheet's audio file but has no file of its own to delete or share.
 Future<List<PlayableMedia>> resolveCollectionTrackFiles(
   PlaybackController playback,
   List<Track> tracks,
@@ -43,8 +77,7 @@ Future<List<PlayableMedia>> resolveCollectionTrackFiles(
   return [
     for (var index = 0; index < tracks.length; index++)
       if (paths[index] case final path?)
-        if (path.isNotEmpty && !isCueVirtualPath(path))
-          playableFromTrack(tracks[index], path),
+        if (path.isNotEmpty) playableFromTrack(tracks[index], path),
   ];
 }
 

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart' show visibleForTesting;
@@ -5,6 +6,7 @@ import 'package:path/path.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/services/library_shadow_sql.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/library_artist_name.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/path_match_keys.dart';
 import 'package:sqflite/sqflite.dart';
@@ -125,6 +127,7 @@ Future<Database> openAppDatabase(
       }
       await db.rawQuery('PRAGMA journal_mode = WAL');
       await db.execute('PRAGMA synchronous = NORMAL');
+      await db.execute('PRAGMA temp_store = MEMORY');
     },
     onCreate: onCreate,
     onUpgrade: onUpgrade,
@@ -136,15 +139,98 @@ String normalizeLookupText(String? value) {
   return (value ?? '').trim().toLowerCase();
 }
 
+String libraryAlbumKey(String? album, String? albumArtist, String? artist) {
+  final owner = (albumArtist ?? '').trim().isEmpty ? artist : albumArtist;
+  return '${normalizeLookupText(album)}|${normalizeLookupText(owner)}';
+}
+
+String albumLookupKey(String key, String? albumName) {
+  if (albumName == null || key.isEmpty) return key;
+  final album = normalizeLookupText(albumName);
+  return album.isEmpty ? key : '$key\u0000$album';
+}
+
+/// An empty or whitespace-only album artist uses the track credit. SQLite's
+/// one-argument TRIM only handles the ASCII space.
+String libraryArtistLabelSql(String alias) =>
+    "COALESCE(NULLIF(TRIM($alias.album_artist, char(9,10,11,12,13,32,133,160,"
+    "5760,8192,8193,8194,8195,8196,8197,8198,8199,8200,8201,8202,"
+    "8232,8233,8239,8287,12288,65279)), ''), $alias.artist_name)";
+
+/// The writer queue shared by every connection that write-locks history.db.
+const historyWriterQueue = 'history.db';
+
+/// How long a write waits for its turn before it goes to SQLite anyway, so a
+/// stuck holder cannot stop every later write.
+@visibleForTesting
+Duration writerQueueWait = const Duration(minutes: 2);
+
+final _writerQueues = <String, _WriterQueue>{};
+final _writerQueueOf = Expando<_WriterQueue>();
+
+/// Makes [db]'s [transactionWithBusyRetry] calls take turns with every other
+/// connection that joined [name]. BEGIN IMMEDIATE write-locks each attached
+/// database too, and SQLite would settle that race with a timeout only.
+void joinWriterQueue(Database db, String name) {
+  _writerQueueOf[db] = _writerQueues.putIfAbsent(name, _WriterQueue.new);
+}
+
+class _WriterQueue {
+  Future<void> _tail = Future<void>.value();
+  Object? _holder;
+
+  Future<T> run<T>(Future<T> Function() action) async {
+    // A write made inside the holder's own transaction cannot wait for it.
+    final inherited = Zone.current[this];
+    if (inherited != null && identical(inherited, _holder)) return action();
+    final previous = _tail;
+    final done = Completer<void>();
+    _tail = done.future;
+    final turn = Object();
+    try {
+      await previous.timeout(
+        writerQueueWait,
+        onTimeout: () => _log.w('Writer queue still held; trying SQLite'),
+      );
+      _holder = turn;
+      return await runZoned(action, zoneValues: {this: turn});
+    } finally {
+      if (identical(_holder, turn)) _holder = null;
+      done.complete();
+    }
+  }
+}
+
 /// Retry only lock contention while acquiring BEGIN, before the callback runs.
 /// History download writers can also lock transactions on an attached Library
 /// connection. Never replay a body or COMMIT failure: it may have side effects
-/// or an already durable result. Persistent locks still surface after 3 attempts.
+/// or an already durable result. Persistent locks still surface once
+/// [retryDelays] run out (two quick retries by default).
 Future<T> transactionWithBusyRetry<T>(
   Database db,
   Future<T> Function(Transaction txn) action, {
   bool? exclusive,
+  List<Duration>? retryDelays,
+}) {
+  Future<T> run() => _transactionRetryingBegin(
+    db,
+    action,
+    exclusive: exclusive,
+    retryDelays: retryDelays,
+  );
+  final queue = _writerQueueOf[db];
+  return queue == null ? run() : queue.run(run);
+}
+
+Future<T> _transactionRetryingBegin<T>(
+  Database db,
+  Future<T> Function(Transaction txn) action, {
+  bool? exclusive,
+  List<Duration>? retryDelays,
 }) async {
+  final delays =
+      retryDelays ??
+      const [Duration(milliseconds: 100), Duration(milliseconds: 200)];
   for (var attempt = 0; ; attempt++) {
     var entered = false;
     try {
@@ -159,9 +245,11 @@ Future<T> transactionWithBusyRetry<T>(
           ? (code & 0xff) == 5 || (code & 0xff) == 6
           : message.contains('database is locked') ||
                 message.contains('database table is locked');
-      if (entered || !busy || attempt >= 2) rethrow;
-      _log.w('Database busy before transaction; retry ${attempt + 1}/2');
-      await Future<void>.delayed(Duration(milliseconds: 100 << attempt));
+      if (entered || !busy || attempt >= delays.length) rethrow;
+      _log.w(
+        'Database busy before transaction; retry ${attempt + 1}/${delays.length}',
+      );
+      await Future<void>.delayed(delays[attempt]);
     }
   }
 }
@@ -329,6 +417,37 @@ Future<void> addColumnIfMissing(
   }
 }
 
+/// Replaces every row of [table] with [rows] read from a backup, in pages.
+/// Only the table's own columns are written, and only text, numbers and null.
+Future<void> replaceRowsFromBackup(
+  DatabaseExecutor db,
+  String table,
+  Iterable<Map<String, Object?>> rows,
+) async {
+  final columns = {
+    for (final column in await db.rawQuery('PRAGMA table_info($table)'))
+      column['name']! as String,
+  };
+  await db.delete(table);
+  var batch = db.batch();
+  var queued = 0;
+  for (final row in rows) {
+    final values = {
+      for (final MapEntry(:key, :value) in row.entries)
+        if (columns.contains(key) &&
+            (value == null || value is num || value is String))
+          key: value,
+    };
+    if (values.isEmpty) continue;
+    batch.insert(table, values);
+    if (++queued % 1000 == 0) {
+      await batch.commit(noResult: true);
+      batch = db.batch();
+    }
+  }
+  await batch.commit(noResult: true);
+}
+
 /// Rewrites every row of [table] by id with [values] computed from its
 /// [columns], in one batch.
 Future<void> backfillRows(
@@ -345,6 +464,53 @@ Future<void> backfillRows(
   await batch.commit(noResult: true);
 }
 
+/// Rebuild only changed artist indexes, in bounded pages within the upgrade
+/// transaction. File tags, album references and song match keys stay intact.
+Future<void> backfillLibraryArtistKeys(
+  Database db, {
+  required bool history,
+}) async {
+  final table = history ? 'history' : 'library';
+  final credit = history ? 'sort_artist' : 'artist_name_norm';
+  final owner = history ? 'sort_album_artist' : 'album_artist_norm';
+  int? lastRow;
+  while (true) {
+    final rows = await db.rawQuery(
+      'SELECT rowid AS seq, artist_name, album_artist, track_name, album_name, '
+      '$credit, $owner, search_text FROM $table '
+      '${lastRow == null ? '' : 'WHERE rowid > ?'} ORDER BY rowid LIMIT 500',
+      [?lastRow],
+    );
+    if (rows.isEmpty) return;
+    final batch = db.batch();
+    for (final row in rows) {
+      final artist = row['artist_name'] as String?;
+      final albumArtist = row['album_artist'] as String?;
+      final key = libraryArtistKey(artist);
+      final albumKey = libraryAlbumArtistKey(albumArtist, artist);
+      final search = libraryArtistSearchText(
+        row['track_name'] as String?,
+        artist,
+        row['album_name'] as String?,
+        albumArtist,
+      );
+      if (key == row[credit] &&
+          albumKey == row[owner] &&
+          search == row['search_text']) {
+        continue;
+      }
+      batch.update(
+        table,
+        {credit: key, owner: albumKey, 'search_text': search},
+        where: 'rowid = ?',
+        whereArgs: [row['seq']],
+      );
+    }
+    await batch.commit(noResult: true);
+    lastRow = rows.last['seq'] as int;
+  }
+}
+
 /// Loads rows whose [column] matches any of [rawValues] (chunked IN clauses)
 /// into [destination], keeping the first row seen per value.
 Future<void> loadRowsByColumn(
@@ -355,6 +521,7 @@ Future<void> loadRowsByColumn(
   required Map<String, Map<String, dynamic>> destination,
   required Map<String, dynamic> Function(Map<String, Object?> row) mapRow,
   String? orderBy,
+  bool indexByAlbum = false,
 }) async {
   final values = rawValues.where((value) => value.isNotEmpty).toSet().toList();
   const chunkSize = 450;
@@ -370,7 +537,14 @@ Future<void> loadRowsByColumn(
     for (final row in rows) {
       final key = row[column] as String?;
       if (key != null && key.isNotEmpty) {
-        destination.putIfAbsent(key, () => mapRow(row));
+        late final mapped = mapRow(row);
+        destination.putIfAbsent(key, () => mapped);
+        if (indexByAlbum) {
+          destination.putIfAbsent(
+            albumLookupKey(key, row['album_name'] as String?),
+            () => mapped,
+          );
+        }
       }
     }
   }
@@ -385,7 +559,7 @@ Future<void> createPathKeyTable(DatabaseExecutor db, String table) async {
     )
   ''');
   await db.execute(
-    'CREATE INDEX IF NOT EXISTS idx_${table}_key ON $table(path_key)',
+    'CREATE INDEX IF NOT EXISTS idx_${table}_key ON $table(path_key, item_id)',
   );
 }
 
@@ -491,11 +665,59 @@ Future<List<String>> findPhysicalFileRowIds(
   return ids.toList();
 }
 
+/// Maps each matched input path in [filePaths] to its first matching row id in
+/// [table] using chunked indexed lookups on `${table}_path_keys`.
+Future<Map<String, String>> findPhysicalFileRowIdsByPath(
+  DatabaseExecutor db,
+  String table,
+  Iterable<String> filePaths,
+) async {
+  final paths = filePaths.toSet().toList(growable: false);
+  if (paths.isEmpty) return const {};
+  final keyToPaths = <String, List<String>>{};
+  for (final path in paths) {
+    for (final key in buildPhysicalPathMatchKeys(path)) {
+      (keyToPaths[key] ??= <String>[]).add(path);
+    }
+  }
+  if (keyToPaths.isEmpty) return const {};
+  final values = keyToPaths.keys.toList(growable: false);
+  final matched = <String, String>{};
+  const chunkSize = 450;
+  for (var start = 0; start < values.length; start += chunkSize) {
+    final chunk = values.sublist(
+      start,
+      (start + chunkSize).clamp(0, values.length),
+    );
+    final placeholders = List.filled(chunk.length, '?').join(',');
+    final rows = await db.rawQuery('''
+      SELECT DISTINCT item.id, item.file_path
+      FROM $table item
+      JOIN ${table}_path_keys keys ON keys.item_id = item.id
+      WHERE keys.path_key IN ($placeholders)
+    ''', chunk);
+    for (final row in rows) {
+      final id = row['id'] as String;
+      for (final key in buildPhysicalPathMatchKeys(
+        row['file_path'] as String?,
+      )) {
+        final targets = keyToPaths[key];
+        if (targets == null) continue;
+        for (final path in targets) {
+          matched.putIfAbsent(path, () => id);
+        }
+      }
+    }
+  }
+  return matched;
+}
+
 Future<void> backfillPathKeys(
   Database db,
   String sourceTable,
-  String keyTable,
-) async {
+  String keyTable, {
+  bool networkOnly = false,
+}) async {
   // One SAF path can expand into dozens of aliases. A library-wide batch
   // duplicates all of them in Dart and the platform channel during upgrades.
   // Keep reads/writes bounded and leave correct keys untouched to avoid
@@ -503,10 +725,14 @@ Future<void> backfillPathKeys(
   const pageSize = 250;
   String? lastId;
   while (true) {
+    final conditions = [
+      if (networkOnly) "file_path GLOB 'network://*'",
+      if (lastId != null) 'id > ?',
+    ];
     final rows = await db.query(
       sourceTable,
       columns: ['id', 'file_path'],
-      where: lastId == null ? null : 'id > ?',
+      where: conditions.isEmpty ? null : conditions.join(' AND '),
       whereArgs: lastId == null ? null : [lastId],
       orderBy: 'id',
       limit: pageSize,
@@ -721,10 +947,9 @@ class LibraryShadowSnapshot {
                 )
                 ..execute('DROP TABLE IF EXISTS $libraryShadowTable')
                 ..execute(
-                  'CREATE TEMP TABLE library_shadowed AS '
-                  'SELECT * FROM temp.library_shadowed_next',
+                  'ALTER TABLE temp.library_shadowed_next '
+                  'RENAME TO library_shadowed',
                 )
-                ..execute('DROP TABLE temp.library_shadowed_next')
                 ..execute(
                   'CREATE INDEX temp.library_shadowed_item '
                   'ON library_shadowed(item_id)',
@@ -735,7 +960,7 @@ class LibraryShadowSnapshot {
                 )
                 ..rawQuery('SELECT total_changes()'))
               .apply();
-      final built = _writeStamp(results, const [0, 1, 9]);
+      final built = _writeStamp(results, const [0, 1, 8]);
       if (built == null) {
         return _buildFailed(db, stamp, 'no write stamp after the build');
       }

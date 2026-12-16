@@ -22,6 +22,7 @@ abstract final class LinkClientErrors {
   static const timeout = 'timeout';
   static const invalid = 'invalid';
   static const localNetworkPermission = 'local_network_permission';
+  static const identityMismatch = 'identity_mismatch';
 }
 
 /// The certificate fingerprint as the contract and the network storage trust
@@ -61,6 +62,12 @@ HttpClient linkPinnedHttpClient(String fingerprint) {
     ..badCertificateCallback = (certificate, _, _) =>
         linkCertificateFingerprint(certificate) == pin;
 }
+
+/// A separate HTTPS client that uses the platform's standard CA roots and
+/// hostname validation. Do not add a certificate callback here.
+HttpClient linkPublicTlsHttpClient() => HttpClient()
+  ..connectionTimeout = linkRequestTimeout
+  ..idleTimeout = const Duration(seconds: 15);
 
 /// An [HttpClient] for first contact with an unpaired desktop. It accepts the
 /// certificate presented by [target]'s host and port, and no other host, so

@@ -580,6 +580,50 @@ void main() {
     });
   }
 
+  testWidgets('a failed card share says so inside the sheet', (tester) async {
+    reduced.value = true;
+    await open(tester, mornye: false);
+    final temporary = Directory('${directory.path}/share')..createSync();
+    final messenger =
+        TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+    const paths = MethodChannel('plugins.flutter.io/path_provider');
+    const share = MethodChannel('dev.fluttercommunity.plus/share');
+    final attempted = Completer<void>();
+    messenger.setMockMethodCallHandler(paths, (_) async => temporary.path);
+    messenger.setMockMethodCallHandler(share, (call) async {
+      attempted.complete();
+      throw PlatformException(code: 'unavailable');
+    });
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(paths, null);
+      messenger.setMockMethodCallHandler(share, null);
+    });
+
+    await tester.pumpAndSettle();
+    final story = tester.getRect(find.byType(PageView));
+    while (find.text('Share').evaluate().isEmpty) {
+      await tester.tapAt(Offset(story.right - 40, story.center.dy));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(find.text('Share'));
+    await tester.pumpAndSettle();
+    await tester.runAsync(() => tester.tap(find.text('Share summary card')));
+    await tester.pump();
+    for (var attempt = 0; attempt < 100 && !attempted.isCompleted; attempt++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 10)),
+      );
+      await tester.pump();
+    }
+    expect(attempted.isCompleted, isTrue);
+    await tester.pump();
+    expect(find.text('Could not share your Rewind'), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byType(RewindShareCard), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
   for (final mornye in [true, false]) {
     testWidgets('the summary card holds five long names (Mornye: $mornye)', (
       tester,

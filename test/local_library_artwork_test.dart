@@ -82,6 +82,11 @@ void main() {
           const AppSettings(localLibraryEnabled: false),
         ),
       ),
+      // The album's related shelves read the Library below its songs.
+      downloadHistoryProvider.overrideWith(_History.new),
+      libraryBrowsePageLoaderProvider.overrideWithValue(
+        (request) async => const LibraryBrowsePage([]),
+      ),
     ],
     child: MaterialApp(
       theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),

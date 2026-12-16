@@ -77,16 +77,21 @@ class _RegionPickerSheetState extends State<_RegionPickerSheet> {
               : ListView.builder(
                   controller: widget.scrollController,
                   shrinkWrap: true,
+                  padding: const EdgeInsets.only(bottom: 16),
                   itemCount: matches.length,
                   itemBuilder: (context, index) {
                     final code = matches[index];
                     final isSelected = code == widget.selected;
                     final countryName = widget.countryNameOf(context, code);
-                    return AppSheetOption.choice(
-                      title: Text(countryName != code ? countryName : code),
-                      subtitle: countryName != code ? Text(code) : null,
-                      selected: isSelected,
-                      onTap: () => widget.onSelected(code),
+                    return ConnectedGroupRow(
+                      index: index,
+                      count: matches.length,
+                      child: AppSheetOption.choice(
+                        title: Text(countryName != code ? countryName : code),
+                        subtitle: countryName != code ? Text(code) : null,
+                        selected: isSelected,
+                        onTap: () => widget.onSelected(code),
+                      ),
                     );
                   },
                 ),
@@ -115,15 +120,12 @@ class _QualityOption extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     return SettingsItem(
       icon: icon,
       title: title,
       subtitle: subtitle,
       selected: isSelected,
-      trailing: isSelected
-          ? AppIcon(Icons.check, color: colorScheme.primary)
-          : null,
+      trailing: SettingsChoiceMark(selected: isSelected),
       onTap: onTap,
       showDivider: showDivider,
     );
@@ -152,8 +154,38 @@ class _ServiceSelector extends ConsumerWidget {
         ? currentService
         : '';
 
+    // The desktop form: a note on its column, or a pop-up of the services
+    // that reads Not set until one is chosen.
+    if (MornyeSettingsForm.of(context)) {
+      if (extensionProviders.isEmpty) {
+        return SettingsInfoCard(
+          icon: Icons.info_outline,
+          message: context.l10n.extensionsNoDownloadProvider,
+        );
+      }
+      final unset = effectiveService.isEmpty;
+      final offset = unset ? 1 : 0;
+      return SettingsSearchTarget(
+        label: context.l10n.sectionService,
+        child: SettingsFormChoiceRow(
+          title: context.l10n.sectionService,
+          labels: [
+            if (unset) context.l10n.extensionSettingNotSet,
+            for (final extension in extensionProviders) extension.displayName,
+          ],
+          selectedIndex: unset
+              ? 0
+              : extensionProviders.indexWhere((e) => e.id == effectiveService),
+          onChanged: (index) {
+            if (index < offset) return;
+            onChanged(extensionProviders[index - offset].id);
+          },
+        ),
+      );
+    }
+
     return Padding(
-      padding: const EdgeInsets.all(12),
+      padding: settingsRowPadding(context, const EdgeInsets.all(12)),
       child: extensionProviders.isEmpty
           ? Row(
               children: [
@@ -176,6 +208,24 @@ class _ServiceSelector extends ConsumerWidget {
           : LayoutBuilder(
               builder: (context, constraints) {
                 const spacing = 8.0;
+                if (MornyeSettingsTheme.desktopList(context)) {
+                  // A computer's capsules wrap from the row's leading edge.
+                  return SizedBox(
+                    width: constraints.maxWidth,
+                    child: Wrap(
+                      spacing: spacing,
+                      runSpacing: spacing,
+                      children: [
+                        for (final extension in extensionProviders)
+                          SettingsChoiceChip(
+                            label: extension.displayName,
+                            isSelected: effectiveService == extension.id,
+                            onTap: () => onChanged(extension.id),
+                          ),
+                      ],
+                    ),
+                  );
+                }
                 final columns = (constraints.maxWidth / 320).floor().clamp(
                   2,
                   4,
@@ -216,11 +266,12 @@ class _MetadataSourceSelector extends ConsumerWidget {
 
     final rawSearchProvider = settings.searchProvider?.trim() ?? '';
     final primarySearchExtension = defaultSearchExtension(extState.extensions);
-    final defaultProviderTarget =
-        primarySearchExtension?.displayName ??
-        context.l10n.extensionsNoCustomSearch;
-    final defaultProviderLabel =
-        '${context.l10n.extensionsHomeFeedAuto} ($defaultProviderTarget)';
+    // With no search extension the reason goes under the description: it
+    // is too long for the chip.
+    final defaultProviderLabel = primarySearchExtension == null
+        ? context.l10n.extensionsHomeFeedAuto
+        : '${context.l10n.extensionsHomeFeedAuto} '
+              '(${primarySearchExtension.displayName})';
     final searchProvider =
         extState.extensions.any(
           (e) => e.enabled && e.hasCustomSearch && e.id == rawSearchProvider,
@@ -242,11 +293,38 @@ class _MetadataSourceSelector extends ConsumerWidget {
         activeExtension.displayName,
       );
     } else {
-      subtitle = context.l10n.optionsPrimaryProviderSubtitle;
+      subtitle = [
+        context.l10n.optionsPrimaryProviderSubtitle,
+        if (primarySearchExtension == null)
+          context.l10n.extensionsNoCustomSearch,
+      ].join('\n\n');
+    }
+
+    if (MornyeSettingsForm.of(context)) {
+      final choices = {
+        '': defaultProviderLabel,
+        for (final ext in extState.extensions.where(
+          (e) => e.enabled && e.hasCustomSearch,
+        ))
+          ext.id: ext.displayName,
+      };
+      return SettingsSearchTarget(
+        label: context.l10n.optionsPrimaryProvider,
+        child: SettingsFormChoiceRow(
+          title: context.l10n.optionsPrimaryProvider,
+          labels: choices.values.toList(),
+          selectedIndex: choices.keys.toList().indexOf(searchProvider),
+          onChanged: (index) => ref
+              .read(settingsProvider.notifier)
+              .setSearchProvider(choices.keys.elementAt(index)),
+          // The form's notes are tight; a blank line reads as a gap.
+          note: subtitle.replaceAll('\n\n', '\n'),
+        ),
+      );
     }
 
     final content = Padding(
-      padding: const EdgeInsets.all(16),
+      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -315,9 +393,29 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final settings = ref.watch(settingsProvider);
     final current = settings.defaultSearchTab;
+    const tabs = ['all', 'track', 'artist', 'album', 'playlist'];
+
+    if (MornyeSettingsForm.of(context)) {
+      return SettingsSearchTarget(
+        label: context.l10n.optionsDefaultSearchTab,
+        child: SettingsFormChoiceRow(
+          title: context.l10n.optionsDefaultSearchTab,
+          labels: [for (final tab in tabs) _labelForTab(context, tab)],
+          // An unknown stored tab reads as the first, as the chips show none.
+          selectedIndex: tabs.contains(current) ? tabs.indexOf(current) : 0,
+          onChanged: (index) => ref
+              .read(settingsProvider.notifier)
+              .setDefaultSearchTab(tabs[index]),
+          note: context.l10n.optionsDefaultSearchTabSubtitle,
+        ),
+      );
+    }
 
     final content = Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 20),
+      padding: settingsRowPadding(
+        context,
+        const EdgeInsets.fromLTRB(16, 16, 16, 20),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -337,13 +435,7 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
           const SizedBox(height: 12),
           SettingsChoiceGrid(
             children: [
-              for (final tab in const [
-                'all',
-                'track',
-                'artist',
-                'album',
-                'playlist',
-              ])
+              for (final tab in tabs)
                 SettingsChoiceChip(
                   icon: switch (tab) {
                     'track' => Icons.music_note,
@@ -367,95 +459,5 @@ class _DefaultSearchTabSelector extends ConsumerWidget {
       label: context.l10n.optionsDefaultSearchTab,
       child: content,
     );
-  }
-}
-
-/// Which TPDF Smart Dither adds: plain or high-pass, a two-way choice under
-/// its title and the current choice's description.
-class _SmartDitherTypeChoice extends StatelessWidget {
-  const _SmartDitherTypeChoice({
-    required this.highPass,
-    required this.enabled,
-    required this.onChanged,
-  });
-
-  final bool highPass;
-  final bool enabled;
-  final ValueChanged<bool> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
-    final title = l10n.trackConvertDitherSmartType;
-    final showIcon = !context.isMornye;
-    final content = Padding(
-      padding: EdgeInsets.symmetric(
-        horizontal: context.tokens.rowPaddingH,
-        vertical: context.tokens.rowPaddingVCompact,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              if (showIcon) ...[
-                AppIcon(
-                  Icons.waves,
-                  color: enabled
-                      ? colorScheme.onSurfaceVariant
-                      : colorScheme.outline,
-                  size: 24,
-                ),
-                SizedBox(width: context.tokens.rowIconGap),
-              ],
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      style: textTheme.bodyLarge?.copyWith(
-                        color: enabled ? null : colorScheme.outline,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      highPass
-                          ? l10n.trackConvertDitherHighPassDescription
-                          : l10n.trackConvertDitherPlainDescription,
-                      style: textTheme.bodyMedium?.copyWith(
-                        color: enabled
-                            ? colorScheme.onSurfaceVariant
-                            : colorScheme.outline,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SettingsSegmentedChoice<bool>(
-            selected: highPass,
-            enabled: enabled,
-            onChanged: onChanged,
-            semanticLabel: title,
-            options: [
-              SettingsSegmentOption(
-                value: false,
-                label: l10n.trackConvertDitherTriangular,
-              ),
-              SettingsSegmentOption(
-                value: true,
-                label: l10n.trackConvertDitherTriangularHp,
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
-    return SettingsSearchTarget(label: title, child: content);
   }
 }

@@ -19,6 +19,7 @@ void main() {
     WidgetTester tester,
     Rect anchor, {
     bool reduced = false,
+    bool round = true,
     GlobalKey? capture,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
@@ -50,6 +51,7 @@ void main() {
                   onPressed: () => showMornyeContextMenu<void>(
                     context: context,
                     anchor: anchor,
+                    roundControl: round,
                     builder: (context) => MornyeContextMenu(
                       groups: [
                         [
@@ -148,10 +150,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       final flying = visibleBounds(tester);
       expect(flying.width, greaterThan(first.width));
-      expect(flying.width, lessThan(320));
+      expect(flying.width, lessThan(mornyeMenuWidth));
       expect(
         flying.height / resting(tester).height,
-        greaterThan(flying.width / 320),
+        greaterThan(flying.width / mornyeMenuWidth),
         reason: 'the height runs ahead of the width',
       );
       expect(panel(tester).glassProgress, 1);
@@ -163,13 +165,17 @@ void main() {
         await tester.pump(const Duration(milliseconds: 16));
         widest = math.max(widest, visibleBounds(tester).width);
       }
-      expect(widest, greaterThan(320), reason: 'the glass runs past its size');
-      expect(widest, lessThan(320 * 1.04));
+      expect(
+        widest,
+        greaterThan(mornyeMenuWidth),
+        reason: 'the glass runs past its size',
+      );
+      expect(widest, lessThan(mornyeMenuWidth * 1.04));
       expect(panel(tester).glassProgress, 1);
       expect(tester.element(find.byType(BackdropFilter)), same(backdrop));
       await tester.pumpAndSettle();
       final resting_ = visibleBounds(tester);
-      expect(resting_.width, closeTo(320, 0.01));
+      expect(resting_.width, closeTo(mornyeMenuWidth, 0.01));
       expect(panel(tester).glassProgress, 1);
       final settledColor = await surfaceColor(tester, capture);
       // The material keeps its tint while it grows. Only the modal barrier
@@ -205,8 +211,55 @@ void main() {
   ) async {
     await open(tester, const Rect.fromLTWH(325, 100, 44, 44), reduced: true);
     await tester.pump();
-    expect(visibleBounds(tester).width, 320);
+    expect(visibleBounds(tester).width, mornyeMenuWidth);
     expect(panel(tester).glassProgress, 1);
+    await tester.tap(find.text('Play'));
+    await tester.pumpAndSettle();
+    expect(find.byType(MornyeContextMenu), findsNothing);
+  });
+
+  testWidgets('a menu with no round button to pour from grows from nothing', (
+    tester,
+  ) async {
+    const anchor = Rect.fromLTWH(325, 100, 44, 44);
+    await open(tester, anchor, round: false);
+    await tester.pump();
+    // Nothing is painted yet: no drop marks the control.
+    bool painted() => tester
+        .widget<Visibility>(
+          find
+              .descendant(
+                of: find.byType(MornyeContextMenu),
+                matching: find.byType(Visibility),
+              )
+              .first,
+        )
+        .visible;
+    expect(painted(), isFalse);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(painted(), isTrue);
+    final flying = visibleBounds(tester);
+    expect(flying.width, lessThan(mornyeMenuWidth));
+    // It pours down from the control toward the menu's place under it.
+    expect(flying.left, lessThanOrEqualTo(anchor.center.dx));
+    expect(flying.right, greaterThanOrEqualTo(anchor.center.dx));
+    expect(flying.top, greaterThanOrEqualTo(anchor.center.dy));
+    await tester.pumpAndSettle();
+    expect(visibleBounds(tester).width, closeTo(mornyeMenuWidth, 0.01));
+    await tester.tap(find.text('Play'));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Reduce Motion shows that menu at once too', (tester) async {
+    await open(
+      tester,
+      const Rect.fromLTWH(325, 100, 44, 44),
+      reduced: true,
+      round: false,
+    );
+    await tester.pump();
+    expect(visibleBounds(tester).width, mornyeMenuWidth);
     await tester.tap(find.text('Play'));
     await tester.pumpAndSettle();
     expect(find.byType(MornyeContextMenu), findsNothing);

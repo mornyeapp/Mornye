@@ -123,6 +123,15 @@ void main() {
     }).failure!;
     expect(rateLimit.type, DownloadErrorType.rateLimit);
     expect(rateLimit.retryMessage, 'Busy retry-after: 30');
+    expect(rateLimit.providersTried, isNull);
+    final notFound = DownloadResult.fromMap({
+      'error': 'All providers failed. Last error: no match',
+      'error_type': 'not_found',
+      'service': 'ext:example',
+      'providers_tried': 1,
+    }).failure!;
+    expect(notFound.type, DownloadErrorType.notFound);
+    expect(notFound.providersTried, 1);
     expect(
       DownloadResult.fromMap({'error_type': 'cancelled'}).failure!.cancelled,
       isTrue,

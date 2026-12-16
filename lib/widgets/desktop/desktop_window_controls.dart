@@ -7,9 +7,12 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 String desktopWindowModeLabel(BuildContext context, DesktopWindowMode mode) =>
@@ -22,26 +25,32 @@ String desktopWindowModeLabel(BuildContext context, DesktopWindowMode mode) =>
 Future<void> _chooseMode(BuildContext context) async {
   final selected = await showAppBottomSheet<DesktopWindowMode>(
     context: context,
-    builder: (context) => AppBottomSheet(
-      title: context.l10n.desktopWindowMode,
-      child: SettingsGroup(
-        children: [
-          for (final mode in DesktopWindowMode.values)
-            SettingsItem(
-              title: desktopWindowModeLabel(context, mode),
+    title: context.l10n.desktopWindowMode,
+    builder: (context) => SettingsGroup(
+      children: [
+        for (final mode in DesktopWindowMode.values)
+          SettingsItem(
+            title: desktopWindowModeLabel(context, mode),
+            selected: desktopWindowMode.value == mode,
+            trailing: SettingsChoiceMark(
               selected: desktopWindowMode.value == mode,
-              showDivider: mode != DesktopWindowMode.values.last,
-              onTap: () => Navigator.pop(context, mode),
             ),
-        ],
-      ),
+            showDivider: mode != DesktopWindowMode.values.last,
+            onTap: () => Navigator.pop(context, mode),
+          ),
+      ],
     ),
   );
   if (selected == null || !context.mounted) return;
-  final changed = await setDesktopWindowMode(selected);
+  await _applyMode(context, selected);
+}
+
+Future<void> _applyMode(BuildContext context, DesktopWindowMode mode) async {
+  final changed = await setDesktopWindowMode(mode);
   if (!changed && context.mounted) {
-    ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-      SnackBar(content: Text(context.l10n.desktopWindowModeUnavailable)),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.desktopWindowModeUnavailable),
     );
   }
 }
@@ -53,13 +62,29 @@ class DesktopWindowModeSetting extends StatelessWidget {
   Widget build(BuildContext context) =>
       ValueListenableBuilder<DesktopWindowMode>(
         valueListenable: desktopWindowMode,
-        builder: (context, mode, _) => SettingsItem(
-          icon: Icons.desktop_windows_outlined,
-          title: context.l10n.desktopWindowMode,
-          subtitle: desktopWindowModeLabel(context, mode),
-          showDivider: false,
-          onTap: () => unawaited(_chooseMode(context)),
-        ),
+        // The desktop Settings form picks the mode from a pop-up.
+        builder: (context, mode, _) => MornyeSettingsForm.of(context)
+            ? SettingsChoiceItem<DesktopWindowMode>(
+                icon: Icons.desktop_windows_outlined,
+                title: context.l10n.desktopWindowMode,
+                selected: mode,
+                choices: [
+                  for (final mode in DesktopWindowMode.values)
+                    AppChoice(
+                      mode,
+                      Icons.desktop_windows_outlined,
+                      desktopWindowModeLabel(context, mode),
+                    ),
+                ],
+                onSelected: (mode) => unawaited(_applyMode(context, mode)),
+              )
+            : SettingsItem(
+                icon: Icons.desktop_windows_outlined,
+                title: context.l10n.desktopWindowMode,
+                subtitle: desktopWindowModeLabel(context, mode),
+                showDivider: false,
+                onTap: () => unawaited(_chooseMode(context)),
+              ),
       );
 }
 
@@ -91,7 +116,11 @@ class DesktopWindowFrame extends StatelessWidget {
     return DesktopWindowModeScope(
       child: ValueListenableBuilder<DesktopWindowMode>(
         valueListenable: desktopWindowMode,
-        child: child,
+        // The page color, for screens that show before or without the shell.
+        child: DesktopTitleBarColor(
+          color: Theme.of(context).colorScheme.surface,
+          child: child,
+        ),
         builder: (context, mode, child) {
           final left = Directionality.of(context) == TextDirection.rtl;
           // The replacement title bar sits above the root navigator. Give

@@ -293,4 +293,70 @@ void main() {
       });
     }
   }
+
+  testWidgets('a style change keeps the toolbar title with the scroll', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    SharedPreferences.setMockInitialValues({});
+    final container = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        currentMediaItemProvider.overrideWithBuild(
+          (ref, notifier) => Stream.value(null),
+        ),
+        downloadQueueLookupProvider.overrideWithValue(
+          const DownloadQueueLookup.empty(),
+        ),
+        downloadHistoryVisibleBatchExistsProvider.overrideWith(
+          (ref, request) => const <String>{},
+        ),
+        downloadHistoryProvider.overrideWith(_History.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    final mornye = ValueNotifier(false);
+    addTearDown(mornye.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: ValueListenableBuilder<bool>(
+          valueListenable: mornye,
+          builder: (context, value, _) => MaterialApp(
+            theme: value
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: PlaylistScreen(
+              playlistName: 'Example playlist',
+              tracks: _tracks,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    ScrollPosition position() =>
+        tester.state<ScrollableState>(find.byType(Scrollable).first).position;
+    position().jumpTo(700);
+    await tester.pumpAndSettle();
+    expect(_titleOpacities(tester), allOf(isNotEmpty, everyElement(1.0)));
+
+    // The page builds a new list for the other style, which opens at the top.
+    mornye.value = true;
+    await tester.pump();
+    await tester.pump(const Duration(seconds: 1));
+
+    final shown = position().pixels > 0;
+    expect(
+      _titleOpacities(tester),
+      allOf(isNotEmpty, everyElement(shown ? 1.0 : 0.0)),
+      reason: 'offset ${position().pixels}',
+    );
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

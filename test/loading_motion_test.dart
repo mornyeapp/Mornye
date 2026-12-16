@@ -1,6 +1,8 @@
+import 'package:flutter/rendering.dart' show ShaderMaskLayer;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
@@ -160,6 +162,21 @@ void main() {
       );
       expect(itemOpacities(tester), isEmpty);
     });
+
+    testWidgets('Mornye skips list stagger and shows rows at once', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: MornyeTheme.build(Brightness.light),
+          home: const Scaffold(
+            body: StaggeredListItem(index: 2, child: Text('row')),
+          ),
+        ),
+      );
+      expect(itemOpacities(tester), isEmpty);
+      expect(find.text('row'), findsOneWidget);
+    });
   });
 
   group('ShimmerLoading', () {
@@ -169,15 +186,20 @@ void main() {
       child: ColoredBox(color: Colors.grey),
     );
 
-    testWidgets('sweeps at most 30 times a second', (tester) async {
+    testWidgets('sweeps at most 30 times a second without rebuilding', (
+      tester,
+    ) async {
       await tester.pumpWidget(_app(const ShimmerLoading(child: box)));
-      final masks = <Widget>{};
+      final mask = find.bySubtype<ShaderMask>();
+      final original = tester.widget(mask);
+      final shaders = <Shader?>{};
       for (var frame = 0; frame < 120; frame++) {
         await tester.pump(const Duration(microseconds: 8333));
-        masks.add(tester.widget(find.byType(ShaderMask)));
+        expect(tester.widget(mask), same(original));
+        shaders.add(tester.layers.whereType<ShaderMaskLayer>().single.shader);
       }
       // 120 frames at 120 Hz span one second.
-      expect(masks.length, inInclusiveRange(20, 31));
+      expect(shaders.length, inInclusiveRange(20, 31));
       expect(DecorativePhase.debugClockRunning, isTrue);
 
       await tester.pumpWidget(_app(const SizedBox()));
@@ -188,7 +210,7 @@ void main() {
       await tester.pumpWidget(
         _app(const ShimmerLoading(child: box), reduced: true),
       );
-      expect(find.byType(ShaderMask), findsNothing);
+      expect(find.bySubtype<ShaderMask>(), findsNothing);
       expect(DecorativePhase.debugClockRunning, isFalse);
     });
   });

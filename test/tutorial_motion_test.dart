@@ -61,4 +61,29 @@ void main() {
     // The page is there in the first frame, not on the way.
     expect(_page(tester), 1);
   });
+
+  testWidgets('system back turns to the previous page', (tester) async {
+    await tester.pumpWidget(_tutorial(reduced: true));
+    await tester.pumpAndSettle();
+    bool canPop() => tester
+        .widget<PopScope>(
+          find.descendant(
+            of: find.byType(TutorialScreen),
+            matching: find.byWidgetPredicate((widget) => widget is PopScope),
+          ),
+        )
+        .canPop;
+    // The first page leaves as usual.
+    expect(canPop(), isTrue);
+    await tester.tap(_next(tester));
+    await tester.pumpAndSettle();
+    expect(_page(tester), 1);
+    expect(canPop(), isFalse);
+
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(TutorialScreen), findsOneWidget);
+    expect(_page(tester), 0);
+    expect(canPop(), isTrue);
+  });
 }

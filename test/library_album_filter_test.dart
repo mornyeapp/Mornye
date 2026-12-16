@@ -10,6 +10,8 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_queue_store.dart';
+import 'package:mornye/providers/library_song_reads.dart';
+import 'package:mornye/services/library_schema.dart';
 import 'package:mornye/services/library_row_mapper.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 
@@ -339,6 +341,121 @@ void main() {
       await root.delete(recursive: true);
     });
   });
+
+  test(
+    'album split across history and a scan opens all ten tracks in order',
+    () async {
+      const album = '22, A Million';
+      const artist = 'Bon Iver';
+      final db = await LibraryDatabase.instance.database;
+      for (final number in [3, 9]) {
+        await _addScanned(
+          db,
+          's$number',
+          '/music/$number.flac',
+          album: album,
+          artist: artist,
+          number: number,
+          source: 'legacy',
+          day: 2,
+        );
+        await db.update(
+          'library',
+          {
+            'track_name': number == 3 ? '33 "GOD"' : '____45_____',
+            'album_artist': ' ',
+            'album_key': '22, a million|',
+          },
+          where: 'id = ?',
+          whereArgs: ['s$number'],
+        );
+      }
+      await LibrarySchema.upgrade(db, 25, LibrarySchema.version);
+      await HistoryDatabase.instance.upsertBatch([
+        for (final number in [1, 2, 4, 5, 6, 7, 8, 10])
+          _download(
+            'd$number',
+            '/music/$number.flac',
+            album: album,
+            artist: artist,
+            number: number,
+            day: 2,
+          ),
+        _download(
+          'deluxe',
+          '/music/deluxe.flac',
+          album: '$album (Deluxe)',
+          artist: artist,
+          number: 1,
+          day: 2,
+        ),
+        _download(
+          'other',
+          '/music/other.flac',
+          album: album,
+          artist: 'Another artist',
+          number: 1,
+          day: 2,
+        ),
+      ]);
+      const query = QueueLibraryDbQuery(
+        combineAlbumSources: true,
+        sortMode: 'a-z',
+      );
+      final library = LibraryDatabase.instance;
+      final counts = await library.getQueueCounts(query);
+      expect(
+        [counts.albumCount, counts.singleTrackCount, counts.allTrackCount],
+        [1, 2, 12],
+      );
+      final albumRow = (await library.getQueueAlbumPage(query)).single;
+      expect(albumRow['queue_source'], 'mixed');
+      expect(albumRow['track_count'], 10);
+      final key = albumRow['album_key'] as String;
+      final songs = await readLibrarySongs(includeLocal: true, albumKey: key);
+      expect(songs.map((song) => song.filePath), [
+        for (var n = 1; n <= 10; n++) '/music/$n.flac',
+      ]);
+      final search = (await library.getQueueAlbumPage(
+        const QueueLibraryDbQuery(
+          combineAlbumSources: true,
+          searchQuery: 'Night Track',
+        ),
+      )).single;
+      expect(search['queue_source'], 'mixed');
+      final singles = await library.getQueueTrackPage(
+        const QueueLibraryDbQuery(
+          combineAlbumSources: true,
+          filterMode: 'singles',
+        ),
+      );
+      expect(singles.length, 2);
+      final onlyDownloads = await library.getQueueAlbumPage(
+        const QueueLibraryDbQuery(
+          combineAlbumSources: true,
+          source: 'downloaded',
+        ),
+      );
+      expect(onlyDownloads.single['track_count'], 8);
+      final keys = <String>[];
+      QueueLibraryDbCursor? cursor;
+      do {
+        final page = await library.getQueueAlbumPageResult(
+          QueueLibraryDbQuery(
+            combineAlbumSources: true,
+            includeSingleTrackAlbums: true,
+            sortMode: 'a-z',
+            limit: 1,
+            cursor: cursor,
+          ),
+        );
+        keys.addAll(page.rows.map((row) => row['album_key'] as String));
+        cursor = page.rows.isEmpty ? null : page.nextCursor;
+      } while (cursor != null && keys.length <= 3);
+      expect(keys.toSet().length, 3);
+      expect(keys.length, 3);
+    },
+  );
 
   test(
     'filtered album pages keep their rows, counts, sort keys and order',

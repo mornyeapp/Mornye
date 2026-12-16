@@ -1,6 +1,29 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
-enum ShellTab { home, library, repository, settings, search }
+enum ShellTab { home, library, radio, repository, settings, search }
+
+/// Whether Settings is a destination. Desktop and TV always list it, Material
+/// phones while Radio leaves the bar room, Mornye phones never.
+bool shellSettingsIsTab({required bool mornye, required bool showRadio}) =>
+    isDesktopPlatform || isAndroidTv || (!mornye && !showRadio);
+
+/// The destinations in order: Home, Library, Radio when switched on, the
+/// Store when shown, Search, then Settings where it is a destination.
+List<ShellTab> shellTabOrder({
+  required bool showRadio,
+  required bool showStore,
+  required bool settingsTab,
+}) => [
+  ShellTab.home,
+  ShellTab.library,
+  if (showRadio) ShellTab.radio,
+  if (showStore) ShellTab.repository,
+  ShellTab.search,
+  if (settingsTab) ShellTab.settings,
+];
 
 class ShellNavigationService {
   static final searchRequests = ValueNotifier<int>(0);
@@ -88,22 +111,21 @@ class ShellNavigationService {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  static void requestSearch() {
+  /// Opens Search at its field. A [query] fills the field and runs it there.
+  static void requestSearch({String? query}) {
     if (!requestTab(ShellTab.search)) return;
     final generation = ++_searchGeneration;
+    _pendingSearchQuery = query?.trim();
     final owner = _tabSelectionOwner;
     // PageView creates Search lazily. Deliver the request after its navigator
     // and focus listener mount, rather than losing the first tap on another tab.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (generation != _searchGeneration ||
           !identical(owner, _tabSelectionOwner) ||
-          _currentTabIndex != (_showSearchTab ? (_showRepoTab ? 3 : 2) : 0)) {
+          _tabAtCurrentIndex() != ShellTab.search) {
         return;
       }
-      final navigatorKey = _showSearchTab
-          ? searchTabNavigatorKey
-          : homeTabNavigatorKey;
-      navigatorKey.currentState?.popUntil((route) => route.isFirst);
+      searchTabNavigatorKey.currentState?.popUntil((route) => route.isFirst);
       searchRequests.value++;
       // Search scrolls to its field and requests focus after layout.
       // Scheduling that frame avoids waiting for another tap to wake it up.
@@ -112,9 +134,20 @@ class ShellNavigationService {
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
+  static String? _pendingSearchQuery;
+
+  /// The query of the last [requestSearch], given to Search once.
+  static String? takePendingSearchQuery() {
+    final query = _pendingSearchQuery;
+    _pendingSearchQuery = null;
+    return query == null || query.isEmpty ? null : query;
+  }
+
   static final GlobalKey<NavigatorState> homeTabNavigatorKey =
       GlobalKey<NavigatorState>();
   static final GlobalKey<NavigatorState> libraryTabNavigatorKey =
+      GlobalKey<NavigatorState>();
+  static final GlobalKey<NavigatorState> radioTabNavigatorKey =
       GlobalKey<NavigatorState>();
   static final GlobalKey<NavigatorState> repoTabNavigatorKey =
       GlobalKey<NavigatorState>();
@@ -122,8 +155,11 @@ class ShellNavigationService {
       GlobalKey<NavigatorState>();
 
   static int _currentTabIndex = 0;
-  static bool _showRepoTab = false;
-  static bool _showSearchTab = false;
+  static List<ShellTab> _tabs = const [
+    ShellTab.home,
+    ShellTab.library,
+    ShellTab.search,
+  ];
   static Object? _tabSelectionOwner;
   static ValueChanged<ShellTab>? _tabSelectionHandler;
   static bool Function(String id)? _libraryLinkHandler;
@@ -131,8 +167,10 @@ class ShellNavigationService {
   static void registerTabSelectionHandler({
     required Object owner,
     required ValueChanged<ShellTab> handler,
+    ShellTab? initialTab,
     bool Function(String id)? libraryLinkHandler,
   }) {
+    if (initialTab != null) resetHistory(initialTab: initialTab);
     _tabSelectionOwner = owner;
     _tabSelectionHandler = handler;
     _libraryLinkHandler = libraryLinkHandler;
@@ -159,37 +197,33 @@ class ShellNavigationService {
   static bool requestLibraryLink(String id) =>
       _libraryLinkHandler?.call(id) ?? false;
 
+  /// Records the shell's destination: [currentTabIndex] in [tabs], the order
+  /// [shellTabOrder] gave.
   static void syncState({
     required int currentTabIndex,
-    required bool showRepoTab,
-    bool showSearchTab = false,
+    required List<ShellTab> tabs,
   }) {
-    if (_currentTabIndex == currentTabIndex &&
-        _showRepoTab == showRepoTab &&
-        _showSearchTab == showSearchTab) {
+    if (_currentTabIndex == currentTabIndex && listEquals(_tabs, tabs)) {
       return;
     }
     _currentTab ??= _tabAtCurrentIndex();
     _currentTabIndex = currentTabIndex;
-    _showRepoTab = showRepoTab;
-    _showSearchTab = showSearchTab;
+    _tabs = List.unmodifiable(tabs);
     // Every destination change reaches the shell here, whether it came from
     // the sidebar, a shortcut or a link, so history records it here too.
     recordTabVisit(_tabAtCurrentIndex());
     _scheduleChromeUpdate();
   }
 
-  static GlobalKey<NavigatorState>? _activeTabNavigatorKey() {
-    if (_currentTabIndex == 0) return homeTabNavigatorKey;
-    if (_currentTabIndex == 1) return libraryTabNavigatorKey;
-    if (_showRepoTab && _currentTabIndex == 2) {
-      return repoTabNavigatorKey;
-    }
-    if (_showSearchTab && _currentTabIndex == (_showRepoTab ? 3 : 2)) {
-      return searchTabNavigatorKey;
-    }
-    return null;
-  }
+  static GlobalKey<NavigatorState>? _activeTabNavigatorKey() =>
+      switch (_tabAtCurrentIndex()) {
+        ShellTab.home => homeTabNavigatorKey,
+        ShellTab.library => libraryTabNavigatorKey,
+        ShellTab.radio => radioTabNavigatorKey,
+        ShellTab.repository => repoTabNavigatorKey,
+        ShellTab.search => searchTabNavigatorKey,
+        ShellTab.settings => null,
+      };
 
   static Object? _settingsDetailOwner;
   static ValueGetter<NavigatorState?>? _settingsDetailNavigator;
@@ -226,15 +260,10 @@ class ShellNavigationService {
   static ShellTab? _currentTab;
   static bool _isNavigatingHistory = false;
 
-  static ShellTab _tabAtCurrentIndex() {
-    if (_currentTabIndex == 0) return ShellTab.home;
-    if (_currentTabIndex == 1) return ShellTab.library;
-    if (_showRepoTab && _currentTabIndex == 2) return ShellTab.repository;
-    if (_showSearchTab && _currentTabIndex == (_showRepoTab ? 3 : 2)) {
-      return ShellTab.search;
-    }
-    return ShellTab.settings;
-  }
+  /// Settings is the one destination that may sit past the bar's tabs.
+  static ShellTab _tabAtCurrentIndex() => _currentTabIndex < _tabs.length
+      ? _tabs[_currentTabIndex]
+      : ShellTab.settings;
 
   static void recordTabVisit(ShellTab tab) {
     if (_isNavigatingHistory) return;
@@ -261,9 +290,10 @@ class ShellNavigationService {
   static bool navigateForward() => _travel(_forwardHistory, _backHistory);
 
   /// A destination can disappear after a visit (the Store hidden), and
-  /// history must not step onto the destination already shown.
+  /// history must not step onto the destination already shown. Settings
+  /// opens as a page where it is no destination.
   static bool _canRevisit(ShellTab tab) =>
-      tab != _currentTab && (tab != ShellTab.repository || _showRepoTab);
+      tab != _currentTab && (tab == ShellTab.settings || _tabs.contains(tab));
 
   static bool _travel(List<ShellTab> from, List<ShellTab> to) {
     while (from.isNotEmpty && !_canRevisit(from.last)) {

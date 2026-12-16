@@ -20,7 +20,6 @@ import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/logger.dart';
-import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -42,7 +41,7 @@ String linkTitleList(Iterable<String> titles) {
 
 void _notify(BuildContext context, String message) {
   if (!context.mounted) return;
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  showAppSnackBar(context, content: Text(message));
 }
 
 void _failed(BuildContext context, LinkClientApi client, Object error) {
@@ -53,21 +52,26 @@ void _failed(BuildContext context, LinkClientApi client, Object error) {
 
 /// "Play on (desktop)": moves this phone's queue to the desktop, which then
 /// plays in the phone's place.
-Future<void> linkPlayOnDesktop(BuildContext context, WidgetRef ref) async {
+Future<void> linkPlayOnDesktop(
+  BuildContext context,
+  WidgetRef ref, {
+  String? target,
+}) async {
   final handoff = ref.read(linkHandoffProvider);
   if (handoff == null) return;
-  final target = ref.read(linkPlaysOnDesktopProvider.notifier);
+  final playback = ref.read(linkPlaysOnDesktopProvider.notifier);
   final name = linkDesktopName(handoff.client);
   var sending = false;
   try {
     final result = await handoff.playOnDesktop(
+      target: target,
       onSending: (_, _) {
         if (sending || !context.mounted) return;
         sending = true;
         _notify(context, context.l10n.linkHandoffSending(name));
       },
     );
-    if (result != null && result.started) target.set(true);
+    if (result != null && result.started) playback.set(true);
     if (!context.mounted) return;
     if (sending) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final l10n = context.l10n;
@@ -92,13 +96,17 @@ Future<void> linkPlayOnDesktop(BuildContext context, WidgetRef ref) async {
 }
 
 /// "Continue on this phone": takes over what the desktop plays.
-Future<void> linkContinueOnPhone(BuildContext context, WidgetRef ref) async {
+Future<void> linkContinueOnPhone(
+  BuildContext context,
+  WidgetRef ref, {
+  String? target,
+}) async {
   final handoff = ref.read(linkHandoffProvider);
   if (handoff == null) return;
-  final target = ref.read(linkPlaysOnDesktopProvider.notifier);
+  final playback = ref.read(linkPlaysOnDesktopProvider.notifier);
   try {
-    final result = await handoff.continueOnPhone();
-    if (result.started) target.set(false);
+    final result = await handoff.continueOnPhone(target: target);
+    if (result.started) playback.set(false);
     if (!context.mounted) return;
     final l10n = context.l10n;
     if (!result.started) {
@@ -203,24 +211,28 @@ Future<void> showLinkSharedUrlSheet(
     builder: (sheetContext) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        if (client.server.supports(LinkHostFeatures.open))
-          AppSheetOption(
-            leading: const AppIcon.adaptive(Icons.open_in_new),
-            title: Text(sheetContext.l10n.linkOpenOnDesktop(name)),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              linkOpenUrlOnDesktop(root, ref, url);
-            },
-          ),
-        if (client.server.supports(LinkHostFeatures.downloads))
-          AppSheetOption(
-            leading: const AppIcon.adaptive(Icons.download),
-            title: Text(sheetContext.l10n.linkDownloadOnDesktop(name)),
-            onTap: () {
-              Navigator.pop(sheetContext);
-              linkDownloadOnDesktop(root, ref, linkDownloadUrlBody(url));
-            },
-          ),
+        AppSheetOptions(
+          children: [
+            if (client.server.supports(LinkHostFeatures.open))
+              AppSheetOption(
+                leading: const AppIcon.adaptive(Icons.open_in_new),
+                title: Text(sheetContext.l10n.linkOpenOnDesktop(name)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  linkOpenUrlOnDesktop(root, ref, url);
+                },
+              ),
+            if (client.server.supports(LinkHostFeatures.downloads))
+              AppSheetOption(
+                leading: const AppIcon.adaptive(Icons.download),
+                title: Text(sheetContext.l10n.linkDownloadOnDesktop(name)),
+                onTap: () {
+                  Navigator.pop(sheetContext);
+                  linkDownloadOnDesktop(root, ref, linkDownloadUrlBody(url));
+                },
+              ),
+          ],
+        ),
         const SizedBox(height: 8),
       ],
     ),
@@ -322,39 +334,32 @@ final linkTransferOfferNoticesProvider = Provider<void>((ref) {
 });
 
 /// The app bar action of an album or playlist that queues its [tracks] on
-/// the paired desktop. Empty while no desktop is paired.
-class LinkDownloadOnDesktopButton extends ConsumerWidget {
-  const LinkDownloadOnDesktopButton({
-    super.key,
-    required this.tracks,
-    this.service,
-    this.playlistName,
-  });
-
-  final List<Track> tracks;
-  final String? service;
-  final String? playlistName;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final client = ref.watch(linkPhoneClientProvider);
-    if (client == null || !client.server.supports(LinkHostFeatures.downloads)) {
-      return const SizedBox.shrink();
-    }
-    return HeaderCircleButton(
-      icon: Icons.computer,
-      tooltip: context.l10n.linkDownloadOnDesktop(linkDesktopName(client)),
-      onPressed: tracks.isEmpty
-          ? null
-          : () => linkDownloadTracksOnDesktop(
-              context,
-              ref,
-              tracks,
-              service: service,
-              playlistName: playlistName,
-            ),
-    );
+/// the paired desktop, disabled without tracks. Null while no desktop is
+/// paired. Call it in a build: it watches the pairing.
+ContextMenuAction? linkDownloadOnDesktopAction(
+  BuildContext context,
+  WidgetRef ref,
+  List<Track> tracks, {
+  String? service,
+  String? playlistName,
+}) {
+  final client = ref.watch(linkPhoneClientProvider);
+  if (client == null || !client.server.supports(LinkHostFeatures.downloads)) {
+    return null;
   }
+  return ContextMenuAction(
+    icon: Icons.computer,
+    label: context.l10n.linkDownloadOnDesktop(linkDesktopName(client)),
+    onSelected: tracks.isEmpty
+        ? null
+        : () => linkDownloadTracksOnDesktop(
+            context,
+            ref,
+            tracks,
+            service: service,
+            playlistName: playlistName,
+          ),
+  );
 }
 
 /// This phone's own songs among [items], which it can send to the desktop.
@@ -373,41 +378,33 @@ IconData linkSendToHostIcon(LinkClientApi client) =>
 
 /// The app bar actions of a Library album: "Send to (desktop)" when [items]
 /// hold this phone's own songs and "Save to this phone" when they hold the
-/// paired desktop's, while that desktop is connected. Empty otherwise.
-class LinkTransferButtons extends ConsumerWidget {
-  const LinkTransferButtons({super.key, required this.items});
-
-  final List<UnifiedLibraryItem> items;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final client = ref.watch(linkPhoneClientProvider);
-    if (client == null || !_watchConnected(ref)) {
-      return const SizedBox.shrink();
-    }
-    final phoneSongs = linkPhoneSongItemsOf(items);
-    final desktopSongs = linkOfflineSongs([
-      for (final item in items) ?item.localItem,
-    ], client.server);
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      spacing: 8,
-      children: [
-        if (phoneSongs.isNotEmpty)
-          HeaderCircleButton(
-            icon: linkSendToHostIcon(client),
-            tooltip: context.l10n.linkSendToDesktop(linkDesktopName(client)),
-            onPressed: () => linkSendSongsToDesktop(context, ref, phoneSongs),
-          ),
-        if (desktopSongs.isNotEmpty)
-          HeaderCircleButton(
-            icon: Icons.phone_android,
-            tooltip: context.l10n.linkSaveToPhone,
-            onPressed: () => linkSaveSongsToPhone(context, ref, desktopSongs),
-          ),
-      ],
-    );
-  }
+/// paired desktop's, while that desktop is connected. Empty otherwise. Call
+/// it in a build: it watches the connection.
+List<ContextMenuAction> linkTransferActions(
+  BuildContext context,
+  WidgetRef ref,
+  List<UnifiedLibraryItem> items,
+) {
+  final client = ref.watch(linkPhoneClientProvider);
+  if (client == null || !_watchConnected(ref)) return const [];
+  final phoneSongs = linkPhoneSongItemsOf(items);
+  final desktopSongs = linkOfflineSongs([
+    for (final item in items) ?item.localItem,
+  ], client.server);
+  return [
+    if (phoneSongs.isNotEmpty)
+      ContextMenuAction(
+        icon: linkSendToHostIcon(client),
+        label: context.l10n.linkSendToDesktop(linkDesktopName(client)),
+        onSelected: () => linkSendSongsToDesktop(context, ref, phoneSongs),
+      ),
+    if (desktopSongs.isNotEmpty)
+      ContextMenuAction(
+        icon: Icons.phone_android,
+        label: context.l10n.linkSaveToPhone,
+        onSelected: () => linkSaveSongsToPhone(context, ref, desktopSongs),
+      ),
+  ];
 }
 
 /// The More menu action of a Library playlist: a sheet that sends this
@@ -450,31 +447,37 @@ Future<void> _showTrackTransferSheet(
     builder: (sheetContext) => Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AppSheetOption(
-          leading: AppIcon.adaptive(linkSendToHostIcon(client)),
-          title: Text(sheetContext.l10n.linkSendToDesktop(name)),
-          onTap: () async {
-            Navigator.pop(sheetContext);
-            final found = await items();
-            if (root.mounted) await linkSendSongsToDesktop(root, ref, found);
-          },
-        ),
-        AppSheetOption(
-          leading: const AppIcon.adaptive(Icons.phone_android),
-          title: Text(sheetContext.l10n.linkSaveToPhone),
-          onTap: () async {
-            Navigator.pop(sheetContext);
-            final found = await items();
-            if (!root.mounted) return;
-            final songs = linkOfflineSongs([
-              for (final item in found) ?item.localItem,
-            ], client.server);
-            if (songs.isEmpty) {
-              _notify(root, root.l10n.linkTransferPhoneNothing(name));
-            } else {
-              linkSaveSongsToPhone(root, ref, songs);
-            }
-          },
+        AppSheetOptions(
+          children: [
+            AppSheetOption(
+              leading: AppIcon.adaptive(linkSendToHostIcon(client)),
+              title: Text(sheetContext.l10n.linkSendToDesktop(name)),
+              onTap: () async {
+                Navigator.pop(sheetContext);
+                final found = await items();
+                if (root.mounted) {
+                  await linkSendSongsToDesktop(root, ref, found);
+                }
+              },
+            ),
+            AppSheetOption(
+              leading: const AppIcon.adaptive(Icons.phone_android),
+              title: Text(sheetContext.l10n.linkSaveToPhone),
+              onTap: () async {
+                Navigator.pop(sheetContext);
+                final found = await items();
+                if (!root.mounted) return;
+                final songs = linkOfflineSongs([
+                  for (final item in found) ?item.localItem,
+                ], client.server);
+                if (songs.isEmpty) {
+                  _notify(root, root.l10n.linkTransferPhoneNothing(name));
+                } else {
+                  linkSaveSongsToPhone(root, ref, songs);
+                }
+              },
+            ),
+          ],
         ),
         const SizedBox(height: 8),
       ],

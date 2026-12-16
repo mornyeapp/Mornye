@@ -242,6 +242,21 @@ void main() {
         .hitTestable();
   }
 
+  /// Mornye on a computer keeps Shuffle in the toolbar's More menu.
+  Future<Finder> revealShuffle(
+    WidgetTester tester, {
+    required bool desktop,
+    required bool mornye,
+  }) async {
+    if (desktop && mornye) {
+      await tester.tap(
+        findByTooltip(const DefaultMaterialLocalizations().moreButtonTooltip),
+      );
+      await settle(tester, 10);
+    }
+    return shuffleButton(tester, mornye: mornye);
+  }
+
   Future<void> openTab(WidgetTester tester, String label) async {
     await tester.tap(
       find.descendant(of: find.byType(TabBar), matching: find.text(label)),
@@ -261,7 +276,11 @@ void main() {
             mornye: mornye,
             viewMode: viewMode,
           );
-          final shuffle = shuffleButton(tester, mornye: mornye);
+          final shuffle = await revealShuffle(
+            tester,
+            desktop: desktop,
+            mornye: mornye,
+          );
           expect(shuffle, findsOneWidget);
           if (!mornye) {
             // The first of the page's tools, in their group and its colours,
@@ -303,7 +322,9 @@ void main() {
             }),
           ],
         );
-        await tester.tap(shuffleButton(tester, mornye: mornye));
+        await tester.tap(
+          await revealShuffle(tester, desktop: desktop, mornye: mornye),
+        );
         await settle(tester, 10);
 
         // The page loaded every song, so nothing is read again.
@@ -416,6 +437,24 @@ void main() {
     });
   }
 
+  testWidgets('Material leaves song selection on another Library page', (
+    tester,
+  ) async {
+    await pumpLibrary(tester);
+    final l10n = l10nOf(tester);
+
+    await tester.longPress(find.text('Song 1').hitTestable());
+    await settle(tester, 10);
+    expect(find.text(l10n.selectionSelected(1)), findsOneWidget);
+
+    await openTab(tester, l10n.historyFilterAlbums);
+    expect(find.text(l10n.selectionSelected(1)), findsNothing);
+    await openTab(tester, l10n.searchSongs);
+    expect(find.text(l10n.selectionSelected(1)), findsNothing);
+    expect(shuffleButton(tester, mornye: false), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final section in ['albums', 'playlists']) {
     testWidgets('Mornye shows no Shuffle on the $section section', (
       tester,
@@ -464,6 +503,16 @@ void main() {
 
           // The field shows at the top, so the header repeats nothing.
           expect(action, findsNothing);
+
+          // Mornye on a computer keeps the field in the toolbar.
+          if (desktop && mornye) {
+            outer.jumpTo(outer.position.maxScrollExtent);
+            await settle(tester, 10);
+            expect(action, findsNothing);
+            expect(find.byType(AppSearchField).hitTestable(), findsOneWidget);
+            expect(focus.hasFocus, isFalse);
+            return;
+          }
 
           outer.jumpTo(outer.position.maxScrollExtent);
           await settle(tester, 10);

@@ -295,3 +295,21 @@ fn unsafe_or_missing_write_entry_cannot_publish_partial_archive() {
         CompressionMethod::Deflated
     );
 }
+
+#[test]
+fn learning_entry_is_staged_only_when_the_backup_has_it() {
+    let meta = metadata(3, json!({}));
+    let learning = b"{\"version\":1}\n{\"model\":\"m\"}\n";
+    let (_with, request) = fixture(&[("metadata.json", &meta), (LEARNING_ENTRY, learning)]);
+    let result = read(&request, &|| Ok(())).unwrap();
+    assert_eq!(
+        fs::read(result["learning_path"].as_str().unwrap()).unwrap(),
+        learning
+    );
+    fs::remove_dir_all(result["temporary_directory_path"].as_str().unwrap()).unwrap();
+
+    let (_without, request) = fixture(&[("metadata.json", &meta)]);
+    let result = read(&request, &|| Ok(())).unwrap();
+    assert!(result["learning_path"].is_null());
+    fs::remove_dir_all(result["temporary_directory_path"].as_str().unwrap()).unwrap();
+}

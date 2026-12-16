@@ -11,7 +11,9 @@ import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 
 class _Settings extends SettingsNotifier {
@@ -293,6 +295,70 @@ void main() {
     });
   }
 
+  for (final scale in [0.8, 1.2]) {
+    testWidgets('menu sits right above its button at interface size $scale', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final button = GlobalKey();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [backdropBlurEnabledProvider.overrideWithValue(false)],
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            builder: (context, child) =>
+                AdaptiveUiScaler(userScale: scale, child: child!),
+            home: Scaffold(
+              body: Align(
+                alignment: const Alignment(0.8, 0.5),
+                child: Builder(
+                  builder: (context) => IconButton(
+                    key: button,
+                    icon: const Icon(CupertinoIcons.ellipsis),
+                    onPressed: () => showMornyeContextMenu<void>(
+                      context: context,
+                      preferAbove: true,
+                      // Narrow enough to align with the button at either size.
+                      maxWidth: 220,
+                      builder: (menuContext) => MornyeContextMenu(
+                        groups: [
+                          [
+                            MornyeMenuAction(
+                              icon: CupertinoIcons.info,
+                              label: 'Details',
+                              onPressed: () => Navigator.pop(menuContext),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(button));
+      await tester.pumpAndSettle();
+      final anchor = tester.getRect(find.byKey(button));
+      final menu = tester.getRect(find.byType(MornyeContextMenu));
+      expect(anchor.top - menu.bottom, moreOrLessEquals(8 * scale, epsilon: 1));
+      expect(menu.right, moreOrLessEquals(anchor.right, epsilon: 1));
+      final Object flight = tester.widget(
+        find.byWidgetPredicate(
+          (widget) => '${widget.runtimeType}' == '_MenuFlight',
+        ),
+      );
+      final origin = (flight as dynamic).anchor as Offset;
+      expect(origin.dx, moreOrLessEquals(anchor.center.dx, epsilon: 1));
+      expect(origin.dy, moreOrLessEquals(anchor.center.dy, epsilon: 1));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('frosted glass still carries the artwork color', (tester) async {
     final colors = <Color>[];
     for (final background in [
@@ -321,9 +387,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('compact menus save space while keeping 48 dp touch targets', (
-    tester,
-  ) async {
+  testWidgets('compact menus save space while keeping the system\'s 44 point '
+      'rows', (tester) async {
     await openMenu(
       tester,
       anchor: const Rect.fromLTWH(330, 144, 44, 44),
@@ -347,8 +412,8 @@ void main() {
       final bounds = tester.getSize(
         find.byElementPredicate((e) => e == button),
       );
-      expect(bounds.width, greaterThanOrEqualTo(48));
-      expect(bounds.height, greaterThanOrEqualTo(48));
+      expect(bounds.width, greaterThanOrEqualTo(44));
+      expect(bounds.height, greaterThanOrEqualTo(44));
     }
     expect(find.text('Share').hitTestable(), findsOneWidget);
     expect(find.text('Remove').hitTestable(), findsOneWidget);
@@ -485,5 +550,154 @@ void main() {
     expect(results, [null]);
     expect(find.byType(MornyeContextMenu), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  group('a menu from a bare control', () {
+    Future<void> open(
+      WidgetTester tester, {
+      required bool plainControl,
+      bool clearGlass = false,
+      bool reduceMotion = false,
+    }) async {
+      Widget button(BuildContext context) => TextButton(
+        onPressed: () => showMornyeContextMenu<String>(
+          context: context,
+          roundControl: !plainControl,
+          builder: (menuContext) => MornyeContextMenu(
+            clearGlass: clearGlass,
+            groups: [
+              [
+                MornyeMenuAction(
+                  icon: CupertinoIcons.play,
+                  label: 'Play',
+                  onPressed: () => Navigator.of(menuContext).pop('Play'),
+                ),
+              ],
+            ],
+          ),
+        ),
+        child: const Text('Open'),
+      );
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(() => _Settings(false)),
+            lowEndDeviceProvider.overrideWithValue(false),
+            backdropBlurEnabledProvider.overrideWithValue(false),
+          ],
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(disableAnimations: reduceMotion),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Center(
+                // A plain control is wrapped so the glass can press it back.
+                child: plainControl
+                    ? MornyeMenuReturn(child: Builder(builder: button))
+                    : Builder(builder: button),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+    }
+
+    double controlScale(WidgetTester tester) => tester
+        .widget<ScaleTransition>(
+          find.descendant(
+            of: find.byType(MornyeMenuReturn),
+            matching: find.byType(ScaleTransition),
+          ),
+        )
+        .scale
+        .value;
+
+    bool glassHidden(WidgetTester tester) => !tester
+        .widget<Visibility>(
+          find
+              .descendant(
+                of: find.byType(MornyeContextMenu),
+                matching: find.byType(Visibility),
+              )
+              .first,
+        )
+        .visible;
+
+    testWidgets('returns to nothing and pushes the control back', (
+      tester,
+    ) async {
+      await open(tester, plainControl: true);
+      expect(glassHidden(tester), isFalse);
+      expect(controlScale(tester), 1);
+
+      await tester.tapAt(const Offset(8, 800));
+      await tester.pump();
+      // Half way through the 240 ms closing the glass is at the control.
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(controlScale(tester), 1);
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(controlScale(tester), lessThan(0.95));
+      // No round drop is left at the end of the closing.
+      await tester.pump(const Duration(milliseconds: 15));
+      expect(glassHidden(tester), isTrue);
+
+      await tester.pumpAndSettle();
+      expect(find.byType(MornyeContextMenu), findsNothing);
+      expect(controlScale(tester), 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a toolbar button keeps its drop and stays still', (
+      tester,
+    ) async {
+      await open(tester, plainControl: false);
+      await tester.tapAt(const Offset(8, 800));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 235));
+      expect(glassHidden(tester), isFalse);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('reduced motion leaves the control still', (tester) async {
+      await open(tester, plainControl: true, reduceMotion: true);
+      await tester.tapAt(const Offset(8, 800));
+      await tester.pump();
+      expect(find.byType(MornyeContextMenu), findsNothing);
+      expect(controlScale(tester), 1);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('clear glass drops the menu tint for the lens material', (
+      tester,
+    ) async {
+      MornyeGlassPanel panel() => tester.widget<MornyeGlassPanel>(
+        find
+            .descendant(
+              of: find.byType(MornyeContextMenu),
+              matching: find.byType(MornyeGlassPanel),
+            )
+            .first,
+      );
+      await open(tester, plainControl: true, clearGlass: true);
+      expect(panel().strongTint, isFalse);
+      expect(panel().tintColor, isNull);
+      await tester.tapAt(const Offset(8, 800));
+      await tester.pumpAndSettle();
+
+      await open(tester, plainControl: true);
+      expect(panel().strongTint, isTrue);
+      expect(panel().tintColor, isNotNull);
+    });
   });
 }

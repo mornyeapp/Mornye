@@ -36,6 +36,12 @@ enum DownloadErrorType {
   verificationRequired,
 }
 
+/// Starts the error of a download whose only provider had no match; the
+/// provider's name follows. A fixed English sentinel, translated on display.
+const String notFoundOnProviderPrefix = 'Not found on ';
+
+String notFoundOnProvider(String name) => '$notFoundOnProviderPrefix$name';
+
 @JsonSerializable()
 class DownloadItem {
   final String id;
@@ -136,6 +142,10 @@ class DownloadItem {
     if (error == null) return '';
 
     return switch (errorType) {
+      // Only one provider was asked: the error names it.
+      DownloadErrorType.notFound
+          when error!.startsWith(notFoundOnProviderPrefix) =>
+        error!,
       DownloadErrorType.notFound => 'Song not found on any service',
       DownloadErrorType.rateLimit =>
         'Service rate limit reached. Wait before retrying.',

@@ -7,16 +7,21 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/downloaded_album_screen.dart';
 import 'package:mornye/screens/local_album_screen.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
+import 'package:mornye/services/library_album_artwork.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/mornye_context_menu.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
@@ -118,6 +123,62 @@ void main() {
             _albumRowTapTest(tester, mornye: mornye, tapPlays: tapPlays),
       );
     }
+
+    testWidgets('artwork lookups that find nothing keep the album rows '
+        '($mornye)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(430, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const path = '/missing/song-1.flac';
+      final found =
+          Completer<({String albumKey, AlbumArtworkRecord? record})?>();
+      final motion = Completer<MotionArtwork?>();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            libraryAlbumArtworkForSongProvider(
+              path,
+            ).overrideWith((ref) => found.future),
+            songMotionArtworkProvider((
+              album: 'Album',
+              artist: 'Artist',
+              source: path,
+            )).overrideWith((ref) => motion.future),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: LocalAlbumScreen(
+              albumName: 'Album',
+              artistName: 'Artist',
+              tracks: [
+                LocalLibraryItem(
+                  id: '1',
+                  trackName: 'Song 1',
+                  artistName: 'Artist',
+                  albumName: 'Album',
+                  filePath: path,
+                  trackNumber: 1,
+                  scannedAt: DateTime(2026),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final row = tester.widget(find.byType(AlbumTrackTile));
+
+      found.complete((albumKey: 'album', record: null));
+      motion.complete(null);
+      await tester.pumpAndSettle();
+      expect(tester.widget(find.byType(AlbumTrackTile)), same(row));
+      expect(tester.takeException(), isNull);
+    });
   }
 }
 
@@ -179,9 +240,26 @@ Future<void> _albumRowTapTest(
   final button = find.descendant(of: row, matching: find.byType(IconButton));
   expect(
     find.descendant(of: row, matching: findByTooltip('Show details')),
-    tapPlays ? findsOneWidget : findsNothing,
+    tapPlays && !mornye ? findsOneWidget : findsNothing,
   );
-  await tester.tap(tapPlays ? button : find.text('Song 2'));
+  // A Mornye phone row's More glyph opens a menu with details and Play.
+  Future<void> tapButton(String menuLabel) async {
+    await tester.tap(button);
+    if (!mornye) return;
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.descendant(
+        of: find.byType(MornyeContextMenu),
+        matching: find.text(menuLabel),
+      ),
+    );
+  }
+
+  if (tapPlays) {
+    await tapButton('Show details');
+  } else {
+    await tester.tap(find.text('Song 2'));
+  }
   // Details wait a moment for the picture inside the file.
   await tester.pump(const Duration(milliseconds: 300));
   await tester.pumpAndSettle();
@@ -194,7 +272,11 @@ Future<void> _albumRowTapTest(
   expect(playback.played, isEmpty);
   navigator.currentState!.pop();
   await tester.pumpAndSettle();
-  await tester.tap(tapPlays ? find.text('Song 2') : button);
+  if (tapPlays) {
+    await tester.tap(find.text('Song 2'));
+  } else {
+    await tapButton('Play');
+  }
   await tester.pumpAndSettle();
   expect(playback.played, ['2']);
   expect(find.byType(TrackMetadataScreen), findsNothing);

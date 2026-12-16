@@ -1,5 +1,9 @@
 import 'dart:async';
 
+import 'package:cached_network_image/cached_network_image.dart';
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kDoubleTapTimeout;
+import 'package:flutter/services.dart' show SystemChannels;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -15,14 +19,18 @@ import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
+import 'package:mornye/screens/settings/extensions_page.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/music_player_service.dart'
     show PlayableMedia, PlaybackResumePreview;
+import 'package:mornye/utils/adaptive_layout.dart'
+    show searchDesktopRecentHeight;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -78,7 +86,10 @@ void main() {
               .value,
           closeTo(23 / 180, 0.001),
         );
-        await tester.tap(findByTooltip('Play'));
+        // A Mornye computer labels the button instead of giving it a tooltip.
+        await tester.tap(
+          desktop && mornye ? find.text('Play') : findByTooltip('Play'),
+        );
         await tester.pumpAndSettle();
         expect(controller.resumes, 1);
         expect(tester.takeException(), isNull);
@@ -175,73 +186,114 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
-  for (final desktop in [false, true]) {
-    for (final mornye in [false, true]) {
-      testWidgets('Home keeps its feed layout through slow startup '
-          '(desktop: $desktop, Mornye: $mornye)', (tester) async {
-        debugDesktopPlatformOverride = desktop;
-        addTearDown(() => debugDesktopPlatformOverride = null);
-        tester.view.physicalSize = desktop
-            ? const Size(1280, 800)
-            : const Size(430, 932);
-        tester.view.devicePixelRatio = 1;
-        addTearDown(tester.view.reset);
-        final extensions = _StartupExtensions();
-        final explore = _StartupExplore();
-        await _pumpStartupHome(tester, extensions, explore, mornye: mornye);
+  for (final (desktop, mornye) in [
+    (false, false),
+    (false, true),
+    // The Mornye desktop Search shows the feed as Browse tiles instead.
+    (true, false),
+  ]) {
+    testWidgets('Search keeps its feed layout through slow startup '
+        '(desktop: $desktop, Mornye: $mornye)', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = desktop
+          ? const Size(1280, 800)
+          : const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final extensions = _StartupExtensions();
+      final explore = _StartupExplore();
+      await _pumpStartupHome(
+        tester,
+        extensions,
+        explore,
+        mornye: mornye,
+        mode: HomeTabMode.search,
+      );
 
-        expect(find.text('Shortcuts'), findsNothing);
-        expect(find.byType(ShimmerLoading), findsOneWidget);
-        // Artwork placeholders stay square: a card's side padding narrows
-        // them, so their height must shrink with it.
-        final artwork = find
-            .byType(SkeletonBox)
-            .evaluate()
-            .map((element) => element.size!)
-            .where((size) => size.height > 40)
-            .toList();
-        expect(artwork, isNotEmpty);
-        for (final size in artwork) {
-          expect(size.width, size.height);
-        }
-        final searchRect = mornye
-            ? null
-            : tester.getRect(find.byType(TextField));
-        await tester.pump(const Duration(seconds: 3));
-        expect(find.text('Shortcuts'), findsNothing);
+      expect(find.text('Recently visited artist'), findsNothing);
+      expect(find.byType(ShimmerLoading), findsOneWidget);
+      // Artwork placeholders stay square: a card's side padding narrows
+      // them, so their height must shrink with it.
+      final artwork = find
+          .byType(SkeletonBox)
+          .evaluate()
+          .map((element) => element.size!)
+          .where((size) => size.height > 40)
+          .toList();
+      expect(artwork, isNotEmpty);
+      for (final size in artwork) {
+        expect(size.width, size.height);
+      }
+      final searchRect = tester.getRect(find.byType(TextField));
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Recently visited artist'), findsNothing);
 
-        extensions.update(
-          const ExtensionState(
-            extensions: [_feedExtension],
-            isInitialized: true,
-          ),
-        );
-        await tester.pump();
-        await tester.pump(const Duration(seconds: 3));
-        expect(find.text('Shortcuts'), findsNothing);
-        expect(find.byType(ShimmerLoading), findsOneWidget);
+      extensions.update(
+        const ExtensionState(extensions: [_feedExtension], isInitialized: true),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.text('Recently visited artist'), findsNothing);
+      expect(find.byType(ShimmerLoading), findsOneWidget);
 
-        explore.update(
-          const ExploreState(
-            sections: [
-              ExploreSection(
-                uri: 'example:featured',
-                title: 'Featured albums',
-                items: [],
-              ),
-            ],
-          ),
-        );
-        await tester.pump();
-        expect(find.text('Featured albums'), findsOneWidget);
-        expect(find.text('Shortcuts'), findsNothing);
-        expect(find.byType(ShimmerLoading), findsNothing);
-        if (searchRect != null) {
-          expect(tester.getRect(find.byType(TextField)), searchRect);
-        }
-        expect(tester.takeException(), isNull);
-      });
-    }
+      explore.update(
+        const ExploreState(
+          sections: [
+            ExploreSection(
+              uri: 'example:featured',
+              title: 'Featured albums',
+              items: [],
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      expect(find.text('Featured albums'), findsOneWidget);
+      expect(find.text('Recently visited artist'), findsNothing);
+      expect(find.byType(ShimmerLoading), findsNothing);
+      expect(tester.getRect(find.byType(TextField)), searchRect);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('Home shows its own sections whatever the feed does '
+        '(Mornye=$mornye)', (tester) async {
+      final extensions = _StartupExtensions();
+      final explore = _StartupExplore();
+      await _pumpStartupHome(tester, extensions, explore, mornye: mornye);
+      expect(find.byType(ShimmerLoading), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Shortcuts'), mornye ? findsNothing : findsOneWidget);
+
+      extensions.update(
+        const ExtensionState(extensions: [_feedExtension], isInitialized: true),
+      );
+      // Home never reads the feed, so the test creates it.
+      ProviderScope.containerOf(
+        tester.element(find.byType(HomeTab)),
+      ).read(exploreProvider);
+      explore.update(
+        const ExploreState(
+          sections: [
+            ExploreSection(
+              uri: 'example:featured',
+              title: 'Featured albums',
+              items: [],
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Featured albums'), findsNothing);
+      expect(find.byType(TextField), findsNothing);
+      expect(find.text('Shortcuts'), mornye ? findsNothing : findsOneWidget);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
   }
 
   for (final (mornye, result) in [
@@ -254,12 +306,17 @@ void main() {
       ])
         (mornye, result),
   ]) {
-    testWidgets('Home leaves startup loading after $result (Mornye=$mornye)', (
-      tester,
-    ) async {
+    testWidgets('Search leaves startup loading after $result '
+        '(Mornye=$mornye)', (tester) async {
       final extensions = _StartupExtensions();
       final explore = _StartupExplore();
-      await _pumpStartupHome(tester, extensions, explore, mornye: mornye);
+      await _pumpStartupHome(
+        tester,
+        extensions,
+        explore,
+        mornye: mornye,
+        mode: HomeTabMode.search,
+      );
       expect(find.byType(ShimmerLoading), findsOneWidget);
       extensions.update(
         ExtensionState(
@@ -281,44 +338,59 @@ void main() {
       await tester.pump();
       await tester.pumpAndSettle();
       expect(find.byType(ShimmerLoading), findsNothing);
+      // Nothing to search with: the page says so. With a provider but no
+      // feed, it opens on recent searches.
       final showsSetupPrompt =
-          !mornye &&
-          (result == 'no extensions' || result == 'initialization error');
+          result == 'no extensions' || result == 'initialization error';
       expect(
         find.text('No search providers yet'),
         showsSetupPrompt ? findsOneWidget : findsNothing,
       );
       expect(
-        find.text('Shortcuts'),
-        !mornye && !showsSetupPrompt ? findsOneWidget : findsNothing,
+        find.text('Recently visited artist'),
+        showsSetupPrompt ? findsNothing : findsOneWidget,
       );
+      // A failed feed says so above the recents and can be fetched again.
+      final feedError = find.text("Couldn't load the feed");
+      expect(feedError, result == 'feed error' ? findsOneWidget : findsNothing);
+      if (result == 'feed error') {
+        final fetches = explore._fetches;
+        await tester.tap(find.text('Retry'));
+        await tester.pump();
+        expect(explore._fetches, fetches + 1);
+      }
       expect(tester.takeException(), isNull);
     });
   }
 
   for (final mornye in [false, true]) {
     testWidgets(
-      'Home with its feed disabled skips startup loading (Mornye=$mornye)',
+      'Search with its feed disabled skips startup loading (Mornye=$mornye)',
       (tester) async {
         await _pumpStartupHome(
           tester,
           _StartupExtensions(),
           _StartupExplore(),
           mornye: mornye,
+          mode: HomeTabMode.search,
           feedDisabled: true,
         );
-        expect(find.text('Shortcuts'), mornye ? findsNothing : findsOneWidget);
+        expect(find.text('Recently visited artist'), findsOneWidget);
         expect(find.byType(ShimmerLoading), findsNothing);
         expect(tester.takeException(), isNull);
       },
     );
   }
 
-  testWidgets('Home can show restored feed content before extensions finish', (
-    tester,
-  ) async {
+  testWidgets('Search can show restored feed content before extensions '
+      'finish', (tester) async {
     final explore = _StartupExplore();
-    await _pumpStartupHome(tester, _StartupExtensions(), explore);
+    await _pumpStartupHome(
+      tester,
+      _StartupExtensions(),
+      explore,
+      mode: HomeTabMode.search,
+    );
     explore.update(
       const ExploreState(
         sections: [
@@ -332,13 +404,12 @@ void main() {
     );
     await tester.pump();
     expect(find.text('Cached albums'), findsOneWidget);
-    expect(find.text('Shortcuts'), findsNothing);
     expect(find.byType(ShimmerLoading), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
   for (final desktop in [false, true]) {
-    testWidgets('first search extension collapses the empty Home prompt '
+    testWidgets('first search extension collapses the empty Search prompt '
         '(desktop: $desktop)', (tester) async {
       debugDesktopPlatformOverride = desktop;
       addTearDown(() => debugDesktopPlatformOverride = null);
@@ -357,12 +428,13 @@ void main() {
         extensions,
         _StartupExplore(),
         mornye: false,
+        mode: HomeTabMode.search,
         homeVisible: homeVisible,
         pages: pages,
       );
       extensions.update(const ExtensionState(isInitialized: true));
       await tester.pumpAndSettle();
-      expect(find.byType(TextField), findsNothing);
+      expect(find.text('No search providers yet'), findsOneWidget);
 
       homeVisible.value = false;
       pages.jumpToPage(1);
@@ -389,8 +461,12 @@ void main() {
       pages.jumpToPage(0);
       await tester.pump();
 
-      expect(find.text('Shortcuts'), findsOneWidget);
-      expect(tester.getTopLeft(find.byType(TextField)).dy, lessThan(300));
+      expect(find.text('No search providers yet'), findsNothing);
+      expect(find.text('Recently visited artist'), findsOneWidget);
+      expect(
+        tester.getTopLeft(find.text('Recently visited artist')).dy,
+        lessThan(300),
+      );
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull);
     });
@@ -402,7 +478,7 @@ void main() {
     (const Size(1024, 768), 'featured'),
   ]) {
     testWidgets(
-      'Home $layout menu follows its source after scrolling at $size',
+      'feed $layout menu follows its source after scrolling at $size',
       (tester) async {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
@@ -442,7 +518,7 @@ void main() {
               theme: MornyeTheme.build(Brightness.dark),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
-              home: const HomeTab(mode: HomeTabMode.browse),
+              home: const HomeTab(mode: HomeTabMode.search),
             ),
           ),
         );
@@ -505,7 +581,95 @@ void main() {
     );
   }
 
-  testWidgets('Material desktop Home runs across a full screen window', (
+  for (final mornye in [false, true]) {
+    testWidgets('desktop Search keeps typing after clearing the query '
+        '(Mornye: $mornye)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpStartupHome(
+        tester,
+        _StartupExtensions(),
+        _StartupExplore(),
+        mode: HomeTabMode.search,
+        mornye: mornye,
+        feedDisabled: true,
+      );
+      final field = find.byType(EditableText);
+      await tester.enterText(field, 'a');
+      await tester.pump();
+      final editor = tester.widget<EditableText>(field);
+      tester.testTextInput.enterText('');
+      await tester.pump();
+      expect(editor.focusNode.hasPrimaryFocus, isTrue);
+      tester.testTextInput.enterText('b');
+      await tester.pump();
+      expect(editor.controller.text, 'b');
+      await tester.tap(findByTooltip('Clear'));
+      await tester.pump();
+      expect(editor.controller.text, isEmpty);
+      expect(editor.focusNode.hasPrimaryFocus, isTrue);
+      tester.testTextInput.enterText('c');
+      await tester.pump();
+      expect(editor.controller.text, 'c');
+    });
+  }
+
+  for (final titleBarInContent in [true, false]) {
+    testWidgets('Mornye search toolbar supports mouse selection '
+        '(native title bar: $titleBarInContent)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      debugDesktopTitleBarInContentOverride = titleBarInContent;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        debugDesktopTitleBarInContentOverride = null;
+      });
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpStartupHome(
+        tester,
+        _StartupExtensions(),
+        _StartupExplore(),
+        mode: HomeTabMode.search,
+        feedDisabled: true,
+      );
+      // The controls share the 52pt title bar row with the window controls.
+      expect(
+        tester.getRect(find.byType(AppSearchField)).center.dy,
+        desktopTitleBarHeight / 2,
+      );
+      expect(
+        tester.getCenter(find.byKey(const ValueKey('search-scope'))).dy,
+        desktopTitleBarHeight / 2,
+      );
+      final field = find.byType(EditableText);
+      const query = 'two words';
+      await tester.enterText(field, query);
+      await tester.pump();
+      final controller = tester.widget<EditableText>(field).controller;
+      final start = tester.getRect(field).centerLeft + const Offset(6, 0);
+      for (var click = 0; click < 3; click++) {
+        await tester.tapAt(start, kind: PointerDeviceKind.mouse);
+        await tester.pump(const Duration(milliseconds: 60));
+      }
+      expect(controller.selection.textInside(query), query);
+      await tester.pump(kDoubleTapTimeout);
+      await tester.dragFrom(
+        start,
+        const Offset(32, 0),
+        kind: PointerDeviceKind.mouse,
+      );
+      expect(
+        controller.selection.textInside(query).length,
+        inInclusiveRange(1, query.length - 1),
+      );
+    }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
+
+  testWidgets('Material desktop Search runs across a full screen window', (
     tester,
   ) async {
     debugDesktopPlatformOverride = true;
@@ -551,7 +715,7 @@ void main() {
           theme: AppTheme.dark(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const HomeTab(mode: HomeTabMode.combined),
+          home: const HomeTab(mode: HomeTabMode.search),
         ),
       ),
     );
@@ -581,7 +745,7 @@ void main() {
   });
 
   testWidgets(
-    'Home keeps its feed while Search retains its query and results',
+    'Home stays personal while Search keeps its feed, query and results',
     (tester) async {
       tester.view.physicalSize = const Size(430, 932);
       tester.view.devicePixelRatio = 1;
@@ -606,14 +770,19 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Featured albums'), findsOneWidget);
+      expect(find.text('Featured albums'), findsNothing);
       expect(find.byType(TextField), findsNothing);
       expect(find.text('Recently visited artist'), findsNothing);
 
+      // Search opens on the feed; recent searches wait for the field.
       await tester.tap(find.text('Open Search'));
       await tester.pumpAndSettle();
       expect(find.text('Search'), findsWidgets);
-      expect(find.text('Featured albums').hitTestable(), findsNothing);
+      expect(find.text('Featured albums'), findsOneWidget);
+      expect(find.text('Recently visited artist'), findsNothing);
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+      expect(find.text('Featured albums'), findsNothing);
       expect(find.text('Recently visited artist'), findsOneWidget);
       await tester.enterText(find.byType(TextField), 'Example');
       expect(
@@ -628,7 +797,7 @@ void main() {
 
       await tester.tap(find.text('Open Home'));
       await tester.pumpAndSettle();
-      expect(find.text('Featured albums'), findsOneWidget);
+      expect(find.text('Featured albums'), findsNothing);
       expect(find.byType(TextField).hitTestable(), findsNothing);
       expect(find.text('Found artist').hitTestable(), findsNothing);
 
@@ -642,9 +811,10 @@ void main() {
       expect(search._requests, 1);
       await tester.tap(findByTooltip('Clear'));
       await tester.pumpAndSettle();
+      // An emptied field that is not being typed in returns to the feed.
       expect(find.text('Found artist'), findsNothing);
-      expect(find.text('Recently visited artist'), findsOneWidget);
-      expect(find.text('Featured albums').hitTestable(), findsNothing);
+      expect(find.text('Recently visited artist'), findsNothing);
+      expect(find.text('Featured albums'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
@@ -682,6 +852,12 @@ void main() {
     await tester.pumpAndSettle();
     expect(search._requests, 1);
     expect(find.text('Found artist'), findsNothing);
+    // Typed words, not a link: the card speaks of the search.
+    expect(
+      find.text('Search failed. Check your connection and try again.'),
+      findsOneWidget,
+    );
+    expect(find.textContaining('this link'), findsNothing);
 
     await tester.tap(find.byType(TextField));
     await tester.testTextInput.receiveAction(TextInputAction.search);
@@ -690,6 +866,152 @@ void main() {
     expect(find.text('Found artist'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a two-letter search runs again from a filter chip', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final search = _Search();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          extensionProvider.overrideWith(_Extensions.new),
+          exploreProvider.overrideWith(_Explore.new),
+          downloadHistoryProvider.overrideWith(_History.new),
+          recentAccessProvider.overrideWith(_Recent.new),
+          trackProvider.overrideWith(() => search),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const _Tabs(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Open Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'Ab');
+    await tester.testTextInput.receiveAction(TextInputAction.search);
+    await tester.pumpAndSettle();
+    expect(search._requests, 1);
+    expect(find.text('Found artist'), findsOneWidget);
+
+    final albums = find.text('Albums').first;
+    await tester.ensureVisible(albums);
+    await tester.tap(albums);
+    await tester.pumpAndSettle();
+    expect(search._requests, 2);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('Paste with an empty clipboard says so (Mornye: $mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async => null,
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final search = _Search();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            extensionProvider.overrideWith(_Extensions.new),
+            exploreProvider.overrideWith(_Explore.new),
+            downloadHistoryProvider.overrideWith(_History.new),
+            recentAccessProvider.overrideWith(_Recent.new),
+            trackProvider.overrideWith(() => search),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const _Tabs(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Search'));
+      await tester.pumpAndSettle();
+      // Material shows Paste once the field has focus.
+      await tester.tap(find.byType(TextField));
+      await tester.pumpAndSettle();
+      await tester.tap(findByTooltip('Paste'));
+      await tester.pumpAndSettle();
+      expect(
+        find.text('Nothing to paste. Copy a link or a song name first.'),
+        findsOneWidget,
+      );
+      expect(search._requests, 0);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final withSearchExtension in [true, false]) {
+    testWidgets('an empty search names its cause '
+        '(search extension: $withSearchExtension)', (tester) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            extensionProvider.overrideWith(
+              withSearchExtension ? _Extensions.new : _NoExtensions.new,
+            ),
+            exploreProvider.overrideWith(_Explore.new),
+            downloadHistoryProvider.overrideWith(_History.new),
+            recentAccessProvider.overrideWith(_Recent.new),
+            trackProvider.overrideWith(_EmptySearch.new),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const _Tabs(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Open Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'Example');
+      await tester.testTextInput.receiveAction(TextInputAction.search);
+      await tester.pumpAndSettle();
+      if (withSearchExtension) {
+        // A mixed search found nothing of any kind.
+        expect(find.text('No results'), findsOneWidget);
+        expect(find.text('No tracks found'), findsNothing);
+        expect(find.text('Get extensions'), findsNothing);
+      } else {
+        // Nothing could search: the keyword is not the cause.
+        expect(find.text('No search providers yet'), findsOneWidget);
+        expect(find.text('Try another keyword'), findsNothing);
+        await tester.tap(find.text('Get extensions'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ExtensionsPage), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('Search lists collection sections and guards missing sources', (
     tester,
@@ -844,7 +1166,8 @@ void main() {
         overrides: [
           settingsProvider.overrideWith(_Settings.new),
           extensionProvider.overrideWith(_Extensions.new),
-          exploreProvider.overrideWith(_Explore.new),
+          // Without a feed, Search opens on recent searches.
+          exploreProvider.overrideWith(() => _Explore(sections: const [])),
           downloadHistoryProvider.overrideWith(_History.new),
           recentAccessProvider.overrideWith(() => _Recent(itemCount: 10)),
           trackProvider.overrideWith(_Search.new),
@@ -867,6 +1190,96 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(find.text('Recent artist 9').hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('Quick Picks line up with the other feed sections on a '
+        'tablet (Mornye=$mornye)', (tester) async {
+      // Past both styles' centering widths, so the feed takes a side inset.
+      tester.view.physicalSize = const Size(1800, 1000);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      ExploreItem item(String type, int index) => ExploreItem(
+        id: '$type-$index',
+        uri: 'example:$type:$index',
+        type: type,
+        name: 'Feed $type $index',
+        artists: 'Feed artist',
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            extensionProvider.overrideWith(_Extensions.new),
+            exploreProvider.overrideWith(
+              () => _Explore(
+                sections: [
+                  ExploreSection(
+                    uri: 'example:albums',
+                    title: 'New albums',
+                    items: [for (var i = 0; i < 3; i++) item('album', i)],
+                  ),
+                  ExploreSection(
+                    uri: 'example:songs',
+                    title: 'Quick songs',
+                    isQuickPicks: true,
+                    items: [for (var i = 0; i < 3; i++) item('track', i)],
+                  ),
+                ],
+              ),
+            ),
+            downloadHistoryProvider.overrideWith(_History.new),
+            recentAccessProvider.overrideWith(_Recent.new),
+            trackProvider.overrideWith(_Search.new),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const HomeTab(mode: HomeTabMode.search),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final shelf = tester.getTopLeft(find.text('New albums'));
+      expect(shelf.dx, greaterThan(16));
+      expect(tester.getTopLeft(find.text('Quick songs')).dx, shelf.dx);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a downloaded recent without a source id is found by its file', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final history = _FileHistory();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(_Settings.new),
+          extensionProvider.overrideWith(_Extensions.new),
+          exploreProvider.overrideWith(() => _Explore(sections: const [])),
+          downloadHistoryProvider.overrideWith(() => history),
+          recentAccessProvider.overrideWith(() => _Recent(itemCount: 0)),
+          trackProvider.overrideWith(_Search.new),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const HomeTab(mode: HomeTabMode.search),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sent song'));
+    await tester.pump();
+    expect(history.pathLookups, ['/music/sent.flac']);
     expect(tester.takeException(), isNull);
   });
 
@@ -899,6 +1312,7 @@ void main() {
                             type: 'album',
                             name: 'Browse album $index',
                             artists: '',
+                            coverUrl: 'https://example.com/cover-$index.jpg',
                           ),
                     ],
                   ),
@@ -943,11 +1357,49 @@ void main() {
     final second = tester.getRect(find.text('Recent artist 1'));
     expect(second.top, closeTo(first.top, 1));
     expect(second.left, greaterThan(first.right));
+    // Recents are 70 pt filled tiles in one row under a 15 pt heading.
+    expect(
+      tester.getSize(find.byKey(const ValueKey('artist:recent-0'))).height,
+      searchDesktopRecentHeight,
+    );
+    expect(
+      tester
+          .widget<ListView>(
+            find.descendant(of: cards, matching: find.byType(ListView)),
+          )
+          .scrollDirection,
+      Axis.horizontal,
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Recent artist 0'),
+        matching: find.byType(Card),
+      ),
+      findsNothing,
+    );
+    expect(
+      tester.widget<Text>(find.text('Recently Searched')).style?.fontSize,
+      15,
+    );
+    expect(tester.widget<Text>(find.text('Clear All')).style?.fontSize, 13);
 
     expect(find.text('Browse'), findsOneWidget);
     expect(find.text('Empty section'), findsNothing);
     expect(find.text('New releases'), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('browse-example:New releases')));
+    final tile = find.byKey(const ValueKey('browse-example:New releases'));
+    final layers = find.descendant(
+      of: tile,
+      matching: find.byType(CachedNetworkImage),
+    );
+    expect(layers, findsNWidgets(2));
+    final size = tester.getSize(tile);
+    expect(tester.getSize(layers.first), size);
+    expect(tester.getSize(layers.last), Size.square(size.height));
+    for (final image in tester.widgetList<CachedNetworkImage>(layers)) {
+      expect(image.imageUrl, 'https://example.com/cover-0.jpg');
+      expect(image.memCacheWidth, size.height.round());
+    }
+    await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(find.text('Browse album 2'), findsOneWidget);
     await tester.pageBack();
@@ -980,6 +1432,60 @@ void main() {
     expect(find.text('All'), findsOneWidget);
     expect(find.text('Owned songs song'), findsNothing);
     expect(find.text('Found artist'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Mornye desktop Search says when its feed failed', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final extensions = _StartupExtensions();
+    final explore = _StartupExplore();
+    await _pumpStartupHome(
+      tester,
+      extensions,
+      explore,
+      mode: HomeTabMode.search,
+    );
+    extensions.update(
+      const ExtensionState(extensions: [_feedExtension], isInitialized: true),
+    );
+    explore.update(const ExploreState(error: 'Offline'));
+    await tester.pumpAndSettle();
+    expect(find.text('Recently Searched'), findsOneWidget);
+    expect(find.text("Couldn't load the feed"), findsOneWidget);
+    final fetches = explore._fetches;
+    await tester.tap(find.text('Retry'));
+    await tester.pump();
+    expect(explore._fetches, fetches + 1);
+
+    // A feed that arrives replaces the message with its tiles.
+    explore.update(
+      const ExploreState(
+        sections: [
+          ExploreSection(
+            uri: 'example:new',
+            title: 'New releases',
+            items: [
+              ExploreItem(
+                id: 'album-0',
+                uri: 'example:album:0',
+                type: 'album',
+                name: 'Browse album 0',
+                artists: '',
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text("Couldn't load the feed"), findsNothing);
+    expect(find.text('New releases'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -1100,6 +1606,7 @@ Future<void> _pumpStartupHome(
   _StartupExtensions extensions,
   _StartupExplore explore, {
   bool mornye = true,
+  HomeTabMode mode = HomeTabMode.browse,
   bool feedDisabled = false,
   ValueNotifier<bool>? homeVisible,
   PageController? pages,
@@ -1139,7 +1646,7 @@ Future<void> _pumpStartupHome(
       localizationsDelegates: AppLocalizations.localizationsDelegates,
       supportedLocales: AppLocalizations.supportedLocales,
       home: homeVisible == null
-          ? HomeTab(mode: mornye ? HomeTabMode.browse : HomeTabMode.combined)
+          ? HomeTab(mode: mode)
           : ValueListenableBuilder(
               valueListenable: homeVisible,
               builder: (context, visible, _) => PageView(
@@ -1147,10 +1654,7 @@ Future<void> _pumpStartupHome(
                 children: [
                   TickerMode(
                     enabled: visible,
-                    child: HomeTab(
-                      key: const ValueKey('home'),
-                      mode: mornye ? HomeTabMode.browse : HomeTabMode.combined,
-                    ),
+                    child: HomeTab(key: const ValueKey('home'), mode: mode),
                   ),
                   const Scaffold(key: ValueKey('other')),
                 ],
@@ -1194,8 +1698,12 @@ class _StartupExplore extends ExploreNotifier {
 
   void update(ExploreState next) => state = next;
 
+  int _fetches = 0;
+
   @override
-  Future<void> fetchHomeFeed({bool forceRefresh = false}) async {}
+  Future<void> fetchHomeFeed({bool forceRefresh = false}) async {
+    _fetches++;
+  }
 }
 
 class _Extensions extends ExtensionNotifier {
@@ -1246,6 +1754,36 @@ class _History extends DownloadHistoryNotifier {
   DownloadHistoryState build() => DownloadHistoryState();
 }
 
+/// One song with no source id, as songs sent over Link arrive.
+class _FileHistory extends DownloadHistoryNotifier {
+  final pathLookups = <String>[];
+
+  @override
+  DownloadHistoryState build() => DownloadHistoryState(
+    items: [
+      DownloadHistoryItem(
+        id: 'history-1',
+        trackName: 'Sent song',
+        artistName: 'Sent artist',
+        albumName: 'Sent album',
+        filePath: '/music/sent.flac',
+        service: 'example-provider',
+        downloadedAt: DateTime(2026, 1, 2),
+      ),
+    ],
+  );
+
+  @override
+  Future<DownloadHistoryItem?> getByFilePathAsync(String filePath) async {
+    pathLookups.add(filePath);
+    return null;
+  }
+
+  @override
+  Future<DownloadHistoryItem?> getBySpotifyIdAsync(String spotifyId) async =>
+      null;
+}
+
 class _Recent extends RecentAccessNotifier {
   _Recent({this.itemCount = 1});
 
@@ -1293,6 +1831,24 @@ class _CollectionSearch extends TrackNotifier {
           ),
       ],
     );
+  }
+}
+
+class _EmptySearch extends TrackNotifier {
+  @override
+  Future<void> search(String query, {String? filterOverride}) async {
+    state = const TrackState(hasSearchText: true);
+  }
+
+  @override
+  Future<void> customSearch(
+    String extensionId,
+    String query, {
+    Map<String, dynamic>? options,
+    String? selectedFilter,
+    bool allowVerificationRetry = true,
+  }) async {
+    state = const TrackState(hasSearchText: true);
   }
 }
 

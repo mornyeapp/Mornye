@@ -211,6 +211,77 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a rejected value keeps the cursor in its field', (tester) async {
+    final form = GlobalKey<FormState>();
+    await tester.pumpWidget(
+      _host(
+        Form(
+          key: form,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppTextField(
+                autofocus: true,
+                validator: (value) => value!.isEmpty ? 'Required' : null,
+              ),
+              // The dialog button takes focus when it is pressed.
+              AppDialogAction(
+                filled: true,
+                onPressed: () => form.currentState!.validate(),
+                child: const Text('Create'),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    bool focused() => tester
+        .widget<EditableText>(find.byType(EditableText))
+        .focusNode
+        .hasFocus;
+    expect(focused(), isTrue);
+
+    // The submit button sits outside the field.
+    await tester.tap(find.text('Create'));
+    await tester.pumpAndSettle();
+    expect(find.text('Required'), findsOneWidget);
+    expect(focused(), isTrue);
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('an error shown follows the typing (mornye=$mornye)', (
+      tester,
+    ) async {
+      final form = GlobalKey<FormState>();
+      await tester.pumpWidget(
+        _host(
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
+          Form(
+            key: form,
+            child: AppTextField(
+              validator: (value) => value!.isEmpty ? 'Required' : null,
+            ),
+          ),
+        ),
+      );
+      // Nothing is checked before the first submit.
+      await tester.enterText(find.byType(EditableText), 'A');
+      await tester.enterText(find.byType(EditableText), '');
+      await tester.pumpAndSettle();
+      expect(find.text('Required'), findsNothing);
+
+      expect(form.currentState!.validate(), isFalse);
+      await tester.pumpAndSettle();
+      expect(find.text('Required'), findsOneWidget);
+
+      await tester.enterText(find.byType(EditableText), 'Night');
+      await tester.pumpAndSettle();
+      expect(find.text('Required'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final externalController in [false, true]) {
     testWidgets(
       'form reset restores visible text (external=$externalController)',

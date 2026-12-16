@@ -9,11 +9,38 @@
 @implementation DiscordPresencePlugin {
     FlutterMethodChannel *_channel;
     NSTimer *_timer;
+    NSTimeInterval _timerInterval;
+    CFAbsoluteTime _fastUntil;
     FlutterResult _authResult;
     NSUInteger _generation;
 #ifdef MORNYE_DISCORD_SDK
     std::unique_ptr<discordpp::Client> _client;
 #endif
+}
+
+- (void)scheduleTimerWithInterval:(NSTimeInterval)interval {
+    if (_timer && _timerInterval == interval) return;
+    [_timer invalidate];
+    _timerInterval = interval;
+    __weak DiscordPresencePlugin *weakSelf = self;
+    _timer = [NSTimer timerWithTimeInterval:interval repeats:YES block:^(NSTimer *) {
+        DiscordPresencePlugin *self = weakSelf;
+        if (!self) return;
+#ifdef MORNYE_DISCORD_SDK
+        discordpp::RunCallbacks();
+#endif
+        if (self->_timerInterval < 1.0 && CFAbsoluteTimeGetCurrent() >= self->_fastUntil) {
+            [self scheduleTimerWithInterval:1.5];
+        }
+    }];
+    _timer.tolerance = interval * 0.25;
+    // Common modes keep the callbacks running while a list scrolls.
+    [[NSRunLoop mainRunLoop] addTimer:_timer forMode:NSRunLoopCommonModes];
+}
+
+- (void)boostPolling {
+    _fastUntil = CFAbsoluteTimeGetCurrent() + 3.0;
+    [self scheduleTimerWithInterval:0.15];
 }
 
 + (void)registerWithRegistrar:(NSObject<FlutterPluginRegistrar> *)registrar {
@@ -66,14 +93,14 @@
                 [self status:status == discordpp::Client::Status::Ready ? @"ready" : @"connecting"];
             });
             _client->SetTokenExpirationCallback([weakSelf]() { [weakSelf status:@"expired"]; });
-            _timer = [NSTimer timerWithTimeInterval:0.1 repeats:YES block:^(NSTimer *) { discordpp::RunCallbacks(); }];
-            [[NSRunLoop mainRunLoop] addTimer:_timer forMode:NSRunLoopCommonModes];
+            [self boostPolling];
         }
         result(@YES);
         return;
     }
     if ([call.method isEqualToString:@"shutdown"]) { [self shutdown]; result(nil); return; }
     if (!_client) { result([FlutterError errorWithCode:@"not_initialized" message:@"Discord is disabled." details:nil]); return; }
+    [self boostPolling];
 
     if ([call.method isEqualToString:@"authorize"] || [call.method isEqualToString:@"refresh"]) {
         if (_authResult) { result([FlutterError errorWithCode:@"busy" message:@"Discord linking is in progress." details:nil]); return; }

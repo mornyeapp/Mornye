@@ -159,6 +159,11 @@ class NotificationService {
   static const String libraryChannelName = 'Library Scan';
   static const String libraryChannelDescription =
       'Shows local library scan progress';
+  static const int newEpisodesId = 5;
+  static const String newEpisodesChannelId = 'new_episodes';
+  static const String newEpisodesChannelName = 'New Episodes';
+  static const String newEpisodesChannelDescription =
+      'Tells when a followed show has a new episode';
 
   /// Windows toast identity. Keep both values stable: Windows ties the
   /// notification settings and activation callback to them.
@@ -255,6 +260,16 @@ class NotificationService {
           description: libraryChannelDescription,
           importance: Importance.low,
           showBadge: false,
+          playSound: false,
+          enableVibration: false,
+        ),
+      );
+      await androidImpl?.createNotificationChannel(
+        const AndroidNotificationChannel(
+          newEpisodesChannelId,
+          newEpisodesChannelName,
+          description: newEpisodesChannelDescription,
+          importance: Importance.defaultImportance,
           playSound: false,
           enableVibration: false,
         ),
@@ -487,6 +502,7 @@ class NotificationService {
 
   Future<void> showVerificationRequired({
     required String extensionId,
+    String? extensionName,
     required String itemId,
   }) async {
     if (!_isInitialized) await initialize();
@@ -494,9 +510,13 @@ class NotificationService {
 
     final title =
         _l10n?.notifVerificationRequiredTitle ?? 'Verification required';
-    final body =
-        _l10n?.notifVerificationRequiredBody ??
-        'Open the app to complete verification and resume downloads';
+    final name = extensionName?.trim() ?? '';
+    final body = name.isEmpty
+        ? _l10n?.notifVerificationRequiredBody ??
+              'Open the app to complete verification and resume downloads'
+        : _l10n?.notifVerificationRequiredBodyNamed(name) ??
+              'Open the app to complete the $name verification and resume '
+                  'downloads';
 
     await _showSafely(
       id: verificationRequiredId,
@@ -722,5 +742,63 @@ class NotificationService {
 
   Future<void> cancelUpdateNotification() async {
     await _notifications.cancel(id: updateDownloadId);
+  }
+
+  /// Tells that followed shows have new [episodes]. One episode names its
+  /// show and title; several collapse into one notice with their count.
+  Future<void> showNewEpisodes(
+    List<({String showTitle, String episodeTitle})> episodes,
+  ) async {
+    if (episodes.isEmpty) return;
+    if (!_isInitialized) await initialize();
+    final content = newEpisodesContent(
+      episodes,
+      countLabel: (count) =>
+          _l10n?.notifNewEpisodes(count) ?? '$count new episodes',
+    );
+
+    await _showSafely(
+      id: newEpisodesId,
+      title: content.title,
+      body: content.body,
+      details: const NotificationDetails(
+        android: AndroidNotificationDetails(
+          newEpisodesChannelId,
+          newEpisodesChannelName,
+          channelDescription: newEpisodesChannelDescription,
+          importance: Importance.defaultImportance,
+          priority: Priority.defaultPriority,
+          autoCancel: true,
+          playSound: false,
+          enableVibration: false,
+          icon: '@drawable/ic_notification_mornye',
+        ),
+        iOS: DarwinNotificationDetails(presentAlert: true, presentBadge: true),
+        macOS: DarwinNotificationDetails(
+          presentAlert: true,
+          presentBadge: true,
+        ),
+      ),
+    );
+  }
+
+  /// The title and body of the new episode notice for [episodes].
+  @visibleForTesting
+  static ({String title, String body}) newEpisodesContent(
+    List<({String showTitle, String episodeTitle})> episodes, {
+    required String Function(int count) countLabel,
+  }) {
+    if (episodes.length == 1) {
+      final only = episodes.single;
+      return (title: only.showTitle, body: only.episodeTitle);
+    }
+    final shows = <String>[];
+    for (final episode in episodes) {
+      if (!shows.contains(episode.showTitle)) shows.add(episode.showTitle);
+    }
+    if (shows.length == 1) {
+      return (title: shows.single, body: countLabel(episodes.length));
+    }
+    return (title: countLabel(episodes.length), body: shows.join(', '));
   }
 }

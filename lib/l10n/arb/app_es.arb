@@ -255,6 +255,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Directorio de emisoras de radio en directo mantenido por la comunidad.",
   "aboutLinks": "Links",
   "@aboutLinks": {
     "description": "Section for external links"
@@ -1124,6 +1125,8 @@
   "@trackDiscNumber": {
     "description": "Metadata label - disc number"
   },
+  "albumTrackFormatSetting": "Mostrar formato de archivo en los álbumes",
+  "albumTrackDurationSetting": "Duración de las pistas en los álbumes",
   "trackDuration": "Duration",
   "@trackDuration": {
     "description": "Metadata label - track length"
@@ -2619,11 +2622,11 @@
   "@cacheLibraryCoverDesc": {
     "description": "Description of what library cover cache contains"
   },
-  "cacheExploreFeed": "Explore feed cache",
+  "cacheExploreFeed": "Search feed cache",
   "@cacheExploreFeed": {
     "description": "Cache item title for explore home feed cache"
   },
-  "cacheExploreFeedDesc": "Explore tab content (new releases, trending). Will refresh on next visit.",
+  "cacheExploreFeedDesc": "The feed on the Search page (new releases, trending). Refreshes on the next visit.",
   "@cacheExploreFeedDesc": {
     "description": "Description of what explore feed cache contains"
   },
@@ -2631,7 +2634,7 @@
   "@cacheTrackLookup": {
     "description": "Cache item title for track ID lookup cache"
   },
-  "cacheTrackLookupDesc": "Spotify/Deezer track ID lookups. Clearing may slow next few searches.",
+  "cacheTrackLookupDesc": "Saved track ID lookups. Clearing may slow the next few searches.",
   "@cacheTrackLookupDesc": {
     "description": "Description of what track lookup cache contains"
   },
@@ -3841,7 +3844,7 @@
       }
     }
   },
-  "extensionsNoHomeFeedExtensions": "No extensions with home feed",
+  "extensionsNoHomeFeedExtensions": "No extensions with a Search feed",
   "@extensionsNoHomeFeedExtensions": {
     "description": "Extensions page - shown when no installed extension has home feed"
   },

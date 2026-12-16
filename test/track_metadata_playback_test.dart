@@ -243,5 +243,106 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('Add to queue takes the song a swipe moved to '
+        '(Mornye=$mornye)', (tester) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final player = _Player();
+      LocalLibraryItem song(String id, String title) => LocalLibraryItem(
+        id: id,
+        trackName: title,
+        artistName: 'Artist',
+        albumName: 'Album',
+        filePath: 'content://library/document/$id.flac',
+        scannedAt: DateTime(2026),
+        format: 'flac',
+      );
+      final songs = [song('first', 'First'), song('second', 'Second')];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(player),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: TrackMetadataScreen(
+              localItem: songs.first,
+              localNavigationItems: songs,
+              navigationIndex: 0,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.fling(
+        find.byType(TrackMetadataScreen),
+        const Offset(-300, 0),
+        1500,
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Second'), findsWidgets);
+
+      await tester.tap(findByTooltip('Add to queue'));
+      await tester.pumpAndSettle();
+      expect(player.queued.single.title, 'Second');
+      expect(player.queued.single.source, songs.last.filePath);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Play on a CUE sheet track plays it (Mornye=$mornye)', (
+      tester,
+    ) async {
+      await tester.binding.setSurfaceSize(const Size(393, 852));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      final player = _Player();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_Settings.new),
+            musicPlayerControllerProvider.overrideWithValue(player),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.dark(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: TrackMetadataScreen(
+              localItem: LocalLibraryItem(
+                id: 'cue-song',
+                trackName: 'Song',
+                artistName: 'Artist',
+                albumName: 'Album',
+                filePath: 'content://library/document/album.cue#track01',
+                scannedAt: DateTime(2026),
+                format: 'cue+flac',
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.text('Play'));
+      await tester.pumpAndSettle();
+      expect(
+        player.played.single.source,
+        'content://library/document/album.cue#track01',
+      );
+      expect(
+        find.text(
+          'This track is part of a CUE sheet. Use Split into Tracks first.',
+        ),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
   }
 }

@@ -24,11 +24,18 @@ import 'package:mornye/services/audio_compare_engine.dart';
 import 'package:mornye/services/audio_file_open_service.dart'
     show openAudioExtensions;
 import 'package:mornye/services/network_audio_analysis_input.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
+import 'package:mornye/widgets/settings_form_choice.dart'
+    show SettingsFormPopUp;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -457,26 +464,67 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
       final savedName = saved.scheme == 'file'
           ? p.basename(saved.toFilePath())
           : fileName;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.audioAnalysisSpectrogramSaved(savedName)),
-          ),
-        );
+      showAppSnackBar(
+        context,
+        content: Text(l10n.audioAnalysisSpectrogramSaved(savedName)),
+      );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context)
-        ..hideCurrentSnackBar()
-        ..showSnackBar(
-          SnackBar(
-            content: Text(l10n.trackSaveFailed(context.friendlyError(e))),
-          ),
-        );
+      showAppSnackBar(
+        context,
+        content: Text(l10n.trackSaveFailed(context.friendlyError(e))),
+      );
     } finally {
       image.dispose();
       if (mounted) setState(() => _savingSpectrogram = false);
     }
+  }
+
+  /// The desktop info layout's group before a result: its title as a link
+  /// that starts the analysis, with progress, failure or the description
+  /// as a gray line under it.
+  Widget _buildDesktopEntry(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
+    final note = desktopInfoNoteStyle(context);
+    final idle = _unsupportedCodec == null && !_analyzing && _error == null;
+    final rescan = _data != null || _spectrogramImage != null;
+    return DesktopInfoSection(
+      title: l10n.audioAnalysisTitle,
+      onTitleTap: idle ? _analyze : null,
+      trailing: _analyzing
+          ? const AppLoadingIndicator(size: 14, strokeWidth: 2)
+          : null,
+      children: [
+        if (_unsupportedCodec != null)
+          Text(
+            '${l10n.snackbarUnsupportedAudioFormat}: $_unsupportedCodec',
+            style: note,
+          )
+        else if (_analyzing)
+          Text(
+            rescan ? l10n.audioAnalysisRescanning : l10n.audioAnalysisAnalyzing,
+            style: note,
+          )
+        else if (_error != null) ...[
+          Text(
+            _error!,
+            style: desktopInfoValueStyle(context).copyWith(color: cs.error),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 10),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SettingsFormPushButton(
+                title: l10n.audioAnalysisRescan,
+                onPressed: () => _analyze(forceRefresh: true),
+              ),
+            ),
+          ),
+        ] else
+          Text(l10n.audioAnalysisDescription, style: note),
+      ],
+    );
   }
 
   @override
@@ -487,6 +535,15 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
     final l10n = context.l10n;
 
     if (_checkingCache) return const SizedBox.shrink();
+
+    final info = desktopInfoLayout(context);
+    if (info &&
+        (_unsupportedCodec != null ||
+            _analyzing ||
+            _error != null ||
+            _data == null)) {
+      return _buildDesktopEntry(context);
+    }
 
     if (_unsupportedCodec != null) {
       return AppContentCard(
@@ -654,8 +711,9 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
               : null,
         ),
         if (_spectrogramImage != null) ...[
-          const SizedBox(height: 12),
+          SizedBox(height: info ? 16 : 12),
           _SpectrogramView(
+            plain: info,
             image: _spectrogramImage!,
             sampleRate: data.sampleRate,
             maxFreq: data.sampleRate / 2,

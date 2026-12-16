@@ -1,15 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
-import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart' show MornyeSettingsTheme;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/priority_settings_scaffold.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
-import 'package:mornye/widgets/scaled_drag_proxy.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/constants/music_services.dart';
 
@@ -78,6 +80,7 @@ class _LyricsProviderPriorityPageState
     final disabled = allProviderIds
         .where((id) => !_enabledProviders.contains(id))
         .toList();
+    final form = MornyeSettingsForm.of(context);
 
     return PrioritySettingsScaffold(
       hasChanges: _hasChanges,
@@ -99,12 +102,9 @@ class _LyricsProviderPriorityPageState
             ),
           ),
         if (_enabledProviders.isNotEmpty)
-          SliverPadding(
-            padding: EdgeInsets.symmetric(
-              horizontal: 16 + wideListInset(context),
-            ),
+          SliverPriorityPadding(
             sliver: SliverReorderableList(
-              proxyDecorator: ScaledDragProxy.plain,
+              proxyDecorator: priorityDragProxy(context),
               itemCount: _enabledProviders.length,
               itemBuilder: (context, index) {
                 final id = _enabledProviders[index];
@@ -127,6 +127,8 @@ class _LyricsProviderPriorityPageState
                     semanticLabel: info.name,
                     onChanged: (_) => _disableProvider(id),
                   ),
+                  form: form,
+                  onChecked: (_) => _disableProvider(id),
                 );
               },
               onReorderItem: (oldIndex, newIndex) {
@@ -147,10 +149,7 @@ class _LyricsProviderPriorityPageState
             ),
           ),
         if (disabled.isNotEmpty)
-          SliverPadding(
-            padding: EdgeInsets.symmetric(
-              horizontal: 16 + wideListInset(context),
-            ),
+          SliverPriorityPadding(
             sliver: SliverList(
               delegate: SliverChildBuilderDelegate((context, index) {
                 final id = disabled[index];
@@ -159,6 +158,14 @@ class _LyricsProviderPriorityPageState
                   context,
                   extensionNames[id],
                 );
+                if (form) {
+                  return FormPriorityOffRow(
+                    key: ValueKey(id),
+                    name: info.name,
+                    subtitle: info.description,
+                    onChecked: (_) => _enableProvider(id),
+                  );
+                }
                 return _DisabledProviderItem(
                   key: ValueKey(id),
                   info: info,
@@ -180,8 +187,9 @@ class _LyricsProviderPriorityPageState
 
   void _disableProvider(String id) {
     if (_enabledProviders.length <= 1) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.lyricsProvidersAtLeastOne)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.lyricsProvidersAtLeastOne),
       );
       return;
     }
@@ -198,9 +206,7 @@ class _LyricsProviderPriorityPageState
       _initialProviders = List.from(_enabledProviders);
       _hasChanges = false;
     });
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(SnackBar(content: Text(context.l10n.lyricsProvidersSaved)));
+    showAppSnackBar(context, content: Text(context.l10n.lyricsProvidersSaved));
   }
 
   static _LyricsProviderInfo _getLyricsProviderInfo(
@@ -248,31 +254,31 @@ class _LyricsProviderPriorityPageState
       case MusicServices.spotify:
         return _LyricsProviderInfo(
           name: 'Spotify',
-          description: context.l10n.lyricsProviderExtensionDesc,
+          description: context.l10n.lyricsProviderBuiltInProxyDesc,
           icon: Icons.graphic_eq,
         );
       case MusicServices.deezer:
         return _LyricsProviderInfo(
           name: 'Deezer',
-          description: context.l10n.lyricsProviderExtensionDesc,
+          description: context.l10n.lyricsProviderBuiltInProxyDesc,
           icon: Icons.album_outlined,
         );
       case 'youtube':
         return _LyricsProviderInfo(
           name: 'YouTube',
-          description: context.l10n.lyricsProviderExtensionDesc,
+          description: context.l10n.lyricsProviderBuiltInProxyDesc,
           icon: Icons.smart_display_outlined,
         );
       case 'kugou':
         return _LyricsProviderInfo(
           name: 'Kugou',
-          description: context.l10n.lyricsProviderExtensionDesc,
+          description: context.l10n.lyricsProviderLineSyncedDirectDesc,
           icon: Icons.library_music_outlined,
         );
       case 'genius':
         return _LyricsProviderInfo(
           name: 'Genius',
-          description: context.l10n.lyricsProviderExtensionDesc,
+          description: context.l10n.lyricsProviderPlainDirectDesc,
           icon: Icons.auto_awesome_outlined,
         );
       case 'lyricsplus':
@@ -325,6 +331,52 @@ class _DisabledProviderItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
+
+    if (MornyeSettingsTheme.desktopList(context)) {
+      // A computer's plain row: gray text under the active rows' column.
+      final tokens = context.tokens;
+      final textTheme = Theme.of(context).textTheme;
+      return InkWell(
+        onTap: onToggle,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.rowPaddingH,
+            vertical: tokens.rowPaddingV,
+          ),
+          child: Row(
+            children: [
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      info.name,
+                      style: textTheme.bodyLarge?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                    Text(
+                      info.description,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.outline,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              AppSwitch(
+                value: false,
+                semanticLabel: info.name,
+                onChanged: (_) => onToggle(),
+              ),
+              // The active rows end with a 14 pt handle.
+              const SizedBox(width: 22),
+            ],
+          ),
+        ),
+      );
+    }
 
     final backgroundColor = isDark
         ? Color.alphaBlend(

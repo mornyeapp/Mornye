@@ -63,8 +63,14 @@ LinkPhoneSongPath? linkPhoneSongPath(String path) {
 /// The catalog id the export gives [item] (`d:` and the history id for a
 /// download, `l:` and the library id for a scanned song), or null for a
 /// song whose file is not on this device, such as a phone's.
-String? linkDesktopSongIdOf(UnifiedLibraryItem item) {
-  if (linkSharedSongPath(item.filePath) == null) return null;
+String? linkDesktopSongIdOf(
+  UnifiedLibraryItem item, {
+  bool? supportsDocuments,
+}) {
+  if (linkSharedSongPath(item.filePath, supportsDocuments: supportsDocuments) ==
+      null) {
+    return null;
+  }
   final history = item.historyItem;
   if (history != null) return linkDownloadSongId(history.id);
   final local = item.localItem;
@@ -129,12 +135,16 @@ LinkOutgoingSong linkOutgoingSongOf(
 /// the exported catalog [index], once each, with their file sizes.
 Future<List<LinkOutgoingSong>> linkOutgoingSongs(
   Iterable<UnifiedLibraryItem> items,
-  LinkCatalogIndex index,
-) async {
+  LinkCatalogIndex index, {
+  bool? supportsDocuments,
+}) async {
   final songs = <LinkOutgoingSong>[];
   final seen = <String>{};
   for (final item in items) {
-    final songId = linkDesktopSongIdOf(item);
+    final songId = linkDesktopSongIdOf(
+      item,
+      supportsDocuments: supportsDocuments,
+    );
     if (songId == null || !seen.add(songId) || index.songById(songId) == null) {
       continue;
     }

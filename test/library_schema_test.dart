@@ -78,6 +78,44 @@ void main() {
     },
   );
 
+  test('v23 upgrade rechecks possible MP4 rows on the next scan', () async {
+    await LibrarySchema.create(db, LibrarySchema.version);
+    final cases = [
+      ('camera', '/music/camera.MP4', 'flac', true),
+      ('audio', 'content://documents/14', 'm4a', true),
+      ('opaque', 'content://documents/15', 'opus', true),
+      ('remote', 'network://nas/song.m4a', 'alac', true),
+      ('flac', '/music/song.flac', 'flac', false),
+    ];
+    for (final (id, path, format, _) in cases) {
+      await db.insert('library', {
+        ...LibraryRowMapper.encode(_track(id)),
+        'file_path': path,
+        'format': format,
+        'file_mod_time': 1234,
+        'audio_metadata_scan_version': libraryAudioMetadataScanVersion,
+        'network_file_version': 'previous',
+      });
+    }
+    await LibrarySchema.upgrade(db, 23, LibrarySchema.version);
+    for (final (id, path, _, recheck) in cases) {
+      final row = (await db.query(
+        'library',
+        where: 'id = ?',
+        whereArgs: [id],
+      )).single;
+      expect(row['file_path'], path);
+      expect(row['network_file_version'], recheck ? isNull : 'previous');
+      expect(
+        libraryIncrementalSnapshotModTime(
+          storedModTime: row['file_mod_time'] as int,
+          storedScanVersion: row['audio_metadata_scan_version'] as int,
+        ),
+        recheck ? -1 : 1234,
+      );
+    }
+  });
+
   test(
     'v20 index migration preserves rows and can run again after a downgrade',
     () async {

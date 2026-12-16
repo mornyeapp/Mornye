@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -59,12 +60,31 @@ void main() {
     TestWidgetsFlutterBinding.instance.platformDispatcher.views.single.reset();
   });
 
+  const painting = ValueKey('glow-painting');
+
+  /// One pixel of what the glow paints on the 400 by 800 page, as RGBA with
+  /// the colour already weighed by its coverage.
+  Future<List<int>> painted(WidgetTester tester, int x, int y) async {
+    final boundary = tester.renderObject<RenderRepaintBoundary>(
+      find.byKey(painting),
+    );
+    final data = await tester.runAsync(() async {
+      final image = await boundary.toImage();
+      final bytes = await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      image.dispose();
+      return bytes!.buffer.asUint8List();
+    });
+    final index = (y * 400 + x) * 4;
+    return data!.sublist(index, index + 4);
+  }
+
   /// Shows the glow and lets it read the cover's pixels.
   Future<void> pumpGlow(
     WidgetTester tester, {
     required String? artUri,
     bool visible = true,
     bool reducedMotion = false,
+    double fadeStart = 0.72,
   }) async {
     await tester.pumpWidget(
       MaterialApp(
@@ -73,10 +93,13 @@ void main() {
             data: MediaQuery.of(
               context,
             ).copyWith(disableAnimations: reducedMotion),
-            child: MornyeCoverGlow(
-              artUri: artUri,
-              visible: visible,
-              fadeStart: 0.72,
+            child: RepaintBoundary(
+              key: painting,
+              child: MornyeCoverGlow(
+                artUri: artUri,
+                visible: visible,
+                fadeStart: fadeStart,
+              ),
             ),
           ),
         ),
@@ -164,6 +187,27 @@ void main() {
     expect(dimmed, greaterThan(mornyeLabelBackgroundLuminance - 0.03));
   });
 
+  testWidgets('no line is left where the soft copy ends', (tester) async {
+    final white = await _cover(tester, directory, const Color(0xffffffff));
+    // The fade is 114 dp, 28.5 pixels of the drawn image: its last row is
+    // covered in half.
+    await pumpGlow(tester, artUri: white, fadeStart: 0.715);
+
+    final drawn = await pixels(tester);
+    final colour = pixel(drawn, 50, drawn.$1.height - 1);
+    // The soft copy is all but gone in its last row, and gone after it.
+    for (var y = 28; y < 32; y++) {
+      final row = pixel(drawn, 50, y);
+      for (var channel = 0; channel < 3; channel++) {
+        expect(
+          row[channel],
+          closeTo(colour[channel], y == 28 ? 3 : 1),
+          reason: 'row $y',
+        );
+      }
+    }
+  });
+
   test('the one colour is the lower edge as the page shows it', () {
     // White above. The lower 30%: green at both sides, red then blue in
     // the middle.
@@ -211,18 +255,42 @@ void main() {
     await tester.pump();
     final first = layers(tester).single.image;
 
+    // The first glow has come in whole.
+    await tester.pumpAndSettle();
+    // A row where the soft copy is partly clear and the cover shows through.
+    var row = 288;
+    while ((await painted(tester, 200, row))[3] < 96) {
+      row++;
+    }
+    final before = [
+      await painted(tester, 200, row),
+      await painted(tester, 200, 799),
+    ];
+    expect(before[0][3], lessThan(192));
+    expect(before[1][3], 255);
+
     await pumpGlow(tester, artUri: blue);
     await tester.pump();
+    await tester.pump(const Duration(milliseconds: 120));
 
-    expect(layers(tester), hasLength(2));
-    expect(layers(tester).first.image, same(first));
-    expect(layers(tester).last.image, isNot(same(first)));
-    expect(layers(tester).last.opacity!.value, lessThan(1));
+    final during = [
+      await painted(tester, 200, row),
+      await painted(tester, 200, 799),
+    ];
+    // Part way: blue has come in and red has not left.
+    expect(during[1][2], greaterThan(before[1][2] + 20));
+    expect(during[1][0], greaterThan(before[1][2] + 20));
+    expect(during[1][3], 255);
+    // Both glows are as clear in that row, so their mix is too. The old one
+    // left whole under the new one would hide more of the cover there.
+    expect(during[0][3], closeTo(before[0][3], 3));
 
     await tester.pumpAndSettle();
 
     expect(layers(tester), hasLength(1));
+    expect(layers(tester).single.image, isNot(same(first)));
     expect(layers(tester).single.opacity!.value, 1);
+    expect((await painted(tester, 200, row))[3], closeTo(before[0][3], 3));
   });
 
   testWidgets('reduced motion swaps the glow at once', (tester) async {

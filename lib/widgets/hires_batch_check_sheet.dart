@@ -6,18 +6,23 @@ import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/services/network_audio_analysis_input.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/hires_check_card.dart';
 import 'package:mornye/widgets/hires_report_content.dart';
 import 'package:mornye/widgets/hires_report_view.dart';
+import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
 import 'package:share_plus/share_plus.dart';
 
 /// The songs among [items] the check can read: FLAC and WAV files.
@@ -141,7 +146,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
       } on StateError catch (e) {
         entry.error = e.message;
       } catch (e) {
-        entry.error = e.toString();
+        entry.error = userFacingErrorMessage(e);
       }
       if (!mounted) return;
       setState(() => _current++);
@@ -223,90 +228,203 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final mornye = context.isMornye;
+    final info = desktopInfoLayout(context);
     final total = _entries.length;
-    final secondary = TextStyle(
-      color: cs.onSurfaceVariant,
-      fontSize: 15,
-      height: 1.35,
-    );
-    return ListView(
+    final secondary = info
+        ? desktopInfoNoteStyle(context)
+        : TextStyle(color: cs.onSurfaceVariant, fontSize: 15, height: 1.35);
+    return CustomScrollView(
       controller: widget.controller,
-      shrinkWrap: true,
-      padding: EdgeInsets.only(bottom: tokens.gapLg),
-      children: [
-        Padding(
-          // In line with the sheet title and the rows below.
-          padding: EdgeInsets.fromLTRB(tokens.gapXl, 0, tokens.gapXl, 8),
-          child: _done
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    for (final line in _summary())
-                      Padding(
-                        padding: const EdgeInsets.only(bottom: 4),
-                        child: Text(line, style: secondary),
-                      ),
-                  ],
-                )
-              : Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.hiResBatchProgress(_current + 1, total),
-                      style: secondary,
-                    ),
-                    const SizedBox(height: 10),
-                    AppProgressIndicator.linear(value: _current / total),
-                  ],
-                ),
-        ),
-        if (_showsChart)
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              tokens.gapXl,
-              tokens.gapSm,
-              tokens.gapXl,
-              tokens.gapSm,
-            ),
-            child: HiResSpectrumOverlay(
-              lines: [
-                for (final entry in _entries)
-                  if (entry.slot case final slot?)
-                    (
-                      db: entry.result!.report!.spectrumDb,
-                      stepHz: entry.result!.report!.spectrumStepHz,
-                      color: HiResSongColors.of(context, slot),
-                    ),
-              ],
-            ),
-          ),
-        for (final (index, entry) in _entries.indexed)
-          ..._row(context, index, entry),
-        if (_done && _entries.any((entry) => entry.result != null))
-          Padding(
-            padding: EdgeInsets.fromLTRB(
-              tokens.gapXl,
-              tokens.gapMd,
-              tokens.gapXl,
-              0,
-            ),
-            child: mornye
-                ? AppActionButton(
-                    outlined: true,
-                    tonal: true,
-                    onPressed: _share,
-                    icon: const Icon(Icons.share_outlined),
-                    label: Text(l10n.hiResReportShare),
+      shrinkWrap: _entries.length <= 8,
+      slivers: [
+        SliverToBoxAdapter(
+          child: Padding(
+            // In line with the sheet title and the rows below.
+            padding: EdgeInsets.fromLTRB(tokens.gapXl, 0, tokens.gapXl, 8),
+            child: _done
+                ? Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      for (final line in _summary())
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 4),
+                          child: Text(line, style: secondary),
+                        ),
+                    ],
                   )
-                : ExpressiveButton(
-                    tonal: true,
-                    onPressed: _share,
-                    icon: const Icon(Icons.share_outlined, size: 20),
-                    child: Text(l10n.hiResReportShare),
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        l10n.hiResBatchProgress(_current + 1, total),
+                        style: secondary,
+                      ),
+                      SizedBox(height: info ? 8 : 10),
+                      AppProgressIndicator.linear(value: _current / total),
+                    ],
                   ),
           ),
+        ),
+        if (_showsChart)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                tokens.gapXl,
+                tokens.gapSm,
+                tokens.gapXl,
+                tokens.gapSm,
+              ),
+              child: HiResSpectrumOverlay(
+                lines: [
+                  for (final entry in _entries)
+                    if (entry.slot case final slot?)
+                      (
+                        db: entry.result!.report!.spectrumDb,
+                        stepHz: entry.result!.report!.spectrumStepHz,
+                        color: HiResSongColors.of(context, slot),
+                      ),
+                ],
+              ),
+            ),
+          ),
+        SliverList.builder(
+          itemCount: _entries.length,
+          itemBuilder: (context, index) => Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: info
+                ? _desktopRow(context, index, _entries[index])
+                : _row(context, index, _entries[index]),
+          ),
+        ),
+        if (_done && _entries.any((entry) => entry.result != null))
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                tokens.gapXl,
+                tokens.gapMd,
+                tokens.gapXl,
+                0,
+              ),
+              child: info
+                  ? Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: SettingsFormPushButton(
+                        title: l10n.hiResReportShare,
+                        onPressed: _share,
+                      ),
+                    )
+                  : mornye
+                  ? AppActionButton(
+                      outlined: true,
+                      tonal: true,
+                      onPressed: _share,
+                      icon: const Icon(Icons.share_outlined),
+                      label: Text(l10n.hiResReportShare),
+                    )
+                  : ExpressiveButton(
+                      tonal: true,
+                      onPressed: _share,
+                      icon: const Icon(Icons.share_outlined, size: 20),
+                      child: Text(l10n.hiResReportShare),
+                    ),
+            ),
+          ),
+        SliverToBoxAdapter(child: SizedBox(height: tokens.gapLg)),
       ],
     );
+  }
+
+  /// A plain list row of a computer's info window: a 16pt gray glyph, the
+  /// title with its legend dot, the outcome in 11pt and a small disclosure.
+  List<Widget> _desktopRow(BuildContext context, int index, _Entry entry) {
+    final cs = Theme.of(context).colorScheme;
+    final l10n = context.l10n;
+    final content = _content(entry);
+    final result = entry.result;
+    final reading = index == _current;
+    final waiting = index > _current;
+    final expanded = content != null && _expandedId == entry.item.id;
+    final IconData icon;
+    final String status;
+    var statusColor = cs.onSurfaceVariant;
+    if (content != null) {
+      icon = context.adaptiveIcon(HiResLevelIcon.iconOf(content.level));
+      status = content.title;
+      if (content.level == HiResLevel.warning ||
+          content.level == HiResLevel.bad) {
+        statusColor = cs.error;
+      }
+    } else if (reading) {
+      icon = CupertinoIcons.waveform;
+      status = l10n.hiResBatchReading;
+    } else if (waiting) {
+      icon = CupertinoIcons.clock;
+      status = l10n.hiResBatchWaiting;
+    } else {
+      icon = CupertinoIcons.exclamationmark_circle;
+      status = _failure(entry);
+      statusColor = cs.error;
+    }
+    final slot = _showsChart ? entry.slot : null;
+    final color = slot == null ? null : HiResSongColors.of(context, slot);
+    final gutter = context.tokens.gapXl;
+    return [
+      Padding(
+        padding: EdgeInsets.symmetric(horizontal: gutter),
+        child: DesktopPlainRow(
+          icon: icon,
+          title: entry.item.trackName,
+          // The dot is the chart's legend: the song's line has this color.
+          titleTrailing: color == null
+              ? null
+              : ExcludeSemantics(
+                  child: Container(
+                    width: 8,
+                    height: 8,
+                    decoration: BoxDecoration(
+                      color: color,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                ),
+          footer: Text(
+            status,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: desktopInfoNoteStyle(
+              context,
+            ).copyWith(fontSize: 11, height: 14 / 11, color: statusColor),
+          ),
+          trailing: reading && content == null
+              ? const AppLoadingIndicator(size: 12, strokeWidth: 1.5)
+              : content == null
+              ? null
+              : Icon(
+                  expanded
+                      ? CupertinoIcons.chevron_up
+                      : CupertinoIcons.chevron_down,
+                  size: 12,
+                  color: cs.onSurfaceVariant,
+                ),
+          rule: !expanded && index < _entries.length - 1,
+          onTap: content == null
+              ? null
+              : () => setState(
+                  () => _expandedId = expanded ? null : entry.item.id,
+                ),
+        ),
+      ),
+      if (expanded && result != null)
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(gutter + 30, 4, gutter, 16),
+          child: HiResReportView(
+            result: result,
+            report: result.report!,
+            spectrumColor: color,
+          ),
+        ),
+    ];
   }
 
   List<Widget> _row(BuildContext context, int index, _Entry entry) {
@@ -331,14 +449,10 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
         statusColor = cs.error;
       }
     } else if (reading) {
-      leading = SizedBox(
+      leading = const SizedBox(
         width: 24,
         height: 24,
-        child: Center(
-          child: context.isMornye
-              ? const CupertinoActivityIndicator()
-              : const AppLoadingIndicator(size: 20, strokeWidth: 2.5),
-        ),
+        child: Center(child: AppLoadingIndicator(size: 20, strokeWidth: 2.5)),
       );
       status = l10n.hiResBatchReading;
     } else if (waiting) {

@@ -428,16 +428,11 @@ impl Vm {
                 && let Some(promise) = value.as_promise()
             {
                 value = loop {
-                    control.check()?;
+                    drain_jobs(&ctx, control)?;
                     if let Some(result) = promise.result::<Value>() {
                         break result.map_err(|error| script_error(&ctx, control, error))?;
                     }
-                    if !ctx.execute_pending_job() {
-                        if ctx.has_exception() {
-                            return Err(script_error(&ctx, control, rquickjs::Error::Exception));
-                        }
-                        control.sleep(Duration::from_millis(10));
-                    }
+                    control.sleep(Duration::from_millis(10));
                 };
             }
             drain_jobs(&ctx, control)?;
@@ -485,17 +480,28 @@ impl Vm {
     }
 }
 
+// The runtime's interrupt handler stops a long drain once `control` fails.
 fn drain_jobs(ctx: &Ctx<'_>, control: &Control) -> Result<(), ExtensionError> {
-    loop {
-        control.check()?;
-        let ran = ctx.execute_pending_job();
-        if ctx.has_exception() {
-            return Err(script_error(ctx, control, rquickjs::Error::Exception));
-        }
-        if !ran {
-            return Ok(());
-        }
+    control.check()?;
+    ctx.drain_jobs()
+        .map_err(|error| job_error(ctx, control, &error))?;
+    control.check()
+}
+
+fn job_error(ctx: &Ctx<'_>, control: &Control, error: &rquickjs::JobError) -> ExtensionError {
+    if let Err(interruption) = control.check() {
+        return interruption;
     }
+    let message = error
+        .into_value(ctx)
+        .and_then(|value| Coerced::<String>::from_js(ctx, value))
+        .map(|message| message.0)
+        .unwrap_or_else(|_| "JavaScript exception".to_owned());
+    // Even converting a thrown value to text may execute arbitrary JS.
+    control
+        .check()
+        .err()
+        .unwrap_or(ExtensionError::Script(message))
 }
 
 fn script_error(ctx: &Ctx<'_>, control: &Control, error: rquickjs::Error) -> ExtensionError {

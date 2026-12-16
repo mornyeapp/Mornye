@@ -6,21 +6,21 @@ encoding/decoding; analysis filters; spectrum PNG/JPEG conversion; and H.264/HEV
 motion decoding and stream-copy remuxing. This complements application tests: it
 does not prove Flutter routing, download finalization or the Dart TLS proxy.
 
-Prepare the audio plugin's XCFrameworks with its provided `scripts/setup_ios.sh`
-from the plugin's `ios` directory. Boot an iOS simulator, then run the following
-from the repository root. Framework copies are signed in a temporary directory;
-the downloaded vendor artifacts remain unchanged.
+After setting up the iOS workspace, boot an iOS simulator and run the following
+from the repository root. The probe uses the same Swift package binaries as the
+app and signs the simulator frameworks in a temporary directory.
 
 ```bash
-probe_plugin="$HOME/.pub-cache/hosted/pub.dev/ffmpeg_kit_flutter_new_audio-2.5.7"
 probe_work=$(mktemp -d /tmp/mornye-ios-ffmpeg.XXXXXX)
+xcodebuild -resolvePackageDependencies -workspace ios/Runner.xcworkspace \
+    -scheme Runner -clonedSourcePackagesDirPath "$probe_work/packages"
 mkdir -p "$probe_work/Frameworks"
-for framework in "$probe_plugin"/ios/Frameworks/*.xcframework; do
+for framework in "$probe_work"/packages/artifacts/ffmpeg_kit_flutter_new_audio/*/*.xcframework; do
     name=$(basename "$framework" .xcframework)
     cp -R "$framework/ios-arm64_x86_64-simulator/$name.framework" "$probe_work/Frameworks/"
     codesign --force --sign - "$probe_work/Frameworks/$name.framework"
 done
-xcrun --sdk iphonesimulator clang -fobjc-arc -target arm64-apple-ios16.0-simulator \
+xcrun --sdk iphonesimulator clang -fobjc-arc -target arm64-apple-ios15.0-simulator \
     -isysroot "$(xcrun --sdk iphonesimulator --show-sdk-path)" \
     -F "$probe_work/Frameworks" -framework Foundation -framework ffmpegkit \
     -Wl,-rpath,"$probe_work/Frameworks" scripts/ios_ffmpeg_capabilities.m \

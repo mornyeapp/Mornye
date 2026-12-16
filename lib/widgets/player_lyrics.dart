@@ -96,6 +96,13 @@ class _LyricsMaskEdgeClipper extends CustomClipper<Rect> {
   bool shouldReclip(_LyricsMaskEdgeClipper oldClipper) => false;
 }
 
+/// Mornye's lyric ink: white over the player, the surface's own ink in a
+/// light side panel.
+Color _mornyeLyricInk(ColorScheme colorScheme) =>
+    colorScheme.brightness == Brightness.light
+    ? colorScheme.onSurface
+    : Colors.white;
+
 class SyncedLyricsView extends ConsumerStatefulWidget {
   final ParsedLyrics lyrics;
   final ValueListenable<Duration?> seekPreview;
@@ -1044,6 +1051,22 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
 
   @override
   Widget build(BuildContext context) {
+    // Watch providers in build() rather than inside TweenAnimationBuilder so
+    // animation frames never leak duplicate Riverpod .select() subscriptions.
+    final loading = _visible
+        ? ref.watch(playbackLoadingProvider)
+        : ref.read(playbackLoadingProvider);
+    final mornye = context.isMornye;
+    final highContrast = MediaQuery.highContrastOf(context);
+    final blurStrength = ref.watch(
+      themeProvider.select((theme) => theme.lyricsBlur),
+    );
+    final blurLyrics =
+        mornye &&
+        !highContrast &&
+        blurStrength > 0 &&
+        // Defocused lines are filtered on every frame while their focus eases.
+        ref.watch(mornyeLiquidGlassProvider);
     // Turning pronunciation or translation on resizes every line, so the
     // lines below move: Material's slow spatial spring stops at the new
     // size, and Mornye moves them as content, on its standard spring.
@@ -1062,29 +1085,31 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         ),
         duration: supplements.duration,
         curve: supplements.curve,
-        builder: (context, visibility, _) => _buildLyrics(context, visibility),
+        builder: (context, visibility, _) => _buildLyrics(
+          context,
+          visibility,
+          loading: loading,
+          mornye: mornye,
+          highContrast: highContrast,
+          blurStrength: blurStrength,
+          blurLyrics: blurLyrics,
+        ),
       ),
     );
   }
 
-  Widget _buildLyrics(BuildContext context, Offset visibility) {
+  Widget _buildLyrics(
+    BuildContext context,
+    Offset visibility, {
+    required bool loading,
+    required bool mornye,
+    required bool highContrast,
+    required double blurStrength,
+    required bool blurLyrics,
+  }) {
     final lines = _lines;
     final active = _active;
     final rowVisibility = _rowVisibility;
-    final loading = _visible
-        ? ref.watch(playbackLoadingProvider)
-        : ref.read(playbackLoadingProvider);
-    final mornye = context.isMornye;
-    final highContrast = MediaQuery.highContrastOf(context);
-    final blurStrength = ref.watch(
-      themeProvider.select((theme) => theme.lyricsBlur),
-    );
-    final blurLyrics =
-        mornye &&
-        !highContrast &&
-        blurStrength > 0 &&
-        // Defocused lines are filtered on every frame while their focus eases.
-        ref.watch(mornyeLiquidGlassProvider);
     // Line emphasis eases over most of the scroll, so the new line brightens
     // as it arrives instead of switching ahead of the movement.
     final motion = MediaQuery.disableAnimationsOf(context)
@@ -1251,13 +1276,16 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
             _rowInputs = rowInputs;
             _rowsRevision++;
           }
+          final creditsHeight = mornye && widget.credits != null
+              ? widget.credits!.heightFor(context, contentWidth)
+              : null;
           final list = _lyricList(
             revision: _rowsRevision,
             controller: _scroll,
             itemExtentBuilder: mornye
                 ? (index, _) => index < lines.length
                       ? _lineExtents![index]
-                      : widget.credits!.heightFor(context, contentWidth)
+                      : creditsHeight!
                 : null,
             padding: EdgeInsets.fromLTRB(
               inset,
@@ -1285,7 +1313,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
               final isPast = index < active;
 
               final color = mornye
-                  ? Colors.white
+                  ? _mornyeLyricInk(widget.colorScheme)
                   : isActive
                   ? widget.colorScheme.onSurface
                   : isPast
@@ -1372,7 +1400,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 duration: Duration(milliseconds: timed ? 160 : 320),
                 reverseDuration: const Duration(milliseconds: 260),
                 switchInCurve: Curves.easeOutCubic,
-                switchOutCurve: Curves.easeInCubic,
+                switchOutCurve: Curves.easeOutCubic.flipped,
                 transitionBuilder: mornye
                     ? LyricBlur.fadeTransition
                     : AnimatedSwitcher.defaultTransitionBuilder,
@@ -1400,6 +1428,19 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                               : distance == 2
                               ? 3.6
                               : 4.8);
+                final blurContentKey = (
+                  index,
+                  line.text,
+                  line.romanization,
+                  line.translation,
+                  timed,
+                  visibility,
+                  layoutWidth,
+                  textAlign,
+                  lineDirection,
+                  _pronunciationLayouts[index],
+                  _primaryLyricStyle(context, background: line.isBackground),
+                );
                 content = TweenAnimationBuilder<double>(
                   tween: Tween(end: sigma),
                   duration: motion,
@@ -1408,6 +1449,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                   builder: (context, value, child) => LyricBlur(
                     sigma: value,
                     settled: value == sigma,
+                    contentKey: blurContentKey,
                     child: child!,
                   ),
                 );
@@ -1418,14 +1460,6 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 );
               }
 
-              content = LyricScrollMotion(
-                progress: _scrollMotion,
-                distance: _scrollMotionDistance,
-                rowsAfterFocus: row - _scrollMotionFocus,
-                motionRevision: _scrollMotionRevision,
-                previousProgress: _previousScrollMotionProgress,
-                child: content,
-              );
               return _revealRow(
                 index,
                 textAlign,
@@ -1447,7 +1481,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                               ),
                             );
                           },
-                    child: AnimatedScale(
+                    child: _LyricFocusScale(
                       // Focus changes paint scale, never font metrics or
                       // wrapping shared by the plain and word-timed line.
                       scale: isActive ? 1.0 : 0.96,
@@ -1458,6 +1492,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                               .resolve(lineDirection),
                       duration: motion,
                       curve: Curves.easeOutCubic,
+                      // The fade sits above the scroll motion, whose shape
+                      // changes as focus moves, so the fade keeps its state.
                       child: AnimatedOpacity(
                         opacity: mornye
                             ? (isActive || highContrast ? 1 : 0.48)
@@ -1468,7 +1504,14 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                         curve: timed
                             ? Curves.easeOutCubic
                             : Curves.easeInOutCubic,
-                        child: content,
+                        child: LyricScrollMotion(
+                          progress: _scrollMotion,
+                          distance: _scrollMotionDistance,
+                          rowsAfterFocus: row - _scrollMotionFocus,
+                          motionRevision: _scrollMotionRevision,
+                          previousProgress: _previousScrollMotionProgress,
+                          child: RepaintBoundary(child: content),
+                        ),
                       ),
                     ),
                   ),
@@ -1800,5 +1843,55 @@ class LyricsCredits extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 16),
     child: Text(_text(context), style: _style(context)),
+  );
+}
+
+/// Wraps [AnimatedScale] so a lyric line scales as a cached picture during its
+/// brief focus transition instead of re-rasterizing the glyph atlas at every
+/// intermediate scale, then drops [filterQuality] at rest for zero extra
+/// compositing passes and crisp native glyphs.
+class _LyricFocusScale extends StatefulWidget {
+  const _LyricFocusScale({
+    required this.scale,
+    required this.alignment,
+    required this.duration,
+    required this.curve,
+    required this.child,
+  });
+
+  final double scale;
+  final Alignment alignment;
+  final Duration duration;
+  final Curve curve;
+  final Widget child;
+
+  @override
+  State<_LyricFocusScale> createState() => _LyricFocusScaleState();
+}
+
+class _LyricFocusScaleState extends State<_LyricFocusScale> {
+  bool _scaling = false;
+
+  @override
+  void didUpdateWidget(covariant _LyricFocusScale oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.scale != oldWidget.scale && widget.duration > Duration.zero) {
+      _scaling = true;
+    } else if (widget.duration == Duration.zero) {
+      _scaling = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedScale(
+    scale: widget.scale,
+    alignment: widget.alignment,
+    duration: widget.duration,
+    curve: widget.curve,
+    filterQuality: _scaling ? FilterQuality.low : null,
+    onEnd: () {
+      if (_scaling && mounted) setState(() => _scaling = false);
+    },
+    child: widget.child,
   );
 }

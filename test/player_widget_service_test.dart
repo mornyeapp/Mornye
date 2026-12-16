@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/lock_screen_lyrics.dart';
 import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/services/playback_notification.dart';
 
@@ -29,7 +31,12 @@ class _Player extends BaseAudioHandler {
 }
 
 class _WidgetService extends PlayerWidgetService {
-  _WidgetService({required super.channel, required super.loadArtwork});
+  _WidgetService({
+    required super.channel,
+    required super.loadArtwork,
+    super.lyricLine,
+    super.onWidgetPresent,
+  });
 
   int publishes = 0;
 
@@ -50,6 +57,8 @@ void main() {
   late List<Map<Object?, Object?>> updates;
   late Map<String, Completer<PlayerWidgetArtwork?>> images;
   late int installedWidgets;
+  late ValueNotifier<PlacedLyricLine?> lyricLine;
+  late List<bool> widgetPresent;
 
   Future<void> settle() async {
     for (var i = 0; i < 6; i++) {
@@ -96,12 +105,16 @@ void main() {
       return null;
     });
     player = _Player();
+    lyricLine = ValueNotifier(null);
+    widgetPresent = [];
     service = _WidgetService(
       channel: channel,
       loadArtwork: (uri) async => uri == null
           ? null
           : (images[uri.toString()] ??= Completer<PlayerWidgetArtwork?>())
                 .future,
+      lyricLine: lyricLine,
+      onWidgetPresent: widgetPresent.add,
     )..bind(player);
   });
 
@@ -308,6 +321,47 @@ void main() {
       expect(updates.last['artwork'], isNull);
     },
   );
+
+  test(
+    'a lyric line takes the title, or the artist with the title kept',
+    () async {
+      player.mediaItem.add(item('one'));
+      await settle();
+      expect(updates.last['title'], 'Track one');
+      expect(updates.last['lyric'], isFalse);
+
+      lyricLine.value = (text: 'A line being sung', keepTitle: false);
+      await settle();
+      expect(updates.last['title'], 'A line being sung');
+      expect(updates.last['artist'], 'Example Artist');
+      expect(updates.last['lyric'], isTrue);
+
+      lyricLine.value = (text: 'A line being sung', keepTitle: true);
+      await settle();
+      expect(updates.last['title'], 'Track one');
+      expect(updates.last['artist'], 'A line being sung');
+
+      lyricLine.value = null;
+      await settle();
+      expect(updates.last['title'], 'Track one');
+      expect(updates.last['artist'], 'Example Artist');
+      expect(updates.last['lyric'], isFalse);
+
+      // With nothing loaded there is no song for a line to belong to.
+      player.mediaItem.add(null);
+      lyricLine.value = (text: 'A stale line', keepTitle: false);
+      await settle();
+      expect(updates.last['title'], isEmpty);
+    },
+  );
+
+  test('says whether a widget is there to show the lyric line', () async {
+    installedWidgets = 0;
+    await service.initialize((_) async {});
+    expect(widgetPresent, [false]);
+    await nativeEvent('installedWidgetCountChanged', 2);
+    expect(widgetPresent, [false, true]);
+  });
 
   test(
     'commands use the existing handler and finish after publishing state',

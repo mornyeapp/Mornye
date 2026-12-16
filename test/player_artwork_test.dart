@@ -1,26 +1,84 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 
+import 'support/animated_cover.dart';
+import 'support/fixed_settings.dart';
+
 void main() {
-  testWidgets('player rotation shares a short-side artwork decode size', (
+  testWidgets('track animation follows motion settings and player visibility', (
     tester,
   ) async {
-    final widths = <int>[];
-    for (final size in [
-      const Size(400, 900),
-      const Size(900, 400),
-      const Size(400, 900),
+    final folder = await tester.runAsync(() async {
+      final folder = await Directory.systemTemp.createTemp('player-cover-');
+      await File(
+        '${folder.path}/cover.gif',
+      ).writeAsBytes(base64Decode(animatedCoverGif));
+      await File('${folder.path}/poster.png').writeAsBytes(
+        base64Decode(
+          'iVBORw0KGgoAAAANSUhEUgAAAAIAAAACCAIAAAD91JpzAAAAEElEQVR4nGP8zwACTGCSAQANHQEDgslx/wAAAABJRU5ErkJggg==',
+        ),
+      );
+      return folder;
+    });
+    final moving = '${folder!.path}/cover.gif';
+    final poster = '${folder.path}/poster.png';
+    addTearDown(() => folder.delete(recursive: true));
+    for (final (enabled, reduced, visible) in [
+      (true, false, true),
+      (false, false, true),
+      (true, true, true),
+      (true, false, false),
     ]) {
       await tester.pumpWidget(
+        ProviderScope(
+          key: ValueKey((enabled, reduced, visible)),
+          overrides: [
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                AppSettings(motionArtworkEnabled: enabled),
+              ),
+            ),
+          ],
+          child: MediaQuery(
+            data: MediaQueryData(disableAnimations: reduced),
+            child: TickerMode(
+              enabled: visible,
+              child: PlayerArtwork(
+                artUri: poster,
+                trackAnimation: moving,
+                colorScheme: const ColorScheme.dark(),
+              ),
+            ),
+          ),
+        ),
+      );
+      final image = tester.widget<Image>(find.byType(Image)).image as FileImage;
+      expect(image.file.path, enabled && !reduced && visible ? moving : poster);
+    }
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  Future<List<int>> transitionWidths(
+    WidgetTester tester,
+    List<Size> sizes,
+    double devicePixelRatio,
+  ) async {
+    final widths = <int>[];
+    for (final size in sizes) {
+      await tester.pumpWidget(
         MediaQuery(
-          data: MediaQueryData(size: size, devicePixelRatio: 3),
+          data: MediaQueryData(size: size, devicePixelRatio: devicePixelRatio),
           child: Builder(
             builder: (context) {
               widths.add(PlayerArtwork.transitionCacheWidth(context));
@@ -30,7 +88,39 @@ void main() {
         ),
       );
     }
-    expect(widths, [1200, 1200, 1200]);
+    return widths;
+  }
+
+  testWidgets('player rotation shares one artwork decode size', (tester) async {
+    final widths = await transitionWidths(tester, [
+      const Size(400, 900),
+      const Size(900, 400),
+      const Size(400, 900),
+    ], 3);
+    expect(widths, [1782, 1782, 1782]);
+  });
+
+  testWidgets('a full-bleed cover decodes as tall as it is drawn', (
+    tester,
+  ) async {
+    // 0.66 of a 914 dp screen is 603 dp, wider than the 411 dp screen.
+    final widths = await transitionWidths(tester, [
+      const Size(411, 914),
+    ], 2.625);
+    expect(widths.single, greaterThan((411 * 2.625).round()));
+    expect(widths.single, (914 * 0.66 * 2.625).round());
+  });
+
+  testWidgets('a wide window follows its short side when that is larger', (
+    tester,
+  ) async {
+    final widths = await transitionWidths(tester, [const Size(1000, 800)], 1);
+    expect(widths.single, 800);
+  });
+
+  testWidgets('the artwork decode stops at 2048 pixels', (tester) async {
+    final widths = await transitionWidths(tester, [const Size(400, 1000)], 4);
+    expect(widths.single, 2048);
   });
 
   testWidgets(
@@ -177,6 +267,69 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     });
   }
+
+  testWidgets('a cover that comes while hidden swaps in without a fade', (
+    tester,
+  ) async {
+    final cache = PaintingBinding.instance.imageCache;
+    addTearDown(() {
+      cache.clear();
+      cache.clearLiveImages();
+    });
+    Future<ui.Image> pixel(Color color) async {
+      final recorder = ui.PictureRecorder();
+      Canvas(recorder).drawColor(color, BlendMode.src);
+      final picture = recorder.endRecording();
+      final image = await picture.toImage(1, 1);
+      picture.dispose();
+      return image;
+    }
+
+    for (final (path, color) in [
+      ('/hidden-first.png', Colors.red),
+      ('/hidden-second.png', Colors.blue),
+    ]) {
+      final image = await tester.runAsync(() => pixel(color));
+      cache.putIfAbsent(
+        FileImage(File(path)),
+        () => OneFrameImageStreamCompleter(
+          Future.value(ImageInfo(image: image!)),
+        ),
+      );
+    }
+    Widget app(String path, {bool hidden = false}) => MaterialApp(
+      home: TickerMode(
+        enabled: !hidden,
+        child: PlayerArtwork(
+          artUri: path,
+          colorScheme: const ColorScheme.dark(),
+          crossfade: const AppMotionSpec(
+            Duration(milliseconds: 200),
+            Curves.linear,
+          ),
+        ),
+      ),
+    );
+    List<ui.Image?> shown() => [
+      for (final image in tester.widgetList<RawImage>(find.byType(RawImage)))
+        image.image,
+    ];
+
+    await tester.pumpWidget(app('/hidden-first.png'));
+    await tester.pump();
+    final displayed = shown().single;
+    await tester.pumpWidget(app('/hidden-first.png', hidden: true));
+    // Shown again with the next cover in the same frame, as a bar under a
+    // closing player is.
+    await tester.pumpWidget(app('/hidden-second.png'));
+    for (var frame = 0; frame < 3; frame++) {
+      await tester.pump();
+    }
+    expect(shown().single, isNot(same(displayed)));
+    expect(tester.hasRunningAnimations, isFalse);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
 
   testWidgets('a growing crossfade waits for the frame, then fades and grows', (
     tester,

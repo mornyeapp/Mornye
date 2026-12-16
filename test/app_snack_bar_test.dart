@@ -5,9 +5,11 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/view_queue_snackbar_action.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
@@ -311,6 +313,70 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('a message floats above a selection bar (mornye=$mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final bottomBar = GlobalKey();
+      final selection = SelectionOverlayController();
+      addTearDown(selection.dispose);
+      late BuildContext page;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            builder: (_, child) => AppScaffoldMessenger(child: child!),
+            home: SelectionOverlayHost(
+              bottomBarKey: bottomBar,
+              child: Scaffold(
+                body: Builder(
+                  builder: (context) {
+                    page = context;
+                    return const SizedBox.expand();
+                  },
+                ),
+                bottomNavigationBar: SizedBox(key: bottomBar, height: 80),
+              ),
+            ),
+          ),
+        ),
+      );
+      double messageBottom() => tester
+          .getRect(
+            mornye ? find.byType(MornyeGlassPanel) : find.text('Nothing here'),
+          )
+          .bottom;
+
+      showAppSnackBar(page, content: const Text('Nothing here'));
+      await tester.pumpAndSettle();
+      final resting = messageBottom();
+      expect(resting, lessThan(720));
+      ScaffoldMessenger.of(page).removeCurrentSnackBar();
+      await tester.pump();
+
+      selection.show(page, (_) => const SizedBox(height: 300));
+      await tester.pumpAndSettle();
+      showAppSnackBar(page, content: const Text('Nothing here'));
+      await tester.pumpAndSettle();
+      // The bar's top edge is at 500; the message rose by 300 - 80.
+      expect(messageBottom(), lessThan(500));
+      expect(messageBottom(), resting - 220);
+      ScaffoldMessenger.of(page).removeCurrentSnackBar();
+      await tester.pump();
+
+      selection.hide();
+      showAppSnackBar(page, content: const Text('Nothing here'));
+      await tester.pumpAndSettle();
+      expect(messageBottom(), resting);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets('clearing during an exit completes the waiting message', (

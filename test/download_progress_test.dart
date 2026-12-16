@@ -41,6 +41,14 @@ void main() {
       expect(preparing.bytesTotal, 0);
       expect(preparing.speedMBps, 0);
       expect(preparing.filePath, item.filePath);
+      expect(
+        DownloadProgressSample.fromNative({
+          'status': 'preparing',
+          'stage': 'decrypt',
+          'bytes_received': 1000,
+        }).applyTo(preparing),
+        same(preparing),
+      );
       final finalizing = DownloadProgressSample.fromNative({
         'status': 'finalizing',
       }).applyTo(item.copyWith(preparationStage: 'decrypt'));
@@ -50,6 +58,13 @@ void main() {
       expect(finalizing.bytesTotal, item.bytesTotal);
       expect(finalizing.speedMBps, item.speedMBps);
       expect(finalizing.preparationStage, '');
+      expect(
+        DownloadProgressSample.fromNative({
+          'status': 'finalizing',
+          'bytes_total': 2000,
+        }).applyTo(finalizing),
+        same(finalizing),
+      );
     },
   );
 
@@ -69,6 +84,14 @@ void main() {
       expect(item.speedMBps, 2.2);
       expect(original.progress, 0);
       expect(sample.applyTo(item), same(item));
+      expect(
+        DownloadProgressSample.fromNative({
+          'bytes_received': 212000,
+          'bytes_total': 1000000,
+          'speed_mbps': 2.21,
+        }).applyTo(item),
+        same(item),
+      );
       final unknownTotal = DownloadProgressSample.fromNative({
         'progress': .0001,
         'is_downloading': true,

@@ -95,7 +95,10 @@ List<Widget> scrobbleAccountRows(
       SettingsSwitchItem(
         icon: Icons.music_note_outlined,
         title: l10n.lastfmNowPlaying,
-        subtitle: labels.nowPlayingDescription,
+        subtitle: [
+          labels.nowPlayingDescription,
+          if (!service.enabled) l10n.scrobbleNeedsScrobbling,
+        ].join('\n\n'),
         value: service.nowPlaying,
         enabled: service.enabled,
         onChanged: (enabled) => unawaited(service.setNowPlaying(enabled)),
@@ -105,6 +108,9 @@ List<Widget> scrobbleAccountRows(
       SettingsItem(
         icon: Icons.sync,
         title: l10n.lastfmPending(service.pendingCount),
+        subtitle: service.connected && !service.enabled
+            ? l10n.scrobbleNeedsScrobbling
+            : null,
         onTap: service.enabled ? () => unawaited(service.flush()) : null,
         showDivider: service.problem != null || service.connected,
       ),
@@ -248,6 +254,22 @@ class _ListenBrainzConnectSheetState extends State<_ListenBrainzConnectSheet> {
   late final _server = TextEditingController(text: widget.server);
   String? _serverError;
 
+  /// Shown in the sheet, since a page message would sit behind it.
+  String? _notice;
+
+  /// The address the error is about; an edit answers it.
+  String? _rejectedServer;
+
+  @override
+  void initState() {
+    super.initState();
+    _server.addListener(() {
+      if (_serverError != null && _server.text != _rejectedServer) {
+        setState(() => _serverError = null);
+      }
+    });
+  }
+
   @override
   void dispose() {
     _token.dispose();
@@ -266,10 +288,24 @@ class _ListenBrainzConnectSheetState extends State<_ListenBrainzConnectSheet> {
         ? context.l10n.listenBrainzServerInsecure
         : null;
     if (error != null) {
+      _rejectedServer = _server.text;
       setState(() => _serverError = error);
       return;
     }
     Navigator.pop(context, (token, server));
+  }
+
+  Future<void> _openSettings() async {
+    setState(() => _notice = null);
+    var opened = false;
+    try {
+      opened = await widget.openBrowser(
+        Uri.https('listenbrainz.org', '/settings/'),
+      );
+    } catch (_) {}
+    if (!opened && mounted) {
+      setState(() => _notice = context.l10n.announcementUnableToOpenLink);
+    }
   }
 
   Future<void> _paste() async {
@@ -371,17 +407,25 @@ class _ListenBrainzConnectSheetState extends State<_ListenBrainzConnectSheet> {
             ),
           ),
           const SizedBox(height: 16),
+          if (_notice case final notice?) ...[
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                notice,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: theme.colorScheme.error,
+                ),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
           Wrap(
             alignment: WrapAlignment.end,
             spacing: 8,
             runSpacing: 8,
             children: [
               AppDialogAction(
-                onPressed: () => unawaited(
-                  widget.openBrowser(
-                    Uri.https('listenbrainz.org', '/settings/'),
-                  ),
-                ),
+                onPressed: () => unawaited(_openSettings()),
                 child: Text(l10n.listenBrainzOpenSettings),
               ),
               AppDialogAction(

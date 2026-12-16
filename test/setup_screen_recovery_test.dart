@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EExtendedFab;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -198,6 +200,22 @@ void main() {
     },
   );
 
+  testWidgets('Get Started waits for a folder on the last step', (
+    tester,
+  ) async {
+    await openFolderStep(tester);
+    M3EExtendedFab fab() => tester.widget(find.byType(M3EExtendedFab));
+    expect(find.text('Get Started'), findsOneWidget);
+    expect(fab().onPressed, isNull);
+    await tester.tap(find.text('Select Folder'));
+    await tester.pump();
+    retainedSelection = _selection;
+    picker.complete(_selection);
+    await tester.pumpAndSettle();
+    expect(find.text('Music'), findsOneWidget);
+    expect(fab().onPressed, isNotNull);
+  });
+
   testWidgets('normal picker return saves folder without restarting setup', (
     tester,
   ) async {
@@ -376,6 +394,41 @@ void main() {
     expect(permissionRequests, 0);
   });
 
+  testWidgets('default folder setup does not owe the storage update prompt', (
+    tester,
+  ) async {
+    final directory = Directory.systemTemp.createTempSync('mornye-setup-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final folder = '${directory.path}/Mornye';
+    await prefs.setString(
+      'setup_progress_v1',
+      jsonEncode({'step': 4, 'directory': folder, 'treeUri': ''}),
+    );
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    expect(find.text(folder), findsOneWidget);
+    await tester.tap(find.text('Get Started'));
+    // The folder is created on disk, which fake time does not run.
+    for (var i = 0; i < 5; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 400));
+    }
+    expect(prefs.getBool('saf_migration_prompt_shown'), isTrue);
+  });
+
+  testWidgets('system back goes to the previous step', (tester) async {
+    await prefs.setString('setup_progress_v1', '{"step":2}');
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    expect(find.text('3/5'), findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byType(SetupScreen), findsOneWidget);
+    expect(find.text('2/5'), findsOneWidget);
+  });
+
   testWidgets('skipping notifications survives reopening setup', (
     tester,
   ) async {
@@ -385,9 +438,17 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Skip for now'));
     await tester.pumpAndSettle();
+    expect(find.text('Notification Permission Granted!'), findsNothing);
+    expect(
+      find.text(
+        'Notifications are off. You can turn them on later in system settings.',
+      ),
+      findsOneWidget,
+    );
     await tester.pumpWidget(const SizedBox());
     await tester.pumpWidget(_setup());
     await tester.pumpAndSettle();
+    expect(find.text('Notification Permission Granted!'), findsNothing);
     await tester.tap(find.text('Next'));
     await tester.pumpAndSettle();
     expect(find.text('5/5'), findsOneWidget);

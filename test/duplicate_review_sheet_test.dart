@@ -4,11 +4,17 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/song_leftovers_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/audio_quality_badges.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/duplicate_review_sheet.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -17,7 +23,145 @@ class _Library extends LocalLibraryNotifier {
   LocalLibraryState build() => LocalLibraryState();
 }
 
+/// Fails every delete, as a file the app may not remove does.
+class _StuckLeftovers implements SongLeftovers {
+  @override
+  Future<bool> delete(String? source) async => false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
 void main() {
+  for (final mornye in [false, true]) {
+    testWidgets('copies that stay say so inside the sheet ($mornye)', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            localLibraryProvider.overrideWith(_Library.new),
+            songLeftoversProvider.overrideWithValue(_StuckLeftovers()),
+            duplicateReviewGroupsLoaderProvider.overrideWithValue(
+              () async => _groups(TargetPlatform.linux, count: 2),
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.dark) : null,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Builder(
+                builder: (context) => TextButton(
+                  onPressed: () => DuplicateReviewSheet.show(context),
+                  child: const Text('Review'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Review'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Keep best for all'));
+      // The button spins while the question is open.
+      await tester.pump(const Duration(milliseconds: 400));
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
+      expect(
+        find.text('2 copies could not be deleted').hitTestable(),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final computer in [true, false]) {
+    testWidgets(
+      computer
+          ? 'a Mornye computer lists copies as plain rows'
+          : 'a Mornye phone keeps its grouped cards',
+      (tester) async {
+        debugDesktopPlatformOverride = computer;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        tester.view.physicalSize = const Size(1400, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              settingsProvider.overrideWith(FixedSettingsNotifier.new),
+              localLibraryProvider.overrideWith(_Library.new),
+              duplicateReviewGroupsLoaderProvider.overrideWithValue(
+                () async => _groups(TargetPlatform.macOS, count: 2),
+              ),
+            ],
+            child: MaterialApp(
+              theme: MornyeTheme.build(Brightness.light),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => DuplicateReviewSheet.show(context),
+                    child: const Text('Review'),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.tap(find.text('Review'));
+        await tester.pumpAndSettle();
+        final desktop = find.byKey(const ValueKey('duplicate-review-desktop'));
+        if (!computer) {
+          expect(desktop, findsNothing);
+          expect(find.byType(SettingsGroup), findsNWidgets(2));
+          return;
+        }
+        expect(desktop, findsOneWidget);
+        expect(find.byType(SettingsGroup), findsNothing);
+        expect(find.byType(ExpressiveButton), findsNothing);
+        expect(find.byType(AudioQualityBadge), findsNothing);
+        final keepAll = tester.widget<DesktopPushButton>(
+          find.widgetWithText(DesktopPushButton, 'Keep best for all'),
+        );
+        expect(keepAll.destructive, isTrue);
+        expect(keepAll.accent, isFalse);
+        expect(
+          tester
+              .widget<DesktopPushButton>(
+                find.widgetWithText(DesktopPushButton, 'Done'),
+              )
+              .accent,
+          isTrue,
+        );
+        expect(tester.widget<Text>(find.text('Track 0')).style?.fontSize, 13);
+        expect(
+          tester.widget<Text>(find.text('16/44.1 FLAC').first).style?.fontSize,
+          13,
+        );
+        // One delete glyph per copy, and a Keep best per song.
+        expect(find.byType(DesktopGlyphButton), findsNWidgets(4));
+        expect(
+          find.widgetWithText(DesktopTextAction, 'Keep best'),
+          findsNWidgets(2),
+        );
+
+        await tester.tap(find.text('Keep best for all'));
+        await tester.pump(const Duration(milliseconds: 400));
+        expect(find.textContaining('2 tracks'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Done'));
+        await tester.pumpAndSettle();
+        expect(desktop, findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
   for (final platform in [TargetPlatform.windows, TargetPlatform.linux]) {
     testWidgets('duplicate query can retry on $platform', (tester) async {
       debugDesktopPlatformOverride = true;

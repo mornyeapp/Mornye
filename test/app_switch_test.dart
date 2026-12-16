@@ -6,6 +6,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 void main() {
@@ -124,4 +126,71 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  group('held lens', () {
+    setUp(() => MornyeGlass.debugShaderFilterSupport = true);
+    tearDown(() => MornyeGlass.debugShaderFilterSupport = null);
+
+    final lens = find.byWidgetPredicate(
+      (widget) => widget is MornyeLiquidBackdrop && widget.interaction,
+    );
+
+    testWidgets('a tap carries the white thumb across', (tester) async {
+      var value = true;
+      await pumpSwitch(
+        tester,
+        builder: (setState) => AppSwitch(
+          value: value,
+          onChanged: (next) => setState(() => value = next),
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byType(AppSwitch)),
+      );
+      // A finger rests on the glass for about this long in a tap.
+      await tester.pump(const Duration(milliseconds: 60));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(lens, findsNothing);
+      await gesture.up();
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(lens, findsNothing, reason: 'frame $frame after the tap');
+      }
+      expect(value, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a thumb held or dragged turns to glass', (tester) async {
+      var value = true;
+      await pumpSwitch(
+        tester,
+        builder: (setState) => AppSwitch(
+          value: value,
+          onChanged: (next) => setState(() => value = next),
+        ),
+      );
+      final center = tester.getCenter(find.byType(AppSwitch));
+      final hold = await tester.startGesture(center);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(lens, findsOneWidget);
+      await hold.up();
+      await tester.pumpAndSettle(const Duration(milliseconds: 16));
+      expect(lens, findsNothing);
+      expect(value, isFalse);
+
+      // A drag lifts the lens as it starts, without the wait.
+      final drag = await tester.startGesture(center);
+      await drag.moveBy(const Offset(20, 0));
+      await drag.moveBy(const Offset(20, 0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(lens, findsOneWidget);
+      await drag.up();
+      await tester.pumpAndSettle(const Duration(milliseconds: 16));
+      expect(lens, findsNothing);
+      expect(value, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  });
 }

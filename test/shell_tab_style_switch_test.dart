@@ -1,63 +1,61 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:mornye/screens/main_shell.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
 void main() {
-  int? switched(
-    int index, {
-    required bool fromMornye,
-    required bool showStore,
-    bool desktop = true,
-  }) => shellIndexOfTab(
-    shellTabAt(index, mornye: fromMornye, showStore: showStore),
-    mornye: !fromMornye,
-    showStore: showStore,
-    desktop: desktop,
-  );
-
-  for (final showStore in [false, true]) {
-    test(
-      'switching styles keeps the tab, not the index (store: $showStore)',
-      () {
-        final materialSettings = showStore ? 3 : 2;
-        final mornyeSearch = showStore ? 3 : 2;
-        final mornyeSettings = showStore ? 4 : 3;
-
-        // Material Settings stays Settings instead of becoming Search.
-        expect(
-          switched(materialSettings, fromMornye: false, showStore: showStore),
-          mornyeSettings,
-        );
-        expect(
-          switched(mornyeSettings, fromMornye: true, showStore: showStore),
-          materialSettings,
-        );
-        // Mornye's Search lands on Material's Home, where Material searches.
-        expect(
-          switched(mornyeSearch, fromMornye: true, showStore: showStore),
-          0,
-        );
-        for (final index in [0, 1, if (showStore) 2]) {
-          expect(
-            switched(index, fromMornye: false, showStore: showStore),
-            index,
-          );
-        }
-        // Mornye phones have no Settings destination.
-        expect(
-          switched(
-            materialSettings,
-            fromMornye: false,
-            showStore: showStore,
-            desktop: false,
-          ),
-          isNull,
-        );
-      },
+  test('Radio follows Library, Search follows the Store', () {
+    expect(
+      shellTabOrder(showRadio: true, showStore: true, settingsTab: false),
+      [
+        ShellTab.home,
+        ShellTab.library,
+        ShellTab.radio,
+        ShellTab.repository,
+        ShellTab.search,
+      ],
     );
-  }
+    expect(
+      shellTabOrder(showRadio: false, showStore: false, settingsTab: false),
+      [ShellTab.home, ShellTab.library, ShellTab.search],
+    );
+  });
 
-  test('Mornye Search maps to its own tab', () {
-    expect(shellTabAt(2, mornye: true, showStore: false), ShellTab.search);
+  test('a phone bar holds Settings or Radio, never more than five', () {
+    debugDesktopPlatformOverride = false;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    for (final mornye in [false, true]) {
+      for (final showRadio in [false, true]) {
+        final settingsTab = shellSettingsIsTab(
+          mornye: mornye,
+          showRadio: showRadio,
+        );
+        // Material lists Settings while Radio is off; Mornye never does.
+        expect(settingsTab, !mornye && !showRadio);
+        for (final showStore in [false, true]) {
+          final order = shellTabOrder(
+            showRadio: showRadio,
+            showStore: showStore,
+            settingsTab: settingsTab,
+          );
+          expect(order.contains(ShellTab.settings), settingsTab);
+          if (settingsTab) expect(order.last, ShellTab.settings);
+          expect(order.length, lessThanOrEqualTo(5));
+        }
+      }
+    }
+  });
+
+  test('desktop always lists Settings last', () {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    for (final mornye in [false, true]) {
+      for (final showRadio in [false, true]) {
+        expect(shellSettingsIsTab(mornye: mornye, showRadio: showRadio), true);
+      }
+    }
+    expect(
+      shellTabOrder(showRadio: true, showStore: true, settingsTab: true).last,
+      ShellTab.settings,
+    );
   });
 }

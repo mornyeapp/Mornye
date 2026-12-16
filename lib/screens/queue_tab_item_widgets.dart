@@ -1,5 +1,26 @@
 part of 'queue_tab.dart';
 
+final _libraryRowDateFormats = <String, DateFormat>{};
+
+/// The striped desktop Songs table's columns, before any are hidden.
+const _stripedSongColumns = [
+  TrackTableColumn.title,
+  TrackTableColumn.duration,
+  TrackTableColumn.artist,
+  TrackTableColumn.album,
+  TrackTableColumn.genre,
+  TrackTableColumn.favorite,
+  TrackTableColumn.quality,
+];
+
+/// "May 5, 14:30" in the app language, for the date on a Library row.
+String libraryRowDate(BuildContext context, DateTime date) {
+  final locale = Localizations.localeOf(context).toLanguageTag();
+  return _libraryRowDateFormats
+      .putIfAbsent(locale, () => DateFormat.MMMd(locale).addPattern('Hm', ', '))
+      .format(date);
+}
+
 extension _QueueTabItemWidgets on _QueueTabState {
   Widget _buildSelectionBottomBar(
     BuildContext context,
@@ -7,14 +28,29 @@ extension _QueueTabItemWidgets on _QueueTabState {
     List<UnifiedLibraryItem> unifiedItems,
     double bottomPadding,
   ) {
-    final selectedCount = _selectedIds.length;
+    // Count the selected songs this page lists, the ones the actions reach.
+    final selectedItems = _selectedItemsFromAll(unifiedItems);
+    final selectedCount = selectedItems.length;
     final allSelected =
-        selectedCount == unifiedItems.length && unifiedItems.isNotEmpty;
-    final localOnlySelection = _isLocalOnlySelection(unifiedItems);
+        !_hasMoreSelectableTracks &&
+        selectedCount == unifiedItems.length &&
+        unifiedItems.isNotEmpty;
+    final localOnlySelection =
+        selectedItems.isNotEmpty &&
+        selectedItems.every((item) => item.localItem != null);
+    final flacEligibleCount = localOnlySelection
+        ? selectedItems
+              .where(
+                (item) => LocalTrackRedownloadService.isFlacUpgradeEligible(
+                  item.localItem!,
+                ),
+              )
+              .length
+        : 0;
 
     return LibraryTrackSelectionBar(
       playbackActions: LibrarySelectionPlaybackActions(
-        items: _selectedItemsFromAll(unifiedItems),
+        items: selectedItems,
         onClose: _exitSelectionMode,
       ),
       selectedCount: selectedCount,
@@ -28,9 +64,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         }
       },
       bottomPadding: bottomPadding,
-      flacEligibleCount: localOnlySelection
-          ? _selectedFlacEligibleLocalItems(unifiedItems).length
-          : 0,
+      flacEligibleCount: flacEligibleCount,
       onQueueFlac: () => _queueSelectedLocalAsFlac(unifiedItems),
       onReEnrich: () => _reEnrichSelectedFromQueue(unifiedItems),
       onConvert: () => _showBatchConvertSheet(context, unifiedItems),
@@ -84,128 +118,390 @@ extension _QueueTabItemWidgets on _QueueTabState {
         onDismissed: (_) {
           ref.read(downloadQueueProvider.notifier).dismissItem(item.id);
         },
-        child: TrackCard(
-          onTap: isCompleted
-              ? songRowTap(
-                  ref,
-                  openDetails: () => _navigateToMetadataScreen(item),
-                  play: () => _playCompletedDownload(item),
-                )
-              : item.status == DownloadStatus.failed ||
-                    item.status == DownloadStatus.skipped
-              ? () => _showDownloadErrorDialog(context, item)
-              : null,
-          onLongPress: item.status == DownloadStatus.queued
-              ? () => _showQueuedItemMenu(context, item)
-              : null,
-          onContextMenu: item.status == DownloadStatus.queued
-              ? (position) =>
-                    _showQueuedItemMenu(context, item, position: position)
-              : null,
-          background: item.status == DownloadStatus.downloading
-              ? SmoothedProgressBuilder(
-                  builder: (context, progress, child) => Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: FractionallySizedBox(
-                      widthFactor: progress,
-                      child: child,
+        child: context.isMornye && isDesktopPlatform
+            ? _buildDesktopQueueRow(context, item, colorScheme)
+            : TrackCard(
+                onTap: isCompleted
+                    ? songRowTap(
+                        ref,
+                        openDetails: () => _navigateToMetadataScreen(item),
+                        play: () => _playCompletedDownload(item),
+                      )
+                    : item.status == DownloadStatus.failed ||
+                          item.status == DownloadStatus.skipped
+                    ? () => _showDownloadErrorDialog(context, item)
+                    : null,
+                onLongPress: () => _showDownloadItemMenu(context, item),
+                onContextMenu: (position) =>
+                    _showDownloadItemMenu(context, item, position: position),
+                background: item.status == DownloadStatus.downloading
+                    ? SmoothedProgressBuilder(
+                        builder: (context, progress, child) => Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: FractionallySizedBox(
+                            widthFactor: progress,
+                            child: child,
+                          ),
+                        ),
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: AlignmentDirectional.centerStart,
+                              end: AlignmentDirectional.centerEnd,
+                              colors: [
+                                colorScheme.primary.withValues(alpha: 0.16),
+                                colorScheme.primary.withValues(alpha: 0.04),
+                              ],
+                            ),
+                          ),
+                        ),
+                      )
+                    : null,
+                leading: isCompleted
+                    ? Hero(
+                        tag: 'cover_${item.id}',
+                        transitionOnUserGestures: heroFollowsBackSwipe(context),
+                        child: _buildCoverArt(item, colorScheme),
+                      )
+                    : _buildCoverArt(item, colorScheme),
+                title: item.track.name,
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ClickableArtistName(
+                      artistName: item.track.artistName,
+                      artistId: item.track.artistId,
+                      coverUrl: item.track.coverUrl,
+                      extensionId: item.track.source,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      gradient: LinearGradient(
-                        begin: AlignmentDirectional.centerStart,
-                        end: AlignmentDirectional.centerEnd,
-                        colors: [
-                          colorScheme.primary.withValues(alpha: 0.16),
-                          colorScheme.primary.withValues(alpha: 0.04),
+                    if (item.status == DownloadStatus.downloading) ...[
+                      const SizedBox(height: 5),
+                      Row(
+                        children: [
+                          AppIcon(
+                            Icons.download_rounded,
+                            size: 12,
+                            color: colorScheme.primary,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: SmoothedProgressBuilder(
+                              builder: (context, progress, child) => Text(
+                                _formatDownloadStatusLine(
+                                  context,
+                                  item,
+                                  visualProgress: progress,
+                                ),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context).textTheme.labelSmall
+                                    ?.copyWith(
+                                      color: colorScheme.primary,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                              ),
+                            ),
+                          ),
                         ],
                       ),
-                    ),
-                  ),
-                )
-              : null,
-          leading: isCompleted
-              ? Hero(
-                  tag: 'cover_${item.id}',
-                  child: _buildCoverArt(item, colorScheme),
-                )
-              : _buildCoverArt(item, colorScheme),
-          title: item.track.name,
-          subtitle: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ClickableArtistName(
-                artistName: item.track.artistName,
-                artistId: item.track.artistId,
-                coverUrl: item.track.coverUrl,
-                extensionId: item.track.source,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-              if (item.status == DownloadStatus.downloading) ...[
-                const SizedBox(height: 5),
-                Row(
-                  children: [
-                    AppIcon(
-                      Icons.download_rounded,
-                      size: 12,
-                      color: colorScheme.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Expanded(
-                      child: SmoothedProgressBuilder(
-                        builder: (context, progress, child) => Text(
-                          _formatDownloadStatusLine(
-                            context,
-                            item,
-                            visualProgress: progress,
-                          ),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                color: colorScheme.primary,
-                                fontWeight: FontWeight.w600,
-                              ),
+                    ],
+                    if (item.status == DownloadStatus.finalizing &&
+                        item.preparationStage == 'network_upload') ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        '${context.l10n.networkUploading}${item.bytesTotal > 0 ? ' • ${(100 * item.bytesReceived / item.bytesTotal).round()}%' : ''}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: colorScheme.primary,
                         ),
                       ),
-                    ),
+                    ],
+                    if (item.status == DownloadStatus.failed) ...[
+                      const SizedBox(height: 4),
+                      _buildDownloadFailureMessage(context, item, colorScheme),
+                    ],
                   ],
                 ),
-              ],
-              if (item.status == DownloadStatus.finalizing &&
-                  item.preparationStage == 'network_upload') ...[
-                const SizedBox(height: 4),
-                Text(
-                  '${context.l10n.networkUploading}${item.bytesTotal > 0 ? ' • ${(100 * item.bytesReceived / item.bytesTotal).round()}%' : ''}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: Theme.of(
-                    context,
-                  ).textTheme.labelSmall?.copyWith(color: colorScheme.primary),
+                trailing: DownloadStateSwitcher(
+                  state: item.status,
+                  child: _buildActionButtons(context, item, colorScheme),
                 ),
-              ],
-              if (item.status == DownloadStatus.failed) ...[
-                const SizedBox(height: 4),
-                _buildDownloadFailureMessage(context, item, colorScheme),
-              ],
-            ],
-          ),
-          trailing: DownloadStateSwitcher(
-            state: item.status,
-            child: _buildActionButtons(context, item, colorScheme),
-          ),
+              ),
+      ),
+    );
+  }
+
+  /// A download as a Mornye desktop list row: the status in its own quiet
+  /// column and small gray glyphs in place of tonal circles.
+  Widget _buildDesktopQueueRow(
+    BuildContext context,
+    DownloadItem item,
+    ColorScheme colorScheme,
+  ) {
+    final cover = _buildDesktopCoverArt(item, colorScheme);
+    return DesktopDownloadRow(
+      cover: item.status == DownloadStatus.completed
+          ? Hero(
+              tag: 'cover_${item.id}',
+              transitionOnUserGestures: heroFollowsBackSwipe(context),
+              child: cover,
+            )
+          : cover,
+      title: item.track.name,
+      subtitle: ClickableArtistName(
+        artistName: item.track.artistName,
+        artistId: item.track.artistId,
+        coverUrl: item.track.coverUrl,
+        extensionId: item.track.source,
+        style: TextStyle(
+          fontSize: 11,
+          height: 14 / 11,
+          color: colorScheme.onSurfaceVariant,
+        ),
+      ),
+      status: _buildDesktopDownloadStatus(context, item, colorScheme),
+      actions: _buildDesktopDownloadActions(context, item, colorScheme),
+      moreTooltip: MaterialLocalizations.of(context).showMenuTooltip,
+      onMenu: (position) =>
+          _showDownloadItemMenu(context, item, position: position),
+      onLongPress: () => _showDownloadItemMenu(context, item),
+      onTap: switch (item.status) {
+        DownloadStatus.completed => songRowTap(
+          ref,
+          openDetails: () => _navigateToMetadataScreen(item),
+          play: () => _playCompletedDownload(item),
+        ),
+        DownloadStatus.failed ||
+        DownloadStatus.skipped => () => _showDownloadErrorDialog(context, item),
+        _ => null,
+      },
+    );
+  }
+
+  Widget _buildDesktopCoverArt(DownloadItem item, ColorScheme colorScheme) {
+    final placeholder = ColoredBox(
+      color: colorScheme.surfaceContainerHighest,
+      child: Center(
+        child: AppIcon.adaptive(
+          Icons.music_note,
+          size: 16,
+          color: colorScheme.onSurfaceVariant,
         ),
       ),
     );
+    final url = item.track.coverUrl;
+    if (url == null) return placeholder;
+    return CachedCoverImage(
+      imageUrl: url,
+      width: DesktopDownloadLayout.cover,
+      height: DesktopDownloadLayout.cover,
+      memCacheWidth: 102,
+      placeholder: (_, _) => placeholder,
+      errorWidget: (_, _, _) => placeholder,
+    );
+  }
+
+  /// The row's status column: a thin bar over the progress line while it
+  /// downloads, Waiting in line, or the error once it failed.
+  Widget? _buildDesktopDownloadStatus(
+    BuildContext context,
+    DownloadItem item,
+    ColorScheme colorScheme,
+  ) {
+    final l10n = context.l10n;
+    final gray = TextStyle(
+      fontSize: 11,
+      height: 14 / 11,
+      color: colorScheme.onSurfaceVariant,
+    );
+    Widget line(String text, {TextStyle? style, int maxLines = 1}) => Text(
+      text,
+      maxLines: maxLines,
+      overflow: TextOverflow.ellipsis,
+      style: style ?? gray,
+    );
+    Widget withBar(double value, String text) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DesktopDownloadBar(value: value),
+        const SizedBox(height: 5),
+        line(text),
+      ],
+    );
+    switch (item.status) {
+      case DownloadStatus.downloading:
+        return SmoothedProgressBuilder(
+          builder: (context, progress, child) => withBar(
+            progress,
+            _formatDownloadStatusLine(context, item, visualProgress: progress),
+          ),
+        );
+      case DownloadStatus.finalizing:
+        final upload = item.preparationStage == 'network_upload';
+        final uploaded = upload && item.bytesTotal > 0
+            ? item.bytesReceived / item.bytesTotal
+            : null;
+        return withBar(
+          uploaded ?? 1,
+          upload
+              ? '${l10n.networkUploading}${uploaded == null ? '' : ' • ${(100 * uploaded).round()}%'}'
+              : l10n.queueFinalizingDownload,
+        );
+      case DownloadStatus.queued:
+        return line(l10n.desktopDownloadsQueued);
+      case DownloadStatus.failed:
+        if (item.errorType == DownloadErrorType.rateLimit) {
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              line(
+                l10n.queueRateLimitTitle,
+                style: gray.copyWith(
+                  color: colorScheme.onSurface,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+              line(l10n.queueRateLimitMessage, maxLines: 2),
+            ],
+          );
+        }
+        return line(
+          _localizedDownloadError(context, _downloadErrorForDisplay(item)),
+          style: gray.copyWith(color: colorScheme.error),
+          maxLines: 2,
+        );
+      case DownloadStatus.skipped:
+        return line(l10n.queueCancelledTitle);
+      case DownloadStatus.completed:
+        return null;
+    }
+  }
+
+  /// Two glyph slots per row, so the buttons line up down the list: the
+  /// row's second action (or a blank), then cancel, remove or a state mark.
+  List<Widget> _buildDesktopDownloadActions(
+    BuildContext context,
+    DownloadItem item,
+    ColorScheme colorScheme,
+  ) {
+    final l10n = context.l10n;
+    final notifier = ref.read(downloadQueueProvider.notifier);
+    const blank = SizedBox.square(dimension: DesktopDownloadLayout.glyphButton);
+    Widget mark(IconData icon, String label, Color color) => Semantics(
+      label: label,
+      child: ExcludeSemantics(
+        child: SizedBox.square(
+          dimension: DesktopDownloadLayout.glyphButton,
+          child: Icon(icon, size: 18, color: color),
+        ),
+      ),
+    );
+    switch (item.status) {
+      case DownloadStatus.queued:
+        return [
+          Consumer(
+            builder: (context, ref, _) {
+              // The download next in line has no Download next to offer.
+              final isNext = ref.watch(
+                downloadQueueProvider.select(
+                  (state) => state.queuedItems.firstOrNull?.id == item.id,
+                ),
+              );
+              return isNext
+                  ? blank
+                  : DesktopDownloadGlyphButton(
+                      icon: CupertinoIcons.forward_fill,
+                      size: 15,
+                      tooltip: l10n.queueDownloadNext,
+                      onPressed: () => notifier.downloadNext(item.id),
+                    );
+            },
+          ),
+          DesktopDownloadGlyphButton(
+            icon: CupertinoIcons.xmark_circle_fill,
+            tooltip: l10n.dialogCancel,
+            onPressed: () => notifier.cancelItem(item.id),
+          ),
+        ];
+      case DownloadStatus.downloading:
+        return [
+          blank,
+          DesktopDownloadGlyphButton(
+            icon: CupertinoIcons.xmark_circle_fill,
+            tooltip: l10n.actionStop,
+            onPressed: () => notifier.cancelItem(item.id),
+          ),
+        ];
+      case DownloadStatus.finalizing:
+        return [
+          blank,
+          Semantics(
+            label: l10n.queueFinalizingDownload,
+            child: SizedBox.square(
+              dimension: DesktopDownloadLayout.glyphButton,
+              child: Center(
+                child: SizedBox.square(
+                  dimension: 14,
+                  child: AppProgressIndicator.circular(
+                    strokeWidth: 2,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ];
+      case DownloadStatus.completed:
+        return [
+          blank,
+          ValueListenableBuilder<bool>(
+            valueListenable: _fileExistsListenable(item.filePath),
+            builder: (context, fileExists, _) => fileExists
+                ? mark(
+                    CupertinoIcons.checkmark_alt_circle_fill,
+                    l10n.queueDownloadCompleted,
+                    colorScheme.onSurfaceVariant,
+                  )
+                : mark(
+                    CupertinoIcons.exclamationmark_circle_fill,
+                    l10n.queueDownloadedFileMissing,
+                    colorScheme.error,
+                  ),
+          ),
+        ];
+      case DownloadStatus.failed:
+      case DownloadStatus.skipped:
+        final reselect = _requiresFolderReselection(item);
+        return [
+          DesktopDownloadGlyphButton(
+            icon: reselect
+                ? CupertinoIcons.folder_circle_fill
+                : CupertinoIcons.arrow_clockwise_circle_fill,
+            tooltip: reselect ? l10n.downloadFolderReselect : l10n.dialogRetry,
+            onPressed: reselect
+                ? () => _showDownloadErrorDialog(context, item)
+                : () => notifier.retryItem(item.id),
+          ),
+          DesktopDownloadGlyphButton(
+            icon: CupertinoIcons.xmark_circle_fill,
+            tooltip: l10n.dialogRemove,
+            onPressed: () => notifier.removeItem(item.id),
+          ),
+        ];
+    }
   }
 
   bool _requiresFolderReselection(DownloadItem item) =>
       item.status == DownloadStatus.failed &&
       item.networkDownloadFolder.isEmpty &&
+      !isExtensionSandboxPathError(item.error) &&
       (item.errorType == DownloadErrorType.permission ||
           item.error == safPermissionLostErrorMessage ||
           item.error == downloadFolderAccessLostErrorMessage);
@@ -232,6 +528,11 @@ extension _QueueTabItemWidgets on _QueueTabState {
     }
     if (raw == downloadFolderAccessLostErrorMessage) {
       return context.l10n.downloadErrorFolderAccessLost;
+    }
+    if (raw.startsWith(notFoundOnProviderPrefix)) {
+      return context.l10n.downloadErrorNotFoundOnProvider(
+        raw.substring(notFoundOnProviderPrefix.length),
+      );
     }
     return context.friendlyError(
       raw,
@@ -307,8 +608,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
             width: coverSize,
             height: coverSize,
             borderRadius: radius,
-            fadeInDuration: const Duration(milliseconds: 180),
-            fadeOutDuration: const Duration(milliseconds: 90),
           )
         : Container(
             width: coverSize,
@@ -390,44 +689,67 @@ extension _QueueTabItemWidgets on _QueueTabState {
     );
   }
 
-  /// The queued download's actions: a menu at [position] on desktop, a
-  /// sheet elsewhere.
-  Future<void> _showQueuedItemMenu(
+  /// A download's actions: a menu at [position] on desktop, a sheet
+  /// elsewhere. Only a queued download is reordered or cancelled here.
+  Future<void> _showDownloadItemMenu(
     BuildContext context,
     DownloadItem item, {
     Offset? position,
   }) {
     final notifier = ref.read(downloadQueueProvider.notifier);
+    final track = item.track;
+    final root = Navigator.of(context, rootNavigator: true).context;
+    final isQueued = item.status == DownloadStatus.queued;
+    final waiting = ref.read(downloadQueueProvider).queuedItems;
+    // A lone waiting download has nowhere to move, and the next one in line
+    // is already next.
+    final canMove = isQueued && waiting.skip(1).isNotEmpty;
+    final isNext = waiting.firstOrNull?.id == item.id;
     if (position != null && isDesktopPlatform) {
       return showContextMenu(
         context,
         position: position,
         groups: [
+          if (canMove)
+            [
+              if (!isNext)
+                ContextMenuAction(
+                  icon: Icons.skip_next,
+                  label: context.l10n.queueDownloadNext,
+                  onSelected: () => notifier.downloadNext(item.id),
+                ),
+              ContextMenuAction(
+                icon: Icons.arrow_upward,
+                label: context.l10n.queueMoveUp,
+                onSelected: () => notifier.moveQueuedItem(item.id, -1),
+              ),
+              ContextMenuAction(
+                icon: Icons.arrow_downward,
+                label: context.l10n.queueMoveDown,
+                onSelected: () => notifier.moveQueuedItem(item.id, 1),
+              ),
+            ],
           [
             ContextMenuAction(
-              icon: Icons.skip_next,
-              label: context.l10n.queueDownloadNext,
-              onSelected: () => notifier.downloadNext(item.id),
+              icon: Icons.album_outlined,
+              label: context.l10n.homeGoToAlbum,
+              onSelected: () => navigateToTrackAlbum(root, track),
             ),
             ContextMenuAction(
-              icon: Icons.arrow_upward,
-              label: context.l10n.queueMoveUp,
-              onSelected: () => notifier.moveQueuedItem(item.id, -1),
-            ),
-            ContextMenuAction(
-              icon: Icons.arrow_downward,
-              label: context.l10n.queueMoveDown,
-              onSelected: () => notifier.moveQueuedItem(item.id, 1),
+              icon: Icons.copy_all_rounded,
+              label: context.l10n.trackOptionCopyTrackAndArtist,
+              onSelected: () => copyTrackText(root, trackAndArtistText(track)),
             ),
           ],
-          [
-            ContextMenuAction(
-              icon: Icons.close,
-              label: context.l10n.dialogCancel,
-              destructive: true,
-              onSelected: () => notifier.cancelItem(item.id),
-            ),
-          ],
+          if (isQueued)
+            [
+              ContextMenuAction(
+                icon: Icons.close,
+                label: context.l10n.dialogCancel,
+                destructive: true,
+                onSelected: () => notifier.cancelItem(item.id),
+              ),
+            ],
         ],
       );
     }
@@ -438,32 +760,53 @@ extension _QueueTabItemWidgets on _QueueTabState {
         padding: EdgeInsets.only(bottom: ctx.tokens.gapLg),
         child: SettingsGroup(
           children: [
+            if (canMove) ...[
+              if (!isNext)
+                SettingsItem(
+                  icon: Icons.skip_next,
+                  showIconInMornye: true,
+                  title: context.l10n.queueDownloadNext,
+                  onTap: () {
+                    Navigator.of(ctx).pop();
+                    notifier.downloadNext(item.id);
+                  },
+                ),
+              SettingsItem(
+                icon: Icons.arrow_upward,
+                showIconInMornye: true,
+                title: context.l10n.queueMoveUp,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  notifier.moveQueuedItem(item.id, -1);
+                },
+              ),
+              SettingsItem(
+                icon: Icons.arrow_downward,
+                showIconInMornye: true,
+                title: context.l10n.queueMoveDown,
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  notifier.moveQueuedItem(item.id, 1);
+                },
+              ),
+            ],
             SettingsItem(
-              icon: Icons.skip_next,
+              icon: Icons.album_outlined,
               showIconInMornye: true,
-              title: context.l10n.queueDownloadNext,
+              title: context.l10n.homeGoToAlbum,
               onTap: () {
                 Navigator.of(ctx).pop();
-                notifier.downloadNext(item.id);
+                navigateToTrackAlbum(root, track);
               },
             ),
             SettingsItem(
-              icon: Icons.arrow_upward,
+              icon: Icons.copy_all_rounded,
               showIconInMornye: true,
-              title: context.l10n.queueMoveUp,
-              onTap: () {
-                Navigator.of(ctx).pop();
-                notifier.moveQueuedItem(item.id, -1);
-              },
-            ),
-            SettingsItem(
-              icon: Icons.arrow_downward,
-              showIconInMornye: true,
-              title: context.l10n.queueMoveDown,
+              title: context.l10n.trackOptionCopyTrackAndArtist,
               showDivider: false,
               onTap: () {
                 Navigator.of(ctx).pop();
-                notifier.moveQueuedItem(item.id, 1);
+                copyTrackText(root, trackAndArtistText(track));
               },
             ),
           ],
@@ -501,43 +844,55 @@ extension _QueueTabItemWidgets on _QueueTabState {
   ) {
     switch (item.status) {
       case DownloadStatus.queued:
-        return Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIconButton(
-              onPressed: () => ref
-                  .read(downloadQueueProvider.notifier)
-                  .downloadNext(item.id),
-              icon: Icon(Icons.skip_next, color: colorScheme.primary),
-              tooltip: context.l10n.queueDownloadNext,
-              style: IconButton.styleFrom(
-                backgroundColor: colorScheme.primaryContainer.withValues(
-                  alpha: 0.3,
-                ),
+        return Consumer(
+          builder: (context, ref, _) {
+            // The download next in line has no Download next to offer.
+            final isNext = ref.watch(
+              downloadQueueProvider.select(
+                (state) => state.queuedItems.firstOrNull?.id == item.id,
               ),
-            ),
-            const SizedBox(width: 4),
-            AppIconButton(
-              onPressed: () =>
-                  ref.read(downloadQueueProvider.notifier).cancelItem(item.id),
-              icon: Icon(Icons.close, color: colorScheme.error),
-              tooltip: context.l10n.dialogCancel,
-              style: IconButton.styleFrom(
-                backgroundColor: colorScheme.errorContainer.withValues(
-                  alpha: 0.3,
+            );
+            return Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (!isNext) ...[
+                  AppIconButton(
+                    onPressed: () => ref
+                        .read(downloadQueueProvider.notifier)
+                        .downloadNext(item.id),
+                    icon: Icon(
+                      Icons.skip_next,
+                      color: colorScheme.onPrimaryContainer,
+                    ),
+                    tooltip: context.l10n.queueDownloadNext,
+                    style: IconButton.styleFrom(
+                      backgroundColor: colorScheme.primaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 4),
+                ],
+                AppIconButton(
+                  onPressed: () => ref
+                      .read(downloadQueueProvider.notifier)
+                      .cancelItem(item.id),
+                  icon: Icon(Icons.close, color: colorScheme.onErrorContainer),
+                  tooltip: context.l10n.dialogCancel,
+                  style: IconButton.styleFrom(
+                    backgroundColor: colorScheme.errorContainer,
+                  ),
                 ),
-              ),
-            ),
-          ],
+              ],
+            );
+          },
         );
       case DownloadStatus.downloading:
         return AppIconButton(
           onPressed: () =>
               ref.read(downloadQueueProvider.notifier).cancelItem(item.id),
-          icon: Icon(Icons.stop, color: colorScheme.error),
+          icon: Icon(Icons.stop, color: colorScheme.onErrorContainer),
           tooltip: context.l10n.actionStop,
           style: IconButton.styleFrom(
-            backgroundColor: colorScheme.errorContainer.withValues(alpha: 0.3),
+            backgroundColor: colorScheme.errorContainer,
           ),
         );
       case DownloadStatus.finalizing:
@@ -633,15 +988,13 @@ extension _QueueTabItemWidgets on _QueueTabState {
                         .retryItem(item.id),
               icon: Icon(
                 requiresFolderReselection ? Icons.folder_open : Icons.refresh,
-                color: colorScheme.primary,
+                color: colorScheme.onPrimaryContainer,
               ),
               tooltip: requiresFolderReselection
                   ? context.l10n.downloadFolderReselect
                   : context.l10n.dialogRetry,
               style: IconButton.styleFrom(
-                backgroundColor: colorScheme.primaryContainer.withValues(
-                  alpha: 0.3,
-                ),
+                backgroundColor: colorScheme.primaryContainer,
               ),
             ),
             const SizedBox(width: 4),
@@ -651,15 +1004,13 @@ extension _QueueTabItemWidgets on _QueueTabState {
               icon: Icon(
                 Icons.close,
                 color: item.status == DownloadStatus.failed
-                    ? colorScheme.error
+                    ? colorScheme.onErrorContainer
                     : colorScheme.onSurfaceVariant,
               ),
               tooltip: context.l10n.dialogRemove,
               style: item.status == DownloadStatus.failed
                   ? IconButton.styleFrom(
-                      backgroundColor: colorScheme.errorContainer.withValues(
-                        alpha: 0.3,
-                      ),
+                      backgroundColor: colorScheme.errorContainer,
                     )
                   : null,
             ),
@@ -695,19 +1046,30 @@ extension _QueueTabItemWidgets on _QueueTabState {
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     // Grid badges line up with the card's other corner overlays.
     final badgeInset = size == null ? 4.0 : 0.0;
+    Widget artwork(Widget child) => TrackArtworkThumbnail(
+      source: item.historyItem?.originFilePath ?? item.filePath,
+      title: item.trackName,
+      artist: item.artistName,
+      album: item.albumName,
+      size: size,
+      radius: size == null ? 0 : 8,
+      child: child,
+    );
 
     // Scanned SAF tracks also recover artwork after a transient provider error.
     if (isDownloaded || item.filePath.startsWith('content://')) {
       return OfflineAvailabilityCover(
         item: item,
         inset: badgeInset,
-        child: ValueListenableBuilder<int>(
-          valueListenable: _embeddedCoverVersion,
-          builder: (context, _, child) => _buildUnifiedCoverImageInner(
-            item,
-            colorScheme,
-            isDownloaded,
-            size,
+        child: artwork(
+          ValueListenableBuilder<int>(
+            valueListenable: _embeddedCoverListenable(item.filePath),
+            builder: (context, _, child) => _buildUnifiedCoverImageInner(
+              item,
+              colorScheme,
+              isDownloaded,
+              size,
+            ),
           ),
         ),
       );
@@ -716,11 +1078,8 @@ extension _QueueTabItemWidgets on _QueueTabState {
     return OfflineAvailabilityCover(
       item: item,
       inset: badgeInset,
-      child: _buildUnifiedCoverImageInner(
-        item,
-        colorScheme,
-        isDownloaded,
-        size,
+      child: artwork(
+        _buildUnifiedCoverImageInner(item, colorScheme, isDownloaded, size),
       ),
     );
   }
@@ -796,17 +1155,10 @@ extension _QueueTabItemWidgets on _QueueTabState {
           recoverDocument: false,
         );
       }
-      final animated = Stack(
-        fit: StackFit.expand,
-        children: [
-          backdrop,
-          AnimatedOpacity(
-            opacity: frame == null ? 0.0 : 1.0,
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            child: child,
-          ),
-        ],
+      final animated = _LocalCoverFade(
+        loaded: frame != null,
+        backdrop: backdrop,
+        child: child,
       );
       if (size == null) return animated;
       return SizedBox(width: size, height: size, child: animated);
@@ -828,7 +1180,16 @@ extension _QueueTabItemWidgets on _QueueTabState {
             gaplessPlayback: true,
             frameBuilder: (context, child, frame, wasSynchronouslyLoaded) =>
                 fadeInFileImage(child, frame, wasSynchronouslyLoaded),
-            errorBuilder: (context, error, stackTrace) => buildPlaceholder(),
+            errorBuilder: (context, error, stackTrace) => item.coverUrl != null
+                ? CachedCoverImage(
+                    imageUrl: item.coverUrl!,
+                    width: size,
+                    height: size,
+                    memCacheWidth: cacheSize,
+                    placeholder: (context, url) => buildPlaceholder(),
+                    errorWidget: (context, url, error) => buildPlaceholder(),
+                  )
+                : buildPlaceholder(),
           ),
         );
       }
@@ -843,8 +1204,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
         borderRadius: BorderRadius.circular(8),
         placeholder: (context, url) => buildPlaceholder(),
         errorWidget: (context, url, error) => buildPlaceholder(),
-        fadeInDuration: const Duration(milliseconds: 180),
-        fadeOutDuration: const Duration(milliseconds: 90),
       );
     }
 
@@ -923,6 +1282,38 @@ extension _QueueTabItemWidgets on _QueueTabState {
     );
   }
 
+  /// The striped Songs header's menu, as the reference app's: every column
+  /// but Title by name, checked while shown; a choice shows or hides it.
+  void _showSongColumnsMenu(
+    BuildContext context,
+    Offset position,
+    Set<String> hidden,
+  ) {
+    final columns = [
+      for (final column in _stripedSongColumns)
+        if (column != TrackTableColumn.title)
+          (column: column, label: trackTableColumnLabel(context, column)),
+    ]..sort((a, b) => a.label.compareTo(b.label));
+    showContextMenu(
+      context,
+      position: position,
+      groups: [
+        [
+          for (final (:column, :label) in columns)
+            ContextMenuAction(
+              icon: Icons.view_column_outlined,
+              label: label,
+              checked: !hidden.contains(column.name),
+              onSelected: () => setDesktopSongsColumnHidden(
+                column.name,
+                !hidden.contains(column.name),
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+
   /// The desktop Songs table, after the [leadCount] active downloads. Songs
   /// load in pages already sorted, so the header sorts through the Library
   /// sort modes.
@@ -950,7 +1341,11 @@ extension _QueueTabItemWidgets on _QueueTabState {
       'album-desc' => (column: TrackTableColumn.album, ascending: false),
       _ => null,
     };
-    final inset = EdgeInsets.symmetric(horizontal: wideListInset(context));
+    // The striped table spans the pane, as a native table does.
+    final striped = _songsTableLayout(context, filterMode);
+    final inset = EdgeInsets.symmetric(
+      horizontal: striped ? 0 : wideListInset(context),
+    );
     return SliverMainAxisGroup(
       slivers: [
         if (leadCount > 0)
@@ -963,69 +1358,80 @@ extension _QueueTabItemWidgets on _QueueTabState {
           ),
         SliverPadding(
           padding: inset,
-          sliver: SliverTrackTable(
-            rows: table.rows,
-            uniformRowHeight: true,
-            columns: const [
-              TrackTableColumn.title,
-              TrackTableColumn.artist,
-              TrackTableColumn.album,
-              TrackTableColumn.quality,
-              TrackTableColumn.duration,
-            ],
-            selectedIds: _selectedIds,
-            onSelect: _applyDesktopClick,
-            // A click does what a tap does on a phone: by the Library song
-            // tap setting, plays as the row's button does or opens the
-            // details.
-            onActivate: (id) {
-              final item = byId[id];
-              if (item == null) return;
-              songRowTap(
-                ref,
-                path: item.filePath,
-                openDetails: openAction(item),
-                play: () => _LibraryPlaybackButton.run(
+          sliver: ValueListenableBuilder<Set<String>>(
+            valueListenable: desktopSongsHiddenColumns,
+            builder: (context, hidden, _) => SliverTrackTable(
+              rows: table.rows,
+              uniformRowHeight: true,
+              libraryLayout: striped,
+              // The striped table shows quality last, as nothing else on the
+              // page does.
+              columns: striped
+                  ? [
+                      for (final column in _stripedSongColumns)
+                        if (!hidden.contains(column.name)) column,
+                    ]
+                  : const [
+                      TrackTableColumn.title,
+                      TrackTableColumn.artist,
+                      TrackTableColumn.album,
+                      TrackTableColumn.quality,
+                      TrackTableColumn.duration,
+                    ],
+              selectedIds: _selectedIds,
+              onSelect: _applyDesktopClick,
+              // A click does what a tap does on a phone, by the song tap
+              // setting; the striped table plays on a double click or Enter.
+              onActivate: (id) {
+                final item = byId[id];
+                if (item == null) return;
+                void play() => _LibraryPlaybackButton.run(
                   ref,
                   _libraryPlaybackKey(item),
                   () => _playLibraryItem(item, items),
-                ),
-              )();
-            },
-            onContextMenu: (id, position) {
-              final item = byId[id];
-              if (item == null) return;
-              _showLibraryItemMenu(
-                context,
-                item,
-                items,
-                position,
-                onOpenDetails: openAction(item),
-              );
-            },
-            sort: sort,
-            sortableColumns: const {
-              TrackTableColumn.title,
-              TrackTableColumn.artist,
-              TrackTableColumn.album,
-            },
-            onSort: (next) {
-              final mode = switch (next) {
-                null => 'latest',
-                (column: TrackTableColumn.title, ascending: true) => 'a-z',
-                (column: TrackTableColumn.title, ascending: false) => 'z-a',
-                (column: TrackTableColumn.artist, ascending: true) =>
-                  'artist-asc',
-                (column: TrackTableColumn.artist, ascending: false) =>
-                  'artist-desc',
-                (column: TrackTableColumn.album, ascending: true) =>
-                  'album-asc',
-                (column: TrackTableColumn.album, ascending: false) =>
-                  'album-desc',
-                _ => _sortMode,
-              };
-              _setSortMode(mode);
-            },
+                );
+                if (striped) return play();
+                songRowTap(ref, openDetails: openAction(item), play: play)();
+              },
+              onContextMenu: (id, position) {
+                final item = byId[id];
+                if (item == null) return;
+                _showLibraryItemMenu(
+                  context,
+                  item,
+                  items,
+                  position,
+                  onOpenDetails: openAction(item),
+                );
+              },
+              onHeaderContextMenu: striped
+                  ? (position) =>
+                        _showSongColumnsMenu(context, position, hidden)
+                  : null,
+              sort: sort,
+              sortableColumns: const {
+                TrackTableColumn.title,
+                TrackTableColumn.artist,
+                TrackTableColumn.album,
+              },
+              onSort: (next) {
+                final mode = switch (next) {
+                  null => 'latest',
+                  (column: TrackTableColumn.title, ascending: true) => 'a-z',
+                  (column: TrackTableColumn.title, ascending: false) => 'z-a',
+                  (column: TrackTableColumn.artist, ascending: true) =>
+                    'artist-asc',
+                  (column: TrackTableColumn.artist, ascending: false) =>
+                    'artist-desc',
+                  (column: TrackTableColumn.album, ascending: true) =>
+                    'album-asc',
+                  (column: TrackTableColumn.album, ascending: false) =>
+                    'album-desc',
+                  _ => _sortMode,
+                };
+                _setSortMode(mode);
+              },
+            ),
           ),
         ),
       ],
@@ -1088,10 +1494,18 @@ extension _QueueTabItemWidgets on _QueueTabState {
                     (_songTableByMode[filterMode]?.openAction ?? openAction)(
                       item,
                     )(),
-                path: item.filePath,
               ),
             ),
             playback: mediaItemPlaybackUiProvider(_libraryPlaybackKey(item)),
+            genre: item.historyItem?.genre ?? item.localItem?.genre,
+            favorite: libraryCollectionsProvider.select(
+              (state) => state.containsLovedKey(item.collectionKey),
+            ),
+            onToggleFavorite: () => ref
+                .read(libraryCollectionsProvider.notifier)
+                .toggleLoved(item.toTrack()),
+            explicit:
+                item.localItem?.explicit ?? item.historyItem?.explicit ?? false,
           );
       rows.add(row);
       rowByItem[item] = row;
@@ -1117,13 +1531,12 @@ extension _QueueTabItemWidgets on _QueueTabState {
     required List<LocalLibraryItem> localNavigationItems,
     required int? localNavigationIndex,
     required List<UnifiedLibraryItem> libraryItems,
-    bool playlistDragEnabled = false,
+    // Null where the playlist drag around the song takes the long press.
+    required VoidCallback? onLongPress,
   }) {
     final fileExistsListenable = _fileExistsListenable(item.filePath);
     final isSelected = _selectedIds.contains(item.id);
-    final date = item.addedAt;
-    final dateStr =
-        '${shortMonthNames[date.month - 1]} ${date.day}, ${date.hour.toString().padLeft(2, '0')}:${date.minute.toString().padLeft(2, '0')}';
+    final dateStr = libraryRowDate(context, item.addedAt);
 
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     final quality = item.qualityForMode(_libraryQualityLabelMode);
@@ -1145,6 +1558,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     final playbackKey = _libraryPlaybackKey(item);
     final leading = Hero(
       tag: 'cover_lib_${item.id}',
+      transitionOnUserGestures: heroFollowsBackSwipe(context),
       child: _buildUnifiedCoverImage(
         item,
         colorScheme,
@@ -1229,7 +1643,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
     // A song whose file is missing has no play action and keeps opening.
     final tap = songRowTap(
       ref,
-      path: item.filePath,
       openDetails: open,
       play: () => fileExistsListenable.value
           ? _LibraryPlaybackButton.run(ref, playbackKey, play)
@@ -1249,7 +1662,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
               onPlay: play,
             ),
             onOpenDetails: open,
-            path: item.filePath,
           );
         }
         return Tooltip(
@@ -1262,8 +1674,11 @@ extension _QueueTabItemWidgets on _QueueTabState {
         );
       },
     );
-    final swipe = libraryItemQueueSwipe(ref, item);
-    Widget card({bool current = false, bool playing = false}) => TrackCard(
+    Widget card({
+      bool current = false,
+      bool playing = false,
+      QueueSwipeActions? swipe,
+    }) => TrackCard(
       isSelectionMode: _isSelectionMode,
       isSelected: isSelected,
       isCurrent: current,
@@ -1281,11 +1696,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         position,
         onOpenDetails: open,
       ),
-      onLongPress: playlistDragEnabled
-          ? null
-          : _isSelectionMode
-          ? () => _selectRangeTo(item.id, libraryItems)
-          : () => _enterSelectionMode(item.id),
+      onLongPress: onLongPress,
       leading: leading,
       title: item.trackName,
       subtitle: subtitle,
@@ -1297,11 +1708,15 @@ extension _QueueTabItemWidgets on _QueueTabState {
       label: context.l10n.a11yTrackByArtist(item.trackName, item.artistName),
       selected: isSelected,
       // Rows follow their own file, so a track change rebuilds only the rows
-      // involved.
+      // involved, and queueSwipe subscribes on this leaf Consumer's ref.
       child: Consumer(
         builder: (context, ref, _) {
           final playback = ref.watch(mediaItemPlaybackUiProvider(playbackKey));
-          return card(current: playback.isCurrent, playing: playback.isPlaying);
+          return card(
+            current: playback.isCurrent,
+            playing: playback.isPlaying,
+            swipe: libraryItemQueueSwipe(ref, item),
+          );
         },
       ),
     );
@@ -1316,7 +1731,8 @@ extension _QueueTabItemWidgets on _QueueTabState {
     required List<LocalLibraryItem> localNavigationItems,
     required int? localNavigationIndex,
     required List<UnifiedLibraryItem> libraryItems,
-    bool playlistDragEnabled = false,
+    // Null where the playlist drag around the song takes the long press.
+    required VoidCallback? onLongPress,
   }) {
     final fileExistsListenable = _fileExistsListenable(item.filePath);
     final isSelected = _selectedIds.contains(item.id);
@@ -1335,7 +1751,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
     // A song whose file is missing has no play action and keeps opening.
     final tap = songRowTap(
       ref,
-      path: item.filePath,
       openDetails: open,
       play: () => fileExistsListenable.value
           ? _LibraryPlaybackButton.run(ref, playbackKey, play)
@@ -1360,13 +1775,10 @@ extension _QueueTabItemWidgets on _QueueTabState {
         position,
         onOpenDetails: open,
       ),
-      onLongPress: playlistDragEnabled
-          ? null
-          : _isSelectionMode
-          ? () => _selectRangeTo(item.id, libraryItems)
-          : () => _enterSelectionMode(item.id),
+      onLongPress: onLongPress,
       cover: Hero(
         tag: 'cover_lib_${item.id}',
+        transitionOnUserGestures: heroFollowsBackSwipe(context),
         child: _buildUnifiedCoverImage(item, colorScheme),
       ),
       overlays: [
@@ -1419,7 +1831,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
                     ),
                     onOpenDetails: open,
                     size: SongRowButtonSize.grid,
-                    path: item.filePath,
                   );
                 }
                 return Tooltip(
@@ -1582,7 +1993,7 @@ class _LibraryPlaybackButton extends ConsumerWidget {
         minimumSize: Size.square(context.tokens.minTouchTarget),
         backgroundColor: material
             ? colorScheme.secondaryContainer
-            : colorScheme.primaryContainer.withValues(alpha: 0.3),
+            : colorScheme.primaryContainer,
       ),
     );
   }
@@ -1611,4 +2022,67 @@ class _LibrarySongTableRows {
   /// Opens a song's details with the latest build's navigation lists, for
   /// the details buttons of rows kept from an earlier build.
   VoidCallback Function(UnifiedLibraryItem item) openAction;
+}
+
+/// Fades a decoded local cover in over [backdrop], then drops the backdrop
+/// and the stack, so a settled row paints the cover alone.
+class _LocalCoverFade extends StatefulWidget {
+  const _LocalCoverFade({
+    required this.loaded,
+    required this.backdrop,
+    required this.child,
+  });
+
+  final bool loaded;
+  final Widget backdrop;
+  final Widget child;
+
+  @override
+  State<_LocalCoverFade> createState() => _LocalCoverFadeState();
+}
+
+class _LocalCoverFadeState extends State<_LocalCoverFade> {
+  final GlobalKey _childKey = GlobalKey();
+  late bool _settled = widget.loaded;
+
+  @override
+  void didUpdateWidget(_LocalCoverFade oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.loaded) {
+      _settled = false;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final keyedChild = KeyedSubtree(key: _childKey, child: widget.child);
+    if (widget.loaded &&
+        (_settled ||
+            MediaQuery.disableAnimationsOf(context) ||
+            Scrollable.recommendDeferredLoadingForContext(context))) {
+      _settled = true;
+      return keyedChild;
+    }
+    final motion = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 180), Curves.easeOutCubic),
+    );
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        widget.backdrop,
+        AnimatedOpacity(
+          opacity: widget.loaded ? 1.0 : 0.0,
+          duration: motion.duration,
+          curve: motion.curve,
+          onEnd: () {
+            if (mounted && widget.loaded && !_settled) {
+              setState(() => _settled = true);
+            }
+          },
+          child: keyedChild,
+        ),
+      ],
+    );
+  }
 }

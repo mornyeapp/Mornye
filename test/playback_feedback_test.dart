@@ -232,4 +232,37 @@ void main() {
     expect(find.text('Cannot open file: Cannot Open'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a song whose file is gone is named when it leaves the queue', (
+    tester,
+  ) async {
+    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    final runtime = MusicPlayerRuntime();
+    addTearDown(runtime.dispose);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [musicPlayerRuntimeProvider.overrideWithValue(runtime)],
+        child: MaterialApp(
+          locale: const Locale('en'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (_, child) =>
+              AppScaffoldMessenger(child: PlaybackFeedback(child: child!)),
+          home: const Scaffold(body: SizedBox.expand()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    runtime.notifyMissingSong('Gone Song');
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        'The file of Gone Song is gone, so it was taken out of the queue',
+      ),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(seconds: 4));
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
 }

@@ -21,9 +21,7 @@ void main() {
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
 
-    testWidgets('$style: Sync sound settings is an off switch row', (
-      tester,
-    ) async {
+    testWidgets('$style: each sync group is an off switch row', (tester) async {
       SharedPreferences.setMockInitialValues({
         LinkClientStore.serversKey: jsonEncode([
           const LinkServerRecord(
@@ -53,27 +51,59 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
 
-      // The same switch row as the other phone options.
-      final row = find.widgetWithText(
-        SettingsSwitchItem,
-        _l10n.linkSyncSoundTitle,
-      );
-      expect(row, findsOneWidget);
-      expect(find.text(_l10n.linkSyncSoundSubtitle), findsOneWidget);
-      expect(tester.widget<SettingsSwitchItem>(row).value, isFalse);
+      // What always syncs is a row to read: no switch, nothing to tap.
+      final always = find.byKey(const ValueKey('link-sync-library'));
+      expect(always, findsOneWidget);
       expect(
-        find.descendant(of: row, matching: find.byType(AppSwitch)),
+        find.descendant(
+          of: always,
+          matching: find.text(_l10n.linkSyncLibraryTitle),
+        ),
         findsOneWidget,
       );
+      expect(find.text(_l10n.linkSyncLibrarySubtitle), findsOneWidget);
+      expect(
+        find.descendant(of: always, matching: find.byType(AppSwitch)),
+        findsNothing,
+      );
+      expect(tester.widget<SettingsItem>(always).onTap, isNull);
 
-      await tester.ensureVisible(row);
-      await tester.pump();
-      await tester.tap(find.text(_l10n.linkSyncSoundTitle));
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 500));
-      expect(tester.widget<SettingsSwitchItem>(row).value, isTrue);
+      // The same switch row as the other phone options, one per group.
       final prefs = await SharedPreferences.getInstance();
-      expect(prefs.getBool(LinkSoundSyncOptionNotifier.enabledKey), isTrue);
+      for (final (title, subtitle, preference) in [
+        (
+          _l10n.linkSyncSoundTitle,
+          _l10n.linkSyncSoundSubtitle,
+          LinkSoundSyncOptionNotifier.enabledKey,
+        ),
+        (
+          _l10n.linkSyncProfileTitle,
+          _l10n.linkSyncProfileSubtitle,
+          LinkSoundSyncOptionNotifier.profileKey,
+        ),
+        (
+          _l10n.linkSyncSettingsTitle,
+          _l10n.linkSyncSettingsSubtitle,
+          LinkSoundSyncOptionNotifier.appKey,
+        ),
+      ]) {
+        final row = find.widgetWithText(SettingsSwitchItem, title);
+        expect(row, findsOneWidget);
+        expect(find.text(subtitle), findsOneWidget);
+        expect(tester.widget<SettingsSwitchItem>(row).value, isFalse);
+        expect(
+          find.descendant(of: row, matching: find.byType(AppSwitch)),
+          findsOneWidget,
+        );
+
+        await tester.ensureVisible(row);
+        await tester.pump();
+        await tester.tap(find.text(title));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.widget<SettingsSwitchItem>(row).value, isTrue);
+        expect(prefs.getBool(preference), isTrue);
+      }
 
       await tester.pumpWidget(const SizedBox());
       await tester.pump();

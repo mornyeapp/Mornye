@@ -2,6 +2,8 @@ import 'dart:convert';
 import 'dart:math';
 
 import 'package:crypto/crypto.dart';
+import 'package:flutter/foundation.dart' show immutable;
+import 'package:mornye/services/media_kind.dart';
 
 /// Mornye Link: the phone app talking to the desktop app over the local
 /// network. Wire constants and models shared by the desktop host and the
@@ -50,6 +52,48 @@ final _fileId = RegExp(r'^[0-9a-f]{32}$');
 
 /// Whether [value] is a [TrackRef.fileId]: 32 lowercase hex characters.
 bool isLinkFileId(String? value) => value != null && _fileId.hasMatch(value);
+
+/// A normalized HTTPS origin entered by the person or suggested by a host.
+/// Public Link endpoints deliberately accept no path, query or fragment.
+String? linkPublicUrl(Object? value) {
+  if (value is! String || value.trim().isEmpty || value.length > 2048) {
+    return null;
+  }
+  final uri = Uri.tryParse(value.trim());
+  if (uri == null ||
+      uri.scheme != 'https' ||
+      uri.host.isEmpty ||
+      uri.userInfo.isNotEmpty ||
+      (uri.hasPort && (uri.port < 1 || uri.port > 65535)) ||
+      (uri.path.isNotEmpty && uri.path != '/') ||
+      uri.hasQuery ||
+      uri.hasFragment) {
+    return null;
+  }
+  return Uri(
+    scheme: 'https',
+    host: uri.host,
+    port: uri.hasPort ? uri.port : null,
+  ).toString();
+}
+
+/// The server's optional public TLS suggestion; it never becomes the user's
+/// configured public address without confirmation.
+@immutable
+class LinkPublicEndpoint {
+  const LinkPublicEndpoint({required this.url, this.tls = 'public'});
+
+  final String url;
+  final String tls;
+
+  Map<String, dynamic> toJson() => {'url': url, 'tls': tls};
+
+  static LinkPublicEndpoint? fromJson(Object? json) {
+    if (json is! Map || json['tls'] != 'public') return null;
+    final url = linkPublicUrl(json['url']);
+    return url == null ? null : LinkPublicEndpoint(url: url);
+  }
+}
 
 /// The [TrackRef.fileId] of the phone's file at [source] (a path or content
 /// URI) with [size] bytes: the same file keeps its id, so the desktop does
@@ -111,6 +155,10 @@ abstract final class LinkOps {
   static const history = 'history';
   static const historyArtwork = 'history/artwork';
 
+  /// Devices that can play through this host and the selected playback target.
+  static const devices = 'devices';
+  static const transfer = 'transfer';
+
   /// A phone's songs for the desktop's Library: GET `{"version"}` held,
   /// POST one page of [LinkPhoneSong]s.
   static const phoneCatalog = 'phone/catalog';
@@ -157,6 +205,7 @@ abstract final class LinkMessageTypes {
   /// Desktop to phone: delete a shared catalog song by {requestId, name}.
   /// Paths supplied by the desktop are never accepted.
   static const filesDeleteRequest = 'files.delete.request';
+  static const devices = 'devices';
 
   /// Phone to desktop: {requestId, name, deleted} or {error}.
   static const filesDeleted = 'files.deleted';
@@ -486,7 +535,8 @@ int? _int(Object? value) => value is num ? value.toInt() : null;
 
 /// A track as another device can resolve it: by desktop catalog id when the
 /// server matches, else ISRC, match key, then title and artist with the
-/// duration within two seconds.
+/// duration within two seconds. A [kind] other than a song names a station,
+/// episode or audiobook file that only the device playing it has.
 class TrackRef {
   const TrackRef({
     required this.title,
@@ -498,6 +548,7 @@ class TrackRef {
     this.songId,
     this.serverId,
     this.fileId,
+    this.kind = MediaKind.song,
   });
 
   final String title;
@@ -516,6 +567,10 @@ class TrackRef {
   /// received copy when its own Library lacks the track.
   final String? fileId;
 
+  /// What the entry is. Only a song is looked up on another device; other
+  /// kinds show as they are described and never count as not found.
+  final MediaKind kind;
+
   Map<String, dynamic> toJson() => {
     'title': title,
     'artist': artist,
@@ -526,6 +581,7 @@ class TrackRef {
     if (songId != null) 'songId': songId,
     if (serverId != null) 'serverId': serverId,
     if (fileId != null) 'fileId': fileId,
+    if (!kind.isSong) 'kind': kind.name,
   };
 
   /// This ref naming the uploaded file [fileId].
@@ -539,6 +595,7 @@ class TrackRef {
     songId: songId,
     serverId: serverId,
     fileId: fileId,
+    kind: kind,
   );
 
   static TrackRef? fromJson(Object? json) {
@@ -558,6 +615,7 @@ class TrackRef {
         final fileId? when isLinkFileId(fileId) => fileId,
         _ => null,
       },
+      kind: MediaKind.parse(json['kind']),
     );
   }
 
@@ -572,7 +630,8 @@ class TrackRef {
       other.matchKey == matchKey &&
       other.songId == songId &&
       other.serverId == serverId &&
-      other.fileId == fileId;
+      other.fileId == fileId &&
+      other.kind == kind;
 
   @override
   int get hashCode => Object.hash(
@@ -585,6 +644,7 @@ class TrackRef {
     songId,
     serverId,
     fileId,
+    kind,
   );
 }
 
@@ -844,6 +904,13 @@ abstract final class LinkHostFeatures {
   /// The host runs file changes on its songs ([LinkOps.libraryJobs]).
   static const libraryJobs = 'library.jobs';
 
+  /// The host exposes a multi-device playback target ([LinkOps.devices]).
+  /// This is opt-in: hosts must not treat a missing feature list as support.
+  static const connectDevices = 'connect.devices';
+
+  /// Pairing that asks the host for approval instead of requiring a PIN.
+  static const pairRequest = 'pair.request';
+
   static const all = [downloads, open, libraryJobs];
 }
 
@@ -858,6 +925,7 @@ class LinkServerInfo {
     required this.pairing,
     this.platform = '',
     this.features,
+    this.publicEndpoint,
   });
 
   final String serverId;
@@ -875,6 +943,9 @@ class LinkServerInfo {
   /// [LinkHostFeatures] the host has; null when not told (all of them).
   final List<String>? features;
 
+  /// Public HTTPS endpoint the user may choose to save.
+  final LinkPublicEndpoint? publicEndpoint;
+
   Map<String, dynamic> toJson() => {
     'serverId': serverId,
     'name': name,
@@ -884,6 +955,7 @@ class LinkServerInfo {
     'pairing': pairing,
     if (platform.isNotEmpty) 'platform': platform,
     'features': ?features,
+    if (publicEndpoint != null) 'public': publicEndpoint!.toJson(),
   };
 
   static LinkServerInfo? fromJson(Object? json) {
@@ -900,6 +972,7 @@ class LinkServerInfo {
       pairing: json['pairing'] == true,
       platform: _string(json['platform']) ?? '',
       features: linkHostFeaturesFromJson(json['features']),
+      publicEndpoint: LinkPublicEndpoint.fromJson(json['public']),
     );
   }
 }

@@ -38,6 +38,7 @@ jobs:
             dart:
               - 'third_party/audio_service/**'
               - 'third_party/mornye_discord/**'
+              - 'third_party/mornye_symbols/**'
               - 'lib/**'
               - 'test/**'
               - 'integration_test/**'
@@ -46,9 +47,9 @@ jobs:
               - 'pubspec.yaml'
               - 'pubspec.lock'
               - 'analysis_options.yaml'
-              - 'l10n.yaml'
               - '.fvmrc'
               - 'scripts/prepare_flutter_sdk.dart'
+              - 'scripts/gen_l10n.dart'
               - 'patches/flutter/**'
               - '.github/workflows/ci.yml'
             rust:
@@ -62,6 +63,7 @@ jobs:
             ios:
               - 'third_party/audio_service/**'
               - 'third_party/mornye_discord/**'
+              - 'third_party/mornye_symbols/**'
               - 'scripts/setup_discord_sdk.sh'
               - 'scripts/prepare_discord_sdk.py'
               - 'scripts/test_prepare_discord_sdk.py'
@@ -72,6 +74,7 @@ jobs:
               - 'scripts/flutter_git_commit.sh'
               - 'scripts/test_flutter_git_commit.py'
               - 'scripts/prepare_flutter_sdk.dart'
+              - 'scripts/gen_l10n.dart'
               - 'patches/flutter/**'
               - 'scripts/check_backend_ios.py'
               - 'scripts/test_check_backend_ios.py'
@@ -79,12 +82,12 @@ jobs:
               - 'assets/**'
               - 'pubspec.yaml'
               - 'pubspec.lock'
-              - 'l10n.yaml'
               - '.fvmrc'
               - '.github/workflows/ci.yml'
             android:
               - 'third_party/audio_service/**'
               - 'third_party/mornye_discord/**'
+              - 'third_party/mornye_symbols/**'
               - 'scripts/setup_discord_sdk.sh'
               - 'scripts/prepare_discord_sdk.py'
               - 'scripts/test_prepare_discord_sdk.py'
@@ -96,6 +99,7 @@ jobs:
               - 'scripts/flutter_git_commit.sh'
               - 'scripts/test_flutter_git_commit.py'
               - 'scripts/prepare_flutter_sdk.dart'
+              - 'scripts/gen_l10n.dart'
               - 'patches/flutter/**'
               - 'scripts/build_rust_backend.sh'
               - 'scripts/check_backend_apk.py'
@@ -104,9 +108,19 @@ jobs:
               - 'assets/**'
               - 'pubspec.yaml'
               - 'pubspec.lock'
-              - 'l10n.yaml'
               - '.fvmrc'
               - '.github/workflows/ci.yml'
+
+  release-notes:
+    name: Release notes
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Test the release notes script
+        run: python3 -m unittest discover -s scripts -p 'test_release_notes.py'
 
   flutter:
     name: Flutter analyze & test
@@ -136,10 +150,12 @@ jobs:
         run: dart scripts/prepare_flutter_sdk.dart
 
       - name: Get Flutter dependencies
-        run: flutter pub get
+        run: |
+          flutter pub get
+          dart scripts/gen_l10n.dart
 
       - name: Check formatting
-        run: dart format --output=none --set-exit-if-changed lib test integration_test scripts/prepare_flutter_sdk.dart
+        run: dart format --output=none --set-exit-if-changed lib test integration_test scripts/prepare_flutter_sdk.dart scripts/gen_l10n.dart
 
       - name: Analyze
         run: flutter analyze
@@ -212,8 +228,8 @@ jobs:
             ~/.cargo/registry/cache
             ~/.cargo/git/db
             rust_backend/target
-          key: cargo-${{ runner.os }}-rust-ios-${{ hashFiles('rust_backend/rust-toolchain.toml') }}-${{ hashFiles('rust_backend/Cargo.lock') }}
-          restore-keys: cargo-${{ runner.os }}-rust-ios-${{ hashFiles('rust_backend/rust-toolchain.toml') }}-
+          key: cargo-${{ runner.os }}-rust-ios-${{ hashFiles('rust_backend/rust-toolchain.toml', 'scripts/build_rust_backend.sh') }}-${{ hashFiles('rust_backend/Cargo.lock') }}
+          restore-keys: cargo-${{ runner.os }}-rust-ios-${{ hashFiles('rust_backend/rust-toolchain.toml', 'scripts/build_rust_backend.sh') }}-
 
       - name: Build iOS device and universal simulator XCFramework
         run: bash scripts/build_rust_backend.sh ios
@@ -237,6 +253,7 @@ jobs:
       - name: Configure Rust application pods
         run: |
           flutter pub get
+          dart scripts/gen_l10n.dart
           cd ios
           pod install
 
@@ -244,13 +261,15 @@ jobs:
         run: |
           python3 -m unittest discover -s scripts -p 'test_check_backend_ios.py'
           python3 -m unittest discover -s scripts -p 'test_flutter_git_commit.py'
-          flutter build ios --release --no-codesign --target lib/main.dart
+          flutter build ios --release --no-codesign --target lib/main.dart --dart-define=MORNYE_MOBILE=true
           test -s build/ios/iphoneos/Runner.app/Extensions/LinkNowPlaying.appex/LinkNowPlaying
           if [[ "$MORNYE_DISCORD_SDK" == "1" ]]; then
             test -f build/ios/iphoneos/Runner.app/Frameworks/discord_partner_sdk.framework/discord_partner_sdk
             test -f build/ios/iphoneos/Runner.app/Frameworks/mornye_discord.framework/Discord-License-Notices.txt
           fi
+          # Flutter 3.50.1 strips Runner's static Rust symbols; read them from its dSYM.
           python3 scripts/check_backend_ios.py build/ios/iphoneos/Runner.app \
+            --dsym build/ios/Release-iphoneos/Runner.app.dSYM \
             --backend rust --archs arm64 --platform ios --release
 
   android:
@@ -316,7 +335,9 @@ jobs:
           passphrase: ${{ secrets.DISCORD_MOBILE_SDK_PASSPHRASE }}
 
       - name: Get Flutter dependencies
-        run: flutter pub get
+        run: |
+          flutter pub get
+          dart scripts/gen_l10n.dart
 
       - name: Configure Flutter SDK for Gradle
         run: echo "flutter.sdk=$FLUTTER_ROOT" > android/local.properties

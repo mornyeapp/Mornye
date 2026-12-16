@@ -1,12 +1,18 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/album_track_sort_provider.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 /// Picks how a Library album orders its songs, for the header. [songs] are
 /// the album's titles as the page shows them.
@@ -21,63 +27,79 @@ class AlbumTrackSortButton extends ConsumerWidget {
   final List<String> songs;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = context.l10n;
-    final choices = ref.read(albumTrackChoicesProvider.notifier);
-    final sort = ref.watch(
-      albumTrackChoicesProvider.select(
-        (all) => albumTrackChoiceIn(all, albumKey).sort,
-      ),
-    );
-    void pick(AlbumTrackSort next) => choices.setSort(albumKey, next);
-    return HeaderCircleButton(
-      icon: Icons.sort,
-      tooltip: l10n.albumSortSongs,
-      onPressed: () => showContextMenu(
-        context,
-        position:
-            contextMenuPositionBelow(context) ??
-            contextMenuOriginOf(context) ??
-            Offset.zero,
-        origin: contextMenuOriginOf(context),
-        groups: [
-          [
-            ContextMenuAction(
-              icon: Icons.format_list_numbered,
-              label: l10n.albumSortAlbumOrder,
-              checked: sort == AlbumTrackSort.album,
-              onSelected: () => pick(AlbumTrackSort.album),
-            ),
-            ContextMenuAction(
-              icon: Icons.trending_up,
-              label: l10n.albumSortMostPlayed,
-              checked: sort == AlbumTrackSort.mostPlayed,
-              onSelected: () => pick(AlbumTrackSort.mostPlayed),
-            ),
-            ContextMenuAction(
-              icon: Icons.swap_vert,
-              label: l10n.albumSortCustom,
-              checked: sort == AlbumTrackSort.custom,
-              onSelected: () => _editCustomOrder(context),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context, WidgetRef ref) => HeaderCircleButton(
+    icon: Icons.sort,
+    tooltip: context.l10n.albumSortSongs,
+    onPressed: () =>
+        showAlbumTrackSortMenu(context, ref, albumKey: albumKey, songs: songs),
+  );
+}
 
-  Future<void> _editCustomOrder(BuildContext context) {
-    final navigator = Navigator.of(context, rootNavigator: true);
-    return showAppScrollableBottomSheet<void>(
-      context: navigator.context,
-      title: context.l10n.albumSortCustom,
-      builder: (sheetContext, controller) => _CustomOrderList(
-        albumKey: albumKey,
-        songs: songs,
-        controller: controller,
-      ),
-    );
-  }
+/// The Sort row of a phone album's More menu, which opens the choices out
+/// of [button], the More button itself.
+ContextMenuAction albumTrackSortAction(
+  BuildContext button,
+  WidgetRef ref, {
+  required AlbumTrackSortKey albumKey,
+  required List<String> songs,
+}) => ContextMenuAction(
+  icon: Icons.sort,
+  label: button.l10n.albumSortSongs,
+  onSelected: () =>
+      showAlbumTrackSortMenu(button, ref, albumKey: albumKey, songs: songs),
+);
+
+/// The choices of how a Library album orders its songs, under [button].
+Future<void> showAlbumTrackSortMenu(
+  BuildContext button,
+  WidgetRef ref, {
+  required AlbumTrackSortKey albumKey,
+  required List<String> songs,
+}) async {
+  if (!button.mounted) return;
+  final l10n = button.l10n;
+  final choices = ref.read(albumTrackChoicesProvider.notifier);
+  final sort = albumTrackChoiceIn(
+    ref.read(albumTrackChoicesProvider),
+    albumKey,
+  ).sort;
+  void pick(AlbumTrackSort next) => choices.setSort(albumKey, next);
+  await showHeaderMenu(
+    button,
+    groups: [
+      [
+        ContextMenuAction(
+          icon: Icons.format_list_numbered,
+          label: l10n.albumSortAlbumOrder,
+          checked: sort == AlbumTrackSort.album,
+          onSelected: () => pick(AlbumTrackSort.album),
+        ),
+        ContextMenuAction(
+          icon: Icons.trending_up,
+          label: l10n.albumSortMostPlayed,
+          checked: sort == AlbumTrackSort.mostPlayed,
+          onSelected: () => pick(AlbumTrackSort.mostPlayed),
+        ),
+        ContextMenuAction(
+          icon: Icons.swap_vert,
+          label: l10n.albumSortCustom,
+          checked: sort == AlbumTrackSort.custom,
+          onSelected: () {
+            if (!button.mounted) return;
+            showAppScrollableBottomSheet<void>(
+              context: Navigator.of(button, rootNavigator: true).context,
+              title: l10n.albumSortCustom,
+              builder: (sheetContext, controller) => _CustomOrderList(
+                albumKey: albumKey,
+                songs: songs,
+                controller: controller,
+              ),
+            );
+          },
+        ),
+      ],
+    ],
+  );
 }
 
 /// The album's songs with drag handles. Every drop applies at once, so the
@@ -141,18 +163,50 @@ class _CustomOrderListState extends ConsumerState<_CustomOrderList> {
         ),
       ),
     ),
-    itemBuilder: (context, index) => ListTile(
-      key: ValueKey('album-order-${_songs[index].$1}'),
-      title: Text(
-        _songs[index].$2,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-      ),
+    itemBuilder: (context, index) => context.isMornye && isDesktopPlatform
+        ? _desktopRow(context, index)
+        : ConnectedGroupRow(
+            key: ValueKey('album-order-${_songs[index].$1}'),
+            index: index,
+            count: _songs.length,
+            child: ListTile(
+              title: Text(
+                _songs[index].$2,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: ReorderableDragStartListener(
+                index: index,
+                child: const SizedBox.square(
+                  dimension: 44,
+                  child: AppIcon(Icons.drag_handle),
+                ),
+              ),
+            ),
+          ),
+  );
+
+  /// A computer's panel row: 30 pt, ruled, a gray grip at the end.
+  Widget _desktopRow(BuildContext context, int index) => Padding(
+    key: ValueKey('album-order-${_songs[index].$1}'),
+    padding: const EdgeInsets.symmetric(horizontal: 24),
+    child: DesktopSheetChoiceRow.action(
+      label: _songs[index].$2,
+      onTap: null,
+      rule: index < _songs.length - 1,
       trailing: ReorderableDragStartListener(
         index: index,
-        child: const SizedBox.square(
-          dimension: 44,
-          child: AppIcon(Icons.drag_handle),
+        child: MouseRegion(
+          cursor: SystemMouseCursors.grab,
+          child: SizedBox(
+            width: 22,
+            height: DesktopSheetChoiceRow.height,
+            child: Icon(
+              CupertinoIcons.line_horizontal_3,
+              size: 15,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
         ),
       ),
     ),

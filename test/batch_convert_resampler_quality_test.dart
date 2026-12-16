@@ -108,25 +108,32 @@ void main() {
       // SoXR has its own levels and starts at the most it offers.
       await tap('SoXr');
       expect(find.text('Best'), findsOneWidget);
-      expect(find.text('33-bit precision'), findsOneWidget);
+      expect(find.text('33-bit precision (198 dB)'), findsOneWidget);
       expect(losslessResamplerFilterOptions(await convert()), [
         'resampler=soxr',
         'precision=33',
         'cutoff=0.95',
         'cheby=1',
       ]);
-      await tapTrack(0.66);
+      await tapTrack(0.75);
+      expect(find.text('Ultra'), findsOneWidget);
+      expect(find.text('32-bit precision (192 dB)'), findsOneWidget);
+      expect(losslessResamplerFilterOptions(await convert()), [
+        'resampler=soxr',
+        'precision=32',
+      ]);
+      await tapTrack(0.5);
       expect(find.text('Very high'), findsOneWidget);
-      expect(find.text('28-bit precision, SoX VHQ'), findsOneWidget);
-      await tapTrack(0.34);
-      expect(find.text('20-bit precision, SoX HQ'), findsOneWidget);
+      expect(find.text('28-bit precision (168 dB), SoX VHQ'), findsOneWidget);
+      await tapTrack(0.25);
+      expect(find.text('20-bit precision (120 dB), SoX HQ'), findsOneWidget);
       expect(losslessResamplerFilterOptions(await convert()), [
         'resampler=soxr',
         'precision=20',
       ]);
       await tapTrack(0.02);
       expect(find.text('Medium'), findsOneWidget);
-      expect(find.text('16-bit precision'), findsOneWidget);
+      expect(find.text('16-bit precision (96 dB)'), findsOneWidget);
 
       // Keeping the original rate needs no resampler, so the choice resets.
       await tap('Original');

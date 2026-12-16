@@ -14,6 +14,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_link_devices_button.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -59,6 +60,13 @@ void main() {
   Finder button() => find.byKey(const ValueKey('desktop-link-devices-button'));
   Finder sheet() => find.byKey(const ValueKey('desktop-link-devices-sheet'));
   Finder phone() => find.byKey(const ValueKey('link-device-phone-p1'));
+  // Mornye on a computer draws plain rows; Material keeps settings rows.
+  bool? selected(WidgetTester tester, Finder finder) =>
+      switch (tester.widget(finder)) {
+        SettingsItem(:final selected) => selected,
+        DesktopPlainRow(:final selected) => selected,
+        _ => null,
+      };
 
   Future<void> pumpButton(
     WidgetTester tester, {
@@ -162,7 +170,7 @@ void main() {
       expect(find.text('This computer'), findsOneWidget);
       expect(find.text('Pixel'), findsOneWidget);
       expect(find.text('File changes'), findsOneWidget);
-      expect(tester.widget<SettingsItem>(phone()).selected, isFalse);
+      expect(selected(tester, phone()), isFalse);
       expect(find.text('Open link'), findsNothing);
       expect(find.byKey(const ValueKey('link-phone-seek')), findsNothing);
 
@@ -182,7 +190,7 @@ void main() {
       expect(player.calls, ['pause']);
       await tester.tap(button());
       await settle(tester);
-      expect(tester.widget<SettingsItem>(phone()).selected, isTrue);
+      expect(selected(tester, phone()), isTrue);
       final before = backend.sent.length;
       await tester.tap(phone());
       await settle(tester);

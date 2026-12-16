@@ -1,0 +1,58 @@
+--- FfmpegLibrary.java
++++ FfmpegLibrary.java
+@@ -123,6 +123,8 @@
+       case MimeTypes.AUDIO_MPEG_L1:
+       case MimeTypes.AUDIO_MPEG_L2:
+         return "mp3";
++      case MimeTypes.AUDIO_AC4:
++        return "ac4";
+       case MimeTypes.AUDIO_AC3:
+         return "ac3";
+       case MimeTypes.AUDIO_E_AC3:
+--- FfmpegAudioDecoder.java
++++ FfmpegAudioDecoder.java
+@@ -55,4 +55,5 @@
+   private long nativeContext; // May be reassigned on resetting the codec.
++  private int invalidAc4Packets;
+   private boolean hasOutputFormat;
+   private volatile int channelCount;
+   private volatile int sampleRate;
+@@ -109,6 +110,7 @@
+   protected FfmpegDecoderException decode(
+       DecoderInputBuffer inputBuffer, SimpleDecoderOutputBuffer outputBuffer, boolean reset) {
+     if (reset) {
++      invalidAc4Packets = 0;
+       nativeContext = ffmpegReset(nativeContext, extraData);
+       if (nativeContext == 0) {
+         return new FfmpegDecoderException("Error resetting (see logcat).");
+@@ -123,6 +125,9 @@
+     if (result == AUDIO_DECODER_ERROR_OTHER) {
+       return new FfmpegDecoderException("Error decoding (see logcat).");
+     } else if (result == AUDIO_DECODER_ERROR_INVALID_DATA) {
++      if ("ac4".equals(codecName) && ++invalidAc4Packets >= 8) {
++        return new FfmpegDecoderException("Unsupported or damaged AC-4 audio.");
++      }
+       // Treat invalid data errors as non-fatal to match the behavior of MediaCodec. No output will
+       // be produced for this buffer, so mark it as skipped to ensure that the audio sink's
+       // position is reset when more audio is produced.
+@@ -133,6 +138,7 @@
+       outputBuffer.shouldBeSkipped = true;
+       return null;
+     }
++    invalidAc4Packets = 0;
+     if (!hasOutputFormat) {
+       channelCount = ffmpegGetChannelCount(nativeContext);
+       sampleRate = ffmpegGetSampleRate(nativeContext);
+--- FfmpegAudioRenderer.java
++++ FfmpegAudioRenderer.java
+@@ -154,3 +154,10 @@
+   protected FfmpegAudioDecoder createDecoder(Format format, @Nullable CryptoConfig cryptoConfig)
+       throws FfmpegDecoderException {
++    // AC-4 presentation version 2 signals immersive stereo. This decoder
++    // cannot render it. Devices with native support use the first renderer.
++    if (MimeTypes.AUDIO_AC4.equals(format.sampleMimeType)
++        && format.codecs != null
++        && format.codecs.matches("ac-4[.][0-9a-fA-F]{2}[.]02[.][0-9a-fA-F]{2}")) {
++      throw new FfmpegDecoderException("AC-4 immersive stereo requires a device decoder.");
++    }
+     TraceUtil.beginSection("createFfmpegAudioDecoder");

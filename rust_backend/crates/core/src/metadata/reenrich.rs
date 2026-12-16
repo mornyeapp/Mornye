@@ -195,6 +195,33 @@ impl Request {
         fields
     }
 
+    /// Partial edits for the native tag writer. A reviewed track or disc total
+    /// can change independently of the number already stored in the file.
+    pub fn write_editor_fields(&self, lyrics: &str) -> BTreeMap<String, String> {
+        let mut fields = BTreeMap::new();
+        for (tag, value) in self.write_metadata(lyrics) {
+            let key = match tag.as_str() {
+                "ALBUMARTIST" => "album_artist".into(),
+                "ORGANIZATION" => "label".into(),
+                "UNSYNCEDLYRICS" | "TRACKNUMBER" | "DISCNUMBER" => continue,
+                _ => tag.to_ascii_lowercase(),
+            };
+            fields.insert(key, value);
+        }
+        for (tag, key, value) in [
+            ("track_number", "track_number", self.track_number),
+            ("total_tracks", "track_total", self.total_tracks),
+            ("disc_number", "disc_number", self.disc_number),
+            ("total_discs", "disc_total", self.total_discs),
+        ] {
+            if value > 0 && self.selected("track_info", tag) {
+                fields.insert(key.into(), value.to_string());
+            }
+        }
+        fields.insert("artist_tag_mode".into(), self.artist_tag_mode.clone());
+        fields
+    }
+
     pub fn write_external_lrc(&self, lyrics: &str) -> bool {
         self.embed_lyrics
             && self.selected("lyrics", "lyrics")

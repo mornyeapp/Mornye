@@ -19,6 +19,11 @@ internal object BitPerfectPcm {
             ?: ByteBuffer.allocateDirect(size)).order(ByteOrder.LITTLE_ENDIAN)
         output.clear()
         output.limit(size)
+        if (!floating && inputBits == sourceBits && outputBits == inputBits) {
+            output.put(input)
+            output.flip()
+            return output
+        }
         while (input.hasRemaining()) {
             val sample = if (floating) {
                 val scaled = input.float.toDouble() * (1L shl (sourceBits - 1))
@@ -56,15 +61,45 @@ internal object BitPerfectPcm {
         require(sampleBytes > 0 && input.remaining() % sampleBytes == 0)
         val size = input.remaining() * 2
         val output = (reuse?.takeIf { it.isDirect && !it.isReadOnly && it.capacity() >= size }
-            ?: ByteBuffer.allocateDirect(size)).order(ByteOrder.LITTLE_ENDIAN)
+            ?: ByteBuffer.allocateDirect(size))
         output.clear()
         output.limit(size)
-        val sample = ByteArray(sampleBytes)
-        while (input.hasRemaining()) {
-            input.get(sample)
-            output.put(sample)
-            output.put(sample)
+        // Match input's byte order during multi-byte reads/writes so raw sample bytes copy verbatim.
+        output.order(input.order())
+        when (sampleBytes) {
+            2 -> {
+                while (input.hasRemaining()) {
+                    val s = input.short
+                    output.putShort(s)
+                    output.putShort(s)
+                }
+            }
+            3 -> {
+                while (input.hasRemaining()) {
+                    val b0 = input.get()
+                    val b1 = input.get()
+                    val b2 = input.get()
+                    output.put(b0); output.put(b1); output.put(b2)
+                    output.put(b0); output.put(b1); output.put(b2)
+                }
+            }
+            4 -> {
+                while (input.hasRemaining()) {
+                    val s = input.int
+                    output.putInt(s)
+                    output.putInt(s)
+                }
+            }
+            else -> {
+                val sample = ByteArray(sampleBytes)
+                while (input.hasRemaining()) {
+                    input.get(sample)
+                    output.put(sample)
+                    output.put(sample)
+                }
+            }
         }
+        output.order(ByteOrder.LITTLE_ENDIAN)
         output.flip()
         return output
     }

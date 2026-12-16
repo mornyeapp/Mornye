@@ -246,11 +246,12 @@ object NativeDownloadFinalizer {
                 !(preserveQualityVariant && result.optBoolean("already_exists", false))
             ) {
                 try {
-                    buildHistoryRow(effectiveInput, state).also {
+                    buildHistoryRow(effectiveInput, state).takeIf {
                         NativeHistoryStore.upsert(
                             context,
                             it,
                             deduplicateTrack = !preserveQualityVariant,
+                            existingFile = result.optBoolean("already_exists", false),
                         )
                     }
                 } catch (e: Exception) {
@@ -493,12 +494,19 @@ object NativeDownloadFinalizer {
             providerResultValue = resultString(input, "album_artist"),
         )
 
-    internal fun metadataCoverUrl(input: FinalizeInput): String =
-        NativeFinalizationPolicy.metadataCoverUrl(
-            resultValue = resultString(input, "cover_url"),
+    internal fun selectedAlbum(input: FinalizeInput): String =
+        trackString(input, "albumName", requestString(input, "album_name"))
+
+    internal fun metadataCoverUrl(input: FinalizeInput): String {
+        val selected = selectedAlbum(input)
+        val provided = resultString(input, "album")
+        val otherEdition = selected.isNotEmpty() && provided.isNotEmpty() && !selected.equals(provided, ignoreCase = true)
+        return NativeFinalizationPolicy.metadataCoverUrl(
+            resultValue = if (otherEdition) null else resultString(input, "cover_url"),
             requestValue = requestString(input, "cover_url"),
             trackValue = trackString(input, "coverUrl", ""),
         )
+    }
 
     internal fun trackInt(input: FinalizeInput, key: String, fallback: Int): Int {
         val value = input.track.optInt(key, 0)

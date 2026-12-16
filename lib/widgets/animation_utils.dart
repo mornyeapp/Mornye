@@ -8,11 +8,15 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
+import 'package:mornye/widgets/repainting_shader_mask.dart';
+import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 /// Wraps a child in a staggered fade-in + slide-up animation.
 ///
@@ -48,19 +52,22 @@ class StaggeredListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!animate ||
+        index >= _maxAnimatedItems ||
+        context.isMornye ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
     // A shelf scrolls sideways inside a page that builds its shelves lazily
     // while it scrolls down, so a moved page skips the reveal as well.
     final scrolled =
         _hasScrolled(Scrollable.maybeOf(context)) ||
         _hasScrolled(Scrollable.maybeOf(context, axis: Axis.vertical));
-    if (!animate ||
-        scrolled ||
-        index >= _maxAnimatedItems ||
-        MediaQuery.disableAnimationsOf(context)) {
+    if (scrolled) {
       return child;
     }
     final cappedIndex = index.clamp(0, _maxAnimatedItems - 1);
-    final delay = staggerDelay * cappedIndex;
+    final delay = MotionPace.duration(staggerDelay) * cappedIndex;
     // Expressive: each item springs up after its own delay and may
     // overshoot slightly, while its opacity follows the effects spring.
     final rise = AppMotion.spatial(
@@ -110,7 +117,7 @@ class StaggeredListItem extends StatelessWidget {
 /// theme so Android predictive back and platform-default animations remain
 /// intact.
 Route<T> slidePageRoute<T>({required Widget page}) {
-  return MaterialPageRoute<T>(builder: (context) => page);
+  return SteadyPageRoute<T>(builder: (context) => page);
 }
 
 /// A shimmer effect widget that can wrap skeleton placeholders. Its sweep
@@ -129,22 +136,44 @@ class ShimmerLoading extends StatefulWidget {
   State<ShimmerLoading> createState() => _ShimmerLoadingState();
 }
 
-class _ShimmerLoadingState extends State<ShimmerLoading> {
+class _ShimmerLoadingState extends State<ShimmerLoading>
+    with WidgetsBindingObserver {
   final _phase = DecorativePhase(const Duration(milliseconds: 1200));
+  bool _motionAllowed = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (MediaQuery.disableAnimationsOf(context) ||
-        !TickerMode.valuesOf(context).enabled) {
-      _phase.stop();
-    } else {
+    _motionAllowed =
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled;
+    _syncPhase();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _syncPhase();
+  }
+
+  void _syncPhase() {
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    final resumed = lifecycle == null || lifecycle == AppLifecycleState.resumed;
+    if (_motionAllowed && resumed) {
       _phase.start();
+    } else {
+      _phase.stop();
     }
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _phase.dispose();
     super.dispose();
   }
@@ -165,30 +194,28 @@ class _ShimmerLoadingState extends State<ShimmerLoading> {
         ? Color.alphaBlend(Colors.white.withValues(alpha: 0.14), surface)
         : Color.alphaBlend(Colors.black.withValues(alpha: 0.01), surface);
 
-    return AnimatedBuilder(
-      animation: _phase,
-      builder: (context, child) {
-        final phase = _phase.value;
-        return ShaderMask(
-          shaderCallback: (bounds) {
-            return LinearGradient(
-              begin: Alignment.centerLeft,
-              end: Alignment.centerRight,
-              colors: [baseColor, highlightColor, baseColor],
-              stops: [
-                (phase - 0.3).clamp(0.0, 1.0),
-                phase,
-                (phase + 0.3).clamp(0.0, 1.0),
-              ],
-              tileMode: TileMode.clamp,
-            ).createShader(bounds);
-          },
-          blendMode: BlendMode.srcATop,
-          child: child,
-        );
-      },
-      // The mask moves every frame; the skeleton beneath it does not.
-      child: RepaintBoundary(child: content),
+    // Outer RepaintBoundary keeps 30Hz shimmer ticks from dirtying enclosing
+    // grids/lists; inner RepaintBoundary keeps the static skeleton cached.
+    return RepaintBoundary(
+      child: RepaintingShaderMask(
+        repaint: _phase,
+        blendMode: BlendMode.srcATop,
+        shaderCallback: (bounds) {
+          final phase = _phase.value;
+          return LinearGradient(
+            begin: Alignment.centerLeft,
+            end: Alignment.centerRight,
+            colors: [baseColor, highlightColor, baseColor],
+            stops: [
+              (phase - 0.3).clamp(0.0, 1.0),
+              phase,
+              (phase + 0.3).clamp(0.0, 1.0),
+            ],
+          ).createShader(bounds);
+        },
+        // The mask moves every frame; the skeleton beneath it does not.
+        child: RepaintBoundary(child: content),
+      ),
     );
   }
 }
@@ -221,20 +248,23 @@ class SkeletonBox extends StatelessWidget {
     this.borderRadius = 8,
   });
 
-  @override
-  Widget build(BuildContext context) {
+  static Color colorFor(BuildContext context) {
     final surface =
         _SkeletonSurface.maybeOf(context) ??
         Theme.of(context).colorScheme.surface;
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final color = isDark
+    return isDark
         ? Color.alphaBlend(Colors.white.withValues(alpha: 0.08), surface)
         : Color.alphaBlend(Colors.black.withValues(alpha: 0.06), surface);
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
       width: width,
       height: height,
       decoration: BoxDecoration(
-        color: color,
+        color: colorFor(context),
         borderRadius: BorderRadius.circular(borderRadius),
       ),
     );
@@ -248,10 +278,15 @@ class TrackListSkeleton extends StatelessWidget {
   /// Mornye only; Material loading screens show the real header.
   final bool showCoverHeader;
 
+  /// The Material rows start below a collection header, as on a playlist
+  /// page. A list under its own section title passes false.
+  final bool underHeader;
+
   const TrackListSkeleton({
     super.key,
     this.itemCount = 8,
     this.showCoverHeader = false,
+    this.underHeader = true,
   });
 
   @override
@@ -277,97 +312,131 @@ class TrackListSkeleton extends StatelessWidget {
         ),
       );
     }
-    return ShimmerLoading(
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: Column(
-          children: [
-            for (var index = 0; index < itemCount; index++)
-              _MaterialTrackSkeleton(
-                index: index,
-                leading: const SkeletonBox(
-                  width: 48,
-                  height: 48,
-                  borderRadius: 8,
-                ),
-              ),
-          ],
-        ),
-      ),
+    return _MaterialTrackSkeletonRun(
+      itemCount: itemCount,
+      underHeader: underHeader,
+      leading: const SkeletonBox(width: 48, height: 48, borderRadius: 8),
     );
   }
 }
 
-/// One Material track row as [TrackListTile] lays it out: a flat card with
-/// the shared list inset, leading art or number, two text lines and the
-/// preview and options buttons.
+/// The Material song rows of a list that is loading: a connected run, inset
+/// like the loaded list and, [underHeader], set off from a collection header.
+class _MaterialTrackSkeletonRun extends StatelessWidget {
+  const _MaterialTrackSkeletonRun({
+    required this.itemCount,
+    required this.leading,
+    required this.underHeader,
+  });
+
+  final int itemCount;
+  final Widget leading;
+  final bool underHeader;
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    physics: const NeverScrollableScrollPhysics(),
+    padding: EdgeInsets.symmetric(
+      horizontal: wideListInset(context),
+    ).copyWith(top: underHeader ? collectionRunTopGap(context) : 0),
+    child: Column(
+      children: [
+        for (var index = 0; index < itemCount; index++)
+          _MaterialTrackSkeleton(
+            index: index,
+            count: itemCount,
+            leading: leading,
+          ),
+      ],
+    ),
+  );
+}
+
+/// One Material track row as [TrackListTile] lays it out: a filled row of a
+/// connected list with leading art or number, two text lines and the preview
+/// and options buttons. Only the placeholders shimmer.
 class _MaterialTrackSkeleton extends StatelessWidget {
-  const _MaterialTrackSkeleton({required this.index, required this.leading});
+  const _MaterialTrackSkeleton({
+    required this.index,
+    required this.count,
+    required this.leading,
+  });
 
   final int index;
+  final int count;
   final Widget leading;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
-    // Flat card margin plus its content padding, centered on wide screens.
-    final inset = wideListInset(context);
-    return Padding(
-      padding: EdgeInsetsDirectional.fromSTEB(
-        tokens.gapSm + tokens.gapMd + inset,
-        2 + tokens.gapMd,
-        tokens.gapSm + 6 + inset,
-        2 + tokens.gapMd,
+    final first = index == 0;
+    final last = index == count - 1;
+    final fill = settingsGroupColor(context);
+    return Container(
+      // The margin, fill and corners of a [TrackCardSegment] row.
+      margin: EdgeInsets.fromLTRB(
+        tokens.gapLg,
+        first ? tokens.gapXs : 1,
+        tokens.gapLg,
+        last ? tokens.gapXs : 1,
       ),
-      child: Row(
-        children: [
-          leading,
-          SizedBox(width: tokens.gapMd),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                FractionallySizedBox(
-                  alignment: AlignmentDirectional.centerStart,
-                  widthFactor: 0.45 + (index % 3) * 0.1,
-                  child: const SkeletonBox(
-                    width: double.infinity,
-                    height: 16,
-                    borderRadius: 4,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Row(
-                  children: [
-                    Flexible(
-                      child: SkeletonBox(
-                        width: 80 + (index % 2) * 24,
-                        height: 13,
-                        borderRadius: 4,
-                      ),
+      padding: EdgeInsets.all(tokens.gapMd),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: connectedRowRadius(context, first: first, last: last),
+      ),
+      child: ShimmerLoading(
+        surface: fill,
+        child: Row(
+          children: [
+            leading,
+            SizedBox(width: tokens.gapMd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  FractionallySizedBox(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: 0.45 + (index % 3) * 0.1,
+                    child: const SkeletonBox(
+                      width: double.infinity,
+                      height: 16,
+                      borderRadius: 4,
                     ),
-                    const SizedBox(width: 8),
-                    const SkeletonBox(width: 38, height: 13, borderRadius: 6),
-                  ],
-                ),
-              ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: SkeletonBox(
+                          width: 80 + (index % 2) * 24,
+                          height: 13,
+                          borderRadius: 4,
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      const SkeletonBox(width: 38, height: 13, borderRadius: 6),
+                    ],
+                  ),
+                ],
+              ),
             ),
-          ),
-          SizedBox(width: tokens.gapSm),
-          // Preview and options icon buttons: 24dp glyphs in 48dp targets.
-          const SizedBox(
-            width: 48,
-            child: Center(
-              child: SkeletonBox(width: 24, height: 24, borderRadius: 12),
+            SizedBox(width: tokens.gapSm),
+            // Preview and options icon buttons: 24dp glyphs in 48dp targets.
+            const SizedBox(
+              width: 48,
+              child: Center(
+                child: SkeletonBox(width: 24, height: 24, borderRadius: 12),
+              ),
             ),
-          ),
-          const SizedBox(
-            width: 48,
-            child: Center(
-              child: SkeletonBox(width: 6, height: 20, borderRadius: 3),
+            const SizedBox(
+              width: 48,
+              child: Center(
+                child: SkeletonBox(width: 6, height: 20, borderRadius: 3),
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
@@ -378,6 +447,8 @@ class _MaterialTrackSkeleton extends StatelessWidget {
 class AlbumTrackListSkeleton extends StatelessWidget {
   final int itemCount;
   final bool showQuality;
+  final bool showArtistLine;
+  final bool showDuration;
 
   /// Mornye only; Material loading screens show the real header.
   final bool showCoverHeader;
@@ -387,6 +458,8 @@ class AlbumTrackListSkeleton extends StatelessWidget {
     this.itemCount = 10,
     this.showCoverHeader = false,
     this.showQuality = false,
+    this.showArtistLine = false,
+    this.showDuration = true,
   });
 
   @override
@@ -395,7 +468,9 @@ class AlbumTrackListSkeleton extends StatelessWidget {
       return _DesktopTrackListSkeleton(
         itemCount: itemCount,
         albumLayout: context.isMornye,
+        showArtistLine: showArtistLine,
         showQuality: showQuality,
+        showDuration: showDuration,
       );
     }
     if (context.isMornye) {
@@ -415,22 +490,13 @@ class AlbumTrackListSkeleton extends StatelessWidget {
         ),
       );
     }
-    return ShimmerLoading(
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: Column(
-          children: [
-            for (var index = 0; index < itemCount; index++)
-              _MaterialTrackSkeleton(
-                index: index,
-                leading: const SizedBox(
-                  width: 32,
-                  child: Center(
-                    child: SkeletonBox(width: 16, height: 14, borderRadius: 4),
-                  ),
-                ),
-              ),
-          ],
+    return _MaterialTrackSkeletonRun(
+      itemCount: itemCount,
+      underHeader: true,
+      leading: const SizedBox(
+        width: 32,
+        child: Center(
+          child: SkeletonBox(width: 16, height: 14, borderRadius: 4),
         ),
       ),
     );
@@ -444,28 +510,42 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
     required this.itemCount,
     this.showArtwork = false,
     this.albumLayout = false,
+    this.showArtistLine = false,
     this.showQuality = false,
+    this.showDuration = true,
   });
 
   final int itemCount;
   final bool showArtwork;
   final bool albumLayout;
+  final bool showArtistLine;
   final bool showQuality;
+  final bool showDuration;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final scaler = MediaQuery.textScalerOf(context);
-    final style = Theme.of(context).textTheme.bodyMedium;
+    final textTheme = Theme.of(context).textTheme;
     final lineHeight =
-        scaler.scale(style?.fontSize ?? 14) * (style?.height ?? 1.4);
+        scaler.scale(textTheme.bodyMedium?.fontSize ?? 14) *
+        (textTheme.bodyMedium?.height ?? 1.4);
+    // Album rows set their titles at 13 pt; text lines lay out at whole
+    // points.
+    final albumLineHeight =
+        (scaler.scale(13) * (textTheme.bodyMedium?.height ?? 1.4))
+            .roundToDouble();
+    final artistLineHeight =
+        (scaler.scale(textTheme.bodySmall?.fontSize ?? 12) *
+                (textTheme.bodySmall?.height ?? 1.4))
+            .roundToDouble();
     final columns = [
       TrackTableColumn.number,
       TrackTableColumn.title,
       TrackTableColumn.artist,
       if (showArtwork) TrackTableColumn.album,
       if (showQuality) TrackTableColumn.quality,
-      TrackTableColumn.duration,
+      if (showDuration) TrackTableColumn.duration,
     ];
 
     Widget bar(double fraction, {bool end = false}) => Align(
@@ -509,43 +589,71 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
       if (albumLayout) {
         return Padding(
           key: ValueKey('track-table-skeleton-row-$index'),
-          padding: EdgeInsetsDirectional.only(start: tokens.gapXs),
+          padding: const EdgeInsetsDirectional.only(
+            start: TrackTableLayout.albumListInset,
+            end:
+                TrackTableLayout.albumListInset +
+                TrackTableLayout.albumSeparatorEnd,
+          ),
           child: Row(
             children: [
               SizedBox(
                 width: TrackTableLayout.albumNumber,
                 child: bar(0.4, end: true),
               ),
-              const SizedBox(width: TrackTableLayout.albumTitleGap),
+              const SizedBox(
+                width:
+                    TrackTableLayout.albumTitleGap -
+                    TrackTableLayout.albumSeparatorLead,
+              ),
               Expanded(
                 child: Container(
                   constraints: const BoxConstraints(
                     minHeight: TrackTableLayout.albumRowHeight,
                   ),
-                  decoration: index == itemCount - 1
+                  // Drawn over the row, as the loaded separator takes no
+                  // height of its own.
+                  foregroundDecoration: index == itemCount - 1
                       ? null
                       : BoxDecoration(
                           border: Border(
-                            bottom: BorderSide(
-                              color: Theme.of(context)
-                                  .colorScheme
-                                  .outlineVariant
-                                  .withValues(alpha: 0.6),
-                              width: 0.5,
+                            bottom: albumSeparatorSide(
+                              Theme.of(context).colorScheme,
                             ),
                           ),
                         ),
                   child: Row(
                     children: [
+                      const SizedBox(
+                        width: TrackTableLayout.albumSeparatorLead,
+                      ),
                       Expanded(
-                        child: SizedBox(height: lineHeight, child: bar(0.6)),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            SizedBox(height: albumLineHeight, child: bar(0.6)),
+                            if (showArtistLine)
+                              SizedBox(
+                                height: artistLineHeight,
+                                child: bar(0.4),
+                              ),
+                          ],
+                        ),
                       ),
-                      const SizedBox(width: 12),
-                      SizedBox(
-                        width: scaler.scale(32),
-                        child: bar(1, end: true),
+                      if (showDuration) ...[
+                        const SizedBox(width: 12),
+                        SizedBox(
+                          width: scaler.scale(32),
+                          child: bar(1, end: true),
+                        ),
+                      ],
+                      const SizedBox(
+                        width:
+                            8 +
+                            TrackTableLayout.albumMore +
+                            TrackTableLayout.albumMoreEnd -
+                            TrackTableLayout.albumSeparatorEnd,
                       ),
-                      SizedBox(width: 8 + 32 + tokens.gapXs),
                     ],
                   ),
                 ),
@@ -627,18 +735,22 @@ class _CollectionHeaderSkeleton extends StatelessWidget {
               left: 0,
               right: 0,
               child: Center(
-                child: ShaderMask(
-                  blendMode: BlendMode.dstIn,
-                  shaderCallback: (bounds) => const LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    stops: [0, 0.48, 1],
-                    colors: [Colors.white, Colors.white, Colors.transparent],
-                  ).createShader(bounds),
-                  child: SkeletonBox(
-                    width: coverSize,
-                    height: coverSize,
-                    borderRadius: 0,
+                child: SizedBox(
+                  width: coverSize,
+                  height: coverSize,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      gradient: LinearGradient(
+                        begin: Alignment.topCenter,
+                        end: Alignment.bottomCenter,
+                        stops: const [0, 0.48, 1],
+                        colors: [
+                          SkeletonBox.colorFor(context),
+                          SkeletonBox.colorFor(context),
+                          SkeletonBox.colorFor(context).withValues(alpha: 0),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
               ),
@@ -831,22 +943,20 @@ class ArtistScreenSkeleton extends StatelessWidget {
                   builder: (context, constraints) => Stack(
                     children: [
                       Positioned.fill(
-                        child: ShaderMask(
-                          blendMode: BlendMode.dstIn,
-                          shaderCallback: (bounds) => const LinearGradient(
-                            begin: Alignment.topCenter,
-                            end: Alignment.bottomCenter,
-                            stops: [0, 0.48, 1],
-                            colors: [
-                              Colors.white,
-                              Colors.white,
-                              Colors.transparent,
-                            ],
-                          ).createShader(bounds),
-                          child: const SkeletonBox(
-                            width: double.infinity,
-                            height: double.infinity,
-                            borderRadius: 0,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            gradient: LinearGradient(
+                              begin: Alignment.topCenter,
+                              end: Alignment.bottomCenter,
+                              stops: const [0, 0.48, 1],
+                              colors: [
+                                SkeletonBox.colorFor(context),
+                                SkeletonBox.colorFor(context),
+                                SkeletonBox.colorFor(
+                                  context,
+                                ).withValues(alpha: 0),
+                              ],
+                            ),
                           ),
                         ),
                       ),
@@ -924,79 +1034,114 @@ class ArtistScreenSkeleton extends StatelessWidget {
         ),
       );
     }
-    return ShimmerLoading(
-      child: SingleChildScrollView(
-        physics: const NeverScrollableScrollPhysics(),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (showCoverHeader && !isDesktopPlatform)
-              LayoutBuilder(
+    // The Popular rows carry the fill of the loaded connected list, so each
+    // part shimmers by itself and the fill stays still.
+    Widget title(double width, EdgeInsetsGeometry padding) => ShimmerLoading(
+      child: Padding(
+        padding: padding,
+        child: Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SkeletonBox(width: width, height: 22, borderRadius: 4),
+        ),
+      ),
+    );
+    return SingleChildScrollView(
+      physics: const NeverScrollableScrollPhysics(),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (showCoverHeader && !isDesktopPlatform)
+            ShimmerLoading(
+              child: LayoutBuilder(
                 builder: (context, constraints) => SkeletonBox(
                   width: constraints.maxWidth,
                   height: constraints.maxWidth * 0.75,
                   borderRadius: 0,
                 ),
               ),
-            if (showPopularSection) ...[
-              const Padding(
-                padding: EdgeInsets.fromLTRB(16, 24, 16, 12),
-                child: SkeletonBox(width: 110, height: 22, borderRadius: 4),
-              ),
-              ...List.generate(_popularCount, (index) {
-                return Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 8,
-                  ),
-                  child: Row(
-                    children: [
-                      const SizedBox(
-                        width: 24,
-                        child: Center(
-                          child: SkeletonBox(
-                            width: 12,
-                            height: 14,
-                            borderRadius: 4,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      const SkeletonBox(width: 48, height: 48, borderRadius: 4),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SkeletonBox(
-                              width: 120 + (index % 4) * 30,
-                              height: 14,
-                              borderRadius: 4,
-                            ),
-                            const SizedBox(height: 8),
-
-                            const SkeletonBox(
-                              width: 64,
-                              height: 14,
-                              borderRadius: 4,
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const SkeletonBox(width: 18, height: 18, borderRadius: 4),
-                    ],
-                  ),
-                );
-              }),
-              const SizedBox(height: 16),
-            ],
-            const Padding(
-              padding: EdgeInsets.fromLTRB(16, 8, 16, 12),
-              child: SkeletonBox(width: 120, height: 22, borderRadius: 4),
             ),
-            _ArtistAlbumShelfSkeleton(itemCount: albumCount),
-            const SizedBox(height: 24),
+          if (showPopularSection) ...[
+            title(
+              110,
+              const EdgeInsetsDirectional.fromSTEB(
+                connectedRunTitleInset,
+                24,
+                16,
+                12,
+              ),
+            ),
+            for (var index = 0; index < _popularCount; index++)
+              _MaterialPopularSkeleton(index: index, count: _popularCount),
+            const SizedBox(height: 16),
+          ],
+          title(120, const EdgeInsets.fromLTRB(16, 8, 16, 12)),
+          ShimmerLoading(
+            child: _ArtistAlbumShelfSkeleton(itemCount: albumCount),
+          ),
+          const SizedBox(height: 24),
+        ],
+      ),
+    );
+  }
+}
+
+/// One Material Popular row of the artist page: rank, cover, two text lines
+/// and the options button on the fill of the loaded connected list.
+class _MaterialPopularSkeleton extends StatelessWidget {
+  const _MaterialPopularSkeleton({required this.index, required this.count});
+
+  final int index;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final last = index == count - 1;
+    final fill = settingsGroupColor(context);
+    return Container(
+      margin: EdgeInsets.fromLTRB(16, 0, 16, last ? 0 : 2),
+      padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: connectedRowRadius(
+          context,
+          first: index == 0,
+          last: last,
+        ),
+      ),
+      child: ShimmerLoading(
+        surface: fill,
+        child: Row(
+          children: [
+            const SizedBox(
+              width: 24,
+              child: Center(
+                child: SkeletonBox(width: 12, height: 14, borderRadius: 4),
+              ),
+            ),
+            const SizedBox(width: 12),
+            const SkeletonBox(width: 48, height: 48, borderRadius: 4),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBox(
+                    width: 120 + (index % 4) * 30,
+                    height: 14,
+                    borderRadius: 4,
+                  ),
+                  const SizedBox(height: 8),
+                  const SkeletonBox(width: 64, height: 14, borderRadius: 4),
+                ],
+              ),
+            ),
+            // The options button: a 20dp glyph in a 48dp target.
+            const SizedBox(
+              width: 48,
+              child: Center(
+                child: SkeletonBox(width: 6, height: 20, borderRadius: 3),
+              ),
+            ),
           ],
         ),
       ),
@@ -1183,6 +1328,19 @@ class HomeSearchSkeleton extends StatelessWidget {
 
   /// A section title and its trailing action, inset like the loaded header.
   static Widget _headerSkeleton(BuildContext context, double width) {
+    // A computer's 15 pt headings, on their edge, with no trailing action.
+    if (searchMornyeDesktop(context)) {
+      final edge = searchCoverEdge(context);
+      return Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(edge, 27, edge, 17),
+        child: ShimmerLoading(
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: SkeletonBox(width: width, height: 14, borderRadius: 3),
+          ),
+        ),
+      );
+    }
     return Padding(
       padding:
           (context.isMornye
@@ -1212,6 +1370,28 @@ class HomeSearchSkeleton extends StatelessWidget {
     final mornye = context.isMornye;
     final colorScheme = Theme.of(context).colorScheme;
     final inset = wideListInset(context);
+    // A computer's result rows sit flat on the page, in columns.
+    if (searchMornyeDesktop(context)) {
+      final edge = searchCoverEdge(context);
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _headerSkeleton(context, headerWidth),
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: edge),
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final columns = searchDesktopRowColumns(constraints.maxWidth);
+                return _DesktopRowsSkeleton(
+                  columns: columns,
+                  rows: (itemCount / columns).ceil(),
+                );
+              },
+            ),
+          ),
+        ],
+      );
+    }
     final rows = List.generate(itemCount, (index) {
       return Padding(
         padding: EdgeInsets.symmetric(
@@ -1421,7 +1601,7 @@ class _CoverShelfSkeleton extends StatelessWidget {
                 padding: EdgeInsets.symmetric(horizontal: edge),
                 itemCount: 8,
                 separatorBuilder: (_, _) =>
-                    const SizedBox(width: searchCoverGap),
+                    SizedBox(width: searchShelfGap(context)),
                 itemBuilder: (_, index) => SizedBox(
                   width: extent,
                   child: _CoverCellSkeleton(
@@ -1439,6 +1619,78 @@ class _CoverShelfSkeleton extends StatelessWidget {
   }
 }
 
+/// Flat search result rows on a Mornye computer while the search loads: a
+/// 34 pt cover and two lines over a rule, in [columns].
+class _DesktopRowsSkeleton extends StatelessWidget {
+  const _DesktopRowsSkeleton({required this.columns, required this.rows});
+
+  final int columns;
+  final int rows;
+
+  @override
+  Widget build(BuildContext context) {
+    final rule = Theme.of(
+      context,
+    ).colorScheme.onSurface.withValues(alpha: 0.15);
+    final height = MediaQuery.textScalerOf(
+      context,
+    ).scale(searchDesktopRowHeight);
+    Widget row(int index) => SizedBox(
+      height: height,
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            start: 46,
+            end: 0,
+            bottom: 0,
+            height: 1,
+            child: ColoredBox(color: rule),
+          ),
+          Row(
+            children: [
+              const SkeletonBox(width: 34, height: 34, borderRadius: 4),
+              const SizedBox(width: 12),
+              Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBox(
+                    width: 90 + (index % 3) * 30,
+                    height: 11,
+                    borderRadius: 3,
+                  ),
+                  const SizedBox(height: 5),
+                  SkeletonBox(
+                    width: 60 + (index % 2) * 20,
+                    height: 9,
+                    borderRadius: 3,
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+    return ExcludeSemantics(
+      child: ShimmerLoading(
+        child: Column(
+          children: [
+            for (var r = 0; r < rows; r++)
+              Row(
+                spacing: searchDesktopRowGap,
+                children: [
+                  for (var c = 0; c < columns; c++)
+                    Expanded(child: row(r * columns + c)),
+                ],
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// Mornye's mixed result preview cards while the search loads.
 class _TopResultsSkeleton extends StatelessWidget {
   const _TopResultsSkeleton();
@@ -1449,6 +1701,18 @@ class _TopResultsSkeleton extends StatelessWidget {
     final fill = Theme.of(
       context,
     ).colorScheme.onSurface.withValues(alpha: 0.08);
+    // A computer's picks are flat rows, so their placeholders are too.
+    if (searchMornyeDesktop(context)) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: edge),
+        child: LayoutBuilder(
+          builder: (context, constraints) => _DesktopRowsSkeleton(
+            columns: searchDesktopRowColumns(constraints.maxWidth),
+            rows: 2,
+          ),
+        ),
+      );
+    }
     return Padding(
       padding: EdgeInsets.symmetric(horizontal: edge),
       child: LayoutBuilder(

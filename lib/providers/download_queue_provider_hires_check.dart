@@ -232,7 +232,7 @@ extension _DownloadRunFakeHiRes on _DownloadRun {
     quality = HiResCheckService.fakeHiResFallbackQuality;
     safOutputExt = n._determineOutputExt(quality, item.service);
     if (effectiveSafMode) {
-      final name = await n._buildSafFileNameForItem(
+      final name = await n._buildOutputFileNameForItem(
         item,
         trackToDownload,
         filenameFormat: effectiveFilenameFormat,

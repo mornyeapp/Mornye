@@ -23,6 +23,7 @@ class LyricSupplementTransition extends StatelessWidget {
       child: Transform.scale(
         scale: visibility,
         alignment: alignment,
+        filterQuality: visibility >= 1 ? null : FilterQuality.low,
         child: child,
       ),
     ),

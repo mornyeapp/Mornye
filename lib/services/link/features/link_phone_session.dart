@@ -32,7 +32,9 @@ class LinkPhoneSession {
     int Function()? nowMs,
     this.debounce = const Duration(milliseconds: 250),
     this.heartbeat = const Duration(seconds: 15),
-  }) : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
+  }) : _nowMs = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch) {
+    handoff.onPlaybackMoved = pushState;
+  }
 
   final LinkClientApi client;
   final LinkPhonePlayer player;
@@ -86,6 +88,9 @@ class LinkPhoneSession {
 
   void dispose() {
     _disposed = true;
+    if (handoff.onPlaybackMoved == pushState) {
+      handoff.onPlaybackMoved = null;
+    }
     lyricsTranslations?.dispose();
     _debounceTimer?.cancel();
     _heartbeatTimer?.cancel();
@@ -276,6 +281,8 @@ class LinkPhoneSession {
         final result = await handoff.playOnDesktop();
         if (!_disposed && result?.started == true) {
           onDesktopPlaybackStarted?.call();
+          // The handoff already published the paused state.
+          return;
         }
       default:
         _log.w('Unknown desktop command ${command.action}');

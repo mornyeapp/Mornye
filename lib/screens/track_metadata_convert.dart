@@ -1,5 +1,29 @@
 part of 'track_metadata_screen.dart';
 
+/// The formats one song can be converted to. Its own format is offered only
+/// when a lower bit depth or sample rate exists, else it would copy the song.
+@visibleForTesting
+List<String> trackConversionTargetFormats({
+  required String sourceFormat,
+  int? sourceBitDepth,
+  int? sourceSampleRate,
+}) {
+  final canReduce =
+      availableLosslessBitDepthOptions(sourceBitDepth).isNotEmpty ||
+      availableLosslessSampleRateOptions(sourceSampleRate).isNotEmpty;
+  final source = sourceFormat.trim().toUpperCase();
+  return audioConversionTargetFormats
+      .where(
+        (target) =>
+            canConvertAudioFormat(
+              sourceFormat: sourceFormat,
+              targetFormat: target,
+            ) &&
+            (canReduce || target.toUpperCase() != source),
+      )
+      .toList(growable: false);
+}
+
 extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
   bool get _isConvertibleFormat {
     final lower = cleanFilePath.toLowerCase();
@@ -202,14 +226,11 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
     final currentFormat = _currentFileFormat;
     final isLosslessSource = isLosslessConversionSource(currentFormat);
 
-    final formats = audioConversionTargetFormats
-        .where(
-          (target) => canConvertAudioFormat(
-            sourceFormat: currentFormat,
-            targetFormat: target,
-          ),
-        )
-        .toList(growable: false);
+    final formats = trackConversionTargetFormats(
+      sourceFormat: currentFormat,
+      sourceBitDepth: bitDepth,
+      sourceSampleRate: sampleRate,
+    );
 
     final labels = context.l10n.losslessConversionLabels;
 
@@ -276,8 +297,9 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       cuePath = cuePath.replaceFirst(trackSuffix, '');
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.snackbarLoadingCueSheet)),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.snackbarLoadingCueSheet),
     );
 
     try {
@@ -318,138 +340,27 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
         context: this.context,
         useRootNavigator: true,
         isScrollControlled: true,
-        builder: (sheetContext) {
-          final colorScheme = Theme.of(sheetContext).colorScheme;
-          return SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const AppSheetHandle(),
-                  const SizedBox(height: 16),
-                  Text(
-                    sheetContext.l10n.cueSplitTitle,
-                    style: Theme.of(sheetContext).textTheme.titleLarge
-                        ?.copyWith(fontWeight: FontWeight.bold),
-                  ),
-                  const SizedBox(height: 12),
-                  Text(
-                    sheetContext.l10n.cueSplitAlbum(album),
-                    style: Theme.of(sheetContext).textTheme.bodyMedium
-                        ?.copyWith(color: colorScheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    sheetContext.l10n.cueSplitArtist(artist),
-                    style: Theme.of(sheetContext).textTheme.bodyMedium
-                        ?.copyWith(color: colorScheme.onSurfaceVariant),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    sheetContext.l10n.cueSplitTrackCount(tracks.length),
-                    style: Theme.of(sheetContext).textTheme.bodyMedium
-                        ?.copyWith(
-                          color: colorScheme.primary,
-                          fontWeight: FontWeight.w600,
-                        ),
-                  ),
-                  const SizedBox(height: 16),
-                  ConstrainedBox(
-                    constraints: const BoxConstraints(maxHeight: 200),
-                    child: ListView.builder(
-                      shrinkWrap: true,
-                      itemCount: tracks.length,
-                      itemBuilder: (context, index) {
-                        final track = tracks[index];
-                        final duration = track.endSec > 0
-                            ? track.endSec - track.startSec
-                            : 0.0;
-                        final durationStr = duration > 0
-                            ? '${(duration ~/ 60).toString().padLeft(2, '0')}:${(duration.toInt() % 60).toString().padLeft(2, '0')}'
-                            : '';
-                        return ListTile(
-                          dense: true,
-                          contentPadding: EdgeInsets.zero,
-                          leading: CircleAvatar(
-                            radius: 14,
-                            backgroundColor: colorScheme.primaryContainer,
-                            child: Text(
-                              '${track.number}',
-                              style: TextStyle(
-                                fontSize: 11,
-                                color: colorScheme.onPrimaryContainer,
-                              ),
-                            ),
-                          ),
-                          title: Text(
-                            track.title,
-                            style: const TextStyle(fontSize: 13),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                          subtitle: track.artist.isNotEmpty
-                              ? Text(
-                                  track.artist,
-                                  style: TextStyle(
-                                    fontSize: 11,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                )
-                              : null,
-                          trailing: durationStr.isNotEmpty
-                              ? Text(
-                                  durationStr,
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                )
-                              : null,
-                        );
-                      },
-                    ),
-                  ),
-                  const SizedBox(height: 16),
-                  SizedBox(
-                    width: double.infinity,
-                    child: ExpressiveButton(
-                      onPressed: () {
-                        Navigator.pop(sheetContext);
-                        _confirmAndSplitCue(
-                          context: this.context,
-                          cuePath: cuePath,
-                          audioPath: audioPath,
-                          album: album,
-                          artist: artist,
-                          genre: genre,
-                          date: date,
-                          tracks: tracks,
-                        );
-                      },
-                      icon: const Icon(Icons.call_split),
-                      style: FilledButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 16),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: Text(sheetContext.l10n.cueSplitButton),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                ],
-              ),
-            ),
-          );
-        },
+        builder: (sheetContext) => CueSplitSheet(
+          album: album,
+          artist: artist,
+          tracks: tracks,
+          onSplit: () {
+            Navigator.pop(sheetContext);
+            _confirmAndSplitCue(
+              context: this.context,
+              cuePath: cuePath,
+              audioPath: audioPath,
+              album: album,
+              artist: artist,
+              genre: genre,
+              date: date,
+              tracks: tracks,
+            );
+          },
+        ),
       );
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(this.context).hideCurrentSnackBar();
       _showSnackBarMessage(this.context.l10n.cueSplitFailed);
       _log.e('Failed to parse CUE sheet: $e');
     }
@@ -639,7 +550,6 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
         coverPath: coverPath,
         onProgress: (current, total) {
           if (mounted) {
-            ScaffoldMessenger.of(context).hideCurrentSnackBar();
             _showLongSnackBarMessage(
               context.l10n.cueSplitSplitting(current, total),
             );
@@ -703,7 +613,6 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       }
 
       if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
         if (complete) {
           _showSnackBarMessage(
             context.l10n.cueSplitSuccess(finalOutputPaths.length),
@@ -715,7 +624,6 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
     } catch (e) {
       _log.e('CUE split failed: $e');
       if (mounted) {
-        ScaffoldMessenger.of(context).hideCurrentSnackBar();
         _showSnackBarMessage(context.l10n.cueSplitFailed);
       }
     } finally {
@@ -822,8 +730,9 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
     final losslessLabels = context.l10n.losslessConversionLabels;
 
     try {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.trackConvertConverting)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.trackConvertConverting),
       );
 
       final settings = ref.read(settingsProvider);
@@ -870,29 +779,268 @@ extension _TrackMetadataConvertAndCueSplit on _TrackMetadataScreenState {
       if (mounted) {
         _setState(() => _isConverting = false);
         if (!result.succeeded) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.trackConvertFailed)),
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.trackConvertFailed),
           );
           return;
         }
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(context.l10n.trackConvertSuccess(targetFormat)),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.trackConvertSuccess(targetFormat)),
         );
         Navigator.pop(context, true);
       }
     } catch (e) {
       if (mounted) {
         _setState(() => _isConverting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.trackSaveFailed(context.friendlyError(e)),
-            ),
-          ),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.trackSaveFailed(context.friendlyError(e))),
         );
       }
     }
+  }
+}
+
+/// The tracks a CUE sheet splits into, with the button that starts it.
+@visibleForTesting
+class CueSplitSheet extends StatelessWidget {
+  const CueSplitSheet({
+    super.key,
+    required this.album,
+    required this.artist,
+    required this.tracks,
+    required this.onSplit,
+  });
+
+  final String album;
+  final String artist;
+  final List<CueSplitTrackInfo> tracks;
+  final VoidCallback onSplit;
+
+  static String _duration(CueSplitTrackInfo track) {
+    final duration = track.endSec > 0 ? track.endSec - track.startSec : 0.0;
+    return duration > 0
+        ? '${(duration ~/ 60).toString().padLeft(2, '0')}:${(duration.toInt() % 60).toString().padLeft(2, '0')}'
+        : '';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (context.isMornye && isDesktopPlatform) return _desktop(context);
+    final colorScheme = Theme.of(context).colorScheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const AppSheetHandle(),
+            const SizedBox(height: 16),
+            Text(
+              context.l10n.cueSplitTitle,
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+            ),
+            const SizedBox(height: 12),
+            Text(
+              context.l10n.cueSplitAlbum(album),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              context.l10n.cueSplitArtist(artist),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              context.l10n.cueSplitTrackCount(tracks.length),
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: colorScheme.primary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            const SizedBox(height: 16),
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 200),
+              child: ListView.builder(
+                shrinkWrap: true,
+                itemCount: tracks.length,
+                itemBuilder: (context, index) {
+                  final track = tracks[index];
+                  final durationStr = _duration(track);
+                  return ListTile(
+                    dense: true,
+                    contentPadding: EdgeInsets.zero,
+                    leading: CircleAvatar(
+                      radius: 14,
+                      backgroundColor: colorScheme.primaryContainer,
+                      child: Text(
+                        '${track.number}',
+                        style: TextStyle(
+                          fontSize: 11,
+                          color: colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      track.title,
+                      style: const TextStyle(fontSize: 13),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    subtitle: track.artist.isNotEmpty
+                        ? Text(
+                            track.artist,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          )
+                        : null,
+                    trailing: durationStr.isNotEmpty
+                        ? Text(
+                            durationStr,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          )
+                        : null,
+                  );
+                },
+              ),
+            ),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: ExpressiveButton(
+                onPressed: onSplit,
+                icon: const Icon(Icons.call_split),
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(vertical: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                ),
+                child: Text(context.l10n.cueSplitButton),
+              ),
+            ),
+            const SizedBox(height: 8),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// A computer's panel: the album as a note, the tracks as plain ruled rows
+  /// like a song table, and Cancel with an accent Split capsule at the end.
+  Widget _desktop(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final note = desktopInfoNoteStyle(context);
+    final gray = TextStyle(
+      fontSize: 11,
+      height: 14 / 11,
+      color: colors.onSurfaceVariant,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    final edge = context.tokens.gapXl;
+    return AppBottomSheet(
+      title: context.l10n.cueSplitTitle,
+      child: Padding(
+        key: const ValueKey('cue-split-desktop'),
+        padding: EdgeInsets.symmetric(horizontal: edge),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(context.l10n.cueSplitAlbum(album), style: note),
+            Text(context.l10n.cueSplitArtist(artist), style: note),
+            Text(context.l10n.cueSplitTrackCount(tracks.length), style: note),
+            const SizedBox(height: 10),
+            const DesktopHairline(),
+            Flexible(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 280),
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: EdgeInsets.zero,
+                  itemCount: tracks.length,
+                  separatorBuilder: (_, _) => const DesktopHairline(),
+                  itemBuilder: (context, index) {
+                    final track = tracks[index];
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 6),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 22,
+                            child: Text(
+                              '${track.number}',
+                              textAlign: TextAlign.end,
+                              style: gray,
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  track.title,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    height: 16 / 13,
+                                    color: colors.onSurface,
+                                  ),
+                                ),
+                                if (track.artist.isNotEmpty)
+                                  Text(
+                                    track.artist,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: gray,
+                                  ),
+                              ],
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                          Text(_duration(track), style: gray),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+            const DesktopHairline(),
+            DesktopSheetButtons(
+              children: [
+                DesktopPushButton(
+                  label: context.l10n.dialogCancel,
+                  onPressed: () => Navigator.pop(context),
+                ),
+                DesktopPushButton(
+                  label: context.l10n.cueSplitButton,
+                  onPressed: onSplit,
+                  accent: true,
+                ),
+              ],
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }

@@ -1,0 +1,495 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/desktop_media_row.dart'
+    show DesktopMediaRowLayout;
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
+    show DesktopPlainRow, desktopPlainRule;
+import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart';
+
+/// The start inset of a Live radio heading, in line with the row titles.
+double radioHeadingInset(BuildContext context) =>
+    connectedRunTitleInset + radioPageInset(context);
+
+/// How far a Mornye computer moves the Radio tab's pages in, lining them up
+/// with Home's columns as the reference app does.
+double radioDesktopShift(BuildContext context) =>
+    context.isMornye && isDesktopPlatform ? 14 : 0;
+
+/// The list inset of the Radio tab's pages.
+double radioPageInset(BuildContext context) =>
+    wideListInset(context) + radioDesktopShift(context);
+
+/// A section title of the Radio tab's pages. A link to the whole list is the
+/// Show all button in Material and a chevron after the title in Mornye, as
+/// on the album pages' shelves. [trailing] sits at the end of the row.
+class RadioSectionHeading extends StatelessWidget {
+  const RadioSectionHeading({
+    super.key,
+    required this.title,
+    this.onShowAll,
+    this.trailing,
+    this.inset,
+    this.first = false,
+  });
+
+  final String title;
+  final VoidCallback? onShowAll;
+  final Widget? trailing;
+
+  /// Null lines the title up with the row titles; Podcasts gives its own.
+  final double? inset;
+
+  /// Right under the large title, which leaves room enough above it.
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final mornye = context.isMornye;
+    final inset = this.inset ?? radioHeadingInset(context);
+    final heading = Text(
+      title,
+      maxLines: 2,
+      overflow: TextOverflow.ellipsis,
+      // Mornye sets these as Home sets its section titles.
+      style: mornye
+          ? theme.textTheme.titleMedium?.copyWith(
+              color: colors.onSurface,
+              fontSize: isDesktopPlatform ? 15 : null,
+              fontWeight: FontWeight.w600,
+            )
+          : theme.textTheme.titleLarge?.copyWith(
+              color: colors.onSurface,
+              fontWeight: FontWeight.bold,
+            ),
+    );
+    final onShowAll = this.onShowAll;
+    Widget lead = Semantics(header: true, child: heading);
+    Widget? end = trailing;
+    if (onShowAll != null && mornye) {
+      lead = Semantics(
+        button: true,
+        header: true,
+        label: title,
+        onTap: onShowAll,
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onShowAll,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 44),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                spacing: isDesktopPlatform ? 1 : 4,
+                children: [
+                  Flexible(child: heading),
+                  // On a computer the chevron spans the cap height.
+                  AppIcon.adaptive(
+                    Icons.chevron_right,
+                    size: isDesktopPlatform ? 16 : 15,
+                    color: colors.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    } else if (onShowAll != null) {
+      end = ExpressiveButton(
+        text: true,
+        onPressed: onShowAll,
+        style: TextButton.styleFrom(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+        ),
+        child: Text(
+          context.l10n.searchShowAll,
+          semanticsLabel: context.l10n.searchShowAllCategory(title),
+        ),
+      );
+    }
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        inset,
+        first ? 0 : context.tokens.gapXl,
+        end == null ? inset : inset - 12,
+        context.tokens.gapSm,
+      ),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 44),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: lead,
+              ),
+            ),
+            ?end,
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Why the directory could not answer, in the listener's words.
+String radioDirectoryErrorText(BuildContext context, Object? error) {
+  final l10n = context.l10n;
+  final failure = error is RadioDirectoryException ? error.failure : null;
+  return switch (failure) {
+    RadioDirectoryFailure.offline => l10n.radioErrorOffline,
+    RadioDirectoryFailure.timeout => l10n.radioErrorTimeout,
+    RadioDirectoryFailure.badAnswer => l10n.radioErrorBadAnswer,
+    RadioDirectoryFailure.server || null => l10n.radioErrorServer,
+  };
+}
+
+/// A failed directory answer with Try again: the [EmptyState] of a page,
+/// or with [compact] a short block inside a section.
+class RadioDirectoryErrorView extends StatelessWidget {
+  const RadioDirectoryErrorView({
+    super.key,
+    required this.error,
+    required this.onRetry,
+    this.title,
+    this.compact = false,
+  });
+
+  final Object? error;
+  final VoidCallback onRetry;
+
+  /// Defaults to "Could not load stations".
+  final String? title;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final offline =
+        error is RadioDirectoryException &&
+        (error as RadioDirectoryException).failure ==
+            RadioDirectoryFailure.offline;
+    final retry = ExpressiveButton(
+      text: compact,
+      tonal: !compact,
+      icon: const Icon(Icons.refresh),
+      onPressed: onRetry,
+      child: Text(l10n.radioTryAgain),
+    );
+    final title = this.title ?? l10n.radioLoadFailed;
+    final message = radioDirectoryErrorText(context, error);
+    if (!compact) {
+      return EmptyState(
+        icon: offline ? Icons.wifi_off_rounded : Icons.cloud_off_outlined,
+        title: title,
+        message: message,
+        action: retry,
+      );
+    }
+    final theme = Theme.of(context);
+    final inset = radioHeadingInset(context);
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(inset, 0, inset, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w600,
+            ),
+          ),
+          SizedBox(height: context.tokens.gapXs),
+          Text(
+            message,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+          ),
+          Transform.translate(offset: const Offset(-12, 0), child: retry),
+        ],
+      ),
+    );
+  }
+}
+
+/// Station rows that are loading, in the geometry of [RadioStationTile]:
+/// artwork, two lines and the favorite button.
+class RadioStationSkeleton extends StatelessWidget {
+  const RadioStationSkeleton({
+    super.key,
+    required this.index,
+    required this.count,
+  });
+
+  final int index;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final mornye = context.isMornye;
+    final fill = mornye
+        ? Theme.of(context).scaffoldBackgroundColor
+        : settingsGroupColor(context);
+    if (mornye && isDesktopPlatform) {
+      // The measures of a computer's station row, so the list does not
+      // jump when it loads.
+      final textStart = DesktopMediaRowLayout.textStart(cover: true);
+      return SizedBox(
+        height: DesktopMediaRowLayout.coverHeight,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: ShimmerLoading(
+                surface: fill,
+                child: Row(
+                  children: [
+                    const SizedBox(width: DesktopMediaRowLayout.coverMark),
+                    const SkeletonBox(
+                      width: DesktopMediaRowLayout.cover,
+                      height: DesktopMediaRowLayout.cover,
+                      borderRadius: 4,
+                    ),
+                    const SizedBox(width: DesktopMediaRowLayout.coverGap),
+                    Expanded(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          FractionallySizedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: 0.2 + (index % 3) * 0.06,
+                            child: const SkeletonBox(
+                              width: double.infinity,
+                              height: 11,
+                              borderRadius: 3,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          FractionallySizedBox(
+                            alignment: AlignmentDirectional.centerStart,
+                            widthFactor: 0.3 + (index % 2) * 0.08,
+                            child: const SkeletonBox(
+                              width: double.infinity,
+                              height: 9,
+                              borderRadius: 3,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            if (index != count - 1)
+              PositionedDirectional(
+                start: textStart,
+                end: 0,
+                bottom: 0,
+                height: 0.5,
+                child: ColoredBox(
+                  color: desktopPlainRule(Theme.of(context).colorScheme),
+                ),
+              ),
+          ],
+        ),
+      );
+    }
+    final row = ShimmerLoading(
+      surface: fill,
+      child: Row(
+        children: [
+          SkeletonBox(
+            width: tokens.coverList,
+            height: tokens.coverList,
+            borderRadius: tokens.radiusThumb,
+          ),
+          SizedBox(width: tokens.gapMd),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: 0.4 + (index % 3) * 0.12,
+                  child: const SkeletonBox(
+                    width: double.infinity,
+                    height: 16,
+                    borderRadius: 4,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                FractionallySizedBox(
+                  alignment: AlignmentDirectional.centerStart,
+                  widthFactor: 0.55 + (index % 2) * 0.15,
+                  child: const SkeletonBox(
+                    width: double.infinity,
+                    height: 13,
+                    borderRadius: 4,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SizedBox(width: tokens.gapSm),
+          const SizedBox(
+            width: 48,
+            child: Center(
+              child: SkeletonBox(width: 24, height: 24, borderRadius: 12),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (mornye) {
+      return Padding(
+        padding: EdgeInsets.symmetric(horizontal: tokens.gapSm, vertical: 2),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                tokens.gapMd,
+                tokens.gapMd,
+                6,
+                tokens.gapMd,
+              ),
+              child: row,
+            ),
+            Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: tokens.coverList + 40,
+                end: 20,
+              ),
+              child: Divider(
+                color: Theme.of(
+                  context,
+                ).colorScheme.onSurface.withValues(alpha: 0.16),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    final first = index == 0;
+    final last = index == count - 1;
+    return Container(
+      // The margin, fill and corners of a [TrackCardSegment] row.
+      margin: EdgeInsets.fromLTRB(
+        tokens.gapLg,
+        first ? tokens.gapXs : 1,
+        tokens.gapLg,
+        last ? tokens.gapXs : 1,
+      ),
+      padding: EdgeInsets.all(tokens.gapMd),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: connectedRowRadius(context, first: first, last: last),
+      ),
+      child: row,
+    );
+  }
+}
+
+/// [count] loading station rows as a sliver.
+Widget radioStationSkeletonSliver(BuildContext context, {int count = 6}) =>
+    SliverPadding(
+      padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
+      sliver: SliverList.builder(
+        itemCount: count,
+        itemBuilder: (context, index) =>
+            RadioStationSkeleton(index: index, count: count),
+      ),
+    );
+
+/// A loading genre or country row of a Mornye computer, in the measures of
+/// its plain row: 44 pt, a 16 pt glyph, two lines and a hairline.
+class RadioPlainRowSkeleton extends StatelessWidget {
+  const RadioPlainRowSkeleton({
+    super.key,
+    required this.index,
+    required this.count,
+  });
+
+  final int index;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      height: DesktopPlainRow.minHeight,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: ShimmerLoading(
+              surface: Theme.of(context).scaffoldBackgroundColor,
+              child: Row(
+                children: [
+                  const SizedBox(width: 2),
+                  const SkeletonBox(width: 16, height: 16, borderRadius: 4),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        FractionallySizedBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: 0.16 + (index % 3) * 0.05,
+                          child: const SkeletonBox(
+                            width: double.infinity,
+                            height: 11,
+                            borderRadius: 3,
+                          ),
+                        ),
+                        const SizedBox(height: 6),
+                        const SkeletonBox(
+                          width: 64,
+                          height: 9,
+                          borderRadius: 3,
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          if (index != count - 1)
+            PositionedDirectional(
+              start: 30,
+              end: 0,
+              bottom: 0,
+              height: 1,
+              child: ColoredBox(
+                color: desktopPlainRule(Theme.of(context).colorScheme),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A directory tag as a label: "jazz" reads "Jazz".
+String radioTagLabel(String tag) {
+  final trimmed = tag.trim();
+  if (trimmed.isEmpty) return trimmed;
+  return trimmed[0].toUpperCase() + trimmed.substring(1);
+}

@@ -5,9 +5,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
-import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/services/network_offline_saver.dart';
 
 /// Navigation for the title/artist, separate from playback and file actions.
@@ -19,9 +19,9 @@ class MornyePlayerNavigationMenu extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return _MornyePlayerMenuSurface(
-      mediaItem: mediaItem,
       child: MornyeContextMenu(
         inheritSurface: true,
+        clearGlass: true,
         dense: true,
         groups: [
           [
@@ -44,6 +44,62 @@ class MornyePlayerNavigationMenu extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The own actions of a station, an episode or an audiobook file. Each pops
+/// its name for the caller to carry out.
+List<MornyeMenuAction> mornyePlayerKindActions(
+  BuildContext context,
+  WidgetRef ref,
+  MediaItem mediaItem,
+  MediaKind kind,
+) {
+  final l10n = context.l10n;
+  MornyeMenuAction action(
+    String value,
+    String label,
+    IconData icon, {
+    String? subtitle,
+    bool selected = false,
+  }) => MornyeMenuAction(
+    icon: icon,
+    label: label,
+    subtitle: subtitle,
+    selected: selected,
+    onPressed: () => Navigator.of(context).pop(value),
+  );
+  if (kind.isLive) {
+    final saved = ref.watch(
+      playerStationFavoriteProvider(
+        mediaCollectionOf(mediaItem) ?? mediaItem.id,
+      ),
+    );
+    return [
+      action(
+        'stationFavorite',
+        saved ? l10n.playerStationRemove : l10n.playerStationAdd,
+        saved ? CupertinoIcons.star_fill : CupertinoIcons.star,
+        selected: saved,
+      ),
+    ];
+  }
+  final book = kind == MediaKind.book;
+  final owner = (mediaItem.artist ?? '').trim();
+  return [
+    book
+        ? action('bookmark', l10n.playerAddBookmark, CupertinoIcons.bookmark)
+        : action(
+            'markPlayed',
+            l10n.playerMarkPlayed,
+            CupertinoIcons.checkmark_circle,
+          ),
+    action(
+      book ? 'book' : 'show',
+      book ? l10n.playerGoToBook : l10n.playerGoToShow,
+      book ? CupertinoIcons.book : CupertinoIcons.antenna_radiowaves_left_right,
+      subtitle: book || owner.isEmpty ? null : owner,
+    ),
+  ];
 }
 
 /// A floating menu that inherits the player's dark appearance.
@@ -77,8 +133,56 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
   /// Whether the song is the paired desktop's, which can be saved here.
   final bool saveToPhone;
 
+  /// The menu of a station, episode or audiobook file: its own actions and
+  /// the playback ones that apply, none of a song's.
+  Widget _kindMenu(BuildContext context, WidgetRef ref, MediaKind kind) {
+    final l10n = context.l10n;
+    final playback = [
+      _action(
+        context,
+        'equalizer',
+        l10n.equalizerTitle,
+        CupertinoIcons.slider_horizontal_3,
+      ),
+      if (kind.isSpoken)
+        _action(
+          context,
+          'tempo',
+          l10n.playbackTempoSpeed,
+          CupertinoIcons.gauge,
+          subtitle: tempoSubtitle,
+        ),
+      _action(
+        context,
+        'volume',
+        volumeShown ? l10n.nowPlayingHideVolume : l10n.nowPlayingShowVolume,
+        volumeShown ? CupertinoIcons.speaker_slash : CupertinoIcons.speaker_2,
+      ),
+      _action(
+        context,
+        'sleepTimer',
+        l10n.nowPlayingSleepTimer,
+        CupertinoIcons.moon_zzz,
+        subtitle: sleepTimerSubtitle,
+      ),
+    ];
+    return _MornyePlayerMenuSurface(
+      child: MornyeContextMenu(
+        inheritSurface: true,
+        clearGlass: true,
+        dense: true,
+        groups: [
+          mornyePlayerKindActions(context, ref, mediaItem, kind),
+          playback,
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final kind = mediaKindOf(mediaItem);
+    if (!kind.isSong) return _kindMenu(context, ref, kind);
     final track = ref.watch(playerCollectionTrackProvider(mediaItem)).value;
     final loved = ref.watch(
       libraryCollectionsProvider.select(
@@ -86,9 +190,9 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
       ),
     );
     return _MornyePlayerMenuSurface(
-      mediaItem: mediaItem,
       child: MornyeContextMenu(
         inheritSurface: true,
+        clearGlass: true,
         dense: true,
         quickActions: [
           _action(
@@ -229,35 +333,17 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
   );
 }
 
-/// Reuse the cached cover palette; no per-frame background capture is needed.
+/// The player is dark in both themes, and so are its menus. Their glass is
+/// clear (`clearGlass`): the page behind colours it, as it colours the rest
+/// of the player, instead of a tint taken from the cover's average.
 class _MornyePlayerMenuSurface extends StatelessWidget {
-  const _MornyePlayerMenuSurface({
-    required this.mediaItem,
-    required this.child,
-  });
+  const _MornyePlayerMenuSurface({required this.child});
 
-  final MediaItem mediaItem;
   final Widget child;
 
   @override
-  Widget build(BuildContext context) {
-    return CoverSourceColorBuilder(
-      imageSource: mediaItem.artUri?.toString(),
-      builder: (context, sourceColor) {
-        final dominant = HSLColor.fromColor(sourceColor ?? Colors.grey);
-        final surface = dominant
-            .withSaturation(dominant.saturation.clamp(0.0, 0.34))
-            .withLightness(0.28)
-            .toColor();
-        return Theme(
-          data: MornyeTheme.fromContext(
-            context,
-            brightness: Brightness.dark,
-            chromeSurface: surface,
-          ),
-          child: child,
-        );
-      },
-    );
-  }
+  Widget build(BuildContext context) => Theme(
+    data: MornyeTheme.fromContext(context, brightness: Brightness.dark),
+    child: child,
+  );
 }

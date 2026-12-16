@@ -1,16 +1,25 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoButton, CupertinoIcons;
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/screens/repo/repo_desktop_catalog.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/extension_row.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/album_detail_header.dart'
+    show HeaderCircleButton;
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -19,11 +28,9 @@ import 'package:mornye/screens/repo/repositories_screen.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
-import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
-import 'package:mornye/widgets/extension_repo_card.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -39,7 +46,12 @@ class RepoTab extends ConsumerStatefulWidget {
 class _RepoTabState extends ConsumerState<RepoTab> {
   final _searchController = TextEditingController();
   final _repoUrlController = TextEditingController();
+  Timer? _searchDebounce;
   bool _isInitialized = false;
+  List<RepoExtension>? _cachedRawExtensions;
+  String? _cachedCategory;
+  String? _cachedSearchQuery;
+  List<RepoExtension>? _cachedFilteredExtensions;
 
   /// Why the first repository could not be added.
   String? _setupError;
@@ -69,9 +81,23 @@ class _RepoTabState extends ConsumerState<RepoTab> {
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _searchController.dispose();
     _repoUrlController.dispose();
     super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _searchDebounce?.cancel();
+    _searchDebounce = Timer(const Duration(milliseconds: 150), () {
+      if (!mounted) return;
+      ref.read(repoProvider.notifier).setSearchQuery(value);
+    });
+  }
+
+  void _onSearchCleared() {
+    _searchDebounce?.cancel();
+    ref.read(repoProvider.notifier).setSearchQuery('');
   }
 
   @override
@@ -95,12 +121,25 @@ class _RepoTabState extends ConsumerState<RepoTab> {
     final showRepository = ref.watch(
       repoProvider.select((s) => s.hasMultipleRepositories),
     );
-    final filteredExtensions = RepoState(
-      extensions: extensions,
-      selectedCategory: selectedCategory,
-      searchQuery: searchQuery,
-    ).filteredExtensions;
-    if (_searchController.text != searchQuery) {
+    final List<RepoExtension> filteredExtensions;
+    if (identical(_cachedRawExtensions, extensions) &&
+        _cachedCategory == selectedCategory &&
+        _cachedSearchQuery == searchQuery &&
+        _cachedFilteredExtensions != null) {
+      filteredExtensions = _cachedFilteredExtensions!;
+    } else {
+      filteredExtensions = RepoState(
+        extensions: extensions,
+        selectedCategory: selectedCategory,
+        searchQuery: searchQuery,
+      ).filteredExtensions;
+      _cachedRawExtensions = extensions;
+      _cachedCategory = selectedCategory;
+      _cachedSearchQuery = searchQuery;
+      _cachedFilteredExtensions = filteredExtensions;
+    }
+    if (_searchDebounce?.isActive != true &&
+        _searchController.text != searchQuery) {
       _searchController.value = TextEditingValue(
         text: searchQuery,
         selection: TextSelection.collapsed(offset: searchQuery.length),
@@ -108,33 +147,89 @@ class _RepoTabState extends ConsumerState<RepoTab> {
     }
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = context.l10n;
+    // A Mornye computer lists the store under category headings, with Home's
+    // edges and the search field in the toolbar.
+    final mornyeDesktop = context.isMornye && isDesktopPlatform;
     // Controls share the centered column of the extension list on tablets.
     // Desktop fills the pane with a grid instead, with the same edges as the
     // other tabs.
-    final edge = 16 + wideListInset(context);
-    final desktopColumns = isDesktopPlatform
+    final edge =
+        16 +
+        (mornyeDesktop ? homeContentInset(context) : wideListInset(context));
+    final desktopColumns = isDesktopPlatform && !mornyeDesktop
         ? _desktopGridColumns(MediaQuery.sizeOf(context).width - edge * 2)
         : 1;
+    final categories = [
+      (null, l10n.storeFilterAll),
+      (RepoCategory.metadata, l10n.storeFilterMetadata),
+      (RepoCategory.download, l10n.storeFilterDownload),
+      (RepoCategory.utility, l10n.storeFilterUtility),
+      (RepoCategory.lyrics, l10n.storeFilterLyrics),
+      (RepoCategory.integration, l10n.storeFilterIntegration),
+    ];
+
+    final repositories = hasRegistryUrl
+        ? AppIconButton(
+            icon: Icon(context.isMornye ? CupertinoIcons.link : Icons.link),
+            tooltip: context.l10n.storeRepositoriesTitle,
+            onPressed: () => pushPage<void>(
+              context,
+              (context) => const RepositoriesScreen(),
+            ),
+          )
+        : null;
+    final onTitleLine = context.isMornye && !isDesktopPlatform;
+    // The profile ends the title's line on every Mornye tab, so it is found
+    // in the same place whichever tab is open.
+    final titleTrailing = !onTitleLine
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (hasRegistryUrl) ...[
+                HeaderCircleButton(
+                  icon: Icons.link,
+                  tooltip: context.l10n.storeRepositoriesTitle,
+                  onPressed: () => pushPage<void>(
+                    context,
+                    (context) => const RepositoriesScreen(),
+                  ),
+                ),
+                const SizedBox(width: 6),
+              ],
+              const HomeProfileButton(),
+            ],
+          );
 
     return Scaffold(
       body: AppRefreshIndicator(
-        onRefresh: () =>
-            ref.read(repoProvider.notifier).refresh(forceRefresh: true),
+        onRefresh: _refreshStore,
         child: CustomScrollView(
           slivers: [
             AppSliverHeader.tabRoot(
               alignToContent: true,
+              contentInset: mornyeDesktop ? homeContentInset(context) : null,
               title: context.l10n.storeTitle,
+              // On a Mornye phone the buttons end the title's line, so the
+              // title needs no toolbar row above it.
+              titleTrailing: titleTrailing,
+              // A 48 pt button, a 6 pt gap and the 56 pt avatar.
+              titleTrailingWidth: onTitleLine && hasRegistryUrl ? 110 : null,
               actions: [
-                if (hasRegistryUrl)
-                  AppIconButton(
-                    icon: Icon(
-                      context.isMornye ? CupertinoIcons.link : Icons.link,
-                    ),
-                    tooltip: context.l10n.storeRepositoriesTitle,
-                    onPressed: () => pushPage<void>(
-                      context,
-                      (context) => const RepositoriesScreen(),
+                if (!onTitleLine) ?repositories,
+                // Ready to type in, as Library's toolbar field.
+                if (mornyeDesktop && hasRegistryUrl)
+                  SizedBox(
+                    width: 220,
+                    child: AppSearchField(
+                      key: const ValueKey('store-toolbar-search'),
+                      controller: _searchController,
+                      compact: true,
+                      hintText: l10n.libraryFindIn(l10n.storeTitle),
+                      clearTooltip: l10n.dialogClear,
+                      samplesBackdrop: false,
+                      onChanged: _onSearchChanged,
+                      onClear: _onSearchCleared,
                     ),
                   ),
               ],
@@ -153,48 +248,54 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                 ),
               )
             else ...[
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
-                  // Full width like the Home and Library search fields.
-                  child: AppSearchField(
-                    controller: _searchController,
-                    hintText: context.l10n.storeSearch,
-                    clearTooltip: context.l10n.dialogClear,
-                    samplesBackdrop: false,
-                    onChanged: (value) =>
-                        ref.read(repoProvider.notifier).setSearchQuery(value),
-                    onClear: () =>
-                        ref.read(repoProvider.notifier).setSearchQuery(''),
+              if (!mornyeDesktop)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
+                    // Full width like the Home and Library search fields.
+                    child: AppSearchField(
+                      controller: _searchController,
+                      hintText: context.l10n.storeSearch,
+                      clearTooltip: context.l10n.dialogClear,
+                      samplesBackdrop: false,
+                      onChanged: _onSearchChanged,
+                      onClear: _onSearchCleared,
+                    ),
                   ),
                 ),
-              ),
 
-              SliverToBoxAdapter(
-                child: _CategoryChipRow(
-                  edge: edge,
-                  children: [
-                    for (final (category, label) in [
-                      (null, l10n.storeFilterAll),
-                      (RepoCategory.metadata, l10n.storeFilterMetadata),
-                      (RepoCategory.download, l10n.storeFilterDownload),
-                      (RepoCategory.utility, l10n.storeFilterUtility),
-                      (RepoCategory.lyrics, l10n.storeFilterLyrics),
-                      (RepoCategory.integration, l10n.storeFilterIntegration),
-                    ])
-                      _CategoryChip(
-                        label: label,
-                        icon: category == null
-                            ? Icons.apps
-                            : _getCategoryIcon(category),
-                        isSelected: selectedCategory == category,
-                        onTap: () => ref
-                            .read(repoProvider.notifier)
-                            .setCategory(category),
-                      ),
-                  ],
+              if (mornyeDesktop)
+                SliverToBoxAdapter(
+                  child: _DesktopCategoryControl(
+                    edge: edge,
+                    labels: [for (final (_, label) in categories) label],
+                    selectedIndex: categories
+                        .indexWhere((c) => c.$1 == selectedCategory)
+                        .clamp(0, categories.length - 1),
+                    onChanged: (index) => ref
+                        .read(repoProvider.notifier)
+                        .setCategory(categories[index].$1),
+                  ),
+                )
+              else
+                SliverToBoxAdapter(
+                  child: _CategoryChipRow(
+                    edge: edge,
+                    children: [
+                      for (final (category, label) in categories)
+                        _CategoryChip(
+                          label: label,
+                          icon: category == null
+                              ? Icons.apps
+                              : _getCategoryIcon(category),
+                          isSelected: selectedCategory == category,
+                          onTap: () => ref
+                              .read(repoProvider.notifier)
+                              .setCategory(category),
+                        ),
+                    ],
+                  ),
                 ),
-              ),
 
               if (isLoading && extensions.isEmpty)
                 SliverToBoxAdapter(child: _RepoListSkeleton(edge: edge))
@@ -207,6 +308,20 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                         searchQuery.isNotEmpty || selectedCategory != null,
                     colorScheme: colorScheme,
                   ),
+                )
+              else if (mornyeDesktop)
+                ...repoDesktopCatalogSlivers(
+                  context,
+                  extensions: filteredExtensions,
+                  edge: edge,
+                  downloadingId: downloadingId,
+                  showRepository: showRepository,
+                  showCategory: selectedCategory == null,
+                  categoryIcon: (category) =>
+                      mornyeIconFor(_getCategoryIcon(category)),
+                  onInstall: _installExtension,
+                  onUpdate: _updateExtension,
+                  onOpen: _showExtensionDetails,
                 )
               else ...[
                 SliverToBoxAdapter(
@@ -231,51 +346,13 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                     downloadingId: downloadingId,
                     showRepository: showRepository,
                   )
-                else if (context.isMornye)
-                  SliverToBoxAdapter(
-                    child: ExtensionRepoCard(
-                      margin: EdgeInsets.symmetric(
-                        horizontal: edge,
-                        vertical: 4,
-                      ),
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: filteredExtensions.asMap().entries.map((
-                          entry,
-                        ) {
-                          final index = entry.key;
-                          final ext = entry.value;
-                          return _ExtensionItem(
-                            extension: ext,
-                            showDivider: index < filteredExtensions.length - 1,
-                            showRepository: showRepository,
-                            isDownloading: downloadingId == ext.id,
-                            onInstall: () => _installExtension(ext),
-                            onUpdate: () => _updateExtension(ext),
-                            onTap: () => _showExtensionDetails(ext),
-                          );
-                        }).toList(),
-                      ),
-                    ),
-                  )
                 else
-                  SliverToBoxAdapter(
-                    child: SettingsGroup(
-                      connected: true,
-                      children: filteredExtensions.asMap().entries.map((entry) {
-                        final index = entry.key;
-                        final ext = entry.value;
-                        return _ExtensionItem(
-                          extension: ext,
-                          showDivider: index < filteredExtensions.length - 1,
-                          showRepository: showRepository,
-                          isDownloading: downloadingId == ext.id,
-                          onInstall: () => _installExtension(ext),
-                          onUpdate: () => _updateExtension(ext),
-                          onTap: () => _showExtensionDetails(ext),
-                        );
-                      }).toList(),
-                    ),
+                  _extensionList(
+                    context,
+                    filteredExtensions,
+                    edge: edge,
+                    downloadingId: downloadingId,
+                    showRepository: showRepository,
                   ),
 
                 const SliverToBoxAdapter(child: SizedBox(height: 16)),
@@ -283,6 +360,52 @@ class _RepoTabState extends ConsumerState<RepoTab> {
             ],
             const NavBarSliverSpacer(),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _extensionList(
+    BuildContext context,
+    List<RepoExtension> extensions, {
+    required double edge,
+    required String? downloadingId,
+    required bool showRepository,
+  }) {
+    final buttonWidth = _storeButtonWidth(context);
+    Widget row(BuildContext context, int index) {
+      final ext = extensions[index];
+      return _ExtensionItem(
+        extension: ext,
+        showDivider: index < extensions.length - 1,
+        showRepository: showRepository,
+        isDownloading: downloadingId == ext.id,
+        trailingWidth: buttonWidth,
+        onInstall: () => _installExtension(ext),
+        onUpdate: () => _updateExtension(ext),
+        onTap: () => _showExtensionDetails(ext),
+      );
+    }
+
+    if (context.isMornye) {
+      return SliverPadding(
+        padding: EdgeInsets.symmetric(horizontal: edge - context.tokens.gapLg),
+        sliver: SliverList.builder(
+          itemCount: extensions.length,
+          itemBuilder: row,
+        ),
+      );
+    }
+    return SliverLayoutBuilder(
+      builder: (context, constraints) => SliverSettingsGroup(
+        itemCount: extensions.length,
+        itemBuilder: row,
+        margin: EdgeInsets.symmetric(
+          horizontal: settingsHorizontalInset(
+            context,
+            constraints.crossAxisExtent,
+          ),
+          vertical: 4,
         ),
       ),
     );
@@ -312,13 +435,12 @@ class _RepoTabState extends ConsumerState<RepoTab> {
         onUpdate: () => _updateExtension(ext),
         onTap: () => _showExtensionDetails(ext),
       );
-      return context.isMornye
-          ? ExtensionRepoCard(margin: EdgeInsets.zero, child: item)
-          : SettingsGroup(
-              connected: true,
-              margin: EdgeInsets.zero,
-              children: [item],
-            );
+      // Mornye computers list the store with headings instead.
+      return SettingsGroup(
+        connected: true,
+        margin: EdgeInsets.zero,
+        children: [item],
+      );
     }
 
     final rows = (extensions.length / columns).ceil();
@@ -352,6 +474,9 @@ class _RepoTabState extends ConsumerState<RepoTab> {
     ColorScheme colorScheme,
     String? error,
   ) {
+    if (context.isMornye && isDesktopPlatform) {
+      return _buildDesktopSetupRepoState(context, colorScheme, error);
+    }
     // Bottom padding keeps the content optically centered in the area
     // visible above the translucent nav bar.
     return Padding(
@@ -378,6 +503,10 @@ class _RepoTabState extends ConsumerState<RepoTab> {
               const SizedBox(height: 32),
               AppTextField(
                 controller: _repoUrlController,
+                // The error was about the address as it was.
+                onChanged: (_) {
+                  if (_setupError != null) setState(() => _setupError = null);
+                },
                 outlined: true,
                 label: context.l10n.storeRepoUrlLabel,
                 hint: context.l10n.storeRepoUrlHint,
@@ -385,6 +514,10 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                 decoration: InputDecoration(
                   hintText: context.l10n.storeRepoUrlHint,
                   labelText: context.l10n.storeRepoUrlLabel,
+                  // Mornye draws no outline for a raised label to sit on.
+                  floatingLabelBehavior: context.isMornye
+                      ? FloatingLabelBehavior.never
+                      : null,
                   prefixIcon: const Icon(Icons.link),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(28),
@@ -467,9 +600,152 @@ class _RepoTabState extends ConsumerState<RepoTab> {
     );
   }
 
+  /// The first repository form on a Mornye computer: a small gray glyph, a
+  /// 17 pt title, a compact field, the reason in red and one accent capsule.
+  Widget _buildDesktopSetupRepoState(
+    BuildContext context,
+    ColorScheme colorScheme,
+    String? error,
+  ) {
+    final theme = Theme.of(context);
+    final fieldBorder = OutlineInputBorder(
+      borderRadius: BorderRadius.circular(7),
+      borderSide: BorderSide(
+        color: colorScheme.onSurface.withValues(alpha: 0.15),
+      ),
+    );
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 360),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              AppIcon.adaptive(
+                Icons.extension_outlined,
+                size: 40,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              const SizedBox(height: 12),
+              Text(
+                context.l10n.storeAddRepoTitle,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontSize: 17,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+              const SizedBox(height: 16),
+              // A 13 pt field, as the desktop's other text fields.
+              Theme(
+                data: theme.copyWith(
+                  textTheme: theme.textTheme.copyWith(
+                    bodyLarge: theme.textTheme.bodyLarge?.copyWith(
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+                child: AppTextField(
+                  controller: _repoUrlController,
+                  // The error was about the address as it was.
+                  onChanged: (_) {
+                    if (_setupError != null) setState(() => _setupError = null);
+                  },
+                  label: context.l10n.storeRepoUrlLabel,
+                  hint: context.l10n.storeRepoUrlHint,
+                  decoration: InputDecoration(
+                    hintText: context.l10n.storeRepoUrlLabel,
+                    hintStyle: theme.textTheme.bodyMedium?.copyWith(
+                      fontSize: 13,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    isDense: true,
+                    filled: true,
+                    fillColor: colorScheme.onSurface.withValues(alpha: 0.05),
+                    border: fieldBorder,
+                    enabledBorder: fieldBorder,
+                    focusedBorder: fieldBorder.copyWith(
+                      borderSide: BorderSide(
+                        color: colorScheme.primary,
+                        width: 2,
+                      ),
+                    ),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                  ),
+                  keyboardType: TextInputType.url,
+                  autocorrect: false,
+                  onSubmitted: (_) => _submitRepoUrl(),
+                ),
+              ),
+              if (error != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  context.friendlyError(error),
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: colorScheme.error,
+                  ),
+                ),
+              ],
+              const SizedBox(height: 16),
+              Consumer(
+                builder: (context, ref, _) {
+                  final adding = ref.watch(
+                    repoProvider.select((s) => s.isAddingRepository),
+                  );
+                  return CupertinoButton(
+                    onPressed: adding ? null : _submitRepoUrl,
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    minimumSize: const Size(0, 28),
+                    borderRadius: BorderRadius.circular(14),
+                    color: colorScheme.primary,
+                    disabledColor: colorScheme.primary.withValues(alpha: 0.4),
+                    pressedOpacity: 0.6,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (adding) ...[
+                          const AppLoadingIndicator(
+                            size: 13,
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                          const SizedBox(width: 6),
+                        ],
+                        // White on the accent in both themes, as a default
+                        // push button.
+                        Text(
+                          context.l10n.storeAddRepoButton,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: Colors.white,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _submitRepoUrl() async {
     final url = _repoUrlController.text.trim();
-    if (url.isEmpty || ref.read(repoProvider).isAddingRepository) return;
+    if (ref.read(repoProvider).isAddingRepository) return;
+    if (url.isEmpty) {
+      setState(() => _setupError = context.l10n.storeRepoUrlEmpty);
+      return;
+    }
     setState(() => _setupError = null);
     final result = await ref.read(repoProvider.notifier).addRegistryUrl(url);
     if (!mounted) return;
@@ -477,12 +753,69 @@ class _RepoTabState extends ConsumerState<RepoTab> {
       _setupError = switch (result.status) {
         RepoAddStatus.added => null,
         RepoAddStatus.duplicate => context.l10n.storeRepoAlreadyAdded,
-        RepoAddStatus.failed => result.error,
+        RepoAddStatus.failed => repoAddFailureMessage(context, result.error),
       };
     });
   }
 
+  /// A Mornye computer's quiet state: a short centered gray [message], a
+  /// smaller [detail] and one small capsule for [action].
+  Widget _buildDesktopQuietState({
+    required String message,
+    String? detail,
+    String? action,
+    VoidCallback? onAction,
+  }) {
+    final theme = Theme.of(context);
+    final gray = theme.colorScheme.onSurfaceVariant;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 420),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                message,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  fontSize: 13,
+                  color: gray,
+                ),
+              ),
+              if (detail != null) ...[
+                const SizedBox(height: 4),
+                Text(
+                  detail,
+                  textAlign: TextAlign.center,
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    fontSize: 11,
+                    color: gray,
+                  ),
+                ),
+              ],
+              if (action != null) ...[
+                const SizedBox(height: 12),
+                RepoStoreCapsule(label: action, onPressed: onAction),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildErrorState(String error, ColorScheme colorScheme) {
+    if (context.isMornye && isDesktopPlatform) {
+      return _buildDesktopQuietState(
+        message: context.l10n.storeLoadError,
+        detail: context.friendlyError(error),
+        action: context.l10n.dialogRetry,
+        onAction: () =>
+            ref.read(repoProvider.notifier).refresh(forceRefresh: true),
+      );
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -520,6 +853,20 @@ class _RepoTabState extends ConsumerState<RepoTab> {
     required bool hasFilters,
     required ColorScheme colorScheme,
   }) {
+    void clearFilters() {
+      _searchController.clear();
+      ref.read(repoProvider.notifier).clearSearch();
+    }
+
+    if (context.isMornye && isDesktopPlatform) {
+      return _buildDesktopQuietState(
+        message: hasFilters
+            ? context.l10n.storeEmptyNoResults
+            : context.l10n.storeEmptyNoExtensions,
+        action: hasFilters ? context.l10n.storeClearFilters : null,
+        onAction: clearFilters,
+      );
+    }
     return Center(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -542,10 +889,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
             const SizedBox(height: 8),
             ExpressiveButton(
               text: true,
-              onPressed: () {
-                _searchController.clear();
-                ref.read(repoProvider.notifier).clearSearch();
-              },
+              onPressed: clearFilters,
               child: Text(context.l10n.storeClearFilters),
             ),
           ],
@@ -572,7 +916,9 @@ class _RepoTabState extends ConsumerState<RepoTab> {
         content: Text(
           success
               ? context.l10n.snackbarExtensionInstalledEnable(ext.displayName)
-              : context.l10n.snackbarFailedToInstallNamed(ext.displayName),
+              : _failureMessage(
+                  context.l10n.snackbarFailedToInstallNamed(ext.displayName),
+                ),
         ),
         behavior: SnackBarBehavior.floating,
       );
@@ -593,11 +939,43 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                   ext.displayName,
                   ext.version,
                 )
-              : context.l10n.snackbarFailedToUpdateNamed(ext.displayName),
+              : _failureMessage(
+                  context.l10n.snackbarFailedToUpdateNamed(ext.displayName),
+                ),
         ),
         behavior: SnackBarBehavior.floating,
       );
     }
+  }
+
+  /// Pull to refresh. A failure with the old list still on screen would
+  /// otherwise change nothing visible, so it says so.
+  Future<void> _refreshStore() async {
+    await ref.read(repoProvider.notifier).refresh(forceRefresh: true);
+    final state = ref.read(repoProvider);
+    final error = state.error;
+    if (!mounted || error == null || state.extensions.isEmpty) return;
+    showAppSnackBar(
+      context,
+      content: Text(
+        context.l10n.storeActionFailedReason(
+          context.l10n.storeLoadError,
+          context.friendlyError(error),
+        ),
+      ),
+      behavior: SnackBarBehavior.floating,
+    );
+  }
+
+  /// [failed] with the reason the store or the extension system kept.
+  String _failureMessage(String failed) {
+    final error =
+        ref.read(repoProvider).error ?? ref.read(extensionProvider).error;
+    if (error == null || error.trim().isEmpty) return failed;
+    return context.l10n.storeActionFailedReason(
+      failed,
+      context.friendlyError(error),
+    );
   }
 }
 
@@ -626,6 +1004,59 @@ class _CategoryChipRow extends StatelessWidget {
   }
 }
 
+/// The categories of a Mornye computer: a pointer-sized segmented control as
+/// wide as its labels, centered as Radio's page switcher.
+class _DesktopCategoryControl extends StatelessWidget {
+  const _DesktopCategoryControl({
+    required this.edge,
+    required this.labels,
+    required this.selectedIndex,
+    required this.onChanged,
+  });
+
+  final double edge;
+  final List<String> labels;
+  final int selectedIndex;
+  final ValueChanged<int> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600);
+    var widest = 0.0;
+    for (final label in labels) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        maxLines: 1,
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+      )..layout();
+      if (painter.width > widest) widest = painter.width;
+      painter.dispose();
+    }
+    final wanted = labels.length * (widest + 28) + 6;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(edge, 8, edge, 4),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Center(
+          child: SizedBox(
+            width: wanted < constraints.maxWidth
+                ? wanted
+                : constraints.maxWidth,
+            child: MornyeSegmentedControl(
+              labels: labels,
+              selectedIndex: selectedIndex,
+              compact: true,
+              onChanged: onChanged,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _CategoryChip extends ConsumerWidget {
   final String label;
   final IconData icon;
@@ -641,62 +1072,9 @@ class _CategoryChip extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colorScheme = Theme.of(context).colorScheme;
     if (context.isMornye) {
-      return Semantics(
-        button: true,
-        selected: isSelected,
-        label: label,
-        onTap: onTap,
-        excludeSemantics: true,
-        // Scrolls with the list over the plain page: see ExtensionRepoCard.
-        child: MornyeGlass.navigation(
-          radius: 24,
-          blurEnabled: ref.watch(mornyeBlurEnabledProvider),
-          samplesBackdrop: false,
-          child: Material(
-            color: Colors.transparent,
-            child: InkWell(
-              onTap: onTap,
-              borderRadius: BorderRadius.circular(24),
-              child: Container(
-                constraints: const BoxConstraints(minHeight: 44),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 16,
-                  vertical: 10,
-                ),
-                color: isSelected
-                    ? colorScheme.primary.withValues(alpha: 0.10)
-                    : Colors.transparent,
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      mornyeIconFor(icon),
-                      size: 18,
-                      color: isSelected
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Text(
-                      label,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: isSelected
-                            ? colorScheme.primary
-                            : colorScheme.onSurface,
-                        fontWeight: isSelected
-                            ? FontWeight.w600
-                            : FontWeight.w400,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      );
+      // Label only, as the filter rows of the other Mornye pages.
+      return MornyeFilterChip(label: label, selected: isSelected, onTap: onTap);
     }
     return AppChoiceChip(
       label: Text(label),
@@ -718,8 +1096,57 @@ class _RepoListSkeleton extends StatelessWidget {
 
   static const _count = 6;
 
+  /// The desktop store's rows while loading, at their own height.
+  Widget _buildDesktop(BuildContext context) => Padding(
+    padding: EdgeInsets.fromLTRB(edge, 24, edge, 4),
+    child: ShimmerLoading(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var index = 0; index < _count; index++)
+            SizedBox(
+              height: RepoDesktopRow.height,
+              child: Row(
+                children: [
+                  const SkeletonBox(
+                    width: ExtensionAvatar.size,
+                    height: ExtensionAvatar.size,
+                    borderRadius: 10,
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        SkeletonBox(
+                          width: 110 + (index % 3) * 30,
+                          height: 11,
+                          borderRadius: 3,
+                        ),
+                        const SizedBox(height: 5),
+                        const FractionallySizedBox(
+                          widthFactor: 0.5,
+                          child: SkeletonBox(
+                            width: double.infinity,
+                            height: 9,
+                            borderRadius: 3,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+        ],
+      ),
+    ),
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (context.isMornye && isDesktopPlatform) return _buildDesktop(context);
     final tokens = context.tokens;
     // Placeholders keep their contrast on the Material group surface.
     final surface = context.isMornye ? null : settingsGroupColor(context);
@@ -790,8 +1217,13 @@ class _RepoListSkeleton extends StatelessWidget {
         ),
     ];
     if (context.isMornye) {
-      return ExtensionRepoCard(
-        margin: EdgeInsets.fromLTRB(edge, 12, edge, 4),
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          edge - tokens.gapLg,
+          12,
+          edge - tokens.gapLg,
+          4,
+        ),
         child: Column(mainAxisSize: MainAxisSize.min, children: rows),
       );
     }
@@ -856,6 +1288,7 @@ class _ExtensionItem extends StatelessWidget {
   /// Names the row's repository, when more than one is configured.
   final bool showRepository;
   final bool isDownloading;
+  final double? trailingWidth;
   final VoidCallback onInstall;
   final VoidCallback onUpdate;
   final VoidCallback? onTap;
@@ -865,6 +1298,7 @@ class _ExtensionItem extends StatelessWidget {
     required this.showDivider,
     this.showRepository = false,
     required this.isDownloading,
+    this.trailingWidth,
     required this.onInstall,
     required this.onUpdate,
     this.onTap,
@@ -920,19 +1354,21 @@ class _ExtensionItem extends StatelessWidget {
       title: Row(
         children: [
           Expanded(child: Text(extension.displayName)),
-          Container(
-            padding: tokens.badgePadding,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: tokens.borderRadiusBadge,
-            ),
-            child: Text(
-              'v${extension.version}',
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: colorScheme.onSurfaceVariant,
+          // Mornye sets the version under the row's button.
+          if (!context.isMornye)
+            Container(
+              padding: tokens.badgePadding,
+              decoration: BoxDecoration(
+                color: colorScheme.surfaceContainerHighest,
+                borderRadius: tokens.borderRadiusBadge,
+              ),
+              child: Text(
+                'v${extension.version}',
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
             ),
-          ),
         ],
       ),
       subtitle: _withRepository(
@@ -974,7 +1410,7 @@ class _ExtensionItem extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
               ),
       ),
-      trailingWidth: _storeButtonWidth(context),
+      trailingWidth: trailingWidth ?? _storeButtonWidth(context),
       trailing: isDownloading
           ? const AppLoadingIndicator(size: 24)
           : !context.isMornye
@@ -1000,53 +1436,64 @@ class _ExtensionItem extends StatelessWidget {
                     : context.l10n.storeInstall,
               ),
             )
-          : extension.hasUpdate
-          ? FilledButton.tonal(
-              onPressed: onUpdate,
-              style: FilledButton.styleFrom(
-                shape: context.isMornye ? const StadiumBorder() : null,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: Size(0, context.tokens.minTouchTarget),
+          : _mornyeAction(context),
+    );
+  }
+
+  /// Mornye's end of a row: a small capsule that installs or updates, or a
+  /// quiet Installed, and the version as a caption under it.
+  Widget _mornyeAction(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final l10n = context.l10n;
+    final settled = extension.isInstalled && !extension.hasUpdate;
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (settled)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                CupertinoIcons.check_mark,
+                size: 13,
+                color: colorScheme.onSurfaceVariant,
               ),
-              child: Text(context.l10n.storeUpdate),
-            )
-          : extension.isInstalled
-          ? OutlinedButton(
-              onPressed: null,
-              style: OutlinedButton.styleFrom(
-                shape: context.isMornye ? const StadiumBorder() : null,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: Size(0, context.tokens.minTouchTarget),
+              SizedBox(width: context.tokens.gapXs),
+              Text(
+                l10n.storeInstalled,
+                style: theme.textTheme.bodyMedium?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
               ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    context.isMornye ? CupertinoIcons.check_mark : Icons.check,
-                    size: 16,
-                    color: colorScheme.outline,
-                  ),
-                  SizedBox(width: tokens.gapXs),
-                  Text(
-                    context.l10n.storeInstalled,
-                    style: TextStyle(color: colorScheme.outline),
-                  ),
-                ],
+            ],
+          )
+        else
+          FilledButton(
+            onPressed: extension.hasUpdate ? onUpdate : onInstall,
+            style: FilledButton.styleFrom(
+              shape: const StadiumBorder(),
+              backgroundColor: MornyeTheme.controlFill(context),
+              foregroundColor: colorScheme.primary,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              minimumSize: const Size(72, 30),
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              textStyle: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w700,
               ),
-            )
-          : FilledButton(
-              onPressed: onInstall,
-              style: FilledButton.styleFrom(
-                shape: context.isMornye ? const StadiumBorder() : null,
-                backgroundColor: context.isMornye
-                    ? colorScheme.primary.withValues(alpha: 0.12)
-                    : null,
-                foregroundColor: context.isMornye ? colorScheme.primary : null,
-                padding: const EdgeInsets.symmetric(horizontal: 12),
-                minimumSize: Size(0, context.tokens.minTouchTarget),
-              ),
-              child: Text(context.l10n.storeInstall),
             ),
+            child: Text(
+              extension.hasUpdate ? l10n.storeUpdate : l10n.storeInstall,
+            ),
+          ),
+        const SizedBox(height: 3),
+        Text(
+          'v${extension.version}',
+          style: theme.textTheme.labelSmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 }

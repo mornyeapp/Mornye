@@ -13,6 +13,7 @@ import 'package:mornye/providers/library_counts_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/profile_overview_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
+import 'package:mornye/screens/settings/profile_edit_page.dart';
 import 'package:mornye/screens/settings/settings_tab.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/services/library_database.dart';
@@ -25,6 +26,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+import 'support/page_back.dart';
 import 'support/tooltip_finder.dart';
 
 /// The profile page with nothing heard and an empty Library, so it reads
@@ -304,11 +306,59 @@ void main() {
       await tester.enterText(find.byType(TextField), 'Unsaved');
       await tester.pageBack();
       await tester.pumpAndSettle();
+      // The unsaved name is thrown away only once the dialog says so.
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
       expect(find.text('Listener'), findsOneWidget);
       expect(container.read(userProfileProvider).value?.name, 'Listener');
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('the Settings profile row names the listener type', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await store.save(name: 'Listener');
+    final container = ProviderContainer(
+      overrides: [
+        userProfileStoreProvider.overrideWithValue(store),
+        ..._emptyRecord,
+        profileTraitsProvider.overrideWith(
+          (ref) async => const [
+            (trait: ProfileTrait.nightOwl, share: 0.6, count: 0, subject: ''),
+            (
+              trait: ProfileTrait.devotee,
+              share: 0.7,
+              count: 0,
+              subject: 'Jazz',
+            ),
+            (trait: ProfileTrait.onRepeat, share: 0, count: 9, subject: 'Song'),
+          ],
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await container.read(userProfileProvider.future);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: SettingsTab()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The two leading types, under the name.
+    expect(find.text('Listener'), findsOneWidget);
+    expect(find.text('Night owl · Jazz at heart'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('desktop Settings keeps the profile page open after Save', (
     tester,
@@ -352,6 +402,72 @@ void main() {
     expect(find.text('Edit profile'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('leaving Edit profile with changes asks first ($mornye)', (
+      tester,
+    ) async {
+      final container = ProviderContainer(
+        overrides: [userProfileStoreProvider.overrideWithValue(store)],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Builder(
+              builder: (context) => TextButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) =>
+                        const ProfileEditPage(profile: UserProfile(name: 'A')),
+                  ),
+                ),
+                child: const Text('open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      Future<void> open() async {
+        await tester.tap(find.text('open'));
+        await tester.pumpAndSettle();
+        expect(find.byType(ProfileEditPage), findsOneWidget);
+      }
+
+      // Without a change, Back leaves at once.
+      await open();
+      await pageBack(tester);
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileEditPage), findsNothing);
+
+      await open();
+      await tester.enterText(find.byType(TextField), 'Listener');
+      await tester.pump();
+      await pageBack(tester);
+      await tester.pumpAndSettle();
+      expect(find.text('Discard Changes?'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(find.widgetWithText(TextField, 'Listener'), findsOneWidget);
+
+      // System back asks too.
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.text('Discard Changes?'), findsOneWidget);
+      await tester.tap(find.text('Discard'));
+      await tester.pumpAndSettle();
+      expect(find.byType(ProfileEditPage), findsNothing);
+      expect(
+        container.read(userProfileProvider).value?.name,
+        isNot('Listener'),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('Home avatar opens Settings and reflects the saved name', (
     tester,

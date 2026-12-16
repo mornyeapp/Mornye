@@ -28,6 +28,21 @@ void main() {
     expect(tags.containsKey('total_discs'), isFalse);
   });
 
+  test('hasChanges follows edits back to the opened values', () {
+    final editor = MetadataEditorController({'title': 'Song', 'explicit': '0'});
+    var notified = 0;
+    editor.textChanges.addListener(() => notified++);
+    expect(editor.hasChanges, isFalse);
+    editor['title']!.text = 'Other Song';
+    expect(editor.hasChanges, isTrue);
+    expect(notified, 1);
+    editor['title']!.text = 'Song';
+    expect(editor.hasChanges, isFalse);
+    editor.explicit = true;
+    expect(editor.hasChanges, isTrue);
+    editor.dispose();
+  });
+
   test('edits and disposal invalidate asynchronous lookup results', () {
     final editor = MetadataEditorController({'title': 'Song'});
     final first = editor.beginLookup();

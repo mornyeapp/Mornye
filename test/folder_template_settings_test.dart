@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -12,11 +13,13 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/files_settings_page.dart';
 import 'package:mornye/services/backend/native_backend_transport.dart';
 import 'package:mornye/services/backend/rust_ffi_backend.dart';
+import 'package:mornye/services/library_reorganizer.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -152,7 +155,12 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.ensureVisible(find.text('Custom Folder Structure'));
+        // On a phone the row is below the part of the list that is built.
+        await tester.scrollUntilVisible(
+          find.text('Custom Folder Structure'),
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
         await tester.tap(find.text('Custom Folder Structure'));
         await tester.pumpAndSettle();
@@ -257,4 +265,204 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pumpAndSettle();
   });
+
+  testWidgets('the desktop form shows the artist filters without a fold', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    tester.view.physicalSize = const Size(1200, 2400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (call) async => _result(call.method, call.arguments),
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    RustFfiBackend.debugShared = RustFfiBackend(
+      openTransport: _Transport.new,
+      loadConfig: () async => const DesktopBackendConfig(
+        appSupportDir: '/support',
+        documentsDir: '/documents',
+        tempDir: '/tmp',
+      ),
+    );
+    final container = ProviderContainer(
+      overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MornyeSettingsForm(
+              child: Navigator(
+                onGenerateRoute: (_) => MaterialPageRoute<void>(
+                  builder: (_) => const FilesSettingsPage(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(FilesSettingsPage)),
+    );
+    expect(find.text(l10n.downloadArtistNameFilters), findsNothing);
+    for (final title in [
+      l10n.downloadUsePrimaryArtistOnly,
+      l10n.downloadFilterContributing,
+    ]) {
+      expect(
+        find.ancestor(
+          of: find.text(title),
+          matching: find.byType(SettingsFormCheckRow),
+        ),
+        findsOneWidget,
+      );
+    }
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  test('a cancelled reorganize says it stopped', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(
+      reorganizeLibraryResultMessage(
+        l10n,
+        const LibraryReorganizationResult(moved: 3, cancelled: true),
+        10,
+      ),
+      'Stopped after moving 3 of 10 files',
+    );
+    expect(
+      reorganizeLibraryResultMessage(
+        l10n,
+        const LibraryReorganizationResult(moved: 0, failed: 1, cancelled: true),
+        1,
+      ),
+      'Stopped after moving 0 of 1 file · 1 failed',
+    );
+    expect(
+      reorganizeLibraryResultMessage(
+        l10n,
+        const LibraryReorganizationResult(moved: 10),
+        10,
+      ),
+      'Moved 10 of 10 files',
+    );
+    final id = lookupAppLocalizations(const Locale('id'));
+    expect(
+      reorganizeLibraryResultMessage(
+        id,
+        const LibraryReorganizationResult(moved: 2, failed: 1, cancelled: true),
+        5,
+      ),
+      'Dihentikan setelah memindahkan 2 dari 5 file · 1 gagal',
+    );
+  });
+
+  testWidgets('folder organization examples follow the app language', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(
+      overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          locale: const Locale('id'),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FilesSettingsPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The section and its row share the title; the row comes second.
+    final row = find.text('Atur Folder');
+    while (row.hitTestable().evaluate().length < 2) {
+      await tester.drag(find.byType(Scrollable).first, const Offset(0, -200));
+      await tester.pumpAndSettle();
+    }
+    await tester.tap(row.last);
+    await tester.pumpAndSettle();
+    expect(find.text('Mornye/Nama Artis/Lagu.flac'), findsOneWidget);
+    expect(find.text('Mornye/Artis/Album/Lagu.flac'), findsOneWidget);
+    expect(find.textContaining('Artist Name'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('${mornye ? 'Mornye' : 'Material'} refuses an empty filename '
+        'format or an unknown tag', (tester) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(
+        overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const FilesSettingsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Filename Format'));
+      await tester.pumpAndSettle();
+      final input = find.byType(EditableText);
+      final save = find.widgetWithText(AppDialogAction, 'Save');
+      final error = find.textContaining('Enter a filename using the tags');
+
+      for (final format in ['  ', '{artsit} - {title}', '{title} - {album']) {
+        await tester.enterText(input, format);
+        await tester.pumpAndSettle();
+        expect(tester.widget<AppDialogAction>(save).onPressed, isNull);
+        expect(error, findsOneWidget);
+        // The whole reason shows, not one line ending in an ellipsis.
+        expect(
+          tester.renderObject<RenderParagraph>(error).didExceedMaxLines,
+          isFalse,
+        );
+      }
+
+      await tester.enterText(input, '{track:02} - {title} ({date:%Y})');
+      await tester.pumpAndSettle();
+      expect(error, findsNothing);
+      await tester.ensureVisible(save);
+      await tester.pumpAndSettle();
+      await tester.tap(save);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(settingsProvider).filenameFormat,
+        '{track:02} - {title} ({date:%Y})',
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
 }

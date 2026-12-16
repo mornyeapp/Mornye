@@ -2,27 +2,31 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:integration_test/integration_test.dart';
 import 'package:mornye/services/autoplay_taste.dart';
 import 'package:mornye/services/backend/ffi_backend_transport.dart';
 import 'package:mornye/services/backend/rust_ffi_backend.dart';
 import 'package:mornye/services/cache_maintenance_service.dart';
+import 'package:mornye/services/custom_font_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:path_provider/path_provider.dart';
 
 import '../test/support/autoplay_taste_fixture.dart';
 import '../test/support/directory_stats_reference.dart';
+import '../test/support/native_media_worker_fixture.dart';
 
 Future<Map<String, Object>> _compare<T>(
   Future<T> Function() baseline,
   Future<T> Function() native,
-  void Function(T expected, T actual) verify,
-) async {
+  void Function(T expected, T actual) verify, {
+  int pairs = 3,
+}) async {
   final expected = await baseline();
   verify(expected, await native());
   final samples = <Map<String, Object>>[];
-  for (var pair = 0; pair < 3; pair++) {
+  for (var pair = 0; pair < pairs; pair++) {
     for (final useNative in pair.isEven ? [false, true] : [true, false]) {
       final clock = Stopwatch()..start();
       var lastTick = 0;
@@ -51,7 +55,7 @@ Future<Map<String, Object>> _compare<T>(
       });
     }
   }
-  return {'samples': samples, 'parity': true};
+  return {'pairs': pairs, 'samples': samples, 'parity': true};
 }
 
 void _sameTaste(AutoplayTasteModel expected, AutoplayTasteModel actual) {
@@ -100,9 +104,93 @@ void main() {
     'profile': kProfileMode,
     'measurement':
         'Full worker route, including DTO, bridge and hydration; '
-        'one warmup then three alternating pairs. Fixtures excluded.',
+        'one warmup followed by alternating pairs. Fixtures excluded.',
   };
   binding.reportData = {'native_backend_followup': results};
+
+  testWidgets('music haptics return the same pulses through the native worker', (
+    tester,
+  ) async {
+    final root = await (await getTemporaryDirectory()).createTemp(
+      'haptic-parity-',
+    );
+    try {
+      final pcm = await createHapticsFixture(root, 180);
+      final expected = await dartHapticFields(pcm);
+      expect(expected['times'], isNotEmpty);
+      expect(hapticFields((await analyzePreparedHaptics(pcm))!), expected);
+      results['haptics_pcm_180s'] = {
+        'scope':
+            'Decoded PCM file to candidate columns. Excludes FFmpeg and player cache.',
+        ...await _compare<Map<String, dynamic>>(
+          () => dartHapticFields(pcm),
+          () => PlatformBridge.runNativeDataJob({
+            'operation': 'analyze_music_haptics',
+            'path': pcm.path,
+          }),
+          (expected, actual) => expect(actual, expected),
+          pairs: 7,
+        ),
+      };
+    } finally {
+      await root.delete(recursive: true);
+    }
+  });
+
+  testWidgets('imported font IDs survive a fresh service restore', (
+    tester,
+  ) async {
+    final root = await (await getTemporaryDirectory()).createTemp(
+      'font-parity-',
+    );
+    try {
+      for (final asset in ['InterVariable', 'GoogleSansFlex']) {
+        final data = await rootBundle.load('assets/fonts/$asset.ttf');
+        final bytes = data.buffer.asUint8List(
+          data.offsetInBytes,
+          data.lengthInBytes,
+        );
+        // The padded file keeps the same SFNT tables but also exercises the
+        // transport and digest cost of a multi-megabyte import.
+        final samples = [
+          bytes,
+          if (asset == 'InterVariable')
+            Uint8List(4 * 1024 * 1024)..setRange(0, bytes.length, bytes),
+        ];
+        for (final sample in samples) {
+          results['font_${asset}_${sample.length}'] = await _compare<String>(
+            () => dartFontId(sample),
+            () => nativeFontId(sample),
+            (expected, actual) => expect(actual, expected),
+            pairs: 7,
+          );
+        }
+        final id = await CustomFontService(
+          directory: () async => root,
+        ).import(bytes);
+        expect(id, await dartFontId(bytes));
+        expect(
+          await CustomFontService(directory: () async => root).restore(id),
+          'ImportedFont_$id',
+        );
+        results['font_restore_$asset'] = {
+          'scope':
+              'Cold service: stored file read, validation and digest, excluding Flutter font registration.',
+          ...await _compare<String?>(
+            () => restoreFontInDart(root, id),
+            () => CustomFontService(
+              directory: () async => root,
+              loadFont: (_, _) async {},
+            ).restore(id),
+            (expected, actual) => expect(actual, expected),
+            pairs: 7,
+          ),
+        };
+      }
+    } finally {
+      await root.delete(recursive: true);
+    }
+  });
 
   testWidgets('directory statistics native parity and full-route timings', (
     tester,

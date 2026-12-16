@@ -1,25 +1,30 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/constants/language_choices.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
+import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
-import 'package:mornye/widgets/slider_value_header.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/settings_choice_item.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_percent_slider.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/custom_font_setting.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
 
@@ -49,66 +54,43 @@ class AppearanceSettingsPage extends ConsumerWidget {
               title: context.l10n.appearanceStyle,
               children: [
                 for (final style in AppThemeStyle.values)
-                  ListTile(
-                    title: Wrap(
-                      spacing: 8,
-                      crossAxisAlignment: WrapCrossAlignment.center,
-                      children: [
-                        Text(
-                          style == AppThemeStyle.mornye ? 'Mornye' : 'Material',
-                        ),
-                        if (style == AppThemeStyle.mornye)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 7,
-                              vertical: 2,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Theme.of(
-                                context,
-                              ).colorScheme.primary.withValues(alpha: 0.12),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: Text(
-                              'Beta',
-                              style: TextStyle(
-                                color: Theme.of(context).colorScheme.primary,
-                                fontSize: 11,
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                    leading: context.isMornye
-                        ? null
-                        : AppIcon(
-                            style == AppThemeStyle.mornye
-                                ? Icons.music_note_outlined
-                                : Icons.palette_outlined,
-                          ),
-                    trailing: themeSettings.style == style
-                        ? AppIcon(
-                            Icons.check_circle,
-                            color: Theme.of(context).colorScheme.primary,
-                          )
+                  // The standard row, so the pair lines up with every other
+                  // Settings row.
+                  SettingsItem(
+                    title: style == AppThemeStyle.mornye
+                        ? 'Mornye'
+                        : 'Material',
+                    titleTrailing: style == AppThemeStyle.mornye
+                        ? const BetaBadge()
                         : null,
+                    icon: style == AppThemeStyle.mornye
+                        ? Icons.music_note_outlined
+                        : Icons.palette_outlined,
+                    trailing: SettingsChoiceMark(
+                      selected: themeSettings.style == style,
+                      icon: Icons.check_circle,
+                    ),
                     selected: themeSettings.style == style,
                     onTap: () =>
                         ref.read(themeProvider.notifier).setStyle(style),
+                    showDivider: style != AppThemeStyle.values.last,
                   ),
               ],
             ),
 
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: 16 + wideListInset(context),
-                  vertical: 8,
+            // The preview draws a phone's tab bar, which the desktop window
+            // does not have, so a computer's Settings leaves it out.
+            if (!MornyeSettingsForm.of(context) &&
+                !MornyeSettingsTheme.desktopList(context))
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(
+                    horizontal: 16 + wideListInset(context),
+                    vertical: 8,
+                  ),
+                  child: _ThemePreviewCard(),
                 ),
-                child: _ThemePreviewCard(),
               ),
-            ),
 
             if (themeSettings.style == AppThemeStyle.mornye)
               ...settingsSectionSlivers(
@@ -175,7 +157,10 @@ class AppearanceSettingsPage extends ConsumerWidget {
                   onChanged: (mode) =>
                       ref.read(themeProvider.notifier).setThemeMode(mode),
                 ),
-                if (themeSettings.style == AppThemeStyle.material &&
+                // Mornye phones are black in the dark already; a Mornye
+                // computer is graphite unless this is on.
+                if ((themeSettings.style == AppThemeStyle.material ||
+                        isDesktopPlatform) &&
                     Theme.of(context).brightness == Brightness.dark)
                   SettingsSwitchItem(
                     icon: Icons.brightness_2,
@@ -244,21 +229,65 @@ class AppearanceSettingsPage extends ConsumerWidget {
               connected: true,
               children: [
                 const _InterfaceSizeSlider(),
+                // A desktop window has no status bar.
+                if (!isDesktopPlatform)
+                  SettingsSwitchItem(
+                    key: const ValueKey('hide-status-bar'),
+                    icon: Icons.fullscreen,
+                    title: context.l10n.appearanceHideStatusBar,
+                    subtitle: context.l10n.appearanceHideStatusBarSubtitle,
+                    value: settings.hideStatusBar,
+                    onChanged: ref
+                        .read(settingsProvider.notifier)
+                        .setHideStatusBar,
+                  ),
                 _HistoryViewSelector(
                   currentMode: settings.historyViewMode,
                   onChanged: (mode) => ref
                       .read(settingsProvider.notifier)
                       .setHistoryViewMode(mode),
                 ),
+                // Only Mornye on a computer has the striped Songs table.
+                if (isDesktopPlatform && context.isMornye)
+                  SettingsSwitchItem(
+                    key: const ValueKey('desktop-songs-table'),
+                    icon: Icons.table_rows_outlined,
+                    title: context.l10n.appearanceDesktopSongsTable,
+                    subtitle: context.l10n.appearanceDesktopSongsTableSubtitle,
+                    value: settings.desktopSongsTable,
+                    onChanged: ref
+                        .read(settingsProvider.notifier)
+                        .setDesktopSongsTable,
+                  ),
+                if (settings.usesBuiltInPlayer)
+                  SettingsSwitchItem(
+                    key: const ValueKey('home-continue-listening'),
+                    icon: Icons.play_circle_outline,
+                    title: context.l10n.homeContinueListening,
+                    subtitle: context.l10n.appearanceContinueListeningSubtitle,
+                    value: settings.homeContinueListening,
+                    onChanged: ref
+                        .read(settingsProvider.notifier)
+                        .setHomeContinueListening,
+                  ),
                 SettingsSwitchItem(
-                  key: const ValueKey('home-continue-listening'),
-                  icon: Icons.play_circle_outline,
-                  title: context.l10n.homeContinueListening,
-                  subtitle: context.l10n.appearanceContinueListeningSubtitle,
-                  value: settings.homeContinueListening,
+                  key: const ValueKey('home-recommendations'),
+                  icon: Icons.auto_awesome_outlined,
+                  title: context.l10n.homeRecommendedForYou,
+                  subtitle: context.l10n.appearanceRecommendationsSubtitle,
+                  value: settings.homeRecommendations,
                   onChanged: ref
                       .read(settingsProvider.notifier)
-                      .setHomeContinueListening,
+                      .setHomeRecommendations,
+                ),
+                SettingsItem(
+                  key: const ValueKey('home-edit'),
+                  icon: Icons.tune,
+                  title: context.l10n.homeEdit,
+                  subtitle: context.l10n.homeEditSubtitle,
+                  onTap: () =>
+                      pushPage<void>(context, (_) => const HomeLayoutPage()),
+                  showDivider: false,
                 ),
               ],
             ),

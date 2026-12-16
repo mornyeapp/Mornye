@@ -15,6 +15,7 @@ pub(in crate::media::hires) struct StftPlan {
     fft: Radix2Fft,
     re: Vec<f64>,
     im: Vec<f64>,
+    power: Vec<f64>,
     band_power: Vec<f64>,
 }
 
@@ -63,6 +64,7 @@ impl StftPlan {
             fft: Radix2Fft::new(n),
             re: vec![0.0; n],
             im: vec![0.0; n],
+            power: vec![0.0; n / 2 + 1],
             band_power: Vec::with_capacity(band_high.saturating_sub(band_low) + 1),
         }
     }
@@ -124,21 +126,26 @@ impl StftAccumulator {
         for ((r, w), sample) in plan.re.iter_mut().zip(&plan.window).zip(ordered) {
             *r = f64::from(*sample) * w;
         }
-        plan.im.fill(0.0);
-        plan.fft.transform(&mut plan.re, &mut plan.im);
-        for (k, avg) in self.stats.avg_magnitude.iter_mut().enumerate() {
-            *avg += plan.re[k].hypot(plan.im[k]);
+        plan.fft.transform_real(&mut plan.re, &mut plan.im);
+        for (((avg, power_slot), &re), &im) in self
+            .stats
+            .avg_magnitude
+            .iter_mut()
+            .zip(plan.power.iter_mut())
+            .zip(&plan.re)
+            .zip(&plan.im)
+        {
+            let p = re * re + im * im;
+            *power_slot = p;
+            *avg += p.sqrt();
         }
         if plan.band_high <= plan.band_low {
             return Ok(());
         }
         plan.band_power.clear();
-        let mut sum = 0.0;
-        for k in plan.band_low..=plan.band_high {
-            let power = plan.re[k] * plan.re[k] + plan.im[k] * plan.im[k];
-            plan.band_power.push(power);
-            sum += power;
-        }
+        let band_slice = &plan.power[plan.band_low..=plan.band_high];
+        plan.band_power.extend_from_slice(band_slice);
+        let sum: f64 = band_slice.iter().sum();
         if sum == 0.0 {
             return Ok(());
         }
@@ -147,10 +154,7 @@ impl StftAccumulator {
             median_in_place(&mut plan.band_power),
         ));
         for (levels, &(first, last)) in self.music_levels.iter_mut().zip(&plan.music_bands) {
-            let power = (first..last)
-                .map(|k| plan.re[k] * plan.re[k] + plan.im[k] * plan.im[k])
-                .sum::<f64>()
-                / (last - first) as f64;
+            let power = plan.power[first..last].iter().sum::<f64>() / (last - first) as f64;
             levels.push(10.0 * power.max(1e-30).log10());
         }
         Ok(())

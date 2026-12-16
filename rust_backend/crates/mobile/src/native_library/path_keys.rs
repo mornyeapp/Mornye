@@ -317,6 +317,9 @@ pub(crate) fn build(path: &str, android: bool) -> Result<BTreeSet<String>, Strin
             pending.extend(android_aliases(trimmed));
         }
     }
+    if cleaned.starts_with("network://") {
+        return Ok(keys);
+    }
     let extensionless = keys
         .iter()
         .filter_map(|key| {

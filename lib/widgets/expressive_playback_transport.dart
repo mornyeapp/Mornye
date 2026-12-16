@@ -32,9 +32,16 @@ class ExpressivePlaybackTransport extends StatefulWidget {
     this.dense = false,
     this.fill = false,
     this.mini = false,
+    this.previousIcon,
+    this.nextIcon,
   });
 
   final ColorScheme colorScheme;
+
+  /// Glyphs for the side slots in place of previous and next, as the skip
+  /// by seconds of an episode or audiobook.
+  final Widget? previousIcon;
+  final Widget? nextIcon;
   final bool playing;
   final bool loading;
   final String playTooltip;
@@ -138,7 +145,7 @@ class _ExpressivePlaybackTransportState
         final buttons = [
           _button(
             tooltip: widget.previousTooltip,
-            icon: const AppIcon(Icons.skip_previous),
+            icon: widget.previousIcon ?? const AppIcon(Icons.skip_previous),
             iconSize: sideIconSize,
             round: false,
             background: scheme.secondaryContainer,
@@ -158,7 +165,7 @@ class _ExpressivePlaybackTransportState
           ),
           _button(
             tooltip: widget.nextTooltip,
-            icon: const AppIcon(Icons.skip_next),
+            icon: widget.nextIcon ?? const AppIcon(Icons.skip_next),
             iconSize: sideIconSize,
             round: false,
             background: scheme.secondaryContainer,
@@ -166,12 +173,13 @@ class _ExpressivePlaybackTransportState
             onPressed: widget.onNext,
           ),
         ];
+        final motion = pressMotion;
         // Spring only the press proportions. Resizing follows the parent
         // directly instead of restarting a width spring on every frame.
         return TweenAnimationBuilder<_SlotWidths>(
           tween: _SlotWidthsTween(end: (factors[0], factors[1], factors[2])),
-          duration: pressSpring.duration,
-          curve: pressSpring,
+          duration: motion.duration,
+          curve: motion.curve,
           builder: (context, slots, _) {
             var previous = widths[0] * slots.$1;
             var play = widths[1] * slots.$2;
@@ -185,6 +193,7 @@ class _ExpressivePlaybackTransportState
               next *= scale;
             }
             return Row(
+              textDirection: TextDirection.ltr,
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
                 if (widget.leading case final leading?) ...[

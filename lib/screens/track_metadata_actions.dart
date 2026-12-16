@@ -50,8 +50,9 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
     );
 
     if (saved == true && mounted && sourcePath == cleanFilePath) {
-      ScaffoldMessenger.of(this.context).showSnackBar(
-        SnackBar(content: Text(this.context.l10n.snackbarMetadataSaved)),
+      showAppSnackBar(
+        this.context,
+        content: Text(this.context.l10n.snackbarMetadataSaved),
       );
       try {
         final refreshed = await readPlaybackFileMetadataWithRetry(sourcePath);
@@ -190,10 +191,9 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
       } else {
         if (!await container.read(songLeftoversProvider).delete(filePath)) {
           if (screenContext.mounted) {
-            ScaffoldMessenger.of(screenContext).showSnackBar(
-              SnackBar(
-                content: Text(screenContext.l10n.snackbarDeleteTracksFailed(1)),
-              ),
+            showAppSnackBar(
+              screenContext,
+              content: Text(screenContext.l10n.snackbarDeleteTracksFailed(1)),
             );
           }
           return;
@@ -218,7 +218,9 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
   }
 
   Future<void> _openFile(BuildContext context, String filePath) async {
-    if (isCueVirtualPath(filePath)) {
+    // Only the built-in player plays a CUE track's part of the file.
+    if (isCueVirtualPath(filePath) &&
+        ref.read(settingsProvider).playerMode != 'internal') {
       _showCueVirtualTrackSnackBar(context);
       return;
     }
@@ -254,11 +256,10 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
 
   void _copyToClipboard(BuildContext context, String text) {
     Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(context.l10n.trackCopiedToClipboard),
-        duration: const Duration(seconds: 2),
-      ),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.trackCopiedToClipboard),
+      duration: const Duration(seconds: 2),
     );
   }
 
@@ -271,8 +272,9 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
     String sharePath = cleanFilePath;
     if (!await fileExists(sharePath)) {
       if (context.mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.snackbarFileNotFound)),
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.snackbarFileNotFound),
         );
       }
       return;
@@ -280,32 +282,25 @@ extension _TrackMetadataFileActions on _TrackMetadataScreenState {
 
     final shareTitle = '$trackName - $artistName';
 
-    // For SAF content URIs, use native share intent directly (zero-copy)
-    if (isContentUri(sharePath)) {
-      try {
+    try {
+      // For SAF content URIs, use native share intent directly (zero-copy)
+      if (isContentUri(sharePath)) {
         await PlatformBridge.shareContentUri(sharePath, title: shareTitle);
-      } catch (_) {
-        if (context.mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                context.l10n.snackbarCannotOpenFile('Failed to share file'),
-              ),
-            ),
-          );
-        }
+      } else {
+        await SharePlus.instance.share(
+          ShareParams(files: [XFile(sharePath)], text: shareTitle),
+        );
       }
-      return;
+    } catch (error) {
+      _log.w('Could not share a track file: $error');
+      if (context.mounted) {
+        showAppSnackBar(context, content: Text(context.l10n.trackShareFailed));
+      }
     }
-
-    await SharePlus.instance.share(
-      ShareParams(files: [XFile(sharePath)], text: shareTitle),
-    );
   }
 
-  String _formatFullDate(DateTime date) {
-    return '${date.day} ${shortMonthNames[date.month - 1]} ${date.year}, '
-        '${date.hour.toString().padLeft(2, '0')}:'
-        '${date.minute.toString().padLeft(2, '0')}';
+  String _formatFullDate(BuildContext context, DateTime date) {
+    final locale = Localizations.localeOf(context).toLanguageTag();
+    return DateFormat.yMMMd(locale).add_Hm().format(date);
   }
 }

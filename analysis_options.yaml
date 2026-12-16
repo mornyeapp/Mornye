@@ -8,6 +8,7 @@ analyzer:
     - build/**
     - .dart_tool/**
     - docs/internal/**
+    - output/**
     - lib/**/*.g.dart
     - lib/l10n/app_localizations*.dart
     - android/**

@@ -7,6 +7,8 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/metadata_separator_settings_page.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/fixed_settings.dart';
@@ -58,6 +60,13 @@ void main() {
           );
           await tap('Semicolon (;)');
           expect(find.text('Artist A; Artist B'), findsOneWidget);
+          // Every choice row keeps a mark slot; only the picked one is on.
+          final marks = tester
+              .widgetList<SettingsChoiceMark>(find.byType(SettingsChoiceMark))
+              .toList();
+          expect(marks, hasLength(5));
+          expect(marks.where((mark) => mark.selected), hasLength(1));
+          expect(marks[2].selected, isTrue);
           await tap('Save');
           expect(
             container.read(settingsProvider).metadataSeparators.artist,
@@ -107,4 +116,60 @@ void main() {
       );
     }
   }
+
+  testWidgets('the desktop form picks separators from pop-up buttons', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1100, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer(
+      overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const MornyeSettingsForm(
+            child: MetadataSeparatorSettingsPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsFormChoiceRow), findsNWidgets(4));
+    final artist = find.descendant(
+      of: find.widgetWithText(SettingsFormChoiceRow, 'Artist:'),
+      matching: find.byType(SettingsFormPopUp),
+    );
+
+    await tester.tap(artist);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Comma (,)').last);
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).metadataSeparators.artist, ', ');
+    expect(find.text('Artist A, Artist B'), findsOneWidget);
+
+    // The last item opens the custom editor on its text field.
+    await tester.tap(artist);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Custom separator…').last);
+    await tester.pumpAndSettle();
+    expect(find.byType(AppBottomSheet), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), ' | ');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save').last);
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).metadataSeparators.artist, ' | ');
+
+    // A custom separator is listed as its own, chosen item.
+    await tester.tap(artist);
+    await tester.pumpAndSettle();
+    expect(find.text('" | "'), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
 }

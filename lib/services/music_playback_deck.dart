@@ -1,11 +1,13 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:audioplayers/audioplayers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 
@@ -47,16 +49,47 @@ class UsbVolumeState {
       : 0;
 }
 
+// A held key can repeat before the DAC replies. Keep its target in dB so
+// several presses can also cross a step on a coarsely quantized DAC.
+({int token, double db})? _requestedUsbVolume;
+
+Future<void> adjustUsbHardwareVolume(int direction) async {
+  final state = usbHardwareVolume.value;
+  if (state == null || !state.available || direction == 0) return;
+  final previous = _requestedUsbVolume;
+  final db = previous != null && previous.token == state.token
+      ? previous.db
+      : state.currentDb;
+  final target = (db + direction.sign * 2).clamp(state.minDb, state.maxDb);
+  if (target != db) await _writeUsbVolume(state, target.toDouble());
+}
+
 Future<void> setUsbHardwareVolume(double fraction) async {
   final state = usbHardwareVolume.value;
   if (state == null || !state.available) return;
-  final result = await AudioplayersPlaybackDeck._channel
-      .invokeMapMethod<String, dynamic>('volume', {
-        'token': state.token,
-        'db': state.minDb + fraction.clamp(0, 1) * (state.maxDb - state.minDb),
-      });
-  if (result != null && usbHardwareVolume.value?.token == state.token) {
-    usbHardwareVolume.value = UsbVolumeState(result);
+  await _writeUsbVolume(
+    state,
+    state.minDb + fraction.clamp(0, 1) * (state.maxDb - state.minDb),
+  );
+}
+
+Future<void> _writeUsbVolume(UsbVolumeState state, double db) async {
+  final request = (token: state.token, db: db);
+  _requestedUsbVolume = request;
+  try {
+    final result = await AudioplayersPlaybackDeck._channel
+        .invokeMapMethod<String, dynamic>('volume', {
+          'token': state.token,
+          'db': db,
+        });
+    if (usbHardwareVolume.value?.token != state.token) return;
+    if (result != null && result['token'] == state.token) {
+      usbHardwareVolume.value = UsbVolumeState(result);
+    }
+  } on PlatformException {
+    if (usbHardwareVolume.value?.token != state.token) return;
+    if (_requestedUsbVolume == request) _requestedUsbVolume = null;
+    rethrow;
   }
 }
 
@@ -267,6 +300,48 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     } on MissingPluginException catch (_) {}
   }
 
+  /// Hands a Direct USB DAC back at the level it connected with and lets go
+  /// of it. Only while nothing plays (playback ended, or sat paused): Direct
+  /// USB lowers that level, and no song may run on at the higher one.
+  static Future<void> endUsbSession() async {
+    try {
+      await _channel.invokeMethod<void>('endSession');
+    } on PlatformException catch (_) {
+      // The level stays where playback left it.
+    } on MissingPluginException catch (_) {}
+  }
+
+  /// Whether the phone rings or a call is under way, in any app. False when
+  /// the platform cannot say.
+  static Future<bool> callActive() async {
+    try {
+      return await _channel.invokeMethod<bool>('callActive') ?? false;
+    } on PlatformException catch (_) {
+      return false;
+    } on MissingPluginException catch (_) {
+      return false;
+    }
+  }
+
+  /// Whether the output a bit-perfect song would open is connected. True
+  /// when the platform cannot say.
+  static Future<bool> bitPerfectOutputPresent({
+    required bool directUsb,
+    required bool dapExclusive,
+  }) async {
+    try {
+      return await _channel.invokeMethod<bool>('outputPresent', {
+            'direct': directUsb,
+            'dapExclusive': dapExclusive,
+          }) ??
+          true;
+    } on PlatformException catch (_) {
+      return true;
+    } on MissingPluginException catch (_) {
+      return true;
+    }
+  }
+
   static Stream<dynamic>? _nativeEvents;
   static int _nextToken = 0;
   final AudioPlayer _ordinary;
@@ -300,27 +375,46 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       }
       return;
     }
-    if (!settings.enabled && !_equalizerSent) {
+    final own = settings.copyWith(
+      enabled:
+          settings.enabled &&
+          !_direct &&
+          // Android's own equalizer is a bank of fixed bands:
+          // the filters need the media3 deck's DSP.
+          !(settings.parametric &&
+              defaultTargetPlatform == TargetPlatform.android),
+    );
+    final asked = _boostWanted;
+    _boostAsked = asked;
+    final boosted = boostEqualizer(own, asked);
+    if (!boosted.settings.enabled && !_equalizerSent) {
       reportEqualizerError(_ordinary.playerId, null);
+      await _setBoost(0);
       return;
     }
     try {
       // Public API waits for native player creation without changing playback.
       if (!_equalizerSent) await _ordinary.getDuration();
       if (_disposed || _equalizerDisposed) return;
+      // A higher raise lowers the player first and a lower one waits for the
+      // equalizer, so the song never plays louder than asked.
+      if (boosted.boostDb > _boostDb) await _setBoost(boosted.boostDb);
       await _effects
           .invokeMethod<void>('setEqualizer', {
             'playerId': _ordinary.playerId,
-            'configuration': settings
-                .copyWith(enabled: settings.enabled && !_direct)
-                .toNative(),
+            'configuration': boosted.settings.toNative(),
           })
           .timeout(const Duration(seconds: 3));
       if (_disposed || _equalizerDisposed) return;
       _equalizerSent = true;
       reportEqualizerError(_ordinary.playerId, null);
+      await _setBoost(boosted.boostDb);
     } catch (error) {
-      if (!_disposed && !_equalizerDisposed && settings.enabled) {
+      if (_disposed || _equalizerDisposed) return;
+      // Without the effect (before Android 9) the song stays at full volume.
+      if (boosted.boostDb > 0 && !own.enabled) _boostRefused = true;
+      await _setBoost(0);
+      if (settings.enabled) {
         reportEqualizerError(
           _ordinary.playerId,
           'Equalizer is unavailable on this output: $error',
@@ -328,6 +422,28 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       }
     }
   }
+
+  /// The raise above full volume [setVolume] asks for, in dB, that the
+  /// equalizer stage may carry.
+  double get _boostWanted => _equalizerAvailable && !_direct && !_boostRefused
+      ? normalizationBoostDb(_gain)
+      : 0;
+
+  /// The raise last sent, and the one the equalizer stage carries.
+  double _boostAsked = 0;
+  double _boostDb = 0;
+  bool _boostRefused = false;
+
+  Future<void> _setBoost(double db) async {
+    if (db == _boostDb) return;
+    _boostDb = db;
+    if (!_direct && !_disposed) await _ordinary.setVolume(_playerVolume);
+  }
+
+  /// The player's own volume: what [setVolume] asks for below the raise.
+  double get _playerVolume =>
+      (_gain / math.pow(10, _boostDb / 20)).clamp(0.0, 1.0) *
+      playbackOutputVolume.value;
 
   final bool _spatialAudioAvailable;
 
@@ -460,6 +576,16 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   PlaybackDeckState _directState = PlaybackDeckState.stopped;
   UsbAudioStatus _preparedStatus = const UsbAudioStatus();
 
+  /// How long a Direct USB song that is not playing keeps the DAC. Holding
+  /// it leaves every other app without sound through that DAC.
+  @visibleForTesting
+  static Duration usbIdleRelease = const Duration(seconds: 5);
+  Timer? _idleTimer;
+  int _idleEpoch = 0;
+
+  /// Where the song stood when the idle DAC was let go; play reloads there.
+  Duration? _releasedAt;
+
   @override
   bool get isDirect => _direct;
   @override
@@ -520,14 +646,17 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   Future<void> setVolume(double volume) async {
     if (_direct) return;
     _gain = volume;
-    await _ordinary.setVolume(volume * playbackOutputVolume.value);
+    // Until the equalizer takes a new raise the song stays at or below what
+    // is asked.
+    if (_boostWanted != _boostAsked) _equalizerChanged();
+    await _ordinary.setVolume(_playerVolume);
   }
 
   void _outputVolumeChanged() {
     if (_direct || _disposed) return;
     unawaited(
       _ordinary
-          .setVolume(_gain * playbackOutputVolume.value)
+          .setVolume(_playerVolume)
           .catchError((Object error) => _log.w('Output volume: $error')),
     );
   }
@@ -564,6 +693,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     bool allowFixedVolume = false,
     bool dapExclusive = false,
     int usbMaxSampleRate = 0,
+    bool usbDitherHighPass = false,
   }) async {
     await stop();
     final source = DeviceFileSource(path);
@@ -574,12 +704,15 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       _token = ++_nextToken;
       final preparingToken = _token;
       _preparing = true;
+      if (directUsb) directUsbHandover.claim(this);
       usbAudioStatus.value = const UsbAudioStatus(reason: 'preparing');
       _nativeSubscription ??=
           (_nativeEvents ??= _events.receiveBroadcastStream()).listen(
             _onNativeEvent,
             onError: (Object error) {
               if (_direct && !_disposed) {
+                directUsbHandover.release(this);
+                _releaseUsbVolume();
                 _routeLost = true;
                 unawaited(pause().catchError((Object _) {}));
                 usbAudioStatus.value = const UsbAudioStatus(
@@ -599,8 +732,12 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
               'dapExclusive': dapExclusive,
               'requiresDsd': requiresDsd,
               'maxSampleRate': usbMaxSampleRate,
+              'ditherHighPass': usbDitherHighPass,
             });
-        if (_disposed || preparingToken != _token) return;
+        if (_disposed || preparingToken != _token) {
+          _log.i('Native output preparation cancelled');
+          return;
+        }
         if (response?['ready'] == true) {
           _volumeBlocked = response?['volumeBlocked'] == true;
           final volume = response?['volume'];
@@ -651,6 +788,8 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
               ? const UsbAudioStatus(reason: 'volume_unavailable')
               : const UsbAudioStatus(reason: 'ready');
           _durations.add(_duration!);
+          // A song prepared and never started holds the DAC as well.
+          _armIdleRelease();
           return;
         }
         usbAudioStatus.value = UsbAudioStatus.failure(response);
@@ -672,7 +811,13 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
         if (_disposed || preparingToken != _token) return;
         usbAudioStatus.value = const UsbAudioStatus(reason: 'unsupported');
       } finally {
-        if (preparingToken == _token) _preparing = false;
+        if (preparingToken == _token) {
+          _preparing = false;
+          // No Direct USB output is open, so Android has the DAC.
+          if (!_direct || _preparedStatus.driver != 'usb_direct') {
+            directUsbHandover.release(this);
+          }
+        }
       }
     }
     if (requiresDsd) {
@@ -704,6 +849,8 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       }
     }
     if (abandoned.isCompleted) return;
+    // A refused raise is tried again once per song.
+    _boostRefused = false;
     await _syncEqualizer();
     // Sent again for each source with a shift: the fork answers whether
     // this one takes it (Darwin cannot shift protected audio or HLS).
@@ -740,6 +887,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
         }
       } else if (reason == 'route_changed' || reason == 'idle') {
         if (!_routeLost) {
+          _log.w('Native output paused: status read back as $reason');
           _pauseLostRoute(const UsbAudioStatus(reason: 'route_changed'));
         }
       }
@@ -758,17 +906,31 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       case 'active':
         usbAudioStatus.value = _preparedStatus;
       case 'paused':
-        _routeLost = true;
+        // Why the output stopped on its own, for a tester's exported log.
+        _log.w(
+          'Native output paused: ${event['reason']}'
+          '${event['detail'] is String ? ': ${event['detail']}' : ''}',
+        );
+        // A failed Direct USB output has closed and handed the DAC back.
+        directUsbHandover.release(this);
         _timer?.cancel();
-        _setState(PlaybackDeckState.paused);
         // A source that stopped decoding is not a lost USB route. Constant
         // values keep a repeated report from notifying listeners again.
-        usbAudioStatus.value = event['reason'] == 'decode_failed'
-            ? const UsbAudioStatus(reason: 'decode_failed')
-            : const UsbAudioStatus(reason: 'route_changed');
+        _pauseLostRoute(
+          event['reason'] == 'decode_failed'
+              ? const UsbAudioStatus(reason: 'decode_failed')
+              : const UsbAudioStatus(reason: 'route_changed'),
+        );
+      case 'dropouts':
+        // Short gaps the output played through, for the same log.
+        _log.w(
+          'Native output: ${event['count']} USB transfers lost so far, '
+          'each a short gap',
+        );
       case 'complete':
         _timer?.cancel();
         _setState(PlaybackDeckState.completed);
+        _armIdleRelease();
         _completions.add(null);
     }
   }
@@ -778,7 +940,66 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     if (!_disposed) _states.add(value);
   }
 
+  void _cancelIdleRelease() {
+    _idleEpoch++;
+    _idleTimer?.cancel();
+    _idleTimer = null;
+  }
+
+  void _armIdleRelease() {
+    _idleTimer?.cancel();
+    if (!_direct || _routeLost || _preparedStatus.driver != 'usb_direct') {
+      return;
+    }
+    _idleTimer = Timer(usbIdleRelease, () => unawaited(_releaseIdle()));
+  }
+
+  /// Lets go of a Direct USB DAC that is not playing, at the level it
+  /// connected with, so other apps play through it. Play reloads the song.
+  Future<void> _releaseIdle() async {
+    if (_disposed ||
+        !_direct ||
+        _routeLost ||
+        _directState == PlaybackDeckState.playing) {
+      return;
+    }
+    final token = _token;
+    final epoch = _idleEpoch;
+    final ended = _directState == PlaybackDeckState.completed;
+    try {
+      final position = ended ? Duration.zero : await getCurrentPosition();
+      if (_disposed ||
+          token != _token ||
+          epoch != _idleEpoch ||
+          !_direct ||
+          _routeLost ||
+          _directState == PlaybackDeckState.playing) {
+        return;
+      }
+      // Set first: a play that arrives now reloads instead of resuming.
+      _routeLost = true;
+      _releasedAt = position ?? Duration.zero;
+      await _channel.invokeMethod<void>('endSession');
+      directUsbHandover.release(this);
+      if (_disposed || token != _token || !_direct) return;
+      _releaseUsbVolume();
+      usbAudioStatus.value = const UsbAudioStatus(reason: 'ready');
+      _log.i('Native output released while idle: usb_direct');
+    } on PlatformException catch (error) {
+      _log.w('Idle USB output not released: ${error.message ?? error.code}');
+    } on MissingPluginException {
+      // An older native build keeps the DAC until the song stops.
+    }
+  }
+
+  void _releaseUsbVolume() {
+    if (usbHardwareVolume.value?.token != _token) return;
+    _requestedUsbVolume = null;
+    usbHardwareVolume.value = null;
+  }
+
   void _pauseLostRoute(UsbAudioStatus status) {
+    _releaseUsbVolume();
     _routeLost = true;
     _setState(PlaybackDeckState.paused);
     usbAudioStatus.value = status;
@@ -799,6 +1020,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
       checkError();
       return;
     }
+    _cancelIdleRelease();
     if (_volumeBlocked) {
       usbAudioStatus.value = const UsbAudioStatus(reason: 'volume_unavailable');
       throw UsbOutputUnavailable(
@@ -869,12 +1091,21 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
     final token = _token;
     _timer?.cancel();
     await _channel.invokeMethod<void>('pause');
-    if (token == _token && _direct) _setState(PlaybackDeckState.paused);
+    if (token == _token && _direct) {
+      _setState(PlaybackDeckState.paused);
+      _armIdleRelease();
+    }
   }
 
   @override
   Future<void> seek(Duration position) async {
     if (!_direct) return _ordinary.seek(position);
+    if (_releasedAt != null) {
+      // The DAC was let go while idle: play reloads the song from here.
+      _releasedAt = position;
+      _positions.add(position);
+      return;
+    }
     final token = _token;
     await _channel.invokeMethod<void>('seek', {
       'position': position.inMilliseconds,
@@ -908,6 +1139,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   @override
   Future<Duration?> getCurrentPosition() async {
     if (!_direct) return _ordinary.getCurrentPosition();
+    if (_releasedAt case final released?) return released;
     final milliseconds = await _channel.invokeMethod<int>('position');
     return milliseconds == null ? null : Duration(milliseconds: milliseconds);
   }
@@ -919,14 +1151,20 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   @override
   Future<void> stop() async {
     _timer?.cancel();
+    _cancelIdleRelease();
+    _releasedAt = null;
     if (_direct || _preparing) {
+      _releaseUsbVolume();
       _token = ++_nextToken;
       _preparing = false;
-      await _channel.invokeMethod<void>('stop');
+      try {
+        await _channel.invokeMethod<void>('stop');
+      } finally {
+        directUsbHandover.release(this);
+      }
       _setState(PlaybackDeckState.stopped);
       _direct = false;
       _volumeBlocked = false;
-      usbHardwareVolume.value = null;
       usbAudioStatus.value = const UsbAudioStatus();
     }
     await _ordinary.stop();

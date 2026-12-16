@@ -47,9 +47,21 @@ class MetadataEditorController {
         invalidateLookup();
       });
     }
+    _initialValues = values;
   }
 
+  late final Map<String, String> _initialValues;
+
   TextEditingController? operator [](String key) => _fields[key];
+
+  /// Notifies on every edit of a text field.
+  Listenable get textChanges => Listenable.merge(_fields.values);
+
+  /// Whether a field or the explicit flag differs from the opened values.
+  bool get hasChanges {
+    final current = values;
+    return current.keys.any((key) => current[key] != _initialValues[key]);
+  }
 
   Map<String, String> get values => {
     for (final entry in _fields.entries) entry.key: entry.value.text,

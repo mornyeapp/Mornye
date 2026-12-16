@@ -21,6 +21,10 @@ enum LinkSessionIssue {
 
   /// The desktop presented a certificate other than the pinned one.
   certificate,
+
+  /// The public URL's unauthenticated `info` or welcome identity differs
+  /// from the saved pairing; the URL is disabled and LAN fallback continues.
+  identityMismatch,
   localNetworkPermission,
 
   /// The desktop speaks another protocol version.
@@ -115,12 +119,13 @@ bool _validOp(String op) =>
 /// The phone's live session with one paired desktop: Bearer JSON requests
 /// and the WebSocket (`hello`, `welcome`, pushed messages), reconnecting
 /// with backoff from [minBackoff] doubling to [maxBackoff].
-class LinkClientSession implements LinkSession {
+class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   LinkClientSession({
     required LinkServerRecord server,
     required String apiKey,
     required LinkDeviceIdentity device,
     HttpClient Function(LinkServerRecord server)? httpClient,
+    HttpClient Function(Uri origin)? publicHttpClient,
     LinkSocketConnector? connectSocket,
     Future<void> Function(Uri)? ensureAccess,
     LinkTimerFactory? timer,
@@ -131,6 +136,8 @@ class LinkClientSession implements LinkSession {
        _device = device,
        _createHttpClient =
            httpClient ?? ((server) => linkPinnedHttpClient(server.fingerprint)),
+       _createPublicHttpClient =
+           publicHttpClient ?? ((_) => linkPublicTlsHttpClient()),
        _connectSocket = connectSocket ?? linkConnectWebSocket,
        _ensureAccess = ensureAccess ?? LocalNetworkAccess.instance.ensureAccess,
        _timer = timer ?? Timer.new,
@@ -144,6 +151,7 @@ class LinkClientSession implements LinkSession {
   final String _apiKey;
   final LinkDeviceIdentity _device;
   final HttpClient Function(LinkServerRecord server) _createHttpClient;
+  final HttpClient Function(Uri origin) _createPublicHttpClient;
   final LinkSocketConnector _connectSocket;
   final Future<void> Function(Uri) _ensureAccess;
   final LinkTimerFactory _timer;
@@ -153,6 +161,8 @@ class LinkClientSession implements LinkSession {
   final _states = StreamController<LinkConnectionState>.broadcast();
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
   HttpClient? _http;
+  Uri? _activeOrigin;
+  var _activePublic = false;
   LinkSocket? _socket;
   StreamSubscription<dynamic>? _subscription;
   Timer? _retry;
@@ -165,7 +175,9 @@ class LinkClientSession implements LinkSession {
   var _disposed = false;
 
   @override
-  LinkServerRecord get server => _server;
+  LinkServerRecord get server => _activeOrigin == null
+      ? _server
+      : _server.copyWith(address: _activeOrigin!.toString());
 
   @override
   LinkConnectionState get connectionState => _state;
@@ -179,12 +191,18 @@ class LinkClientSession implements LinkSession {
   @override
   LinkSessionIssue? get issue => _issue;
 
+  @override
+  Uri get activeOrigin => _origin;
+
+  @override
+  bool get activeOriginUsesSystemTrust => _activePublic;
+
   HttpClient get _client {
     _ensureOpen();
     return _http ??= _createHttpClient(_server);
   }
 
-  Uri get _origin => Uri.parse(_server.address);
+  Uri get _origin => _activeOrigin ?? Uri.parse(_server.address);
 
   Map<String, String> get _authorization => {
     HttpHeaders.authorizationHeader: 'Bearer $_apiKey',
@@ -231,7 +249,9 @@ class LinkClientSession implements LinkSession {
     if (_disposed) return;
     final moved =
         server.address != _server.address ||
-        server.fingerprint != _server.fingerprint;
+        server.fingerprint != _server.fingerprint ||
+        server.publicAddress != _server.publicAddress ||
+        server.publicAddressInvalid != _server.publicAddressInvalid;
     _server = server;
     if (!moved) return;
     _http?.close(force: true);
@@ -251,7 +271,25 @@ class LinkClientSession implements LinkSession {
     final socket = _socket;
     _socket = null;
     unawaited(socket?.close(code).catchError((Object _) {}));
+    // Requests on the pinned LAN client outlive the socket, as before public
+    // origins: an upload in flight goes on through a WebSocket blip. Only a
+    // public client is dropped, since the next connect may pick another
+    // origin.
+    if (_activePublic) {
+      _http?.close(force: true);
+      _http = null;
+    }
+    _activeOrigin = null;
+    _activePublic = false;
     _setState(LinkConnectionState.disconnected);
+  }
+
+  Future<void> _discardSocket() async {
+    await _subscription?.cancel();
+    _subscription = null;
+    final socket = _socket;
+    _socket = null;
+    if (socket != null) await socket.close(1001).catchError((Object _) {});
   }
 
   Future<void> _connect() async {
@@ -261,108 +299,200 @@ class LinkClientSession implements LinkSession {
     _retry = null;
     final attempt = ++_attempt;
     _setState(LinkConnectionState.connecting);
-    LinkSocket? socket;
     try {
-      final origin = _origin;
-      await _ensureAccess(origin);
-      if (attempt != _attempt) return;
-      final uri = origin.replace(
-        scheme: origin.scheme == 'http' ? 'ws' : 'wss',
-        path: linkSocketPath,
-      );
-      var expired = false;
-      socket = await _connectSocket(uri, _authorization, _client)
-          .then((opened) {
-            if (expired) {
-              unawaited(opened.close(1001).catchError((Object _) {}));
-            }
-            return opened;
-          })
-          .timeout(
-            _handshakeTimeout,
-            onTimeout: () {
-              expired = true;
-              throw TimeoutException(
-                'The computer did not open the link in time',
-              );
-            },
-          );
-      if (attempt != _attempt) {
-        unawaited(socket.close(1001).catchError((Object _) {}));
-        return;
-      }
-      final opened = socket;
-      final welcome = Completer<Map<String, dynamic>>();
-      var welcomed = false;
-      _socket = opened;
-      _subscription = opened.stream.listen(
-        (data) {
-          final message = _decode(data);
-          if (message == null) return;
-          if (!welcomed) {
-            welcomed = true;
-            if (!welcome.isCompleted) welcome.complete(message);
-            return;
-          }
-          if (attempt == _attempt) _messages.add(message);
-        },
-        onError: (Object error) {
-          if (!welcome.isCompleted) {
-            welcome.completeError(error);
-          } else {
-            _closed(attempt, opened);
-          }
-        },
-        onDone: () {
-          if (!welcome.isCompleted) {
-            welcome.completeError(
-              opened.closeCode == linkCloseUnauthorized
-                  ? const LinkException(LinkClientErrors.unauthorized)
-                  : const SocketException('The computer closed the link'),
+      Future<Map<String, dynamic>> openSocketAt(
+        Uri origin,
+        HttpClient client, {
+        required bool publicEndpoint,
+      }) async {
+        final uri = origin.replace(
+          scheme: origin.scheme == 'http' ? 'ws' : 'wss',
+          path: linkSocketPath,
+        );
+        var expired = false;
+        final opened = await _connectSocket(uri, _authorization, client)
+            .then((socket) {
+              if (expired) {
+                unawaited(socket.close(1001).catchError((Object _) {}));
+              }
+              return socket;
+            })
+            .timeout(
+              _handshakeTimeout,
+              onTimeout: () {
+                expired = true;
+                throw TimeoutException(
+                  'The computer did not open the link in time',
+                );
+              },
             );
-          } else {
-            _closed(attempt, opened);
-          }
-        },
-        cancelOnError: true,
-      );
-      opened.add(
-        jsonEncode({
-          'type': LinkMessageTypes.hello,
-          'deviceId': _device.deviceId,
-          'name': _device.name,
-          'platform': _device.platform,
-          'appVersion': _device.appVersion,
-          'protocol': linkProtocolVersion,
-        }),
-      );
-      final reply = await welcome.future.timeout(_handshakeTimeout);
-      if (attempt != _attempt) return;
-      final serverId = reply['serverId'];
-      if (reply['type'] != LinkMessageTypes.welcome ||
-          reply['protocol'] != linkProtocolVersion ||
-          (serverId is String && serverId != _server.serverId)) {
-        throw const LinkException('incompatible');
+        if (attempt != _attempt) {
+          unawaited(opened.close(1001).catchError((Object _) {}));
+          throw const LinkException('stale');
+        }
+        final welcome = Completer<Map<String, dynamic>>();
+        var welcomed = false;
+        _socket = opened;
+        _subscription = opened.stream.listen(
+          (data) {
+            final message = _decode(data);
+            if (message == null) return;
+            if (!welcomed) {
+              welcomed = true;
+              if (!welcome.isCompleted) welcome.complete(message);
+              return;
+            }
+            if (attempt == _attempt) _messages.add(message);
+          },
+          onError: (Object error) {
+            if (!welcome.isCompleted) {
+              welcome.completeError(error);
+            } else {
+              _closed(attempt, opened);
+            }
+          },
+          onDone: () {
+            if (!welcome.isCompleted) {
+              welcome.completeError(
+                opened.closeCode == linkCloseUnauthorized
+                    ? const LinkException(LinkClientErrors.unauthorized)
+                    : const SocketException('The computer closed the link'),
+              );
+            } else {
+              _closed(attempt, opened);
+            }
+          },
+          cancelOnError: true,
+        );
+        opened.add(
+          jsonEncode({
+            'type': LinkMessageTypes.hello,
+            'deviceId': _device.deviceId,
+            'name': _device.name,
+            'platform': _device.platform,
+            'appVersion': _device.appVersion,
+            'protocol': linkProtocolVersion,
+          }),
+        );
+        final reply = await welcome.future.timeout(_handshakeTimeout);
+        if (attempt != _attempt) throw const LinkException('stale');
+        final serverId = reply['serverId'];
+        if (reply['type'] != LinkMessageTypes.welcome ||
+            reply['protocol'] != linkProtocolVersion) {
+          throw const LinkException('incompatible');
+        }
+        if (serverId is String && serverId != _server.serverId) {
+          throw LinkException(
+            publicEndpoint ? LinkClientErrors.identityMismatch : 'incompatible',
+          );
+        }
+        return reply;
       }
+
+      final localOrigin = Uri.parse(_server.address);
+      Map<String, dynamic>? reply;
+      var suggestedPublicAddress = _server.suggestedPublicAddress;
+      var publicIdentityMismatch = false;
+      final savedPublic = _server.publicAddressInvalid
+          ? null
+          : linkPublicUrl(_server.publicAddress);
+      if (savedPublic != null) {
+        final publicOrigin = Uri.parse(savedPublic);
+        final publicClient = _createPublicHttpClient(publicOrigin);
+        try {
+          final infoResponse = await linkHttpSend(
+            publicClient,
+            'GET',
+            publicOrigin.replace(path: '$linkApiPath/info'),
+            timeout: _requestTimeout,
+          );
+          if (infoResponse.ok) {
+            final info = LinkServerInfo.fromJson(infoResponse.body);
+            if (info != null &&
+                (info.serverId != _server.serverId ||
+                    info.fingerprint.toLowerCase() !=
+                        _server.fingerprint.toLowerCase())) {
+              throw const LinkException(LinkClientErrors.identityMismatch);
+            }
+            if (info != null && info.protocol != linkProtocolVersion) {
+              throw const LinkException('incompatible');
+            }
+            if (info != null && attempt == _attempt) {
+              suggestedPublicAddress =
+                  info.publicEndpoint?.url ?? suggestedPublicAddress;
+              _server = _server.copyWith(
+                suggestedPublicAddress: suggestedPublicAddress,
+              );
+              // The LAN client is not needed while the public origin is in
+              // use; requests already on it may finish.
+              final previous = _http;
+              _http = publicClient;
+              if (!identical(previous, publicClient)) previous?.close();
+              _activeOrigin = publicOrigin;
+              _activePublic = true;
+              reply = await openSocketAt(
+                publicOrigin,
+                publicClient,
+                publicEndpoint: true,
+              );
+            }
+          }
+        } on LinkException catch (error) {
+          _log.w('Public Link endpoint failed: $error');
+          await _discardSocket();
+          publicClient.close(force: true);
+          _http = null;
+          _activeOrigin = null;
+          _activePublic = false;
+          if (error.code == LinkClientErrors.identityMismatch) {
+            publicIdentityMismatch = true;
+            _server = _server.copyWith(publicAddressInvalid: true);
+          }
+        } on Object catch (error) {
+          _log.w('Public Link endpoint failed: $error');
+          await _discardSocket();
+          publicClient.close(force: true);
+          _http = null;
+          _activeOrigin = null;
+          _activePublic = false;
+        }
+        if (reply == null) {
+          publicClient.close(force: true);
+          if (attempt != _attempt) return;
+        }
+      }
+      if (reply == null) {
+        await _ensureAccess(localOrigin);
+        if (attempt != _attempt) return;
+        final client = _http ??= _createHttpClient(_server);
+        _activeOrigin = localOrigin;
+        _activePublic = false;
+        reply = await openSocketAt(localOrigin, client, publicEndpoint: false);
+      }
+      if (attempt != _attempt) return;
+      suggestedPublicAddress =
+          LinkPublicEndpoint.fromJson(reply['public'])?.url ??
+          suggestedPublicAddress;
       // A phone host leaves out abilities only a computer has.
       _server = _server.announced(
         platform: reply['platform'] is String
             ? reply['platform'] as String
             : '',
         features: linkHostFeaturesFromJson(reply['features']),
+        suggestedPublicAddress: suggestedPublicAddress,
       );
-      _issue = null;
+      _issue = publicIdentityMismatch
+          ? LinkSessionIssue.identityMismatch
+          : null;
       _backoff = minBackoff;
       _setState(LinkConnectionState.connected);
     } catch (error) {
       if (attempt != _attempt || _disposed) {
-        if (socket != null && !identical(socket, _socket)) {
-          unawaited(socket.close(1001).catchError((Object _) {}));
-        }
+        await _discardSocket();
         return;
       }
       _issue = _issueFor(error);
-      _log.w('Connecting to the computer failed: ${_issue!.name}');
+      _log.w('Connecting to the computer failed: ${_issue!.name} ($error)');
       _dropSocket(1000);
       _scheduleRetry();
     }
@@ -403,6 +533,7 @@ class LinkClientSession implements LinkSession {
         LinkClientErrors.certificate => LinkSessionIssue.certificate,
         LinkClientErrors.localNetworkPermission =>
           LinkSessionIssue.localNetworkPermission,
+        LinkClientErrors.identityMismatch => LinkSessionIssue.identityMismatch,
         'incompatible' => LinkSessionIssue.incompatible,
         _ => LinkSessionIssue.unreachable,
       };
@@ -456,7 +587,7 @@ class LinkClientSession implements LinkSession {
     );
     final LinkHttpResponse response;
     try {
-      await _ensureAccess(origin);
+      if (!_activePublic) await _ensureAccess(origin);
       response = await linkHttpSend(
         _client,
         method,
@@ -487,7 +618,7 @@ class LinkClientSession implements LinkSession {
     final origin = _origin;
     final LinkHttpResponse response;
     try {
-      await _ensureAccess(origin);
+      if (!_activePublic) await _ensureAccess(origin);
       response = await linkHttpUpload(
         _client,
         origin.replace(path: '$linkFilesPath/$name'),

@@ -39,6 +39,7 @@ const _alphabeticalSorts = {'a-z', 'z-a'};
 const _artistSorts = {'artist-asc', 'artist-desc'};
 const _albumSorts = {'album-asc', 'album-desc'};
 const _dateSorts = {'latest', 'oldest'};
+const _releaseSorts = {'release-newest', 'release-oldest'};
 
 extension _QueueTabSections on _QueueTabState {
   Iterable<String> get _availableLibrarySortModes {
@@ -88,7 +89,32 @@ extension _QueueTabSections on _QueueTabState {
     if (_dateSorts.contains(_sortMode)) {
       return _monthYearFormat(context).format(item.addedAt);
     }
+    if (_releaseSorts.contains(_sortMode)) {
+      return _releaseSectionLabel(context, item);
+    }
     return null;
+  }
+
+  /// Release month and year, or just the year when the release date names
+  /// no month, for the release date sort's section headers. Undated items
+  /// have no header and fall to the end of the list.
+  String? _releaseSectionLabel(BuildContext context, UnifiedLibraryItem item) {
+    final date =
+        (item.historyItem?.releaseDate ?? item.localItem?.releaseDate)
+            ?.trim() ??
+        '';
+    if (date.length < 4) return null;
+    final year = date.substring(0, 4);
+    if (int.tryParse(year) == null) return null;
+    if (date.length >= 7 && date[4] == '-') {
+      final month = int.tryParse(date.substring(5, 7));
+      if (month != null && month >= 1 && month <= 12) {
+        return _monthYearFormat(
+          context,
+        ).format(DateTime(int.parse(year), month));
+      }
+    }
+    return year;
   }
 
   String? _albumSectionLabel(
@@ -403,8 +429,9 @@ extension _QueueTabSections on _QueueTabState {
   /// Albums | Singles switch at the top of the Albums page.
   Widget _buildAlbumsModeToggle(BuildContext context) {
     final l10n = context.l10n;
+    final inset = 16 + wideListInset(context);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      padding: EdgeInsets.fromLTRB(inset, 8, inset, 0),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: LibraryViewToggle(
@@ -431,7 +458,14 @@ extension _QueueTabSections on _QueueTabState {
       builder: (context, ref, _) {
         final state = ref.watch(libraryBrowseProvider(request));
         final entries = state.value?.entries ?? const <LibraryBrowseEntry>[];
-        final sections = _initialSections(entries);
+        final cached = _artistSectionsCache;
+        final List<_LibrarySection> sections;
+        if (cached != null && identical(cached.$1, entries)) {
+          sections = cached.$2;
+        } else {
+          sections = _initialSections(entries);
+          _artistSectionsCache = (entries, sections);
+        }
         void openArtist(String artist) =>
             pushPage<void>(context, (_) => LibraryArtistScreen(artist: artist));
         final content = CustomScrollView(
@@ -440,6 +474,15 @@ extension _QueueTabSections on _QueueTabState {
               const SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(child: AppLoadingIndicator()),
+              )
+            else if (state.hasError && entries.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _browseLoadFailed(
+                  context,
+                  title: context.l10n.libraryArtistsLoadFailed,
+                  onRetry: () => ref.invalidate(libraryBrowseProvider(request)),
+                ),
               )
             else if (entries.isEmpty)
               SliverFillRemaining(
@@ -525,13 +568,29 @@ extension _QueueTabSections on _QueueTabState {
       builder: (context, ref, _) {
         final state = ref.watch(libraryGenresProvider);
         final entries = state.value ?? const <LibraryBrowseEntry>[];
-        final sections = _initialSections(entries);
+        final cached = _genreSectionsCache;
+        final List<_LibrarySection> sections;
+        if (cached != null && identical(cached.$1, entries)) {
+          sections = cached.$2;
+        } else {
+          sections = _initialSections(entries);
+          _genreSectionsCache = (entries, sections);
+        }
         final content = CustomScrollView(
           slivers: [
             if (state.isLoading && entries.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
                 child: Center(child: AppLoadingIndicator()),
+              )
+            else if (state.hasError && entries.isEmpty)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _browseLoadFailed(
+                  context,
+                  title: context.l10n.libraryGenresLoadFailed,
+                  onRetry: () => ref.invalidate(libraryGenresProvider),
+                ),
               )
             else if (entries.isEmpty)
               SliverFillRemaining(
@@ -589,6 +648,24 @@ extension _QueueTabSections on _QueueTabState {
           child: content,
         );
       },
+    );
+  }
+
+  /// A browse page that could not load, as the Folders page shows it.
+  Widget _browseLoadFailed(
+    BuildContext context, {
+    required String title,
+    required VoidCallback onRetry,
+  }) {
+    return EmptyState(
+      icon: Icons.error_outline,
+      title: title,
+      action: ExpressiveButton(
+        text: true,
+        icon: const Icon(Icons.refresh),
+        onPressed: onRetry,
+        child: Text(context.l10n.dialogRetry),
+      ),
     );
   }
 }
@@ -712,24 +789,34 @@ class _BrowseRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
     final cover = entry.cover;
+    final cacheWidth = (52 * MediaQuery.devicePixelRatioOf(context)).ceil();
+    Widget ownCover(BuildContext context) => cover == null || cover.isEmpty
+        ? ColoredBox(
+            color: colors.surfaceContainerHighest,
+            child: AppIcon(
+              artist ? Icons.person : Icons.category_outlined,
+              color: colors.onSurfaceVariant,
+            ),
+          )
+        : PlayerArtwork(
+            artUri: cover,
+            colorScheme: colors,
+            cacheWidth: cacheWidth,
+            iconSize: 24,
+            songFile: entry.samplePath,
+          );
     final artwork = SizedBox.square(
       dimension: 52,
-      child: cover == null || cover.isEmpty
-          ? ColoredBox(
-              color: colors.surfaceContainerHighest,
-              child: AppIcon(
-                artist ? Icons.person : Icons.category_outlined,
-                color: colors.onSurfaceVariant,
-              ),
+      // An artist's own picture, over one of their covers.
+      child: artist
+          ? LibraryArtistPicture(
+              artist: entry.artist,
+              cacheWidth: cacheWidth,
+              fallback: ownCover,
             )
-          : PlayerArtwork(
-              artUri: cover,
-              colorScheme: colors,
-              cacheWidth: (52 * MediaQuery.devicePixelRatioOf(context)).ceil(),
-              iconSize: 24,
-            ),
+          : ownCover(context),
     );
-    return Padding(
+    final row = Padding(
       padding: EdgeInsets.fromLTRB(16, first ? 0 : 1, 16, last ? 4 : 1),
       child: Material(
         color: settingsGroupColor(context),
@@ -778,6 +865,35 @@ class _BrowseRow extends StatelessWidget {
           ),
         ),
       ),
+    );
+    return Consumer(
+      builder: (context, ref, child) => DesktopContextMenuRegion(
+        touch: true,
+        onContextMenu: (position) => showContextMenu(
+          context,
+          position: position,
+          groups: [
+            [
+              ContextMenuAction(
+                icon: Icons.open_in_new,
+                label: context.l10n.desktopMenuOpen,
+                onSelected: onTap,
+              ),
+              homePinMenuAction(
+                context,
+                ref,
+                homePinOfBrowseEntry(
+                  entry,
+                  artist ? HomePinKind.artist : HomePinKind.genre,
+                ),
+              ),
+            ],
+            if (artist) artistPictureMenuActions(context, ref, entry.artist),
+          ],
+        ),
+        child: child!,
+      ),
+      child: row,
     );
   }
 }

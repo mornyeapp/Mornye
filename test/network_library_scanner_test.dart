@@ -763,6 +763,32 @@ void main() {
     await expectNoOutput();
   });
 
+  test(
+    'network scan omits video and keeps audio with the same suffix',
+    () async {
+      final storage = _Storage({
+        '': [
+          const NetworkEntry('camera.mp4', 'camera.mp4'),
+          const NetworkEntry('music.mp4', 'music.mp4'),
+        ],
+      });
+      final scan =
+          await scanner(storage, (path) async {
+            return path.endsWith('camera.mp4')
+                ? {'isVideo': true}
+                : {'title': 'Music'};
+          }).scan(
+            NetworkStorageService.source('nas', ''),
+            checkpoint: () async {},
+            onProgress: (_, _, _) {},
+          );
+      expect(scan.expectedCount, 1);
+      expect(scan.errorCount, 0);
+      expect(scan.preserveMissingPaths, isEmpty);
+      expect((await scan.rows().toList()).single['trackName'], 'Music');
+    },
+  );
+
   test('empty folder produces a valid empty scan without writes', () async {
     late InstrumentedScanOutput output;
     final scan =

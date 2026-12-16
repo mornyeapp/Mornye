@@ -9,10 +9,20 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 class UserProfile {
-  const UserProfile({this.name = '', this.photoPath});
+  const UserProfile({
+    this.name = '',
+    this.photoPath,
+    this.nameEditedMs,
+    this.photoEditedMs,
+  });
 
   final String name;
   final String? photoPath;
+
+  /// When the name and the photo were last set or removed, in Unix
+  /// milliseconds, where known. Mornye Link dates an edit by them.
+  final int? nameEditedMs;
+  final int? photoEditedMs;
 }
 
 /// Local identity only. Persist a relative filename so iOS container relocation
@@ -37,6 +47,9 @@ class UserProfileStore {
   Future<Directory> _directory() async =>
       Directory(p.join((await _documents()).path, 'profile'));
 
+  static int? _stamp(Object? value) =>
+      value is num && value.isFinite && value > 0 ? value.toInt() : null;
+
   Future<UserProfile> read() async {
     final raw = (await _preferences()).getString(_key);
     if (raw == null) return const UserProfile();
@@ -44,13 +57,24 @@ class UserProfileStore {
       final data = jsonDecode(raw) as Map<String, dynamic>;
       final name = data['name'] as String? ?? '';
       final photo = data['photo'] as String? ?? '';
-      if (!RegExp(r'^avatar-\d+\.png$').hasMatch(photo)) {
-        return UserProfile(name: name);
+      final nameEdited = _stamp(data['nameEdited']);
+      final photoEdited = _stamp(data['photoEdited']);
+      final stamp = RegExp(r'^avatar-(\d+)\.png$').firstMatch(photo);
+      if (stamp == null) {
+        return UserProfile(
+          name: name,
+          nameEditedMs: nameEdited,
+          photoEditedMs: photoEdited,
+        );
       }
       final file = File(p.join((await _directory()).path, photo));
       return UserProfile(
         name: name,
         photoPath: await file.exists() ? file.path : null,
+        nameEditedMs: nameEdited,
+        // A photo saved before edit times were kept is dated by its file.
+        photoEditedMs:
+            photoEdited ?? (int.tryParse(stamp.group(1)!) ?? 0) ~/ 1000,
       );
     } on FormatException {
       return const UserProfile();
@@ -59,33 +83,50 @@ class UserProfileStore {
     }
   }
 
+  /// [nameEditedMs] and [photoEditedMs] date a value that was set elsewhere
+  /// (Mornye Link); without them a changed value is dated now.
   Future<UserProfile> save({
     required String name,
     Uint8List? photo,
     bool removePhoto = false,
+    int? nameEditedMs,
+    int? photoEditedMs,
   }) async {
     final previous = await read();
     File? created;
     var path = removePhoto ? null : previous.photoPath;
     try {
+      final now = DateTime.now();
       if (photo != null) {
         final directory = await _directory();
         await directory.create(recursive: true);
         created = File(
-          p.join(
-            directory.path,
-            'avatar-${DateTime.now().microsecondsSinceEpoch}.png',
-          ),
+          p.join(directory.path, 'avatar-${now.microsecondsSinceEpoch}.png'),
         );
         await created.writeAsBytes(photo, flush: true);
         path = created.path;
       }
-      final updated = UserProfile(name: name.trim(), photoPath: path);
+      final updated = UserProfile(
+        name: name.trim(),
+        photoPath: path,
+        nameEditedMs:
+            nameEditedMs ??
+            (name.trim() == previous.name
+                ? previous.nameEditedMs
+                : now.millisecondsSinceEpoch),
+        photoEditedMs:
+            photoEditedMs ??
+            (path == previous.photoPath
+                ? previous.photoEditedMs
+                : now.millisecondsSinceEpoch),
+      );
       final saved = await (await _preferences()).setString(
         _key,
         jsonEncode({
           'name': updated.name,
           'photo': path == null ? '' : p.basename(path),
+          'nameEdited': ?updated.nameEditedMs,
+          'photoEdited': ?updated.photoEditedMs,
         }),
       );
       if (!saved) throw const FileSystemException('Could not save profile');

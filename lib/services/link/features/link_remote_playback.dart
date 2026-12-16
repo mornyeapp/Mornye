@@ -189,10 +189,18 @@ final linkRemotePlaybackProvider = Provider<LinkRemotePlayback?>((ref) {
     );
   });
   final runtime = ref.watch(musicPlayerRuntimeProvider);
+  final playsOnDesktop = ref.read(linkPlaysOnDesktopProvider.notifier);
+  // The phone's own player, which a station, episode or book picked now
+  // starts; that hands the player screens back to the phone.
+  final local = MusicPlayerController(runtime: runtime);
   playback = LinkRemotePlayback(
     name: linkDesktopName(client),
     remote: remote,
     handoff: handoff,
+    playHere: (items, index) async {
+      playsOnDesktop.set(false);
+      await local.playAll(items, initialIndex: index);
+    },
     covers: runtime.dependencies.coverStore,
     arriving: handoff.takeArriving(),
     initialItem: ref.read(localMediaItemProvider).value,
@@ -219,6 +227,7 @@ final linkRemotePlaybackProvider = Provider<LinkRemotePlayback?>((ref) {
     final nowPlaying = IosLinkNowPlaying(
       remote: playback,
       server: client.server,
+      client: client,
       apiKey: () async =>
           (await ref
                   .read(linkLibraryBridgeProvider)
@@ -229,7 +238,15 @@ final linkRemotePlaybackProvider = Provider<LinkRemotePlayback?>((ref) {
     ref.listen(
       linkClientControllerProvider.select((state) => state.activeServer),
       (_, server) {
-        if (server != null) nowPlaying.updateServer(server);
+        if (server != null) {
+          final origin = client is LinkPublicOriginClient
+              ? client as LinkPublicOriginClient
+              : null;
+          nowPlaying.updateServer(
+            client.server,
+            useSystemTrust: origin?.activeOriginUsesSystemTrust ?? false,
+          );
+        }
       },
     );
     ref.onDispose(nowPlaying.dispose);
@@ -248,6 +265,7 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
     required LinkDesktopRemote remote,
     required LinkHandoff handoff,
     required super.covers,
+    Future<void> Function(List<PlayableMedia> items, int index)? playHere,
     Future<PlayableMedia?> Function(TrackRef, PlayableMedia?)? details,
     TrackRef? arriving,
     Duration arrivalWait = linkHandoffArrivalWait,
@@ -259,6 +277,7 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
     super.nowMs,
   }) : _remote = remote,
        _handoff = handoff,
+       _playHere = playHere,
        _details = details,
        _arriving = arriving {
     if (arriving != null) _arrivalTimer = Timer(arrivalWait, _stopWaiting);
@@ -266,6 +285,9 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
 
   final LinkDesktopRemote _remote;
   final LinkHandoff _handoff;
+
+  /// Plays a pick the desktop cannot play, such as a station, on the phone.
+  final Future<void> Function(List<PlayableMedia> items, int index)? _playHere;
   final Future<PlayableMedia?> Function(TrackRef, PlayableMedia?)? _details;
   LinkConnectionState? _connection;
 
@@ -326,16 +348,24 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
     return local.then((media) => _details(ref, media));
   }
 
+  /// Songs start on the desktop. A station, episode or audiobook file picked
+  /// first plays on the phone through `playHere`, else nothing is sent.
   @override
-  Future<void> playAll(List<PlayableMedia> items, {int initialIndex = 0}) =>
-      sending(
-        (onSending) => _handoff.playItemsOnDesktop(
-          [for (final item in items) item.toMediaItem()],
-          index: initialIndex,
-          modes: player,
-          onSending: onSending,
-        ),
-      );
+  Future<void> playAll(List<PlayableMedia> items, {int initialIndex = 0}) {
+    if (initialIndex >= 0 &&
+        initialIndex < items.length &&
+        !items[initialIndex].kind.isSong) {
+      return _playHere?.call(items, initialIndex) ?? Future.value();
+    }
+    return sending(
+      (onSending) => _handoff.playItemsOnDesktop(
+        [for (final item in items) item.toMediaItem()],
+        index: initialIndex,
+        modes: player,
+        onSending: onSending,
+      ),
+    );
+  }
 
   @override
   Future<void> enqueue(List<PlayableMedia> items, {bool playNext = false}) =>

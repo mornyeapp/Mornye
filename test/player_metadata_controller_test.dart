@@ -593,11 +593,15 @@ void main() {
       await controller.load(_item('a'));
       await controller.searchOnline();
       expect(controller.onlineSearchMissed, isTrue);
+      expect(controller.onlineSearchFailed, isFalse);
+      // A search that could not finish is a failure, not a miss.
       await controller.searchOnline();
-      expect(controller.onlineSearchMissed, isTrue);
+      expect(controller.onlineSearchMissed, isFalse);
+      expect(controller.onlineSearchFailed, isTrue);
       expect(controller.lyrics.isEmpty, isTrue);
       await controller.load(_item('b'));
       expect(controller.onlineSearchMissed, isFalse);
+      expect(controller.onlineSearchFailed, isFalse);
     });
 
     test('a late result cannot replace the next track', () async {
@@ -740,6 +744,31 @@ void main() {
         expect(controller.onlineLyricsSaveFailed, isFalse);
       },
     );
+
+    test('an instrumental answer says so and writes no tags', () async {
+      final controller = controllerFor(
+        (_) async => '[instrumental:true]',
+        save: (_, _) async => fail('An instrumental answer must not save'),
+      );
+      await controller.load(_item('a'));
+      expect(controller.instrumental, isFalse);
+      await controller.searchOnline();
+      expect(controller.instrumental, isTrue);
+      expect(controller.onlineSearchMissed, isFalse);
+      expect(controller.lyrics.isEmpty, isTrue);
+      await controller.load(_item('b'));
+      expect(controller.instrumental, isFalse);
+    });
+
+    test('a file tagged instrumental is instrumental', () async {
+      final controller = controllerFor(
+        (_) async => '',
+        read: (_) async => const {'lyrics': '[instrumental:true]'},
+      );
+      await controller.load(_item('a'));
+      expect(controller.lyrics.isEmpty, isTrue);
+      expect(controller.instrumental, isTrue);
+    });
 
     test('empty results never write tags', () async {
       final controller = controllerFor(

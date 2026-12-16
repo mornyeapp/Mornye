@@ -14,6 +14,7 @@ import android.graphics.RectF
 import android.os.Bundle
 import android.view.View
 import android.widget.RemoteViews
+import java.util.concurrent.Executors
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -43,7 +44,16 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
         if (appWidgetIds.isNotEmpty()) {
             widgetPreferences(context).edit().putBoolean(KEY_ENABLED, true).apply()
         }
-        render(context, appWidgetManager, appWidgetIds)
+        val app = context.applicationContext
+        val ids = appWidgetIds.copyOf()
+        val pending = goAsync()
+        widgetExecutor.execute {
+            try {
+                render(app, appWidgetManager, ids)
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -52,10 +62,21 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
         appWidgetId: Int,
         newOptions: Bundle,
     ) {
-        render(context, appWidgetManager, intArrayOf(appWidgetId))
+        val app = context.applicationContext
+        val pending = goAsync()
+        widgetExecutor.execute {
+            try {
+                render(app, appWidgetManager, intArrayOf(appWidgetId))
+            } finally {
+                pending.finish()
+            }
+        }
     }
 
     companion object {
+        private val widgetExecutor = Executors.newSingleThreadExecutor { task ->
+            Thread(task, "mornye-download-widget").apply { isDaemon = true }
+        }
         private const val PREFS = "download_widget_state"
         private const val KEY_ENABLED = "enabled"
         private const val KEY_RUNNING = "running"
@@ -64,7 +85,7 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
         private const val KEY_PERCENT = "percent" // -1 = indeterminate
         private const val KEY_QUEUED = "queued"
 
-        /** Persists the state and re-renders all widget instances. */
+        /** Persists the state and re-renders all widget instances off the main thread. */
         fun push(
             context: Context,
             running: Boolean,
@@ -73,28 +94,31 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
             percent: Int = -1,
             queued: Int = 0,
         ) {
-            val prefs = widgetPreferences(context)
+            val app = context.applicationContext
+            val prefs = widgetPreferences(app)
             // Most users never add the optional launcher widget. Keep the
             // download hot path free of AppWidget IPC and preference writes
             // for those users.
             if (!prefs.getBoolean(KEY_ENABLED, false)) return
 
-            val manager = AppWidgetManager.getInstance(context)
-            val ids = manager.getAppWidgetIds(
-                ComponentName(context, DownloadQueueWidgetProvider::class.java)
-            )
-            if (ids.isEmpty()) {
-                prefs.edit().putBoolean(KEY_ENABLED, false).apply()
-                return
+            widgetExecutor.execute {
+                val manager = AppWidgetManager.getInstance(app)
+                val ids = manager.getAppWidgetIds(
+                    ComponentName(app, DownloadQueueWidgetProvider::class.java)
+                )
+                if (ids.isEmpty()) {
+                    prefs.edit().putBoolean(KEY_ENABLED, false).apply()
+                    return@execute
+                }
+                prefs.edit()
+                    .putBoolean(KEY_RUNNING, running)
+                    .putString(KEY_TITLE, title)
+                    .putString(KEY_SUBTITLE, subtitle)
+                    .putInt(KEY_PERCENT, percent)
+                    .putInt(KEY_QUEUED, queued)
+                    .apply()
+                render(app, manager, ids)
             }
-            prefs.edit()
-                .putBoolean(KEY_RUNNING, running)
-                .putString(KEY_TITLE, title)
-                .putString(KEY_SUBTITLE, subtitle)
-                .putInt(KEY_PERCENT, percent)
-                .putInt(KEY_QUEUED, queued)
-                .apply()
-            render(context, manager, ids)
         }
 
         private fun widgetPreferences(context: Context) =
@@ -167,6 +191,7 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
                     if (queued > 1 && (large || width >= 260)) View.VISIBLE else View.GONE,
                 )
 
+                var bitmap: Bitmap? = null
                 if (large) {
                     views.setTextViewText(
                         R.id.widget_status,
@@ -176,18 +201,21 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
                     )
                     views.setViewVisibility(R.id.widget_wave, if (running) View.VISIBLE else View.GONE)
                     if (running) {
-                        views.setImageViewBitmap(R.id.widget_wave, wavyBar(context, width - 32, percent))
+                        bitmap = wavyBar(context, width - 32, percent)
+                        views.setImageViewBitmap(R.id.widget_wave, bitmap)
                     }
                 } else {
                     views.setViewVisibility(R.id.widget_icon, if (determinate) View.GONE else View.VISIBLE)
                     if (running) {
-                        views.setImageViewBitmap(R.id.widget_ring, wavyRing(context, percent))
+                        bitmap = wavyRing(context, percent)
+                        views.setImageViewBitmap(R.id.widget_ring, bitmap)
                     } else {
                         views.setImageViewResource(R.id.widget_ring, R.drawable.widget_disc_tonal)
                     }
                 }
                 views.setOnClickPendingIntent(R.id.widget_root, launch)
                 manager.updateAppWidget(id, views)
+                bitmap?.recycle()
             }
         }
 

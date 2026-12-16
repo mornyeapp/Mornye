@@ -356,11 +356,4 @@ extension _TrackMetadataCover on _TrackMetadataScreenState {
   }
 
   String? get _quality => _isLocalItem ? null : _downloadItem!.quality;
-
-  int? _readPlausibleBitrateKbps(dynamic value) {
-    final parsed = readPositiveInt(value);
-    if (parsed == null) return null;
-    final kbps = parsed >= 10000 ? (parsed / 1000).round() : parsed;
-    return kbps >= 16 ? kbps : null;
-  }
 }

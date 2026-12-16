@@ -1,6 +1,17 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/controllers/catalog_track_selection.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
+import 'package:mornye/providers/collection_track_files_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/playback_provider.dart';
+import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/collection_header_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
@@ -21,6 +32,7 @@ import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
+import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
@@ -30,6 +42,7 @@ import 'package:mornye/controllers/collapsing_header_scroll_mixin.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/downloadable_cover.dart';
+import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 
@@ -63,8 +76,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         CollapsingHeaderScrollMixin<PlaylistScreen> {
   final _historySnapshot = TrackHistorySnapshot();
 
-  /// Double click and Enter actions of the desktop table rows, by row id.
-  final Map<String, VoidCallback> _desktopActivations = {};
+  late final _selection = CatalogTrackSelection(_trackSelectionId);
+  ValueChanged<int>? _activateDesktopRow;
   List<Track>? _fetchedTracks;
   bool _isLoading = false;
   String? _error;
@@ -95,19 +108,21 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     double bottomPadding,
   ) {
     final selectedCount = selectedIds.length;
+    final download = SelectionActionButton(
+      icon: Icons.download_rounded,
+      label: '${context.l10n.dialogDownload} ($selectedCount)',
+      onPressed: selectedCount == 0 ? null : _downloadSelected,
+      colorScheme: colorScheme,
+    );
     return buildSelectionBar(
       ids: ids,
       bottomPadding: bottomPadding,
+      // A Mornye computer keeps the capsule at its own width.
       children: [
-        SizedBox(
-          width: double.infinity,
-          child: SelectionActionButton(
-            icon: Icons.download_rounded,
-            label: '${context.l10n.dialogDownload} ($selectedCount)',
-            onPressed: selectedCount == 0 ? null : _downloadSelected,
-            colorScheme: colorScheme,
-          ),
-        ),
+        if (context.isMornye && isDesktopPlatform)
+          SelectionActionGrid(children: [download])
+        else
+          SizedBox(width: double.infinity, child: download),
       ],
     );
   }
@@ -228,6 +243,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       final headerVideo = playlistInfo?['header_video']?.toString();
 
       setState(() {
+        // Like an online album: an empty list gets the card with Retry.
+        if (tracks.isEmpty) _error = context.l10n.errorNoTracksFound;
         _fetchedTracks = tracks;
         _resolvedPlaylistName = resolvedPlaylistName;
         _resolvedCoverUrl = (playlistInfo?['images'] ?? owner?['images'])
@@ -265,16 +282,21 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         ? MediaQuery.paddingOf(context).bottom
         : 0.0;
 
-    final ids = [
-      for (var index = 0; index < _tracks.length; index++)
-        _trackSelectionId(_tracks[index], index),
-    ];
-    pruneSelection(ids.toSet());
+    _selection.update(_tracks);
+    final ids = _selection.ids;
+    slideSelectIds = ids;
+    pruneSelection(_selection.validIds);
+    _activateDesktopRow = null;
 
     return DesktopListScope(
       onSelectAll: ids.isEmpty ? null : () => selectAll(ids),
       onClearSelection: isSelectionMode ? exitSelectionMode : null,
-      onActivate: () => _desktopActivations[selectionAnchorId]?.call(),
+      onActivate: () {
+        final anchor = selectionAnchorId;
+        if (anchor == null) return;
+        final index = ids.indexOf(anchor);
+        if (index >= 0) _activateDesktopRow?.call(index);
+      },
       child: CollectionScaffold(
         scrollController: scrollController,
         isSelectionMode: isSelectionMode,
@@ -309,17 +331,26 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
 
   Widget _buildAppBar(BuildContext context, ColorScheme colorScheme) {
     final expandedHeight = calculateExpandedHeight(context);
-    final cacheWidth = coverCacheWidthForViewport(context);
+    final cacheWidth = detailHeaderCoverCacheWidth(context);
     final motionUrl = _headerVideoUrl;
     final hasMotion =
         motionUrl != null &&
         motionUrl.trim().isNotEmpty &&
         Uri.tryParse(motionUrl)?.hasAuthority == true;
+    final bgCacheWidth = !context.isMornye && !hasMotion
+        ? metadataBackdropCacheExtent(context)
+        : cacheWidth;
+    // A Mornye computer sets this header as the album pages': the style's
+    // own glyph on an empty cover, a plain song count, and Download as the
+    // one bright capsule.
+    final plain = isDesktopPlatform && context.isMornye;
     Widget playlistPlaceholder({double? size}) {
       return Container(
         color: colorScheme.surfaceContainerHighest,
         child: Icon(
-          Icons.playlist_play,
+          plain
+              ? mornyeIconFor(Icons.queue_music_rounded)
+              : Icons.playlist_play,
           size: size ?? 80,
           color: colorScheme.onSurfaceVariant,
         ),
@@ -330,7 +361,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         ? CachedCoverImage(
             imageUrl: highResCoverUrl(_coverUrl) ?? _coverUrl!,
             fit: BoxFit.cover,
-            memCacheWidth: cacheWidth,
+            memCacheWidth: bgCacheWidth,
             placeholder: (_, _) => Container(color: colorScheme.surface),
             errorWidget: (_, _, _) => Container(color: colorScheme.surface),
           )
@@ -365,32 +396,57 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
                 : playlistPlaceholder(size: 48),
       meta: HeaderMetaRow(
         items: [
-          HeaderMetaItem(
-            context.l10n.tracksCount(_tracks.length),
-            icon: Icons.playlist_play,
-          ),
+          // No "0 tracks" while the songs load or after they failed to.
+          if (!_isLoading && _error == null)
+            HeaderMetaItem(
+              context.l10n.tracksCount(_tracks.length),
+              icon: plain ? null : Icons.playlist_play,
+            ),
         ],
       ),
-      appBarActions: ref.watch(linkPhoneClientProvider) == null
-          ? null
-          : [
-              LinkDownloadOnDesktopButton(
-                tracks: _tracks,
+      appBarActions: [
+        if (isDesktopPlatform)
+          HeaderToolbarActions(
+            actions: (context, ref) => [
+              ?linkDownloadOnDesktopAction(
+                context,
+                ref,
+                _tracks,
                 service: _recommendedDownloadService(),
                 playlistName: _playlistName,
               ),
             ],
+          )
+        else
+          // Share stays a button; the playlist's other actions share More.
+          Consumer(
+            builder: (toolbar, ref, _) {
+              final onDesktop = linkDownloadOnDesktopAction(
+                toolbar,
+                ref,
+                _tracks,
+                service: _recommendedDownloadService(),
+                playlistName: _playlistName,
+              );
+              return HeaderShareMore(
+                onShare: _tracks.isEmpty ? null : () => _sharePlaylist(toolbar),
+                onMore: (button) =>
+                    _showPlaylistMenu(button, onDesktop: onDesktop),
+              );
+            },
+          ),
+      ],
       actions: CollectionHeaderActions(
         tracks: _tracks,
         onLoveAll: () => loveAllTracks(this.context, ref, _tracks),
         downloadIcon: Icons.download_rounded,
-        tonalDownload: true,
+        tonalDownload: !plain,
         onDownloadAll: () => confirmDownloadAllDialog(
           context,
           _tracks.length,
           () => _downloadAll(context),
         ),
-        addToPlaylistIcon: Icons.playlist_add,
+        addToPlaylistIcon: plain ? Icons.add : Icons.playlist_add,
         onAddToPlaylist: () => showAddTracksToPlaylistSheet(
           context,
           ref,
@@ -399,6 +455,94 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
           preserveOccurrences: true,
         ),
       ),
+    );
+  }
+
+  void _sharePlaylist(BuildContext button) =>
+      sharePlaylist(button, name: _playlistName, tracks: _tracks);
+
+  /// The More menu of a phone header: shortcuts for the playlist's main
+  /// actions, then the rest. Queue rows show once a song has a file.
+  Future<void> _showPlaylistMenu(
+    BuildContext button, {
+    ContextMenuAction? onDesktop,
+  }) async {
+    final tracks = _tracks;
+    final media = ref.read(playerUiEnabledProvider) && tracks.isNotEmpty
+        ? await resolveCollectionTrackFiles(
+            ref.read(playbackProvider.notifier),
+            tracks,
+          ).catchError((Object _) => <PlayableMedia>[])
+        : const <PlayableMedia>[];
+    if (!mounted || !button.mounted) return;
+    final l10n = context.l10n;
+    final collections = ref.read(libraryCollectionsProvider);
+    final allLoved = tracks.isNotEmpty && tracks.every(collections.isLoved);
+    final enabled = tracks.isNotEmpty;
+    void enqueue({required bool playNext}) => unawaited(
+      ref
+          .read(musicPlayerControllerProvider)
+          .enqueueMedia(media, playNext: playNext),
+    );
+    await showHeaderMenu(
+      button,
+      quickActions: [
+        ContextMenuAction(
+          icon: Icons.download_rounded,
+          label: l10n.dialogDownload,
+          onSelected: enabled
+              ? () => confirmDownloadAllDialog(
+                  context,
+                  tracks.length,
+                  () => _downloadAll(context),
+                )
+              : null,
+        ),
+        ContextMenuAction(
+          icon: allLoved ? Icons.favorite : Icons.favorite_border,
+          label: allLoved ? l10n.mornyeFavorited : l10n.mornyeFavorite,
+          checked: allLoved,
+          onSelected: enabled
+              ? () => loveAllTracks(context, ref, tracks)
+              : null,
+        ),
+        ContextMenuAction(
+          icon: Icons.ios_share,
+          label: l10n.trackMetadataShare,
+          onSelected: enabled ? () => _sharePlaylist(button) : null,
+        ),
+      ],
+      groups: [
+        [
+          ContextMenuAction(
+            icon: Icons.playlist_add,
+            label: l10n.collectionAddToPlaylist,
+            onSelected: enabled
+                ? () => showAddTracksToPlaylistSheet(
+                    context,
+                    ref,
+                    tracks,
+                    playlistNamePrefill: widget.playlistName,
+                    preserveOccurrences: true,
+                  )
+                : null,
+          ),
+        ],
+        if (media.isNotEmpty)
+          [
+            ContextMenuAction(
+              icon: Icons.playlist_play,
+              label: l10n.trackPlayNext,
+              onSelected: () => enqueue(playNext: true),
+            ),
+            ContextMenuAction(
+              icon: Icons.queue_music,
+              label: l10n.trackAddToQueue,
+              onSelected: () => enqueue(playNext: false),
+            ),
+          ],
+        [?onDesktop],
+      ],
     );
   }
 
@@ -444,15 +588,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     }
 
     _historySnapshot.update(_tracks);
+    final ids = _selection.ids;
     final historyKeys = _historySnapshot.lookupKeys;
     final existingHistoryKeys = ref.watch(
       downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
     );
     if (isDesktopPlatform) {
-      final ids = [
-        for (var i = 0; i < _tracks.length; i++)
-          _trackSelectionId(_tracks[i], i),
-      ];
       final inHistory = [
         for (final key in historyKeys) existingHistoryKeys.contains(key),
       ];
@@ -462,6 +603,8 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         ref,
         tracks[index],
         isInHistory: inHistory[index],
+        queue: tracks,
+        queueIndex: index,
         onDownload: ({bool forceQualityPicker = false}) => _downloadTrack(
           context,
           tracks[index],
@@ -469,11 +612,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
           forceQualityPicker: forceQualityPicker,
         ),
       );
-      _desktopActivations
-        ..clear()
-        ..addAll({
-          for (var i = 0; i < ids.length; i++) ids[i]: () => activate(i),
-        });
+      _activateDesktopRow = activate;
       return TrackListTable(
         tracks: tracks,
         ids: ids,
@@ -486,57 +625,69 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       );
     }
     return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+      padding: EdgeInsets.symmetric(
+        horizontal: wideListInset(context),
+      ).copyWith(top: collectionRunTopGap(context)),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
           final track = _tracks[index];
-          final selectionId = _trackSelectionId(track, index);
+          final selectionId = ids[index];
           final isInHistory = existingHistoryKeys.contains(historyKeys[index]);
-          return KeyedSubtree(
-            key: ValueKey(track.id),
-            child: StaggeredListItem(
-              index: index,
-              child: TrackListTile(
-                track: track,
-                isInHistory: isInHistory,
-                isSelectionMode: isSelectionMode,
-                isSelected: selectedIds.contains(selectionId),
-                onToggleSelection: () => toggleSelection(selectionId),
-                onEnterSelectionMode: () => enterSelectionMode(selectionId),
-                onDownload: ({bool forceQualityPicker = false}) =>
-                    _downloadTrack(
-                      context,
-                      track,
-                      playlistPosition: index + 1,
-                      forceQualityPicker: forceQualityPicker,
-                    ),
-                leadingArtwork: true,
-                leading: track.coverUrl != null
-                    ? DownloadableCover(
-                        coverUrl: track.coverUrl,
-                        baseName: '${track.artistName} - ${track.name}',
-                        enabled: !isSelectionMode,
-                        child: CachedCoverImage(
-                          imageUrl: track.coverUrl!,
+          // Material joins the rows into one connected list.
+          return TrackCardSegment.at(
+            key: ValueKey(selectionId),
+            index: index,
+            count: _tracks.length,
+            child: slideSelectRow(
+              selectionId,
+              StaggeredListItem(
+                index: index,
+                child: TrackListTile(
+                  track: track,
+                  isInHistory: isInHistory,
+                  queue: _tracks,
+                  queueIndex: index,
+                  isSelectionMode: isSelectionMode,
+                  isSelected: selectedIds.contains(selectionId),
+                  onToggleSelection: () => toggleSelection(selectionId),
+                  onEnterSelectionMode: () => holdToSelect(selectionId),
+                  onDownload: ({bool forceQualityPicker = false}) =>
+                      _downloadTrack(
+                        context,
+                        track,
+                        playlistPosition: index + 1,
+                        forceQualityPicker: forceQualityPicker,
+                      ),
+                  leadingArtwork: true,
+                  leading: track.coverUrl != null
+                      ? DownloadableCover(
+                          coverUrl: track.coverUrl,
+                          baseName: '${track.artistName} - ${track.name}',
+                          enabled: !isSelectionMode,
+                          child: CachedCoverImage(
+                            imageUrl: track.coverUrl!,
+                            width: 48,
+                            height: 48,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                        )
+                      : Container(
                           width: 48,
                           height: 48,
-                          borderRadius: BorderRadius.circular(8),
+                          decoration: BoxDecoration(
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.surfaceContainerHighest,
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Icon(
+                            Icons.music_note,
+                            color: Theme.of(
+                              context,
+                            ).colorScheme.onSurfaceVariant,
+                          ),
                         ),
-                      )
-                    : Container(
-                        width: 48,
-                        height: 48,
-                        decoration: BoxDecoration(
-                          color: Theme.of(
-                            context,
-                          ).colorScheme.surfaceContainerHighest,
-                          borderRadius: BorderRadius.circular(8),
-                        ),
-                        child: Icon(
-                          Icons.music_note,
-                          color: Theme.of(context).colorScheme.onSurfaceVariant,
-                        ),
-                      ),
+                ),
               ),
             ),
           );

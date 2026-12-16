@@ -1,18 +1,39 @@
+import 'dart:io';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_checkbox.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_text_field.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart'
+    show desktopInfoLabelGap, desktopInfoNoteStyle, desktopInfoValueStyle;
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopCheckRow, DesktopGlyphButton, DesktopHairline;
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/metadata_text_field.dart'
+    show MetadataTextField, metadataEditorLabelWidth;
+import 'package:mornye/widgets/mornye_squircle_border.dart';
 import '../l10n/app_localizations.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
+import 'package:mornye/services/cover_image_picker.dart';
+import 'package:mornye/services/metadata_cover_resources.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
+/// With [covers], which owns a picked image until the caller's writes end,
+/// Set common values also offers a cover for every song.
 Future<ReEnrichFieldSelection?> showReEnrichFieldDialog(
   BuildContext context, {
   required int selectedCount,
+  MetadataCoverResources? covers,
+  CoverImagePicker pickCover = pickCoverImage,
 }) {
   return showAppBottomSheet<ReEnrichFieldSelection>(
     context: context,
@@ -20,13 +41,23 @@ Future<ReEnrichFieldSelection?> showReEnrichFieldDialog(
     title: AppLocalizations.of(context).trackReEnrich,
     subtitle: AppLocalizations.of(context).trackReEnrichBatchSubtitle,
     maxHeightFactor: 0.9,
-    builder: (ctx) => _ReEnrichFieldSheet(selectedCount: selectedCount),
+    builder: (ctx) => _ReEnrichFieldSheet(
+      selectedCount: selectedCount,
+      covers: covers,
+      pickCover: pickCover,
+    ),
   );
 }
 
 class _ReEnrichFieldSheet extends StatefulWidget {
   final int selectedCount;
-  const _ReEnrichFieldSheet({required this.selectedCount});
+  final MetadataCoverResources? covers;
+  final CoverImagePicker pickCover;
+  const _ReEnrichFieldSheet({
+    required this.selectedCount,
+    required this.covers,
+    required this.pickCover,
+  });
 
   @override
   State<_ReEnrichFieldSheet> createState() => _ReEnrichFieldSheetState();
@@ -39,6 +70,12 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
       field: TextEditingController(),
   };
   ReEnrichBatchMode _mode = ReEnrichBatchMode.missingOnly;
+  PickedCoverImage? _cover;
+  bool _pickingCover = false;
+
+  /// Why the last pick failed. It shows on the cover row, as a page
+  /// snackbar would be painted behind this sheet.
+  String? _coverError;
 
   bool get _allSelected => _selected.length == ReEnrichFields.all.length;
   bool get _hasManualValues => _manualControllers.values.any(
@@ -57,6 +94,37 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
       controller.dispose();
     }
     super.dispose();
+  }
+
+  Future<void> _pickCover() async {
+    final covers = widget.covers;
+    if (covers == null || _pickingCover) return;
+    setState(() {
+      _pickingCover = true;
+      _coverError = null;
+    });
+    try {
+      final picked = await widget.pickCover(covers);
+      if (picked == null || !mounted) return;
+      final previous = _cover;
+      setState(() => _cover = picked);
+      await covers.release(previous?.preview.tempDir);
+    } catch (error) {
+      if (!mounted) return;
+      setState(
+        () => _coverError = AppLocalizations.of(
+          context,
+        ).snackbarError(userFacingErrorMessage(error)),
+      );
+    } finally {
+      if (mounted) setState(() => _pickingCover = false);
+    }
+  }
+
+  Future<void> _clearCover() async {
+    final previous = _cover;
+    setState(() => _cover = null);
+    await widget.covers?.release(previous?.preview.tempDir);
   }
 
   void _toggleAll(bool? value) {
@@ -140,10 +208,258 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
     }
   }
 
+  /// Returns the choice to review, or null while there is nothing to review.
+  VoidCallback? _review(BuildContext context) =>
+      (_mode == ReEnrichBatchMode.selectedFields && _selected.isEmpty) ||
+          (_mode == ReEnrichBatchMode.manualValues &&
+              !_hasManualValues &&
+              _cover == null)
+      ? null
+      : () => Navigator.pop(
+          context,
+          ReEnrichFieldSelection(
+            mode: _mode,
+            fields: _selected.toList(),
+            manualValues: _manualValues,
+            manualCoverPath: _mode == ReEnrichBatchMode.manualValues
+                ? _cover?.preview.path
+                : null,
+          ),
+        );
+
+  /// The choice on a computer panel: modes as checked plain rows, fields as
+  /// checkboxes and common values as a labeled form over push buttons.
+  Widget _desktop(BuildContext context, AppLocalizations l10n) {
+    final colors = Theme.of(context).colorScheme;
+    final gutter = context.tokens.gapXl;
+    final note = TextStyle(
+      fontSize: 11,
+      height: 14 / 11,
+      color: colors.onSurfaceVariant,
+    );
+    final modes = [
+      (
+        Icons.fingerprint,
+        l10n.trackReEnrichModeIsrc,
+        l10n.trackReEnrichModeIsrcSubtitle,
+        ReEnrichBatchMode.isrcOnly,
+      ),
+      (
+        Icons.playlist_add_check,
+        l10n.trackReEnrichModeMissing,
+        l10n.trackReEnrichModeMissingSubtitle,
+        ReEnrichBatchMode.missingOnly,
+      ),
+      (
+        Icons.tune,
+        l10n.trackReEnrichModeReplace,
+        l10n.trackReEnrichModeReplaceSubtitle,
+        ReEnrichBatchMode.selectedFields,
+      ),
+      (
+        Icons.edit_note,
+        l10n.trackReEnrichModeManual,
+        l10n.trackReEnrichModeManualSubtitle,
+        ReEnrichBatchMode.manualValues,
+      ),
+    ];
+    return Column(
+      key: const ValueKey('re-enrich-fields-desktop'),
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Flexible(
+          child: SingleChildScrollView(
+            padding: EdgeInsets.symmetric(horizontal: gutter),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text(
+                  l10n.downloadedAlbumSelectedCount(widget.selectedCount),
+                  style: desktopInfoNoteStyle(context),
+                ),
+                const SizedBox(height: 8),
+                const DesktopHairline(),
+                for (final (index, (icon, title, subtitle, mode))
+                    in modes.indexed)
+                  DesktopPlainRow(
+                    icon: mornyeIconFor(icon),
+                    title: title,
+                    subtitle: subtitle,
+                    selected: _mode == mode,
+                    trailing: SizedBox(
+                      width: 16,
+                      child: _mode == mode
+                          ? Icon(
+                              CupertinoIcons.checkmark_alt,
+                              size: 16,
+                              color: colors.primary,
+                            )
+                          : null,
+                    ),
+                    rule: index < modes.length - 1,
+                    onTap: () => setState(() => _mode = mode),
+                  ),
+                if (_mode == ReEnrichBatchMode.selectedFields) ...[
+                  DesktopSheetHeading(l10n.trackReEnrichFieldsTitle, top: 16),
+                  const SizedBox(height: 4),
+                  DesktopCheckRow(
+                    title: l10n.trackReEnrichSelectAll,
+                    value: _allSelected,
+                    onChanged: _toggleAll,
+                  ),
+                  for (final field in ReEnrichFields.all) ...[
+                    const SizedBox(height: 8),
+                    DesktopCheckRow(
+                      title: _labelFor(field, l10n),
+                      value: _selected.contains(field),
+                      onChanged: (value) => _toggle(field, value),
+                    ),
+                  ],
+                ],
+                if (_mode == ReEnrichBatchMode.manualValues) ...[
+                  DesktopSheetHeading(
+                    l10n.trackReEnrichManualFieldsTitle,
+                    top: 16,
+                  ),
+                  Text(l10n.trackReEnrichManualHint, style: note),
+                  const SizedBox(height: 12),
+                  if (widget.covers != null) _desktopCoverRow(l10n),
+                  for (final field in manualBatchMetadataFields)
+                    MetadataTextField(
+                      colors,
+                      _manualLabelFor(field, l10n),
+                      _manualControllers[field]!,
+                    ),
+                ],
+              ],
+            ),
+          ),
+        ),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: gutter),
+          // The fields have no change callback here, so Review follows them.
+          child: ListenableBuilder(
+            listenable: Listenable.merge(_manualControllers.values),
+            builder: (context, _) => DesktopSheetButtons(
+              children: [
+                DesktopPushButton(
+                  label: l10n.dialogCancel,
+                  onPressed: () => Navigator.maybePop(context),
+                ),
+                DesktopPushButton(
+                  label: l10n.trackReEnrichReview,
+                  accent: true,
+                  onPressed: _review(context),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+
+  /// The cover beside its right-aligned label: a 34 pt thumbnail and the
+  /// file's name once picked, a Pick Cover push button and a clear glyph.
+  Widget _desktopCoverRow(AppLocalizations l10n) {
+    final colors = Theme.of(context).colorScheme;
+    final cover = _cover;
+    final error = _coverError;
+    final gray = desktopInfoNoteStyle(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: metadataEditorLabelWidth,
+            child: Padding(
+              padding: EdgeInsets.only(top: cover == null ? 6 : 10),
+              child: Text(
+                l10n.editMetadataFieldCover,
+                textAlign: TextAlign.end,
+                style: gray,
+              ),
+            ),
+          ),
+          const SizedBox(width: desktopInfoLabelGap),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    if (cover != null) ...[
+                      ClipPath(
+                        clipper: const ShapeBorderClipper(
+                          shape: MornyeSquircleBorder(4),
+                        ),
+                        child: Image.file(
+                          File(cover.preview.path),
+                          key: ValueKey(cover.preview.path),
+                          width: 34,
+                          height: 34,
+                          fit: BoxFit.cover,
+                          cacheWidth:
+                              (34 * MediaQuery.devicePixelRatioOf(context))
+                                  .round(),
+                          filterQuality: FilterQuality.low,
+                          errorBuilder: (_, _, _) => ColoredBox(
+                            color: colors.onSurface.withValues(alpha: 0.08),
+                            child: const SizedBox.square(dimension: 34),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Flexible(
+                        child: Text(
+                          cover.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: desktopInfoValueStyle(context),
+                        ),
+                      ),
+                      DesktopGlyphButton(
+                        icon: CupertinoIcons.xmark_circle_fill,
+                        label: l10n.trackCoverClearSelected,
+                        onPressed: _clearCover,
+                      ),
+                      const SizedBox(width: 8),
+                    ],
+                    DesktopPushButton(
+                      label: l10n.trackCoverPick,
+                      busy: _pickingCover,
+                      onPressed: _pickingCover ? null : _pickCover,
+                    ),
+                  ],
+                ),
+                if (error != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      error,
+                      style: TextStyle(
+                        fontSize: 11,
+                        height: 14 / 11,
+                        color: colors.error,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
+    if (context.isMornye && isDesktopPlatform) return _desktop(context, l10n);
 
     return SafeArea(
       top: false,
@@ -251,6 +567,10 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
               _options(
                 grouped: false,
                 children: [
+                  if (widget.covers != null) ...[
+                    _coverRow(l10n),
+                    const Divider(height: 1),
+                  ],
                   for (
                     var index = 0;
                     index < manualBatchMetadataFields.length;
@@ -319,26 +639,146 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
               child: SizedBox(
                 width: double.infinity,
                 child: AppActionButton(
-                  onPressed:
-                      (_mode == ReEnrichBatchMode.selectedFields &&
-                              _selected.isEmpty) ||
-                          (_mode == ReEnrichBatchMode.manualValues &&
-                              !_hasManualValues)
-                      ? null
-                      : () => Navigator.pop(
-                          context,
-                          ReEnrichFieldSelection(
-                            mode: _mode,
-                            fields: _selected.toList(),
-                            manualValues: _manualValues,
-                          ),
-                        ),
+                  onPressed: _review(context),
                   icon: const Icon(Icons.preview_outlined, size: 18),
                   label: Text(l10n.trackReEnrichReview),
                 ),
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+
+  /// Picks an image for every song; the chosen one shows as a thumbnail.
+  Widget _coverRow(AppLocalizations l10n) {
+    final scheme = Theme.of(context).colorScheme;
+    final cover = _cover;
+    final name = cover?.name ?? l10n.trackCoverPick;
+    final onPick = _pickingCover ? null : _pickCover;
+    final error = _coverError;
+    if (!context.isMornye) {
+      return ListTile(
+        leading: _coverThumbnail(scheme),
+        title: Text(l10n.editMetadataFieldCover),
+        subtitle: error != null
+            ? Text(error, style: TextStyle(color: scheme.error))
+            : Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: cover == null
+            ? null
+            : AppIconButton(
+                tooltip: l10n.trackCoverClearSelected,
+                onPressed: _clearCover,
+                icon: const Icon(Icons.close),
+              ),
+        onTap: onPick,
+      );
+    }
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            l10n.editMetadataFieldCover,
+            style: textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 6),
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: MornyeTheme.controlFill(context),
+              borderRadius: BorderRadius.circular(16),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: CupertinoButton(
+                    padding: const EdgeInsets.fromLTRB(8, 8, 12, 8),
+                    alignment: AlignmentDirectional.centerStart,
+                    onPressed: onPick,
+                    child: Row(
+                      children: [
+                        _coverThumbnail(scheme),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyLarge?.copyWith(
+                              color: cover == null
+                                  ? scheme.primary
+                                  : scheme.onSurface,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (cover != null)
+                  Semantics(
+                    button: true,
+                    label: l10n.trackCoverClearSelected,
+                    child: CupertinoButton(
+                      padding: const EdgeInsets.all(12),
+                      onPressed: _clearCover,
+                      child: Icon(
+                        CupertinoIcons.xmark_circle_fill,
+                        color: scheme.onSurfaceVariant,
+                        size: 22,
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (error != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 6),
+              child: Text(
+                error,
+                style: textTheme.bodySmall?.copyWith(color: scheme.error),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _coverThumbnail(ColorScheme scheme) {
+    const size = 40.0;
+    final icon = Icon(
+      context.isMornye
+          ? mornyeIconFor(Icons.image_outlined)
+          : Icons.image_outlined,
+      color: context.isMornye ? scheme.primary : null,
+    );
+    final cover = _cover;
+    if (cover == null) {
+      return SizedBox.square(
+        dimension: size,
+        child: Center(child: icon),
+      );
+    }
+    final pixels = (size * MediaQuery.devicePixelRatioOf(context)).round();
+    return ClipRRect(
+      borderRadius: context.tokens.borderRadiusThumb,
+      child: Image.file(
+        File(cover.preview.path),
+        key: ValueKey(cover.preview.path),
+        width: size,
+        height: size,
+        fit: BoxFit.cover,
+        cacheWidth: pixels,
+        filterQuality: FilterQuality.low,
+        errorBuilder: (_, _, _) => SizedBox.square(
+          dimension: size,
+          child: Center(child: icon),
         ),
       ),
     );

@@ -13,6 +13,11 @@ class _Settings extends SettingsNotifier {
   AppSettings build() => const AppSettings(playerMode: 'internal');
 }
 
+class _ExternalSettings extends SettingsNotifier {
+  @override
+  AppSettings build() => const AppSettings(playerMode: 'external');
+}
+
 class _Handler extends Fake implements MusicPlayerHandler {}
 
 class _Player extends MusicPlayerController {
@@ -25,6 +30,7 @@ class _Player extends MusicPlayerController {
   Future<void> playAll(
     List<PlayableMedia> items, {
     int initialIndex = 0,
+    Duration? initialPosition,
   }) async => calls.add((items.map((item) => item.id).join(' '), initialIndex));
 }
 
@@ -51,9 +57,9 @@ void main() {
   });
   tearDown(() => container.dispose());
 
-  // Blank and CUE virtual paths are skipped; the start item keeps its place
-  // among the playable rows, and a skipped start falls back to the first.
-  for (final (start, index) in [('b', 1), ('c', 2), ('cue', 0)]) {
+  // Blank paths are skipped and the start item keeps its place among the
+  // playable rows. The built-in player plays CUE tracks.
+  for (final (start, index) in [('b', 2), ('c', 3), ('cue', 1)]) {
     test('local queue starting at $start', () async {
       final items = [
         for (final MapEntry(:key, :value) in _paths.entries)
@@ -72,7 +78,7 @@ void main() {
             items,
             startItem: items.firstWhere((item) => item.id == start),
           );
-      expect(player.calls, [('a b c', index)]);
+      expect(player.calls, [('a cue b c', index)]);
     });
 
     test('history queue starting at $start', () async {
@@ -94,22 +100,53 @@ void main() {
             items,
             startItem: items.firstWhere((item) => item.id == start),
           );
-      expect(player.calls, [('a b c', index)]);
+      expect(player.calls, [('a cue b c', index)]);
     });
   }
 
-  test('a queue without playable rows plays nothing', () async {
-    final item = LocalLibraryItem(
-      id: 'cue',
-      trackName: 'cue',
-      artistName: 'Artist',
-      albumName: 'Album',
-      filePath: _paths['cue']!,
-      scannedAt: DateTime(2026),
-    );
+  LocalLibraryItem cueItem() => LocalLibraryItem(
+    id: 'cue',
+    trackName: 'cue',
+    artistName: 'Artist',
+    albumName: 'Album',
+    filePath: _paths['cue']!,
+    scannedAt: DateTime(2026),
+  );
+
+  test('a CUE track plays in the built-in player', () async {
+    final item = cueItem();
     await container.read(playbackProvider.notifier).playLocalLibraryQueue([
       item,
     ], startItem: item);
+    expect(player.calls, [('cue', 0)]);
+  });
+
+  test('another app is never handed a CUE track', () async {
+    final opened = <String>[];
+    final external = ProviderContainer(
+      overrides: [
+        settingsProvider.overrideWith(_ExternalSettings.new),
+        musicPlayerControllerProvider.overrideWithValue(player),
+        playbackProvider.overrideWith(
+          () => PlaybackController(
+            openExternal: (path) async => opened.add(path),
+          ),
+        ),
+      ],
+    );
+    addTearDown(external.dispose);
+    final notifier = external.read(playbackProvider.notifier);
+    final item = cueItem();
+    await notifier.playLocalLibraryQueue([item], startItem: item);
+    await expectLater(
+      notifier.playLocalPath(
+        path: _paths['cue']!,
+        title: 'cue',
+        artist: 'Artist',
+      ),
+      throwsA(isA<Exception>()),
+    );
+    expect(opened, isEmpty);
     expect(player.calls, isEmpty);
   });
 }

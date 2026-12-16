@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart';
-import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:cupertino_ui/cupertino_ui.dart'
+    show CupertinoButton, CupertinoColors, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart' show RenderSliverMultiBoxAdaptor;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,16 +8,38 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/mornye_queue_panel_row.dart';
+import 'package:mornye/widgets/mornye_squircle_border.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_queue_artwork.dart';
 import 'package:mornye/widgets/player_queue_dismissible.dart';
+import 'package:mornye/widgets/queue_save_playlist.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 
 /// Upcoming tracks share the player's artwork backdrop and transport controls.
 class MornyePlayerQueue extends ConsumerStatefulWidget {
-  const MornyePlayerQueue({super.key, required this.colorScheme});
+  const MornyePlayerQueue({
+    super.key,
+    required this.colorScheme,
+    this.foreground = Colors.white,
+    this.panel = false,
+    this.modeLabels = false,
+  });
 
   final ColorScheme colorScheme;
+
+  /// Text and glyphs: white over the player's artwork, the theme's text
+  /// color on a plain panel.
+  final Color foreground;
+
+  /// Drawn in the desktop side panel: slimmer mode buttons, a one-line
+  /// heading and a hairline under it, as in a native music library app.
+  final bool panel;
+
+  /// With [panel]: the wide panel of the desktop Now Playing, whose 33 pt
+  /// mode buttons name their mode beside the glyph.
+  final bool modeLabels;
 
   @override
   ConsumerState<MornyePlayerQueue> createState() => _MornyePlayerQueueState();
@@ -32,6 +55,10 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
   /// the screen.
   int _passedRows = 0;
   double _passedRowHeight = 0;
+
+  /// The panel's marked song, which a click marks before a double click
+  /// plays it.
+  MediaItem? _marked;
 
   @override
   void initState() {
@@ -96,8 +123,15 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
     final autoplay = ref.watch(settingsProvider.select((s) => s.autoplay));
     // Locked: no reordering or swiping songs away here; adding still works.
     final locked = ref.watch(settingsProvider.select((s) => s.queueLocked));
+    final songs = ref.watch(playerMediaKindProvider).isSong;
     final swipeToPlayNext = queueEntrySwipeEnabled(ref);
     final type = Theme.of(context).textTheme;
+    final fg = widget.foreground;
+    final panelLook = widget.panel;
+    // Content on a selected mode button, which is filled with [fg].
+    final onFg = ThemeData.estimateBrightnessForColor(fg) == Brightness.light
+        ? Colors.black
+        : Colors.white;
     final repeatLabel = switch (playback.repeat) {
       AudioServiceRepeatMode.one => context.l10n.nowPlayingRepeatOne,
       AudioServiceRepeatMode.none => context.l10n.nowPlayingRepeatOff,
@@ -116,10 +150,8 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
           message: label,
           child: FilledButton(
             style: FilledButton.styleFrom(
-              backgroundColor: Colors.white.withValues(
-                alpha: selected ? 0.3 : 0.12,
-              ),
-              foregroundColor: Colors.white,
+              backgroundColor: fg.withValues(alpha: selected ? 0.3 : 0.12),
+              foregroundColor: fg,
               minimumSize: const Size(0, 44),
               padding: const EdgeInsets.symmetric(horizontal: 8),
               shape: const StadiumBorder(),
@@ -147,17 +179,40 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
         button: true,
         child: FilledButton(
           style: FilledButton.styleFrom(
-            backgroundColor: Colors.white.withValues(
-              alpha: selected ? 0.82 : 0.12,
+            backgroundColor: fg.withValues(alpha: selected ? 0.82 : 0.12),
+            // The panel dims an off mode's glyph and name.
+            foregroundColor: selected
+                ? onFg
+                : fg.withValues(alpha: panelLook ? 0.45 : 1),
+            minimumSize: Size(
+              0,
+              panelLook ? (widget.modeLabels ? 33 : 30) : 36,
             ),
-            foregroundColor: selected ? Colors.black : Colors.white,
-            minimumSize: const Size(0, 36),
+            // The panel's buttons keep their 30pt over the compact density.
+            visualDensity: panelLook ? VisualDensity.standard : null,
             padding: const EdgeInsets.symmetric(horizontal: 12),
             shape: const StadiumBorder(),
-            textStyle: Theme.of(context).textTheme.bodyMedium,
+            textStyle: Theme.of(
+              context,
+            ).textTheme.bodyMedium?.copyWith(fontSize: 12),
           ),
           onPressed: onPressed,
-          child: Icon(icon, semanticLabel: label, size: 20),
+          child: widget.modeLabels
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(icon, size: 16),
+                    const SizedBox(width: 4),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ],
+                )
+              : Icon(icon, semanticLabel: label, size: 20),
         ),
       ),
     );
@@ -166,55 +221,56 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
       key: const PageStorageKey('mornye-player-queue'),
       slivers: [
         SliverPadding(
+          // The panel insets its rows itself, so its hairline runs edge to
+          // edge.
           padding: EdgeInsets.symmetric(
-            horizontal: isDesktopPlatform ? 16 : 28,
+            horizontal: panelLook
+                ? 0
+                : isDesktopPlatform
+                ? 16
+                : 28,
           ),
           sliver: SliverToBoxAdapter(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                if (isDesktopPlatform)
-                  Row(
-                    children: [
-                      desktopModeButton(
-                        icon: CupertinoIcons.infinite,
-                        label: context.l10n.queueAutoplay,
-                        stateLabel: autoplay
-                            ? context.l10n.autoplayOn
-                            : context.l10n.autoplayOff,
-                        selected: autoplay,
-                        onPressed: () => ref
-                            .read(settingsProvider.notifier)
-                            .setAutoplay(!autoplay),
-                      ),
-                      const SizedBox(width: 12),
-                      desktopModeButton(
-                        icon: CupertinoIcons.arrow_merge,
-                        label: context.l10n.queueAutoMix,
-                        stateLabel: autoMix
-                            ? context.l10n.autoMixOn
-                            : context.l10n.autoMixOff,
-                        selected: autoMix,
-                        onPressed: () => ref
-                            .read(settingsProvider.notifier)
-                            .setAutoMix(!autoMix),
-                      ),
-                    ],
+                // Shuffle, repeat, autoplay and AutoMix are for songs.
+                if (songs && isDesktopPlatform)
+                  Padding(
+                    padding: EdgeInsets.symmetric(
+                      horizontal: panelLook ? 10 : 0,
+                    ),
+                    child: Row(
+                      children: [
+                        desktopModeButton(
+                          icon: CupertinoIcons.infinite,
+                          label: context.l10n.queueAutoplay,
+                          stateLabel: autoplay
+                              ? context.l10n.autoplayOn
+                              : context.l10n.autoplayOff,
+                          selected: autoplay,
+                          onPressed: () => ref
+                              .read(settingsProvider.notifier)
+                              .setAutoplay(!autoplay),
+                        ),
+                        SizedBox(width: panelLook ? 8 : 12),
+                        desktopModeButton(
+                          icon: CupertinoIcons.arrow_merge,
+                          label: context.l10n.queueAutoMix,
+                          stateLabel: autoMix
+                              ? context.l10n.autoMixOn
+                              : context.l10n.autoMixOff,
+                          selected: autoMix,
+                          onPressed: () => ref
+                              .read(settingsProvider.notifier)
+                              .setAutoMix(!autoMix),
+                        ),
+                      ],
+                    ),
                   )
-                else
+                else if (songs)
                   Row(
                     children: [
-                      modeButton(
-                        icon: CupertinoIcons.arrow_merge,
-                        label: autoMix
-                            ? context.l10n.autoMixOn
-                            : context.l10n.autoMixOff,
-                        selected: autoMix,
-                        onPressed: () => ref
-                            .read(settingsProvider.notifier)
-                            .setAutoMix(!autoMix),
-                      ),
-                      const SizedBox(width: 12),
                       modeButton(
                         icon: CupertinoIcons.shuffle,
                         label: playback.shuffle
@@ -252,33 +308,117 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                             .read(settingsProvider.notifier)
                             .setAutoplay(!autoplay),
                       ),
+                      const SizedBox(width: 12),
+                      modeButton(
+                        icon: CupertinoIcons.arrow_merge,
+                        label: autoMix
+                            ? context.l10n.autoMixOn
+                            : context.l10n.autoMixOff,
+                        selected: autoMix,
+                        onPressed: () => ref
+                            .read(settingsProvider.notifier)
+                            .setAutoMix(!autoMix),
+                      ),
                     ],
                   ),
                 Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
+                  padding: panelLook
+                      ? const EdgeInsetsDirectional.fromSTEB(15.5, 9.5, 8, 2)
+                      : const EdgeInsets.symmetric(vertical: 12),
+                  // The panel's title stays level with its 28 pt buttons
+                  // whether or not a line follows it.
                   child: Row(
+                    crossAxisAlignment: panelLook
+                        ? CrossAxisAlignment.start
+                        : CrossAxisAlignment.center,
                     children: [
                       Expanded(
                         child: Column(
                           crossAxisAlignment: CrossAxisAlignment.start,
                           children: [
+                            if (panelLook) const SizedBox(height: 3.75),
                             Text(
                               context.l10n.mornyeContinuePlaying,
-                              style: type.titleLarge?.copyWith(
-                                color: Colors.white,
-                              ),
+                              maxLines: panelLook ? 1 : null,
+                              overflow: panelLook
+                                  ? TextOverflow.ellipsis
+                                  : null,
+                              style: panelLook
+                                  ? type.titleLarge?.copyWith(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w700,
+                                      height: 1.3,
+                                      color: fg,
+                                    )
+                                  : type.titleLarge?.copyWith(color: fg),
                             ),
-                            if (autoplay &&
+                            if (songs &&
+                                autoplay &&
                                 playback.repeat == AudioServiceRepeatMode.none)
-                              Text(
-                                context.l10n.autoplayFromLibrary,
-                                style: type.bodySmall?.copyWith(
-                                  color: Colors.white70,
+                              Padding(
+                                padding: panelLook
+                                    ? const EdgeInsets.only(bottom: 3.75)
+                                    : EdgeInsets.zero,
+                                child: Text(
+                                  context.l10n.autoplayFromLibrary,
+                                  style: panelLook
+                                      ? type.bodyMedium?.copyWith(
+                                          fontSize: 13,
+                                          color: fg.withValues(alpha: 0.4),
+                                        )
+                                      : type.bodySmall?.copyWith(
+                                          color: fg.withValues(alpha: 0.7),
+                                        ),
                                 ),
                               ),
                           ],
                         ),
                       ),
+                      // Measured: Clear is 13 pt systemRed on the title's
+                      // baseline.
+                      if (panelLook && count > 0 && !locked)
+                        Padding(
+                          padding: const EdgeInsetsDirectional.only(
+                            top: 3.75,
+                            end: 8,
+                          ),
+                          child: CupertinoButton(
+                            key: const ValueKey('queue-panel-clear'),
+                            padding: EdgeInsets.zero,
+                            minimumSize: Size.zero,
+                            onPressed: () => controller.removeQueuedItems(
+                              queue.sublist(start),
+                            ),
+                            child: Text(
+                              context.l10n.dialogClear,
+                              style: type.bodyMedium?.copyWith(
+                                fontSize: 13,
+                                height: 19.5 / 13,
+                                color: CupertinoColors.systemRed.resolveFrom(
+                                  context,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (songs)
+                        IconButton(
+                          tooltip: context.l10n.queueSaveAsPlaylist,
+                          style: IconButton.styleFrom(
+                            minimumSize: Size.square(panelLook ? 28 : 44),
+                            fixedSize: panelLook ? const Size.square(28) : null,
+                            padding: panelLook ? EdgeInsets.zero : null,
+                            foregroundColor: fg,
+                            disabledForegroundColor: fg.withValues(alpha: 0.38),
+                          ),
+                          icon: Icon(
+                            CupertinoIcons.text_badge_plus,
+                            size: panelLook ? 17 : 20,
+                          ),
+                          onPressed: queue.isEmpty
+                              ? null
+                              : () => saveQueueAsPlaylist(context, ref),
+                        ),
                       // A toggle: a fill marks it on, as on the mode buttons.
                       Semantics(
                         toggled: locked,
@@ -288,9 +428,11 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                               : context.l10n.queueLock,
                           isSelected: locked,
                           style: IconButton.styleFrom(
-                            minimumSize: const Size.square(44),
-                            foregroundColor: Colors.white,
-                            backgroundColor: Colors.white.withValues(
+                            minimumSize: Size.square(panelLook ? 28 : 44),
+                            fixedSize: panelLook ? const Size.square(28) : null,
+                            padding: panelLook ? EdgeInsets.zero : null,
+                            foregroundColor: fg,
+                            backgroundColor: fg.withValues(
                               alpha: locked ? 0.3 : 0,
                             ),
                           ),
@@ -298,7 +440,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                             locked
                                 ? CupertinoIcons.lock_fill
                                 : CupertinoIcons.lock_open,
-                            size: 20,
+                            size: panelLook ? 17 : 20,
                           ),
                           onPressed: () => ref
                               .read(settingsProvider.notifier)
@@ -308,6 +450,12 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                     ],
                   ),
                 ),
+                if (panelLook)
+                  Divider(
+                    height: 1,
+                    thickness: 1,
+                    color: fg.withValues(alpha: 0.15),
+                  ),
               ],
             ),
           ),
@@ -317,14 +465,23 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
             padding: const EdgeInsets.all(28),
             sliver: SliverToBoxAdapter(
               child: Text(
-                context.l10n.nowPlayingQueueEmpty,
-                style: type.bodyMedium?.copyWith(color: Colors.white70),
+                queue.isEmpty
+                    ? context.l10n.nowPlayingQueueEmpty
+                    : context.l10n.nowPlayingNothingQueuedAfter,
+                style: type.bodyMedium?.copyWith(
+                  color: fg.withValues(alpha: 0.7),
+                ),
               ),
             ),
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+            padding: EdgeInsets.fromLTRB(
+              panelLook ? 0 : 16,
+              0,
+              panelLook ? 0 : 16,
+              8,
+            ),
             sliver: SliverReorderableList(
               key: _listKey,
               itemCount: count,
@@ -349,6 +506,36 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                     height: _passedRowHeight,
                   );
                 }
+                if (panelLook) {
+                  // The whole row drags; its menu removes it.
+                  final row = MornyeQueuePanelRow(
+                    item: item,
+                    colorScheme: colorScheme,
+                    foreground: fg,
+                    subtitle: playerQueueSubtitle(context.l10n, ref, item),
+                    marked: identical(_marked, item),
+                    onMark: () => setState(() => _marked = item),
+                    onPlay: () => controller.jumpTo(start + index),
+                    onMenu: (anchor) => showQueuePanelEntryMenu(
+                      context,
+                      ref,
+                      item: item,
+                      index: start + index,
+                      first: start,
+                      locked: locked,
+                      anchor: anchor,
+                    ),
+                  );
+                  return KeyedSubtree(
+                    key: ObjectKey(item),
+                    child: locked
+                        ? row
+                        : ReorderableDragStartListener(
+                            index: index,
+                            child: row,
+                          ),
+                  );
+                }
                 return PlayerQueueDismissible(
                   key: ObjectKey(item),
                   enabled: !locked,
@@ -358,9 +545,12 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                       : null,
                   child: ListTile(
                     contentPadding: const EdgeInsetsDirectional.only(start: 12),
+                    minTileHeight: 55,
                     minVerticalPadding: 6,
-                    leading: ClipRRect(
-                      borderRadius: BorderRadius.circular(5),
+                    leading: ClipPath(
+                      clipper: const ShapeBorderClipper(
+                        shape: MornyeSquircleBorder(6),
+                      ),
                       child: SizedBox.square(
                         dimension: 40,
                         child: PlayerQueueArtwork(
@@ -375,25 +565,27 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                       item.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: type.bodyLarge?.copyWith(color: Colors.white),
+                      style: type.bodyLarge?.copyWith(color: fg),
                     ),
                     subtitle: Text(
-                      item.artist ?? '',
+                      playerQueueSubtitle(context.l10n, ref, item),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: type.bodySmall?.copyWith(color: Colors.white70),
+                      style: type.bodySmall?.copyWith(
+                        color: fg.withValues(alpha: 0.7),
+                      ),
                     ),
                     trailing: locked
                         ? null
                         : ReorderableDragStartListener(
                             index: index,
-                            child: const ColoredBox(
+                            child: ColoredBox(
                               color: Colors.transparent,
                               child: SizedBox.square(
                                 dimension: 44,
                                 child: Icon(
                                   CupertinoIcons.line_horizontal_3,
-                                  color: Colors.white38,
+                                  color: fg.withValues(alpha: 0.38),
                                 ),
                               ),
                             ),

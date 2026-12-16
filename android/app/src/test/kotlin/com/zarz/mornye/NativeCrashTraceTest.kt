@@ -1,6 +1,7 @@
 package com.zarz.mornye
 
 import java.io.ByteArrayOutputStream
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,6 +36,27 @@ class NativeCrashTraceTest {
         fun thread(id: Long) = blob(16, number(1, id) + blob(2, number(1, id) + text(2, "thread-$id")))
         val trace = NativeCrashTrace.decode(number(6, 99) + thread(10) + thread(99))
         assertTrue(trace.indexOf("Thread 99") < trace.indexOf("Thread 10"))
+    }
+
+    @Test
+    fun threadsInsideTheCrashedLibraryAndTheRenderersComeBeforeTheRest() {
+        fun thread(id: Long, name: String, vararg files: String): ByteArray {
+            val frames = files.fold(ByteArray(0)) { all, file -> all + blob(4, number(1, 1) + text(6, file)) }
+            return blob(16, number(1, id) + blob(2, number(1, id) + text(2, name) + frames))
+        }
+        val libc = "/apex/com.android.runtime/lib64/bionic/libc.so"
+        val driver = "/vendor/lib64/egl/libgpu.so"
+        val idle = (100L until 130L).fold(ByteArray(0)) { all, id -> all + thread(id, "pool-$id", libc) }
+        val trace = NativeCrashTrace.decode(
+            number(5, 1) + number(6, 50) + idle +
+                thread(7, "1.ui", libc) +
+                thread(8, "1.raster", "/data/app/base.apk!libflutter.so", driver, libc) +
+                thread(50, "gpu-events", "[anon:libc_malloc]", driver, libc),
+        )
+        val order = Regex("""Thread (\d+):""").findAll(trace).map { it.groupValues[1].toLong() }.toList()
+        // Sharing the C library with the crashed thread does not move a thread up.
+        assertEquals(listOf(50L, 8L, 7L, 100L), order.take(4))
+        assertEquals(20, order.size)
     }
 
     private fun text(key: Int, value: String): ByteArray = blob(key, value.toByteArray())

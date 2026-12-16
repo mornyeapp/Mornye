@@ -295,8 +295,8 @@ class LibraryAlbumArtworkStore {
         changed += await txn.update(
           'library',
           {'cover_path': null},
-          where: 'cover_path = ?',
-          whereArgs: [path],
+          where: 'album_key = ? AND cover_path = ?',
+          whereArgs: [albumKey, path],
         );
       }
       changed += await txn.rawUpdate(
@@ -324,8 +324,8 @@ class LibraryAlbumArtworkStore {
         await txn.update(
           'library',
           {'cover_path': null},
-          where: 'cover_path = ?',
-          whereArgs: [file],
+          where: 'album_key = ? AND cover_path = ?',
+          whereArgs: [albumKey, file],
         );
       }
       await txn.insert(

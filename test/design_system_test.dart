@@ -232,6 +232,52 @@ void main() {
   });
 
   group('AppSearchField', () {
+    testWidgets('a field beside toolbar buttons is as tall as they are in '
+        'Mornye only', (tester) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      Future<double> height({required bool mornye, required bool beside}) {
+        return tester
+            .pumpWidget(
+              ProviderScope(
+                child: MaterialApp(
+                  theme: mornye
+                      ? MornyeTheme.build(Brightness.dark)
+                      : AppTheme.dark(),
+                  home: Scaffold(
+                    body: Align(
+                      alignment: Alignment.topCenter,
+                      child: AppSearchField(
+                        controller: controller,
+                        hintText: 'Search',
+                        clearTooltip: 'Clear',
+                        onClear: () {},
+                        besideToolbar: beside,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            )
+            // A theme change is animated.
+            .then((_) => tester.pumpAndSettle())
+            .then((_) => tester.getSize(find.byType(AppSearchField)).height);
+      }
+
+      final tall = await height(mornye: true, beside: false);
+      expect(tall, greaterThan(AppSearchField.toolbarHeight));
+      expect(
+        await height(mornye: true, beside: true),
+        AppSearchField.toolbarHeight,
+      );
+      // Typed text still fits the lower field.
+      await tester.enterText(find.byType(TextField), 'Album');
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final material = await height(mornye: false, beside: false);
+      expect(await height(mornye: false, beside: true), material);
+    });
+
     for (final direction in TextDirection.values) {
       testWidgets(
         'glass theme selector preserves logical selection in $direction',
@@ -518,6 +564,30 @@ void main() {
       expect(style.fontSize, AppTokens.standard.headerExpandedTitleSize);
     });
 
+    // A flip phone's cover screen has no height for a large title.
+    for (final page in [false, true]) {
+      testWidgets('a short window keeps the title in the toolbar '
+          '(${page ? 'page' : 'tab root'})', (tester) async {
+        tester.view.physicalSize = const Size(360, 374);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        await tester.pumpWidget(
+          _hostSliver(
+            page
+                ? const AppSliverHeader.page(title: 'Library')
+                : const AppSliverHeader.tabRoot(title: 'Library'),
+          ),
+        );
+
+        expect(tester.getSize(find.byType(FlexibleSpaceBar)).height, 56);
+        final style = tester.widget<Text>(find.text('Library')).style!;
+        expect(style.fontSize, AppTokens.standard.headerCollapsedTitleSize);
+        expect(tester.getRect(find.text('Library')).bottom, lessThan(56));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     for (final platform in [TargetPlatform.iOS, TargetPlatform.android]) {
       testWidgets(
         'collapsed page title clears leading control on ${platform.name}',
@@ -563,6 +633,97 @@ void main() {
         },
       );
     }
+
+    testWidgets('a Mornye tab root sets its title right under the status bar', (
+      tester,
+    ) async {
+      const inset = 30.0;
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.binding.setSurfaceSize(const Size(430, 932));
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+
+      Future<Rect> titleRect({required bool mornye, List<Widget>? actions}) {
+        return tester
+            .pumpWidget(
+              MaterialApp(
+                theme: mornye
+                    ? MornyeTheme.build(Brightness.light)
+                    : AppTheme.light(),
+                home: MediaQuery(
+                  data: const MediaQueryData(
+                    size: Size(430, 932),
+                    padding: EdgeInsets.only(top: inset),
+                  ),
+                  child: Scaffold(
+                    body: CustomScrollView(
+                      controller: controller,
+                      slivers: [
+                        AppSliverHeader.tabRoot(
+                          title: 'Home',
+                          actions: actions,
+                        ),
+                        const SliverToBoxAdapter(child: SizedBox(height: 1200)),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            )
+            // A theme change is animated.
+            .then((_) => tester.pumpAndSettle())
+            .then((_) => tester.getRect(find.text('Home')));
+      }
+
+      final title = await titleRect(mornye: true);
+      expect(title.top, greaterThanOrEqualTo(inset));
+      expect(title.top, lessThan(inset + 12));
+
+      // Scrolled, it goes up with the page at the size it has.
+      final titleWidget = tester.widget<Text>(find.text('Home'));
+      controller.jumpTo(10);
+      await tester.pump();
+      final moved = tester.getRect(find.text('Home'));
+      expect(moved.top, moreOrLessEquals(title.top - 10, epsilon: 0.01));
+      expect(moved.size, title.size);
+      expect(tester.widget<Text>(find.text('Home')), same(titleWidget));
+      expect(
+        tester.widget<Text>(find.text('Home')).style?.fontSize,
+        MornyeTheme.tokens.headerExpandedTitleSize,
+      );
+      // Then it is gone, and only the status bar's band stays.
+      controller.jumpTo(200);
+      await tester.pump();
+      expect(
+        tester.getRect(find.text('Home')).bottom,
+        lessThanOrEqualTo(inset),
+      );
+      expect(find.text('Home').hitTestable(), findsNothing);
+      expect(tester.getSize(find.byType(AppBar)).height, inset);
+      // The page shows through that band under a fade, with icons that
+      // read on the light page.
+      final bar = tester.widget<AppBar>(find.byType(AppBar));
+      expect(bar.backgroundColor, Colors.transparent);
+      expect(bar.systemOverlayStyle?.statusBarIconBrightness, Brightness.dark);
+      expect(
+        tester.getRect(find.byKey(statusBarFadeKey)),
+        const Rect.fromLTWH(0, 0, 430, inset),
+      );
+      controller.jumpTo(0);
+
+      // Buttons in the toolbar row keep that row above the title.
+      final belowButtons = await titleRect(
+        mornye: true,
+        actions: [IconButton(onPressed: () {}, icon: const Icon(Icons.link))],
+      );
+      expect(belowButtons.top, greaterThan(inset + kToolbarHeight));
+      expect(find.byKey(statusBarFadeKey), findsNothing);
+
+      // Material keeps its tall expressive header.
+      final material = await titleRect(mornye: false);
+      expect(material.top, greaterThan(inset + kToolbarHeight));
+      expect(find.byKey(statusBarFadeKey), findsNothing);
+    });
 
     testWidgets('title trailing button stays on the title line', (
       tester,
@@ -621,17 +782,86 @@ void main() {
       await tester.tap(find.byKey(avatar));
       expect(taps, 1);
 
-      controller.jumpTo(AppTokens.standard.headerExpandedHeight);
+      // A Mornye tab's line leaves with the page, button and all.
+      final atRest = tester.getRect(find.byKey(avatar));
+      controller.jumpTo(8);
       await tester.pump();
       expectOnTitleLine();
-      final bar = tester.getRect(find.byKey(avatar));
-      expect(
-        bar.center.dy,
-        moreOrLessEquals(59 + kToolbarHeight / 2, epsilon: 2),
-      );
+      expect(tester.getRect(find.byKey(avatar)), atRest.translate(0, -8));
       await tester.tap(find.byKey(avatar));
       expect(taps, 2);
+
+      controller.jumpTo(AppTokens.standard.headerExpandedHeight);
+      await tester.pump();
+      expect(find.byKey(avatar).hitTestable(), findsNothing);
     });
+
+    testWidgets(
+      'collapsing header picture-scales during intermediate scroll frames',
+      (tester) async {
+        final controller = ScrollController();
+        addTearDown(controller.dispose);
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: Scaffold(
+              body: CustomScrollView(
+                controller: controller,
+                slivers: const [
+                  AppSliverHeader.tabRoot(title: 'Library'),
+                  SliverToBoxAdapter(child: SizedBox(height: 1200)),
+                ],
+              ),
+            ),
+          ),
+        );
+
+        // At rest (fully expanded), text renders natively without Transform.
+        expect(
+          find.ancestor(
+            of: find.text('Library'),
+            matching: find.byWidgetPredicate(
+              (w) => w is Transform && w.filterQuality == FilterQuality.low,
+            ),
+          ),
+          findsNothing,
+        );
+
+        // Mid-collapse, title scales as a picture from the expanded font size.
+        controller.jumpTo(32);
+        await tester.pump();
+        expect(
+          find.ancestor(
+            of: find.text('Library'),
+            matching: find.byWidgetPredicate(
+              (w) => w is Transform && w.filterQuality == FilterQuality.low,
+            ),
+          ),
+          findsOneWidget,
+        );
+        expect(
+          tester.widget<Text>(find.text('Library')).style?.fontSize,
+          AppTokens.standard.headerExpandedTitleSize,
+        );
+
+        // Fully collapsed returns to crisp native collapsed font size.
+        controller.jumpTo(AppTokens.standard.headerExpandedHeight);
+        await tester.pump();
+        expect(
+          find.ancestor(
+            of: find.text('Library'),
+            matching: find.byWidgetPredicate(
+              (w) => w is Transform && w.filterQuality == FilterQuality.low,
+            ),
+          ),
+          findsNothing,
+        );
+        expect(
+          tester.widget<Text>(find.text('Library')).style?.fontSize,
+          AppTokens.standard.headerCollapsedTitleSize,
+        );
+      },
+    );
 
     test('is the only collapsing header implementation left', () {
       final offenders = _libSources()
@@ -781,6 +1011,19 @@ void main() {
       expect(findAppIcon(Icons.check), findsOneWidget);
     });
 
+    testWidgets('a filled row takes the fill of the other connected lists', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        host(const TrackCard(leading: SizedBox.shrink(), title: 'Song')),
+      );
+
+      final context = tester.element(find.text('Song'));
+      final card = tester.widget<AppContentCard>(find.byType(AppContentCard));
+      expect(card.color, settingsGroupColor(context));
+      expect(card.color, isNot(Theme.of(context).colorScheme.surface));
+    });
+
     testWidgets('flat style keeps the row transparent', (tester) async {
       await tester.pumpWidget(
         host(
@@ -854,6 +1097,34 @@ void main() {
       expect(taps, 1);
     });
 
+    for (final mornye in [false, true]) {
+      testWidgets('grid variant names its song in the main text colour '
+          '(mornye=$mornye)', (tester) async {
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            home: const Scaffold(
+              body: SizedBox(
+                width: 160,
+                child: TrackGridCard(
+                  cover: ColoredBox(color: Colors.grey),
+                  title: 'Song',
+                  subtitle: Text('Artist'),
+                ),
+              ),
+            ),
+          ),
+        );
+
+        final name = find.text('Song');
+        final text = tester.widget<Text>(name);
+        final scheme = Theme.of(tester.element(name)).colorScheme;
+        expect(text.style?.color, scheme.onSurface);
+      });
+    }
+
     testWidgets('grid play action keeps a compact visual and 48dp hit box', (
       tester,
     ) async {
@@ -895,11 +1166,13 @@ void main() {
     test(
       'selection bars and menu popups use their dedicated overlay hosts',
       () {
-        // Menus own their popup lifecycle; they are not selection bars.
+        // Menus and the mini player drag preview own their overlay lifecycle;
+        // they are not selection bars.
         const overlayHosts = {
           'selection_bottom_bar.dart',
           'app_menu_button.dart',
           'context_menu.dart',
+          'mini_player.dart',
         };
         final offenders = _libSources()
             .where(
@@ -986,6 +1259,49 @@ void main() {
       await tester.pump();
       expect(selectionTaps, 1);
     });
+  });
+
+  testWidgets('the Mornye phone selection bar ends level with the tab bar', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // The tab bar underneath keeps the system inset, or 8 without one.
+    for (final (inset, margin) in [(0.0, 8.0), (24.0, 24.0)]) {
+      tester.view.viewPadding = FakeViewPadding(bottom: inset);
+      tester.view.padding = FakeViewPadding(bottom: inset);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.bottomCenter,
+                child: SelectionBottomBar(
+                  selectedCount: 1,
+                  allSelected: false,
+                  onClose: () {},
+                  onToggleSelectAll: () {},
+                  bottomPadding: 0,
+                  children: const [
+                    SizedBox(key: ValueKey('last-action'), height: 40),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final panel = tester.getRect(find.byType(MornyeGlassPanel));
+      expect(panel.bottom, 800 - margin, reason: 'system inset $inset');
+      // The last action keeps the 16 of the sides from the lower edge.
+      final action = tester.getRect(find.byKey(const ValueKey('last-action')));
+      expect(panel.bottom - action.bottom, 16);
+    }
   });
 
   group('CollectionScaffold', () {

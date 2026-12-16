@@ -14,9 +14,11 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 
 const _track = Track(
@@ -37,9 +39,22 @@ class _Collections extends LibraryCollectionsNotifier {
   final additions = <String>[];
   final createdNames = <String>[];
   final pendingAdditions = <Completer<void>>[];
+  final pendingToggles = <Completer<void>>[];
 
   @override
   LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
+
+  @override
+  Future<bool> toggleLoved(Track track) async {
+    if (pendingToggles.isNotEmpty) await pendingToggles.removeAt(0).future;
+    return true;
+  }
+
+  @override
+  Future<bool> toggleWishlist(Track track) async {
+    if (pendingToggles.isNotEmpty) await pendingToggles.removeAt(0).future;
+    return true;
+  }
 
   @override
   Future<String> createPlaylist(String name) async {
@@ -177,6 +192,36 @@ void main() {
     });
   }
 
+  for (final (label, message) in [
+    ('Add to Loved', '"Example track" added to Loved'),
+    ('Add to Wishlist', '"Example track" added to Wishlist'),
+  ]) {
+    testWidgets('Material track menu confirms a slow "$label"', (tester) async {
+      final save = Completer<void>();
+      final collections = _Collections()..pendingToggles.add(save);
+      await tester.pumpWidget(
+        _app(
+          const TrackCollectionQuickActions(track: _track),
+          collections,
+          brightness: Brightness.light,
+          mornye: false,
+        ),
+      );
+      await tester.tap(find.byType(TrackCollectionQuickActions));
+      await tester.pumpAndSettle();
+      final action = find.text(label);
+      await tester.ensureVisible(action);
+      await tester.tap(action);
+      // The save outlasts the menu's closing.
+      await tester.pumpAndSettle();
+      expect(find.byType(AppScrollableSheet), findsNothing);
+      save.complete();
+      await tester.pumpAndSettle();
+      expect(find.text(message), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('desktop track menu offers the link only when known', (
     tester,
   ) async {
@@ -224,6 +269,54 @@ void main() {
     expect(find.textContaining('link'), findsNothing);
   });
 
+  testWidgets('a pull down closes the Material track menu when rows scroll', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 420);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        const TrackCollectionQuickActions(track: _track),
+        _Collections(),
+        brightness: Brightness.light,
+        mornye: false,
+      ),
+    );
+    await tester.tap(find.byType(TrackCollectionQuickActions));
+    await tester.pumpAndSettle();
+    final rows = tester.state<ScrollableState>(
+      find.descendant(
+        of: find.byType(AppScrollableSheet),
+        matching: find.byType(Scrollable),
+      ),
+    );
+
+    // A drag up grows the sheet, the next one reaches the last row.
+    await tester.drag(find.text('Copy track name'), const Offset(0, -100));
+    await tester.pumpAndSettle();
+    await tester.drag(find.text('Copy track name'), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(rows.position.pixels, greaterThan(0));
+    expect(find.text('Add to playlist').hitTestable(), findsOneWidget);
+    // The rows are one connected group under the song, which stays put.
+    expect(
+      find.descendant(
+        of: find.byType(SettingsGroup),
+        matching: find.byType(SettingsItem),
+      ),
+      findsNWidgets(7),
+    );
+    expect(find.text('Example track').hitTestable(), findsOneWidget);
+
+    await tester.drag(find.text('Add to playlist'), const Offset(0, 300));
+    await tester.pumpAndSettle();
+    expect(rows.position.pixels, 0);
+    await tester.drag(find.text('Copy track name'), const Offset(0, 400));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppScrollableSheet), findsNothing);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('track menu reaches playlist creation in $brightness', (
       tester,
@@ -268,7 +361,15 @@ void main() {
       await tester.tap(find.text('Done'));
       await tester.pumpAndSettle();
       expect(collections.additions, ['Evening music']);
-      expect(find.byType(MornyeGlassPanel), findsNothing);
+      expect(find.text('Done'), findsNothing);
+      // Only the confirmation is still on glass once the sheet has closed.
+      final added = find.text('Added to "Evening music"');
+      expect(added, findsOneWidget);
+      expect(
+        find.ancestor(of: added, matching: find.byType(MornyeGlassPanel)),
+        findsOneWidget,
+      );
+      expect(find.byType(MornyeGlassPanel), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

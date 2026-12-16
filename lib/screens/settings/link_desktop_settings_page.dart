@@ -20,6 +20,7 @@ import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/desktop/link_text_input_dialog.dart';
 import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 /// The username third-party Subsonic apps enter; the server accepts any.
@@ -77,10 +78,15 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
                 tone: SettingsInfoTone.error,
                 icon: Icons.error_outline,
                 message: l10n.linkDesktopStatusFailed(host.error ?? ''),
-                action: TextButton(
-                  onPressed: () => unawaited(notifier.retry()),
-                  child: Text(l10n.dialogRetry),
-                ),
+                action: MornyeSettingsForm.of(context)
+                    ? SettingsFormPushButton(
+                        title: l10n.dialogRetry,
+                        onPressed: () => unawaited(notifier.retry()),
+                      )
+                    : TextButton(
+                        onPressed: () => unawaited(notifier.retry()),
+                        child: Text(l10n.dialogRetry),
+                      ),
               ),
             )
           else if (host.enabled)

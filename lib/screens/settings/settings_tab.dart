@@ -1,13 +1,19 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show min;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/profile_overview_provider.dart'
+    show profileTraitsProvider;
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/screens/settings/profile_settings_page.dart';
+import 'package:mornye/screens/settings/profile_share_screen.dart'
+    show profileTraitLine;
 import 'package:mornye/screens/settings/about_page.dart';
 import 'package:mornye/screens/settings/app_settings_page.dart';
 import 'package:mornye/screens/settings/appearance_settings_page.dart';
@@ -24,10 +30,13 @@ import 'package:mornye/screens/settings/link_settings_page.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/screens/settings/log_screen.dart';
 import 'package:mornye/screens/settings/lyrics_settings_page.dart';
+import 'package:mornye/screens/settings/podcasts_settings_page.dart';
 import 'package:mornye/screens/settings/metadata_settings_page.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/services/app_remote_config_service.dart';
+import 'package:mornye/services/link/client/link_client_controller.dart';
+import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -36,17 +45,56 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
+import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
-import 'package:mornye/widgets/no_scrollbars.dart';
+
+/// Whether Link is set up on this device: a device is paired, or this one
+/// is shared. With an external player the Link page is listed only then.
+final settingsLinkInUseProvider = Provider.autoDispose<bool>((ref) {
+  final phone = ref.watch(linkClientSupportedProvider);
+  if (!phone && !isDesktopPlatform) return false;
+  if (ref.watch(linkDesktopHostProvider.select((host) => host.enabled))) {
+    return true;
+  }
+  return phone &&
+      ref.watch(
+        linkClientControllerProvider.select((s) => s.servers.isNotEmpty),
+      );
+});
+
+/// Names a Settings page, so the open one stays open when the list changes.
+enum _Page {
+  donate,
+  appearance,
+  playback,
+  lyrics,
+  spoken,
+  library,
+  networkStorage,
+  link,
+  linkDesktop,
+  download,
+  extensions,
+  files,
+  metadata,
+  app,
+  keyboard,
+  cache,
+  backup,
+  logs,
+  about,
+}
 
 class _Destination {
   const _Destination({
+    required this.id,
     required this.icon,
     required this.iconColor,
     required this.title,
@@ -58,6 +106,7 @@ class _Destination {
     this.beta = false,
   });
 
+  final _Page id;
   final IconData icon;
   final MaterialColor iconColor;
   final String title;
@@ -93,6 +142,17 @@ class _Group {
   final List<_Destination> destinations;
 }
 
+/// Opens Settings as a page sheet, as Mornye phones and tablets show it.
+Future<void> showSettingsSheet(
+  BuildContext context, {
+  AppRemoteConfigService? remoteConfigService,
+}) => showMornyePageSheet<void>(
+  context: context,
+  builder: (_) => Scaffold(
+    body: SettingsTab(asPage: true, remoteConfigService: remoteConfigService),
+  ),
+);
+
 class SettingsTab extends ConsumerStatefulWidget {
   const SettingsTab({super.key, this.asPage = false, this.remoteConfigService});
 
@@ -107,6 +167,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   final TextEditingController _searchController = TextEditingController();
   final FocusNode _searchFocusNode = FocusNode();
   AppLocalizations? _cachedLocalizations;
+  bool? _cachedBuiltInPlayer;
+  bool? _cachedShowsRadioTab;
+  bool? _cachedLinkListed;
   List<_Group>? _cachedGroups;
   String _query = '';
   bool _hasRequestedDonationGoal = false;
@@ -118,12 +181,17 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   /// Desktop list-detail: the selected category ([_profileSelection] for the
   /// profile), the setting a search result points at, and the detail pane's
   /// navigator. Each selection gets a fresh navigator, so the pages pushed
-  /// for the previous category close. Opens on Appearance, the first page
-  /// after the donation card.
+  /// for the previous category close. Opens on the first page after the
+  /// donation card: Appearance, or Download with an external player.
   int _selected = 1;
   String? _selectedTarget;
   var _detailNavigatorKey = GlobalKey<NavigatorState>();
   static const int _profileSelection = -1;
+
+  /// The open category after it left the list (Link turned off while another
+  /// app plays): its page stays open and no category is marked.
+  static const int _unlistedSelection = -2;
+  _Destination? _unlisted;
 
   /// Whether the detail pane fades in: after a category change, not when
   /// Settings first opens.
@@ -183,260 +251,341 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   /// without adding section labels that compete with the page title.
   List<_Group> _groups(BuildContext context) {
     final l10n = context.l10n;
-    if (identical(_cachedLocalizations, l10n) && _cachedGroups != null) {
+    final settings = ref.read(settingsProvider);
+    final builtInPlayer = settings.usesBuiltInPlayer;
+    // A download-focused app lists Link only once it is set up.
+    final linkListed = builtInPlayer || ref.read(settingsLinkInUseProvider);
+    if (identical(_cachedLocalizations, l10n) &&
+        _cachedBuiltInPlayer == builtInPlayer &&
+        _cachedShowsRadioTab == settings.showsRadioTab &&
+        _cachedLinkListed == linkListed &&
+        _cachedGroups != null) {
       return _cachedGroups!;
     }
 
     final searchCatalog = SettingsSearchCatalog(
       l10n,
       androidAudio: Platform.isAndroid,
+      builtInPlayer: builtInPlayer,
+      showsRadioTab: settings.showsRadioTab,
+    );
+    final donate = _Destination(
+      id: _Page.donate,
+      icon: Icons.favorite_outline,
+      iconColor: Colors.pink,
+      title: l10n.settingsDonate,
+      subtitle: l10n.settingsDonateSubtitle,
+      keywords: const ['support', 'ko-fi', 'sponsor'],
+      pageBuilder: () => DonatePage(remoteConfigService: _remoteConfigService),
+      showDonationProgress: true,
+    );
+    final appearance = _Destination(
+      id: _Page.appearance,
+      icon: Icons.palette_outlined,
+      iconColor: Colors.purple,
+      title: l10n.settingsAppearance,
+      subtitle: l10n.settingsAppearanceSubtitle,
+      keywords: const [
+        'theme',
+        'dark',
+        'light',
+        'amoled',
+        'color',
+        'language',
+        'locale',
+        'layout',
+        'grid',
+      ],
+      searchEntries: searchCatalog.appearance,
+      pageBuilder: () => const AppearanceSettingsPage(),
+    );
+    final playback = _Destination(
+      id: _Page.playback,
+      icon: Icons.play_circle_outline,
+      iconColor: Colors.indigo,
+      title: l10n.libraryPlayback,
+      subtitle: builtInPlayer
+          ? l10n.settingsPlaybackSubtitle
+          : l10n.settingsPlaybackExternalSubtitle,
+      keywords: const ['player', 'audio', 'playback', 'pemutaran'],
+      searchEntries: searchCatalog.playback,
+      pageBuilder: () => const PlaybackSettingsPage(),
+    );
+    final lyrics = _Destination(
+      id: _Page.lyrics,
+      icon: Icons.lyrics_outlined,
+      iconColor: Colors.cyan,
+      title: l10n.settingsLyrics,
+      subtitle: l10n.settingsLyricsSubtitle,
+      keywords: const ['lrc', 'synced', 'provider'],
+      searchEntries: searchCatalog.lyrics,
+      pageBuilder: () => const LyricsSettingsPage(),
+    );
+    final spoken = _Destination(
+      id: _Page.spoken,
+      icon: Icons.podcasts,
+      iconColor: Colors.deepOrange,
+      title: l10n.settingsSpokenSection,
+      subtitle: l10n.settingsSpokenSubtitle,
+      keywords: const ['podcast', 'audiobook', 'episode', 'radio'],
+      searchEntries: searchCatalog.spoken,
+      pageBuilder: () => const PodcastsSettingsPage(),
+    );
+    final library = _Destination(
+      id: _Page.library,
+      icon: Icons.library_music_outlined,
+      iconColor: Colors.blue,
+      title: l10n.settingsLocalLibrary,
+      subtitle: l10n.settingsLocalLibrarySubtitle,
+      keywords: const ['scan', 'local', 'duplicate'],
+      searchEntries: searchCatalog.library,
+      pageBuilder: () => const LibrarySettingsPage(),
+    );
+    final networkStorage = _Destination(
+      id: _Page.networkStorage,
+      icon: Icons.dns_outlined,
+      iconColor: Colors.blueGrey,
+      title: l10n.networkStorage,
+      subtitle: 'SMB · WebDAV · HTTP(S) · Subsonic',
+      keywords: const ['nas', 'server', 'network', 'smb', 'webdav', 'http'],
+      pageBuilder: () => const NetworkStorageScreen(),
+    );
+    final link = linkListed && (Platform.isAndroid || Platform.isIOS)
+        ? _Destination(
+            id: _Page.link,
+            icon: Icons.devices,
+            iconColor: Colors.deepPurple,
+            title: l10n.linkSettingsTitle,
+            subtitle: l10n.linkSettingsSubtitle,
+            keywords: const [
+              'computer',
+              'desktop',
+              'pc',
+              'mac',
+              'phone',
+              'device',
+              'pair',
+              'link',
+              'komputer',
+              'ponsel',
+              'perangkat',
+            ],
+            pageBuilder: () => const LinkSettingsPage(),
+            beta: true,
+          )
+        : null;
+    final linkDesktop = linkListed && isDesktopPlatform
+        ? _Destination(
+            id: _Page.linkDesktop,
+            icon: Icons.phone_android,
+            iconColor: Colors.lightBlue,
+            title: l10n.linkDesktopSettingsTitle,
+            subtitle: l10n.linkDesktopSettingsSubtitle,
+            keywords: const [
+              'phone',
+              'mobile',
+              'pair',
+              'remote',
+              'handoff',
+              'subsonic',
+              'ponsel',
+            ],
+            pageBuilder: () => const LinkDesktopSettingsPage(),
+          )
+        : null;
+    final download = _Destination(
+      id: _Page.download,
+      icon: Icons.download_outlined,
+      iconColor: Colors.green,
+      title: l10n.settingsDownload,
+      subtitle: l10n.settingsDownloadSubtitle,
+      keywords: const [
+        'quality',
+        'flac',
+        'concurrent',
+        'network',
+        'wifi',
+        'service',
+        'region',
+      ],
+      searchEntries: searchCatalog.download,
+      pageBuilder: () => const DownloadSettingsPage(),
+    );
+    final extensions = _Destination(
+      id: _Page.extensions,
+      icon: Icons.extension_outlined,
+      iconColor: Colors.teal,
+      title: l10n.settingsExtensions,
+      subtitle: l10n.settingsExtensionsSubtitle,
+      keywords: const ['plugin', 'provider', 'priority', 'store'],
+      searchEntries: searchCatalog.extensions,
+      pageBuilder: () => const ExtensionsPage(),
+    );
+    final files = _Destination(
+      id: _Page.files,
+      icon: Icons.folder_outlined,
+      iconColor: Colors.orange,
+      title: l10n.settingsFiles,
+      subtitle: l10n.settingsFilesSubtitle,
+      keywords: const [
+        'saf',
+        'storage',
+        'folder',
+        'filename',
+        'path',
+        'permission',
+      ],
+      searchEntries: searchCatalog.files,
+      pageBuilder: () => const FilesSettingsPage(),
+    );
+    final metadata = _Destination(
+      id: _Page.metadata,
+      icon: Icons.sell_outlined,
+      iconColor: Colors.amber,
+      title: l10n.settingsMetadata,
+      subtitle: l10n.settingsMetadataSubtitle,
+      keywords: const ['tag', 'cover', 'artwork', 'isrc', 'provider'],
+      searchEntries: searchCatalog.metadata,
+      pageBuilder: () => const MetadataSettingsPage(),
+    );
+    final app = _Destination(
+      id: _Page.app,
+      icon: Icons.tune_outlined,
+      iconColor: Colors.blueGrey,
+      title: l10n.settingsApp,
+      subtitle: l10n.settingsAppSubtitle,
+      keywords: const ['update', 'channel', 'debug', 'logging'],
+      searchEntries: searchCatalog.app,
+      pageBuilder: () => const AppSettingsPage(),
+    );
+    final keyboard = isDesktopPlatform
+        ? _Destination(
+            id: _Page.keyboard,
+            icon: Icons.keyboard_outlined,
+            iconColor: Colors.blueGrey,
+            title: l10n.settingsKeyboardShortcuts,
+            subtitle: l10n.settingsKeyboardShortcutsSubtitle,
+            keywords: const ['hotkey', 'keys', 'keybinding', 'pintasan'],
+            pageBuilder: () => const KeyboardShortcutsPage(),
+          )
+        : null;
+    final cache = _Destination(
+      id: _Page.cache,
+      icon: Icons.storage_outlined,
+      iconColor: Colors.indigo,
+      title: l10n.settingsCache,
+      subtitle: l10n.settingsCacheSubtitle,
+      keywords: const ['clear', 'space', 'image', 'temp'],
+      searchEntries: searchCatalog.cache,
+      pageBuilder: () => const CacheManagementPage(),
+    );
+    final backup = _Destination(
+      id: _Page.backup,
+      icon: Icons.settings_backup_restore,
+      iconColor: Colors.teal,
+      title: l10n.settingsBackup,
+      subtitle: l10n.settingsBackupSubtitle,
+      keywords: const ['export', 'import', 'restore', 'json'],
+      searchEntries: searchCatalog.backup,
+      pageBuilder: () => const BackupRestorePage(),
+    );
+    final logs = _Destination(
+      id: _Page.logs,
+      icon: Icons.article_outlined,
+      iconColor: Colors.brown,
+      title: l10n.logTitle,
+      subtitle: l10n.settingsLogsSubtitle,
+      keywords: const ['debug', 'error', 'report'],
+      searchEntries: searchCatalog.logs,
+      pageBuilder: () => const LogScreen(),
+    );
+    final about = _Destination(
+      id: _Page.about,
+      icon: Icons.info_outline,
+      iconColor: Colors.grey,
+      title: l10n.settingsAbout,
+      subtitle: '${l10n.aboutVersion} ${AppInfo.displayVersion}',
+      keywords: const ['version', 'license', 'contributor'],
+      searchEntries: searchCatalog.about,
+      pageBuilder: () => const AboutPage(),
+    );
+    final sources = _Group(
+      destinations: [library, networkStorage, ?link, ?linkDesktop],
     );
     final groups = [
       // On its own at the top, so its progress reads as the app's status.
-      _Group(
-        destinations: [
-          _Destination(
-            icon: Icons.favorite_outline,
-            iconColor: Colors.pink,
-            title: l10n.settingsDonate,
-            subtitle: l10n.settingsDonateSubtitle,
-            keywords: const ['support', 'ko-fi', 'sponsor'],
-            pageBuilder: () =>
-                DonatePage(remoteConfigService: _remoteConfigService),
-            showDonationProgress: true,
-          ),
-        ],
-      ),
-      _Group(
-        destinations: [
-          _Destination(
-            icon: Icons.palette_outlined,
-            iconColor: Colors.purple,
-            title: l10n.settingsAppearance,
-            subtitle: l10n.settingsAppearanceSubtitle,
-            keywords: const [
-              'theme',
-              'dark',
-              'light',
-              'amoled',
-              'color',
-              'language',
-              'locale',
-              'layout',
-              'grid',
-            ],
-            searchEntries: searchCatalog.appearance,
-            pageBuilder: () => const AppearanceSettingsPage(),
-          ),
-          _Destination(
-            icon: Icons.play_circle_outline,
-            iconColor: Colors.indigo,
-            title: l10n.libraryPlayback,
-            subtitle: l10n.settingsPlaybackSubtitle,
-            keywords: const ['player', 'audio', 'playback', 'pemutaran'],
-            searchEntries: searchCatalog.playback,
-            pageBuilder: () => const PlaybackSettingsPage(),
-          ),
-          _Destination(
-            icon: Icons.lyrics_outlined,
-            iconColor: Colors.cyan,
-            title: l10n.settingsLyrics,
-            subtitle: l10n.settingsLyricsSubtitle,
-            keywords: const ['lrc', 'synced', 'provider'],
-            searchEntries: searchCatalog.lyrics,
-            pageBuilder: () => const LyricsSettingsPage(),
-          ),
-        ],
-      ),
-      _Group(
-        destinations: [
-          _Destination(
-            icon: Icons.library_music_outlined,
-            iconColor: Colors.blue,
-            title: l10n.settingsLocalLibrary,
-            subtitle: l10n.settingsLocalLibrarySubtitle,
-            keywords: const ['scan', 'local', 'duplicate'],
-            searchEntries: searchCatalog.library,
-            pageBuilder: () => const LibrarySettingsPage(),
-          ),
-          _Destination(
-            icon: Icons.dns_outlined,
-            iconColor: Colors.blueGrey,
-            title: l10n.networkStorage,
-            subtitle: 'SMB · WebDAV · HTTP(S) · Subsonic',
-            keywords: const [
-              'nas',
-              'server',
-              'network',
-              'smb',
-              'webdav',
-              'http',
-            ],
-            pageBuilder: () => const NetworkStorageScreen(),
-          ),
-          if (Platform.isAndroid || Platform.isIOS)
-            _Destination(
-              icon: Icons.devices,
-              iconColor: Colors.deepPurple,
-              title: l10n.linkSettingsTitle,
-              subtitle: l10n.linkSettingsSubtitle,
-              keywords: const [
-                'computer',
-                'desktop',
-                'pc',
-                'mac',
-                'phone',
-                'device',
-                'pair',
-                'link',
-                'komputer',
-                'ponsel',
-                'perangkat',
-              ],
-              pageBuilder: () => const LinkSettingsPage(),
-              beta: true,
-            ),
-          if (isDesktopPlatform)
-            _Destination(
-              icon: Icons.phone_android,
-              iconColor: Colors.lightBlue,
-              title: l10n.linkDesktopSettingsTitle,
-              subtitle: l10n.linkDesktopSettingsSubtitle,
-              keywords: const [
-                'phone',
-                'mobile',
-                'pair',
-                'remote',
-                'handoff',
-                'subsonic',
-                'ponsel',
-              ],
-              pageBuilder: () => const LinkDesktopSettingsPage(),
-            ),
-        ],
-      ),
-      _Group(
-        destinations: [
-          _Destination(
-            icon: Icons.download_outlined,
-            iconColor: Colors.green,
-            title: l10n.settingsDownload,
-            subtitle: l10n.settingsDownloadSubtitle,
-            keywords: const [
-              'quality',
-              'flac',
-              'concurrent',
-              'network',
-              'wifi',
-              'service',
-              'region',
-            ],
-            searchEntries: searchCatalog.download,
-            pageBuilder: () => const DownloadSettingsPage(),
-          ),
-          _Destination(
-            icon: Icons.extension_outlined,
-            iconColor: Colors.teal,
-            title: l10n.settingsExtensions,
-            subtitle: l10n.settingsExtensionsSubtitle,
-            keywords: const ['plugin', 'provider', 'priority', 'store'],
-            searchEntries: searchCatalog.extensions,
-            pageBuilder: () => const ExtensionsPage(),
-          ),
-          _Destination(
-            icon: Icons.folder_outlined,
-            iconColor: Colors.orange,
-            title: l10n.settingsFiles,
-            subtitle: l10n.settingsFilesSubtitle,
-            keywords: const [
-              'saf',
-              'storage',
-              'folder',
-              'filename',
-              'path',
-              'permission',
-            ],
-            searchEntries: searchCatalog.files,
-            pageBuilder: () => const FilesSettingsPage(),
-          ),
-          _Destination(
-            icon: Icons.sell_outlined,
-            iconColor: Colors.amber,
-            title: l10n.settingsMetadata,
-            subtitle: l10n.settingsMetadataSubtitle,
-            keywords: const ['tag', 'cover', 'artwork', 'isrc', 'provider'],
-            searchEntries: searchCatalog.metadata,
-            pageBuilder: () => const MetadataSettingsPage(),
-          ),
-        ],
-      ),
-      _Group(
-        destinations: [
-          _Destination(
-            icon: Icons.tune_outlined,
-            iconColor: Colors.blueGrey,
-            title: l10n.settingsApp,
-            subtitle: l10n.settingsAppSubtitle,
-            keywords: const ['update', 'channel', 'debug', 'logging'],
-            searchEntries: searchCatalog.app,
-            pageBuilder: () => const AppSettingsPage(),
-          ),
-          if (isDesktopPlatform)
-            _Destination(
-              icon: Icons.keyboard_outlined,
-              iconColor: Colors.blueGrey,
-              title: l10n.settingsKeyboardShortcuts,
-              subtitle: l10n.settingsKeyboardShortcutsSubtitle,
-              keywords: const ['hotkey', 'keys', 'keybinding', 'pintasan'],
-              pageBuilder: () => const KeyboardShortcutsPage(),
-            ),
-          _Destination(
-            icon: Icons.storage_outlined,
-            iconColor: Colors.indigo,
-            title: l10n.settingsCache,
-            subtitle: l10n.settingsCacheSubtitle,
-            keywords: const ['clear', 'space', 'image', 'temp'],
-            searchEntries: searchCatalog.cache,
-            pageBuilder: () => const CacheManagementPage(),
-          ),
-          _Destination(
-            icon: Icons.settings_backup_restore,
-            iconColor: Colors.teal,
-            title: l10n.settingsBackup,
-            subtitle: l10n.settingsBackupSubtitle,
-            keywords: const ['export', 'import', 'restore', 'json'],
-            searchEntries: searchCatalog.backup,
-            pageBuilder: () => const BackupRestorePage(),
-          ),
-        ],
-      ),
-      _Group(
-        destinations: [
-          _Destination(
-            icon: Icons.article_outlined,
-            iconColor: Colors.brown,
-            title: l10n.logTitle,
-            subtitle: l10n.settingsLogsSubtitle,
-            keywords: const ['debug', 'error', 'report'],
-            searchEntries: searchCatalog.logs,
-            pageBuilder: () => const LogScreen(),
-          ),
-          _Destination(
-            icon: Icons.info_outline,
-            iconColor: Colors.grey,
-            title: l10n.settingsAbout,
-            subtitle: '${l10n.aboutVersion} ${AppInfo.displayVersion}',
-            keywords: const ['version', 'license', 'contributor'],
-            searchEntries: searchCatalog.about,
-            pageBuilder: () => const AboutPage(),
-          ),
-        ],
-      ),
+      _Group(destinations: [donate]),
+      if (builtInPlayer) ...[
+        _Group(destinations: [appearance, playback, lyrics, spoken]),
+        sources,
+        _Group(destinations: [download, extensions, files, metadata]),
+      ] else ...[
+        // Download focus: what shapes a download leads the list.
+        _Group(destinations: [download, files, metadata, lyrics, extensions]),
+        sources,
+        _Group(destinations: [appearance, playback]),
+      ],
+      _Group(destinations: [app, ?keyboard, cache, backup]),
+      _Group(destinations: [logs, about]),
     ];
+    // The list changes with the player choice; the open category stays open.
+    final previous = _cachedGroups;
+    if (previous != null && _selected != _profileSelection) {
+      final open = _selected == _unlistedSelection
+          ? _unlisted
+          : [
+              for (final group in previous) ...group.destinations,
+            ].elementAtOrNull(_selected);
+      final index = [
+        for (final group in groups) ...group.destinations,
+      ].indexWhere((destination) => destination.id == open?.id);
+      if (index >= 0) {
+        _selected = index;
+        _unlisted = null;
+      } else if (open != null) {
+        _selected = _unlistedSelection;
+        _unlisted = open;
+      }
+    }
     _cachedLocalizations = l10n;
+    _cachedBuiltInPlayer = builtInPlayer;
+    _cachedShowsRadioTab = settings.showsRadioTab;
+    _cachedLinkListed = linkListed;
     _cachedGroups = groups;
     return groups;
   }
+
+  /// With an external player the Playback page holds only this choice, so
+  /// the phone list offers it as a row.
+  void _choosePlayer() {
+    final l10n = context.l10n;
+    showAppChoiceSheet<String>(
+      context: context,
+      title: l10n.sectionPlayer,
+      subtitle: l10n.playbackExternalHidden,
+      selected: ref.read(settingsProvider).playerMode,
+      choices: [
+        AppChoice(
+          'external',
+          Icons.open_in_new,
+          l10n.libraryExternalPlayer,
+          subtitle: l10n.libraryExternalPlayerSubtitle,
+        ),
+        AppChoice(
+          'internal',
+          Icons.play_circle_outline,
+          l10n.libraryBuiltInPreviewPlayer,
+          subtitle: l10n.libraryBuiltInPreviewPlayerSubtitle,
+        ),
+      ],
+      onSelected: (mode) =>
+          ref.read(settingsProvider.notifier).setPlayerMode(mode),
+    );
+  }
+
+  bool _isPlayerChoice(_Destination destination) =>
+      destination.id == _Page.playback &&
+      !ref.read(settingsProvider).usesBuiltInPlayer;
 
   Future<void> _navigateTo(
     BuildContext context,
@@ -476,6 +625,18 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       : Theme.of(context).colorScheme.onSurfaceVariant;
 
   Widget _itemFor(_Destination destination, {required bool showDivider}) {
+    if (_isPlayerChoice(destination)) {
+      return SettingsItem(
+        key: const ValueKey('settings-player-choice'),
+        icon: destination.icon,
+        iconColor: _iconColorFor(destination),
+        showIconInMornye: true,
+        title: context.l10n.sectionPlayer,
+        subtitle: context.l10n.libraryExternalPlayer,
+        showDivider: showDivider,
+        onTap: _choosePlayer,
+      );
+    }
     final goal = _monthlyGoal;
     return SettingsItem(
       icon: destination.icon,
@@ -508,11 +669,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       title: entry.title,
       subtitle: result.destination.title,
       showDivider: showDivider,
-      onTap: () => _navigateTo(
-        context,
-        result.destination.pageBuilder(),
-        targetLabel: entry.targetLabel,
-      ),
+      onTap: _isPlayerChoice(result.destination)
+          ? _choosePlayer
+          : () => _navigateTo(
+              context,
+              result.destination.pageBuilder(),
+              targetLabel: entry.targetLabel,
+            ),
     );
   }
 
@@ -522,15 +685,31 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
 
   @override
   Widget build(BuildContext context) {
-    // Settings reads as chrome; its pages scroll without a bar.
-    if (!_supportsListDetail) return NoScrollbars(child: _buildList(context));
-    return NoScrollbars(
-      child: LayoutBuilder(
-        builder: (context, constraints) =>
-            constraints.maxWidth >= listDetailMinWidth
-            ? _buildListDetail(context)
-            : _buildList(context),
-      ),
+    // The list and its search leave out built-in player settings while
+    // another app plays the music.
+    final builtInPlayer = ref.watch(
+      settingsProvider.select((s) => s.usesBuiltInPlayer),
+    );
+    ref.watch(settingsProvider.select((s) => s.showsRadioTab));
+    if (!builtInPlayer) ref.watch(settingsLinkInUseProvider);
+    // Settings keeps the desktop scrollbar: without a wheel, a mouse has no
+    // other way to reach the lower categories and rows.
+    if (!_supportsListDetail) return _buildList(context);
+    Widget? wide;
+    bool? wideMornye;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth >= listDetailMinWidth) {
+          final mornye = context.isMornye;
+          if (wide == null || wideMornye != mornye) {
+            wideMornye = mornye;
+            wide = _buildListDetail(context);
+          }
+          return wide!;
+        }
+        // Not cached: the list reads strings and insets from this context.
+        return _buildList(context);
+      },
     );
   }
 
@@ -546,6 +725,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     setState(() {
       _selected = index;
       _selectedTarget = target;
+      _unlisted = null;
       _detailNavigatorKey = GlobalKey<NavigatorState>();
       _fadeDetail = true;
     });
@@ -562,8 +742,12 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       final destinations = [
         for (final group in _groups(context)) ...group.destinations,
       ];
-      page = destinations[_selected.clamp(0, destinations.length - 1)]
-          .pageBuilder();
+      final unlisted = _unlisted;
+      page =
+          (_selected == _unlistedSelection && unlisted != null
+                  ? unlisted
+                  : destinations[_selected.clamp(0, destinations.length - 1)])
+              .pageBuilder();
     }
     final target = _selectedTarget;
     return MornyeSettingsTheme(
@@ -630,37 +814,53 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                 ),
               Expanded(
                 child: ClipRect(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final mediaQuery = MediaQuery.of(context);
-                      // Pages measure the detail pane, not the window.
-                      return MediaQuery(
-                        data: mediaQuery.copyWith(
-                          size: Size(
-                            constraints.maxWidth,
-                            constraints.maxHeight,
-                          ),
-                        ),
-                        // A semantics container keeps the detail routes'
-                        // modal barriers from hiding the category list.
-                        child: Semantics(
-                          container: true,
-                          child: _detailFade(
-                            context,
-                            HeroControllerScope.none(
-                              child: Navigator(
-                                key: _detailNavigatorKey,
-                                onGenerateInitialRoutes: (_, _) => [
-                                  PageRouteBuilder<void>(
-                                    transitionDuration: Duration.zero,
-                                    reverseTransitionDuration: Duration.zero,
-                                    pageBuilder: (_, _, _) => _detailPage(),
-                                  ),
-                                ],
-                              ),
+                  child: Builder(
+                    builder: (context) {
+                      final detailChild = Semantics(
+                        container: true,
+                        child: _detailFade(
+                          context,
+                          HeroControllerScope.none(
+                            child: Navigator(
+                              key: _detailNavigatorKey,
+                              onGenerateInitialRoutes: (_, _) => [
+                                PageRouteBuilder<void>(
+                                  transitionDuration: Duration.zero,
+                                  reverseTransitionDuration: Duration.zero,
+                                  pageBuilder: (_, _, _) => _detailPage(),
+                                ),
+                              ],
                             ),
                           ),
                         ),
+                      );
+                      return LayoutBuilder(
+                        builder: (context, constraints) {
+                          final mediaQuery = MediaQuery.of(context);
+                          // A computer's page fills the pane up to a column
+                          // width, centered beyond it.
+                          final width = MornyeSettingsTheme.desktopList(context)
+                              ? min(
+                                  constraints.maxWidth,
+                                  MornyeSettingsTheme.desktopColumnWidth,
+                                )
+                              : constraints.maxWidth;
+                          // Pages measure the detail pane, not the window.
+                          return Align(
+                            child: SizedBox(
+                              width: width,
+                              child: MediaQuery(
+                                data: mediaQuery.copyWith(
+                                  size: Size(width, constraints.maxHeight),
+                                ),
+                                // A semantics container keeps the detail
+                                // routes' modal barriers from hiding the
+                                // category list.
+                                child: detailChild,
+                              ),
+                            ),
+                          );
+                        },
                       );
                     },
                   ),
@@ -725,6 +925,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           hintText: context.l10n.settingsSearchHint,
           clearTooltip: context.l10n.dialogClear,
           samplesBackdrop: false,
+          compact: MornyeSettingsTheme.desktopList(context),
           onChanged: (value) => setState(() => _query = value),
           onClear: () => setState(() => _query = ''),
         ),
@@ -733,15 +934,23 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         builder: (context, ref, _) {
           final profile = ref.watch(userProfileProvider).value;
           final named = profile?.name.isNotEmpty == true;
+          final traits = profileTraitLine(
+            context,
+            ref.watch(profileTraitsProvider).value ?? const [],
+          );
           return _CategoryRow(
             key: const ValueKey('settings-category:profile'),
             leading: ProfileAvatar(
               name: profile?.name ?? '',
               photoPath: profile?.photoPath,
-              size: mornye ? 36 : 40,
+              size: MornyeSettingsTheme.desktopList(context)
+                  ? 28
+                  : mornye
+                  ? 36
+                  : 40,
             ),
             title: named ? profile!.name : context.l10n.profileSetUp,
-            subtitle: context.l10n.profileEdit,
+            subtitle: traits ?? context.l10n.profileEdit,
             selected: _selected == _profileSelection,
             onTap: profile == null ? null : () => _select(_profileSelection),
           );
@@ -751,7 +960,15 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
 
     if (query.isEmpty) {
       for (final group in groups) {
-        children.add(SizedBox(height: mornye ? 16 : 12));
+        children.add(
+          SizedBox(
+            height: MornyeSettingsTheme.desktopList(context)
+                ? 10
+                : mornye
+                ? 16
+                : 12,
+          ),
+        );
         final last = group.destinations.length - 1;
         for (final (index, destination) in group.destinations.indexed) {
           children.add(
@@ -908,6 +1125,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                 focusNode: _searchFocusNode,
                 hintText: context.l10n.settingsSearchHint,
                 clearTooltip: context.l10n.dialogClear,
+                samplesBackdrop: false,
                 onChanged: (value) => setState(() => _query = value),
                 onClear: () => setState(() => _query = ''),
               ),
@@ -917,6 +1135,10 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
             child: Consumer(
               builder: (context, ref, _) {
                 final profile = ref.watch(userProfileProvider).value;
+                final traits = profileTraitLine(
+                  context,
+                  ref.watch(profileTraitsProvider).value ?? const [],
+                );
                 return SettingsGroup(
                   margin: margin,
                   children: [
@@ -938,12 +1160,17 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                         overflow: TextOverflow.ellipsis,
                         style: Theme.of(context).textTheme.titleLarge,
                       ),
-                      subtitle:
-                          profile?.name.isNotEmpty == true ||
-                              profile?.photoPath?.isNotEmpty == true
+                      subtitle: traits != null
+                          ? Text(
+                              traits,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            )
+                          : profile?.name.isNotEmpty == true ||
+                                profile?.photoPath?.isNotEmpty == true
                           ? null
                           : Text(context.l10n.profileEdit),
-                      trailing: const AppIcon(Icons.chevron_right),
+                      trailing: const AppIcon.adaptive(Icons.chevron_right),
                       onTap: profile == null
                           ? null
                           : () => _navigateTo(
@@ -1038,6 +1265,8 @@ class _CategoryRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mornye = context.isMornye;
+    // A computer's row is the app sidebar's: 13 pt in a 30 pt row.
+    final desktop = MornyeSettingsTheme.desktopList(context);
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final radius = mornye
@@ -1074,7 +1303,13 @@ class _CategoryRow extends StatelessWidget {
                 : null,
             onTap: onTap,
             child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: mornye ? 36 : 56),
+              constraints: BoxConstraints(
+                minHeight: desktop
+                    ? 30
+                    : mornye
+                    ? 36
+                    : 56,
+              ),
               child: Padding(
                 padding: EdgeInsets.symmetric(
                   horizontal: mornye ? 8 : 16,
@@ -1086,7 +1321,13 @@ class _CategoryRow extends StatelessWidget {
                       data: IconThemeData(color: foreground),
                       child: leading,
                     ),
-                    SizedBox(width: mornye ? 10 : 12),
+                    SizedBox(
+                      width: desktop
+                          ? 8
+                          : mornye
+                          ? 10
+                          : 12,
+                    ),
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -1095,7 +1336,12 @@ class _CategoryRow extends StatelessWidget {
                           Text(
                             title,
                             style:
-                                (mornye
+                                (desktop
+                                        // The app sidebar's 13 pt.
+                                        ? textTheme.bodyLarge?.copyWith(
+                                            fontSize: 13,
+                                          )
+                                        : mornye
                                         ? textTheme.bodyMedium
                                         : textTheme.labelLarge)
                                     ?.copyWith(
@@ -1114,6 +1360,7 @@ class _CategoryRow extends StatelessWidget {
                               subtitle!,
                               style: textTheme.bodySmall?.copyWith(
                                 color: secondary,
+                                fontSize: desktop ? 11 : null,
                               ),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -1161,15 +1408,20 @@ class _CategoryIcon extends StatelessWidget {
             : colorScheme.onSurfaceVariant,
       );
     }
+    final desktop = MornyeSettingsTheme.desktopList(context);
     return Container(
-      width: 24,
-      height: 24,
+      width: desktop ? 20 : 24,
+      height: desktop ? 20 : 24,
       decoration: BoxDecoration(
         color: color[600],
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(desktop ? 5 : 6),
       ),
       alignment: Alignment.center,
-      child: AppIcon.adaptive(icon, size: 15, color: Colors.white),
+      child: AppIcon.adaptive(
+        icon,
+        size: desktop ? 13 : 15,
+        color: Colors.white,
+      ),
     );
   }
 }

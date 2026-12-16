@@ -1,5 +1,9 @@
 Native data jobs dependencies
 
+AC-4 MP4 stream copying uses containr (https://github.com/ml-rust/containr)
+and mp4-atom (https://github.com/kixelated/mp4-atom), under the Apache
+License, Version 2.0. The license is included with Oboe in this app.
+
 rusqlite 0.40.2
 Source: https://github.com/rusqlite/rusqlite
 

@@ -26,6 +26,12 @@ abstract interface class RecognitionLibrary {
   Future<RecognitionLibraryMatch?> byTitleArtist(String title, String artist);
 }
 
+/// Optional batched existence check for counting many recognized songs without
+/// issuing one query per candidate pair.
+abstract interface class BatchRecognitionLibrary implements RecognitionLibrary {
+  Future<int> countMissing(List<RecognizedSong> history);
+}
+
 /// Finds a recognized song in Mornye: by ISRC first, then by title and
 /// artist, loosening each to its plain form.
 Future<RecognitionLibraryMatch?> findRecognizedSong(

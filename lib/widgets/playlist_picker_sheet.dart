@@ -8,17 +8,32 @@ import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 
 final _log = AppLogger('PlaylistPicker');
+
+/// "Artist - Album": the name a playlist made from a whole album starts
+/// with, which the listener can still change. The album alone when it has
+/// no artist; null, so the field stays empty, when it has no name.
+String? albumPlaylistName({required String album, String? artist}) {
+  final name = album.trim();
+  if (name.isEmpty) return null;
+  final by = artist?.trim() ?? '';
+  return by.isEmpty ? name : '$by - $name';
+}
 
 Future<void> showAddTrackToPlaylistSheet(
   BuildContext context,
@@ -52,9 +67,14 @@ Future<void> showAddTracksToPlaylistSheet(
         playlistNamePrefill: playlistNamePrefill,
         preserveOccurrences: preserveOccurrences,
       );
-      return sheetContext.isMornye
-          ? MornyeGlassPanel(tintOpacity: 0.78, child: content)
-          : content;
+      if (!sheetContext.isMornye) return content;
+      return isDesktopPlatform
+          ? MornyeGlassPanel.desktopPanel(child: content)
+          : MornyeGlassPanel(
+              tintOpacity: 0.78,
+              refracts: false,
+              child: content,
+            );
     },
   );
 }
@@ -82,6 +102,10 @@ class _PlaylistPickerSheetContentState
   final Set<String> _committedPlaylistIds = {};
   bool _isSubmitting = false;
 
+  /// Why the last write failed. It shows in the sheet, as a page snackbar
+  /// would be painted behind it.
+  String? _notice;
+
   @override
   void initState() {
     super.initState();
@@ -93,7 +117,10 @@ class _PlaylistPickerSheetContentState
 
   Future<void> _handleDone(List<PlaylistPickerSummary> playlists) async {
     if (_isSubmitting) return;
-    setState(() => _isSubmitting = true);
+    setState(() {
+      _isSubmitting = true;
+      _notice = null;
+    });
     final notifier = ref.read(libraryCollectionsProvider.notifier);
     final effectiveDisabledIds = <String>{
       ..._committedPlaylistIds,
@@ -122,10 +149,10 @@ class _PlaylistPickerSheetContentState
     } catch (error, stack) {
       _log.e('Failed to add tracks to selected playlists', error, stack);
       if (!mounted) return;
-      setState(() => _isSubmitting = false);
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text(context.friendlyError(error))));
+      setState(() {
+        _isSubmitting = false;
+        _notice = context.friendlyError(error);
+      });
       return;
     }
 
@@ -136,10 +163,68 @@ class _PlaylistPickerSheetContentState
       final name = addedNames.length == 1
           ? addedNames.first
           : addedNames.join(', ');
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.collectionAddedToPlaylist(name))),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.collectionAddedToPlaylist(name)),
       );
     }
+  }
+
+  void _toggle(String playlistId) {
+    if (_isSubmitting) return;
+    setState(() {
+      if (!_selectedPlaylistIds.remove(playlistId)) {
+        _selectedPlaylistIds.add(playlistId);
+      }
+    });
+  }
+
+  Future<void> _createPlaylist() async {
+    if (_isSubmitting) return;
+    final notifier = ref.read(libraryCollectionsProvider.notifier);
+    final name = await promptPlaylistName(
+      context,
+      title: context.l10n.collectionCreatePlaylist,
+      confirmLabel: context.l10n.actionCreate,
+      initialName: widget.playlistNamePrefill,
+      textInputAction: TextInputAction.done,
+      isDefault: true,
+    );
+    if (name == null || name.trim().isEmpty || !mounted) {
+      return;
+    }
+    setState(() {
+      _isSubmitting = true;
+      _notice = null;
+    });
+    final String playlistId;
+    try {
+      playlistId = await notifier.createPlaylist(name.trim());
+      await notifier.addTracksToPlaylist(
+        playlistId,
+        widget.tracks,
+        preserveOccurrences: widget.preserveOccurrences,
+      );
+    } catch (error, stack) {
+      _log.e('Failed to create playlist from picker', error, stack);
+      if (!mounted) return;
+      setState(() {
+        _isSubmitting = false;
+        _notice = context.friendlyError(error);
+      });
+      return;
+    }
+    if (!mounted) return;
+    setState(() {
+      _isSubmitting = false;
+      _committedPlaylistIds.add(playlistId);
+      _selectedPlaylistIds.remove(playlistId);
+    });
+    if (!mounted) return;
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.collectionAddedToPlaylist(name.trim())),
+    );
   }
 
   @override
@@ -147,7 +232,6 @@ class _PlaylistPickerSheetContentState
     final playlistSummariesValue = ref.watch(
       libraryPlaylistPickerSummariesProvider(_summaryRequest),
     );
-    final notifier = ref.read(libraryCollectionsProvider.notifier);
 
     final String subtitle;
     if (widget.tracks.length == 1) {
@@ -174,6 +258,16 @@ class _PlaylistPickerSheetContentState
         setState(() => _isSubmitting = true);
         Navigator.of(context).pop();
       }
+    }
+
+    if (context.isMornye && isDesktopPlatform) {
+      return _buildDesktop(
+        context,
+        subtitle: subtitle,
+        summaries: playlistSummariesValue,
+        disabledIds: effectiveDisabledIds,
+        onDone: onDone,
+      );
     }
 
     return SafeArea(
@@ -214,48 +308,20 @@ class _PlaylistPickerSheetContentState
               subtitle: Text(subtitle),
             ),
           if (context.isMornye) const Divider(height: 1),
-          _PlaylistPickerRow(
-            leading: Icon(
-              context.isMornye
-                  ? CupertinoIcons.add_circled
-                  : Icons.add_circle_outline,
-              color: Theme.of(context).colorScheme.primary,
+          ConnectedGroupRow(
+            index: 0,
+            count: 1,
+            child: _PlaylistPickerRow(
+              leading: Icon(
+                context.isMornye
+                    ? CupertinoIcons.add_circled
+                    : Icons.add_circle_outline,
+                color: Theme.of(context).colorScheme.primary,
+              ),
+              title: Text(context.l10n.collectionCreatePlaylist),
+              enabled: !_isSubmitting,
+              onTap: _createPlaylist,
             ),
-            title: Text(context.l10n.collectionCreatePlaylist),
-            enabled: !_isSubmitting,
-            onTap: () async {
-              if (_isSubmitting) return;
-              final name = await promptPlaylistName(
-                context,
-                title: context.l10n.collectionCreatePlaylist,
-                confirmLabel: context.l10n.actionCreate,
-                initialName: widget.playlistNamePrefill,
-                textInputAction: TextInputAction.done,
-                isDefault: true,
-              );
-              if (name == null || name.trim().isEmpty || !context.mounted) {
-                return;
-              }
-              final playlistId = await notifier.createPlaylist(name.trim());
-              await notifier.addTracksToPlaylist(
-                playlistId,
-                widget.tracks,
-                preserveOccurrences: widget.preserveOccurrences,
-              );
-              if (!mounted) return;
-              setState(() {
-                _committedPlaylistIds.add(playlistId);
-                _selectedPlaylistIds.remove(playlistId);
-              });
-              if (!context.mounted) return;
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text(
-                    context.l10n.collectionAddedToPlaylist(name.trim()),
-                  ),
-                ),
-              );
-            },
           ),
           Flexible(
             child: ConstrainedBox(
@@ -274,6 +340,9 @@ class _PlaylistPickerSheetContentState
                     );
                   }
                   return ListView.builder(
+                    // Small lists hug their content; long lists scroll lazily.
+                    shrinkWrap: playlists.length <= 8,
+                    padding: EdgeInsets.only(top: context.isMornye ? 0 : 8),
                     itemCount: playlists.length,
                     itemBuilder: (context, index) {
                       final playlist = playlists[index];
@@ -284,44 +353,41 @@ class _PlaylistPickerSheetContentState
                           _selectedPlaylistIds.contains(playlist.id) ||
                           isAlreadyIn;
 
-                      return _PlaylistPickerRow(
-                        leading: _PlaylistPickerThumbnail(
-                          playlist: playlist,
-                          isSelected: !context.isMornye && isSelected,
-                        ),
-                        title: Text(playlist.name),
-                        subtitle: Text(
-                          context.l10n.collectionPlaylistTracks(
-                            playlist.trackCount,
+                      return ConnectedGroupRow(
+                        index: index,
+                        count: playlists.length,
+                        child: _PlaylistPickerRow(
+                          leading: _PlaylistPickerThumbnail(
+                            playlist: playlist,
+                            isSelected: !context.isMornye && isSelected,
                           ),
+                          title: Text(playlist.name),
+                          subtitle: Text(
+                            context.l10n.collectionPlaylistTracks(
+                              playlist.trackCount,
+                            ),
+                          ),
+                          enabled: !isAlreadyIn && !_isSubmitting,
+                          selected: isSelected,
+                          onTap: !isAlreadyIn && !_isSubmitting
+                              ? () => _toggle(playlist.id)
+                              : null,
                         ),
-                        enabled: !isAlreadyIn && !_isSubmitting,
-                        selected: isSelected,
-                        onTap: !isAlreadyIn && !_isSubmitting
-                            ? () {
-                                if (_isSubmitting) return;
-                                setState(() {
-                                  if (_selectedPlaylistIds.contains(
-                                    playlist.id,
-                                  )) {
-                                    _selectedPlaylistIds.remove(playlist.id);
-                                  } else {
-                                    _selectedPlaylistIds.add(playlist.id);
-                                  }
-                                });
-                              }
-                            : null,
                       );
                     },
                   );
                 },
-                loading: () => const Center(
-                  child: AppLoadingIndicator(size: 24, strokeWidth: 2),
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(24),
+                  child: Center(
+                    heightFactor: 1,
+                    child: AppLoadingIndicator(size: 24, strokeWidth: 2),
+                  ),
                 ),
                 error: (_, _) => Padding(
                   padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                   child: Text(
-                    context.l10n.collectionNoPlaylistsYet,
+                    context.l10n.collectionPlaylistsLoadFailed,
                     style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                       color: Theme.of(context).colorScheme.onSurfaceVariant,
                     ),
@@ -331,6 +397,19 @@ class _PlaylistPickerSheetContentState
             ),
           ),
           const SizedBox(height: 8),
+          if (_notice case final notice?)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+              child: SizedBox(
+                width: double.infinity,
+                child: Text(
+                  notice,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.error,
+                  ),
+                ),
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
             child: SizedBox(
@@ -345,6 +424,238 @@ class _PlaylistPickerSheetContentState
                       onPressed: _isSubmitting ? null : onDone,
                       child: Text(context.l10n.dialogDone),
                     ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Mornye on a computer: a bold 15 pt title, New Playlist as a plain row,
+  /// playlists as Up Next rows with a checkbox, and Done at the bottom end.
+  Widget _buildDesktop(
+    BuildContext context, {
+    required String subtitle,
+    required AsyncValue<List<PlaylistPickerSummary>> summaries,
+    required Set<String> disabledIds,
+    required VoidCallback onDone,
+  }) {
+    final l10n = context.l10n;
+    final colors = Theme.of(context).colorScheme;
+    final gray = TextStyle(
+      fontSize: 12,
+      height: 15 / 12,
+      color: colors.onSurfaceVariant,
+    );
+    Widget quiet(String text) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 18),
+      child: Text(text, textAlign: TextAlign.center, style: gray),
+    );
+    return Padding(
+      key: const ValueKey('playlist-picker-desktop'),
+      padding: const EdgeInsets.fromLTRB(
+        desktopSheetEdge,
+        18,
+        desktopSheetEdge,
+        0,
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            l10n.collectionAddToPlaylist,
+            style: TextStyle(
+              fontSize: 15,
+              height: 18 / 15,
+              fontWeight: FontWeight.w700,
+              color: colors.onSurface,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: gray.copyWith(fontSize: 11, height: 14 / 11),
+          ),
+          const SizedBox(height: 10),
+          const DesktopHairline(),
+          DesktopSheetChoiceRow(
+            key: const ValueKey('playlist-picker-create'),
+            label: l10n.collectionCreatePlaylist,
+            selected: false,
+            // The label lines up with the playlist names past their covers.
+            leadingWidth: _DesktopPlaylistRow.textStart,
+            leading: SizedBox(
+              width: _DesktopPlaylistRow.cover,
+              child: Icon(
+                CupertinoIcons.plus_circle,
+                size: 18,
+                color: colors.primary,
+              ),
+            ),
+            onTap: _isSubmitting ? null : _createPlaylist,
+          ),
+          Flexible(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 336),
+              child: summaries.when(
+                data: (playlists) {
+                  if (playlists.isEmpty) {
+                    return quiet(l10n.collectionNoPlaylistsYet);
+                  }
+                  return ListView.builder(
+                    shrinkWrap: playlists.length <= 8,
+                    padding: EdgeInsets.zero,
+                    itemExtent: _DesktopPlaylistRow.height,
+                    itemCount: playlists.length,
+                    itemBuilder: (context, index) {
+                      final playlist = playlists[index];
+                      final isAlreadyIn = disabledIds.contains(playlist.id);
+                      return _DesktopPlaylistRow(
+                        key: ValueKey('playlist-picker-${playlist.id}'),
+                        playlist: playlist,
+                        checked:
+                            isAlreadyIn ||
+                            _selectedPlaylistIds.contains(playlist.id),
+                        onToggle: !isAlreadyIn && !_isSubmitting
+                            ? () => _toggle(playlist.id)
+                            : null,
+                        rule: index < playlists.length - 1,
+                      );
+                    },
+                  );
+                },
+                loading: () => const Padding(
+                  padding: EdgeInsets.all(18),
+                  child: Center(
+                    heightFactor: 1,
+                    child: AppLoadingIndicator(size: 16, strokeWidth: 2),
+                  ),
+                ),
+                error: (_, _) => quiet(l10n.collectionPlaylistsLoadFailed),
+              ),
+            ),
+          ),
+          if (_notice case final notice?)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                notice,
+                style: TextStyle(
+                  fontSize: 11,
+                  height: 14 / 11,
+                  color: CupertinoDynamicColor.resolve(
+                    CupertinoColors.systemRed,
+                    context,
+                  ),
+                ),
+              ),
+            ),
+          DesktopSheetButtons(
+            children: [
+              DesktopPushButton(
+                label: l10n.dialogDone,
+                accent: true,
+                onPressed: _isSubmitting ? null : onDone,
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A playlist of the computer's picker, as an Up Next row: 48 pt high, a
+/// 34 pt cover, a 13 pt name over an 11 pt gray count and a checkbox.
+class _DesktopPlaylistRow extends StatelessWidget {
+  const _DesktopPlaylistRow({
+    super.key,
+    required this.playlist,
+    required this.checked,
+    required this.onToggle,
+    required this.rule,
+  });
+
+  static const double height = 48;
+  static const double cover = 34;
+  static const double textStart = cover + 12;
+
+  final PlaylistPickerSummary playlist;
+  final bool checked;
+
+  /// Null when the playlist holds the songs already or the sheet is busy.
+  final VoidCallback? onToggle;
+  final bool rule;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final onToggle = this.onToggle;
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onToggle,
+      child: Stack(
+        children: [
+          if (rule)
+            const PositionedDirectional(
+              start: textStart,
+              end: 0,
+              bottom: 0,
+              child: DesktopHairline(),
+            ),
+          Opacity(
+            opacity: onToggle == null && !checked ? 0.45 : 1,
+            child: Row(
+              children: [
+                ExcludeSemantics(
+                  child: _PlaylistPickerThumbnail(
+                    playlist: playlist,
+                    isSelected: false,
+                    size: cover,
+                    radius: 4,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        playlist.name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13,
+                          height: 16 / 13,
+                          color: colors.onSurface,
+                        ),
+                      ),
+                      Text(
+                        context.l10n.collectionPlaylistTracks(
+                          playlist.trackCount,
+                        ),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 14 / 11,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                DesktopCheckRow(
+                  title: null,
+                  semanticLabel: playlist.name,
+                  value: checked,
+                  onChanged: onToggle == null ? null : (_) => onToggle(),
+                ),
+              ],
             ),
           ),
         ],
@@ -537,17 +848,20 @@ class _PlaylistPickerRow extends StatelessWidget {
 class _PlaylistPickerThumbnail extends StatelessWidget {
   final PlaylistPickerSummary playlist;
   final bool isSelected;
+  final double size;
+  final double radius;
 
   const _PlaylistPickerThumbnail({
     required this.playlist,
     required this.isSelected,
+    this.size = 48,
+    this.radius = 8,
   });
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    const double size = 48;
-    final borderRadius = BorderRadius.circular(8);
+    final borderRadius = BorderRadius.circular(radius);
 
     return SizedBox(
       width: size,
@@ -649,11 +963,12 @@ class _PlaylistPickerThumbnail extends StatelessWidget {
       height: size,
       decoration: BoxDecoration(
         color: colorScheme.surfaceContainerHighest,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(radius),
       ),
       child: Icon(
         context.isMornye ? CupertinoIcons.music_note_list : Icons.queue_music,
         color: colorScheme.onSurfaceVariant,
+        size: size == 48 ? null : size / 2,
       ),
     );
   }

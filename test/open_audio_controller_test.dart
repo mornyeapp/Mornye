@@ -16,6 +16,7 @@ class _Player extends MusicPlayerController {
   Future<void> playAll(
     List<PlayableMedia> items, {
     int initialIndex = 0,
+    Duration? initialPosition,
   }) async {
     expect(initialIndex, 0);
     queues.add(items);
@@ -81,7 +82,7 @@ void main() {
         container.read(openAudioControllerProvider.notifier).open([
           OpenAudioFile(folder.path),
         ]),
-        throwsA(isA<FileSystemException>()),
+        throwsA(isA<OpenAudioNoFilesException>()),
       );
       expect(player.queues, isEmpty);
       expect(container.read(settingsProvider).playerMode, 'external');

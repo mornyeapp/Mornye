@@ -20,6 +20,9 @@ internal object AppCrashReporter {
     private const val MAX_TEXT = 128 * 1024
     private const val MAX_TRACE_BYTES = 2 * 1024 * 1024
     private const val MAX_NOTICE_AGE_MS = 7L * 24 * 60 * 60 * 1000
+    private const val MAX_STALL_TEXT = 48 * 1024
+    private const val MAX_STALL_BEFORE_EXIT_MS = 10L * 60 * 1000
+    private const val STALL_CLOCK_SLACK_MS = 5000L
     private lateinit var context: Context
     private var sessionStartedAt = 0L
     private var recovery: Future<*>? = null
@@ -149,6 +152,28 @@ internal object AppCrashReporter {
         synchronized(storageLock) { writeJson("runtime_error", snapshot) }
     }
 
+    /** Where the main thread stood while it did not answer, for an ANR report. */
+    fun recordMainThreadStall(blockedMs: Long, trace: String) {
+        val snapshot = JSONObject()
+            .put("session_started_at", sessionStartedAt)
+            .put("timestamp", System.currentTimeMillis())
+            .put("blocked_ms", blockedMs)
+            .put("trace", trace.take(MAX_STALL_TEXT))
+        synchronized(storageLock) { writeJson("main_stall", snapshot) }
+    }
+
+    /**
+     * The noted stall that belongs to an unresponsive exit: from the same
+     * session and shortly before it. The exit can come minutes after the
+     * stall, while Android's "not responding" dialog waits for an answer.
+     */
+    fun stallForExit(stall: JSONObject?, previousStart: Long, exitAt: Long): String? {
+        if (stall == null || stall.optLong("session_started_at") != previousStart) return null
+        val before = exitAt - stall.optLong("timestamp")
+        if (before !in -STALL_CLOCK_SLACK_MS..MAX_STALL_BEFORE_EXIT_MS) return null
+        return stall.optString("trace").takeIf { it.isNotEmpty() }
+    }
+
     private fun recoverPreviousExit(previousStart: Long, previousVersion: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || previousStart <= 0L) return
         val manager = context.getSystemService(ActivityManager::class.java)
@@ -201,6 +226,12 @@ internal object AppCrashReporter {
             ) {
                 report.put("trace", stored.optString("trace"))
                 report.put("description", stored.optString("description"))
+            }
+            if (exit.reason == ApplicationExitInfo.REASON_ANR) {
+                // Ahead of Android's own trace, which may hold no frames.
+                stallForExit(readJson("main_stall"), previousStart, exit.timestamp)?.let { stall ->
+                    report.put("trace", "$stall\n${report.optString("trace")}".take(MAX_TEXT))
+                }
             }
             val runtime = readJson("runtime_error")
             if (runtime?.optLong("session_started_at") == previousStart) {

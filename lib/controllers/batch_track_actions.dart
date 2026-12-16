@@ -23,6 +23,7 @@ import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/utils/saf_display_path.dart';
 
@@ -123,7 +124,13 @@ Future<void> showBatchConvertSheet(
       )
       .toList();
 
-  if (formats.isEmpty) return;
+  if (formats.isEmpty) {
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.selectionConvertNoConvertible),
+    );
+    return;
+  }
 
   var didStartConversion = false;
 
@@ -207,8 +214,9 @@ Future<void> _performBatchConversion(
 
   if (convertibleItems.isEmpty) {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.selectionConvertNoConvertible)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.selectionConvertNoConvertible),
       );
     }
     return;
@@ -313,8 +321,7 @@ Future<void> _performBatchConversion(
     if (result.succeeded) {
       successCount++;
     } else {
-      final detail = result.failureDetail;
-      failures.add('${item.trackName} — $detail');
+      failures.add(item.trackName);
       _batchActionsLog.e(
         'Batch conversion failed for ${item.trackName} at ${result.failureStage}',
         result.error,
@@ -332,16 +339,48 @@ Future<void> _performBatchConversion(
     if (!cancelled) {
       BatchProgressDialog.dismiss(context);
     }
-    ScaffoldMessenger.of(context).clearSnackBars();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          '${context.l10n.selectionBatchConvertSuccess(successCount, total, targetFormat)}'
-          '${failures.isEmpty ? '' : ' • ${context.l10n.trackConvertFailed}: ${failures.length} (${failures.first})'}',
+    showAppSnackBar(
+      context,
+      content: Text(
+        batchConvertResultMessage(
+          context.l10n,
+          successCount: successCount,
+          total: total,
+          targetFormat: targetFormat,
+          failures: failures,
+          stopped: cancelled && successCount + failures.length < total,
         ),
       ),
     );
   }
+}
+
+/// The snackbar after a batch conversion. With nothing converted it leads
+/// with the failure instead of "Converted 0 of 3"; a [stopped] run says so.
+/// [failures] holds the names of the songs that failed.
+@visibleForTesting
+String batchConvertResultMessage(
+  AppLocalizations l10n, {
+  required int successCount,
+  required int total,
+  required String targetFormat,
+  required List<String> failures,
+  bool stopped = false,
+}) {
+  final failed = failures.isEmpty
+      ? null
+      : l10n.selectionBatchConvertFailedTracks(failures.length, failures.first);
+  if (stopped) {
+    final message = l10n.selectionBatchConvertStopped(successCount, total);
+    return failed == null ? message : '$message • $failed';
+  }
+  if (failed != null && successCount == 0) return failed;
+  final converted = l10n.selectionBatchConvertSuccess(
+    successCount,
+    total,
+    targetFormat,
+  );
+  return failed == null ? converted : '$converted • $failed';
 }
 
 /// Converts the track at [filePath] to [targetFormat], publishes SAF output
@@ -782,17 +821,15 @@ Future<void> runBatchReplayGain(
   if (!cancelled) {
     BatchProgressDialog.dismiss(context);
   }
-  ScaffoldMessenger.of(context).clearSnackBars();
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(
-        [
-          remove
-              ? context.l10n.replayGainRemoveBatchSuccess(successCount, total)
-              : context.l10n.replayGainBatchSuccess(successCount, total),
-          if (unsupportedDecoder) context.l10n.replayGainUnsupportedDecoder,
-        ].join('\n'),
-      ),
+  showAppSnackBar(
+    context,
+    content: Text(
+      [
+        remove
+            ? context.l10n.replayGainRemoveBatchSuccess(successCount, total)
+            : context.l10n.replayGainBatchSuccess(successCount, total),
+        if (unsupportedDecoder) context.l10n.replayGainUnsupportedDecoder,
+      ].join('\n'),
     ),
   );
 }

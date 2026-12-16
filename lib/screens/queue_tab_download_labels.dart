@@ -44,8 +44,15 @@ String _formatDownloadProgressLabel(
     );
   }
 
-  if (item.error == 'Waiting for verification') {
-    return context.l10n.queueWaitingForVerification;
+  // The marker carries the id of the extension that asked, after a colon.
+  const waiting = 'Waiting for verification';
+  final marker = item.error;
+  if (marker != null && marker.startsWith(waiting)) {
+    final id = marker.substring(waiting.length).replaceFirst(':', '').trim();
+    if (id.isEmpty) return context.l10n.queueWaitingForVerification;
+    return context.l10n.queueWaitingForVerificationNamed(
+      extensionVerificationName(id, context),
+    );
   }
   switch (item.preparationStage) {
     case 'checking_session':
@@ -88,10 +95,16 @@ String? _formatDownloadEta(DownloadItem item, {double? visualProgress}) {
   if (remaining <= 0) return null;
   final seconds = remaining / (item.speedMBps * 1024 * 1024);
   if (!seconds.isFinite || seconds > 3600) return null;
-  if (seconds < 60) return '~${seconds.round()}s';
-  final minutes = (seconds / 60).floor();
-  final secs = (seconds % 60).round();
-  return '~${minutes}m${secs.toString().padLeft(2, '0')}s';
+  return formatDownloadEtaSeconds(seconds);
+}
+
+/// "~45s" or "~1m05s"; rounds first so 119.6 s reads "~2m00s", not "~1m60s".
+@visibleForTesting
+String formatDownloadEtaSeconds(double seconds) {
+  final total = seconds.round();
+  if (total < 60) return '~${total}s';
+  final secs = total % 60;
+  return '~${total ~/ 60}m${secs.toString().padLeft(2, '0')}s';
 }
 
 bool _shouldAnimateDownloadProgress(BuildContext context, DownloadItem item) {

@@ -1,0 +1,553 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/podcast_provider.dart';
+import 'package:mornye/screens/podcasts/podcast_downloads_screen.dart';
+import 'package:mornye/screens/podcasts/podcast_list_screens.dart';
+import 'package:mornye/services/podcasts/podcast_opml.dart'
+    show PodcastOpmlException;
+import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/app_refresh_indicator.dart';
+import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/browse_widgets.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
+import 'package:mornye/widgets/podcasts/podcast_common.dart';
+import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
+    show PodcastEpisodeGridCell;
+import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
+import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
+import 'package:mornye/widgets/radio/radio_common.dart' show radioDesktopShift;
+import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
+import 'package:mornye/widgets/track_card.dart';
+
+/// Rows the main view shows of Continue listening and of New episodes.
+const _continueLimit = 3;
+const _latestLimit = 5;
+const _continueGridLimit = 6;
+const _latestGridLimit = 15;
+
+/// Followed shows past which the shelf links to the whole grid.
+const _showsShelfMin = 3;
+
+/// Categories that get a shelf of their own; the grid lists every one.
+const _featuredCategories = 5;
+
+/// Podcasts: followed shows, new episodes and finding more.
+class PodcastsView extends ConsumerStatefulWidget {
+  const PodcastsView({super.key, this.showHeader = true});
+
+  /// False inside the Material Library pager, which has its own header.
+  final bool showHeader;
+
+  @override
+  ConsumerState<PodcastsView> createState() => _PodcastsViewState();
+}
+
+class _PodcastsViewState extends ConsumerState<PodcastsView> {
+  final _search = TextEditingController();
+  Timer? _debounce;
+  String _query = '';
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _onSearchChanged(String value) {
+    _debounce?.cancel();
+    final term = value.trim();
+    // A link opens at once; a search term waits for typing to pause.
+    if (term.isEmpty || looksLikeFeedLink(term)) {
+      setState(() => _query = term);
+      return;
+    }
+    _debounce = Timer(const Duration(milliseconds: 400), () {
+      if (mounted) setState(() => _query = term);
+    });
+  }
+
+  void _clearSearch() {
+    _debounce?.cancel();
+    _search.clear();
+    setState(() => _query = '');
+  }
+
+  Future<void> _refresh() async {
+    final result = await ref.read(podcastsProvider.notifier).refreshAll();
+    if (!mounted || result.failures.isEmpty) return;
+    showPodcastMessage(
+      context,
+      context.l10n.podcastRefreshFailed(result.failures.length),
+    );
+  }
+
+  List<List<ContextMenuAction>> _menu() {
+    final l10n = context.l10n;
+    return [
+      [
+        ContextMenuAction(
+          icon: Icons.refresh,
+          label: l10n.podcastRefresh,
+          onSelected: () => ignorePodcastFuture(_refresh()),
+        ),
+        ContextMenuAction(
+          icon: Icons.add_link,
+          label: l10n.podcastAddByLink,
+          onSelected: _addByLink,
+        ),
+      ],
+      [
+        ContextMenuAction(
+          icon: Icons.file_download_outlined,
+          label: l10n.podcastImportOpml,
+          onSelected: () => ignorePodcastFuture(_importOpml()),
+        ),
+        ContextMenuAction(
+          icon: Icons.file_upload_outlined,
+          label: l10n.podcastExportOpml,
+          onSelected: () => ignorePodcastFuture(_exportOpml()),
+        ),
+      ],
+      [
+        ContextMenuAction(
+          icon: Icons.download_done_rounded,
+          label: l10n.podcastDownloads,
+          onSelected: () =>
+              pushPage<void>(context, (_) => const PodcastDownloadsScreen()),
+        ),
+      ],
+    ];
+  }
+
+  Future<void> _addByLink() async {
+    final link = await showAppDialog<String>(
+      context: context,
+      builder: (context) => const _AddByLinkDialog(),
+    );
+    if (link == null || link.trim().isEmpty || !mounted) return;
+    await openPodcastShow(context, link.trim());
+  }
+
+  Future<void> _importOpml() async {
+    final l10n = context.l10n;
+    final picked = await FilePicker.pickFiles(type: FileType.any);
+    if (picked.isEmpty || !mounted) return;
+    final bytes = await picked.first.readAsBytes();
+    if (!mounted) return;
+    showPodcastMessage(context, l10n.podcastImporting);
+    try {
+      final result = await ref
+          .read(podcastsProvider.notifier)
+          .importOpml(bytes);
+      if (!mounted) return;
+      final failed = result.failed.length;
+      showPodcastMessage(
+        context,
+        [
+          l10n.podcastImportResult(result.added.length),
+          if (failed > 0) l10n.podcastImportFailures(failed),
+        ].join('. '),
+      );
+    } on PodcastOpmlException {
+      if (mounted) showPodcastMessage(context, l10n.podcastImportInvalid);
+    }
+  }
+
+  Future<void> _exportOpml() async {
+    final l10n = context.l10n;
+    if (ref.read(podcastsProvider).shows.isEmpty) {
+      showPodcastMessage(context, l10n.podcastExportEmpty);
+      return;
+    }
+    final opml = await ref.read(podcastsProvider.notifier).exportOpml();
+    final saved = await FilePicker.saveFile(
+      fileName: 'podcasts.opml',
+      bytes: utf8.encode(opml),
+      mimeType: 'text/x-opml',
+      dialogTitle: l10n.podcastExportOpml,
+    );
+    if (saved != null && mounted) {
+      showPodcastMessage(context, l10n.podcastExported);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final inset = podcastPageInset(context);
+    final refreshing = ref.watch(
+      podcastsProvider.select((state) => state.isRefreshing),
+    );
+    final more = HeaderMoreButton(groups: _menu);
+    final searching = _query.isNotEmpty;
+    final tabHeader = radioTabHeader(
+      context,
+      buttons: [RadioToolbarMoreButton(groups: (_) => _menu())],
+      search: AppSearchField(
+        controller: _search,
+        // The whole hint does not fit the toolbar's field.
+        hintText: l10n.podcastToolbarSearchHint,
+        clearTooltip: l10n.podcastSearchClear,
+        onChanged: _onSearchChanged,
+        onSubmitted: _onSearchChanged,
+        onClear: _clearSearch,
+        samplesBackdrop: false,
+        compact: true,
+      ),
+    );
+    final scrollView = CustomScrollView(
+      key: const PageStorageKey('podcasts'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        ?tabHeader,
+        if (widget.showHeader)
+          AppSliverHeader.page(title: l10n.podcastTitle, actions: [more]),
+        AppRefreshIndicator.sliver(enabled: !searching),
+        if (tabHeader == null)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                tokens.gapLg + radioDesktopShift(context),
+                widget.showHeader ? 0 : tokens.gapMd,
+                tokens.gapLg + radioDesktopShift(context),
+                0,
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    // A computer keeps the search a short field at the start.
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: ConstrainedBox(
+                        constraints: BoxConstraints(
+                          maxWidth: context.isMornye && isDesktopPlatform
+                              ? 320
+                              : double.infinity,
+                        ),
+                        child: AppSearchField(
+                          controller: _search,
+                          hintText: l10n.podcastSearchHint,
+                          clearTooltip: l10n.podcastSearchClear,
+                          onChanged: _onSearchChanged,
+                          onSubmitted: _onSearchChanged,
+                          onClear: _clearSearch,
+                          samplesBackdrop: false,
+                          compact: context.isMornye && isDesktopPlatform,
+                          // Level with the More button after it.
+                          besideToolbar: !widget.showHeader,
+                        ),
+                      ),
+                    ),
+                  ),
+                  if (!widget.showHeader) ...[
+                    SizedBox(width: tokens.gapSm),
+                    more,
+                  ],
+                ],
+              ),
+            ),
+          ),
+        // A quiet line while feeds are checked, also from the menu.
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: tokens.gapSm,
+            child: refreshing && !searching
+                ? Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: Center(
+                      child: AppProgressIndicator.linear(
+                        wavy: false,
+                        minHeight: 2,
+                        semanticsLabel: l10n.podcastRefreshing,
+                      ),
+                    ),
+                  )
+                : null,
+          ),
+        ),
+        if (searching)
+          ..._searchSlivers(context)
+        else
+          ..._homeSlivers(context, inset),
+        if (isDesktopPlatform)
+          const SliverToBoxAdapter(child: SizedBox(height: 90)),
+        const NavBarSliverSpacer(),
+      ],
+    );
+    return AppRefreshIndicator(
+      onRefresh: searching ? () async {} : _refresh,
+      child: scrollView,
+    );
+  }
+
+  List<Widget> _searchSlivers(BuildContext context) {
+    final l10n = context.l10n;
+    if (looksLikeFeedLink(_query)) {
+      return [
+        SliverToBoxAdapter(
+          child: TrackCardSegment(
+            first: true,
+            last: true,
+            child: TrackCard(
+              style: collectionTrackCardStyle(context),
+              leading: SizedBox.square(
+                dimension: context.tokens.coverList,
+                child: Center(child: AppIcon.adaptive(Icons.rss_feed)),
+              ),
+              title: l10n.podcastOpenFeed,
+              subtitle: Text(
+                _query,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              onTap: () => openPodcastShow(context, _query),
+            ),
+          ),
+        ),
+      ];
+    }
+    final results = ref.watch(podcastSearchProvider(_query));
+    final found = results.value;
+    if (found == null) {
+      if (results.hasError) {
+        return [
+          SliverToBoxAdapter(
+            child: PodcastDirectoryErrorState(
+              error: results.error,
+              onRetry: () => ref.invalidate(podcastSearchProvider(_query)),
+            ),
+          ),
+        ];
+      }
+      return const [
+        SliverToBoxAdapter(
+          child: TrackListSkeleton(itemCount: 6, underHeader: false),
+        ),
+      ];
+    }
+    if (found.isEmpty) {
+      return [
+        SliverToBoxAdapter(
+          child: PodcastEmptyNote(
+            icon: Icons.search_off,
+            title: l10n.podcastSearchNoResults(_query),
+          ),
+        ),
+      ];
+    }
+    return [PodcastShowSliver(results: found)];
+  }
+
+  List<Widget> _homeSlivers(BuildContext context, double inset) {
+    final l10n = context.l10n;
+    final (isLoaded, shows) = ref.watch(
+      podcastsProvider.select((state) => (state.isLoaded, state.shows)),
+    );
+    final started = ref.watch(podcastInProgressProvider).value ?? const [];
+    final hasShows = shows.isNotEmpty;
+    final latest = hasShows
+        ? ref.watch(podcastLatestProvider).value ?? const []
+        : const <PodcastEpisodeView>[];
+    // A Mornye computer sets episodes in the station grid's three rows.
+    final grid = context.isMornye && isDesktopPlatform;
+    // No search row parts the first heading from the large title.
+    final underTitle = inRadioTabToolbar(context);
+    final continuing = started
+        .take(grid ? _continueGridLimit : _continueLimit)
+        .toList(growable: false);
+    final newest = latest
+        .take(grid ? _latestGridLimit : _latestLimit)
+        .toList(growable: false);
+    Widget episodes(String id, List<PodcastEpisodeView> views) => grid
+        ? SliverToBoxAdapter(
+            child: DesktopRowGrid(
+              storageId: 'podcast:$id',
+              inset: inset,
+              itemCount: views.length,
+              itemBuilder: (context, index) => PodcastEpisodeGridCell(
+                key: ValueKey(views[index].id),
+                view: views[index],
+                queue: views,
+                index: index,
+              ),
+            ),
+          )
+        : PodcastEpisodeSliver(views: views, showShowTitle: true);
+    return [
+      if (continuing.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: PodcastSectionTitle(
+            title: l10n.podcastContinueListening,
+            inset: inset,
+            first: underTitle,
+          ),
+        ),
+        episodes('continue', continuing),
+      ],
+      SliverToBoxAdapter(
+        child: PodcastSectionTitle(
+          title: l10n.podcastYourShows,
+          inset: inset,
+          first: underTitle && continuing.isEmpty,
+          onShowAll: shows.length > _showsShelfMin
+              ? () => pushPage<void>(context, (_) => const PodcastShowsScreen())
+              : null,
+        ),
+      ),
+      if (!isLoaded)
+        SliverToBoxAdapter(
+          child: PodcastTileShelf(
+            storageId: 'shows',
+            inset: inset,
+            itemCount: 0,
+            itemBuilder: null,
+          ),
+        )
+      else if (!hasShows)
+        // One quiet line: the page goes on to the shows to pick from.
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
+            child: Text(
+              l10n.podcastEmptyMessage,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        )
+      else
+        SliverToBoxAdapter(
+          child: PodcastTileShelf(
+            storageId: 'shows',
+            inset: inset,
+            itemCount: shows.length,
+            itemBuilder: (context, index, width) =>
+                podcastFollowedShowTile(context, shows[index], width: width),
+          ),
+        ),
+      if (newest.isNotEmpty) ...[
+        SliverToBoxAdapter(
+          child: PodcastSectionTitle(
+            title: l10n.podcastNewEpisodes,
+            inset: inset,
+            onShowAll: latest.length > newest.length
+                ? () => pushPage<void>(
+                    context,
+                    (_) => const PodcastLatestScreen(),
+                  )
+                : null,
+          ),
+        ),
+        episodes('latest', newest),
+      ],
+      SliverToBoxAdapter(
+        child: PodcastChartShelf(title: l10n.podcastPopular, inset: inset),
+      ),
+      // Built as they scroll into view, so each chart is asked for then.
+      SliverList.builder(
+        itemCount: _featuredCategories,
+        itemBuilder: (context, index) {
+          final category = PodcastCategory.values[index];
+          return PodcastChartShelf(
+            key: ValueKey(category),
+            title: category.label(l10n),
+            genreId: category.genreId,
+            inset: inset,
+            quiet: true,
+          );
+        },
+      ),
+      SliverToBoxAdapter(
+        child: PodcastSectionTitle(
+          title: l10n.podcastBrowseCategories,
+          inset: inset,
+        ),
+      ),
+      BrowseTileGrid(
+        inset: browseTileInset(context) + radioDesktopShift(context),
+        labels: [
+          for (final category in PodcastCategory.values) category.label(l10n),
+        ],
+        onOpen: (index) {
+          final category = PodcastCategory.values[index];
+          pushPage<void>(
+            context,
+            (_) => PodcastChartScreen(
+              genreId: category.genreId,
+              title: category.label(l10n),
+            ),
+          );
+        },
+      ),
+    ];
+  }
+}
+
+/// Asks for a feed link and returns it.
+class _AddByLinkDialog extends StatefulWidget {
+  const _AddByLinkDialog();
+
+  @override
+  State<_AddByLinkDialog> createState() => _AddByLinkDialogState();
+}
+
+class _AddByLinkDialogState extends State<_AddByLinkDialog> {
+  final _link = TextEditingController();
+
+  @override
+  void dispose() {
+    _link.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    void submit() => Navigator.pop(context, _link.text);
+    return AppAlertDialog(
+      title: Text(l10n.podcastAddByLink),
+      content: TextField(
+        controller: _link,
+        autofocus: true,
+        keyboardType: TextInputType.url,
+        textInputAction: TextInputAction.go,
+        decoration: InputDecoration(
+          labelText: l10n.podcastFeedLink,
+          hintText: 'https://',
+        ),
+        onSubmitted: (_) => submit(),
+      ),
+      actions: [
+        AppDialogAction(
+          onPressed: () => Navigator.pop(context),
+          child: Text(l10n.dialogCancel),
+        ),
+        AppDialogAction(
+          filled: true,
+          isDefault: true,
+          onPressed: submit,
+          child: Text(l10n.podcastOpen),
+        ),
+      ],
+    );
+  }
+}

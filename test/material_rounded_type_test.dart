@@ -129,11 +129,11 @@ void main() {
       )..addFont(Future.value(font))).load();
     });
 
-    test('keeps the weight, width and rounded axes', () {
+    // The width axis was dropped from the bundled file as unused.
+    test('keeps the weight and rounded axes', () {
       final axes = _fvarAxes(font);
-      expect(axes.keys, unorderedEquals(['wght', 'wdth', 'ROND']));
+      expect(axes.keys, unorderedEquals(['wght', 'ROND']));
       expect(axes['wght']!.$2, 400);
-      expect(axes['wdth']!.$2, 100);
       expect(axes['ROND'], (0, 0, 100));
     });
 

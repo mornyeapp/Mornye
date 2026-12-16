@@ -19,86 +19,92 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
     );
     final singleTracks = singles.fold<int>(0, (sum, a) => sum + a.totalTracks);
     final pageContext = context;
+    // A computer's panel takes the window's theme and the shared title.
+    final desktopPanel = context.isMornye && isDesktopPlatform;
 
     Widget buildSheet(BuildContext context) => AppBottomSheet(
       maxHeightFactor: 0.85,
+      title: desktopPanel ? context.l10n.discographyDownload : null,
       child: SingleChildScrollView(
         padding: const EdgeInsets.symmetric(vertical: 8),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-              child: Row(
-                children: [
-                  if (!context.isMornye) ...[
-                    Icon(Icons.download, color: colorScheme.primary),
-                    const SizedBox(width: 12),
-                  ],
-                  Expanded(
-                    child: Text(
-                      context.l10n.discographyDownload,
-                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: context.isMornye
-                            ? FontWeight.w600
-                            : FontWeight.bold,
+            if (!desktopPanel)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+                child: Row(
+                  children: [
+                    if (!context.isMornye) ...[
+                      Icon(Icons.download, color: colorScheme.primary),
+                      const SizedBox(width: 12),
+                    ],
+                    Expanded(
+                      child: Text(
+                        context.l10n.discographyDownload,
+                        style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: context.isMornye
+                              ? FontWeight.w600
+                              : FontWeight.bold,
+                        ),
                       ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
             // Material sheets separate the header by space; dividers are Mornye's.
-            if (context.isMornye) const Divider(height: 1),
-            if (albums.isNotEmpty)
-              _DiscographyOptionTile(
-                icon: Icons.library_music,
-                title: context.l10n.discographyDownloadAll,
-                subtitle: context.l10n.discographyDownloadAllSubtitle(
-                  totalTracks,
-                  albums.length,
+            if (context.isMornye && !desktopPanel) const Divider(height: 1),
+            ..._discographyOptions(context, [
+              if (albums.isNotEmpty)
+                _DiscographyOptionTile(
+                  icon: Icons.library_music,
+                  title: context.l10n.discographyDownloadAll,
+                  subtitle: context.l10n.discographyDownloadAllSubtitle(
+                    totalTracks,
+                    albums.length,
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _downloadAlbums(pageContext, albums);
+                  },
                 ),
+              if (albumsOnly.isNotEmpty)
+                _DiscographyOptionTile(
+                  icon: Icons.album,
+                  title: context.l10n.discographyAlbumsOnly,
+                  subtitle: context.l10n.discographyAlbumsOnlySubtitle(
+                    albumTracks,
+                    albumsOnly.length,
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _downloadAlbums(pageContext, albumsOnly);
+                  },
+                ),
+              if (singles.isNotEmpty)
+                _DiscographyOptionTile(
+                  icon: Icons.music_note,
+                  title: context.l10n.discographySinglesOnly,
+                  subtitle: context.l10n.discographySinglesOnlySubtitle(
+                    singleTracks,
+                    singles.length,
+                  ),
+                  onTap: () {
+                    Navigator.pop(context);
+                    _downloadAlbums(pageContext, singles);
+                  },
+                ),
+              _DiscographyOptionTile(
+                icon: Icons.checklist,
+                title: context.l10n.discographySelectAlbums,
+                subtitle: context.l10n.discographySelectAlbumsSubtitle,
+                showDivider: false,
                 onTap: () {
                   Navigator.pop(context);
-                  _downloadAlbums(pageContext, albums);
+                  enterSelectionMode(albums.first.id);
                 },
               ),
-            if (albumsOnly.isNotEmpty)
-              _DiscographyOptionTile(
-                icon: Icons.album,
-                title: context.l10n.discographyAlbumsOnly,
-                subtitle: context.l10n.discographyAlbumsOnlySubtitle(
-                  albumTracks,
-                  albumsOnly.length,
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _downloadAlbums(pageContext, albumsOnly);
-                },
-              ),
-            if (singles.isNotEmpty)
-              _DiscographyOptionTile(
-                icon: Icons.music_note,
-                title: context.l10n.discographySinglesOnly,
-                subtitle: context.l10n.discographySinglesOnlySubtitle(
-                  singleTracks,
-                  singles.length,
-                ),
-                onTap: () {
-                  Navigator.pop(context);
-                  _downloadAlbums(pageContext, singles);
-                },
-              ),
-            _DiscographyOptionTile(
-              icon: Icons.checklist,
-              title: context.l10n.discographySelectAlbums,
-              subtitle: context.l10n.discographySelectAlbumsSubtitle,
-              showDivider: false,
-              onTap: () {
-                Navigator.pop(context);
-                enterSelectionMode(albums.first.id);
-              },
-            ),
+            ]),
             const SizedBox(height: 8),
           ],
         ),
@@ -109,9 +115,10 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      // The sheet forces the dark theme on its own glass.
-      mornyeGlass: false,
-      builder: (sheetContext) => sheetContext.isMornye
+      // A phone's sheet forces the dark theme on its own glass; a computer's
+      // panel keeps the window's theme on the dialog's glass.
+      mornyeGlass: desktopPanel,
+      builder: (sheetContext) => sheetContext.isMornye && !desktopPanel
           ? Theme(
               data: MornyeTheme.fromContext(
                 sheetContext,
@@ -119,6 +126,7 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
               ),
               child: MornyeGlassPanel(
                 tintOpacity: 0.78,
+                refracts: false,
                 child: Builder(builder: buildSheet),
               ),
             )
@@ -140,7 +148,20 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
         },
       );
     } else {
-      _fetchAndQueueAlbums(albums, settings.defaultService, null);
+      // With no service chosen in Settings the first one installed takes
+      // the songs, as it does for a single song or album.
+      final service = resolveEffectiveDownloadService(
+        settings.defaultService,
+        ref.read(extensionProvider),
+      );
+      if (service.isEmpty) {
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.extensionsNoDownloadProvider),
+        );
+        return;
+      }
+      _fetchAndQueueAlbums(albums, service, null);
     }
   }
 
@@ -168,7 +189,7 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
       showAppDialog<void>(
         context: context,
         barrierDismissible: false,
-        builder: (ctx) => _FetchingProgressDialog(
+        builder: (ctx) => DiscographyFetchingDialog(
           key: progressDialogKey,
           totalAlbums: albums.length,
           onCancel: () {
@@ -226,22 +247,25 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
       Navigator.of(context, rootNavigator: true).pop();
     }
 
-    if (failedCount > 0 && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.discographyFailedToFetch)),
-      );
-    }
-
     if (allTracks.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(context.l10n.discographyNoAlbums)),
+        showAppSnackBar(
+          context,
+          content: Text(
+            discographyFetchMessage(context.l10n, failedAlbums: failedCount),
+          ),
         );
       }
       return;
     }
 
     if (addToPlaylist) {
+      if (failedCount > 0 && mounted) {
+        showAppSnackBar(
+          context,
+          content: Text(context.l10n.discographyFailedToFetch),
+        );
+      }
       await showAddTracksToPlaylistSheet(context, ref, allTracks);
       return;
     }
@@ -250,7 +274,7 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
     final skipExisting =
         settings.deduplicateDownloads && !settings.allowQualityVariants;
     final historyLookups = allTracks
-        .map(historyLookupForTrack)
+        .map((track) => historyLookupForTrack(track, matchAlbum: true))
         .toList(growable: false);
     final existingHistoryKeys = skipExisting
         ? await ref.read(
@@ -277,10 +301,13 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
 
     if (tracksToQueue.isEmpty) {
       if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              context.l10n.discographySkippedDownloaded(0, skippedCount),
+        showAppSnackBar(
+          context,
+          content: Text(
+            discographyFetchMessage(
+              context.l10n,
+              failedAlbums: failedCount,
+              outcome: context.l10n.snackbarAllAlreadyQueued(skippedCount),
             ),
           ),
         );
@@ -302,11 +329,17 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
               tracksToQueue.length,
               skippedCount,
             )
-          : context.l10n.discographyAddedToQueue(tracksToQueue.length);
+          : context.l10n.snackbarAddedTracksToQueue(tracksToQueue.length);
 
       showAppSnackBar(
         context,
-        content: Text(message),
+        content: Text(
+          discographyFetchMessage(
+            context.l10n,
+            failedAlbums: failedCount,
+            outcome: message,
+          ),
+        ),
         action: buildViewQueueSnackBarAction(context),
       );
     }
@@ -354,6 +387,33 @@ extension _ArtistScreenDiscography on _ArtistScreenState {
   }
 }
 
+/// The message after fetching an artist's albums: [outcome] carries the note
+/// that some albums failed, and without songs it says why there are none.
+@visibleForTesting
+String discographyFetchMessage(
+  AppLocalizations l10n, {
+  required int failedAlbums,
+  String? outcome,
+}) {
+  if (outcome == null) {
+    return failedAlbums > 0
+        ? l10n.discographyFetchFailedAll
+        : l10n.discographyNoAlbums;
+  }
+  return failedAlbums > 0
+      ? '$outcome\n${l10n.discographyFailedToFetch}'
+      : outcome;
+}
+
+/// The options as Mornye's plain list, a computer's ruled panel rows, or as
+/// one Material connected group.
+List<Widget> _discographyOptions(BuildContext context, List<Widget> rows) =>
+    context.isMornye
+    ? isDesktopPlatform
+          ? [AppSheetOptions(children: rows)]
+          : rows
+    : [SettingsGroup(connected: true, children: rows)];
+
 class _DiscographyOptionTile extends StatelessWidget {
   final IconData icon;
   final String title;
@@ -372,6 +432,15 @@ class _DiscographyOptionTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer's panel row: gray glyph, title and a gray note.
+      return AppSheetOption(
+        leading: Icon(icon),
+        title: Text(title),
+        subtitle: Text(subtitle),
+        onTap: onTap,
+      );
+    }
     if (context.isMornye) {
       final textTheme = Theme.of(context).textTheme;
       return Padding(
@@ -415,43 +484,34 @@ class _DiscographyOptionTile extends StatelessWidget {
         ),
       );
     }
-    return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
-      leading: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: colorScheme.secondaryContainer,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: Icon(icon, color: colorScheme.onSecondaryContainer, size: 24),
-      ),
-      title: Text(title, style: const TextStyle(fontWeight: FontWeight.w500)),
-      subtitle: Text(
-        subtitle,
-        style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 12),
-      ),
-      trailing: Icon(Icons.chevron_right, color: colorScheme.onSurfaceVariant),
+    // A row of the sheet's connected group, like the other menus.
+    return SettingsItem(
+      icon: icon,
+      title: title,
+      subtitle: subtitle,
       onTap: onTap,
     );
   }
 }
 
-class _FetchingProgressDialog extends StatefulWidget {
+/// The progress of fetching an artist's albums before they download.
+@visibleForTesting
+class DiscographyFetchingDialog extends StatefulWidget {
   final int totalAlbums;
   final VoidCallback onCancel;
 
-  const _FetchingProgressDialog({
+  const DiscographyFetchingDialog({
     super.key,
     required this.totalAlbums,
     required this.onCancel,
   });
 
   @override
-  State<_FetchingProgressDialog> createState() =>
+  State<DiscographyFetchingDialog> createState() =>
       _FetchingProgressDialogState();
 }
 
-class _FetchingProgressDialogState extends State<_FetchingProgressDialog> {
+class _FetchingProgressDialogState extends State<DiscographyFetchingDialog> {
   int _current = 0;
   int _total = 0;
 
@@ -474,6 +534,40 @@ class _FetchingProgressDialogState extends State<_FetchingProgressDialog> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final progress = _total > 0 ? _current / _total : 0.0;
+
+    if (context.isMornye && isDesktopPlatform) {
+      // As the batch progress panel: the title, a thin bar and the count in
+      // small gray text, with Cancel at the bottom right.
+      return AppAlertDialog(
+        title: Text(context.l10n.discographyFetchingTracks),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AppProgressIndicator.linear(
+              value: progress > 0 ? progress : null,
+              trackColor: colorScheme.onSurface.withValues(alpha: 0.1),
+              minHeight: 6,
+              borderRadius: BorderRadius.circular(3),
+              wavy: false,
+            ),
+            const SizedBox(height: 8),
+            Text(
+              context.l10n.discographyFetchingAlbum(_current, _total),
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          AppDialogAction(
+            onPressed: widget.onCancel,
+            child: Text(context.l10n.dialogCancel),
+          ),
+        ],
+      );
+    }
 
     return AppAlertDialog(
       backgroundColor: colorScheme.surfaceContainerHigh,

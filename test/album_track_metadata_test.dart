@@ -59,6 +59,7 @@ void main() {
               'name': fetchedName,
               'artists': 'Example Artist',
               'total_tracks': 1,
+              'cover_url': 'https://example.test/selected.jpg',
               'editorial_notes': {
                 'standard': '<p>A <i>new direction</i> for the band.</p>',
                 'short': 'A new direction.',
@@ -69,7 +70,9 @@ void main() {
                 'id': 'example-song',
                 'name': 'Example Song',
                 'artists': 'Example Artist',
-                'album_name': '',
+                'album_name': nested ? 'Other edition' : '',
+                'album_id': 'other-album',
+                if (nested) 'cover_url': 'https://example.test/other.jpg',
                 'duration_ms': 180000,
               },
             ];
@@ -103,15 +106,62 @@ void main() {
             '<p>A <i>new direction</i> for the band.</p>',
           );
           expect(album.tracks!.single.albumName, expected);
+          expect(
+            album.tracks!.single.coverUrl,
+            'https://example.test/selected.jpg',
+          );
+          if (nested) expect(album.tracks!.single.albumId, 'example-album');
           expect(find.text(expected), findsWidgets);
           expect(requests, 1);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox());
-          await tester.pumpAndSettle();
+          // The album cover's palette read has a five-second timeout.
+          await tester.pump(const Duration(seconds: 6));
         },
       );
     }
   }
+
+  testWidgets('extension album without songs offers Retry', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.binding.setSurfaceSize(const Size(430, 1200));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    var requests = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'getProviderMetadata') return null;
+      requests++;
+      return jsonEncode({
+        'album_info': {'name': 'Example Album', 'artists': 'Example Artist'},
+        'track_list': <Object>[],
+      });
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.light),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ExtensionAlbumScreen(
+            extensionId: 'example-metadata',
+            albumId: 'example-album',
+            albumName: 'Album',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AlbumScreen), findsNothing);
+    expect(find.text('No tracks found'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(requests, 1);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    // Lets the lookup cache write its pending save.
+    await tester.pump(const Duration(seconds: 1));
+  });
 
   for (final mornye in [false, true]) {
     for (final discs in [1, 2]) {
@@ -186,7 +236,8 @@ void main() {
         }
         expect(tester.takeException(), isNull);
         await tester.pumpWidget(const SizedBox());
-        await tester.pumpAndSettle();
+        // Lets the lookup cache write its pending save.
+        await tester.pump(const Duration(seconds: 1));
       });
     }
   }

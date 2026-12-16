@@ -194,6 +194,73 @@ void main() {
     expect([for (final row in many) row['genre_name']], ['Jazz']);
   });
 
+  test('the single read gives what the two reads give', () async {
+    final keys = [
+      for (final id in ['d1', 'd5', 'd7', 'l2', 'l4', 'unknown'])
+        LibraryDatabase.matchKeyFor('Song $id', 'Artist'),
+    ];
+    for (final includeLocal in [true, false]) {
+      final both = await LibraryDatabase.instance.getGenresAndDetailsOfSongs(
+        keys,
+        includeLocal: includeLocal,
+      );
+      List<String> lines(
+        List<Map<String, Object?>> rows,
+        List<String> columns,
+      ) => [
+        for (final row in rows)
+          [row['match_key'], for (final c in columns) row[c]].join('|'),
+      ]..sort();
+
+      const genre = ['genre_name'];
+      const details = ['release_date', 'format', 'bit_depth', 'sample_rate'];
+      expect(
+        lines([
+          for (final row in both)
+            if (row['genre_name'] != '') row,
+        ], genre),
+        lines(
+          await LibraryDatabase.instance.getGenresOfSongs(
+            keys,
+            includeLocal: includeLocal,
+          ),
+          genre,
+        ),
+      );
+      expect(
+        lines(both, details),
+        lines(
+          await LibraryDatabase.instance.getDetailsOfSongs(
+            keys,
+            includeLocal: includeLocal,
+          ),
+          details,
+        ),
+      );
+    }
+  });
+
+  test('songs named by title and artist give their file details', () async {
+    String key(String id) => LibraryDatabase.matchKeyFor('Song $id', 'Artist');
+    Future<Set<Object?>> keys({required bool includeLocal}) async => {
+      for (final row in await LibraryDatabase.instance.getDetailsOfSongs([
+        for (final id in ['d1', 'd5', 'l2', 'unknown']) key(id),
+      ], includeLocal: includeLocal))
+        row['match_key'],
+    };
+
+    // Untagged songs are listed too; scanned ones only with local songs.
+    expect(await keys(includeLocal: true), {key('d1'), key('d5'), key('l2')});
+    expect(await keys(includeLocal: false), {key('d1'), key('d5')});
+    final row = (await LibraryDatabase.instance.getDetailsOfSongs([
+      key('l2'),
+    ], includeLocal: true)).single;
+    expect(
+      row.keys,
+      containsAll(['release_date', 'format', 'bit_depth', 'sample_rate']),
+    );
+  });
+
   test('a genre lists and counts exactly the songs of that genre', () async {
     expect(await _songIds('rock'), {'d1', 'd2', 'd3', 'd7', 'l1'});
     expect(await _songIds('pop'), {'d4', 'd7'});

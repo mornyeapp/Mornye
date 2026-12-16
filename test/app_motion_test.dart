@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/physics.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,6 +7,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart';
 
 void main() {
   test('spring curves start at rest and settle within their duration', () {
@@ -74,6 +77,8 @@ void main() {
       expect(spec.duration.inMilliseconds, inInclusiveRange(150, 800));
     }
     expect(peak(MornyeMotion.snappy), inExclusiveRange(1, 1.05));
+    expect(peak(MornyeMotion.glassPress), inExclusiveRange(1.01, 1.05));
+    expect(peak(MornyeMotion.glassMorph), inExclusiveRange(1.01, 1.04));
     // Most of the way early: a spring is not a slow ease.
     expect(MornyeMotion.standard.curve.transform(0.5), greaterThan(0.9));
     expect(
@@ -129,6 +134,180 @@ void main() {
       expect(spec.curve, Curves.easeOutCubic);
       expect(spec.duration, const Duration(milliseconds: 250));
     }
+  });
+
+  group('a steady start', () {
+    // One second at the test display's 60 frames a second.
+    const frame = 1 / 60;
+
+    // The caller disposes it: a test checks its tickers before tear down.
+    AnimationController run(WidgetTester tester) => AnimationController(
+      vsync: SteadyStartTicks(tester),
+      duration: const Duration(seconds: 1),
+    );
+
+    Future<void> onTime(WidgetTester tester, int frames) async {
+      for (var i = 0; i < frames; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    }
+
+    Matcher near(double value) => moreOrLessEquals(value, epsilon: 1e-5);
+
+    testWidgets('follows frames that come on time', (tester) async {
+      final controller = run(tester)..forward();
+      await tester.pump();
+      for (var i = 1; i <= 20; i++) {
+        await onTime(tester, 1);
+        expect(controller.value, near(0.016 * i));
+      }
+      controller.dispose();
+    });
+
+    testWidgets('a late frame near the start counts as one frame', (
+      tester,
+    ) async {
+      final controller = run(tester)..forward();
+      await tester.pump();
+      // The first frame took a fifth of the run, and the next one as long.
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(controller.value, near(frame));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(controller.value, near(frame * 2));
+      await onTime(tester, 10);
+      expect(controller.value, near(frame * 2 + 0.16));
+      // The run plays whole: it is not over when its own time is.
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(controller.isAnimating, isTrue);
+      expect(controller.value, near(frame * 2 + 0.96));
+      await onTime(tester, 1);
+      expect(controller.isCompleted, isTrue);
+      controller.dispose();
+    });
+
+    testWidgets('a late frame further in keeps the time it took', (
+      tester,
+    ) async {
+      final controller = run(tester)..forward();
+      await tester.pump();
+      await onTime(tester, 10);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(controller.value, near(0.36));
+      controller.dispose();
+    });
+
+    testWidgets('frames that stay slow are not waited for', (tester) async {
+      final controller = run(tester)..forward();
+      await tester.pump();
+      // A device at 20 frames a second: only the first three count as late.
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(controller.value, near(frame * 3 + 0.05 * 7));
+      controller.dispose();
+    });
+
+    testWidgets('each run counts from its own start', (tester) async {
+      final controller = run(tester)..forward();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      await onTime(tester, 10);
+      await tester.pump(const Duration(milliseconds: 1000));
+      expect(controller.isCompleted, isTrue);
+      controller.reverse();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(controller.value, near(1 - frame));
+      await onTime(tester, 1);
+      expect(controller.value, near(1 - frame - 0.016));
+      controller.dispose();
+    });
+
+    testWidgets('a value set by hand is not a late frame', (tester) async {
+      final controller = run(tester);
+      controller.value = 0.4;
+      expect(controller.value, 0.4);
+      controller.forward();
+      await tester.pump();
+      await onTime(tester, 1);
+      expect(controller.value, near(0.416));
+      controller.dispose();
+    });
+
+    AnimationController heldRun(WidgetTester tester, bool Function() held) =>
+        AnimationController(
+          vsync: SteadyStartTicks(tester, held: held),
+          duration: const Duration(seconds: 1),
+        );
+
+    testWidgets('a held run stays at its start, then plays whole', (
+      tester,
+    ) async {
+      var held = true;
+      final controller = heldRun(tester, () => held)..forward();
+      await tester.pump();
+      await onTime(tester, 5);
+      expect(controller.value, 0);
+      held = false;
+      await onTime(tester, 1);
+      expect(controller.value, near(0.016));
+      await onTime(tester, 10);
+      expect(controller.value, near(0.176));
+      controller.dispose();
+    });
+
+    testWidgets('a hold ends at its limit', (tester) async {
+      final controller = heldRun(tester, () => true)..forward();
+      await tester.pump();
+      await onTime(tester, 12);
+      expect(controller.value, 0);
+      // The thirteenth frame is past the limit.
+      await onTime(tester, 1);
+      expect(controller.value, near(0.016));
+      controller.dispose();
+    });
+
+    testWidgets('a run that has moved is not held', (tester) async {
+      var held = false;
+      final controller = heldRun(tester, () => held)..forward();
+      await tester.pump();
+      await onTime(tester, 5);
+      held = true;
+      await onTime(tester, 1);
+      expect(controller.value, near(0.096));
+      controller.dispose();
+    });
+
+    testWidgets('a route holds its entrance for a page that asks', (
+      tester,
+    ) async {
+      final navigator = GlobalKey<NavigatorState>();
+      await tester.pumpWidget(
+        MaterialApp(
+          navigatorKey: navigator,
+          home: const Scaffold(body: Text('Home')),
+        ),
+      );
+      final ready = Completer<void>();
+      final route = SteadyPageRoute<void>(
+        builder: (_) => const Scaffold(body: Text('Album')),
+      );
+      navigator.currentState!.push(route);
+      await tester.pump();
+      route.holdStart(ready.future);
+      await onTime(tester, 5);
+      expect(route.animation!.value, 0);
+      ready.complete();
+      await onTime(tester, 2);
+      expect(route.animation!.value, greaterThan(0));
+      // Asked again on its way in, it keeps going.
+      final moving = route.animation!.value;
+      route.holdStart(Completer<void>().future);
+      await onTime(tester, 2);
+      expect(route.animation!.value, greaterThan(moving));
+      await tester.pumpAndSettle();
+      expect(find.text('Album'), findsOneWidget);
+    });
   });
 
   group('Animation speed', () {
@@ -210,4 +389,65 @@ void main() {
       isNot(same(MornyeMotion.snappy)),
     );
   });
+
+  testWidgets(
+    'surfaceEntrance uses style springs, leaving curves, MotionPace and Reduce Motion',
+    (tester) async {
+      addTearDown(() => MotionPace.speed = 1);
+      Future<AnimationStyle?> readStyle(
+        ThemeData theme, {
+        bool reduceMotion = false,
+      }) async {
+        AnimationStyle? style;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: theme,
+            home: MediaQuery(
+              data: MediaQueryData(disableAnimations: reduceMotion),
+              child: Builder(
+                builder: (context) {
+                  style = AppMotion.surfaceEntrance(context);
+                  return const SizedBox();
+                },
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        return style;
+      }
+
+      final mornyeStyle = await readStyle(MornyeTheme.build(Brightness.light));
+      expect(mornyeStyle, isNotNull);
+      expect(mornyeStyle!.duration, MornyeMotion.slow.duration);
+      expect(mornyeStyle.curve, MornyeMotion.slow.curve);
+      expect(mornyeStyle.reverseDuration, MornyeMotion.fast.duration);
+      expect(mornyeStyle.reverseCurve, same(MornyeMotion.fastLeaving));
+      expect(
+        mornyeStyle.reverseCurve!.transform(0.75),
+        closeTo(MornyeMotion.fast.leaving.transform(0.75), 1e-9),
+      );
+
+      final materialStyle = await readStyle(AppTheme.light());
+      expect(materialStyle, isNotNull);
+      expect(materialStyle!.curve, isA<SpringCurve>());
+      expect(materialStyle.reverseCurve, isNotNull);
+      // Reversing must move fastest-first rather than holding near open.
+      expect(materialStyle.reverseCurve!.transform(0.75), lessThan(0.6));
+
+      MotionPace.speed = 2;
+      final fastMornye = await readStyle(MornyeTheme.build(Brightness.light));
+      expect(fastMornye!.duration, mornyeStyle.duration! * 0.5);
+      expect(fastMornye.reverseDuration, mornyeStyle.reverseDuration! * 0.5);
+      MotionPace.speed = 1;
+
+      for (final theme in [
+        AppTheme.light(),
+        MornyeTheme.build(Brightness.light),
+      ]) {
+        final reduced = await readStyle(theme, reduceMotion: true);
+        expect(reduced, AnimationStyle.noAnimation);
+      }
+    },
+  );
 }

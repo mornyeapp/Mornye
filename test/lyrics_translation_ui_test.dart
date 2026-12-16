@@ -28,9 +28,11 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
+import 'package:mornye/widgets/settings_form.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'lyrics_translation_provider_test.dart' show MemoryLyricsAiKeyStore;
@@ -722,8 +724,7 @@ void main() {
       await tester.tap(find.text('Save Translation to File'));
       await tester.pumpAndSettle();
 
-      String tag(int ms, String text) =>
-          '[x-translation:$ms:${base64.encode(utf8.encode(text))}]';
+      String tag(int ms, String text) => '[x-translated:$ms:$text]';
       expect(saved, [
         (
           '/music/Album/song.flac',
@@ -752,8 +753,7 @@ void main() {
     });
   }
 
-  String tag(String kind, int key, String text) =>
-      '[x-$kind:$key:${base64.encode(utf8.encode(text))}]';
+  String tag(int key, String text) => '[x-translated:$key:$text]';
 
   Future<
     ({
@@ -870,11 +870,11 @@ void main() {
       expect(saved, isEmpty);
       expect(sidecar.files, {
         '/music/Album/song.flac':
-            '[x-mlrc:1]\n'
+            '[x-mlrc:2]\n'
             'Hello there\n'
-            '${tag('translation', 0, 'de:Hello there')}\n'
+            '${tag(0, 'de:Hello there')}\n'
             'Second line\n'
-            '${tag('translation', 1, 'de:Second line')}\n',
+            '${tag(1, 'de:Second line')}\n',
       });
       expect(metadata.lyrics.lines.map((line) => line.translation), [
         'de:Hello there',
@@ -917,11 +917,11 @@ void main() {
 
     expect(sidecar.files, {
       '/music/Album/song.flac':
-          '[x-mlrc:1]\n'
+          '[x-mlrc:2]\n'
           '[00:00.00]Hello there\n'
-          '${tag('translation', 0, 'de:Hello there')}\n'
+          '${tag(0, 'de:Hello there')}\n'
           '[00:03.00]Second line\n'
-          '${tag('translation', 3000, 'de:Second line')}\n',
+          '${tag(3000, 'de:Second line')}\n',
     });
     expect(saved, isEmpty);
     // An automatic save stays quiet.
@@ -1061,6 +1061,35 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('the desktop form keeps unavailable actions as buttons', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1100, 1600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        mornye: true,
+        overrides: [
+          initialSettingsProvider.overrideWithValue(const AppSettings()),
+          lyricsAiKeyStoreProvider.overrideWithValue(MemoryLyricsAiKeyStore()),
+          lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+        ],
+        home: const MornyeSettingsForm(child: LyricsAiTranslationPage()),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    SettingsFormPushButton button(String title) =>
+        tester.widget<SettingsFormPushButton>(
+          find.widgetWithText(SettingsFormPushButton, title),
+        );
+    // Without a key and with nothing saved, both stay disabled buttons.
+    expect(button('Test Connection').onPressed, isNull);
+    expect(button('Clear Saved Translations').onPressed, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('settings save the key and test the connection ($mornye)', (
       tester,
@@ -1093,6 +1122,22 @@ void main() {
       expect(find.textContaining('sent to the provider'), findsOneWidget);
       expect(find.text('OpenAI'), findsOneWidget);
       expect(find.text('Default (gpt-6-luna)'), findsOneWidget);
+      // Greyed without a key, and says so.
+      expect(find.textContaining('Add an API key first.'), findsOneWidget);
+      double dimOf(String key) => tester
+          .widget<Opacity>(
+            find
+                .ancestor(
+                  of: find.byKey(ValueKey(key)),
+                  matching: find.byType(Opacity),
+                )
+                .first,
+          )
+          .opacity;
+      expect(dimOf('lyrics-ai-test'), 0.5);
+      // Nothing saved yet, so nothing to clear.
+      expect(find.text('No saved translations'), findsOneWidget);
+      expect(dimOf('lyrics-ai-clear'), 0.5);
 
       await tester.tap(find.byKey(const ValueKey('lyrics-ai-api-key')));
       await tester.pumpAndSettle();
@@ -1101,6 +1146,8 @@ void main() {
       await tester.pumpAndSettle();
       expect(keys.keys['openai'], 'sk-abcdef5678');
       expect(find.text('Saved, ends in 5678'), findsOneWidget);
+      expect(find.textContaining('Add an API key first.'), findsNothing);
+      expect(dimOf('lyrics-ai-test'), 1);
       // The key never reaches the settings JSON.
       final container = ProviderScope.containerOf(
         tester.element(find.byType(LyricsAiTranslationPage)),
@@ -1125,6 +1172,154 @@ void main() {
         findsOneWidget,
       );
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a greyed Add Romanization says why ($mornye)', (tester) async {
+      tester.view.physicalSize = const Size(420, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          mornye: mornye,
+          overrides: [
+            initialSettingsProvider.overrideWithValue(
+              const AppSettings(lyricsRomanize: false),
+            ),
+            lyricsAiKeyStoreProvider.overrideWithValue(
+              MemoryLyricsAiKeyStore(),
+            ),
+            lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+          ],
+          home: const LyricsAiTranslationPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final row = find.byKey(const ValueKey('lyrics-ai-romanize'));
+      await tester.ensureVisible(row);
+      await tester.pumpAndSettle();
+      final reason = find.descendant(
+        of: row,
+        matching: find.textContaining(
+          'Used only while Romanize lyrics is on in Lyrics settings.',
+        ),
+      );
+      expect(reason, findsOneWidget);
+
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(LyricsAiTranslationPage)),
+      );
+      container.read(settingsProvider.notifier).setLyricsRomanize(true);
+      await tester.pumpAndSettle();
+      expect(reason, findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the model sheet says why its list cannot load ($mornye)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          mornye: mornye,
+          overrides: [
+            initialSettingsProvider.overrideWithValue(const AppSettings()),
+            lyricsAiKeyStoreProvider.overrideWithValue(
+              MemoryLyricsAiKeyStore(),
+            ),
+            lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+          ],
+          home: const LyricsAiTranslationPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Default (gpt-6-luna)'));
+      await tester.pumpAndSettle();
+
+      final load = find.ancestor(
+        of: find.text('Load Models'),
+        matching: find.byType(ExpressiveButton),
+      );
+      expect(load, findsOneWidget);
+      expect(tester.widget<ExpressiveButton>(load).onPressed, isNull);
+      expect(find.text('Add an API key first.'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the model sheet asks for a model it has no default for '
+        '($mornye)', (tester) async {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          mornye: mornye,
+          overrides: [
+            initialSettingsProvider.overrideWithValue(
+              const AppSettings(
+                lyricsAiProvider: 'custom',
+                lyricsAiBaseUrl: 'http://localhost:11434/v1',
+              ),
+            ),
+            lyricsAiKeyStoreProvider.overrideWithValue(
+              MemoryLyricsAiKeyStore(),
+            ),
+            lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+          ],
+          home: const LyricsAiTranslationPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Model'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text('Enter a model ID first.'), findsOneWidget);
+      expect(find.text('Load Models'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      // Typing a model answers the request.
+      await tester.enterText(find.byType(EditableText), 'example-model');
+      await tester.pump();
+      expect(find.text('Enter a model ID first.'), findsNothing);
+    });
+
+    testWidgets('a rejected server address loses its error when edited '
+        '($mornye)', (tester) async {
+      tester.view.physicalSize = const Size(420, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(
+          mornye: mornye,
+          overrides: [
+            initialSettingsProvider.overrideWithValue(
+              const AppSettings(
+                lyricsAiProvider: 'custom',
+                lyricsAiBaseUrl: 'http://localhost:11434/v1',
+              ),
+            ),
+            lyricsAiKeyStoreProvider.overrideWithValue(
+              MemoryLyricsAiKeyStore(),
+            ),
+            lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+          ],
+          home: const LyricsAiTranslationPage(),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Server URL'));
+      await tester.pumpAndSettle();
+      const invalid = 'Enter a URL that starts with http:// or https://';
+      await tester.enterText(find.byType(EditableText), 'example');
+      await tester.tap(find.text('Save'));
+      await tester.pumpAndSettle();
+      expect(find.text(invalid), findsOneWidget);
+
+      await tester.enterText(find.byType(EditableText), 'http://example');
+      await tester.pump();
+      expect(find.text(invalid), findsNothing);
     });
 
     testWidgets('settings pick where translations are saved ($mornye)', (

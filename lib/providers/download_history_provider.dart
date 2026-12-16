@@ -98,6 +98,15 @@ bool historyItemsReferToSameStoredFile(
   ).any((key) => firstKeys.contains(key));
 }
 
+bool _differentAlbumEdition(
+  DownloadHistoryItem first,
+  DownloadHistoryItem second,
+) {
+  final a = first.albumName.trim().toLowerCase();
+  final b = second.albumName.trim().toLowerCase();
+  return a.isNotEmpty && b.isNotEmpty && a != b;
+}
+
 /// Compares every field [DownloadHistoryItem.toJson] persists.
 bool _sameHistoryItem(DownloadHistoryItem a, DownloadHistoryItem b) =>
     identical(a, b) ||
@@ -162,10 +171,16 @@ String? resolvePersistedHistoryQuality({
 }
 
 class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
-  DownloadHistoryNotifier({HistoryDatabase? database})
-    : _db = database ?? HistoryDatabase.instance;
+  DownloadHistoryNotifier({HistoryDatabase? database, bool? safFolders})
+    : _db = database ?? HistoryDatabase.instance,
+      _safFolders = safFolders ?? Platform.isAndroid;
+
+  /// Whether downloads in picked (SAF) folders can be inspected here.
+  final bool _safFolders;
 
   static const int _initialHistoryLoadLimit = 100;
+  static const int _inMemoryHistoryTrimTrigger = 300;
+  static const int _inMemoryHistoryTrimTarget = 200;
   static const int _safRepairMaxPerLaunch = 60;
   static const int _orphanCleanupMaxPerLaunch = 80;
   static const int _audioMetadataBackfillMaxPerLaunch = 24;
@@ -182,6 +197,9 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
   static const _audioProbeFailedPathsKey =
       'history_audio_probe_failed_paths_v1';
   static const _audioProbeFailedPathsMax = 300;
+  static const _audioMetadataProbedPathsKey =
+      'history_audio_metadata_probed_paths_v1';
+  static const _audioMetadataProbedPathsMax = 500;
   final HistoryDatabase _db;
   bool _isLoaded = false;
   bool _isSafRepairInProgress = false;
@@ -266,6 +284,11 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
         _reloadFuture = null;
       });
 
+  /// A read already in progress can hold a snapshot from before the native
+  /// worker committed the completed download.
+  Future<void> reloadAfterNativeWrite() =>
+      _enqueueHistoryWrite(_loadFromDatabase);
+
   /// Reloads history another writer may have changed, such as a native
   /// download that finished while the app was suspended. Unlike
   /// [reloadFromStorage], an unchanged snapshot publishes nothing, so Library
@@ -291,13 +314,8 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
   Future<({DownloadHistoryItem item, String? existingId})> _resolveHistoryItem(
     DownloadHistoryItem item,
   ) async {
-    DownloadHistoryItem? existing;
-    for (final candidate in state.lookupItems) {
-      if (historyItemsReferToSameStoredFile(candidate, item)) {
-        existing = candidate;
-        break;
-      }
-    }
+    DownloadHistoryItem? existing =
+        state.getById(item.id) ?? state.getByFilePath(item.filePath);
 
     if (existing == null) {
       final json = await _db.getById(item.id);
@@ -313,6 +331,14 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
       }
     }
 
+    // Extensionless lookup also finds converted files. A different release
+    // at a different physical path owns its own history entry.
+    if (existing != null &&
+        existing.id != item.id &&
+        _differentAlbumEdition(existing, item) &&
+        !physicalFilePathsMatch(existing.filePath, item.filePath)) {
+      existing = null;
+    }
     final incomingItem = existing != null && existing.id != item.id
         ? DownloadHistoryItem.fromJson(item.toJson()..['id'] = existing.id)
         : item;
@@ -368,23 +394,40 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     return (item: mergedItem, existingId: existing?.id);
   }
 
+  List<DownloadHistoryItem> _boundedHistoryItems(
+    List<DownloadHistoryItem> items,
+  ) => items.length >= _inMemoryHistoryTrimTrigger
+      ? items.sublist(0, _inMemoryHistoryTrimTarget)
+      : items;
+
   void _putResolvedHistoryInMemory(
     DownloadHistoryItem item,
     String? existingId,
   ) {
     if (existingId != null) {
-      final updatedItems = state.items
-          .where((candidate) => candidate.id != existingId)
-          .toList();
-      updatedItems.insert(0, item);
-      final updatedLookupItems = state.lookupItems
-          .where((candidate) => candidate.id != existingId)
-          .toList(growable: false);
+      final updatedItems = _boundedHistoryItems([
+        item,
+        ...state.items.where((candidate) => candidate.id != existingId),
+      ]);
+      final updatedLookupItems = _boundedHistoryItems([
+        item,
+        ...state.lookupItems.where((candidate) => candidate.id != existingId),
+      ]);
       state = state.copyWith(
         items: updatedItems,
-        lookupItems: [item, ...updatedLookupItems],
+        lookupItems: updatedLookupItems,
       );
       _historyLog.d('Updated existing history entry: ${item.trackName}');
+    } else if (state.items.length + 1 >= _inMemoryHistoryTrimTrigger ||
+        state.lookupItems.length + 1 >= _inMemoryHistoryTrimTrigger) {
+      final boundedItems = _boundedHistoryItems([item, ...state.items]);
+      final boundedLookup = _boundedHistoryItems([item, ...state.lookupItems]);
+      state = state.copyWith(
+        items: boundedItems,
+        lookupItems: boundedLookup,
+        totalCount: state.totalCount + 1,
+      );
+      _historyLog.d('Added new history entry: ${item.trackName}');
     } else {
       state = state.copyWithPrependedLookup(
         item,
@@ -414,11 +457,13 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
   Future<void> addToHistory(
     DownloadHistoryItem item, {
     bool preserveTrackVariant = false,
+    bool existingFile = false,
   }) => _enqueueHistoryWrite(
     () => _persistHistoryItem(
       item,
       'save to database',
       preserveTrackVariant: preserveTrackVariant,
+      existingFile: existingFile,
     ),
   );
 
@@ -451,11 +496,13 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
   Future<void> adoptNativeHistoryItem(
     DownloadHistoryItem item, {
     bool preserveTrackVariant = false,
+    bool existingFile = false,
   }) => _enqueueHistoryWrite(
     () => _persistHistoryItem(
       item,
       'adopt native history item',
       preserveTrackVariant: preserveTrackVariant,
+      existingFile: existingFile,
     ),
   );
 
@@ -477,9 +524,11 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     for (final update in updates) {
       final json = await _db.getById(update.original.id);
       if (json == null) continue;
-      final item = update.mergeInto(DownloadHistoryItem.fromJson(json));
-      if (item != null) merged.add(item);
+      final current = DownloadHistoryItem.fromJson(json);
+      final item = update.mergeInto(current);
+      if (item != null && !identical(item, current)) merged.add(item);
     }
+    if (merged.isEmpty) return;
     final persistedIds = await _db.updateExistingBatch(
       merged.map((item) => item.toJson()).toList(growable: false),
     );
@@ -491,8 +540,19 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     DownloadHistoryItem item,
     String action, {
     required bool preserveTrackVariant,
+    bool existingFile = false,
   }) async {
     try {
+      if (existingFile) {
+        final stored = await _db.findByPhysicalFilePath(item.filePath);
+        if (stored != null &&
+            _differentAlbumEdition(
+              DownloadHistoryItem.fromJson(stored),
+              item,
+            )) {
+          return;
+        }
+      }
       if (preserveTrackVariant) {
         await _db.upsert(item.toJson());
         _putInMemoryTrackVariant(item);
@@ -546,19 +606,23 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
 
   DownloadHistoryItem _putInMemoryTrackVariant(DownloadHistoryItem item) {
     final isReplacement = state.items.any((existing) => existing.id == item.id);
-    final items = [
+    final items = _boundedHistoryItems([
       item,
       ...state.items.where((existing) => existing.id != item.id),
-    ];
+    ]);
     final totalCount = isReplacement ? state.totalCount : state.totalCount + 1;
-    state = state.lookupItems.any((existing) => existing.id == item.id)
+    final exceedsLookupCap =
+        state.lookupItems.length + 1 >= _inMemoryHistoryTrimTrigger;
+    state =
+        state.lookupItems.any((existing) => existing.id == item.id) ||
+            exceedsLookupCap
         ? state.copyWith(
             items: items,
             totalCount: totalCount,
-            lookupItems: [
+            lookupItems: _boundedHistoryItems([
               item,
               ...state.lookupItems.where((existing) => existing.id != item.id),
-            ],
+            ]),
           )
         : state.copyWithPrependedLookup(
             item,
@@ -629,18 +693,36 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
   }
 
   Future<DownloadHistoryItem?> getByFilePathAsync(String filePath) async {
-    final targetKeys = buildPathMatchKeys(filePath);
-    if (targetKeys.isEmpty) return null;
-
-    for (final item in state.lookupItems) {
-      if (buildPathMatchKeys(item.filePath).any(targetKeys.contains)) {
-        return item;
-      }
-    }
+    final inMemory = state.getByFilePath(filePath);
+    if (inMemory != null) return inMemory;
 
     final json = await _db.findByFilePath(filePath);
     if (json == null) return null;
     return DownloadHistoryItem.fromJson(json);
+  }
+
+  /// Resolves many file paths using in-memory indexes first, then a single
+  /// batched SQLite query for any misses.
+  Future<Map<String, DownloadHistoryItem>> getByFilePathsAsync(
+    Iterable<String> filePaths,
+  ) async {
+    final result = <String, DownloadHistoryItem>{};
+    final misses = <String>[];
+    for (final path in filePaths) {
+      if (result.containsKey(path)) continue;
+      final inMemory = state.getByFilePath(path);
+      if (inMemory != null) {
+        result[path] = inMemory;
+      } else {
+        misses.add(path);
+      }
+    }
+    if (misses.isEmpty) return result;
+    final fromDb = await _db.findByFilePaths(misses);
+    for (final entry in fromDb.entries) {
+      result[entry.key] = DownloadHistoryItem.fromJson(entry.value);
+    }
+    return result;
   }
 
   Future<DownloadHistoryItem?> findByTrackAndArtistAsync(
@@ -676,6 +758,42 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
     final json = await _db.findExistingTrack(request);
     if (json == null) return null;
     return DownloadHistoryItem.fromJson(json);
+  }
+
+  /// Checks existence for many tracks in one batched SQLite CTE lookup after
+  /// hitting the in-memory indexes first.
+  Future<List<bool>> hasExistingBatchAsync(
+    List<HistoryLookupRequest> requests,
+  ) async {
+    if (requests.isEmpty) return const [];
+    final hits = List<bool>.filled(requests.length, false);
+    final missIndices = <int>[];
+    final missRequests = <HistoryLookupRequest>[];
+    for (var i = 0; i < requests.length; i++) {
+      final request = requests[i];
+      if (state.getBySpotifyId(request.spotifyId) != null) {
+        hits[i] = true;
+        continue;
+      }
+      final isrc = request.isrc?.trim();
+      if (isrc != null && isrc.isNotEmpty && state.getByIsrc(isrc) != null) {
+        hits[i] = true;
+        continue;
+      }
+      if (state.findByTrackAndArtist(request.trackName, request.artistName) !=
+          null) {
+        hits[i] = true;
+        continue;
+      }
+      missIndices.add(i);
+      missRequests.add(request);
+    }
+    if (missRequests.isEmpty) return hits;
+    final dbMatches = await _db.findExistingTracks(missRequests);
+    for (var i = 0; i < missIndices.length; i++) {
+      if (dbMatches[i] != null) hits[missIndices[i]] = true;
+    }
+    return hits;
   }
 
   Future<({DownloadHistoryItem item, int index})?> _historyItemForUpdate(
@@ -978,7 +1096,7 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
       }
     }
 
-    if (safEntries.isNotEmpty && Platform.isAndroid) {
+    if (safEntries.isNotEmpty && _safFolders) {
       final requests = <Map<String, dynamic>>[];
       for (final entry in safEntries) {
         final id = entry['id'] as String;
@@ -1010,7 +1128,10 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
           final id = entry['id'] as String;
           final result = resultsById[id];
           final status = result?['status'] as String? ?? 'unknown';
-          if (status == 'missing') {
+          // A folder that cannot be read, as on a removed SD card, proves
+          // nothing missing, but its files may be in the new folder by now.
+          final unreachable = recoverMovedFiles && status == 'unknown';
+          if (status == 'missing' || unreachable) {
             try {
               final moved = await DownloadFileRecovery(history: _db).recover(
                 entry['file_path'] as String,
@@ -1210,20 +1331,32 @@ class DownloadHistoryNotifier extends Notifier<DownloadHistoryState> {
       missingIds: result.orphanedIds.toSet(),
       previousSuspectIds: previousSuspectIds,
     );
+    final prefWrites = <Future<bool>>[];
     for (final id in checkedIds) {
       final key = '$_startupOrphanSuspectPrefix$id';
-      await prefs.remove('$_legacyStartupOrphanSuspectPrefix$id');
+      final legacyKey = '$_legacyStartupOrphanSuspectPrefix$id';
+      if (prefs.containsKey(legacyKey)) {
+        prefWrites.add(prefs.remove(legacyKey));
+      }
       if (decision.pendingIds.contains(id)) {
-        await prefs.setBool(key, true);
+        if (prefs.getBool(key) != true) {
+          prefWrites.add(prefs.setBool(key, true));
+        }
         _historyLog.d(
           'Deferring orphan removal until next pass: $id (${result.pathById[id] ?? ''})',
         );
-      } else {
-        await prefs.remove(key);
+      } else if (prefs.containsKey(key)) {
+        prefWrites.add(prefs.remove(key));
       }
     }
     for (final replacement in result.replacementPaths.entries) {
-      await prefs.remove('$_startupOrphanSuspectPrefix${replacement.key}');
+      final key = '$_startupOrphanSuspectPrefix${replacement.key}';
+      if (prefs.containsKey(key)) {
+        prefWrites.add(prefs.remove(key));
+      }
+    }
+    if (prefWrites.isNotEmpty) {
+      await Future.wait(prefWrites);
     }
 
     final confirmedOrphanIds = decision.confirmedIds.toList(growable: false);
@@ -1388,12 +1521,16 @@ final downloadHistoryProvider =
       DownloadHistoryNotifier.new,
     );
 
-HistoryLookupRequest historyLookupForTrack(Track track) {
+HistoryLookupRequest historyLookupForTrack(
+  Track track, {
+  bool matchAlbum = false,
+}) {
   return HistoryLookupRequest(
     spotifyId: track.id,
     isrc: track.isrc,
     trackName: track.name,
     artistName: track.artistName,
+    albumName: matchAlbum ? track.albumName : null,
   );
 }
 
@@ -1478,9 +1615,70 @@ class _VisibleHistoryBatchExistsNotifier extends Notifier<Set<String>> {
   late final List<_MemoryLookupKeys> _memoryKeys = request.tracks
       .map(_memoryLookupKeys)
       .toList(growable: false);
+  late final ({
+    Map<String, List<String>> bySpotifyId,
+    Map<String, List<String>> byIsrc,
+    Map<String, List<String>> byTrackArtist,
+  })
+  _reverseIndex = _buildReverseIndex();
   List<DownloadHistoryItem>? _mergedLookupItems;
   Set<String>? _mergedPersistedKeys;
   Set<String> _merged = const <String>{};
+
+  ({
+    Map<String, List<String>> bySpotifyId,
+    Map<String, List<String>> byIsrc,
+    Map<String, List<String>> byTrackArtist,
+  })
+  _buildReverseIndex() {
+    final bySpotifyId = <String, List<String>>{};
+    final byIsrc = <String, List<String>>{};
+    final byTrackArtist = <String, List<String>>{};
+    for (var i = 0; i < _memoryKeys.length; i++) {
+      final memory = _memoryKeys[i];
+      final lookupKey = _lookupKeys[i];
+      for (final candidate in memory.spotifyIds) {
+        (bySpotifyId[candidate] ??= <String>[]).add(lookupKey);
+      }
+      if (memory.isrc.isNotEmpty) {
+        (byIsrc[memory.isrc] ??= <String>[]).add(lookupKey);
+      }
+      if (memory.trackArtist.isNotEmpty) {
+        (byTrackArtist[memory.trackArtist] ??= <String>[]).add(lookupKey);
+      }
+    }
+    return (
+      bySpotifyId: bySpotifyId,
+      byIsrc: byIsrc,
+      byTrackArtist: byTrackArtist,
+    );
+  }
+
+  List<String>? _matchingLookupKeys(DownloadHistoryItem item) {
+    List<String>? matched;
+    void addAll(List<String>? keys) {
+      if (keys == null) return;
+      (matched ??= <String>[]).addAll(keys);
+    }
+
+    // Untrimmed, as the history indexes the full merge reads store them.
+    final spotifyId = item.spotifyId;
+    if (spotifyId != null && spotifyId.isNotEmpty) {
+      addAll(_reverseIndex.bySpotifyId[spotifyId]);
+    }
+    final isrc = item.isrc;
+    if (isrc != null && isrc.isNotEmpty) {
+      addAll(_reverseIndex.byIsrc[isrc]);
+    }
+    final trackArtist = DownloadHistoryState.trackArtistKey(
+      item.trackName,
+      item.artistName,
+    );
+    if (trackArtist.isNotEmpty) {
+      addAll(_reverseIndex.byTrackArtist[trackArtist]);
+    }
+    return matched;
+  }
 
   @override
   Set<String> build() {
@@ -1493,10 +1691,28 @@ class _VisibleHistoryBatchExistsNotifier extends Notifier<Set<String>> {
           data: (keys) => keys,
           orElse: () => const <String>{},
         );
+    final lookupItems = history.lookupItems;
+    final previousLookupItems = _mergedLookupItems;
     // The lookup indexes live and change with lookupItems, so revision bumps
     // and count refreshes cannot change which tracks are held in memory.
-    if (identical(history.lookupItems, _mergedLookupItems) &&
+    if (identical(lookupItems, previousLookupItems) &&
         identical(persistedKeys, _mergedPersistedKeys)) {
+      return _merged;
+    }
+    // One finished download prepends one row: match just that row against the
+    // request's reverse index instead of every requested track.
+    if (previousLookupItems != null &&
+        previousLookupItems.isNotEmpty &&
+        identical(persistedKeys, _mergedPersistedKeys) &&
+        lookupItems.length == previousLookupItems.length + 1 &&
+        identical(lookupItems[1], previousLookupItems.first) &&
+        identical(lookupItems.last, previousLookupItems.last)) {
+      final matched = _matchingLookupKeys(lookupItems.first);
+      _mergedLookupItems = lookupItems;
+      if (matched == null || matched.every(_merged.contains)) {
+        return _merged;
+      }
+      _merged = <String>{..._merged, ...matched};
       return _merged;
     }
     _merged = _mergeVisibleHistoryKeys(
@@ -1505,7 +1721,7 @@ class _VisibleHistoryBatchExistsNotifier extends Notifier<Set<String>> {
       _lookupKeys,
       persistedKeys,
     );
-    _mergedLookupItems = history.lookupItems;
+    _mergedLookupItems = lookupItems;
     _mergedPersistedKeys = persistedKeys;
     return _merged;
   }

@@ -26,6 +26,7 @@ PLATFORM_NAMES = {"ios": "IOS", "ios-simulator": "IOSSIMULATOR"}
 GO_SECTIONS = ("__gopclntab", "__go_buildinfo")
 GO_SYMBOLS = ("_GobackendSetAppVersion", "_crosscall2")
 RUST_SYMBOL = "_uniffi_mornye_mobile_"
+IOS_DEPLOYMENT_TARGET = "15.0"
 
 
 class AuditError(Exception):
@@ -72,7 +73,7 @@ def sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-def read_main_executable(app: Path) -> Path:
+def read_main_executable(app: Path, check_ios_target: bool = False) -> Path:
     plist_path = app / "Info.plist"
     if not plist_path.is_file():
         raise AuditError("missing Info.plist")
@@ -86,10 +87,26 @@ def read_main_executable(app: Path) -> Path:
         char in name for char in ("\x00", "/", "\\")
     ):
         raise AuditError("CFBundleExecutable must be a simple filename")
+    if check_ios_target and info.get("MinimumOSVersion") != IOS_DEPLOYMENT_TARGET:
+        raise AuditError(f"Runner MinimumOSVersion must be {IOS_DEPLOYMENT_TARGET}")
     executable = app / name
     if executable.is_symlink() or not executable.is_file():
         raise AuditError("missing main executable: " + name)
     return executable
+
+
+def check_ios_binary_target(relative: Path, load_commands: str) -> None:
+    # Older vendor binaries use LC_VERSION_MIN_IPHONEOS instead of LC_BUILD_VERSION.
+    versions = re.findall(
+        r"^\s*(?:minos\s+|cmd LC_VERSION_MIN_IPHONEOS\n\s*cmdsize \d+\n\s*version\s+)"
+        r"(\d+(?:\.\d+){0,2})\s*$", load_commands, re.MULTILINE
+    )
+    if not versions:
+        raise AuditError(f"{relative} has no iOS deployment target")
+    maximum = tuple(map(int, IOS_DEPLOYMENT_TARGET.split("."))) + (0,)
+    for version in versions:
+        if tuple(map(int, version.split("."))) > maximum:
+            raise AuditError(f"{relative} requires iOS {version}, above {IOS_DEPLOYMENT_TARGET}")
 
 
 def check_main_arches(executable: Path, expected: Sequence[str], platform: str) -> None:
@@ -162,7 +179,8 @@ def audit(app: Path, backend: str, archs: Sequence[str], platform: str, release:
           dsym: Optional[Path] = None) -> str:
     if not app.is_dir():
         raise AuditError(".app is not a directory: " + str(app))
-    executable = read_main_executable(app)
+    check_ios_target = release and platform == "ios" and backend == "rust"
+    executable = read_main_executable(app, check_ios_target)
     if not is_macho(executable):
         raise AuditError("main executable is not a Mach-O file")
     check_main_arches(executable, archs, platform)
@@ -189,6 +207,10 @@ def audit(app: Path, backend: str, archs: Sequence[str], platform: str, release:
         if path.is_symlink() or not path.is_file() or not is_macho(path):
             continue
         otool = run_xcrun("otool", "-l", str(path))
+        # The widget and Now Playing extensions run in separate processes and
+        # have their own deployment targets. Only check code loaded by Runner.
+        if check_ios_target and (path == executable or parts[0] == "Frameworks"):
+            check_ios_binary_target(relative, otool)
         nm = run_xcrun("nm", "-gU", str(path))
         macho.append((relative.as_posix(), otool, nm))
 

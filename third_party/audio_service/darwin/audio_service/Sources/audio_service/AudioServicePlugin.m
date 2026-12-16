@@ -32,6 +32,7 @@ static MPMediaItemArtwork* artwork = nil;
 static NSString *artworkPath = nil;
 static struct stat artworkFile;
 static NSMutableDictionary *nowPlayingInfo = nil;
+static BOOL nowPlayingPublishPending = NO;
 
 @implementation AudioServicePlugin {
     FlutterMethodChannel *_channel;
@@ -230,6 +231,7 @@ static NSMutableDictionary *nowPlayingInfo = nil;
         [commandCenter.togglePlayPauseCommand removeTarget:nil];
         [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nil;
         // The center holds none of these fields now; the next update sends all.
+        nowPlayingPublishPending = NO;
         [nowPlayingInfo removeAllObjects];
         processingState = ApsIdle;
         actionBits = 0;
@@ -283,7 +285,9 @@ static NSMutableDictionary *nowPlayingInfo = nil;
         artworkFile = file;
     }
 #if TARGET_OS_IPHONE
-    return [[MPMediaItemArtwork alloc] initWithImage: artImage];
+    return [[MPMediaItemArtwork alloc] initWithBoundsSize:artImage.size requestHandler:^UIImage* _Nonnull(CGSize aSize) {
+        return artImage;
+    }];
 #else
     return [[MPMediaItemArtwork alloc] initWithBoundsSize:artImage.size requestHandler:^NSImage* _Nonnull(CGSize aSize) {
         return artImage;
@@ -346,9 +350,20 @@ static NSMutableDictionary *nowPlayingInfo = nil;
     if (@available(iOS 10.0, macOS 10.12.2, *)) {
         updated |= [self updateNowPlayingField:MPNowPlayingInfoPropertyIsLiveStream value:mediaItem[@"isLive"]];
     }
-    if (updated || force) {
-        //NSLog(@"### updating nowPlayingInfo");
+    if (force) {
+        nowPlayingPublishPending = NO;
         center.nowPlayingInfo = nowPlayingInfo;
+    } else if (updated && !nowPlayingPublishPending) {
+        // Coalesce paired setState + setMediaItem calls (e.g. lyric ticks)
+        // into a single MediaRemote XPC write on the next main runloop turn.
+        nowPlayingPublishPending = YES;
+        dispatch_async(dispatch_get_main_queue(), ^{
+            // Stopping the service clears the flag, so a stopped session stays
+            // empty; an idle one that was just restored still shows its song.
+            if (!nowPlayingPublishPending) return;
+            nowPlayingPublishPending = NO;
+            [MPNowPlayingInfoCenter defaultCenter].nowPlayingInfo = nowPlayingInfo;
+        });
     }
   
     // TODO: List of all unused "nowPlayingInfo" keys, we might want to use these at some point:

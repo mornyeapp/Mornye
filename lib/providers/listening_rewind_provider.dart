@@ -17,8 +17,9 @@ final listeningRewindProvider = FutureProvider.autoDispose
       );
     });
 
-/// The Rewind the Library advertises today, or null. A window without any
-/// listening is not advertised, so the banner never opens an empty story.
+/// The Rewind the Library advertises today, or null. A window with less
+/// listening than a Rewind needs is not advertised, so the banner never
+/// opens an empty story.
 final listeningRewindSpotlightProvider =
     FutureProvider.autoDispose<ListeningRewindSpotlight?>((ref) async {
       final now = DateTime.now();
@@ -29,12 +30,8 @@ final listeningRewindSpotlightProvider =
       if (spotlight == null) return null;
       await listeningRecorder.flush();
       final range = ListeningRewindRange.of(spotlight.period, now);
-      final rows = await ListeningStatisticsStore.instance.read(
-        (db) => db.rawQuery(
-          'SELECT 1 FROM listening '
-          'WHERE day >= ? AND day < ? AND milliseconds > 0 LIMIT 1',
-          [listeningDay(range.start), listeningDay(range.end)],
-        ),
+      final hasStory = await ListeningStatisticsStore.instance.read(
+        (db) => listeningRewindHasStory(db, range),
       );
-      return rows.isEmpty ? null : spotlight;
+      return hasStory ? spotlight : null;
     });

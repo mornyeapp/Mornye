@@ -1,6 +1,6 @@
 //! Application metadata JSON, preserving the distinct legacy tag-reader JSON.
 
-use super::{AudioMetadata, read_audio_tags, read_container_format};
+use super::{AudioMetadata, CoverArt, read_container_format, read_tags_with_quality};
 use crate::media::{
     adts_quality, mp3_quality, ogg_quality, probe_mp4_quality, probe_quality, riff_quality,
 };
@@ -15,13 +15,24 @@ pub fn read_file_metadata(
     hint: &str,
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
+    read_file_metadata_with_cover(file, path, hint, None, check)
+}
+
+/// Read metadata and optionally capture embedded cover art in a single pass.
+pub fn read_file_metadata_with_cover(
+    file: &mut (impl Read + Seek),
+    path: &str,
+    hint: &str,
+    cover: Option<&mut Option<CoverArt>>,
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<Value, String> {
     check()?;
     let mut file = ObservedReader {
         file,
         check,
         failure: None,
     };
-    let result = read_metadata(&mut file, path, hint);
+    let result = read_metadata(&mut file, path, hint, cover);
     // Parsers tolerate absent/corrupt tags, but must not turn an OS error or
     // cancellation into success, even if the parser swallowed a read error.
     if let Some(error) = file.failure {
@@ -31,7 +42,12 @@ pub fn read_file_metadata(
     result
 }
 
-fn read_metadata(file: &mut (impl Read + Seek), path: &str, hint: &str) -> Result<Value, String> {
+fn read_metadata(
+    file: &mut (impl Read + Seek),
+    path: &str,
+    hint: &str,
+    mut cover: Option<&mut Option<CoverArt>>,
+) -> Result<Value, String> {
     let extension = file_metadata_extension(path, hint)?;
     let container = read_container_format(file, &extension[1..])?;
     let (mut format, mut codec) = match container {
@@ -48,11 +64,19 @@ fn read_metadata(file: &mut (impl Read + Seek), path: &str, hint: &str) -> Resul
         _ => unreachable!("validated metadata extension"),
     };
     let size = file.seek(SeekFrom::End(0)).map_err(|e| e.to_string())? as i64;
-    let mut metadata = read_audio_tags(file, container, &|| Ok(()));
+    let mut parsed_quality = None;
+    let mut metadata = read_tags_with_quality(
+        file,
+        container,
+        &|| Ok(()),
+        cover.as_deref_mut(),
+        Some(&mut parsed_quality),
+    );
     if format == "flac" && metadata.is_err() {
-        let fallback = read_audio_tags(file, "ogg", &|| Ok(()));
+        let fallback = read_tags_with_quality(file, "ogg", &|| Ok(()), cover, None);
         if fallback.is_ok() {
             metadata = fallback;
+            parsed_quality = None;
             format = "opus";
             codec = "opus";
         } else {
@@ -73,15 +97,24 @@ fn read_metadata(file: &mut (impl Read + Seek), path: &str, hint: &str) -> Resul
     result.insert("format".into(), format.into());
     result.insert("audio_codec".into(), codec.into());
     result.insert("duration".into(), 0.into());
-    file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
-    let quality = match format {
-        "flac" => probe_quality(file, &|| Ok(())),
-        "m4a" => probe_mp4_quality(file, &|| Ok(())),
-        "mp3" => mp3_quality(file, size),
-        "aac" => adts_quality(file, size),
-        "opus" => ogg_quality(file, size, path),
-        "wav" | "aiff" => riff_quality(file, size, format == "aiff"),
-        _ => return Ok(result.into()),
+    if format == "m4a"
+        && crate::media::mp4::has_video_track(file, extension == ".m4a").unwrap_or(false)
+    {
+        result.insert("isVideo".into(), true.into());
+    }
+    let quality = if let Some(quality) = parsed_quality {
+        Ok(quality)
+    } else {
+        file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+        match format {
+            "flac" => probe_quality(file, &|| Ok(())),
+            "m4a" => probe_mp4_quality(file, &|| Ok(())),
+            "mp3" => mp3_quality(file, size),
+            "aac" => adts_quality(file, size),
+            "opus" => ogg_quality(file, size, path),
+            "wav" | "aiff" => riff_quality(file, size, format == "aiff"),
+            _ => return Ok(result.into()),
+        }
     };
     if let Ok(quality) = quality {
         result.insert("sample_rate".into(), quality.sample_rate.into());
@@ -94,15 +127,8 @@ fn read_metadata(file: &mut (impl Read + Seek), path: &str, hint: &str) -> Resul
                 if !quality.codec.is_empty() {
                     result.insert("audio_codec".into(), quality.codec.into());
                 }
-                if size > 0 && quality.sample_rate > 0 && quality.total_samples > 0 {
-                    Some(
-                        (size as f64 * 8.0
-                            / (quality.total_samples as f64 / quality.sample_rate as f64)
-                            / 1000.0) as i64,
-                    )
-                } else {
-                    None
-                }
+                // Frames only: pictures and tags are not audio.
+                (quality.bitrate > 0).then(|| (quality.bitrate as f64 / 1000.0).round() as i64)
             }
             "m4a" => {
                 let mapped = match quality.codec.trim().to_lowercase().as_str() {
@@ -116,13 +142,9 @@ fn read_metadata(file: &mut (impl Read + Seek), path: &str, hint: &str) -> Resul
                 };
                 result.insert("format".into(), mapped.into());
                 result.insert("audio_codec".into(), quality.codec.into());
-                if quality.bitrate > 0 && !matches!(mapped, "flac" | "alac") {
-                    Some(quality.bitrate)
-                } else if quality.duration > 0 && size > 0 {
-                    Some((size as f64 * 8.0 / quality.duration as f64 / 1000.0) as i64)
-                } else {
-                    None
-                }
+                // The audio track's own samples, for ALAC as for AAC; covr is
+                // metadata.
+                (quality.bitrate > 0).then_some(quality.bitrate)
             }
             "mp3" | "aac" | "opus" if quality.bitrate > 0 => Some(quality.bitrate / 1000),
             _ => None,

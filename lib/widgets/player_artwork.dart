@@ -1,8 +1,11 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -18,6 +21,7 @@ class PlayerArtwork extends StatelessWidget {
   /// An HTTP(S) URL, file URI, absolute local artwork path, or `network://`
   /// cover reference.
   final String? artUri;
+  final String? trackAnimation;
   final ColorScheme colorScheme;
   final int? cacheWidth;
   final double iconSize;
@@ -31,21 +35,40 @@ class PlayerArtwork extends StatelessWidget {
   /// while it fades in.
   final AppMotionSpec? crossfadeScale;
 
+  /// A song file on this device whose own artwork shows when [artUri]
+  /// cannot load. Not read with [crossfade].
+  final String? songFile;
+
   const PlayerArtwork({
     super.key,
     required this.artUri,
+    this.trackAnimation,
     required this.colorScheme,
     this.cacheWidth,
     this.iconSize = 40,
     this.crossfade,
     this.crossfadeScale,
+    this.songFile,
   });
 
+  // A full-bleed cover is drawn about this tall against the screen's long side.
+  static const _fullBleedHeight = 0.66;
+  static const _transitionCacheMax = 2048;
+
   /// Share one full-size decode while artwork moves between player panels.
-  static int transitionCacheWidth(BuildContext context) =>
-      (MediaQuery.sizeOf(context).shortestSide *
-              MediaQuery.devicePixelRatioOf(context))
-          .round();
+  /// A full-bleed cover is scaled to its box's height and cropped at the
+  /// sides, so the decode must cover that height, not only the width.
+  static int transitionCacheWidth(BuildContext context) {
+    final size = MediaQuery.sizeOf(context);
+    final side = math.max(
+      size.shortestSide,
+      size.longestSide * _fullBleedHeight,
+    );
+    return (side * MediaQuery.devicePixelRatioOf(context)).round().clamp(
+      1,
+      _transitionCacheMax,
+    );
+  }
 
   Widget _placeholder() => Container(
     color: colorScheme.surfaceContainerHighest,
@@ -56,8 +79,49 @@ class PlayerArtwork extends StatelessWidget {
     ),
   );
 
+  /// What shows when the cover cannot load: the artwork inside [songFile]
+  /// when there is one, otherwise the placeholder.
+  Widget _unavailable(Widget placeholder) {
+    if (songFile == null) return placeholder;
+    return EmbeddedCoverFallback(
+      key: ValueKey(artUri),
+      songFile: songFile,
+      placeholder: placeholder,
+      builder: (_, preview) => Image(
+        image: coverImageProvider(preview, cacheWidth: cacheWidth)!,
+        fit: BoxFit.cover,
+        gaplessPlayback: true,
+        errorBuilder: (_, _, _) => placeholder,
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    final animation = trackAnimation;
+    if (animation != null &&
+        !MediaQuery.disableAnimationsOf(context) &&
+        TickerMode.valuesOf(context).enabled) {
+      return Consumer(
+        builder: (context, ref, _) {
+          if (!ref.watch(
+            settingsProvider.select((s) => s.motionArtworkEnabled),
+          )) {
+            return _still(context);
+          }
+          return Image(
+            key: ValueKey(animation),
+            image: coverImageProvider(animation, cacheWidth: cacheWidth)!,
+            fit: BoxFit.cover,
+            errorBuilder: (_, _, _) => _still(context),
+          );
+        },
+      );
+    }
+    return _still(context);
+  }
+
+  Widget _still(BuildContext context) {
     final motion = crossfade;
     if (motion != null &&
         motion.duration > Duration.zero &&
@@ -82,7 +146,7 @@ class PlayerArtwork extends StatelessWidget {
         fadeOutDuration: const Duration(milliseconds: 0),
         useOldImageOnUrlChange: true,
         placeholder: (_, _) => placeholder,
-        errorWidget: (_, _, _) => placeholder,
+        errorWidget: (_, _, _) => _unavailable(placeholder),
       );
     }
     final image = coverImageProvider(uri, cacheWidth: cacheWidth);
@@ -93,7 +157,7 @@ class PlayerArtwork extends StatelessWidget {
       image: image,
       fit: BoxFit.cover,
       gaplessPlayback: true,
-      errorBuilder: (_, _, _) => placeholder,
+      errorBuilder: (_, _, _) => _unavailable(placeholder),
     );
   }
 
@@ -128,10 +192,13 @@ class PlayerArtwork extends StatelessWidget {
 }
 
 class _ArtworkLayer {
-  _ArtworkLayer(this.uri, this.opacity);
+  _ArtworkLayer(this.uri, this.opacity, {this.swaps = false});
 
   final String? uri;
   final AnimationController opacity;
+
+  /// Arrived while the crossfade was hidden: shows at once when it can.
+  final bool swaps;
   final key = UniqueKey();
   bool shown = false;
 }
@@ -184,6 +251,17 @@ class _ArtworkCrossfadeState extends State<_ArtworkCrossfade>
   AnimationController _opacity(double value) =>
       AnimationController(vsync: this, value: value, duration: _total);
 
+  /// Whether the crossfade showed when it last checked. A cover that comes
+  /// while it is hidden, as under the full player, or in the frame it shows
+  /// again, swaps instead of fading in late.
+  bool _onScreen = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _onScreen = TickerMode.valuesOf(context).enabled;
+  }
+
   @override
   void didUpdateWidget(_ArtworkCrossfade oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -204,7 +282,7 @@ class _ArtworkCrossfadeState extends State<_ArtworkCrossfade>
         ..clear()
         ..add(base);
     }
-    _layers.add(_ArtworkLayer(widget.artUri, _opacity(0)));
+    _layers.add(_ArtworkLayer(widget.artUri, _opacity(0), swaps: !_onScreen));
     _showWhenUnavailable(_current);
   }
 
@@ -245,6 +323,11 @@ class _ArtworkCrossfadeState extends State<_ArtworkCrossfade>
     // Runs during build: start the fade once this frame is done.
     SchedulerBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !_layers.contains(layer)) return;
+      if (layer.swaps) {
+        layer.opacity.value = 1;
+        _dropBelow(layer);
+        return;
+      }
       final fade = layer.opacity.animateTo(1);
       fade.whenCompleteOrCancel(() {
         if (!mounted || !_layers.contains(layer)) return;

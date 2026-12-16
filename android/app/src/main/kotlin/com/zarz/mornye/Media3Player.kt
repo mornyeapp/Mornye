@@ -9,6 +9,7 @@ import android.media.MediaFormat
 import android.os.Build
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -20,19 +21,23 @@ import androidx.media3.common.PlaybackParameters
 import androidx.media3.common.Player
 import androidx.media3.common.TrackSelectionParameters.AudioOffloadPreferences
 import androidx.media3.common.util.UnstableApi
+import androidx.media3.decoder.ffmpeg.FfmpegAudioRenderer
 import androidx.media3.exoplayer.DecoderReuseEvaluation
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.RenderersFactory
+import androidx.media3.exoplayer.Renderer
 import androidx.media3.exoplayer.analytics.AnalyticsListener
 import androidx.media3.exoplayer.audio.AudioRendererEventListener
 import androidx.media3.exoplayer.audio.AudioSink
 import androidx.media3.exoplayer.audio.DefaultAudioSink
+import androidx.media3.exoplayer.audio.ForwardingAudioSink
 import androidx.media3.exoplayer.audio.MediaCodecAudioRenderer
 import androidx.media3.exoplayer.mediacodec.MediaCodecInfo
 import androidx.media3.exoplayer.mediacodec.MediaCodecSelector
 import androidx.media3.exoplayer.source.MediaSource
 import io.flutter.plugin.common.MethodCall
 import io.flutter.plugin.common.MethodChannel
+import java.io.IOException
 
 /**
  * Audio-only renderers for the media3 engine.
@@ -53,15 +58,50 @@ import io.flutter.plugin.common.MethodChannel
  *
  * Buffer size: see [MAX_BUFFERED_SPEED].
  */
-internal fun media3AudioRenderers(context: Context, skipSilence: () -> Boolean) =
-    RenderersFactory { handler, _, audioListener, _, _ ->
-        val sink = DefaultAudioSink.Builder(context)
+internal fun media3AudioRenderers(
+    context: Context,
+    parametric: ParametricEqualizerDsp,
+    clock: Media3PositionClock,
+    skipSilence: () -> Boolean,
+) = RenderersFactory { handler, _, audioListener, _, _ ->
+    fun sink() = ParametricEqualizerSink(
+        DefaultAudioSink.Builder(context)
             .setEnableFloatOutput(true)
             .setEnableAudioOutputPlaybackParameters(true)
             .setAudioTrackBufferSizeProvider(cappedSpeedBufferSize)
-            .build()
-        arrayOf(Media3AudioRenderer(context, handler, audioListener, sink, skipSilence))
+            .build(),
+        parametric,
+    )
+    val softwareSink = object : ForwardingAudioSink(sink()) {
+        override fun getFormatSupport(format: Format): Int {
+            if (skipSilence() && format.pcmEncoding == C.ENCODING_PCM_FLOAT) {
+                return AudioSink.SINK_FORMAT_UNSUPPORTED
+            }
+            return super.getFormatSupport(format)
+        }
+
+        override fun getCurrentPositionUs(sourceEnded: Boolean): Long {
+            val position = super.getCurrentPositionUs(sourceEnded)
+            if (position != AudioSink.CURRENT_POSITION_NOT_SET) clock.readAtMs = SystemClock.elapsedRealtime()
+            return position
+        }
     }
+    arrayOf<Renderer>(
+        Media3AudioRenderer(context, handler, audioListener, sink(), clock, skipSilence),
+        // Give the device decoder and encoded passthrough first choice. The
+        // software renderer decodes directly from the extractor's packets.
+        FfmpegAudioRenderer(handler, audioListener, softwareSink),
+    )
+}
+
+/**
+ * When media3 last refreshed the position the app reads (see
+ * [Media3Position]). It refreshes that value by reading the audio
+ * renderer's clock, which is where [readAtMs] is set.
+ */
+internal class Media3PositionClock {
+    @Volatile var readAtMs = 0L
+}
 
 /**
  * media3 asks every decoder for float PCM once the sink takes float, the
@@ -83,10 +123,16 @@ private class Media3AudioRenderer(
     handler: Handler?,
     listener: AudioRendererEventListener?,
     sink: AudioSink,
+    private val clock: Media3PositionClock,
     private val skipSilence: () -> Boolean,
 ) : MediaCodecAudioRenderer(context, MediaCodecSelector.DEFAULT, handler, listener, sink) {
     /** The mode the running decoder was configured with; playback thread only. */
     private var decoding16Bit: Boolean? = null
+
+    override fun getPositionUs(): Long {
+        clock.readAtMs = SystemClock.elapsedRealtime()
+        return super.getPositionUs()
+    }
 
     override fun getMediaFormat(
         format: Format,
@@ -208,6 +254,9 @@ internal class Media3Player(
     private var lastDurationMs: Long? = null
     private var nextItem = 0L
     private var equalizer: PlaybackEqualizer? = null
+
+    /** The parametric filters, which the platform equalizer cannot hold. */
+    private val parametric = ParametricEqualizerDsp()
     private var released = false
 
     /** Read by the renderer on media3's playback thread. */
@@ -216,8 +265,13 @@ internal class Media3Player(
     /** Auto until Dart sends `setSpatialAudio`. */
     private var spatialAudio = true
 
+    private val positionClock = Media3PositionClock()
+
+    /** When a seek or a song change last set the position outright. */
+    private var positionSetAtMs = 0L
+
     init {
-        exo = ExoPlayer.Builder(appContext, media3AudioRenderers(appContext) { skipSilence })
+        exo = ExoPlayer.Builder(appContext, media3AudioRenderers(appContext, parametric, positionClock) { skipSilence })
             .setLooper(looper)
             // The app owns focus (audio_session) and becoming-noisy handling.
             .setAudioAttributes(media3AudioAttributes(spatialAudio), false)
@@ -281,7 +335,8 @@ internal class Media3Player(
             val encoding = audioTrackConfig.encoding
             trace(
                 "output ${Media3Decoding.encodingName(pcmBits(encoding), encoding == C.ENCODING_PCM_FLOAT)} " +
-                    "${audioTrackConfig.sampleRate} Hz, buffer ${audioTrackConfig.bufferSize} bytes",
+                    "${audioTrackConfig.sampleRate} Hz, ${Integer.bitCount(audioTrackConfig.channelConfig)} ch, " +
+                    "buffer ${audioTrackConfig.bufferSize} bytes",
             )
         }
 
@@ -322,6 +377,7 @@ internal class Media3Player(
                 val position = call.argument<Number>("positionMs")?.toLong()
                     ?: return invalid(result, "positionMs is required")
                 exo.seekTo(position.coerceAtLeast(0))
+                positionSetAtMs = SystemClock.elapsedRealtime()
                 result.success(null)
             }
             "setVolume" -> {
@@ -343,7 +399,7 @@ internal class Media3Player(
                 )
                 result.success(null)
             }
-            "getPosition" -> result.success(if (queue.current == null) 0L else exo.currentPosition.coerceAtLeast(0))
+            "getPosition" -> result.success(if (queue.current == null) 0L else positionMs())
             "getDuration" -> result.success(if (queue.current == null) null else knownDuration())
             "queueNext" -> result.success(queueNext(
                 call.argument<String>("uri") ?: return invalid(result, "uri is required"),
@@ -437,9 +493,19 @@ internal class Media3Player(
         exo.setAudioAttributes(media3AudioAttributes(enabled), false)
         val state = exo.playbackState
         if (queue.current != null && pending == null && state != Player.STATE_IDLE && state != Player.STATE_ENDED) {
-            exo.seekTo(exo.currentPosition)
+            exo.seekTo(positionMs())
+            positionSetAtMs = SystemClock.elapsedRealtime()
         }
     }
+
+    /** media3's last refreshed position plus the time played since, see [Media3Position]. */
+    private fun positionMs(): Long = Media3Position.heard(
+        refreshedMs = exo.currentPosition,
+        playing = exo.isPlaying,
+        ageMs = SystemClock.elapsedRealtime() - maxOf(positionClock.readAtMs, positionSetAtMs),
+        speed = exo.playbackParameters.speed,
+        durationMs = exo.duration,
+    )
 
     private fun play() {
         stopped = false
@@ -489,28 +555,37 @@ internal class Media3Player(
         val id = "media3-${++nextItem}"
         return try {
             val built = sources.build(kind, id) { error ->
-                val code = loadErrorCode(error)
-                handler.post { onLoadFailed(id, code) }
+                handler.post { onLoadFailed(id, error) }
             }
             Item(id, built.descriptor, volume) to built.source
         } catch (error: Exception) {
-            Log.w(TAG, "Could not open a ${kind.label} source: ${error.javaClass.simpleName}")
+            reportFailure("Could not open a ${kind.label} source", error)
             null
         }
     }
 
     private fun setEqualizer(configuration: Map<String, Any?>) {
-        if (Build.VERSION.SDK_INT < 28) {
-            check(configuration["enabled"] != true) { "Equalizer requires Android 9 or later" }
-            return
-        }
-        if (configuration["enabled"] == true && equalizer == null) {
-            equalizer = PlaybackEqualizer(sessionId)
-        }
         try {
-            equalizer?.configure(configuration)
+            if (Build.VERSION.SDK_INT < 28) {
+                check(configuration["enabled"] != true) { "Equalizer requires Android 9 or later" }
+                parametric.disable()
+                return
+            }
+            // A normalization raise stays out of the filters, whose integer
+            // PCM would clip it, and goes to the platform's limiter.
+            val boost = (configuration["boostGain"] as? Number)?.toDouble() ?: 0.0
+            val inputGain = (configuration["inputGain"] as? Number)?.toDouble() ?: 0.0
+            parametric.configure(configuration + ("inputGain" to inputGain - boost))
+            // Its filters take the input gain with them, ahead of the
+            // platform effect: a boost must not clip integer PCM first.
+            val platform = if (parametric.active) configuration + ("inputGain" to boost) else configuration
+            if (configuration["enabled"] == true && equalizer == null) {
+                equalizer = PlaybackEqualizer(sessionId)
+            }
+            equalizer?.configure(platform)
         } catch (error: Exception) {
-            equalizer?.close()
+            parametric.disable()
+            if (Build.VERSION.SDK_INT >= 28) equalizer?.close()
             equalizer = null
             throw error
         }
@@ -580,10 +655,11 @@ internal class Media3Player(
      * It leaves the media3 playlist at once, so the current item plays to
      * its end (and a short one starts at all); the end then reports it.
      */
-    private fun onLoadFailed(id: String, code: Int) {
+    private fun onLoadFailed(id: String, error: IOException) {
         val next = queue.next ?: return
         if (released || next.id != id || next.failedCode != null) return
-        Log.w(TAG, "Queued source failed: ${PlaybackException.getErrorCodeName(code)}")
+        val code = loadErrorCode(error)
+        reportFailure("Queued source failed: ${PlaybackException.getErrorCodeName(code)}", error)
         next.failedCode = code
         removeAfterCurrent()
     }
@@ -618,7 +694,7 @@ internal class Media3Player(
 
     override fun onPlayerError(error: PlaybackException) {
         val code = error.errorCodeName
-        Log.w(TAG, "Playback failed: $code")
+        reportFailure("Playback failed: $code", error)
         val waiting = pending
         if (waiting != null) {
             pending = null
@@ -631,6 +707,12 @@ internal class Media3Player(
         emit(Media3Errors.errorEvent(code, current?.prepared == true))
         current?.prepared = false
         exo.playWhenReady = false
+    }
+
+    private fun reportFailure(context: String, error: Throwable) {
+        val message = "$context (${Media3Errors.diagnostic(error)})"
+        Log.w(TAG, message)
+        if (!released) emit(mapOf("event" to "trace", "level" to "error", "message" to message))
     }
 
     override fun onEvents(player: Player, events: Player.Events) {

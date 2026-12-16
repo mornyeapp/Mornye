@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -177,6 +178,48 @@ void main() {
     await tester.drag(find.byType(DesktopWindowDragArea), const Offset(40, 0));
     expect(calls, isEmpty);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('lyrics with nothing loaded say nothing plays '
+        '(Mornye: $mornye)', (tester) async {
+      tester.view.physicalSize = const Size(360, 248);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      desktopMiniPlayerOpen.value = true;
+      desktopMiniPlayerLyrics.value = true;
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            currentMediaItemProvider.overrideWithBuild(
+              (ref, notifier) => Stream.value(null),
+            ),
+            playbackStateProvider.overrideWith(
+              (ref) => Stream.value(PlaybackState()),
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: DesktopMiniPlayer(
+              metadataControllerFactory: () => PlayerMetadataController(
+                readMetadata: (_) async => const {},
+                parseLyrics: (raw) async => LyricsParser.parse(raw ?? ''),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('Nothing is playing'), findsOneWidget);
+      expect(find.text('No lyrics in this file'), findsNothing);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('word-timed TTML lines advance while playing', (tester) async {
     tester.view.physicalSize = const Size(360, 248);
@@ -532,7 +575,12 @@ void main() {
           .widget<Opacity>(find.byKey(ValueKey(key), skipOffstage: false))
           .opacity;
       for (var attempt = 0; attempt < 3; attempt++) {
-        await tester.tap(find.byKey(const ValueKey('desktop-player-mini')));
+        // The idle capsule has no More; its mini player is a menu command.
+        if (mornye) {
+          unawaited(toggleDesktopMiniPlayer());
+        } else {
+          await tester.tap(find.byKey(const ValueKey('desktop-player-mini')));
+        }
         await tester.pump();
         expect(opacity('desktop-mini-player-fade'), 0);
         expect(opacity('desktop-mini-player-shell-fade'), 1);
@@ -597,17 +645,20 @@ void main() {
       addTearDown(tester.view.resetDevicePixelRatio);
       final playback = StreamController<PlaybackState>();
       addTearDown(playback.close);
+      final items = StreamController<MediaItem?>();
+      addTearDown(items.close);
       PlaybackState pausedAt(int seconds) => PlaybackState(
         processingState: AudioProcessingState.ready,
         updatePosition: Duration(seconds: seconds),
       );
       playback.add(pausedAt(6));
+      items.add(_track);
       desktopMiniPlayerOpen.value = true;
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             currentMediaItemProvider.overrideWithBuild(
-              (ref, notifier) => Stream.value(_track),
+              (ref, notifier) => items.stream,
             ),
             playbackStateProvider.overrideWith((ref) => playback.stream),
           ],
@@ -619,7 +670,13 @@ void main() {
             supportedLocales: AppLocalizations.supportedLocales,
             home: DesktopMiniPlayer(
               metadataControllerFactory: () => PlayerMetadataController(
-                readMetadata: (_) async => {'lyrics': _lrc},
+                readMetadata: (path) async => {
+                  'lyrics': path.endsWith('next.flac')
+                      ? '[00:00.00]New opening\n[00:12.00]New ending'
+                      : '[00:10.00]Third line\n[00:00.00]First line\n'
+                            '[00:05.00]Other singer\n[00:05.00]Second line\n'
+                            '[bg:[00:05.00]Backing voice]\n[00:07.00]',
+                },
                 parseLyrics: (raw) async => LyricsParser.parse(raw!),
               ),
             ),
@@ -638,11 +695,39 @@ void main() {
       expect(calls.last.arguments, {'width': 360.0, 'height': 248.0});
       expect(find.text('Second line'), findsOneWidget);
       expect(find.text('Third line'), findsOneWidget);
+      expect(find.text('Other singer'), findsNothing);
+      expect(find.text('Backing voice'), findsNothing);
 
       playback.add(pausedAt(11));
       await tester.pumpAndSettle();
       expect(find.text('Second line'), findsNothing);
       expect(find.text('Third line'), findsOneWidget);
+
+      playback.add(pausedAt(5));
+      await tester.pumpAndSettle();
+      expect(find.text('Second line'), findsOneWidget);
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(DesktopMiniPlayer)),
+      );
+      await container
+          .read(themeProvider.notifier)
+          .setLyricsOffsetMs(1000, persist: false);
+      await tester.pumpAndSettle();
+      expect(find.text('First line'), findsOneWidget);
+      expect(find.text('Other singer'), findsOneWidget);
+      expect(find.text('Second line'), findsNothing);
+
+      items.add(
+        _track.copyWith(
+          id: 'next',
+          title: 'Next song',
+          extras: {'source': '/music/next.flac'},
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('New opening'), findsOneWidget);
+      expect(find.text('New ending'), findsOneWidget);
+      expect(find.text('First line'), findsNothing);
 
       await tester.tap(
         find.byKey(const ValueKey('desktop-mini-player-expand')),

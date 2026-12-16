@@ -35,15 +35,16 @@ const List<String> losslessResamplerQualityOptions = [
   'medium',
   'high',
   'very_high',
+  'ultra',
   'best',
 ];
 
-/// The levels [resampler] offers. SoXR starts at Medium: FFmpeg does not
-/// reach its two quickest recipes.
+/// The levels [resampler] offers. SoXR starts at Medium, as FFmpeg does not
+/// reach its two quickest recipes, and alone has Ultra; SWR has no Ultra.
 List<String> losslessResamplerQualityOptionsFor(String resampler) =>
     resampler == 'soxr'
-    ? losslessResamplerQualityOptions.sublist(1)
-    : losslessResamplerQualityOptions;
+    ? const ['medium', 'high', 'very_high', 'ultra', 'best']
+    : const ['fast', 'medium', 'high', 'very_high', 'best'];
 
 /// What a conversion used before the level could be chosen: the library's
 /// own SWR filter, and the most SoXR offers.
@@ -57,14 +58,20 @@ String defaultLosslessResamplerQuality(String resampler) =>
 const int soxrPrecisionBits = 33;
 const double soxrPassbandEndRatio = 0.95;
 
-/// SoXR precision in bits per level. 20 is SoX's High Quality recipe and 28
-/// its Very High Quality one.
+/// SoXR precision in bits per level. 20 is SoX's High Quality recipe, 28
+/// its Very High Quality one and 32 its highest named recipe. FFmpeg takes
+/// no more than 33 bits.
 int soxrPrecisionBitsFor(String quality) => switch (quality) {
   'medium' => 16,
   'high' => 20,
   'very_high' => 28,
+  'ultra' => 32,
   _ => soxrPrecisionBits,
 };
+
+/// The stopband rejection [bits] of SoXR precision reach, about 6.02 dB a
+/// bit, rounded down.
+int soxrRejectionDecibels(int bits) => (bits * 6.0206).floor();
 
 /// SWR filter length in taps per level; 32 is the library's own.
 int swrFilterSizeFor(String quality) => switch (quality) {
@@ -343,21 +350,27 @@ extension LosslessConversionLabelsL10n on AppLocalizations {
     'fast' => trackConvertResamplerQualityFast,
     'high' => trackConvertResamplerQualityHigh,
     'very_high' => trackConvertResamplerQualityVeryHigh,
+    'ultra' => trackConvertResamplerQualityUltra,
     'best' => trackConvertResamplerQualityBest,
     _ => trackConvertResamplerQualityMedium,
   };
 
   /// What a level means for [resampler], such as "64-tap filter" or "28-bit
-  /// precision, SoX VHQ".
+  /// precision (168 dB), SoX VHQ".
   String losslessResamplerQualityDetail(String resampler, String quality) {
     if (resampler != 'soxr') {
       return trackConvertResamplerSwrDetail(swrFilterSizeFor(quality));
     }
     final bits = soxrPrecisionBitsFor(quality);
+    final decibels = soxrRejectionDecibels(bits);
     return switch (quality) {
-      'high' => trackConvertResamplerSoxrPresetDetail(bits, 'HQ'),
-      'very_high' => trackConvertResamplerSoxrPresetDetail(bits, 'VHQ'),
-      _ => trackConvertResamplerSoxrDetail(bits),
+      'high' => trackConvertResamplerSoxrPresetDetail(bits, decibels, 'HQ'),
+      'very_high' => trackConvertResamplerSoxrPresetDetail(
+        bits,
+        decibels,
+        'VHQ',
+      ),
+      _ => trackConvertResamplerSoxrDetail(bits, decibels),
     };
   }
 }

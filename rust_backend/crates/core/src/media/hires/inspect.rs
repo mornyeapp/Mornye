@@ -351,12 +351,49 @@ impl StreamDetail {
         let Some(digest) = &mut self.digest else {
             return;
         };
-        let channels: Vec<&[i32]> = (0..block.channels()).map(|ch| block.channel(ch)).collect();
+        let duration = block.duration() as usize;
+        let num_channels = block.channels() as usize;
+        let bps = self.bytes_per_sample;
+        let total_bytes = duration * num_channels * bps;
         self.buffer.clear();
-        for frame in 0..block.duration() as usize {
-            for channel in &channels {
+        self.buffer.reserve(total_bytes);
+
+        if num_channels == 2 && bps == 2 {
+            let left = block.channel(0);
+            let right = block.channel(1);
+            for (&l, &r) in left[..duration].iter().zip(&right[..duration]) {
+                let lb = (l as i16).to_le_bytes();
+                let rb = (r as i16).to_le_bytes();
+                self.buffer.extend_from_slice(&[lb[0], lb[1], rb[0], rb[1]]);
+            }
+        } else if num_channels == 2 && bps == 3 {
+            let left = block.channel(0);
+            let right = block.channel(1);
+            for (&l, &r) in left[..duration].iter().zip(&right[..duration]) {
+                let lb = l.to_le_bytes();
+                let rb = r.to_le_bytes();
                 self.buffer
-                    .extend_from_slice(&channel[frame].to_le_bytes()[..self.bytes_per_sample]);
+                    .extend_from_slice(&[lb[0], lb[1], lb[2], rb[0], rb[1], rb[2]]);
+            }
+        } else if num_channels <= 8 {
+            let mut channels: [&[i32]; 8] = [&[]; 8];
+            for (ch, slot) in channels.iter_mut().enumerate().take(num_channels) {
+                *slot = block.channel(ch as u32);
+            }
+            let active = &channels[..num_channels];
+            for frame in 0..duration {
+                for channel in active {
+                    self.buffer
+                        .extend_from_slice(&channel[frame].to_le_bytes()[..bps]);
+                }
+            }
+        } else {
+            let channels: Vec<&[i32]> = (0..block.channels()).map(|ch| block.channel(ch)).collect();
+            for frame in 0..duration {
+                for channel in &channels {
+                    self.buffer
+                        .extend_from_slice(&channel[frame].to_le_bytes()[..bps]);
+                }
             }
         }
         digest.update(&self.buffer);

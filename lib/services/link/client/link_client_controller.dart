@@ -438,6 +438,11 @@ class LinkClientController extends Notifier<LinkClientState> {
       session.server.connectionId,
       reachable: session.issue != LinkSessionIssue.unreachable,
     );
+    unawaited(_syncLibraryOrigin(session));
+    if (session.server.publicAddressInvalid ||
+        session.issue == LinkSessionIssue.identityMismatch) {
+      unawaited(_disablePublicAddress(session));
+    }
     unawaited(_syncBackgroundConnection());
     if (!_connected) session.pause();
     _updateDiscovery();
@@ -452,6 +457,33 @@ class LinkClientController extends Notifier<LinkClientState> {
     }
   }
 
+  Future<void> _syncLibraryOrigin(LinkSession session) async {
+    final LinkPublicOriginClient? dynamicOrigin =
+        session is LinkPublicOriginClient
+        ? session as LinkPublicOriginClient
+        : null;
+    final origin =
+        dynamicOrigin?.activeOrigin ?? Uri.parse(session.server.address);
+    await _library.updateAddress(
+      session.server.connectionId,
+      origin.toString(),
+      clearCertificatePin: dynamicOrigin?.activeOriginUsesSystemTrust ?? false,
+      certificatePin: session.server.fingerprint,
+    );
+  }
+
+  Future<void> _disablePublicAddress(LinkSession session) => _serial(() async {
+    final record = state.servers
+        .where((server) => server.serverId == session.server.serverId)
+        .firstOrNull;
+    if (record == null || record.publicAddressInvalid || _disposed) return;
+    final updated = record.copyWith(publicAddressInvalid: true);
+    final servers = await _store.upsert(updated);
+    if (_disposed) return;
+    state = state.copyWith(servers: servers);
+    session.updateServer(updated);
+  });
+
   /// Stores what the host announced in its welcome (its platform and
   /// abilities) for labels and for the next start.
   Future<void> _rememberAnnounced(LinkServerRecord announced) =>
@@ -463,6 +495,7 @@ class LinkClientController extends Notifier<LinkClientState> {
         final updated = stored.announced(
           platform: announced.platform,
           features: announced.features,
+          suggestedPublicAddress: announced.suggestedPublicAddress,
         );
         if (identical(updated, stored)) return;
         final servers = await _store.upsert(updated);
@@ -661,7 +694,9 @@ class LinkClientController extends Notifier<LinkClientState> {
           .firstOrNull;
       // Another certificate under a known id is not followed anywhere.
       if (record == null || record.fingerprint != server.fingerprint) continue;
-      if (record.address != server.address) {
+      // A typed address stays: the one found here may not be reachable, and
+      // it is gone once the phone leaves this network.
+      if (record.address != server.address && !record.typedAddress) {
         unawaited(
           _serial(
             () => _move(
@@ -685,18 +720,21 @@ class LinkClientController extends Notifier<LinkClientState> {
     String serverId,
     String address, {
     required String fingerprint,
+    bool typed = false,
   }) async {
     final record = state.servers
         .where((s) => s.serverId == serverId)
         .firstOrNull;
     if (record == null ||
         record.fingerprint != fingerprint ||
-        record.address == address ||
+        (record.address == address && record.typedAddress == typed) ||
         _disposed) {
       return;
     }
-    _log.i('Computer ${record.name} moved to a new address');
-    final servers = await _store.updateAddress(serverId, address);
+    _log.i(
+      'Computer ${record.name} moved to a ${typed ? 'typed' : 'found'} address',
+    );
+    final servers = await _store.updateAddress(serverId, address, typed: typed);
     await _library.updateAddress(record.connectionId, address);
     if (_disposed) return;
     state = state.copyWith(servers: servers);
@@ -791,8 +829,12 @@ class LinkClientController extends Notifier<LinkClientState> {
   }
 
   /// Reuses a paired computer after a certificate-checked [probe], including
-  /// a manually entered new IP. A missing or refused key still needs a PIN.
-  Future<bool> reconnectPaired(LinkPairingTarget target) => _serial(() async {
+  /// a manually entered new IP ([typed]). A missing or refused key still
+  /// needs a PIN.
+  Future<bool> reconnectPaired(
+    LinkPairingTarget target, {
+    bool typed = false,
+  }) => _serial(() async {
     if (_disposed) return false;
     final record = state.servers
         .where((server) => server.serverId == target.info.serverId)
@@ -811,6 +853,7 @@ class LinkClientController extends Notifier<LinkClientState> {
       record.serverId,
       target.address,
       fingerprint: target.fingerprint,
+      typed: typed,
     );
     if (_disposed) return false;
     if (!active) {
@@ -826,11 +869,51 @@ class LinkClientController extends Notifier<LinkClientState> {
 
   /// Pairs with [target] using [pin]. On success the desktop is saved as a
   /// Subsonic network connection and, when enabled, added to Library and
-  /// scanned. Re-pairing replaces the stored key. Throws [LinkPairingException].
-  Future<LinkServerRecord> pair(LinkPairingTarget target, String pin) async {
+  /// scanned. Re-pairing replaces the stored key. [typed] says whether the
+  /// person typed the address; null keeps what a known computer had. Throws
+  /// [LinkPairingException].
+  Future<LinkServerRecord> pair(
+    LinkPairingTarget target,
+    String pin, {
+    bool? typed,
+  }) async {
     final result = await ref
         .read(linkPairingApiProvider)
         .pair(target, pin: pin, device: await _identity());
+    return _savePairingResult(target, result, typed: typed);
+  }
+
+  /// Asks an opted-in host to pair this phone after local approval, then
+  /// stores the same pinned connection as PIN pairing.
+  Future<LinkServerRecord> pairWithoutPin(
+    LinkPairingTarget target, {
+    required LinkPairingCancellation cancellation,
+    bool? typed,
+    void Function(bool pending)? onPending,
+  }) async {
+    if (target.info.features?.contains(LinkHostFeatures.pairRequest) != true) {
+      throw const LinkPairingException(LinkPairingError.incompatible);
+    }
+    final result = await ref
+        .read(linkPairingApiProvider)
+        .pairWithoutPin(
+          target,
+          device: await _identity(),
+          cancellation: cancellation,
+          onPending: onPending,
+        );
+    // An approval that arrives as the person cancels is not kept.
+    if (cancellation.isCancelled) {
+      throw const LinkPairingException(LinkPairingError.cancelled);
+    }
+    return _savePairingResult(target, result, typed: typed);
+  }
+
+  Future<LinkServerRecord> _savePairingResult(
+    LinkPairingTarget target,
+    LinkPairingResult result, {
+    required bool? typed,
+  }) async {
     final (record, connection) = await _serial(() async {
       final existing = state.servers
           .where((s) => s.serverId == result.serverId)
@@ -854,8 +937,10 @@ class LinkClientController extends Notifier<LinkClientState> {
         connectionId: connection.id,
         address: target.address,
         fingerprint: result.fingerprint,
+        typedAddress: typed ?? existing?.typedAddress ?? false,
         platform: target.info.platform,
         features: target.info.features,
+        suggestedPublicAddress: target.info.publicEndpoint?.url,
       );
       final servers = await _store.upsert(record);
       var active = state.activeServerId;
@@ -895,6 +980,40 @@ class LinkClientController extends Notifier<LinkClientState> {
     if (_disposed) return;
     state = state.copyWith(activeServerId: serverId);
     await _restartSession();
+  });
+
+  /// Saves or clears the public HTTPS origin explicitly configured for a
+  /// paired host. Its advertisement is only a suggested initial value.
+  Future<void> setPublicAddress(
+    String serverId,
+    String? address,
+  ) => _serial(() async {
+    final value = address?.trim();
+    final normalized = value == null || value.isEmpty
+        ? null
+        : linkPublicUrl(value);
+    if (value != null && value.isNotEmpty && normalized == null) {
+      throw const LinkException('invalid', 'Invalid public HTTPS origin');
+    }
+    final record = state.servers
+        .where((server) => server.serverId == serverId)
+        .firstOrNull;
+    if (record == null ||
+        (record.publicAddress == normalized && !record.publicAddressInvalid) ||
+        _disposed) {
+      return;
+    }
+    final servers = await _store.upsert(
+      record.copyWith(publicAddress: normalized, publicAddressInvalid: false),
+    );
+    if (_disposed) return;
+    state = state.copyWith(servers: servers);
+    final updated = servers
+        .where((server) => server.serverId == serverId)
+        .firstOrNull;
+    if (updated != null && state.activeServerId == serverId) {
+      _session?.updateServer(updated);
+    }
   });
 
   /// Forgets a paired desktop. With [removeLibrary] its network connection

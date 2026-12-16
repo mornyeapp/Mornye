@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/player_kinds/player_kind_state.dart'
+    show formatPlayerClock;
 
 /// Rolls only the changed digits, keeping the timeline labels steady in width.
 ///
@@ -14,11 +16,15 @@ class MornyePlaybackTime extends StatefulWidget {
     required this.seconds,
     required this.style,
     this.remaining = false,
+    this.hours = false,
   });
 
   final int seconds;
   final TextStyle? style;
   final bool remaining;
+
+  /// Counts hours past the first, as long episodes and books run.
+  final bool hours;
 
   @override
   State<MornyePlaybackTime> createState() => _MornyePlaybackTimeState();
@@ -86,7 +92,9 @@ class _MornyePlaybackTimeState extends State<MornyePlaybackTime> {
     super.dispose();
   }
 
-  String get _label => formatClock(widget.seconds);
+  String get _label => widget.hours
+      ? formatPlayerClock(widget.seconds)
+      : formatClock(widget.seconds);
 
   /// Roll time since [start] in multiples of [_roll].
   double _rollsSince(double start) =>
@@ -139,28 +147,38 @@ class _MornyePlaybackTimeState extends State<MornyePlaybackTime> {
 
   void _tick() {
     var rolling = false;
+    var removed = false;
     for (final slot in _slots.values) {
+      final count = slot.length;
       slot.removeWhere((digit) => !digit.entering && _valueOf(digit) == 0);
+      removed |= slot.length != count;
       rolling |= slot.any((digit) => !digit.entering || _valueOf(digit) < 1);
     }
-    if (!rolling) _clock.stop();
-    setState(() {});
+    if (!rolling) _settle();
+    if (removed || !rolling) setState(() {});
   }
 
   Widget _digit(_RollingDigit digit, String current, TextStyle style) {
-    final value = _valueOf(digit);
-    final curved = value == 0 || value == 1
-        ? value
-        : digit.curve!.transform(value);
+    final glyph = Text(digit.digit, style: style);
+    if (digit.entering && _valueOf(digit) == 1) return glyph;
     final direction = _increasing ? 0.7 : -0.7;
     final begin = digit.digit == current ? direction : -direction;
-    return Opacity(
+    // Only the moving glyphs follow the clock. Their text stays laid out
+    // while the translation and opacity advance.
+    return ListenableBuilder(
       key: ObjectKey(digit),
-      opacity: curved,
-      child: FractionalTranslation(
-        translation: Offset(0, begin * (1 - curved)),
-        child: Text(digit.digit, style: style),
-      ),
+      listenable: _clock,
+      child: glyph,
+      builder: (context, child) {
+        final value = _valueOf(digit);
+        final curved = value == 0 || value == 1
+            ? value
+            : digit.curve!.transform(value);
+        return FractionalTranslation(
+          translation: Offset(0, begin * (1 - curved)),
+          child: Opacity(opacity: curved, child: child),
+        );
+      },
     );
   }
 

@@ -32,7 +32,7 @@ impl<'a> Source<'a> {
 /// decorrelation undone, so each value is the stored sample. It cannot seek,
 /// so the frames before the window are decoded and skipped.
 fn read_flac_window(
-    reader: &mut claxon::FlacReader<BufReader<&mut File>>,
+    reader: &mut claxon::FlacReader<FlacStream<'_>>,
     start_frame: u64,
     frames: u64,
     channel: u32,

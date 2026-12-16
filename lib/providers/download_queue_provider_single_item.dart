@@ -376,15 +376,21 @@ class _DownloadRun {
     final baseFilenameFormat = n._shouldTreatAsSingleRelease(trackToDownload)
         ? n.state.singleFilenameFormat
         : n.state.filenameFormat;
-    effectiveFilenameFormat = n._filenameFormatForItem(
+    effectiveFilenameFormat = await n.filenameFormatForItem(
       item,
       baseFilenameFormat,
+      track: trackToDownload,
+      settings: settings,
+      quality: quality,
+      outputDir: effectiveOutputDir,
+      outputExt: safOutputExt,
+      saf: isSafMode,
     );
     qualityVariantCollisionOnly =
         item.preserveQualityVariant &&
         !_explicitQualityFilenameTokenPattern.hasMatch(baseFilenameFormat);
     if (isSafMode) {
-      final builtSafFileName = await n._buildSafFileNameForItem(
+      final builtSafFileName = await n._buildOutputFileNameForItem(
         item,
         trackToDownload,
         filenameFormat: effectiveFilenameFormat,
@@ -1584,12 +1590,6 @@ class _DownloadRun {
         ? null
         : await historyNotifier.getByFilePathAsync(path);
 
-    if (wasExisting && existingInHistory != null) {
-      _log.i(
-        'Track file already exists in library; refreshing its history metadata',
-      );
-    }
-
     if (path != null) {
       var historyFilePath = path;
       final audio = await resolveDownloadCompletionAudio(
@@ -1718,6 +1718,7 @@ class _DownloadRun {
                       lyricsAvailability.replayGainScanVersion,
                 ),
                 preserveTrackVariant: item.preserveQualityVariant,
+                existingFile: wasExisting,
               );
         },
         publish: () {
@@ -1800,8 +1801,17 @@ class _DownloadRun {
       return false;
     }
 
-    _log.e('Download failed: $errorMsg (type: $errorTypeStr)');
-    n._recordFailedDownload(item.id, error: errorMsg, errorType: errorType);
+    _log.e(
+      'Download failed: $errorMsg (type: $errorTypeStr, '
+      'providers tried: ${failure.providersTried ?? 'unknown'})',
+    );
+    n._recordFailedDownload(
+      item.id,
+      error: errorMsg,
+      errorType: errorType,
+      providersTried: failure.providersTried,
+      service: failure.service,
+    );
 
     try {
       await PlatformBridge.cleanupConnections();

@@ -18,7 +18,11 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
+import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
+
+import 'support/tooltip_finder.dart';
 
 class _CountedSettings extends EqualizerSettings {
   _CountedSettings(double preamp, this.serialized) : super(preamp: preamp);
@@ -37,6 +41,39 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     playbackEqualizer.value = const EqualizerSettings();
     playbackEqualizerError.value = null;
+  });
+
+  testWidgets('Mornye equalizer messages use the app glass', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EqualizerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Save preset'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(EditableText), 'Evening');
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(
+      find.ancestor(
+        of: find.text('Preset saved'),
+        matching: find.byType(MornyeGlassPanel),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('slider bursts serialize only the final persisted snapshot', (
@@ -103,9 +140,10 @@ void main() {
         );
         await tester.pumpAndSettle();
         final page = tester.widget<Scaffold>(find.byType(Scaffold));
-        final picker = find.byType(
-          mornye ? MornyeSegmentedControl : M3EButtonGroup,
-        );
+        // The band count, under the Graphic or Parametric choice.
+        final picker = find
+            .byType(mornye ? MornyeSegmentedControl : M3EButtonGroup)
+            .last;
         final bandPicker = tester.widget(picker);
         Widget bass() => mornye
             ? tester
@@ -169,9 +207,28 @@ void main() {
         for (final title in ['Preamp', 'Bass', 'Treble', 'Balance']) {
           expect(
             headers.firstWhere((header) => header.title == title).value,
-            title == 'Balance' ? '−0%' : '−0.0 dB',
+            title == 'Balance' ? 'Center' : '−0.0 dB',
           );
         }
+        // Balance names the side instead of a bare sign.
+        String balance() => tester
+            .widgetList<SliderValueHeader>(find.byType(SliderValueHeader))
+            .firstWhere((header) => header.title == 'Balance')
+            .value;
+        notifier.update(
+          container.read(equalizerProvider).settings.copyWith(balance: -0.2),
+        );
+        await tester.pump();
+        expect(balance(), '20% left');
+        notifier.update(
+          container.read(equalizerProvider).settings.copyWith(balance: 0.35),
+        );
+        await tester.pump();
+        expect(balance(), '35% right');
+        notifier.update(
+          container.read(equalizerProvider).settings.copyWith(balance: -0.0),
+        );
+        await tester.pump();
         final bandValue = mornye
             ? tester
                   .widgetList<MornyeLevelSlider>(find.byType(MornyeLevelSlider))
@@ -388,6 +445,144 @@ void main() {
     expect(save.width, lessThan(300));
   });
 
+  testWidgets('the desktop form picks a preset from a pop-up', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.dark),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const MornyeSettingsForm(child: EqualizerScreen()),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final popUp = find.byType(SettingsFormPopUp);
+    Finder shown(String label) =>
+        find.descendant(of: popUp, matching: find.text(label));
+    expect(shown('Flat'), findsOneWidget);
+    expect(find.text('Manage presets'), findsNothing);
+
+    await tester.tap(popUp);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Rock').last);
+    await tester.pumpAndSettle();
+    expect(container.read(equalizerProvider).settings.gains.first, 4);
+    expect(shown('Rock'), findsOneWidget);
+
+    // A tone matching no preset reads Custom; a saved one can be managed.
+    final notifier = container.read(equalizerProvider.notifier);
+    notifier.update(
+      container.read(equalizerProvider).settings.copyWith(preamp: -3),
+    );
+    await tester.pumpAndSettle();
+    expect(shown('Custom'), findsOneWidget);
+    notifier.savePreset('Desk');
+    await tester.pumpAndSettle();
+    expect(shown('Desk'), findsOneWidget);
+    expect(find.text('Manage presets'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('saving under a taken preset name asks before replacing', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EqualizerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final notifier = container.read(equalizerProvider.notifier);
+    notifier.savePreset('Desk');
+    notifier.update(
+      container.read(equalizerProvider).settings.copyWith(preamp: -3),
+    );
+    await tester.pumpAndSettle();
+    double savedPreamp() =>
+        container.read(equalizerProvider).presets.single.settings.preamp;
+    Future<void> saveAs(String name) async {
+      await tester.tap(find.text('Save preset'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(EditableText), name);
+      await tester.tap(find.text('Save').last);
+      await tester.pumpAndSettle();
+    }
+
+    await saveAs('Desk');
+    expect(find.text('Replace "Desk"?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(savedPreamp(), 0);
+    await saveAs('Desk');
+    await tester.tap(find.text('Replace'));
+    await tester.pumpAndSettle();
+    expect(savedPreamp(), -3);
+    expect(find.text('Preset saved'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('deleting a saved preset asks first', (tester) async {
+    tester.view.physicalSize = const Size(1200, 3000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final container = ProviderContainer();
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const EqualizerScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    container.read(equalizerProvider.notifier).savePreset('Desk');
+    await tester.pumpAndSettle();
+    await tester.tap(
+      find.byWidgetPredicate(
+        (widget) => widget is AppMenuButton && widget.tooltip == 'Presets',
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Manage presets'));
+    await tester.pumpAndSettle();
+    final delete = findByTooltip('Delete preset');
+    await tester.tap(delete.first);
+    await tester.pumpAndSettle();
+    expect(find.text('Delete "Desk"?'), findsOneWidget);
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(container.read(equalizerProvider).presets, isNotEmpty);
+    await tester.tap(delete.first);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Delete'));
+    await tester.pumpAndSettle();
+    expect(container.read(equalizerProvider).presets, isEmpty);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final mornye in [false, true]) {
     testWidgets(
       'EQ editing and dialogs fit a narrow screen with large text ($mornye)',
@@ -417,8 +612,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final picker = find.byType(
-          mornye ? MornyeSegmentedControl : M3EButtonGroup,
+        // The band count, not the Graphic or Parametric choice above it.
+        final picker = find.byWidgetPredicate(
+          (widget) => mornye
+              ? widget is MornyeSegmentedControl && widget.labels.length == 4
+              : widget is M3EButtonGroup && widget.actions.length == 4,
         );
         await tester.scrollUntilVisible(
           picker,

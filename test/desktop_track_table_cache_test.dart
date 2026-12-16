@@ -66,6 +66,8 @@ int _legacyCompare(TrackTableRow a, TrackTableRow b, TrackTableColumn column) {
     TrackTableColumn.title => text(a.title, b.title),
     TrackTableColumn.artist => text(a.artist, b.artist),
     TrackTableColumn.album => text(a.album, b.album),
+    TrackTableColumn.genre => text(a.genre, b.genre),
+    TrackTableColumn.favorite => 0,
     TrackTableColumn.duration => number(
       a.duration?.inMilliseconds,
       b.duration?.inMilliseconds,
@@ -131,6 +133,8 @@ const _labels = {
   TrackTableColumn.title: 'Title',
   TrackTableColumn.artist: 'Artist',
   TrackTableColumn.album: 'Album',
+  TrackTableColumn.genre: 'Genre',
+  TrackTableColumn.favorite: 'Loved',
   TrackTableColumn.quality: 'Quality',
   TrackTableColumn.duration: 'Duration',
 };

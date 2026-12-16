@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/utils/lyric_supplement_tags.dart';
 import 'package:xml/xml.dart';
 
 Uint8List _encodeLyricsInBackground(String raw) =>
@@ -169,6 +170,8 @@ class ParsedLyrics {
 class LyricsParser {
   LyricsParser._();
 
+  static String _normalizeInput(String raw) => raw.replaceAll('\u2800', ' ');
+
   // [mm:ss.xx] or [mm:ss.xxx] or [mm:ss]
   static final RegExp _lineTimeTag = RegExp(
     r'\[(\d{1,3}):(\d{1,2})(?:[.:](\d{1,3}))?\]',
@@ -207,10 +210,6 @@ class LyricsParser {
     r'^\[(ti|ar|al|by|offset|length|re|ve|tool|au|la|encoder|instrumental|x-[a-z0-9_-]+):.*\]$',
     caseSensitive: false,
   );
-  static final RegExp _supplementTag = RegExp(
-    r'^\[x-(romaji-words|romaji|translation-words|translation):(\d+):([^\]]*)\]$',
-    caseSensitive: false,
-  );
   static final RegExp _writerCredit = RegExp(
     r'^Written\s+by\s*:\s*(.+)$',
     caseSensitive: false,
@@ -238,7 +237,7 @@ class LyricsParser {
   }
 
   static ParsedLyrics parse(String? raw) {
-    final text = (raw ?? '').trim();
+    final text = _normalizeInput(raw ?? '').trim();
     if (text.isEmpty) return ParsedLyrics.empty;
 
     if (_looksLikeTtml(text)) {
@@ -260,22 +259,23 @@ class LyricsParser {
   /// remains the compatibility contract for old native builds and test hosts.
   static Future<ParsedLyrics> parseAsyncNative(String? raw) async {
     if (raw == null || raw.isEmpty) return ParsedLyrics.empty;
-    final inline = raw.length <= inlineNativeParseChars;
+    final normalized = _normalizeInput(raw);
+    final inline = normalized.length <= inlineNativeParseChars;
     Map<String, dynamic> result;
     try {
       final bytes = inline
-          ? utf8.encode(raw)
-          : await compute(_encodeLyricsInBackground, raw);
+          ? utf8.encode(normalized)
+          : await compute(_encodeLyricsInBackground, normalized);
       result = await PlatformBridge.runNativeDataJob({
         'operation': 'parse_lyrics',
       }, bytes: bytes);
     } on MissingPluginException {
-      return compute(_parseLyricsInBackground, raw);
+      return compute(_parseLyricsInBackground, normalized);
     } on PlatformException catch (error) {
       // Rust bounds its recursive XML tokenizer. The isolated compatibility
       // parser retains support for valid documents beyond that native limit.
       if (error.message?.contains('XML nesting exceeds') != true) rethrow;
-      return compute(_parseLyricsInBackground, raw);
+      return compute(_parseLyricsInBackground, normalized);
     }
     if (inline) return _hydrateParsedLyrics(result);
     return compute(_hydrateParsedLyrics, result);
@@ -385,26 +385,17 @@ class LyricsParser {
       final background = _backgroundLine.firstMatch(line.trim());
       if (background != null) line = background.group(1)!.trim();
 
-      final supplement = _supplementTag.firstMatch(line.trim());
+      final supplement = readLyricSupplementTag(line.trim());
       if (supplement != null) {
-        final time = int.tryParse(supplement.group(2)!);
-        try {
-          final value = utf8.decode(base64.decode(supplement.group(3)!)).trim();
-          if (time != null && value.isNotEmpty) {
-            final kind = supplement.group(1)!.toLowerCase();
-            if (kind.endsWith('-words')) {
-              final words = _parseSupplementWords(value);
-              if (words.isNotEmpty) {
-                (kind == 'romaji-words' ? romanizationWords : translationWords)
-                    .putIfAbsent(time, () => words);
-              }
-            } else {
-              final target = kind == 'romaji' ? romanization : translation;
-              target.putIfAbsent(time, () => value);
-            }
+        final (:kind, key: time, :text, :words) = supplement;
+        if (time != null) {
+          if (words.isNotEmpty) {
+            (kind == 'romaji-words' ? romanizationWords : translationWords)
+                .putIfAbsent(time, () => words);
+          } else if (text != null && text.isNotEmpty) {
+            final target = kind == 'romaji' ? romanization : translation;
+            target.putIfAbsent(time, () => text);
           }
-        } on FormatException {
-          // Optional corrupt metadata must not hide the original lyrics.
         }
         continue;
       }
@@ -582,37 +573,6 @@ class LyricsParser {
       }
     }
     return matched.map((time, match) => MapEntry(time, match.$2));
-  }
-
-  /// `[x-romaji-words:...]` and `[x-translation-words:...]` JSON.
-  static List<LyricWord> _parseSupplementWords(String raw) {
-    final value = jsonDecode(raw);
-    if (value is! List) return const [];
-    final words = <LyricWord>[];
-    for (final item in value) {
-      if (item case {
-        'text': final String text,
-        'startTimeMs': final int start,
-        'endTimeMs': final int end,
-      }) {
-        if (text.trim().isEmpty ||
-            start < 0 ||
-            end < start ||
-            (words.isNotEmpty && words.last.time.inMilliseconds > start)) {
-          return const [];
-        }
-        words.add(
-          LyricWord(
-            time: Duration(milliseconds: start),
-            end: Duration(milliseconds: end),
-            text: text,
-          ),
-        );
-      } else {
-        return const [];
-      }
-    }
-    return words;
   }
 
   static List<LyricWord> _shiftWords(List<LyricWord> words, int offsetMs) {

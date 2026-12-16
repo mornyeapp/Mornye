@@ -3,6 +3,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
+import 'package:mornye/widgets/settings_form.dart';
 
 /// Keeps touch-first tablets on the bottom navigation used by phones. A rail
 /// is reserved for genuinely desktop-width windows; the old 600dp threshold
@@ -21,6 +22,40 @@ bool useNavigationRailForWidth(double width) =>
 /// The Material theme follows Material's expanded window class.
 bool useMaterialNavigationRailForWidth(double width) =>
     width >= expandedLayoutBreakpoint;
+
+/// The narrowest window that holds the player's cover beside its controls.
+const double playerTwoPaneMinWidth = 560;
+
+/// Windows shorter than this cannot stack a full cover over the player's
+/// controls, and have no height for a page's large title. Every phone's
+/// main screen is taller; cover screens run from about 370 to 460.
+const double shortWindowHeight = 480;
+
+/// A flip phone's cover screen, or a phone's half of a split screen.
+bool isShortWindow(Size size) => size.height < shortWindowHeight;
+
+/// The most a large window's long side may exceed its short side and still
+/// count as square: a foldable's inner screen is 1.04 to 1.25, while a
+/// tablet held upright is 1.33 or more and keeps one column.
+const double playerSquareMaxAspect = 1.3;
+
+/// Whether the full player puts the cover beside the controls: a window
+/// wider than tall with room for two panes, or a large, nearly square one,
+/// as a foldable's inner screen held either way.
+bool playerLandscape(Size size) =>
+    (size.width > size.height && size.width >= playerTwoPaneMinWidth) ||
+    (size.shortestSide >= 600 &&
+        size.longestSide <= size.shortestSide * playerSquareMaxAspect);
+
+/// Whether the full player is one short column, a small cover beside the
+/// title over the controls: a flip phone's cover screen, a split screen half.
+bool playerShort(Size size) => !playerLandscape(size) && isShortWindow(size);
+
+/// The largest side of the full player's cover card. A tablet has room for a
+/// larger cover than a phone, where 360 already fills the width. Divided by
+/// the Interface size, so the cover stays as large on screen at any setting.
+double playerCoverMaxSize(Size size, {double userScale = 1}) =>
+    (size.shortestSide * userScale >= 600 ? 520 : 360) / userScale;
 
 /// Explicit horizontal safe spacing for controls drawn in full-bleed detail
 /// headers. iOS reports no left/right safe-area inset in portrait, so toolbar
@@ -56,17 +91,32 @@ EdgeInsets _scaledInsets(EdgeInsets value, double divisor) => EdgeInsets.only(
 /// The scale [AdaptiveUiScaler] applies below it: one logical pixel there
 /// covers [scale] logical pixels of the window.
 class AdaptiveUiScale extends InheritedWidget {
-  const AdaptiveUiScale({super.key, required this.scale, required super.child});
+  const AdaptiveUiScale({
+    super.key,
+    required this.scale,
+    this.userScale = 1,
+    required super.child,
+  });
 
   final double scale;
+
+  /// The part of [scale] that is the Interface size setting.
+  final double userScale;
 
   /// 1 outside an [AdaptiveUiScaler].
   static double of(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<AdaptiveUiScale>()?.scale ?? 1;
 
+  /// The Interface size setting; 1 outside an [AdaptiveUiScaler].
+  static double userOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<AdaptiveUiScale>()
+          ?.userScale ??
+      1;
+
   @override
   bool updateShouldNotify(AdaptiveUiScale oldWidget) =>
-      scale != oldWidget.scale;
+      scale != oldWidget.scale || userScale != oldWidget.userScale;
 }
 
 /// Scales the complete app surface on tablets and TVs, and by the Interface
@@ -98,17 +148,20 @@ class _AdaptiveUiScalerState extends State<AdaptiveUiScaler> {
 
   @override
   Widget build(BuildContext context) {
-    final mediaQuery = MediaQuery.of(context);
+    // Check size alone before subscribing to the full MediaQueryData so the
+    // default unscaled root does not rebuild on every keyboard inset frame.
+    final size = MediaQuery.sizeOf(context);
     final scale =
-        (isAndroidTv ? 1.15 : adaptiveUiScaleForSize(mediaQuery.size)) *
-        widget.userScale;
+        (isAndroidTv ? 1.15 : adaptiveUiScaleForSize(size)) * widget.userScale;
     final content = AdaptiveUiScale(
       key: _contentKey,
       scale: scale,
+      userScale: widget.userScale,
       child: widget.child,
     );
     if (scale == 1) return content;
 
+    final mediaQuery = MediaQuery.of(context);
     final scaledSize = Size(
       mediaQuery.size.width / scale,
       mediaQuery.size.height / scale,
@@ -154,31 +207,42 @@ double wideInsetForWidth(
   double contentMaxWidth = defaultWideContentMaxWidth,
 }) => maxWidth > contentMaxWidth ? (maxWidth - contentMaxWidth) / 2 : 0;
 
-/// Horizontal inset that centers full-width list content on tablets/landscape;
-/// zero on phones, so rows stop stretching across the whole screen. Mornye
-/// desktop pages run across the whole content pane and center
-/// only past [desktopContentMaxWidth]. Material desktop pages center past
+/// Horizontal inset that centers full-width list content on a very wide
+/// window; zero on phones and on most tablets, whose pages fill the screen.
+/// Mornye pages run across the whole content pane and center only past
+/// [desktopContentMaxWidth]. Material pages center past
 /// [desktopMaterialContentMaxWidth], so long lists keep a reading width
-/// instead of stretching across a wide window.
-double wideListInset(BuildContext context, {double? contentMaxWidth}) =>
-    wideInsetForWidth(
-      // Width only, so a height change does not rebuild the caller.
-      MediaQuery.widthOf(context),
-      contentMaxWidth:
-          contentMaxWidth ??
-          (isDesktopPlatform
-              ? (context.isMornye
-                    ? desktopContentMaxWidth
-                    : desktopMaterialContentMaxWidth)
-              : defaultWideContentMaxWidth),
-    );
+/// instead of stretching across a wide window. In the Mornye desktop
+/// Settings form, content starts at the form column's edge.
+double wideListInset(BuildContext context, {double? contentMaxWidth}) {
+  // Width only, so a height change does not rebuild the caller.
+  final width = MediaQuery.widthOf(context);
+  if (contentMaxWidth == null && MornyeSettingsForm.of(context)) {
+    final inset = settingsFormColumn(width).left + SettingsFormMetrics.edge;
+    return inset > 16 ? inset - 16 : 0;
+  }
+  return wideInsetForWidth(
+    width,
+    contentMaxWidth:
+        contentMaxWidth ??
+        (context.isMornye
+            ? desktopContentMaxWidth
+            : desktopMaterialContentMaxWidth),
+  );
+}
 
 /// The Home tab's extra side inset. Material desktop runs Home across the
 /// whole pane, as M3 panes do, with the 24dp margin of expanded and larger
 /// windows (the 16dp phone edge plus 8), so its cover shelves reach the
-/// edge; elsewhere Home centers with [wideListInset].
-double homeContentInset(BuildContext context) =>
-    isDesktopPlatform && !context.isMornye ? 8 : wideListInset(context);
+/// edge; elsewhere Home centers with [wideListInset]. Mornye desktop adds 10
+/// for the reference app's 34pt page margin.
+double homeContentInset(BuildContext context) => isDesktopPlatform
+    ? (context.isMornye ? wideListInset(context) + 10 : 8)
+    : wideListInset(context);
+
+/// A Mornye page's side margin: the reference phone's 20 pt on a phone or
+/// tablet. A computer keeps its own 24.
+double mornyePageMargin() => isDesktopPlatform ? 24 : 20;
 
 const double desktopContentMaxWidth = 1600;
 
@@ -215,18 +279,47 @@ const double searchCoverGap = 16;
 /// The height of a Mornye Top Results card.
 const double searchTopResultHeight = 80;
 
+/// The height of a Recently Searched tile on a Mornye computer, as the
+/// reference app sets its sideways row.
+const double searchDesktopRecentHeight = 70;
+
 /// Mornye Top Results cards across a pane [width] wide.
 int searchTopResultColumns(double width) => width >= 840 ? 3 : 2;
 
+/// Whether Search takes the Mornye computer layout: Home's shelf measures,
+/// flat rows and 15 pt headings.
+bool searchMornyeDesktop(BuildContext context) =>
+    context.isMornye && isDesktopPlatform;
+
+/// A flat result row on a Mornye computer, as an Up Next row measures.
+const double searchDesktopRowHeight = 48;
+
+/// The space between columns of flat result rows, as desktop row grids set.
+const double searchDesktopRowGap = 26;
+
+/// Columns of flat result rows across a pane [width] wide.
+int searchDesktopRowColumns(double width) => width >= 840
+    ? 3
+    : width >= 520
+    ? 2
+    : 1;
+
+/// The space between covers of a search shelf: Home's 20 pt on a Mornye
+/// computer.
+double searchShelfGap(BuildContext context) =>
+    searchMornyeDesktop(context) ? 20 : searchCoverGap;
+
 /// The cover side of a search shelf in a pane [paneWidth] wide. Mornye sizes
 /// covers to the pane with the next one peeking: a little over
-/// four albums or five artists.
+/// four albums or five artists. A Mornye computer takes Home's 204 pt
+/// covers, with five artists in the room of four albums.
 double searchShelfExtentFor(
   BuildContext context,
   double paneWidth, {
   required bool round,
 }) {
   if (!context.isMornye) return searchCoverShelfExtent;
+  if (isDesktopPlatform) return round ? 160 : 204;
   final content = paneWidth - 2 * searchCoverEdge(context);
   final perPane = round ? 5.2 : 4.17;
   return ((content + searchCoverGap) / perPane - searchCoverGap).clamp(
@@ -254,6 +347,8 @@ double searchCoverTextHeight(BuildContext context) {
   final scaler = MediaQuery.textScalerOf(context);
   double line(TextStyle? style, double fallback) =>
       scaler.scale(style?.fontSize ?? fallback) * (style?.height ?? 1.3);
+  // Home's cover captions: two 12 pt lines on 15 pt, 7 pt under the cover.
+  if (searchMornyeDesktop(context)) return 7 + 2 * scaler.scale(15) + 4;
   // The cover gap, both lines with the gap between them, and slack for
   // fonts whose line box runs past their nominal height.
   return 8 +
@@ -266,7 +361,12 @@ double searchCoverTextHeight(BuildContext context) {
 /// The side margin of search result grids and shelves: the section titles'
 /// inset, so covers line up under them.
 double searchCoverEdge(BuildContext context) =>
-    (context.isMornye ? 20 : 16) + homeContentInset(context);
+    (searchMornyeDesktop(context)
+        ? 24
+        : context.isMornye
+        ? 20
+        : 16) +
+    homeContentInset(context);
 
 /// Scales fixed sizes with the shortest screen side, clamped to [min]..[max].
 double responsiveScale({

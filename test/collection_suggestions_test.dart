@@ -134,16 +134,69 @@ void main() {
       );
       expect(source?.extensionId, 'example.related');
       expect(source?.related, isTrue);
+      expect(source?.searchExtensionId, 'example.search');
     });
 
-    test('picks the related extension most seeds came from', () {
+    test('searches with the related extension itself when it can', () {
+      final source = collectionSuggestionSource(
+        ExtensionState(
+          extensions: [
+            _extension('example.search', metadata: true),
+            _extension('example.both', related: true, metadata: true),
+          ],
+          metadataProviderPriority: const ['example.search', 'example.both'],
+        ),
+        [_track('Song', 'Artist')],
+      );
+      expect(source?.extensionId, 'example.both');
+      expect(source?.searchExtensionId, 'example.both');
+    });
+
+    test('picks the related extension the person ranked first', () {
+      final seeds = [
+        _track('A', 'Artist', source: 'example.second'),
+        _track('B', 'Artist', source: 'example.second'),
+        _track('C', 'Artist', source: 'example.first'),
+      ];
+      ExtensionState state(List<String> priority) => ExtensionState(
+        extensions: [
+          _extension('example.first', related: true),
+          _extension('example.second', related: true),
+        ],
+        metadataProviderPriority: priority,
+      );
+      // The order wins over where most seeds came from.
+      expect(
+        collectionSuggestionSource(
+          state(const ['example.first', 'example.second']),
+          seeds,
+        )?.extensionId,
+        'example.first',
+      );
+      expect(
+        collectionSuggestionSource(
+          state(const ['example.second', 'example.first']),
+          seeds,
+        )?.extensionId,
+        'example.second',
+      );
+      // A ranked extension comes before one the order leaves out.
+      expect(
+        collectionSuggestionSource(
+          state(const ['example.first']),
+          seeds,
+        )?.extensionId,
+        'example.first',
+      );
+    });
+
+    test('unranked related extensions go by where most seeds came from', () {
       final source = collectionSuggestionSource(
         ExtensionState(
           extensions: [
             _extension('example.first', related: true),
             _extension('example.second', related: true),
           ],
-          metadataProviderPriority: const ['example.first', 'example.second'],
         ),
         [
           _track('A', 'Artist', source: 'example.second'),
@@ -524,6 +577,53 @@ void main() {
       expect(queries, ['Artist A', 'Artist B']);
       expect(result.related, isFalse);
       expect(result.tracks.map((t) => t.name), ['Hit']);
+    });
+
+    for (final failing in [true, false]) {
+      test('searches the artists when the related extension '
+          '${failing ? 'fails' : 'has no songs like these'}', () async {
+        final queries = <String>[];
+        final result = await loadCollectionSuggestions(
+          tracks: tracks,
+          source: const CollectionSuggestionSource(
+            extensionId: 'example.related',
+            related: true,
+            searchExtensionId: 'example.search',
+          ),
+          round: 0,
+          // A song the collection already has is no suggestion.
+          related: (_, _, _) async => failing
+              ? throw StateError('HTTP 404')
+              : [_map('Mine', 'Artist A')],
+          search: (id, query) async {
+            expect(id, 'example.search');
+            queries.add(query);
+            return [_map('By $query', query)];
+          },
+        );
+        expect(queries, ['Artist A', 'Artist B']);
+        expect(result.related, isFalse);
+        expect(result.tracks.map((t) => t.name), [
+          'By Artist A',
+          'By Artist B',
+        ]);
+      });
+    }
+
+    test('a failing related extension still fails without a search', () {
+      expect(
+        loadCollectionSuggestions(
+          tracks: tracks,
+          source: const CollectionSuggestionSource(
+            extensionId: 'example.related',
+            related: true,
+          ),
+          round: 0,
+          related: (_, _, _) async => throw StateError('HTTP 404'),
+          search: (_, _) => fail('nothing to search with'),
+        ),
+        throwsStateError,
+      );
     });
 
     test('is empty for an empty collection', () async {

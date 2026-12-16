@@ -3,7 +3,9 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -11,6 +13,7 @@ import 'package:mornye/utils/extension_session_callback.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -148,14 +151,38 @@ Future<bool> openPendingExtensionVerification(
   }
 }
 
+/// The name [extensionId] shows in the app, or the id while it is unknown.
+String extensionVerificationName(String extensionId, [BuildContext? context]) {
+  final id = extensionId.trim();
+  final scope = context ?? AppNavigationService.rootNavigatorKey.currentContext;
+  if (scope == null || !scope.mounted) return id;
+  try {
+    final extensions = ProviderScope.containerOf(
+      scope,
+      listen: false,
+    ).read(extensionProvider).extensions;
+    for (final extension in extensions) {
+      if (extension.id != id) continue;
+      final name = extension.displayName.trim();
+      return name.isEmpty ? id : name;
+    }
+  } on StateError {
+    // No provider scope above this context.
+  }
+  return id;
+}
+
 void showExtensionVerificationUnavailable(String extensionId) {
   final context = AppNavigationService.rootNavigatorKey.currentContext;
   if (context == null || !context.mounted) return;
-  ScaffoldMessenger.maybeOf(context)?.showSnackBar(
-    SnackBar(
-      content: Text(context.l10n.extensionVerificationUnavailable(extensionId)),
-      duration: const Duration(seconds: 8),
+  showAppSnackBar(
+    context,
+    content: Text(
+      context.l10n.extensionVerificationUnavailable(
+        extensionVerificationName(extensionId, context),
+      ),
     ),
+    duration: const Duration(seconds: 8),
   );
 }
 
@@ -187,8 +214,8 @@ Timer? scheduleExtensionVerificationHelpDialog(
 /// [cancellationSignal] completes, all local waiting resources are released
 /// and the method returns false without waiting for the timeout.
 ///
-/// [awaitForeground], if given, is awaited first — passed the trimmed
-/// [extensionId] — before opening the challenge; used by callers that must
+/// [awaitForeground], if given, is awaited first (passed the trimmed
+/// [extensionId]) before opening the challenge; used by callers that must
 /// defer verification until the app is foregrounded (launching a browser
 /// from the background is blocked by the OS).
 Future<bool> openVerificationAndAwaitGrant(
@@ -308,6 +335,9 @@ Future<bool> showExtensionVerificationHelpDialog(
       ? l10n.extensionVerificationHelpMessageManual
       : l10n.extensionVerificationHelpMessageWaiting;
   final normalizedExtensionId = extensionId.trim();
+  final requestedBy = l10n.extensionVerificationRequestedBy(
+    extensionVerificationName(normalizedExtensionId, context),
+  );
   BuildContext? activeDialogContext;
   var closeRequested = false;
   void closeDialog() {
@@ -329,6 +359,9 @@ Future<bool> showExtensionVerificationHelpDialog(
     unawaited(cancellationSignal.then((_) => closeDialog()));
   }
   var clipboardGrantInFlight = false;
+  // Results show in the dialog: a page message would sit behind its barrier.
+  String? notice;
+  var noticeIsError = false;
   late final StreamSubscription<ExtensionSessionGrantEvent> grantSub;
   grantSub = PlatformBridge.extensionSessionGrantEvents()
       .where(
@@ -355,29 +388,52 @@ Future<bool> showExtensionVerificationHelpDialog(
         return StatefulBuilder(
           builder: (dialogContext, setDialogState) => AppAlertDialog(
             title: Text(title),
-            content: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Text(message),
-                const SizedBox(height: 16),
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: Theme.of(
-                      dialogContext,
-                    ).colorScheme.surfaceContainerHigh,
-                    borderRadius: BorderRadius.circular(8),
+            // The content scrolls on a short screen; the result stays on top.
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (notice case final notice?) ...[
+                    Text(
+                      notice,
+                      key: const ValueKey('extension-verification-notice'),
+                      style: Theme.of(dialogContext).textTheme.bodyMedium
+                          ?.copyWith(
+                            color: noticeIsError
+                                ? Theme.of(dialogContext).colorScheme.error
+                                : Theme.of(
+                                    dialogContext,
+                                  ).colorScheme.onSurfaceVariant,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+                  Text(
+                    requestedBy,
+                    style: Theme.of(dialogContext).textTheme.labelLarge,
                   ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: SelectableText(
-                      authUri.toString(),
-                      maxLines: 4,
-                      minLines: 1,
+                  const SizedBox(height: 8),
+                  Text(message),
+                  const SizedBox(height: 16),
+                  DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Theme.of(
+                        dialogContext,
+                      ).colorScheme.surfaceContainerHigh,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: SelectableText(
+                        authUri.toString(),
+                        maxLines: 4,
+                        minLines: 1,
+                      ),
                     ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
             actions: [
               ExpressiveButton(
@@ -396,13 +452,10 @@ Future<bool> showExtensionVerificationHelpDialog(
                         Clipboard.setData(
                           ClipboardData(text: authUri.toString()),
                         );
-                        ScaffoldMessenger.maybeOf(dialogContext)?.showSnackBar(
-                          SnackBar(
-                            content: Text(
-                              dialogL10n.extensionVerificationLinkCopied,
-                            ),
-                          ),
-                        );
+                        setDialogState(() {
+                          notice = dialogL10n.extensionVerificationLinkCopied;
+                          noticeIsError = false;
+                        });
                       },
                 child: Text(dialogL10n.extensionVerificationCopyLink),
               ),
@@ -414,14 +467,21 @@ Future<bool> showExtensionVerificationHelpDialog(
                 onPressed: clipboardGrantInFlight
                     ? null
                     : () async {
-                        setDialogState(() => clipboardGrantInFlight = true);
-                        await _completeSessionGrantFromClipboard(
+                        setDialogState(() {
+                          clipboardGrantInFlight = true;
+                          notice = null;
+                        });
+                        final error = await _completeSessionGrantFromClipboard(
                           dialogContext,
                           extensionId,
                           authUri,
                         );
                         if (dialogContext.mounted) {
-                          setDialogState(() => clipboardGrantInFlight = false);
+                          setDialogState(() {
+                            clipboardGrantInFlight = false;
+                            notice = error;
+                            noticeIsError = true;
+                          });
                         }
                       },
                 child: Text(dialogL10n.extensionVerificationPasteCallback),
@@ -453,56 +513,42 @@ Future<bool> showExtensionVerificationHelpDialog(
   return true;
 }
 
-Future<void> _completeSessionGrantFromClipboard(
+/// Completes the grant from a pasted callback. Returns why it did not, for
+/// the help dialog that stays open; success closes it and shows on the page.
+Future<String?> _completeSessionGrantFromClipboard(
   BuildContext context,
   String extensionId,
   Uri verificationUri,
 ) async {
   final messenger = ScaffoldMessenger.maybeOf(context);
+  final l10n = context.l10n;
   try {
     final data = await Clipboard.getData(Clipboard.kTextPlain);
     final text = data?.text?.trim() ?? '';
     final parsed = parseExtensionSessionGrantCallback(text);
-    if (parsed == null) {
-      messenger?.showSnackBar(
-        const SnackBar(content: Text('No verification callback found')),
-      );
-      return;
-    }
+    if (parsed == null) return l10n.extensionVerificationNoCallback;
 
     final expectedState = extensionCallbackStateFromVerificationUri(
       verificationUri,
     );
     if (expectedState == null || parsed.state != expectedState) {
-      messenger?.showSnackBar(
-        const SnackBar(
-          content: Text('This callback does not match the active verification'),
-        ),
-      );
-      return;
+      return l10n.extensionVerificationCallbackMismatch;
     }
 
     final success = await PlatformBridge.completeExtensionSessionGrant(
       extensionId.trim(),
       parsed.grant,
     );
-    if (!context.mounted) return;
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(
-          success ? 'Verification completed' : 'Verification failed',
-        ),
-      ),
-    );
+    if (!success) return l10n.extensionVerificationFailed;
+    if (context.mounted) {
+      messenger?.showSnackBar(
+        SnackBar(content: Text(l10n.extensionVerificationCompleted)),
+      );
+    }
+    return null;
   } catch (e) {
-    if (!context.mounted) return;
-    messenger?.showSnackBar(
-      SnackBar(
-        content: Text(
-          'Verification callback failed: ${context.friendlyError(e)}',
-        ),
-      ),
-    );
+    if (!context.mounted) return null;
+    return l10n.extensionVerificationCallbackError(context.friendlyError(e));
   }
 }
 

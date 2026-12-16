@@ -15,6 +15,8 @@ import 'package:mornye/widgets/material_player_layout.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
 
+import 'support/empty_lyrics_sidecar.dart';
+
 MediaItem _item(String id, {String? source}) => MediaItem(
   id: id,
   title: id,
@@ -48,7 +50,11 @@ void main() {
     tester,
   ) async {
     final read = Completer<Map<String, dynamic>>();
-    final metadata = PlayerMetadataController(readMetadata: (_) => read.future);
+    final metadata = PlayerMetadataController(
+      sidecar: const EmptyLyricsSidecar(),
+      lrcFile: const EmptyLyricsSidecar(),
+      readMetadata: (_) => read.future,
+    );
     final seekPreview = PlaybackSeekPreview();
     final playback = StreamController<PlaybackState>.broadcast();
     addTearDown(metadata.dispose);
@@ -138,6 +144,8 @@ void main() {
   ) async {
     final read = Completer<Map<String, dynamic>>();
     final metadata = PlayerMetadataController(
+      sidecar: const EmptyLyricsSidecar(),
+      lrcFile: const EmptyLyricsSidecar(),
       readMetadata: (path) => path.startsWith('content://')
           ? read.future
           : Future.value({'title': 'Second tags'}),

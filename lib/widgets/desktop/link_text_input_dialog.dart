@@ -17,6 +17,8 @@ Future<String?> showLinkTextInputDialog(
   TextInputType? keyboardType,
 }) => showAppDialog<String>(
   context: context,
+  // A stray tap beside the dialog would drop the typed text.
+  barrierDismissible: false,
   builder: (context) => _LinkTextInputDialog(
     title: title,
     label: label,

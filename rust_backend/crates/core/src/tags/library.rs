@@ -1,6 +1,8 @@
 //! Library scan DTOs composed from the existing tag and quality readers.
 
-use super::{AudioMetadata, CoverArt, file::ObservedReader, read_container_format, read_tags};
+use super::{
+    AudioMetadata, CoverArt, file::ObservedReader, read_container_format, read_tags_with_quality,
+};
 use crate::lyrics::lrc::has_usable_content;
 use crate::media::{
     adts_quality, mp3_quality, ogg_quality, probe_mp4_quality, probe_quality, riff_quality,
@@ -87,8 +89,8 @@ pub fn read_library_metadata(
     read_observed(file, path, hint, scan_time, mod_time, check, None)
 }
 
-/// FLAC scans collect artwork during the existing tag pass. Other formats keep
-/// their existing readers; callers request this only on a FLAC cover-cache miss.
+/// On a cover-cache miss, scans collect embedded artwork during the tag pass
+/// (FLAC, MP3, MP4/M4A, AAC, Ogg and Opus) instead of reading the file again.
 pub fn read_library_metadata_with_cover(
     file: &mut (impl Read + Seek),
     path: &str,
@@ -144,9 +146,26 @@ fn read(
     let mut result = library_metadata(path, hint, scan_time, mod_time);
     let extension = library_extension(path, hint);
     let format = read_container_format(file, &extension)?;
-    let metadata = read_tags(file, format, &|| Ok(()), cover.as_deref_mut());
+    // A malformed container keeps the existing tag and filename recovery paths.
+    // ObservedReader still propagates I/O failures and cancellation.
+    if matches!(format, "mp4" | "m4a" | "aac")
+        && crate::media::mp4::has_video_track(file, extension == "m4a").unwrap_or(false)
+    {
+        return Ok(json!({"isVideo": true}));
+    }
+    let mut parsed_quality = None;
+    let metadata = read_tags_with_quality(
+        file,
+        format,
+        &|| Ok(()),
+        cover.as_deref_mut(),
+        Some(&mut parsed_quality),
+    );
     let tagged = metadata.is_ok();
-    if !tagged && let Some(cover) = cover {
+    if !tagged
+        && !matches!(format, "m4a" | "mp4" | "aac" | "adts" | "mp3")
+        && let Some(cover) = cover
+    {
         *cover = None;
     }
     if let Ok(metadata) = metadata {
@@ -166,16 +185,20 @@ fn read(
     let size = file
         .seek(SeekFrom::End(0))
         .map_err(|error| error.to_string())?;
-    file.seek(SeekFrom::Start(0))
-        .map_err(|error| error.to_string())?;
-    let quality = match format {
-        "flac" => probe_quality(file, &|| Ok(())),
-        "m4a" | "mp4" | "aac" => probe_mp4_quality(file, &|| Ok(())),
-        "mp3" => mp3_quality(file, size as i64),
-        "adts" => adts_quality(file, size as i64),
-        "ogg" | "opus" => ogg_quality(file, size as i64, path),
-        "wav" | "aiff" | "aif" | "aifc" => riff_quality(file, size as i64, format != "wav"),
-        _ => return Ok(result),
+    let quality = if let Some(quality) = parsed_quality {
+        Ok(quality)
+    } else {
+        file.seek(SeekFrom::Start(0))
+            .map_err(|error| error.to_string())?;
+        match format {
+            "flac" => probe_quality(file, &|| Ok(())),
+            "m4a" | "mp4" | "aac" => probe_mp4_quality(file, &|| Ok(())),
+            "mp3" => mp3_quality(file, size as i64),
+            "adts" => adts_quality(file, size as i64),
+            "ogg" | "opus" => ogg_quality(file, size as i64, path),
+            "wav" | "aiff" | "aif" | "aifc" => riff_quality(file, size as i64, format != "wav"),
+            _ => return Ok(result),
+        }
     };
     if let Ok(quality) = quality {
         let readable_without_tags = quality.sample_rate > 0
@@ -199,11 +222,8 @@ fn read(
             }
         }
         let bitrate = match format {
-            "flac" if quality.total_samples > 0 && quality.sample_rate > 0 => {
-                (size as f64 * 8.0
-                    / (quality.total_samples as f64 / quality.sample_rate as f64)
-                    / 1000.0) as i64
-            }
+            // Frames only: pictures and tags are not audio.
+            "flac" => (quality.bitrate as f64 / 1000.0).round() as i64,
             "mp3" | "adts" | "ogg" | "opus" => quality.bitrate / 1000,
             "m4a" | "mp4" | "aac" => {
                 let mapped = match quality.codec.trim().to_lowercase().as_str() {

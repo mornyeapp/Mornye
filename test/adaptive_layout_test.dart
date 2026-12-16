@@ -1,5 +1,7 @@
-import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 
@@ -38,6 +40,78 @@ void main() {
     test('caps content at the reading width', () {
       expect(adaptiveContentMaxWidth(600), 600);
       expect(adaptiveContentMaxWidth(1366), defaultWideContentMaxWidth);
+    });
+
+    testWidgets('pages fill a tablet and center only on a very wide one', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      Future<double> insetAt(double width, {required bool mornye}) async {
+        tester.view.physicalSize = Size(width, 1016);
+        late double inset;
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            home: Builder(
+              builder: (context) {
+                inset = wideListInset(context);
+                return const SizedBox();
+              },
+            ),
+          ),
+        );
+        // MaterialApp animates a theme change; settle so the new theme applies.
+        await tester.pumpAndSettle();
+        return inset;
+      }
+
+      for (final mornye in [false, true]) {
+        expect(await insetAt(1016, mornye: mornye), 0, reason: '$mornye');
+        expect(await insetAt(1280, mornye: mornye), 0, reason: '$mornye');
+      }
+      expect(await insetAt(1524, mornye: true), 0);
+      expect(
+        await insetAt(1524, mornye: false),
+        (1524 - desktopMaterialContentMaxWidth) / 2,
+      );
+    });
+  });
+
+  group('player panes', () {
+    test('a large nearly square window holds two panes either way', () {
+      expect(playerLandscape(const Size(852, 393)), isTrue);
+      expect(playerLandscape(const Size(393, 852)), isFalse);
+      expect(playerLandscape(const Size(673, 841)), isTrue);
+      expect(playerLandscape(const Size(750, 832)), isTrue);
+      expect(playerLandscape(const Size(832, 750)), isTrue);
+      expect(playerLandscape(const Size(820, 1180)), isFalse);
+      expect(playerLandscape(const Size(1032, 1376)), isFalse);
+      expect(playerLandscape(const Size(500, 560)), isFalse);
+    });
+  });
+
+  group('player cover', () {
+    test('a tablet takes a larger cover than a phone', () {
+      expect(playerCoverMaxSize(const Size(393, 852)), 360);
+      expect(playerCoverMaxSize(const Size(852, 393)), 360);
+      expect(playerCoverMaxSize(const Size(1016, 1524)), 520);
+      expect(playerCoverMaxSize(const Size(1524, 1016)), 520);
+    });
+
+    test('the cover keeps its size on screen at another Interface size', () {
+      // A 393 wide phone at 80% lays out 491 wide, at 130% 302 wide.
+      expect(playerCoverMaxSize(const Size(491.25, 1065), userScale: 0.8), 450);
+      expect(
+        playerCoverMaxSize(const Size(302.3, 655.4), userScale: 1.3),
+        closeTo(360 / 1.3, 0.001),
+      );
+      // A large phone made smaller is still a phone, a small tablet made
+      // larger still a tablet.
+      expect(playerCoverMaxSize(const Size(600, 1300), userScale: 0.8), 450);
+      expect(playerCoverMaxSize(const Size(500, 800), userScale: 1.3), 400);
     });
   });
 
@@ -107,6 +181,7 @@ void main() {
 
       Size? innerSize;
       double? innerScale;
+      double? innerUserScale;
       final counterKey = GlobalKey<_CounterState>();
       Widget app(double userScale) => MediaQuery(
         data: MediaQueryData.fromView(tester.view),
@@ -118,6 +193,7 @@ void main() {
               builder: (context) {
                 innerSize = MediaQuery.sizeOf(context);
                 innerScale = AdaptiveUiScale.of(context);
+                innerUserScale = AdaptiveUiScale.userOf(context);
                 return _Counter(key: counterKey);
               },
             ),
@@ -135,6 +211,7 @@ void main() {
       expect(innerSize!.width, closeTo(400, 0.01));
       expect(innerSize!.height, closeTo(780 / 0.9, 0.01));
       expect(innerScale, 0.9);
+      expect(innerUserScale, 0.9);
       expect(counterKey.currentState!.count, 1);
 
       await tester.pumpWidget(app(1));

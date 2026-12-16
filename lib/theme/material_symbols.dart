@@ -1,6 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:material_ui/material_ui.dart' show Icons;
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:mornye_symbols/symbols.dart';
 
 /// Material Symbols Rounded counterpart of a legacy Material icon.
 ///
@@ -264,6 +264,7 @@ final Map<IconData, IconData> _outlinedSymbols = {
   Icons.compress_outlined: Symbols.compress_rounded,
   Icons.content_copy_outlined: Symbols.content_copy_rounded,
   Icons.create_new_folder_outlined: Symbols.create_new_folder_rounded,
+  Icons.delete_forever_outlined: Symbols.delete_forever_rounded,
   Icons.delete_outline: Symbols.delete_rounded,
   Icons.delete_sweep_outlined: Symbols.delete_sweep_rounded,
   Icons.difference_outlined: Symbols.difference_rounded,
@@ -342,6 +343,7 @@ final Map<IconData, IconData> _outlinedSymbols = {
   Icons.preview_outlined: Symbols.preview_rounded,
   Icons.queue_music_outlined: Symbols.queue_music_rounded,
   Icons.radio_button_unchecked: Symbols.radio_button_unchecked_rounded,
+  Icons.radio_outlined: Symbols.radio_rounded,
   Icons.record_voice_over_outlined: Symbols.record_voice_over_rounded,
   Icons.remove_circle_outline: Symbols.remove_circle_rounded,
   Icons.report_gmailerrorred_outlined: Symbols.report_gmailerrorred_rounded,
@@ -360,6 +362,7 @@ final Map<IconData, IconData> _outlinedSymbols = {
   Icons.speed_outlined: Symbols.speed_rounded,
   Icons.storage_outlined: Symbols.storage_rounded,
   Icons.subtitles_outlined: Symbols.subtitles_rounded,
+  Icons.system_update_outlined: Symbols.system_update_rounded,
   Icons.tab_outlined: Symbols.tab_rounded,
   Icons.table_chart_outlined: Symbols.table_chart_rounded,
   Icons.text_fields_outlined: Symbols.text_fields_rounded,

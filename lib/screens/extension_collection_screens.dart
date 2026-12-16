@@ -7,6 +7,7 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/utils/album_track_metadata.dart';
 import 'package:mornye/models/artist_concert.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -19,6 +20,9 @@ import 'package:mornye/services/artist_snapshot_store.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
+    show DesktopTextAction;
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/utils/editorial_notes.dart';
@@ -169,6 +173,48 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
       );
     }
 
+    if (context.isMornye && isDesktopPlatform) {
+      // A short gray line with a Retry text button, under the page toolbar.
+      final theme = Theme.of(context);
+      return Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            AppSliverHeader.page(title: title),
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: Center(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(32, 0, 32, 64),
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 420),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(
+                          error ?? '',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(
+                            fontFamily: theme.textTheme.bodyMedium?.fontFamily,
+                            fontSize: 13,
+                            height: 18 / 13,
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        const SizedBox(height: 8),
+                        DesktopTextAction(
+                          label: context.l10n.dialogRetry,
+                          onPressed: onRetry,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: Center(
@@ -436,6 +482,7 @@ class ExtensionAlbumScreen extends ConsumerStatefulWidget {
 class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
   List<Track>? _tracks;
   String? _albumName;
+  String? _albumCover;
   String? _description;
   bool _isLoading = true;
   String? _error;
@@ -488,7 +535,8 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       final trackList =
           result['track_list'] as List<dynamic>? ??
           result['tracks'] as List<dynamic>?;
-      if (trackList == null) {
+      // An album without songs would open on a header with nothing below.
+      if (trackList == null || trackList.isEmpty) {
         setState(() {
           _error = context.l10n.errorNoTracksFound;
           _isLoading = false;
@@ -501,6 +549,11 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       final albumName =
           normalizeOptionalString(albumInfo['name']?.toString()) ??
           widget.albumName;
+      final albumCover =
+          normalizeCoverReference(
+            (albumInfo['cover_url'] ?? albumInfo['images'])?.toString(),
+          ) ??
+          widget.coverUrl;
       final artistName = (albumInfo['artists'] ?? albumInfo['artist'])
           ?.toString();
       final albumType =
@@ -516,8 +569,13 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       final tracks = trackList
           .map(
             (t) => _parseTrack(
-              t as Map<String, dynamic>,
-              albumNameFallback: albumName,
+              albumTrackMetadata(
+                t as Map<String, dynamic>,
+                albumName: albumName,
+                albumId: widget.albumId,
+                coverUrl: albumCover,
+                totalTracks: totalTracks,
+              ),
               albumTypeFallback: albumType,
               totalTracksFallback: totalTracks,
             ),
@@ -527,6 +585,7 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       setState(() {
         _tracks = tracks;
         _albumName = albumName;
+        _albumCover = albumCover;
         _description = albumDescriptionFromMetadata(albumInfo);
         _artistId = artistId;
         _artistName = artistName;
@@ -554,24 +613,15 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
 
   Track _parseTrack(
     Map<String, dynamic> data, {
-    String? albumNameFallback,
     String? albumTypeFallback,
     int? totalTracksFallback,
   }) {
     final base = Track.fromBackendMap(data, source: widget.extensionId);
     return base.copyWith(
       id: (data['id'] ?? '').toString(),
-      albumName:
-          normalizeOptionalString(data['album_name']?.toString()) ??
-          albumNameFallback ??
-          widget.albumName,
       albumArtist: normalizeOptionalString(data['album_artist']?.toString()),
       artistId: base.artistId ?? _artistId,
       albumId: base.albumId ?? widget.albumId,
-      coverUrl: _resolveTrackCoverUrl(
-        data['cover_url']?.toString(),
-        widget.coverUrl,
-      ),
       duration: (_legacyTrackDurationMs(data) / 1000).round(),
       albumType: base.albumType ?? albumTypeFallback ?? _albumType,
       totalTracks: base.totalTracks ?? totalTracksFallback ?? _albumTotalTracks,
@@ -599,7 +649,7 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       albumId: widget.albumId,
       albumName: _albumName ?? widget.albumName,
       description: _description,
-      coverUrl: widget.coverUrl,
+      coverUrl: _albumCover ?? widget.coverUrl,
       headerVideoUrl: _headerVideoUrl,
       headerImageUrl: _headerImageUrl,
       audioTraits: _audioTraits,

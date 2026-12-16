@@ -98,6 +98,26 @@ void main() {
     expect(signal.follow(unknown, far), 0);
   });
 
+  test('a quiet session can revisit a fitting song before a loud new one', () {
+    final ballad = track('ballad'), loud = track('loud');
+    final signal = SoundAutoplaySignal({
+      seed.source: sound(tempo: 80, loudness: -20),
+      ballad.source: sound(tempo: 82, loudness: -19),
+      loud.source: sound(timbre: 4, tempo: 120, loudness: -3),
+    });
+    final picks = selectAutoplayTracks(
+      seed: seed,
+      upcoming: [],
+      recent: [],
+      recentChoices: [ballad, for (var i = 0; i < 16; i++) track('old$i')],
+      candidates: [loud, ballad],
+      dismissedSources: {},
+      random: _NoNoise(),
+      signals: [signal],
+    );
+    expect(picks, [ballad, loud]);
+  });
+
   test('picks follow the song before in tempo, energy and key', () {
     final steady = track('steady'),
         doubled = track('doubled'),

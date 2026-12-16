@@ -46,10 +46,12 @@ class LocalLibraryCoverRequest {
 class LocalLibraryCoverBatchRequest {
   final List<LocalLibraryCoverRequest> tracks;
 
-  const LocalLibraryCoverBatchRequest(this.tracks);
+  LocalLibraryCoverBatchRequest(Iterable<LocalLibraryCoverRequest> tracks)
+    : tracks = List.unmodifiable(tracks);
 
   @override
   bool operator ==(Object other) {
+    if (identical(this, other)) return true;
     if (other is! LocalLibraryCoverBatchRequest) return false;
     if (other.tracks.length != tracks.length) return false;
     for (var i = 0; i < tracks.length; i++) {
@@ -59,7 +61,7 @@ class LocalLibraryCoverBatchRequest {
   }
 
   @override
-  int get hashCode => Object.hashAll(tracks);
+  late final int hashCode = Object.hashAll(tracks);
 }
 
 String? _nonEmptyCoverPath(Map<String, dynamic>? json) {

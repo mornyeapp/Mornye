@@ -55,7 +55,8 @@ class _MusicFormats {
   /// a local file, or a stream of a format some system versions open.
   /// Null when there is none to try.
   Future<String?> afterFailure(PlayableMedia media, String path) async {
-    if (!_avPlayer || owns(path)) return null;
+    // A station's stream never ends, so it has no whole copy to make.
+    if (!_avPlayer || owns(path) || media.kind.isLive) return null;
     final format = _format(media);
     // A format AVPlayer never opens already had its copy attempt.
     if (format != null && format.never) return null;
@@ -93,7 +94,7 @@ class _MusicFormats {
     int generation, {
     required bool startPaused,
   }) async {
-    if (!_avPlayer || path == null) return false;
+    if (!_avPlayer || path == null || media.kind.isLive) return false;
     final format = _format(media);
     // A missing file, or a stream of a format AVPlayer opens, failed for
     // another reason.

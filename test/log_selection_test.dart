@@ -40,6 +40,9 @@ void main() {
           ),
         );
         await tester.pump();
+        // The unfiltered level reads as a word, not the ALL constant.
+        expect(find.text('All'), findsWidgets);
+        expect(find.text('ALL'), findsNothing);
 
         final entries = find.byWidgetPredicate(
           (widget) =>
@@ -63,6 +66,14 @@ void main() {
         await tester.pumpAndSettle();
         expect(entries, findsOneWidget);
         expect(entries.evaluate().length, 1);
+
+        // A filter that hides everything does not claim there are no logs.
+        await tester.enterText(find.byType(EditableText), 'no such entry');
+        await tester.pumpAndSettle();
+        scroll.controller!.jumpTo(scroll.controller!.position.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(find.text('No entries match this filter'), findsOneWidget);
+        expect(find.text('No logs yet'), findsNothing);
         expect(tester.takeException(), isNull);
 
         await tester.pumpWidget(const SizedBox.shrink());
@@ -268,6 +279,12 @@ void main() {
     expect(clipboardText, contains('first selected message'));
     expect(clipboardText, contains('second selected message'));
     expect(find.text('2 selected'), findsNothing);
+    // Through the app's own messages, which carry a close button.
+    expect(find.text('Logs copied to clipboard'), findsOneWidget);
+    expect(
+      tester.widget<SnackBar>(find.byType(SnackBar)).showCloseIcon,
+      isTrue,
+    );
 
     await tester.pumpWidget(const SizedBox.shrink());
     await tester.pump();

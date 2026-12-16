@@ -58,6 +58,31 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
+    testWidgets('Radio is a startup choice only while visible ($mornye)', (
+      tester,
+    ) async {
+      final container = await _pumpPage(tester, mornye: mornye);
+      final settings = container.read(settingsProvider.notifier);
+      final row = find.byWidgetPredicate(
+        (w) => w is SettingsSegmentedRow && w.title == 'Startup tab',
+      );
+      final radio = find.descendant(of: row, matching: find.text('Radio'));
+      expect(radio, findsNothing);
+      settings.setShowRadioTab(true);
+      await tester.pumpAndSettle();
+      await tester.tap(radio.first);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).startupTab, StartupTab.radio);
+
+      settings.setShowRadioTab(false);
+      await tester.pumpAndSettle();
+      expect(radio, findsNothing);
+      expect(tester.widget<SettingsSegmentedRow>(row).selected, 'home');
+      settings.setShowRadioTab(true);
+      await tester.pumpAndSettle();
+      expect(tester.widget<SettingsSegmentedRow>(row).selected, 'radio');
+    });
+
     testWidgets('App settings offer the switch below the repo one ($mornye)', (
       tester,
     ) async {
@@ -79,6 +104,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(container.read(settingsProvider).autoUpdateExtensions, isFalse);
       expect(tester.widget<SettingsSwitchItem>(_switchFinder).value, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the App choices line up with the switch rows '
+        '($mornye)', (tester) async {
+      final container = await _pumpPage(tester, mornye: mornye);
+      final rowLeft = tester.getTopLeft(find.text('Extension Repo')).dx;
+      for (final title in [
+        'Startup tab',
+        'Verification browser',
+        'Update Channel',
+      ]) {
+        expect(tester.getTopLeft(find.text(title)).dx, rowLeft, reason: title);
+      }
+
+      // The Material button group draws each label twice.
+      await tester.tap(find.text('Search').first);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).startupTab, StartupTab.search);
+      await tester.tap(find.text('Library').first);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).startupTab, StartupTab.library);
+      await tester.tap(find.text('Preview').first);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).updateChannel, 'preview');
+      await tester.tap(find.text('External').first);
+      await tester.pumpAndSettle();
+      expect(
+        container.read(settingsProvider).extensionVerificationBrowserMode,
+        'external_first',
+      );
       expect(tester.takeException(), isNull);
     });
   }

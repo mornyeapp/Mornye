@@ -17,6 +17,7 @@ class ProviderPriorityPage extends StatelessWidget {
       title: (c) => c.l10n.providerPriorityTitle,
       description: (c) => c.l10n.providerPriorityDescription,
       infoText: (c) => c.l10n.providerPriorityInfo,
+      emptyTitle: (c) => c.l10n.extensionsNoDownloadProvider,
       savedSnackbar: (c) => c.l10n.snackbarProviderPrioritySaved,
     );
   }

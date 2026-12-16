@@ -6,12 +6,15 @@ import 'package:mornye/providers/collection_suggestions_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/services/collection_suggestions.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
+import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -30,7 +33,12 @@ class CollectionSuggestionsSliver extends ConsumerStatefulWidget {
     required this.collectionKey,
     required this.tracks,
     this.playlistId,
+    this.albumLayout = false,
   });
+
+  /// The page lists its songs in the computer's album layout, whose insets
+  /// the section then follows in Mornye.
+  final bool albumLayout;
 
   /// Identifies the collection across rebuilds, such as `album:<id>`.
   final String collectionKey;
@@ -49,6 +57,17 @@ class CollectionSuggestionsSliver extends ConsumerStatefulWidget {
 
 class _CollectionSuggestionsSliverState
     extends ConsumerState<CollectionSuggestionsSliver> {
+  // With More's 32 pt this fills the table's usual room for row actions,
+  // so the columns stay under those of the table above.
+  static const double _plainAddWidth = 20;
+
+  // The album rows' 13 pt text, for suggestions under them.
+  static ThemeData _albumRowsTheme(ThemeData theme) => theme.copyWith(
+    textTheme: theme.textTheme.copyWith(
+      bodyMedium: theme.textTheme.bodyMedium?.copyWith(fontSize: 13),
+    ),
+  );
+
   var _round = 0;
   var _selectedIds = const <String>{};
   final _filter = CollectionSuggestionFilter();
@@ -81,13 +100,12 @@ class _CollectionSuggestionsSliverState
         ref.read(libraryCollectionsProvider).playlistById(playlistId)?.name ??
         '';
     final l10n = context.l10n;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          added
-              ? l10n.collectionAddedToPlaylist(name)
-              : l10n.collectionAlreadyInPlaylist(name),
-        ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        added
+            ? l10n.collectionAddedToPlaylist(name)
+            : l10n.collectionAlreadyInPlaylist(name),
       ),
     );
   }
@@ -147,43 +165,103 @@ class _CollectionSuggestionsSliverState
         for (final (i, track) in tracks.indexed)
           'suggestion:$i:${track.source}:${track.id}',
       ];
-      return SliverMainAxisGroup(
-        slivers: [
-          SliverPadding(
-            padding: EdgeInsets.fromLTRB(inset, 32, inset, 8),
-            sliver: SliverToBoxAdapter(child: header),
+      // A Mornye computer continues the song table above: no second column
+      // header, no numbers, and an add button on every row.
+      final plain = context.isMornye;
+      final edge = context.tokens.gapXs * 2;
+      // Under an album's list the heading and covers start with its disc
+      // headings and footer, the text takes its rows' size, and the add
+      // buttons sit under its More buttons.
+      final albumRows = plain && widget.albumLayout;
+      final titleStart = albumRows
+          ? edge
+          : TrackTableLayout.titleStartFor(context);
+      final shift = albumRows
+          ? EdgeInsetsDirectional.only(
+              start: TrackTableLayout.albumNoteStart - titleStart,
+              end:
+                  TrackTableLayout.albumListInset +
+                  TrackTableLayout.albumMoreEnd +
+                  TrackTableLayout.albumMore / 2 -
+                  (edge + _plainAddWidth / 2),
+            )
+          : EdgeInsetsDirectional.zero;
+      final table = TrackListTable(
+        tracks: tracks,
+        ids: ids,
+        isInHistory: List.filled(tracks.length, false),
+        selectedIds: _selectedIds,
+        onSelect: (id, _, _) => setState(() => _selectedIds = {id}),
+        onActivate: (index) => TrackListTile.activate(
+          context,
+          ref,
+          tracks[index],
+          isInHistory: false,
+          onDownload: ({bool forceQualityPicker = false}) =>
+              _download(tracks[index], forceQualityPicker: forceQualityPicker),
+        ),
+        showArtwork: true,
+        showAlbum: true,
+        showPreview: true,
+        showHeader: !plain,
+        numbered: !plain,
+        numberColumn: !albumRows,
+        // The columns of the song table these rows continue.
+        showQuality: plain && !widget.albumLayout
+            ? collection.any((track) => track.audioQuality?.isNotEmpty ?? false)
+            : null,
+        rowActionPinned: plain,
+        rowActionWidth: plain ? _plainAddWidth : 32,
+        // Under an album's list the times line up with its times: they end
+        // as far before the add button's center as those before More's.
+        showRowMenu: !albumRows,
+        trailingWidth: albumRows
+            ? TrackTableLayout.albumDurationGap +
+                  TrackTableLayout.albumMore / 2 -
+                  TrackTableLayout.gap +
+                  _plainAddWidth / 2
+            : null,
+        rowAction: (index) => AppIconButton(
+          icon: AppIcon.adaptive(
+            Icons.add_circle_outline,
+            size: plain ? 17 : 20,
+            color: plain
+                ? Theme.of(context).colorScheme.onSurfaceVariant
+                : null,
           ),
-          TrackListTable(
-            tracks: tracks,
-            ids: ids,
-            isInHistory: List.filled(tracks.length, false),
-            selectedIds: _selectedIds,
-            onSelect: (id, _, _) => setState(() => _selectedIds = {id}),
-            onActivate: (index) => TrackListTile.activate(
-              context,
-              ref,
-              tracks[index],
-              isInHistory: false,
-              onDownload: ({bool forceQualityPicker = false}) => _download(
-                tracks[index],
-                forceQualityPicker: forceQualityPicker,
-              ),
-            ),
-            showArtwork: true,
-            showAlbum: true,
-            showPreview: true,
-            rowAction: (index) => AppIconButton(
-              icon: const AppIcon.adaptive(Icons.add_circle_outline, size: 20),
-              tooltip: addTooltip,
-              onPressed: () => _add(tracks[index]),
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              style: IconButton.styleFrom(
-                tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-              ),
-            ),
+          tooltip: addTooltip,
+          onPressed: () => _add(tracks[index]),
+          padding: EdgeInsets.zero,
+          constraints: BoxConstraints(
+            minWidth: plain ? _plainAddWidth : 32,
+            minHeight: 32,
           ),
-        ],
+          style: IconButton.styleFrom(
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+      );
+      return SliverPadding(
+        padding: shift,
+        sliver: SliverMainAxisGroup(
+          slivers: [
+            SliverPadding(
+              padding: plain
+                  ? EdgeInsetsDirectional.fromSTEB(
+                      inset + titleStart,
+                      34,
+                      inset + edge,
+                      6,
+                    )
+                  : EdgeInsets.fromLTRB(inset, 32, inset, 8),
+              sliver: SliverToBoxAdapter(child: header),
+            ),
+            if (albumRows)
+              Theme(data: _albumRowsTheme(Theme.of(context)), child: table)
+            else
+              table,
+          ],
+        ),
       );
     }
     return SliverPadding(
@@ -191,13 +269,17 @@ class _CollectionSuggestionsSliverState
       sliver: SliverList.list(
         children: [
           header,
-          for (final track in tracks)
-            _SuggestionRow(
+          for (final (index, track) in tracks.indexed)
+            TrackCardSegment.at(
               key: ValueKey('suggestion:${track.source}:${track.id}'),
-              track: track,
-              addTooltip: addTooltip,
-              onAdd: () => _add(track),
-              onDownload: () => _download(track),
+              index: index,
+              count: tracks.length,
+              child: _SuggestionRow(
+                track: track,
+                addTooltip: addTooltip,
+                onAdd: () => _add(track),
+                onDownload: () => _download(track),
+              ),
             ),
         ],
       ),
@@ -215,8 +297,71 @@ class _SuggestionsHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final textTheme = Theme.of(context).textTheme;
+    final colors = Theme.of(context).colorScheme;
+    final note = related
+        ? l10n.collectionSuggestionsRelated
+        : l10n.collectionSuggestionsByArtists;
+    if (context.isMornye && isDesktopPlatform) {
+      // A section title as on the app's other computer pages, with a small
+      // glyph button for another round.
+      return Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Semantics(
+                  header: true,
+                  child: Text(
+                    l10n.collectionSuggestionsTitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleMedium?.copyWith(
+                      color: colors.onSurface,
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 1),
+                Text(
+                  note,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colors.onSurfaceVariant,
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          AppIconButton(
+            icon: AppIcon.adaptive(
+              Icons.refresh,
+              size: 15,
+              color: colors.onSurfaceVariant,
+            ),
+            tooltip: l10n.collectionSuggestionsRefresh,
+            onPressed: onRefresh,
+            padding: EdgeInsets.zero,
+            // As wide as the rows' add buttons below it.
+            constraints: const BoxConstraints(minWidth: 20, minHeight: 28),
+            style: IconButton.styleFrom(
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            ),
+          ),
+        ],
+      );
+    }
     return Padding(
-      padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 4, 4),
+      // Lines up with the covers of flat rows; a step inside a filled run.
+      padding: EdgeInsetsDirectional.fromSTEB(
+        connectedRunTitleInset,
+        0,
+        context.isMornye ? 4 : connectedRunTrailingInset,
+        8,
+      ),
       child: Row(
         children: [
           Expanded(
@@ -231,11 +376,9 @@ class _SuggestionsHeader extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  related
-                      ? l10n.collectionSuggestionsRelated
-                      : l10n.collectionSuggestionsByArtists,
+                  note,
                   style: textTheme.bodyMedium?.copyWith(
-                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                    color: colors.onSurfaceVariant,
                   ),
                 ),
               ],
@@ -254,7 +397,6 @@ class _SuggestionsHeader extends StatelessWidget {
 
 class _SuggestionRow extends ConsumerWidget {
   const _SuggestionRow({
-    super.key,
     required this.track,
     required this.addTooltip,
     required this.onAdd,
@@ -271,7 +413,7 @@ class _SuggestionRow extends ConsumerWidget {
     final size = context.tokens.coverCompact;
     final cover = track.coverUrl?.trim() ?? '';
     return TrackCard(
-      style: TrackCardStyle.flat,
+      style: collectionTrackCardStyle(context),
       leadingArtwork: true,
       leading: ClipRRect(
         borderRadius: context.tokens.borderRadiusThumb,
@@ -307,6 +449,7 @@ class _SuggestionRow extends ConsumerWidget {
         context,
         ref,
         track,
+        held: true,
       ),
     );
   }

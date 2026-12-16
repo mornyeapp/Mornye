@@ -106,11 +106,18 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
+        // The group name is a muted caption, not text in the button colour.
+        final caption = find.text('Edit Metadata');
+        expect(
+          tester.widget<Text>(caption).style?.color,
+          Theme.of(tester.element(caption)).colorScheme.onSurfaceVariant,
+        );
         await tester.tap(find.text('Play next'));
         await tester.pumpAndSettle();
         expect(controller.enqueued, items.map((item) => item.id));
         expect(controller.insertedNext, isTrue);
         expect(closed, isTrue);
+        expect(find.text('Playing next'), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
     }

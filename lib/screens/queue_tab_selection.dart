@@ -15,6 +15,44 @@ extension _QueueTabSelectionActions on _QueueTabState {
     }
   }
 
+  /// A long press on a song of the [filterMode] page: selects it, or the
+  /// range up to it from the song selected last, then follows the finger
+  /// over more songs.
+  void _holdToSelect(
+    String filterMode,
+    UnifiedLibraryItem item,
+    List<UnifiedLibraryItem> visibleItems,
+  ) {
+    // A slide replaces that range with the songs it passes.
+    final before = {..._selectedIds};
+    if (_isSelectionMode) {
+      _selectRangeTo(item.id, visibleItems);
+    } else {
+      _enterSelectionMode(item.id);
+    }
+    _slideSelect.begin(item.id);
+    if (!_slideSelect.isActive) return;
+    _slideSelectFilter = filterMode;
+    _slideSelectItems = visibleItems;
+    _slideSelectItemIds = [for (final entry in visibleItems) entry.id];
+    _slideSelectBase = before;
+  }
+
+  void _applySlideSelection(Object anchor, Object current) {
+    final base = _slideSelectBase;
+    if (base == null || !mounted) return;
+    _setState(() {
+      applySlideSelection(
+        selected: _selectedIds,
+        base: base,
+        visibleItems: _slideSelectItemIds,
+        anchor: anchor as String,
+        target: current as String,
+      );
+      _selectionAnchorId = current;
+    });
+  }
+
   void _startLibraryTrackDrag() {
     _setState(() => _isDraggingLibraryTrack = true);
     _hideSelectionOverlay();
@@ -39,6 +77,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
 
   void _exitSelectionMode() {
     _setState(() {
+      _pendingSelectAll = null;
       _isSelectionMode = false;
       _selectedIds.clear();
       _selectionAnchorId = null;
@@ -63,11 +102,68 @@ extension _QueueTabSelectionActions on _QueueTabState {
     }
   }
 
-  void _selectAll(List<UnifiedLibraryItem> items) {
+  Future<void> _selectAll(List<UnifiedLibraryItem> items) async {
+    if (_pendingSelectAll != null) return;
+    if (_hasMoreSelectableTracks) {
+      final request = Object();
+      _setState(() => _pendingSelectAll = request);
+      _hideSelectionOverlay();
+      final settings = ref.read(settingsProvider);
+      final mode = widget.librarySection ?? settings.historyFilterMode;
+      final refresh = _pageRefresh;
+      final initialSelection = {..._selectedIds};
+      bool isCurrent() =>
+          mounted &&
+          !_isPlaylistSelectionMode &&
+          identical(request, _pendingSelectAll) &&
+          refresh == _pageRefresh &&
+          (widget.librarySection ??
+                  ref.read(settingsProvider).historyFilterMode) ==
+              mode &&
+          ref.read(settingsProvider).localLibraryEnabled ==
+              settings.localLibraryEnabled &&
+          setEquals(initialSelection, _selectedIds);
+      try {
+        final all = await _pager.loadAllForSelection(
+          filterMode: mode,
+          requestAt: (offset, previous) => _pageRequestAt(
+            mode,
+            offset,
+            localLibraryEnabled: settings.localLibraryEnabled,
+            cursor: previous?.nextCursor,
+          ),
+          readPage: _readQueueLibraryPage,
+          isLastPage: (page) =>
+              page.items.length < _QueueTabState._libraryPageSize,
+          isCurrent: isCurrent,
+        );
+        if (all == null || !isCurrent()) return;
+        items = all.items;
+      } catch (error, stack) {
+        if (mounted && isCurrent()) {
+          AppLogger('Library').e('Failed to select all tracks', error, stack);
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(content: Text(context.l10n.libraryLoadFailed)),
+          );
+        }
+        return;
+      } finally {
+        if (mounted && identical(request, _pendingSelectAll)) {
+          _setState(() => _pendingSelectAll = null);
+        }
+      }
+    }
     _setState(() {
-      _selectedIds.addAll(items.map((e) => e.id));
+      _isPlaylistSelectionMode = false;
+      _selectedPlaylistIds.clear();
+      _selectedIds
+        ..clear()
+        ..addAll(items.map((e) => e.id));
       _selectionAnchorId = items.lastOrNull?.id;
+      _isSelectionMode = _selectedIds.isNotEmpty;
     });
+    _hidePlaylistSelectionOverlay();
+    if (!_isSelectionMode) _hideSelectionOverlay();
   }
 
   /// A desktop click of [kind] on a library song; [orderedIds] lists the
@@ -158,7 +254,8 @@ extension _QueueTabSelectionActions on _QueueTabState {
     required double bottomPadding,
   }) {
     if (!mounted) return;
-    if (_suppressSelectionOverlay ||
+    if (_pendingSelectAll != null ||
+        _suppressSelectionOverlay ||
         _contextMenuSelection ||
         _isDraggingLibraryTrack ||
         !_isSelectionMode ||
@@ -265,8 +362,9 @@ extension _QueueTabSelectionActions on _QueueTabState {
     );
 
     if (totalTracks == 0) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(context.l10n.snackbarSelectedPlaylistsEmpty)),
+      showAppSnackBar(
+        context,
+        content: Text(context.l10n.snackbarSelectedPlaylistsEmpty),
       );
       return;
     }
@@ -299,7 +397,8 @@ extension _QueueTabSelectionActions on _QueueTabState {
     final extensionState = ref.read(extensionProvider);
     final queueNotifier = ref.read(downloadQueueProvider.notifier);
 
-    void enqueueAll({String? qualityOverride, String? service}) {
+    /// False when no extension can download, which it says itself.
+    bool enqueueAll({String? qualityOverride, String? service}) {
       final svc =
           service ??
           resolveEffectiveDownloadService(
@@ -308,11 +407,12 @@ extension _QueueTabSelectionActions on _QueueTabState {
           );
       if (svc.isEmpty) {
         if (mounted) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(context.l10n.extensionsNoDownloadProvider)),
+          showAppSnackBar(
+            context,
+            content: Text(context.l10n.extensionsNoDownloadProvider),
           );
         }
-        return;
+        return false;
       }
       queueNotifier.addBatchesToQueue(
         [
@@ -325,6 +425,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
         svc,
         qualityOverride: qualityOverride,
       );
+      return true;
     }
 
     if (settings.askQualityBeforeDownload || settings.allowQualityVariants) {
@@ -333,7 +434,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
         trackName: context.l10n.tracksCount(totalTracks),
         artistName: context.l10n.playlistsCount(selectedPlaylists.length),
         onSelect: (quality, service) {
-          enqueueAll(qualityOverride: quality, service: service);
+          if (!enqueueAll(qualityOverride: quality, service: service)) return;
           if (!mounted) return;
           _exitPlaylistSelectionMode();
           showAppSnackBar(
@@ -343,7 +444,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
         },
       );
     } else {
-      enqueueAll();
+      if (!enqueueAll()) return;
       _exitPlaylistSelectionMode();
       showAppSnackBar(
         context,
@@ -373,8 +474,9 @@ extension _QueueTabSelectionActions on _QueueTabState {
 
     if (!context.mounted) return;
     _exitPlaylistSelectionMode();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(context.l10n.collectionPlaylistsDeleted(count))),
+    showAppSnackBar(
+      context,
+      content: Text(context.l10n.collectionPlaylistsDeleted(count)),
     );
   }
 

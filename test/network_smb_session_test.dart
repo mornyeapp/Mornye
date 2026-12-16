@@ -330,7 +330,8 @@ void main() {
       expect(server.opened, 1);
       expect(server.closed, 0);
       expect(server.openHandles, 0);
-      expect(server.maxActive, 1);
+      // No lock spans the session: its connections take calls side by side.
+      expect(server.maxActive, greaterThan(1));
     },
   );
 
@@ -395,7 +396,6 @@ void main() {
       expect(calls, isNot(contains('logon')));
       expect(calls, isNot(contains('logoff')));
       expect(server.opened, 1);
-      expect(server.maxActive, 1);
     },
   );
 

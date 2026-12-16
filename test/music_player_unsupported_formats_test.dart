@@ -135,6 +135,7 @@ class _Player {
       hapticPulse: (_, _) async {},
     );
     _subscription = runtime.unplayableSongs.listen(notices.add);
+    _missingSubscription = runtime.missingSongs.listen(missing.add);
   }
 
   final MusicPlayerRuntime runtime;
@@ -142,11 +143,14 @@ class _Player {
   late final MusicPlayerHandler handler;
   final List<List<String>> conversions;
   final notices = <UnplayableSong>[];
+  final missing = <String>[];
   late final StreamSubscription<UnplayableSong> _subscription;
+  late final StreamSubscription<String> _missingSubscription;
 
   Future<void> dispose() async {
     await handler.dispose();
     await _subscription.cancel();
+    await _missingSubscription.cancel();
     await runtime.dispose();
   }
 }
@@ -251,6 +255,31 @@ void main() {
     expect(native.resumedSources.last, _output(p.conversions.single));
   });
 
+  test(
+    'a remote ALAC song gets a lossless copy only after AVPlayer refuses it',
+    () async {
+      const url = 'http://127.0.0.1/music/123';
+      const track = PlayableMedia(
+        id: 'apple-lossless',
+        source: url,
+        title: 'Song',
+        artist: 'Artist',
+        format: 'alac',
+      );
+      final p = await player();
+      await p.handler.setQueueAndPlay([track]);
+      expect(p.conversions, isEmpty);
+      expect(native.resumedSources, [url]);
+      native.sourceFailures.add(url);
+      await p.handler.skipToQueueItem(0);
+      expect(p.conversions, hasLength(1));
+      final args = p.conversions.single;
+      expect(args, containsAllInOrder(['-i', url, '-c:a', 'flac']));
+      expect(args, isNot(contains('-sample_fmt')));
+      expect(native.resumedSources.last, _output(args));
+    },
+  );
+
   test('unplayable songs name their format and give way', () async {
     final ape = await song('one.ape');
     final wavPack = await song('two.wv');
@@ -324,6 +353,7 @@ void main() {
     await waitUntil(() => native.resumedSources.isNotEmpty);
 
     expect(p.notices, isEmpty);
+    expect(p.missing, ['one.ape']);
     expect(p.handler.mediaItem.value?.id, 'two.flac');
     expect(p.handler.playbackState.value.errorMessage, isNull);
     expect(p.handler.queue.value.map((item) => item.id), ['two.flac']);
@@ -391,6 +421,7 @@ void main() {
           .where((call) => call.$2 == 'setSourceUrl')
           .map((call) => call.$3['url']);
       expect(opened, [missing[1].source, missing[0].source]);
+      expect(p.missing, ['two.flac', 'one.flac']);
       expect(p.handler.playbackState.value.playing, isFalse);
       expect(native.resumedSources, isEmpty);
       expect(p.handler.queue.value, isEmpty);

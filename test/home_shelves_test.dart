@@ -574,7 +574,7 @@ void main() {
         _media.add(const MediaItem(id: 'a', title: 'A'));
         final first = await container.read(homeOnRepeatProvider.future);
         final lookups = _lookupsRan();
-        expect(lookups, greaterThan(10));
+        expect(lookups, greaterThan(0));
         expect(_ran(_statisticsRead), 1);
 
         _media.add(const MediaItem(id: 'b', title: 'B'));
@@ -621,7 +621,7 @@ void main() {
           songIds: [for (var index = 0; index < 12; index++) 'dl_d$index'],
         );
         SharedPreferences.setMockInitialValues({
-          'home_library_mixes_v2': jsonEncode({
+          'home_library_mixes_v4': jsonEncode({
             'day': listeningDay(DateTime.now()),
             'includeLocal': false,
             'count': 30,

@@ -205,6 +205,8 @@ struct WindowAnalysis {
     stream: Option<inspect::StreamDetail>,
     /// Why decoding stopped before the window was full, if it did.
     decode_error: Option<String>,
+    /// Where the first decoded FLAC block starts, in frames.
+    first_frame: Option<u64>,
     #[cfg(test)]
     decoded_blocks: usize,
 }
@@ -221,10 +223,26 @@ pub fn check_file(
     check()?;
     let mut source = Source::open(&mut file)?;
     let (mut result, window) = prepare(&source, file_path, options, false)?;
+    let mut seeked = false;
+    if window.start_frame > 0 && matches!(source, Source::Flac(_)) {
+        drop(source);
+        (source, seeked) = Source::open_flac_at(&mut file, window.start_frame)?;
+    }
     let mut plan = StftPlan::new(window.n_fft, result.declared_sample_rate);
-    let analysis = source
-        .analyze_window(window.start_frame, window.frames, &mut plan, check)
-        .map_err(|e| HiResCheckError::Failed(format!("could not decode audio: {e}")))?;
+    let mut analysis = source.analyze_window(window.start_frame, window.frames, &mut plan, check);
+    // A seek table that points at the wrong place: decode from the start.
+    if seeked
+        && !matches!(&analysis, Ok(read) if read.first_frame.is_some_and(|first| first <= window.start_frame))
+    {
+        check()?;
+        drop(source);
+        file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+        source = Source::open(&mut file)?;
+        plan = StftPlan::new(window.n_fft, result.declared_sample_rate);
+        analysis = source.analyze_window(window.start_frame, window.frames, &mut plan, check);
+    }
+    let analysis =
+        analysis.map_err(|e| HiResCheckError::Failed(format!("could not decode audio: {e}")))?;
     conclude(&mut result, analysis.channels, &plan, options, check)?;
     Ok(result)
 }
@@ -504,10 +522,24 @@ fn conclude(
     Ok(Some(stats))
 }
 
+enum FlacStream<'a> {
+    Direct(BufReader<&'a mut File>),
+    Seeked(std::io::Chain<std::io::Cursor<[u8; 42]>, BufReader<&'a mut File>>),
+}
+
+impl Read for FlacStream<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        match self {
+            FlacStream::Direct(reader) => reader.read(buf),
+            FlacStream::Seeked(reader) => reader.read(buf),
+        }
+    }
+}
+
 /// The containers the checker decodes, sniffed from their magic bytes rather
 /// than the extension so Android descriptor paths without a suffix work too.
 enum Source<'a> {
-    Flac(Box<claxon::FlacReader<BufReader<&'a mut File>>>),
+    Flac(Box<claxon::FlacReader<FlacStream<'a>>>),
     Wav(WavSource<'a>),
 }
 
@@ -524,7 +556,7 @@ impl<'a> Source<'a> {
         }
         file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
         if read >= 4 && &head[..4] == b"fLaC" {
-            return claxon::FlacReader::new(BufReader::new(file))
+            return claxon::FlacReader::new(FlacStream::Direct(BufReader::new(file)))
                 .map(|reader| Source::Flac(Box::new(reader)))
                 .map_err(|e| HiResCheckError::Failed(format!("could not read audio header: {e}")));
         }
@@ -532,6 +564,29 @@ impl<'a> Source<'a> {
             return WavSource::open(file).map(Source::Wav);
         }
         Err(HiResCheckError::Unsupported)
+    }
+
+    /// Uses the FLAC SEEKTABLE metadata block (when present) to seek straight
+    /// to the nearest frame at or before `target_frame`, avoiding decoding
+    /// minutes of audio before the analysis window. Also says whether it
+    /// seeked; without a usable seek point the stream opens at its start.
+    fn open_flac_at(
+        file: &'a mut File,
+        target_frame: u64,
+    ) -> Result<(Self, bool), HiResCheckError> {
+        let seek = find_flac_seekpoint(file, target_frame)
+            .filter(|&(_, byte_offset)| file.seek(SeekFrom::Start(byte_offset)).is_ok());
+        let Some((mini_header, _)) = seek else {
+            file.seek(SeekFrom::Start(0)).map_err(|e| e.to_string())?;
+            return claxon::FlacReader::new(FlacStream::Direct(BufReader::new(file)))
+                .map(|reader| (Source::Flac(Box::new(reader)), false))
+                .map_err(|e| HiResCheckError::Failed(format!("could not read audio header: {e}")));
+        };
+        // The header is the file's own STREAMINFO, which already opened once.
+        let chained = std::io::Cursor::new(mini_header).chain(BufReader::new(file));
+        claxon::FlacReader::new(FlacStream::Seeked(chained))
+            .map(|reader| (Source::Flac(Box::new(reader)), true))
+            .map_err(|e| HiResCheckError::Failed(format!("could not read audio header: {e}")))
     }
 
     fn sample_rate(&self) -> u32 {
@@ -605,6 +660,7 @@ impl<'a> Source<'a> {
                 .collect(),
             stream: detail.then(|| inspect::StreamDetail::new(self)),
             decode_error: None,
+            first_frame: None,
             #[cfg(test)]
             decoded_blocks: 0,
         };
@@ -645,6 +701,7 @@ impl<'a> Source<'a> {
                     }
                     let first = block.time();
                     let n = u64::from(block.duration());
+                    analysis.first_frame.get_or_insert(first);
                     if first + n > start_frame {
                         let from = start_frame.saturating_sub(first) as usize;
                         let to = n.min(end.saturating_sub(first)) as usize;
@@ -673,6 +730,74 @@ impl<'a> Source<'a> {
 const WAV_FORMAT_PCM: u16 = 1;
 const WAV_FORMAT_FLOAT: u16 = 3;
 const WAV_FORMAT_EXTENSIBLE: u16 = 0xFFFE;
+
+/// Parses a FLAC file's STREAMINFO and SEEKTABLE blocks to locate the nearest
+/// seekpoint at or before `target_frame`. Returns a 42-byte minimal header
+/// (`fLaC` + STREAMINFO marked as last block) and the absolute byte offset of
+/// the target FLAC frame.
+fn find_flac_seekpoint(file: &mut File, target_frame: u64) -> Option<([u8; 42], u64)> {
+    const MAX_SEEKTABLE_BYTES: u32 = 4 * 1024 * 1024;
+    file.seek(SeekFrom::Start(0)).ok()?;
+    let mut magic = [0u8; 4];
+    file.read_exact(&mut magic).ok()?;
+    if &magic != b"fLaC" {
+        return None;
+    }
+    let mut first_header = [0u8; 4];
+    file.read_exact(&mut first_header).ok()?;
+    if first_header[0] & 0x7f != 0 {
+        return None;
+    }
+    let first_len = u32::from_be_bytes([0, first_header[1], first_header[2], first_header[3]]);
+    if first_len != 34 {
+        return None;
+    }
+    let mut streaminfo = [0u8; 34];
+    file.read_exact(&mut streaminfo).ok()?;
+    let mut mini_header = [0u8; 42];
+    mini_header[0..4].copy_from_slice(b"fLaC");
+    mini_header[4] = 0x80; // block type 0 (STREAMINFO) with is_last bit set
+    mini_header[5..8].copy_from_slice(&[0, 0, 34]);
+    mini_header[8..42].copy_from_slice(&streaminfo);
+
+    let mut is_last = first_header[0] & 0x80 != 0;
+    let mut best_sample = 0_u64;
+    let mut best_offset = None::<u64>;
+    while !is_last {
+        let mut hdr = [0u8; 4];
+        file.read_exact(&mut hdr).ok()?;
+        is_last = hdr[0] & 0x80 != 0;
+        let block_type = hdr[0] & 0x7f;
+        let len = u32::from_be_bytes([0, hdr[1], hdr[2], hdr[3]]);
+        if block_type == 3 && (18..=MAX_SEEKTABLE_BYTES).contains(&len) && len.is_multiple_of(18) {
+            let mut table = vec![0u8; len as usize];
+            file.read_exact(&mut table).ok()?;
+            for entry in table.as_chunks::<18>().0 {
+                let sample = u64::from_be_bytes(entry[0..8].try_into().ok()?);
+                let offset = u64::from_be_bytes(entry[8..16].try_into().ok()?);
+                let samples = u16::from_be_bytes(entry[16..18].try_into().ok()?);
+                if sample == u64::MAX || samples == 0 || sample == 0 {
+                    continue;
+                }
+                if sample <= target_frame && sample >= best_sample {
+                    best_sample = sample;
+                    best_offset = Some(offset);
+                }
+            }
+        } else {
+            file.seek(SeekFrom::Current(i64::from(len))).ok()?;
+        }
+    }
+    let audio_start = file.stream_position().ok()?;
+    let frame_offset = audio_start.checked_add(best_offset?)?;
+    file.seek(SeekFrom::Start(frame_offset)).ok()?;
+    let mut sync = [0u8; 2];
+    file.read_exact(&mut sync).ok()?;
+    if sync[0] != 0xff || (sync[1] & 0xfc) != 0xf8 {
+        return None;
+    }
+    Some((mini_header, frame_offset))
+}
 
 struct WavSource<'a> {
     file: &'a mut File,

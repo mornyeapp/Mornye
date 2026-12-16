@@ -1,11 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/artist_picture_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_mixes_provider.dart';
@@ -17,10 +19,13 @@ import 'package:mornye/services/library_mixes.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/library_mix_cover.dart';
+import 'package:mornye/widgets/library_radio_art.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_mix_banner.dart';
+import 'package:mornye/widgets/mornye_radio_pick.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 import 'support/fixed_settings.dart';
@@ -50,6 +55,34 @@ final _mix = LibraryMixView(
     songIds: [for (final item in _items) item.id],
   ),
   items: _items,
+);
+
+final _radioItems = [
+  for (var i = 0; i < 24; i++)
+    UnifiedLibraryItem.fromLocalLibrary(
+      LocalLibraryItem(
+        id: 'radio$i',
+        trackName: 'Song $i',
+        artistName: i.isEven
+            ? 'Nova Lane'
+            : const ['Echo Harbor', 'Paper Comet', 'Dusk Relay'][i ~/ 2 % 3],
+        albumName: 'Album ${i % 5}',
+        filePath: '/music/radio$i.flac',
+        scannedAt: DateTime(2026, 10, 27),
+        duration: 180,
+      ),
+    ),
+];
+
+final _radio = LibraryMixView(
+  mix: LibraryMix(
+    kind: LibraryMixKind.artistRadio,
+    key: 'nova lane',
+    label: 'Nova Lane',
+    artists: const ['Nova Lane', 'Echo Harbor', 'Paper Comet', 'Dusk Relay'],
+    songIds: [for (final item in _radioItems) item.id],
+  ),
+  items: _radioItems,
 );
 
 void main() {
@@ -106,6 +139,33 @@ void main() {
     }
   }
 
+  testWidgets('the Mornye Top Picks keep their banners when Home hides and '
+      'shows again', (tester) async {
+    debugDesktopPlatformOverride = false;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final tickers = ValueNotifier(true);
+    addTearDown(tickers.dispose);
+    await _pumpHome(tester, mornye: true, mixes: [_mix], tickers: tickers);
+    final banner = find.byType(MornyeMixBanner);
+    expect(banner, findsOneWidget);
+    final made = tester.widget<MornyeMixBanner>(banner);
+    expect(DecorativePhase.debugClockRunning, isTrue);
+
+    // Another tab only stops the drift.
+    tickers.value = false;
+    await tester.pump();
+    expect(tester.widget<MornyeMixBanner>(banner), same(made));
+    expect(DecorativePhase.debugClockRunning, isFalse);
+    tickers.value = true;
+    await tester.pump();
+    expect(tester.widget<MornyeMixBanner>(banner), same(made));
+    expect(DecorativePhase.debugClockRunning, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('a long press on a phone row selects songs for the Library '
         'actions (Mornye: $mornye)', (tester) async {
@@ -158,6 +218,161 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final mornye in [false, true]) {
+    testWidgets('a station shows three artists in circles, its name and '
+        '"Radio Station", and opens as a mix (Mornye: $mornye)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = false;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final asked = <String>[];
+      await _pumpHome(
+        tester,
+        mornye: mornye,
+        mixes: [_radio],
+        overrides: [
+          savedArtistPictureProvider.overrideWith((ref, artist) async {
+            asked.add(artist);
+            return null;
+          }),
+        ],
+      );
+
+      final title = find.text('Nova Lane & Similar Artists');
+      await tester.scrollUntilVisible(
+        title,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Radio Station'), findsOneWidget);
+      expect(
+        find.byType(mornye ? MornyeRadioPick : LibraryRadioCover),
+        findsOneWidget,
+      );
+      expect(find.byType(MornyeMixBanner), findsNothing);
+      expect(find.byType(LibraryMixCover), findsNothing);
+      // The station's artist large, two similar artists smaller; the fourth
+      // has no circle.
+      Size circle(String artist) =>
+          tester.getSize(find.byKey(ValueKey('radio-artist-$artist')));
+      final large = circle('Nova Lane');
+      final small = circle('Echo Harbor');
+      expect(circle('Paper Comet'), small);
+      expect(
+        find.byKey(const ValueKey('radio-artist-Dusk Relay')),
+        findsNothing,
+      );
+      expect(large.width / small.width, closeTo(0.58 / 0.3, 0.01));
+      final art = tester.getSize(find.byType(LibraryRadioCircles));
+      expect(large.width / art.width, closeTo(0.58, 0.01));
+      expect(asked, containsAll(['Nova Lane', 'Echo Harbor', 'Paper Comet']));
+
+      await tester.tap(title);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.byType(LibraryMixScreen), findsOneWidget);
+      expect(find.text('Nova Lane & Similar Artists'), findsWidgets);
+      expect(find.text('Radio Station'), findsWidgets);
+      expect(find.text('Song 0'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('an emptied mix says so without Play (Mornye: $mornye)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = false;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpMix(
+        tester,
+        mornye: mornye,
+        view: LibraryMixView(mix: _mix.mix, items: const []),
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      expect(find.text('No songs here anymore'), findsOneWidget);
+      expect(find.text('0 tracks'), findsNothing);
+      expect(find.text('Play'), findsNothing);
+      expect(findByTooltip('Save as playlist'), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Play on a mix without files says so (Mornye: $mornye)', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = false;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpMix(tester, mornye: mornye);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.tap(find.text('Play'));
+      // The files are looked up on disk.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.text('None of these songs are on this device'),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a station card keeps its circles clear of the caption at any '
+      'width and text size', (tester) async {
+    for (final width in [180.0, 238.0, 280.0]) {
+      for (final scale in [1.0, 2.0]) {
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              savedArtistPictureProvider.overrideWith(
+                (ref, artist) async => null,
+              ),
+            ],
+            child: MaterialApp(
+              theme: MornyeTheme.build(Brightness.dark),
+              home: MediaQuery(
+                data: MediaQueryData(textScaler: TextScaler.linear(scale)),
+                child: Align(
+                  alignment: Alignment.topLeft,
+                  child: MornyeRadioPick(
+                    seed: mornyeBannerSeed('artistRadio/nova lane'),
+                    title: 'Nova Lane & Similar Artists',
+                    subtitle: 'Radio Station',
+                    artists: _radio.mix.artists,
+                    items: _radioItems,
+                    width: width,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(tester.takeException(), isNull);
+        final circles = tester.getRect(find.byType(LibraryRadioCircles));
+        final title = tester.getRect(find.text('Nova Lane & Similar Artists'));
+        final lowest = tester.getRect(
+          find.byKey(const ValueKey('radio-artist-Paper Comet')),
+        );
+        expect(lowest.bottom, lessThanOrEqualTo(title.top), reason: '$width');
+        expect(circles.width, lessThanOrEqualTo(width));
+      }
+    }
+  });
 
   testWidgets('Home leaves the section out without mixes', (tester) async {
     await _pumpHome(tester, mornye: false, mixes: const []);
@@ -328,7 +543,11 @@ void main() {
   });
 }
 
-Future<void> _pumpMix(WidgetTester tester, {required bool mornye}) async {
+Future<void> _pumpMix(
+  WidgetTester tester, {
+  required bool mornye,
+  LibraryMixView? view,
+}) async {
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
@@ -341,7 +560,7 @@ Future<void> _pumpMix(WidgetTester tester, {required bool mornye}) async {
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: LibraryMixScreen(view: _mix),
+        home: LibraryMixScreen(view: view ?? _mix),
       ),
     ),
   );
@@ -355,6 +574,8 @@ Future<void> _pumpHome(
   List<LibraryMixView> mixes = const [],
   Future<List<LibraryMixView>> Function(Ref ref)? mixesProvider,
   void Function(ProviderContainer container)? onContainer,
+  ValueNotifier<bool>? tickers,
+  List<Override> overrides = const [],
 }) async {
   await tester.pumpWidget(
     ProviderScope(
@@ -375,6 +596,7 @@ Future<void> _pumpHome(
         libraryMixesProvider.overrideWith(
           mixesProvider ?? (ref) async => mixes,
         ),
+        ...overrides,
       ],
       child: Consumer(
         builder: (context, ref, child) {
@@ -385,9 +607,14 @@ Future<void> _pumpHome(
           theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: HomeTab(
-            mode: mornye ? HomeTabMode.browse : HomeTabMode.combined,
-          ),
+          home: tickers == null
+              ? const HomeTab()
+              : ValueListenableBuilder<bool>(
+                  valueListenable: tickers,
+                  builder: (context, enabled, child) =>
+                      TickerMode(enabled: enabled, child: child!),
+                  child: const HomeTab(),
+                ),
         ),
       ),
     ),

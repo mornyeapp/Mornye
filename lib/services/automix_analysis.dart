@@ -9,6 +9,7 @@ class AutoMixBeatGrid {
     required this.phase,
     required this.confidence,
     required this.firstSound,
+    this.confirmed = false,
   });
 
   final double bpm;
@@ -16,7 +17,22 @@ class AutoMixBeatGrid {
   final double confidence;
   final double firstSound;
 
-  bool get reliable => confidence >= 0.55 && bpm >= 60 && bpm <= 180;
+  /// A second window of the song repeated this tempo and these beats.
+  final bool confirmed;
+
+  bool get _inRange => bpm >= 60 && bpm <= 180;
+
+  /// Certain enough on its own to mix on its beats.
+  bool get reliable => confidence >= 0.55 && _inRange;
+
+  /// Certain enough at [matching] to back up another window of the song.
+  bool confirms(AutoMixMatching matching) =>
+      confidence >= matching.confirmedConfidence && _inRange;
+
+  /// Certain enough at [matching], which also takes a less certain grid
+  /// that is [confirmed].
+  bool reliableFor(AutoMixMatching matching) =>
+      reliable || confirmed && confirms(matching);
   double get period => 60 / bpm;
   double beatAtOrAfter(double seconds) =>
       phase + ((seconds - phase) / period).ceil() * period;
@@ -265,7 +281,8 @@ class AutoMixPlan {
       fallbackReason = AutoMixFallbackReason.effectTempo;
     } else if (outro == null || intro == null) {
       fallbackReason = AutoMixFallbackReason.analysisUnavailable;
-    } else if (!outro.reliable || !intro.reliable) {
+    } else if (!outro.reliableFor(options.matching) ||
+        !intro.reliableFor(options.matching)) {
       fallbackReason = AutoMixFallbackReason.unreliableBeats;
     } else {
       final outgoing = outro;
@@ -282,7 +299,7 @@ class AutoMixPlan {
       // The detector measures leading silence, not the length of a musical
       // intro. A quiet lead-in should not disable an otherwise reliable mix.
       // Bound the trim so an uncertain/very late onset still uses crossfade.
-      if ((candidate - 1).abs() > 0.08) {
+      if ((candidate - 1).abs() > options.matching.maxTempoChange) {
         fallbackReason = AutoMixFallbackReason.incompatibleTempo;
       } else if (firstBeat > math.min(12, nextLength * 0.1)) {
         fallbackReason = AutoMixFallbackReason.longIntro;
@@ -328,7 +345,12 @@ class AutoMixPlan {
 
 /// Equal-power gain ramps; tempo returns gradually after the outgoing song ends.
 ({double outgoing, double incoming, double rate, bool complete})
-autoMixEnvelope(Duration elapsed, AutoMixPlan plan, {Duration? fadeDuration}) {
+autoMixEnvelope(
+  Duration elapsed,
+  AutoMixPlan plan, {
+  Duration? fadeDuration,
+  bool limitSummedGain = false,
+}) {
   final duration = fadeDuration ?? plan.duration;
   final t = (elapsed.inMicroseconds / duration.inMicroseconds).clamp(0.0, 1.0);
   final recovery = ((elapsed - duration).inMicroseconds / 8000000).clamp(
@@ -336,9 +358,14 @@ autoMixEnvelope(Duration elapsed, AutoMixPlan plan, {Duration? fadeDuration}) {
     1.0,
   );
   final smooth = recovery * recovery * (3 - 2 * recovery);
+  final outgoing = math.cos(t * math.pi / 2);
+  final incoming = math.sin(t * math.pi / 2);
+  // Each equalized deck can already be at full scale. Reserve headroom
+  // in the overlap even when their peaks line up.
+  final divisor = limitSummedGain ? math.max(1.0, outgoing + incoming) : 1.0;
   return (
-    outgoing: math.cos(t * math.pi / 2),
-    incoming: math.sin(t * math.pi / 2),
+    outgoing: outgoing / divisor,
+    incoming: incoming / divisor,
     rate: plan.rate + (1 - plan.rate) * smooth,
     complete: recovery >= 1 || (t >= 1 && plan.rate == 1),
   );

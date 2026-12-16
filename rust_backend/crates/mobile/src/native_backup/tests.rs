@@ -149,13 +149,25 @@ impl Fixture {
 fn backup_replace_round_trip_preserves_flags_dates_keys_order_and_fts() {
     let fixture = Fixture::new();
     fixture.restore(&[track("old")], 1, &|| Ok(())).unwrap();
-    fixture.db.execute_batch("PRAGMA user_version=18").unwrap();
+    fixture.db.execute_batch("PRAGMA user_version=19").unwrap();
     let mut saved = track("a");
     saved["originFilePath"] = "network://nas/Artist/Album/a.flac".into();
+    saved["albumArtist"] = " Cafe\u{301}\u{a0}  Nova ".into();
     fixture
         .restore(&[track("b"), saved], 2, &|| Ok(()))
         .unwrap();
     assert_eq!(fixture.ids(), ["a", "b"]);
+    assert_eq!(
+        fixture
+            .db
+            .query_row(
+                "SELECT sort_album_artist FROM history WHERE id='a'",
+                [],
+                |row| row.get::<_, String>(0)
+            )
+            .unwrap(),
+        "café nova"
+    );
     assert_eq!(
         fixture
             .db

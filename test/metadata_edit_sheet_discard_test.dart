@@ -1,0 +1,148 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/screens/track_metadata_edit_sheet.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
+
+Future<void> _openSheet(
+  WidgetTester tester,
+  List<Map<String, String>> saved,
+  List<bool?> results,
+) async {
+  tester.view.physicalSize = const Size(430, 932);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        theme: AppTheme.dark(),
+        localizationsDelegates: appLocalizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Builder(
+          builder: (context) => Scaffold(
+            body: TextButton(
+              onPressed: () async {
+                results.add(
+                  await showAppModalBottomSheet<bool>(
+                    context: context,
+                    isScrollControlled: true,
+                    builder: (_) => EditMetadataSheet(
+                      colorScheme: Theme.of(context).colorScheme,
+                      initialValues: const {'title': 'Song'},
+                      filePath: '/music/song.flac',
+                      durationMs: 0,
+                      artistTagMode: 'all',
+                      saveTags: (metadata) async {
+                        saved.add(metadata);
+                        return null;
+                      },
+                    ),
+                  ),
+                );
+              },
+              child: const Text('Open editor'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open editor'));
+  await tester.pumpAndSettle();
+  expect(find.byType(EditMetadataSheet), findsOneWidget);
+}
+
+Finder get _titleField => find.byWidgetPredicate(
+  (widget) => widget is EditableText && widget.controller.text == 'Song',
+);
+
+Future<void> _pressBack(WidgetTester tester) async {
+  await tester.binding.handlePopRoute();
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  testWidgets('back without edits closes the tag editor', (tester) async {
+    final results = <bool?>[];
+    await _openSheet(tester, [], results);
+    await _pressBack(tester);
+    expect(find.byType(EditMetadataSheet), findsNothing);
+    expect(find.text('Discard Changes?'), findsNothing);
+    expect(results, [null]);
+  });
+
+  testWidgets('back with edits asks before discarding them', (tester) async {
+    final results = <bool?>[];
+    await _openSheet(tester, [], results);
+    await tester.enterText(_titleField, 'Edited song');
+    await tester.pump();
+    await _pressBack(tester);
+    expect(find.text('Discard Changes?'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EditMetadataSheet), findsOneWidget);
+    expect(find.text('Edited song'), findsOneWidget);
+
+    await _pressBack(tester);
+    await tester.tap(find.text('Discard'));
+    await tester.pumpAndSettle();
+    expect(find.byType(EditMetadataSheet), findsNothing);
+    expect(results, [null]);
+  });
+
+  testWidgets('saving edits closes the editor without asking', (tester) async {
+    final saved = <Map<String, String>>[];
+    final results = <bool?>[];
+    await _openSheet(tester, saved, results);
+    await tester.enterText(_titleField, 'Edited song');
+    await tester.pump();
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Discard Changes?'), findsNothing);
+    expect(find.byType(EditMetadataSheet), findsNothing);
+    expect(saved.single['title'], 'Edited song');
+    expect(results, [true]);
+  });
+
+  testWidgets('Find metadata with no field chosen says to choose one', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(430, 932);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          localizationsDelegates: appLocalizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: EditMetadataSheet(
+                colorScheme: Theme.of(context).colorScheme,
+                initialValues: const {'title': 'Song'},
+                filePath: '/music/song.flac',
+                durationMs: 0,
+                artistTagMode: 'all',
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    // The embedded cover read never finishes here, so no pumpAndSettle.
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(find.text('Auto-fill from online'));
+    await tester.pump(const Duration(milliseconds: 500));
+    final findButton = find.text('Find metadata');
+    await tester.ensureVisible(findButton);
+    await tester.pump(const Duration(milliseconds: 500));
+    await tester.tap(findButton);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Select at least one field to auto-fill'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+}

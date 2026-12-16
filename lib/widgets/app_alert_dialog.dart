@@ -3,13 +3,16 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/player_underlay.dart';
 
 /// Dialog presentation follows the selected design, including on Android.
 Future<T?> showAppDialog<T>({
@@ -29,23 +32,15 @@ Future<T?> showAppDialog<T>({
       ),
     );
   }
-  if (materialExpressiveEnabled(context)) {
-    final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
-    final themes = InheritedTheme.capture(from: context, to: navigator.context);
-    return navigator.push<T>(
-      _MaterialDialogRoute<T>(
-        context: context,
-        builder: (context) =>
-            themes.wrap(SafeArea(child: Builder(builder: builder))),
-        barrierDismissible: barrierDismissible,
-      ),
-    );
-  }
-  return showDialog<T>(
-    context: context,
-    builder: builder,
-    barrierDismissible: barrierDismissible,
-    useRootNavigator: useRootNavigator,
+  final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
+  return navigator.push<T>(
+    _MaterialDialogRoute<T>(
+      context: context,
+      builder: (context) =>
+          themes.wrap(SafeArea(child: Builder(builder: builder))),
+      barrierDismissible: barrierDismissible,
+    ),
   );
 }
 
@@ -92,6 +87,7 @@ Future<bool> showAppConfirmDialog(
               : filled
               ? FilledButton.styleFrom(
                   backgroundColor: Theme.of(context).colorScheme.error,
+                  foregroundColor: Theme.of(context).colorScheme.onError,
                 )
               : TextButton.styleFrom(
                   foregroundColor: Theme.of(context).colorScheme.error,
@@ -174,10 +170,12 @@ class _MaterialDialogRoute<T> extends RawDialogRoute<T> {
   static final Animatable<double> _exitFade = Tween<double>(
     begin: 1,
     end: 0,
-  ).chain(CurveTween(curve: Curves.easeIn));
+  ).chain(CurveTween(curve: Easing.standardAccelerate));
 
   @override
-  Duration get reverseTransitionDuration => const Duration(milliseconds: 150);
+  Duration get reverseTransitionDuration => _scale.duration == Duration.zero
+      ? Duration.zero
+      : MotionPace.duration(const Duration(milliseconds: 150));
 
   @override
   Widget buildTransitions(
@@ -185,27 +183,42 @@ class _MaterialDialogRoute<T> extends RawDialogRoute<T> {
     Animation<double> animation,
     Animation<double> secondaryAnimation,
     Widget child,
-  ) => DualTransitionBuilder(
-    animation: animation,
-    forwardBuilder: (context, animation, child) => FadeTransition(
-      opacity: animation.drive(CurveTween(curve: _fade.curve)),
-      child: ScaleTransition(
-        scale: animation.drive(
-          Tween<double>(
-            begin: 0.85,
-            end: 1,
-          ).chain(CurveTween(curve: _scale.curve)),
+  ) {
+    if (_scale.duration == Duration.zero ||
+        MediaQuery.disableAnimationsOf(context)) {
+      return child;
+    }
+    final fadeShare =
+        (_fade.duration.inMicroseconds / _scale.duration.inMicroseconds).clamp(
+          0.0,
+          1.0,
+        );
+    return DualTransitionBuilder(
+      animation: animation,
+      forwardBuilder: (context, animation, child) => FadeTransition(
+        opacity: animation.drive(
+          CurveTween(curve: Interval(0, fadeShare, curve: _fade.curve)),
         ),
-        child: child,
+        child: ScaleTransition(
+          scale: animation.drive(
+            Tween<double>(
+              begin: 0.85,
+              end: 1,
+            ).chain(CurveTween(curve: _scale.curve)),
+          ),
+          filterQuality: animation.isCompleted ? null : FilterQuality.low,
+          child: child,
+        ),
       ),
-    ),
-    reverseBuilder: (context, animation, child) =>
-        FadeTransition(opacity: _exitFade.animate(animation), child: child),
-    child: child,
-  );
+      reverseBuilder: (context, animation, child) =>
+          FadeTransition(opacity: _exitFade.animate(animation), child: child),
+      child: child,
+    );
+  }
 }
 
-class _MornyeDialogRoute<T> extends RawDialogRoute<T> {
+class _MornyeDialogRoute<T> extends RawDialogRoute<T>
+    with OverlayUnderlayRoute<T> {
   _MornyeDialogRoute({
     required BuildContext context,
     required WidgetBuilder builder,
@@ -229,9 +242,10 @@ class _MornyeDialogRoute<T> extends RawDialogRoute<T> {
   @override
   Duration get reverseTransitionDuration => transitionDuration == Duration.zero
       ? Duration.zero
-      : const Duration(milliseconds: 160);
+      : MotionPace.duration(const Duration(milliseconds: 160));
 
   CurvedAnimation? _scaleAnimation;
+  Animation<double>? _mornyeScale;
 
   @override
   Widget buildTransitions(
@@ -243,21 +257,22 @@ class _MornyeDialogRoute<T> extends RawDialogRoute<T> {
     if (MediaQuery.disableAnimationsOf(context)) return child;
     // Keep the backdrop in the page's compositing context. A fading dialog
     // creates an opacity layer that hides the page from its BackdropFilter.
-    // It grows on the fast spring. A dismissal during the entrance keeps
-    // that curve and plays it back from where the dialog is.
+    // It grows on the fast spring and retreats fastest-first on the same
+    // spring's leaving curve.
     final scaleAnimation = _scaleAnimation ??= CurvedAnimation(
       parent: animation,
       curve: MornyeMotion.fast.curve,
-      reverseCurve: Curves.easeInCubic,
+      reverseCurve: MornyeMotion.fast.leaving,
     );
-    return ScaleTransition(
-      scale: scaleAnimation.drive(Tween<double>(begin: 0.96, end: 1)),
-      child: child,
+    final scale = _mornyeScale ??= scaleAnimation.drive(
+      Tween<double>(begin: 0.96, end: 1),
     );
+    return ScaleTransition(scale: scale, child: child);
   }
 
   @override
   void dispose() {
+    _mornyeScale = null;
     _scaleAnimation?.dispose();
     super.dispose();
   }
@@ -283,6 +298,19 @@ class AppAlertDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (context.isMornye && isDesktopPlatform) {
+      // A computer alert panel: the app's mark beside a titled alert, the
+      // content as its gray message, and the actions as push buttons.
+      return DesktopAlertPanel.widgets(
+        icon: icon ?? (title == null ? null : const DesktopAlertAppMark()),
+        title: title,
+        message: content,
+        actions: [
+          for (final action in actions)
+            _DesktopAlertAction(child: _desktopAction(action)),
+        ],
+      );
+    }
     if (!context.isMornye) {
       return AlertDialog(
         // M3 basic dialogs are 280 to 560dp wide; without a cap, a long
@@ -377,6 +405,40 @@ class AppAlertDialog extends StatelessWidget {
   }
 }
 
+/// Maps a phone-style action onto a computer push button: a filled button
+/// becomes the accent one and a spinner icon its busy state.
+Widget _desktopAction(Widget action) => switch (action) {
+  ExpressiveButton(
+    :final key,
+    :final onPressed,
+    :final child,
+    :final icon,
+    :final text,
+    :final outlined,
+    :final tonal,
+  ) =>
+    DesktopPushButton(
+      key: key,
+      onPressed: onPressed,
+      accent: !text && !outlined && !tonal,
+      busy: icon is AppLoadingIndicator,
+      child: child,
+    ),
+  _ => action,
+};
+
+/// Marks an action inside a computer alert panel, which an [AppDialogAction]
+/// answers by drawing a push button.
+class _DesktopAlertAction extends InheritedWidget {
+  const _DesktopAlertAction({required super.child});
+
+  static bool within(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_DesktopAlertAction>() != null;
+
+  @override
+  bool updateShouldNotify(_DesktopAlertAction oldWidget) => false;
+}
+
 class AppDialogAction extends StatelessWidget {
   const AppDialogAction({
     super.key,
@@ -399,17 +461,32 @@ class AppDialogAction extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (_DesktopAlertAction.within(context)) {
+      // Order stays as passed; a destructive action is never the accent.
+      return DesktopPushButton(
+        onPressed: onPressed,
+        accent: filled && !isDestructive,
+        destructive: isDestructive,
+        child: child,
+      );
+    }
     if (context.isMornye) {
       final theme = Theme.of(context);
       final scheme = theme.colorScheme;
+      final destructiveColor = theme.brightness == Brightness.dark
+          ? CupertinoColors.systemRed.darkColor
+          : CupertinoColors.systemRed.highContrastColor;
+      final emphasized = filled && !isDestructive && onPressed != null;
       final color = onPressed == null
           ? scheme.onSurfaceVariant
           : isDestructive
-          ? scheme.primary
+          ? destructiveColor
+          : emphasized
+          ? scheme.onPrimary
           : scheme.onSurface;
       return CupertinoButton(
         onPressed: onPressed,
-        color: MornyeTheme.controlFill(context),
+        color: emphasized ? scheme.primary : MornyeTheme.controlFill(context),
         disabledColor: MornyeTheme.controlFill(context, enabled: false),
         borderRadius: BorderRadius.circular(28),
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
@@ -429,9 +506,25 @@ class AppDialogAction extends StatelessWidget {
         ),
       );
     }
+    final scheme = Theme.of(context).colorScheme;
+    final resolvedStyle =
+        style ??
+        (!isDestructive
+            ? null
+            : filled
+            ? FilledButton.styleFrom(
+                backgroundColor: scheme.error,
+                foregroundColor: scheme.onError,
+              )
+            : outlined
+            ? OutlinedButton.styleFrom(
+                foregroundColor: scheme.error,
+                side: BorderSide(color: scheme.error),
+              )
+            : TextButton.styleFrom(foregroundColor: scheme.error));
     return ExpressiveButton(
       onPressed: onPressed,
-      style: style,
+      style: resolvedStyle,
       outlined: !filled && outlined,
       text: !filled && !outlined,
       child: child,

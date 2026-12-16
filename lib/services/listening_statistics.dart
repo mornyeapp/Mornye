@@ -74,7 +74,12 @@ class ListeningSummary {
   final Map<String, int> artists;
   final Map<String, int> days;
 
+  static final Expando<Map<String, String>> _artistArtworkCache =
+      Expando<Map<String, String>>('ListeningSummary.artistArtwork');
+
   Map<String, String> get artistArtwork {
+    final cached = _artistArtworkCache[this];
+    if (cached != null) return cached;
     final artwork = <String, String>{};
     final listeningTime = <String, int>{};
     for (final total in tracks) {
@@ -89,6 +94,7 @@ class ListeningSummary {
         listeningTime[artist] = total.milliseconds;
       }
     }
+    _artistArtworkCache[this] = artwork;
     return artwork;
   }
 
@@ -296,6 +302,7 @@ class ListeningStatisticsStore {
       version: _version,
       onCreate: _create,
       onUpgrade: _upgrade,
+      onOpen: _onOpen,
     ),
   );
 
@@ -313,8 +320,16 @@ class ListeningStatisticsStore {
         PRIMARY KEY (day, track_key)
       )
     ''');
+    await _ensureIndexes(db);
     await createLinkHistorySyncSchema(db);
   }
+
+  static Future<void> _onOpen(Database db) => _ensureIndexes(db);
+
+  static Future<void> _ensureIndexes(Database db) => db.execute(
+    'CREATE INDEX IF NOT EXISTS idx_listening_album '
+    'ON listening(album COLLATE NOCASE, track_key)',
+  );
 
   static Future<void> _upgrade(Database db, int oldVersion, int _) async {
     if (oldVersion < 2) await createLinkHistorySyncSchema(db);
@@ -332,6 +347,7 @@ class ListeningStatisticsStore {
       version: _version,
       onCreate: _create,
       onUpgrade: _upgrade,
+      onOpen: _onOpen,
     ),
   );
 
@@ -368,7 +384,50 @@ class ListeningStatisticsStore {
       query(await _open());
 
   Future<void> clear() async => (await _open()).delete('listening');
+
+  /// The totals and every author's synced totals by table, for a backup.
+  Future<Map<String, List<Map<String, Object?>>>> backupTables() async =>
+      readListeningBackup(await _open());
+
+  /// Replaces the totals with [tables] from a backup.
+  Future<void> restoreTables(
+    Map<String, List<Map<String, Object?>>> tables,
+  ) async => restoreListeningBackup(await _open(), tables);
 }
+
+const _backupTables = ['listening', listeningSyncTable];
+
+/// The tables [restoreListeningBackup] puts back, by name.
+Future<Map<String, List<Map<String, Object?>>>> readListeningBackup(
+  DatabaseExecutor db,
+) async => {
+  for (final table in _backupTables)
+    table: await db.query(table, orderBy: 'rowid'),
+};
+
+/// Replaces the totals with [tables]. Link's triggers stay quiet, since
+/// restored totals are not new playback, and its sequence never goes back,
+/// so a paired device still receives later growth.
+Future<void> restoreListeningBackup(
+  Database db,
+  Map<String, List<Map<String, Object?>>> tables,
+) => db.transaction((transaction) async {
+  await transaction.rawUpdate(
+    'UPDATE $listeningSyncStateTable SET applying = 1 WHERE id = 1',
+  );
+  for (final table in _backupTables) {
+    await sqlite.replaceRowsFromBackup(
+      transaction,
+      table,
+      tables[table] ?? const [],
+    );
+  }
+  await transaction.rawUpdate(
+    'UPDATE $listeningSyncStateTable SET applying = 0, '
+    'seq = MAX(seq, COALESCE((SELECT MAX(seq) FROM $listeningSyncTable), 0)) '
+    'WHERE id = 1',
+  );
+});
 
 /// Adds [deltas] to the per-day totals in one transaction.
 Future<void> writeListeningDeltas(

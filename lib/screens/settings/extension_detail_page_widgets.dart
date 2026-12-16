@@ -149,9 +149,7 @@ class _CapabilityItem extends StatelessWidget {
             children: [
               AppIcon(
                 context.adaptiveIcon(icon),
-                color: context.isMornye || enabled
-                    ? colorScheme.primary
-                    : colorScheme.outline,
+                color: enabled ? colorScheme.primary : colorScheme.outline,
               ),
               const SizedBox(width: 16),
               Expanded(
@@ -177,9 +175,7 @@ class _CapabilityItem extends StatelessWidget {
                           ? CupertinoIcons.check_mark_circled_solid
                           : CupertinoIcons.xmark_circle)
                     : (enabled ? Icons.check_circle : Icons.cancel_outlined),
-                color: context.isMornye || enabled
-                    ? colorScheme.primary
-                    : colorScheme.outline,
+                color: enabled ? colorScheme.primary : colorScheme.outline,
               ),
             ],
           ),
@@ -371,16 +367,20 @@ class _PermissionItem extends StatelessWidget {
 
     if (permission == 'network:*') {
       icon = Icons.language;
-      description = 'Network access to: all domains';
+      description = context.l10n.extensionPermissionAllDomains;
     } else if (permission == 'network:http') {
       icon = Icons.warning_amber_outlined;
-      description = 'Unencrypted HTTP connections allowed';
+      description = context.l10n.extensionPermissionHttp;
     } else if (permission.startsWith('network:')) {
       icon = Icons.language;
-      description = 'Network access to: ${permission.substring(8)}';
+      description = context.l10n.extensionPermissionNetwork(
+        permission.substring(8),
+      );
     } else if (permission.startsWith('storage:')) {
       icon = Icons.folder;
-      description = 'Storage access: ${permission.substring(8)}';
+      description = context.l10n.extensionPermissionStorage(
+        permission.substring(8),
+      );
     }
 
     return Column(
@@ -520,16 +520,21 @@ class _SettingItemState extends State<_SettingItem> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            for (final option in widget.setting.options ?? <String>[])
-              AppSheetOption.choice(
-                title: Text(
-                  widget.countryOptions
-                      ? extensionCountryName(sheetContext, option)
-                      : option,
-                ),
-                selected: option == widget.value,
-                onTap: () => Navigator.pop(sheetContext, option),
-              ),
+            AppSheetOptions(
+              children: [
+                for (final option in widget.setting.options ?? <String>[])
+                  AppSheetOption.choice(
+                    title: Text(
+                      widget.countryOptions
+                          ? extensionCountryName(sheetContext, option)
+                          : option,
+                    ),
+                    selected: option == widget.value,
+                    onTap: () => Navigator.pop(sheetContext, option),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 16),
           ],
         ),
       ),
@@ -593,9 +598,7 @@ class _SettingItemState extends State<_SettingItem> {
             if (!launched && context.mounted) {
               showAppSnackBar(
                 context,
-                content: Text(
-                  context.l10n.snackbarError('Could not open browser'),
-                ),
+                content: Text(context.l10n.extensionBrowserOpenFailed),
               );
             }
           }
@@ -925,31 +928,24 @@ class _URLHandlerInfo extends StatelessWidget {
               );
             }).toList(),
           ),
-          const SizedBox(height: 16),
-          Container(
-            padding: const EdgeInsets.all(12),
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.5),
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                AppIcon(
-                  Icons.info_outline,
-                  size: 20,
-                  color: colorScheme.primary,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    context.l10n.extensionCustomUrlHandlingShareHint,
-                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
-                    ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              AppIcon.adaptive(
+                Icons.info_outline,
+                size: 20,
+                color: colorScheme.primary,
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  context.l10n.extensionCustomUrlHandlingShareHint,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ],
       ),

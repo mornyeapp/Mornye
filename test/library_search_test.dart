@@ -30,7 +30,7 @@ album_name TEXT, album_artist TEXT, album_key TEXT, sort_track TEXT,
 sort_album TEXT, sort_album_artist TEXT, track_name_norm TEXT,
 album_name_norm TEXT, album_artist_norm TEXT, search_text TEXT,
 cover_url TEXT, cover_path TEXT, file_path TEXT, enabled INTEGER"""
-db.execute('CREATE TABLE history_db.history (' + columns + ')')
+db.execute('CREATE TABLE history_db.history (' + columns + ', origin_file_path TEXT)')
 db.execute('CREATE TABLE library (' + columns + ')')
 db.execute('CREATE VIEW library_visible AS SELECT * FROM library WHERE enabled = 1')
 for table in ['library_path_keys', 'history_db.history_path_keys']:
@@ -61,6 +61,13 @@ track(True, 'hidden', 'Lilac hidden', 'Hidden Artist', 'Hidden', enabled=0)
 track(False, '4', "Don't Stop", 'Artist', 'Night')
 track(True, '5', '夜の歌', '歌手', '夜空')
 track(False, '6', 'OR Nothing', 'Artist', 'Night')
+track(False, 'dracula', 'Dracula', 'Nightshade', 'Halloween')
+track(True, 'remix', 'Dracula Remix', 'Nightshade', 'Halloween')
+track(True, 'shadow', 'Dracula', 'Nightshade', 'Halloween', path='/dracula.flac')
+track(True, 'disabled', 'Dracula', 'Nightshade', 'Halloween', enabled=0)
+track(False, 'two-edits', 'A Nighthsaxz', 'U2', 'Numbers')
+track(False, 'midnight', 'Midnight', 'U2', 'Numbers')
+track(False, 'unicode', '𠮷野春夏', '四季', '季節')
 for i in range(85):
     track(False, 'page-'+str(i), 'Page '+str(i).zfill(3), 'Artist', 'Many')
 query = json.loads(sys.argv[1])
@@ -78,7 +85,25 @@ print(json.dumps([dict(row) for row in db.execute(query['sql'], query['args'])])
   }
 
   @override
+  Future<QueryCursor> rawQueryCursor(
+    String sql,
+    List<Object?>? arguments, {
+    int? bufferSize,
+  }) async => _Cursor((await rawQuery(sql, arguments)).iterator);
+
+  @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _Cursor implements QueryCursor {
+  _Cursor(this.rows);
+  final Iterator<Map<String, Object?>> rows;
+  @override
+  Map<String, Object?> get current => rows.current;
+  @override
+  Future<bool> moveNext() async => rows.moveNext();
+  @override
+  Future<void> close() async {}
 }
 
 void main() {
@@ -95,13 +120,105 @@ void main() {
         bool includeLocal = true,
         int limit = 40,
         int offset = 0,
+        bool typosOnly = false,
       }) => store.search(
         query: query,
         kind: kind,
         includeLocal: includeLocal,
         limit: limit,
         offset: offset,
+        typosOnly: typosOnly,
       );
+
+      test('finds misspelled titles in visible sources', () async {
+        expect(await search('fracula'), isEmpty);
+        for (final word in [
+          'fracula',
+          'dracual',
+          'dracla',
+          'draccula',
+          'fracula halloween',
+        ]) {
+          expect((await search(word, typosOnly: true)).map((h) => h.id), [
+            'dracula',
+            'remix',
+          ], reason: word);
+        }
+        expect(
+          (await search(
+            'fracula',
+            typosOnly: true,
+            includeLocal: false,
+          )).single.id,
+          'dracula',
+        );
+        expect((await search('𠮷野夏春', typosOnly: true)).single.id, 'unicode');
+        expect((await search('bule', typosOnly: true)).single.id, '2');
+      });
+
+      test('limits edits by typed word length and across the query', () async {
+        expect(await search('U3', typosOnly: true), isEmpty);
+        expect((await search('u2')).map((h) => h.id), [
+          'two-edits',
+          'midnight',
+        ]);
+        expect(
+          (await search('mxdnighx', typosOnly: true)).single.id,
+          'midnight',
+        );
+        expect(
+          (await search('midnigtxh', typosOnly: true)).single.id,
+          'midnight',
+        );
+        expect(await search('fracuza', typosOnly: true), isEmpty);
+        expect(
+          (await search(
+            'fracula nightshxde',
+            typosOnly: true,
+          )).map((h) => h.id),
+          ['dracula', 'remix'],
+        );
+        expect(await search('fracula nightxxade', typosOnly: true), isEmpty);
+        expect(
+          (await search(
+            'nightxxade',
+            kind: LibrarySearchKind.artists,
+            typosOnly: true,
+          )).single.trackCount,
+          2,
+        );
+        expect(await search('halloweex', typosOnly: true), isEmpty);
+      });
+
+      test('one edit precedes two across page boundaries', () async {
+        // Nightshaxe differs from the artist by one letter and from the
+        // alphabetically earlier title by one adjacent swap and one letter.
+        final pages = <String>[];
+        for (var offset = 0; offset < 4; offset++) {
+          pages.addAll(
+            (await search(
+              'nightshaxe',
+              typosOnly: true,
+              offset: offset,
+              limit: 1,
+            )).map((h) => h.id),
+          );
+        }
+        expect(pages, ['dracula', 'remix', 'two-edits']);
+      });
+
+      test('discard partial matches after the query is cancelled', () async {
+        var checks = 0;
+        final hits = await store.search(
+          query: 'fracula',
+          kind: LibrarySearchKind.songs,
+          includeLocal: true,
+          typosOnly: true,
+          isCancelled: () => ++checks == 3,
+        );
+        expect(checks, 3);
+        expect(hits, isEmpty);
+      });
 
       test(
         'matches unordered words across title and artist, including partial words',

@@ -17,6 +17,10 @@ opt-in under Settings > Playback > Hi-res and bit-perfect audio.
   multiple configurations fail closed. Endpoint capacities bound packet sizes.
 - Fractional rates and 10.14/16.16 feedback determine packet lengths. Completed
   data frames advance position; silence inserted during an underrun does not.
+- A transfer with a packet the host skipped or failed is a short gap, as in
+  the kernel's own driver: it is counted (`lost_transfers`) and the output
+  goes on. The output ends when the device reports it left, or when no
+  transfer got through for one second.
 - Every native transfer is cancelled and acknowledged before its memory is
   freed. The worker joins before Android closes the original USB descriptor.
   Interfaces are released and the kernel driver reattached automatically.
@@ -96,9 +100,9 @@ tests and successful ARM32/ARM64 builds do not establish DAC compatibility.
 
 ## DAP PCM hi-res
 
-The separate **DAP hi-res (AAudio exclusive)** option uses Oboe 1.11.0 on Android
+The separate **DAP hi-res (AAudio exclusive)** option uses Oboe 1.11.2 on Android
 8.1+. It opens at the source rate/channels and sufficient precision, with Oboe
-conversion disabled. Integer PCM is padded losslessly when necessary; float
+conversion and spatialization disabled. Integer PCM is padded losslessly when necessary; float
 output is allowed only for <=24-bit sources with exact representation. A bounded
 single-producer/single-consumer queue feeds the audio callback without allocation,
 locking or file I/O. Hardware timestamps exclude inserted silence from position.

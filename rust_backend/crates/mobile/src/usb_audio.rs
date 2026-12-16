@@ -6,7 +6,11 @@
 mod descriptors;
 #[cfg(any(test, target_os = "android"))]
 mod framing;
+#[cfg(any(test, target_os = "android"))]
+mod losses;
 mod resample;
+#[cfg(any(test, target_os = "android"))]
+mod settle;
 #[cfg(target_os = "android")]
 #[allow(unsafe_code)] // libusb ownership is confined to this worker module.
 mod transport;
@@ -137,6 +141,15 @@ impl UsbDirectOutput {
         unreachable!("Android-only constructor")
     }
 
+    /// Counts transfers the host skipped or failed in part since opening,
+    /// each heard as a short gap.
+    pub fn lost_transfers(&self) -> u64 {
+        #[cfg(target_os = "android")]
+        return self.output.lost_transfers();
+        #[cfg(not(target_os = "android"))]
+        unreachable!("Android-only constructor")
+    }
+
     pub fn shutdown(&self) {
         #[cfg(target_os = "android")]
         self.output.close();
@@ -177,9 +190,16 @@ impl UsbResampler {
         channels: u8,
         subslot: u8,
         bits: u8,
+        high_pass_dither: bool,
     ) -> Result<Arc<Self>, UsbAudioError> {
-        let resampler =
-            resample::Resampler::new(source_rate, output_rate, channels, subslot, bits)?;
+        let resampler = resample::Resampler::new(
+            source_rate,
+            output_rate,
+            channels,
+            subslot,
+            bits,
+            high_pass_dither,
+        )?;
         Ok(Arc::new(Self {
             resampler: Mutex::new(resampler),
         }))

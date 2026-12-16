@@ -7,8 +7,8 @@ use std::collections::VecDeque;
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-/// Events past this many unread are dropped oldest first; a status snapshot
-/// replaces the ones before it anyway.
+/// Events past this many unread are dropped oldest first, log lines before
+/// anything else; a status snapshot replaces the ones before it anyway.
 const MAX_QUEUED_EVENTS: usize = 64;
 
 #[derive(Debug, thiserror::Error, uniffi::Error)]
@@ -20,8 +20,25 @@ pub enum CastBridgeError {
 
 #[derive(Default)]
 struct Events {
-    queue: Mutex<VecDeque<String>>,
+    /// Each event's JSON, and whether it is a log line.
+    queue: Mutex<VecDeque<(String, bool)>>,
     ready: Condvar,
+}
+
+impl Events {
+    fn push(&self, event: &str, payload: serde_json::Value) {
+        let mut queue = self.queue.lock().expect("cast events");
+        if queue.len() >= MAX_QUEUED_EVENTS {
+            let oldest_log = queue.iter().position(|(_, log)| *log);
+            match oldest_log {
+                Some(index) => queue.remove(index),
+                None => queue.pop_front(),
+            };
+        }
+        let text = serde_json::json!({"event": event, "payload": payload}).to_string();
+        queue.push_back((text, event == "castLog"));
+        self.ready.notify_all();
+    }
 }
 
 #[derive(uniffi::Object)]
@@ -36,15 +53,9 @@ impl CastBridge {
     pub fn new() -> Result<Arc<Self>, CastBridgeError> {
         let events = Arc::new(Events::default());
         let sink = Arc::clone(&events);
-        let service = mornye_cast::CastService::new(move |event, payload| {
-            let mut queue = sink.queue.lock().expect("cast events");
-            if queue.len() == MAX_QUEUED_EVENTS {
-                queue.pop_front();
-            }
-            queue.push_back(serde_json::json!({"event": event, "payload": payload}).to_string());
-            sink.ready.notify_all();
-        })
-        .map_err(|error| CastBridgeError::Failed(error.to_string()))?;
+        let service =
+            mornye_cast::CastService::new(move |event, payload| sink.push(event, payload))
+                .map_err(|error| CastBridgeError::Failed(error.to_string()))?;
         Ok(Arc::new(Self { service, events }))
     }
 
@@ -72,6 +83,27 @@ impl CastBridge {
                 queue.is_empty()
             })
             .expect("cast events");
-        queue.pop_front()
+        queue.pop_front().map(|(text, _)| text)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_full_queue_drops_log_lines_before_status_snapshots() {
+        let events = Events::default();
+        events.push("castStatus", serde_json::json!({"connected": true}));
+        for index in 0..MAX_QUEUED_EVENTS {
+            events.push(
+                "castLog",
+                serde_json::json!({"castLog": {"message": index}}),
+            );
+        }
+        let queue = events.queue.lock().unwrap();
+        assert_eq!(queue.len(), MAX_QUEUED_EVENTS);
+        assert!(queue[0].0.contains("castStatus"), "{}", queue[0].0);
+        assert!(queue[1].0.contains("\"message\":1}"), "{}", queue[1].0);
     }
 }

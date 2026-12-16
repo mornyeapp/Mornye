@@ -1,16 +1,21 @@
 import 'dart:async';
 
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_link_library_jobs_view.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/link/link_play_together.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -75,6 +80,41 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
         .length;
     final together = state.togetherPhone;
     final onComputer = state.followedPhone == null && together == null;
+    final VoidCallback? computerTap = together != null
+        ? () => choose(() => host.endTogether(keepHere: true))
+        : onComputer
+        ? null
+        : () => choose(host.continueOnComputer);
+    // Both hold the queue while they play together: the computer just
+    // stops. Another phone waits for that.
+    VoidCallback? phoneTap(LinkClientInfo client) => together != null
+        ? together == client.deviceId
+              ? () => choose(() => host.endTogether(keepHere: false))
+              : null
+        : state.followedPhone == client.deviceId
+        ? null
+        : () => choose(() async {
+            if (state.followedPhone == null && host.hasCurrentTrack()) {
+              return host.continueOnPhone(client.deviceId);
+            }
+            return host.followPhone(client.deviceId);
+          });
+    if (context.isMornye && isDesktopPlatform) {
+      return _DesktopDevicesList(
+        scrollController: scrollController,
+        computerName: state.name,
+        clients: state.clients,
+        onComputer: onComputer,
+        followedPhone: state.followedPhone,
+        togetherName: together == null ? null : host.deviceName(together),
+        activeJobs: activeJobs,
+        transfers: transfers,
+        onComputerTap: computerTap,
+        onPhoneTap: phoneTap,
+        onFileChanges: () => open(showDesktopLinkLibraryJobs),
+        onTransfers: () => open(showLinkTransfers),
+      );
+    }
     return SingleChildScrollView(
       key: const ValueKey('desktop-link-devices-sheet'),
       controller: scrollController,
@@ -92,11 +132,7 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
                 subtitle: state.name,
                 selected: onComputer,
                 trailing: onComputer ? check : null,
-                onTap: together != null
-                    ? () => choose(() => host.endTogether(keepHere: true))
-                    : onComputer
-                    ? null
-                    : () => choose(host.continueOnComputer),
+                onTap: computerTap,
                 showDivider: state.clients.isNotEmpty,
               ),
               for (final (i, client) in state.clients.indexed)
@@ -109,23 +145,7 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
                   trailing: state.followedPhone == client.deviceId
                       ? check
                       : null,
-                  // Both hold the queue while they play together: the
-                  // computer just stops. Another phone waits for that.
-                  onTap: together != null
-                      ? together == client.deviceId
-                            ? () => choose(
-                                () => host.endTogether(keepHere: false),
-                              )
-                            : null
-                      : state.followedPhone == client.deviceId
-                      ? null
-                      : () => choose(() async {
-                          if (state.followedPhone == null &&
-                              host.hasCurrentTrack()) {
-                            return host.continueOnPhone(client.deviceId);
-                          }
-                          return host.followPhone(client.deviceId);
-                        }),
+                  onTap: phoneTap(client),
                   showDivider: i < state.clients.length - 1,
                 ),
             ],
@@ -155,6 +175,121 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
                 ),
             ],
           ),
+        ],
+      ),
+    );
+  }
+}
+
+/// The Devices sheet for Mornye on a computer: plain rows with hairlines
+/// and an accent checkmark on the device that plays, no cards.
+class _DesktopDevicesList extends StatelessWidget {
+  const _DesktopDevicesList({
+    required this.scrollController,
+    required this.computerName,
+    required this.clients,
+    required this.onComputer,
+    required this.followedPhone,
+    required this.togetherName,
+    required this.activeJobs,
+    required this.transfers,
+    required this.onComputerTap,
+    required this.onPhoneTap,
+    required this.onFileChanges,
+    required this.onTransfers,
+  });
+
+  final ScrollController? scrollController;
+  final String computerName;
+  final List<LinkClientInfo> clients;
+  final bool onComputer;
+  final String? followedPhone;
+  final String? togetherName;
+  final int activeJobs;
+  final List<LinkTransfer> transfers;
+  final VoidCallback? onComputerTap;
+  final VoidCallback? Function(LinkClientInfo client) onPhoneTap;
+  final VoidCallback onFileChanges;
+  final VoidCallback onTransfers;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final scheme = Theme.of(context).colorScheme;
+    final check = Icon(
+      CupertinoIcons.checkmark_alt,
+      size: 16,
+      color: scheme.primary,
+    );
+    final chevron = Icon(
+      CupertinoIcons.chevron_forward,
+      size: 12,
+      color: scheme.onSurfaceVariant,
+    );
+    return SingleChildScrollView(
+      key: const ValueKey('desktop-link-devices-sheet'),
+      controller: scrollController,
+      padding: const EdgeInsets.fromLTRB(22, 0, 22, 14),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          DesktopPlainRow(
+            key: const ValueKey('link-device-computer'),
+            icon: CupertinoIcons.desktopcomputer,
+            title: l10n.linkDesktopSectionComputer,
+            subtitle: computerName,
+            selected: onComputer,
+            trailing: onComputer ? check : null,
+            onTap: onComputerTap,
+            rule: clients.isNotEmpty,
+          ),
+          for (final (i, client) in clients.indexed)
+            DesktopPlainRow(
+              key: ValueKey('link-device-phone-${client.deviceId}'),
+              icon: CupertinoIcons.device_phone_portrait,
+              title: client.name,
+              subtitle: l10n.linkConnectionConnected,
+              selected: followedPhone == client.deviceId,
+              trailing: followedPhone == client.deviceId ? check : null,
+              onTap: onPhoneTap(client),
+              rule: i < clients.length - 1,
+            ),
+          LinkDesktopPlayTogether(name: togetherName),
+          const DesktopPlainDivider(),
+          DesktopPlainRow(
+            key: const ValueKey('link-file-changes-entry'),
+            icon: CupertinoIcons.clock,
+            title: l10n.linkFileJobs,
+            subtitle: l10n.linkDesktopFileJobsSubtitle,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              spacing: 8,
+              children: [
+                if (activeJobs > 0)
+                  Text(
+                    '$activeJobs',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                chevron,
+              ],
+            ),
+            onTap: onFileChanges,
+            rule: transfers.isNotEmpty,
+          ),
+          if (transfers.isNotEmpty)
+            DesktopPlainRow(
+              key: const ValueKey('link-transfers-entry'),
+              icon: CupertinoIcons.arrow_right_arrow_left,
+              title: l10n.linkTransfersTitle,
+              subtitle: linkTransfersSummary(l10n, transfers),
+              trailing: chevron,
+              onTap: onTransfers,
+              rule: false,
+            ),
         ],
       ),
     );

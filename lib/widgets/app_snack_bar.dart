@@ -1,9 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/selection_bottom_bar.dart';
 
 /// Applies the same transient-message policy to existing snackbar call sites.
 /// A new message replaces the old one instead of building a stale FIFO queue:
@@ -19,13 +21,18 @@ class AppScaffoldMessenger extends ScaffoldMessenger {
 }
 
 class _AppScaffoldMessengerState extends ScaffoldMessengerState {
-  /// Flutter's entrance with a shorter exit. The messenger rebuilds its
-  /// controller whenever the style differs, so the default entrance length
-  /// is spelled out to keep the style stable.
-  static const _animationStyle = AnimationStyle(
-    duration: Duration(milliseconds: 250),
-    reverseDuration: Duration(milliseconds: 150),
-  );
+  AnimationStyle _animationStyle({required bool reduced}) {
+    if (reduced) {
+      return const AnimationStyle(
+        duration: Duration.zero,
+        reverseDuration: Duration.zero,
+      );
+    }
+    return AnimationStyle(
+      duration: MotionPace.duration(const Duration(milliseconds: 250)),
+      reverseDuration: MotionPace.duration(const Duration(milliseconds: 150)),
+    );
+  }
 
   /// The message on screen (entering, shown or leaving) and the one queued
   /// behind its exit. Both follow the controllers' `closed` futures, which
@@ -49,7 +56,8 @@ class _AppScaffoldMessengerState extends ScaffoldMessengerState {
     }
     final controller = super.showSnackBar(
       _TransientSnackBar(snackBar),
-      snackBarAnimationStyle: snackBarAnimationStyle ?? _animationStyle,
+      snackBarAnimationStyle:
+          snackBarAnimationStyle ?? _animationStyle(reduced: reduced),
     );
     if (queue) {
       _waiting = controller;
@@ -161,13 +169,12 @@ class _TransientSnackBar extends SnackBar {
   }
 }
 
-/// Reports a failure to open a local file with a plain Material snackbar.
+/// Reports a failure to open a local file using the active theme's snackbar.
 void showCannotOpenFileSnackBar(BuildContext context, Object error) {
-  ScaffoldMessenger.of(context).showSnackBar(
-    SnackBar(
-      content: Text(
-        context.l10n.snackbarCannotOpenFile(context.friendlyError(error)),
-      ),
+  showAppSnackBar(
+    context,
+    content: Text(
+      context.l10n.snackbarCannotOpenFile(context.friendlyError(error)),
     ),
   );
 }
@@ -181,12 +188,17 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showAppSnackBar(
   SnackBarAction? action,
 }) {
   final messenger = ScaffoldMessenger.of(context);
+  // A selection bar covers the place messages float in.
+  final lift = behavior == SnackBarBehavior.fixed
+      ? 0.0
+      : SelectionOverlayHost.messageLiftOf(context);
   if (!context.isMornye) {
     return messenger.showSnackBar(
       SnackBar(
         content: content,
         duration: duration,
         behavior: behavior,
+        margin: lift > 0 ? EdgeInsets.fromLTRB(15, 5, 15, 10 + lift) : null,
         action: action,
         persist: false,
         showCloseIcon: true,
@@ -198,6 +210,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showAppSnackBar(
   final snackBar = _MornyeSnackBar(
     duration: duration,
     reduceMotion: reduceMotion,
+    margin: EdgeInsets.fromLTRB(20, 8, 20, 12 + lift),
     content: Theme(
       data: theme,
       child: MornyeGlassPanel.overlay(
@@ -226,7 +239,7 @@ ScaffoldFeatureController<SnackBar, SnackBarClosedReason> showAppSnackBar(
                       ).closeButtonTooltip,
                       color: theme.colorScheme.onSurface,
                       onPressed: messenger.hideCurrentSnackBar,
-                      icon: const AppIcon(Icons.close, size: 20),
+                      icon: const AppIcon.adaptive(Icons.close, size: 20),
                     ),
                   ],
                 );
@@ -257,6 +270,7 @@ class _MornyeSnackBar extends SnackBar {
     required super.content,
     required super.duration,
     required this.reduceMotion,
+    required EdgeInsets super.margin,
   }) : super(
          behavior: SnackBarBehavior.floating,
          backgroundColor: Colors.transparent,
@@ -265,7 +279,6 @@ class _MornyeSnackBar extends SnackBar {
          persist: false,
          showCloseIcon: false,
          padding: EdgeInsets.zero,
-         margin: const EdgeInsets.fromLTRB(20, 8, 20, 12),
          shape: const RoundedRectangleBorder(
            borderRadius: BorderRadius.all(Radius.circular(24)),
          ),
@@ -298,7 +311,11 @@ class _MornyeSnackBar extends SnackBar {
             0,
             reduceMotion
                 ? 0
-                : 8 * (1 - Curves.easeOutCubic.transform(newAnimation.value)),
+                : 8 *
+                      (1 -
+                          MornyeMotion.fast.curve.transform(
+                            newAnimation.value,
+                          )),
           ),
           child: child,
         ),

@@ -6,6 +6,18 @@ import java.io.RandomAccessFile
 
 internal fun safScanCheckpointPath(outputPath: String): String = "$outputPath.state"
 
+// Older partial scans could already contain videos. Resume only rows written
+// after the scanner started checking the actual MP4 tracks.
+internal fun prepareSafScanCheckpoint(output: File, checkpoint: File) {
+    val version = "audio-tracks-v2"
+    if (checkpoint.exists() && output.exists() &&
+        checkpoint.bufferedReader().use { it.readLine() } == version
+    ) return
+
+    if (output.exists()) RandomAccessFile(output, "rw").use { it.setLength(0) }
+    checkpoint.writeText("$version\n", Charsets.UTF_8)
+}
+
 internal fun loadSafScanCheckpoint(path: String): MutableMap<String, Long> {
     val checkpoint = File(path)
     if (!checkpoint.exists()) return mutableMapOf()

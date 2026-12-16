@@ -14,6 +14,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
+import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -72,6 +73,270 @@ void main() {
       expect(restored.musicHaptics, isTrue);
     }
   });
+
+  test('cover fade is medium unless a known extent is saved', () {
+    expect(AppSettings.fromJson(const {}).playerCoverFade, 'medium');
+    for (final value in ['short', 'medium', 'long']) {
+      final saved = const AppSettings().copyWith(playerCoverFade: value);
+      expect(AppSettings.fromJson(saved.toJson()).playerCoverFade, value);
+    }
+    for (final Object? value in ['wide', '', 7, null]) {
+      final restored = AppSettings.fromJson({
+        'playerCoverFade': value,
+        'musicHaptics': true,
+      });
+      expect(restored.playerCoverFade, 'medium');
+      expect(restored.musicHaptics, isTrue);
+    }
+    // Medium keeps a cover's own start; the others scale the faded part.
+    expect(playerCoverFadeStart(0.72, 'medium'), 0.72);
+    expect(playerCoverFadeStart(0.72, 'short'), closeTo(0.818, 1e-9));
+    expect(playerCoverFadeStart(0.72, 'long'), closeTo(0.608, 1e-9));
+    expect(playerCoverFadeStart(0.58, 'long'), closeTo(0.412, 1e-9));
+    expect(playerCoverFadeStart(0.58, 'wide'), 0.58);
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('cover fade is chosen, saved and searchable, mornye $mornye', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(playerCoverStyle: 'fullscreen'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const PlaybackSettingsPage(),
+          ),
+        ),
+      );
+      final title = find.text('Cover fade');
+      await tester.scrollUntilVisible(
+        title,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      // The connected choice lays a label out twice to size its buttons.
+      await tester.ensureVisible(find.text('Long').first);
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Long').hitTestable().first);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).playerCoverFade, 'long');
+      final prefs = await SharedPreferences.getInstance();
+      final restored = AppSettings.fromJson(
+        jsonDecode(prefs.getString('app_settings')!) as Map<String, dynamic>,
+      );
+      expect(restored.playerCoverFade, 'long');
+      final l10n = AppLocalizations.of(tester.element(title));
+      expect(
+        SettingsSearchCatalog(l10n).playback.where(
+          (entry) =>
+              entry.title == l10n.playerCoverFade &&
+              entry.matches(SettingsSearchQuery('blur')),
+        ),
+        hasLength(1),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('whole cover is off, then switched on, saved and searchable, '
+        'mornye $mornye', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      expect(AppSettings.fromJson(const {}).playerCoverWhole, isFalse);
+      final container = ProviderContainer(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(playerCoverStyle: 'fullscreen'),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const PlaybackSettingsPage(),
+          ),
+        ),
+      );
+      final title = find.text('Whole cover');
+      await tester.scrollUntilVisible(
+        title,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(title);
+      await tester.pumpAndSettle();
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).playerCoverWhole, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      final restored = AppSettings.fromJson(
+        jsonDecode(prefs.getString('app_settings')!) as Map<String, dynamic>,
+      );
+      expect(restored.playerCoverWhole, isTrue);
+      final l10n = AppLocalizations.of(tester.element(title));
+      expect(
+        SettingsSearchCatalog(l10n).playback.where(
+          (entry) =>
+              entry.title == l10n.playerCoverWhole &&
+              entry.matches(SettingsSearchQuery('crop')),
+        ),
+        hasLength(1),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('moving background is a Mornye switch that is saved and '
+        'searchable, mornye $mornye', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer();
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const PlaybackSettingsPage(),
+          ),
+        ),
+      );
+      // Its neighbour in the cover group, which both styles show.
+      await tester.scrollUntilVisible(
+        find.text('Whole cover'),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      final title = find.text('Moving background');
+      if (!mornye) {
+        expect(title, findsNothing);
+        return;
+      }
+      await tester.ensureVisible(title);
+      await tester.pumpAndSettle();
+      await tester.tap(title);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).playerMovingBackground, isTrue);
+      final prefs = await SharedPreferences.getInstance();
+      final restored = AppSettings.fromJson(
+        jsonDecode(prefs.getString('app_settings')!) as Map<String, dynamic>,
+      );
+      expect(restored.playerMovingBackground, isTrue);
+      final l10n = AppLocalizations.of(tester.element(title));
+      expect(
+        SettingsSearchCatalog(l10n).playback.where(
+          (entry) =>
+              entry.title == l10n.playerMovingBackground &&
+              entry.matches(SettingsSearchQuery('fluid')),
+        ),
+        hasLength(1),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  test('Cover size is the whole card by default and stays in its range', () {
+    expect(const AppSettings().playerCoverSize, 1);
+    expect(AppSettings.fromJson(const {}).playerCoverSize, 1);
+    expect(AppSettings.fromJson({'playerCoverSize': 0.1}).playerCoverSize, 0.5);
+    expect(AppSettings.fromJson({'playerCoverSize': 4}).playerCoverSize, 1);
+    expect(AppSettings.fromJson({'playerCoverSize': 'x'}).playerCoverSize, 1);
+    final restored = AppSettings.fromJson(
+      const AppSettings().copyWith(playerCoverSize: 0.7).toJson(),
+    );
+    expect(restored.playerCoverSize, 0.7);
+    expect(restored.copyWith(locale: 'id').playerCoverSize, 0.7);
+  });
+
+  for (final style in ['default', 'fullscreen']) {
+    testWidgets('the Cover size slider saves on release and is off for a '
+        'full screen cover ($style)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final container = ProviderContainer(
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            AppSettings(playerCoverStyle: style),
+          ),
+        ],
+      );
+      addTearDown(container.dispose);
+      await tester.pumpWidget(
+        UncontrolledProviderScope(
+          container: container,
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const PlaybackSettingsPage(),
+          ),
+        ),
+      );
+      final slider = find.byKey(const ValueKey('player-cover-size-slider'));
+      await tester.scrollUntilVisible(
+        slider,
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.ensureVisible(slider);
+      await tester.pumpAndSettle();
+      final row = tester.widget<AppSlider>(slider);
+      expect(row.value, 1);
+      if (style == 'default') {
+        row.onChanged!(0.5);
+        await tester.pump();
+        expect(container.read(settingsProvider).playerCoverSize, 1);
+        row.onChangeEnd!(0.5);
+        await tester.pumpAndSettle();
+        expect(container.read(settingsProvider).playerCoverSize, 0.5);
+      } else {
+        expect(row.onChanged, isNull);
+        expect(row.onChangeEnd, isNull);
+      }
+      final l10n = AppLocalizations.of(tester.element(slider));
+      expect(
+        SettingsSearchCatalog(l10n).playback.where(
+          (entry) =>
+              entry.title == l10n.playerCoverSize &&
+              entry.matches(SettingsSearchQuery('cover')),
+        ),
+        hasLength(1),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   test('fullscreen lyrics accessibility opt-in survives a round trip', () {
     final legacy = AppSettings.fromJson({'autoHideLyricsControls': true});

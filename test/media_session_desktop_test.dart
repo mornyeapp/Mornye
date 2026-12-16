@@ -63,6 +63,12 @@ class _Controls implements SmtcControls {
     required bool next,
     required bool previous,
   }) async => skips = (next: next, previous: previous);
+
+  ({bool forward, bool back})? skipBy;
+
+  @override
+  Future<void> setSkipBy({required bool forward, required bool back}) async =>
+      skipBy = (forward: forward, back: back);
 }
 
 const _item = MediaItemMessage(

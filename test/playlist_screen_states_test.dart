@@ -1,0 +1,120 @@
+import 'dart:async';
+import 'dart:convert';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/screens/playlist_screen.dart';
+import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+
+const _channel = MethodChannel('com.zarz.mornye/backend');
+
+Future<void> _pumpPlaylist(
+  WidgetTester tester, {
+  required String playlistId,
+  required bool mornye,
+  required Future<Object?> Function() metadata,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  await tester.binding.setSurfaceSize(const Size(800, 1600));
+  addTearDown(() => tester.binding.setSurfaceSize(null));
+  TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(
+        _channel,
+        (call) async =>
+            call.method == 'getProviderMetadata' ? metadata() : null,
+      );
+  addTearDown(
+    () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(_channel, null),
+  );
+  // Drops the cache load a previous case left waiting.
+  await PlatformBridge.clearTrackCache();
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        theme: mornye ? MornyeTheme.build(Brightness.light) : ThemeData(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: PlaylistScreen(
+          // The bridge shares a request in flight by id across cases.
+          playlistId: playlistId,
+          playlistName: 'Example Playlist',
+          metadataProviderId: 'example-provider',
+          tracks: const [],
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  for (final mornye in [false, true]) {
+    testWidgets('no song count while the playlist loads (mornye: $mornye)', (
+      tester,
+    ) async {
+      final pending = Completer<Object?>();
+      await _pumpPlaylist(
+        tester,
+        playlistId: 'loading-$mornye',
+        mornye: mornye,
+        metadata: () => pending.future,
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text('0 tracks'), findsNothing);
+      pending.complete(null);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('no song count after the playlist failed (mornye: $mornye)', (
+      tester,
+    ) async {
+      await _pumpPlaylist(
+        tester,
+        playlistId: 'failed-$mornye',
+        mornye: mornye,
+        metadata: () async =>
+            throw PlatformException(code: 'failed', message: 'offline'),
+      );
+      // The bridge reads its lookup cache on real time first.
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('0 tracks'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('a playlist without songs offers Retry (mornye: $mornye)', (
+      tester,
+    ) async {
+      await _pumpPlaylist(
+        tester,
+        playlistId: 'empty-$mornye',
+        mornye: mornye,
+        metadata: () async => jsonEncode({
+          'playlist_info': {'name': 'Example Playlist'},
+          'track_list': <Object>[],
+        }),
+      );
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 300)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.text('No tracks found'), findsOneWidget);
+      expect(find.text('Retry'), findsOneWidget);
+      expect(find.text('0 tracks'), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+}

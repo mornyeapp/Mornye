@@ -2,7 +2,7 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:material_symbols_icons/symbols.dart';
+import 'package:mornye_symbols/symbols.dart';
 import 'package:mornye/theme/material_symbols.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -37,6 +37,15 @@ void main() {
     expect(materialSymbolFor(Icons.warning_amber_rounded)?.filled, isFalse);
     expect(materialSymbolFor(Icons.drive_file_move_outlined), (
       icon: Symbols.drive_file_move_rounded,
+      filled: false,
+    ));
+    // The App settings rows: outlined like the rest of Settings.
+    expect(materialSymbolFor(Icons.system_update_outlined), (
+      icon: Symbols.system_update_rounded,
+      filled: false,
+    ));
+    expect(materialSymbolFor(Icons.delete_forever_outlined), (
+      icon: Symbols.delete_forever_rounded,
       filled: false,
     ));
   });
@@ -134,7 +143,7 @@ void main() {
     await tester.pumpWidget(_host(button(), mornye: true));
     await tester.pumpAndSettle();
     expect(find.byType(IconButton), findsOneWidget);
-    expect(_drawnIcon(tester).icon, Icons.close);
+    expect(_drawnIcon(tester).icon, CupertinoIcons.xmark);
 
     await tester.pumpWidget(_host(button(), reduceMotion: true));
     await tester.pumpAndSettle();

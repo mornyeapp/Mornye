@@ -13,6 +13,10 @@ import 'package:mornye/widgets/desktop/desktop_window.dart';
 
 const _channel = MethodChannel('com.zarz.mornye/window');
 
+/// Desktop destinations without Radio, with or without the Store.
+List<ShellTab> _tabs({required bool store}) =>
+    shellTabOrder(showRadio: false, showStore: store, settingsTab: true);
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final messenger =
@@ -141,7 +145,7 @@ void main() {
       addTearDown(() {
         ShellNavigationService.syncState(
           currentTabIndex: 0,
-          showRepoTab: false,
+          tabs: _tabs(store: false),
         );
         ShellNavigationService.resetHistory();
       });
@@ -153,15 +157,17 @@ void main() {
       addTearDown(
         () => ShellNavigationService.unregisterTabSelectionHandler('test-sync'),
       );
-      ShellNavigationService.syncState(currentTabIndex: 0, showRepoTab: true);
+      ShellNavigationService.syncState(
+        currentTabIndex: 0,
+        tabs: _tabs(store: true),
+      );
       ShellNavigationService.resetHistory();
 
-      // Mornye with the Store: Home, Library, Store, Search, Settings.
+      // With the Store: Home, Library, Store, Search, Settings.
       for (final index in [1, 2, 3]) {
         ShellNavigationService.syncState(
           currentTabIndex: index,
-          showRepoTab: true,
-          showSearchTab: true,
+          tabs: _tabs(store: true),
         );
       }
       expect(ShellNavigationService.currentTabForTesting, ShellTab.search);
@@ -174,8 +180,7 @@ void main() {
       // Hiding the Store moves Search to index 2; it is the same destination.
       ShellNavigationService.syncState(
         currentTabIndex: 2,
-        showRepoTab: false,
-        showSearchTab: true,
+        tabs: _tabs(store: false),
       );
       expect(ShellNavigationService.backHistoryForTesting, hasLength(3));
 

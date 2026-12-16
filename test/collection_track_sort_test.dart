@@ -15,7 +15,6 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
-import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
 import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -30,6 +29,7 @@ CollectionTrackEntry _entry(
   String album,
   int day, {
   int? number,
+  String? releaseDate,
 }) => CollectionTrackEntry(
   key: key,
   addedAt: DateTime(2026, 1, day),
@@ -40,6 +40,7 @@ CollectionTrackEntry _entry(
     albumName: album,
     trackNumber: number,
     duration: 180,
+    releaseDate: releaseDate,
   ),
 );
 
@@ -49,6 +50,27 @@ final _entries = [
   _entry('a', 'Zebra', 'Cara', 'Blue', 2, number: 2),
   _entry('b', 'apple 10', 'Ana', 'Blue', 1, number: 1),
   _entry('c', 'Apple 2', 'Ben', 'Red', 3),
+];
+
+/// Same shape, with release dates: the May album's second track is named
+/// Zebra, so only the track number keeps it in order; Amber shares the May
+/// date; one song has no release date.
+final _dated = [
+  _entry('a', 'Zebra', 'Cara', 'Blue', 2, number: 2, releaseDate: '2026-05-20'),
+  _entry(
+    'b',
+    'apple 10',
+    'Ana',
+    'Blue',
+    1,
+    number: 1,
+    releaseDate: '2026-05-20',
+  ),
+  _entry('c', 'Apple 2', 'Ben', 'Red', 3, releaseDate: '2026-03-10'),
+  _entry('d', 'Song', 'Dan', 'Green', 4, number: 1, releaseDate: '2026-07-01'),
+  _entry('e', 'Song', 'Eve', 'Green', 5, number: 2, releaseDate: '2026-07-01'),
+  _entry('f', 'Song', 'Fay', 'Yellow', 6),
+  _entry('g', 'Song', 'Gus', 'Amber', 7, number: 1, releaseDate: '2026-05-20'),
 ];
 
 List<String> _keys(Iterable<CollectionTrackEntry> entries) => [
@@ -151,8 +173,23 @@ List<String> _shown(WidgetTester tester, {bool desktop = false}) {
   );
 }
 
+Future<void> _openMore(WidgetTester tester) async {
+  await tester.tap(findByTooltip('Show menu').hitTestable().first);
+  await tester.pumpAndSettle();
+}
+
 Future<void> _pick(WidgetTester tester, String label) async {
-  await tester.tap(findByTooltip('Sort Songs').hitTestable().first);
+  if (isDesktopPlatform) {
+    await tester.tap(findByTooltip('Sort Songs').hitTestable().first);
+  } else {
+    // A phone keeps Sort as the first row of More.
+    expect(findByTooltip('Sort Songs'), findsNothing);
+    await _openMore(tester);
+    await tester.tap(find.text('Sort Songs'));
+  }
+  await tester.pumpAndSettle();
+  // The last choices start below the menu's edge.
+  await tester.ensureVisible(find.text(label));
   await tester.pumpAndSettle();
   await tester.tap(find.text(label));
   await tester.pumpAndSettle();
@@ -184,6 +221,38 @@ void main() {
     }
     // The saved list itself is never reordered.
     expect(_keys(_entries), ['a', 'b', 'c']);
+  });
+
+  test('a song numbered 0 has no number and follows the numbered ones', () {
+    final album = [
+      _entry('x', 'Intro', 'One', 'Album', 1, number: 0),
+      _entry('y', 'Second', 'One', 'Album', 2, number: 2),
+      _entry('z', 'First', 'One', 'Album', 3, number: 1),
+    ];
+    expect(_keys(sortCollectionEntries(album, CollectionTrackSort.album)), [
+      'z',
+      'y',
+      'x',
+    ]);
+  });
+
+  test('the release date sort keeps albums whole, newest first and '
+      'undated last', () {
+    List<String> sorted(CollectionTrackSort sort) =>
+        _keys(sortCollectionEntries(_dated, sort));
+
+    // The May album's second track is named Zebra, so only the track
+    // number can keep the album in order; Amber shares the May date and
+    // sorts before Blue by album name.
+    expect(sorted(CollectionTrackSort.release), [
+      'd',
+      'e',
+      'g',
+      'b',
+      'a',
+      'c',
+      'f',
+    ]);
   });
 
   for (final desktop in [false, true]) {
@@ -220,6 +289,18 @@ void main() {
     }
   }
 
+  testWidgets('the release date choice is offered in the sort menu and saved', (
+    tester,
+  ) async {
+    await _open(tester);
+    await _pick(tester, 'Release Date (Newest)');
+    final prefs = await SharedPreferences.getInstance();
+    expect(jsonDecode(prefs.getString('collection_track_sorts')!), {
+      'playlist:mix': 'release',
+    });
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a saved choice applies when the playlist opens, and to that '
       'playlist only', (tester) async {
     SharedPreferences.setMockInitialValues({
@@ -238,8 +319,7 @@ void main() {
     await _open(tester);
     await _pick(tester, 'Title (A-Z)');
 
-    await tester.tap(find.byType(HeaderMoreButton));
-    await tester.pumpAndSettle();
+    await _openMore(tester);
     await tester.tap(find.text('Edit order'));
     await tester.pumpAndSettle();
 
@@ -257,4 +337,43 @@ void main() {
     expect(findByTooltip('Sort Songs'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('a playlist header on a computer, Mornye=$mornye', (
+      tester,
+    ) async {
+      await _open(tester, desktop: true, mornye: mornye);
+      double x(Finder finder) => tester.getCenter(finder).dx;
+      final shuffle = x(find.byKey(const ValueKey('collection-shuffle')));
+      final play = x(find.text('Play'));
+      final download = x(find.byKey(const ValueKey('collection-download-all')));
+      final toolbarTitle = tester.widget<AnimatedOpacity>(
+        find
+            .ancestor(
+              of: find.text('My mix'),
+              matching: find.byType(AnimatedOpacity),
+            )
+            .first,
+      );
+      if (mornye) {
+        // As on an album page: Shuffle, Play, then Download All, from the
+        // title's edge, and no second title in the toolbar.
+        expect(shuffle, lessThan(play));
+        expect(play, lessThan(download));
+        expect(
+          tester
+              .getTopLeft(find.byKey(const ValueKey('collection-shuffle')))
+              .dx,
+          tester.getTopLeft(find.text('My mix').last).dx,
+        );
+        expect(toolbarTitle.opacity, 0);
+        expect(tester.getSize(findByTooltip('Back')), const Size(36, 36));
+      } else {
+        expect(download, lessThan(play));
+        expect(play, lessThan(shuffle));
+        expect(toolbarTitle.opacity, 1);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

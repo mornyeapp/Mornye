@@ -58,4 +58,69 @@ void main() {
       expect(find.text('Spotify'), findsNothing);
     },
   );
+
+  testWidgets('a failed lookup says so and retries', (tester) async {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    var calls = 0;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (
+      call,
+    ) async {
+      calls++;
+      if (calls == 1) throw PlatformException(code: 'offline');
+      return {
+        'platforms': {'exampleService': 'https://example.test/one'},
+      };
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        channel,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: OpenOnPlatformSheet(isrc: 'XX0000000001')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('No platform links found for this track.'), findsNothing);
+    expect(find.textContaining("Couldn't look up the links"), findsOneWidget);
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(calls, 2);
+    expect(find.text('Example Service'), findsOneWidget);
+  });
+
+  testWidgets('a link that does not open says so in the sheet', (tester) async {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    const launcher = MethodChannel('plugins.flutter.io/url_launcher');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'platforms': {'exampleService': 'https://example.test/one'},
+      },
+    );
+    messenger.setMockMethodCallHandler(launcher, (_) async => false);
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(channel, null);
+      messenger.setMockMethodCallHandler(launcher, null);
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: OpenOnPlatformSheet(isrc: 'XX0000000001')),
+      ),
+    );
+    await tester.pumpAndSettle();
+    const notice = 'Unable to open link. Please try again.';
+    expect(find.text(notice), findsNothing);
+    await tester.tap(find.text('Example Service'));
+    await tester.pumpAndSettle();
+    expect(find.text(notice), findsOneWidget);
+    expect(find.byType(SnackBar), findsNothing);
+  });
 }

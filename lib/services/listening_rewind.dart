@@ -268,7 +268,10 @@ class ListeningRewind {
   /// Present for a calendar-year Rewind.
   final ListeningYearDetails? year;
 
-  bool get isEmpty => summary.milliseconds <= 0;
+  /// A few seconds of listening would tell a story of zeros.
+  bool get isEmpty =>
+      summary.milliseconds < listeningRewindMinimumMilliseconds ||
+      summary.plays <= 0;
 
   /// The month with the most listening, or null without any.
   int? get biggestMonth {
@@ -380,6 +383,28 @@ Future<ListeningYearDetails> readListeningYearDetails(
             DateTime.parse(firstRow['day'] as String),
           ),
   );
+}
+
+/// The listening a Rewind needs before it has anything to tell.
+const listeningRewindMinimumMilliseconds = 60000;
+
+/// Whether [range] holds enough listening for a Rewind that is not empty.
+Future<bool> listeningRewindHasStory(
+  DatabaseExecutor db,
+  ListeningRewindRange range,
+) async {
+  final rows = await db.rawQuery(
+    '''
+    SELECT COALESCE(SUM(milliseconds), 0) AS milliseconds,
+      COALESCE(SUM(plays), 0) AS plays
+    FROM listening WHERE day >= ? AND day < ? AND milliseconds > 0
+  ''',
+    [listeningDay(range.start), listeningDay(range.end)],
+  );
+  final row = rows.first;
+  return (row['milliseconds'] as int? ?? 0) >=
+          listeningRewindMinimumMilliseconds &&
+      (row['plays'] as int? ?? 0) > 0;
 }
 
 /// Reads one Rewind window, aggregating in SQLite like the statistics screen.

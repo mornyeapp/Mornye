@@ -73,11 +73,7 @@ extension _QueueTabNavigation on _QueueTabState {
         listed = placed.songs;
       }
     }
-    final playableItems = listed
-        .where(
-          (u) => u.filePath.trim().isNotEmpty && !isCueVirtualPath(u.filePath),
-        )
-        .toList();
+    final playableItems = listed.where(_playsHere).toList();
     if (playableItems.isEmpty) return;
 
     var start = playableItems.indexWhere((u) => u.id == played.id);
@@ -114,11 +110,7 @@ extension _QueueTabNavigation on _QueueTabState {
           .catchError((Object _) => loaded);
       if (!mounted) return;
     }
-    final playable = songs
-        .where(
-          (u) => u.filePath.trim().isNotEmpty && !isCueVirtualPath(u.filePath),
-        )
-        .toList(growable: false);
+    final playable = songs.where(_playsHere).toList(growable: false);
     if (playable.isEmpty) return;
     final start = Random().nextInt(playable.length);
     try {
@@ -134,6 +126,13 @@ extension _QueueTabNavigation on _QueueTabState {
       if (mounted) showCannotOpenFileSnackBar(context, e);
     }
   }
+
+  /// A song with a file; a CUE track only in the built-in player, as another
+  /// app would play the sheet's whole audio file.
+  bool _playsHere(UnifiedLibraryItem item) =>
+      item.filePath.trim().isNotEmpty &&
+      (ref.read(settingsProvider).playerMode == 'internal' ||
+          !isCueVirtualPath(item.filePath));
 
   PlayableMedia _toPlayableMedia(UnifiedLibraryItem item) {
     final history = item.historyItem;
@@ -303,11 +302,23 @@ extension _QueueTabNavigation on _QueueTabState {
   void _navigateToDownloadedAlbum(_GroupedAlbum album) {
     _navigateWithUnfocus(
       slidePageRoute(
-        page: DownloadedAlbumScreen(
-          albumName: album.albumName,
-          artistName: album.artistName,
-          coverUrl: album.coverUrl,
-        ),
+        page: album.mixedAlbumKey != null
+            ? LibraryMixScreen.album(
+                album: LibraryBrowseEntry(
+                  source: 'mixed',
+                  key: album.mixedAlbumKey!,
+                  name: album.albumName,
+                  artist: album.artistName,
+                  cover: album.coverUrl,
+                  samplePath: album.sampleFilePath,
+                  trackCount: album.displayTrackCount,
+                ),
+              )
+            : DownloadedAlbumScreen(
+                albumName: album.albumName,
+                artistName: album.artistName,
+                coverUrl: album.coverUrl,
+              ),
       ),
     );
   }
@@ -329,6 +340,10 @@ extension _QueueTabNavigation on _QueueTabState {
 
   Future<void> _playDownloadedAlbum(_GroupedAlbum album) async {
     try {
+      if (album.mixedAlbumKey case final key?) {
+        await playMixedAlbum(ref, key);
+        return;
+      }
       await playDownloadedAlbum(
         ref,
         albumName: album.albumName,
@@ -379,7 +394,7 @@ extension _QueueTabNavigation on _QueueTabState {
 
   void _openWishlistFolder() {
     _navigateWithUnfocus(
-      MaterialPageRoute(
+      SteadyPageRoute(
         builder: (_) => const LibraryTracksFolderScreen(
           mode: LibraryTracksFolderMode.wishlist,
         ),
@@ -389,7 +404,7 @@ extension _QueueTabNavigation on _QueueTabState {
 
   void _openLovedFolder() {
     _navigateWithUnfocus(
-      MaterialPageRoute(
+      SteadyPageRoute(
         builder: (_) => const LibraryTracksFolderScreen(
           mode: LibraryTracksFolderMode.loved,
         ),
@@ -399,13 +414,13 @@ extension _QueueTabNavigation on _QueueTabState {
 
   void _openFavoriteArtistsFolder() {
     _navigateWithUnfocus(
-      MaterialPageRoute(builder: (_) => const FavoriteArtistsScreen()),
+      SteadyPageRoute(builder: (_) => const FavoriteArtistsScreen()),
     );
   }
 
   void _openPlaylistById(String playlistId) {
     _navigateWithUnfocus(
-      MaterialPageRoute(
+      SteadyPageRoute(
         builder: (_) => LibraryTracksFolderScreen(
           mode: LibraryTracksFolderMode.playlist,
           playlistId: playlistId,
@@ -445,6 +460,17 @@ extension _QueueTabNavigation on _QueueTabState {
                   .firstOrNull ??
               playlist.previewCover;
 
+    // Offline, a web cover not cached shows the art of a song file instead.
+    Future<String?> findSongFile() async => firstTrackSongFile(
+      playlist.tracks.isNotEmpty
+          ? [for (final entry in playlist.tracks.take(16)) entry.track]
+          : await LibraryCollectionsDatabase.instance
+                .playlistTrackPages(playlist.id, firstPage: 16)
+                .first,
+      library: LibraryDatabase.instance,
+      history: HistoryDatabase.instance,
+    );
+
     Widget image(String? cover) => cover == null
         ? placeholder
         : LocalOrNetworkCoverImage(
@@ -456,6 +482,11 @@ extension _QueueTabNavigation on _QueueTabState {
             networkCacheWidth: cacheExtent,
             fadeInDuration: Duration.zero,
             placeholder: (_) => placeholder,
+            findSongFile:
+                (customCoverPath == null || customCoverPath.isEmpty) &&
+                    playlist.trackCount > 0
+                ? findSongFile
+                : null,
           );
 
     if ((customCoverPath != null && customCoverPath.isNotEmpty) ||
@@ -561,42 +592,14 @@ extension _QueueTabNavigation on _QueueTabState {
     );
   }
 
-  Widget _buildDragFeedback(
-    BuildContext context,
-    UnifiedLibraryItem item,
-    ColorScheme colorScheme,
-  ) {
+  Widget _buildDragFeedback(UnifiedLibraryItem item) {
     final isDraggingMultiple =
         _isSelectionMode &&
         _selectedIds.contains(item.id) &&
         _selectedIds.length > 1;
-    final count = isDraggingMultiple ? _selectedIds.length : 1;
-
-    return Material(
-      elevation: 6,
-      borderRadius: BorderRadius.circular(12),
-      color: colorScheme.surfaceContainerHighest,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            AppIcon(Icons.playlist_add, size: 18, color: colorScheme.primary),
-            const SizedBox(width: 8),
-            ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 180),
-              child: Text(
-                isDraggingMultiple ? '$count tracks' : item.trackName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodySmall?.copyWith(fontWeight: FontWeight.w600),
-              ),
-            ),
-          ],
-        ),
-      ),
+    return LibraryPlaylistDragChip(
+      trackName: item.trackName,
+      count: isDraggingMultiple ? _selectedIds.length : 1,
     );
   }
 }

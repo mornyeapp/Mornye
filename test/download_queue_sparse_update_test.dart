@@ -55,12 +55,17 @@ void main() {
       );
       final initialIds = state.lookup.activeItemIds;
       expect(initialIds, ['item-0', 'item-1', 'item-2']);
+      final initialInFlight = state.lookup.inFlightItems;
+      expect(initialInFlight.map((item) => item.id), ['item-0', 'item-2']);
       state = state.withItemReplacements({
         0: state.items[0].copyWith(progress: 0.6),
         1: state.items[1].copyWith(status: DownloadStatus.downloading),
         2: state.items[2].copyWith(status: DownloadStatus.downloading),
       });
       expect(state.lookup.activeItemIds, same(initialIds));
+      expect(state.lookup.inFlightItems, state.items.take(3));
+      expect(state.lookup.inFlightItems.first.progress, 0.6);
+      expect(initialInFlight.first.progress, 0);
       // Keep the active count unchanged while exchanging two members.
       state = state.withItemReplacements({
         0: state.items[0].copyWith(status: DownloadStatus.failed),
@@ -73,6 +78,7 @@ void main() {
       expect(state.lookup.activeItemIds, same(beforeRemoval));
       state = state.withoutItem('item-1');
       expect(state.lookup.activeItemIds, ['item-2', 'item-3']);
+      expect(state.lookup.inFlightItems.map((item) => item.id), ['item-2']);
       expect(() => state.lookup.activeItemIds.clear(), throwsUnsupportedError);
     },
   );
@@ -271,6 +277,7 @@ void main() {
         expect(state.lookup.finalizingCount, rebuilt.finalizingCount);
         expect(state.lookup.firstDownloading, same(rebuilt.firstDownloading));
         expect(state.lookup.firstFinalizing, same(rebuilt.firstFinalizing));
+        expect(state.lookup.inFlightItems, rebuilt.inFlightItems);
         expect(
           state.queuedItems,
           state.items.where((item) => item.status == DownloadStatus.queued),

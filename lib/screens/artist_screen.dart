@@ -14,6 +14,7 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/utils/album_track_metadata.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter/services.dart';
@@ -25,6 +26,7 @@ import 'package:mornye/models/artist_concert.dart';
 import 'package:mornye/widgets/artist_concerts_button.dart';
 import 'package:mornye/widgets/artist_featured_album_card.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
@@ -36,6 +38,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/utils/artist_album_sort.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/provider_resource_ids.dart';
 import 'package:mornye/utils/ttl_cache.dart';
@@ -55,12 +58,15 @@ import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart';
 import 'package:mornye/widgets/view_queue_snackbar_action.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -523,7 +529,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
 
   /// Opens a saved page's album from this device when it is there, since
   /// the provider cannot be reached.
-  Future<bool> _openLibraryAlbum(ArtistAlbum album) async {
+  Future<bool> _openLibraryAlbum(ArtistAlbum album, TappedCard card) async {
     try {
       for (final artist in {widget.artistName, album.artists}) {
         final downloaded = await HistoryDatabase.instance.getAlbumTracks(
@@ -532,13 +538,14 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
         );
         if (!mounted) return true;
         if (downloaded.isNotEmpty) {
-          await pushPage<void>(
+          await pushCardPage<void>(
             context,
             (_) => DownloadedAlbumScreen(
               albumName: album.name,
               artistName: artist,
               coverUrl: album.coverUrl,
             ),
+            card: card,
           );
           return true;
         }
@@ -548,13 +555,14 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
         );
         if (!mounted) return true;
         if (local.isNotEmpty) {
-          await pushPage<void>(
+          await pushCardPage<void>(
             context,
             (_) => LocalAlbumScreen(
               albumName: album.name,
               artistName: artist,
               tracks: local.map(LocalLibraryItem.fromJson).toList(),
             ),
+            card: card,
           );
           return true;
         }
@@ -580,7 +588,13 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
   }
 
   void _requestMoreAlbums() {
-    if (_isLoadingDiscography) return;
+    if (_isLoadingDiscography ||
+        _isLoadingMoreAlbums ||
+        _albumsNext == null ||
+        _albumsNext!.isEmpty ||
+        _directMetadataProviderId() == null) {
+      return;
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadMoreAlbums();
     });
@@ -651,6 +665,15 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
   }
 
   Track _parseTrack(Map<String, dynamic> data, {ArtistAlbum? album}) {
+    if (album != null) {
+      data = albumTrackMetadata(
+        data,
+        albumName: album.name,
+        albumId: album.id,
+        coverUrl: album.coverUrl,
+        totalTracks: album.totalTracks,
+      );
+    }
     int durationMs = 0;
     final durationValue = data['duration_ms'];
     if (durationValue is int) {
@@ -884,7 +907,10 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                                 ),
                               ),
                             if (_topTracks != null && _topTracks!.isNotEmpty)
+                              // Keyed: the featured card above comes and goes
+                              // with selection, and a rebuilt pager resets.
                               SliverToBoxAdapter(
+                                key: const ValueKey('artist-popular'),
                                 child: _buildPopularSection(
                                   context,
                                   colorScheme,
@@ -935,6 +961,17 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                                 compilations,
                                 colorScheme,
                                 listing: _bucket(() => _compilationsBucket),
+                              ),
+                            ),
+                          if (albums.isEmpty &&
+                              releases.isEmpty &&
+                              (_topTracks?.isEmpty ?? true))
+                            SliverToBoxAdapter(
+                              key: const ValueKey('artist-empty'),
+                              child: EmptyState(
+                                icon: Icons.album_outlined,
+                                title: context.l10n.artistNoReleasesTitle,
+                                message: context.l10n.artistNoReleasesMessage,
                               ),
                             ),
                         ],
@@ -1081,15 +1118,14 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
           imageUrl: imageUrl,
         );
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          added
-              ? context.l10n.collectionAddedToFavoriteArtists(widget.artistName)
-              : context.l10n.collectionRemovedFromFavoriteArtists(
-                  widget.artistName,
-                ),
-        ),
+    showAppSnackBar(
+      context,
+      content: Text(
+        added
+            ? context.l10n.collectionAddedToFavoriteArtists(widget.artistName)
+            : context.l10n.collectionRemovedFromFavoriteArtists(
+                widget.artistName,
+              ),
       ),
     );
   }

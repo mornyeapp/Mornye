@@ -11,6 +11,7 @@ import 'package:mornye/services/link/desktop/link_host_files.dart';
 import 'package:mornye/services/link/desktop/link_player.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/link/sync/link_sound_sync_protocol.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/lyrics_translation_sharing.dart';
 import 'package:mornye/services/source_deletion_events.dart';
@@ -120,7 +121,14 @@ void main() {
     expect(index.songById('d:b'), isNotNull);
     // L2 ops are registered on the shared router.
     final router = container.read(linkHostRouterProvider);
-    for (final op in [LinkOps.state, LinkOps.handoffPlay, LinkOps.resolve]) {
+    for (final op in [
+      LinkOps.state,
+      LinkOps.handoffPlay,
+      LinkOps.resolve,
+      LinkSoundSyncOps.preferences,
+      LinkSoundSyncOps.profile,
+      LinkSoundSyncOps.app,
+    ]) {
       expect(router.handles(op), isTrue, reason: op);
     }
     // A computer's songs are plain files; the server opens them itself.

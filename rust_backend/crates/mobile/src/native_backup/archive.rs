@@ -15,7 +15,9 @@ const MAX_METADATA_BYTES: u64 = 8 << 20;
 const MAX_COVER_BYTES: u64 = 20 << 20;
 const MAX_ALL_COVERS_BYTES: u64 = 256 << 20;
 const MAX_PHOTO_BYTES: u64 = 2 << 20;
+const MAX_LEARNING_BYTES: u64 = 256 << 20;
 const PHOTO_ENTRY: &str = "profile/avatar.png";
+const LEARNING_ENTRY: &str = "learning.ndjson";
 const BUFFER_SIZE: usize = 64 << 10;
 
 fn regular_file(path: &str) -> Result<File, String> {
@@ -250,6 +252,20 @@ pub(super) fn read(request: &Value, check: Check<'_>) -> Result<Value, String> {
     } else {
         None
     };
+    // Listening statistics and what recommendations learned, when included.
+    let learning_path = if archive.index_for_name(LEARNING_ENTRY).is_some() {
+        let path = staging.path().join(LEARNING_ENTRY);
+        extract(
+            &mut archive,
+            LEARNING_ENTRY,
+            &path,
+            MAX_LEARNING_BYTES,
+            check,
+        )?;
+        Some(path)
+    } else {
+        None
+    };
     let mut covers = Map::new();
     let mut cover_bytes = 0;
     for (key, cover) in ordered_covers(&metadata)? {
@@ -298,6 +314,7 @@ pub(super) fn read(request: &Value, check: Check<'_>) -> Result<Value, String> {
         "committed": true,
         "metadata_path": metadata_path,
         "history_path": history_path,
+        "learning_path": learning_path,
         "playlist_covers": covers,
         "profile_photo_path": profile_photo_path,
         "temporary_directory_path": staging.keep(),

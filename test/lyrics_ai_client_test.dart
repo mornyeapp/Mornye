@@ -131,6 +131,51 @@ void main() {
       expect(request.body.containsKey('response_format'), isFalse);
     });
 
+    test('AI/ML API sends the key only to its own host', () {
+      final config = _config(
+        LyricsAiProvider.aimlApi,
+        model: 'google/gemini-3.5-flash-lite',
+        // A base URL left over from the custom server must not be used.
+        baseUrl: 'https://example.test/v1',
+      );
+      final request = buildLyricsTranslationRequest(
+        config,
+        _items,
+        systemPrompt: 'system',
+      );
+      expect(
+        request.uri.toString(),
+        'https://api.aimlapi.com/v1/chat/completions',
+      );
+      expect(request.headers['Authorization'], 'Bearer secret-key');
+      expect(request.headers.containsKey('X-Title'), isFalse);
+      expect(request.body['model'], 'google/gemini-3.5-flash-lite');
+      expect(request.body['temperature'], 0.2);
+      expect(request.body.containsKey('response_format'), isFalse);
+      expect(request.body.containsKey('reasoning_effort'), isFalse);
+
+      final models = buildLyricsModelListRequest(config);
+      expect(models.uri.toString(), 'https://api.aimlapi.com/v1/models');
+      expect(models.headers['Authorization'], 'Bearer secret-key');
+      for (final uri in [request.uri, models.uri]) {
+        expect(uri.scheme, 'https');
+        expect(uri.host, 'api.aimlapi.com');
+      }
+    });
+
+    test('AI/ML API is a named provider and not the default', () {
+      expect(LyricsAiProvider.fromId('aimlapi'), LyricsAiProvider.aimlApi);
+      expect(LyricsAiProvider.aimlApi.brandName, 'AI/ML API');
+      expect(LyricsAiProvider.aimlApi.requiresKey, isTrue);
+      expect(LyricsAiProvider.aimlApi.openAiCompatible, isTrue);
+      expect(LyricsAiProvider.aimlApi.defaultModel, isNotEmpty);
+      expect(LyricsAiProvider.fromId(null), LyricsAiProvider.openAi);
+      expect(
+        LyricsAiProvider.fromId('openrouter'),
+        LyricsAiProvider.openRouter,
+      );
+    });
+
     test('a custom server accepts pasted endpoint URLs and no key', () {
       final request = buildLyricsTranslationRequest(
         _config(
@@ -454,6 +499,33 @@ void main() {
         ['gemini-x'],
       );
     });
+
+    test('keeps only chat completions models from AI/ML API', () {
+      final body = jsonEncode({
+        'object': 'list',
+        'data': [
+          {'id': 'google/gemini-3.5-flash-lite', 'type': 'anthropic/messages'},
+          {
+            'id': 'google/gemini-3.5-flash-lite',
+            'type': 'openai/chat-completions',
+          },
+          {'id': 'openai/gpt-5-mini', 'type': 'openai/chat-completions'},
+          {'id': 'flux/schnell', 'type': 'openai/image-generations'},
+          {'id': 'no-type'},
+        ],
+      });
+      expect(parseLyricsModelList(LyricsAiProvider.aimlApi, body), [
+        'google/gemini-3.5-flash-lite',
+        'openai/gpt-5-mini',
+      ]);
+      // Other OpenAI-compatible catalogs have no type field and stay as is.
+      expect(parseLyricsModelList(LyricsAiProvider.openRouter, body), [
+        'flux/schnell',
+        'google/gemini-3.5-flash-lite',
+        'no-type',
+        'openai/gpt-5-mini',
+      ]);
+    });
   });
 
   group('error mapping', () {
@@ -527,6 +599,42 @@ void main() {
   });
 
   group('client', () {
+    test('AI/ML API calls reach only api.aimlapi.com', () async {
+      final seen = <http.Request>[];
+      final client = LyricsAiClient(
+        _config(
+          LyricsAiProvider.aimlApi,
+          model: 'google/gemini-3.5-flash-lite',
+          baseUrl: 'https://example.test/v1',
+        ),
+        client: MockClient((request) async {
+          seen.add(request);
+          if (request.url.path.endsWith('/models')) {
+            return http.Response(
+              '{"data":[{"id":"m","type":"openai/chat-completions"}]}',
+              200,
+            );
+          }
+          return http.Response(
+            _openAiReply('{"lines":[{"id":0,"text":"Uno"}]}'),
+            200,
+          );
+        }),
+      );
+      expect(await client.listModels(), ['m']);
+      expect(
+        (await client.translate(_items, systemPrompt: 's'))[0]?.text,
+        'Uno',
+      );
+      expect(seen.map((r) => r.url.toString()), [
+        'https://api.aimlapi.com/v1/models',
+        'https://api.aimlapi.com/v1/chat/completions',
+      ]);
+      for (final request in seen) {
+        expect(request.headers['Authorization'], 'Bearer secret-key');
+      }
+    });
+
     test('waits out a rate limit, then succeeds', () async {
       final waits = <Duration>[];
       var calls = 0;

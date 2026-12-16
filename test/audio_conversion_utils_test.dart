@@ -163,13 +163,25 @@ void main() {
         'medium',
         'high',
         'very_high',
+        'ultra',
         'best',
       ]);
       expect(options('soxr', 'medium'), ['resampler=soxr', 'precision=16']);
       // SoX's High Quality and Very High Quality recipes.
       expect(options('soxr', 'high'), ['resampler=soxr', 'precision=20']);
       expect(options('soxr', 'very_high'), ['resampler=soxr', 'precision=28']);
+      expect(options('soxr', 'ultra'), ['resampler=soxr', 'precision=32']);
       expect(options('soxr', 'best'), options('soxr', null));
+    });
+
+    test('SoXR levels name the rejection their precision reaches', () {
+      expect(
+        [
+          for (final level in losslessResamplerQualityOptionsFor('soxr'))
+            soxrRejectionDecibels(soxrPrecisionBitsFor(level)),
+        ],
+        [96, 120, 168, 192, 198],
+      );
     });
 
     test('an unknown quality level falls back to the default', () {
@@ -179,6 +191,9 @@ void main() {
       );
       expect(soxrFast.normalizedResamplerQuality, 'best');
       expect(soxrFast.hasDefaultResamplerQuality, isTrue);
+      // Ultra is SoXR's alone.
+      const swrUltra = LosslessConversionProcessing(resamplerQuality: 'ultra');
+      expect(swrUltra.normalizedResamplerQuality, 'medium');
       const other = LosslessConversionProcessing(resamplerQuality: 'other');
       expect(other.normalizedResamplerQuality, 'medium');
       const high = LosslessConversionProcessing(

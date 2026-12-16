@@ -20,19 +20,47 @@ internal object NativeCrashTrace {
             for (cause in tombstone.blobs(15)) {
                 appendLine("Cause: ${fields(cause, setOf(1)).string(1)}")
             }
-            val threads = tombstone.blobs(16).map { fields(it, setOf(1, 2)) }
-                .sortedBy { if (it.number(1) == tombstone.number(6)) 0 else 1 }
-            for (entry in threads.take(20)) {
-                val thread = fields(entry.blobs(2).firstOrNull() ?: continue, setOf(1, 2, 4, 7))
-                appendLine("\nThread ${thread.number(1)}: ${thread.string(2)}")
-                for (note in thread.blobs(7)) appendLine(note.toString(Charsets.UTF_8))
-                for ((index, frameBytes) in thread.blobs(4).take(64).withIndex()) {
-                    val frame = fields(frameBytes, setOf(1, 4, 5, 6, 8))
+            val crashedTid = tombstone.number(6)
+            val all = tombstone.blobs(16).mapNotNull { entry ->
+                val thread = fields(fields(entry, setOf(2)).blobs(2).firstOrNull() ?: return@mapNotNull null, setOf(1, 2, 4, 7))
+                CrashThread(
+                    thread.number(1),
+                    thread.string(2),
+                    thread.blobs(7).map { it.toString(Charsets.UTF_8) },
+                    thread.blobs(4).take(64).map { fields(it, setOf(1, 4, 5, 6, 8)) },
+                )
+            }
+            // A crash inside a vendor or app library is often caused by the
+            // thread that was calling into it, so those threads come next.
+            val crashedIn = all.firstOrNull { it.tid == crashedTid }?.files().orEmpty().filter(::isOwnLibrary).toSet()
+            val threads = all.sortedBy { thread ->
+                when {
+                    thread.tid == crashedTid -> 0
+                    thread.files().any { it in crashedIn } -> 1
+                    thread.tid == tombstone.number(5) || FLUTTER_THREAD.matches(thread.name) -> 2
+                    else -> 3
+                }
+            }
+            for (thread in threads.take(20)) {
+                appendLine("\nThread ${thread.tid}: ${thread.name}")
+                thread.notes.forEach(::appendLine)
+                for ((index, frame) in thread.frames.withIndex()) {
                     appendLine("#$index pc ${frame.number(1).toULong().toString(16)} ${frame.string(6)} (${frame.string(4)}+${frame.number(5)}) (BuildId: ${frame.string(8)})")
                 }
             }
             if (threads.isEmpty()) appendLine("Android did not provide thread backtraces in this trace.")
         }.take(128 * 1024)
+    }
+
+    // Flutter names its threads "1.raster", "1.ui", "1.io" and "1.platform".
+    private val FLUTTER_THREAD = Regex("""\d+\.(raster|ui|io|platform)""")
+
+    /** A library of the device vendor or the app, not one every thread runs through. */
+    private fun isOwnLibrary(file: String): Boolean =
+        file.startsWith("/") && !file.startsWith("/apex/") && !file.startsWith("/system/")
+
+    private class CrashThread(val tid: Long, val name: String, val notes: List<String>, val frames: List<Fields>) {
+        fun files(): List<String> = frames.map { it.string(6) }
     }
 
     private class Fields(val values: Map<Int, List<Any>>) {

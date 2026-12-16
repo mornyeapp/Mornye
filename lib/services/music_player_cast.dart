@@ -10,7 +10,6 @@ class _MusicCast {
   String? _requestedDevice;
   String? _appliedDevice;
   StreamSubscription<Map<Object?, Object?>>? _volumeSubscription;
-  int? _volumeIndex;
   bool _closed = false;
 
   bool get active => _appliedDevice != null;
@@ -19,7 +18,9 @@ class _MusicCast {
     final output = this.output;
     if (output == null) return;
     output.addListener(_changed);
-    _volumeSubscription = output.updates.listen((_) => _showVolume());
+    _volumeSubscription = output.updates.listen((_) {
+      if (active) handler._updateAndroidVolume();
+    });
     unawaited(output.initialize().then((_) => _changed()));
   }
 
@@ -86,7 +87,7 @@ class _MusicCast {
             output!,
             () => handler.mediaItem.value,
           )
-        : handler._dependencies.createDeck('music-player');
+        : handler._createDeck('music-player');
     _appliedDevice = device;
     handler._listenToPlayer(handler._player);
     // A receiver plays at normal speed and pitch.
@@ -97,29 +98,36 @@ class _MusicCast {
       // iOS keeps the session for the Cast plugin's silent keep-alive, which
       // lets the app keep serving the TV in the background.
       if (!Platform.isIOS) await handler._audioSession?.setActive(false);
-      _showVolume();
-    } else {
-      _volumeIndex = null;
-      handler.androidPlaybackInfo.add(LocalAndroidPlaybackInfo());
     }
+    handler._updateAndroidVolume();
   }
 
-  void _showVolume() {
-    if (_closed || !active) return;
-    final index = ((output?.volume ?? 0) * 100).round();
-    if (index == _volumeIndex) return;
-    _volumeIndex = index;
-    handler.androidPlaybackInfo.add(
-      RemoteAndroidPlaybackInfo(
-        volumeControlType: AndroidVolumeControlType.absolute,
-        maxVolume: 100,
-        volume: index,
-      ),
+  /// A song the connected receiver refused gives way to the next one, as an
+  /// unplayable file does. False leaves the failure to the caller.
+  bool skipRefused(
+    PlayableMedia media,
+    Object error,
+    int generation, {
+    required bool startPaused,
+  }) {
+    if (error is! CastSongRefused || !active || output?.connected != true) {
+      return false;
+    }
+    if (!handler._isCurrentPlayRequest(generation, media)) return true;
+    final skip = handler._failures.canSkip(
+      generation,
+      startPaused: startPaused,
+      limit: _MusicFormats._skipLimit,
     );
+    handler._runtime.notifyUnplayableSong(error.format, skipped: skip);
+    _log.w('The cast device refused ${media.title} (${error.format}): $error');
+    if (!skip) return false;
+    handler._failures.playNext();
+    return true;
   }
 
   Future<void> setVolume(int value) async {
-    if (active) {
+    if (active && output?.hasVolume == true) {
       await output?.command('volume', {'volume': value.clamp(0, 100) / 100});
     }
   }

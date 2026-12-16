@@ -182,6 +182,11 @@ void main() {
 
       await repository.update(objects[12].copyWith(eTag: '"new"'));
       await _until(() => writes.count == 2, 'the update save');
+      // The count rises when the save starts; wait for its rename to land.
+      await _until(
+        () => _rows(file).any((row) => row['eTag'] == '"new"'),
+        'the saved update',
+      );
       expect(encoded, 31);
       final touchedRows = {
         for (final row in _rows(file)) row['_id'] as int: row['touched'],

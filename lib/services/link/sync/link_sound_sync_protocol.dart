@@ -26,7 +26,8 @@ import 'package:mornye/models/theme_settings.dart';
 /// Not synced, on purpose: the curve playing now and the equalizer switch,
 /// the switches that turn normalization, gapless and AutoMix on (a device
 /// can have its own reasons, such as bit-perfect USB, exclusive output or a
-/// slow phone), volume, speed and pitch, the loud volume warning, the
+/// slow phone), the one that lets normalization raise quiet songs (only some
+/// outputs have a limiter), volume, speed and pitch, the loud volume warning, the
 /// app-wide lyric timing offset (it makes up for this device's own output
 /// delay, such as Bluetooth), output devices, direct USB, spatial audio and
 /// skip silence.
@@ -48,19 +49,154 @@ import 'package:mornye/models/theme_settings.dart';
 /// The desktop sends `{"type": "preferences.changed"}` over the WebSocket
 /// when its side changed (a local edit, or a phone's items it applied); a
 /// phone with the switch on syncs again.
+///
+/// Two more groups sync the same way, each with its own phone switch, its
+/// own operation and its own state, so one group's switch never touches
+/// another's values:
+///   `POST /mornye/v1/preferences/profile`: the profile's `name` and
+///   `photo` (link_profile_sync.dart, which also moves the picture).
+///   `POST /mornye/v1/preferences/app`: the app settings in
+///   [LinkAppSettingKeys] (link_app_settings_sync.dart).
+/// Their `preferences.changed` message carries `"scope"`: `"profile"` or
+/// `"app"`. Without a scope it means the sound settings.
 abstract final class LinkSoundSyncOps {
   static const preferences = 'preferences';
+  static const profile = 'preferences/profile';
+  static const app = 'preferences/app';
 }
 
 abstract final class LinkSoundSyncMessages {
   static const preferencesChanged = 'preferences.changed';
 }
 
+/// The `scope` of a `preferences.changed` message.
+abstract final class LinkSyncScopes {
+  static const profile = 'profile';
+  static const app = 'app';
+}
+
 abstract final class LinkSoundKinds {
   static const eqPreset = 'eqPreset';
   static const setting = 'setting';
   static const songLyricOffset = 'songLyricOffset';
+  static const profile = 'profile';
+  static const appSetting = 'appSetting';
+
+  /// The kinds each group carries. A group keeps and applies no other kind.
+  static const sound = {eqPreset, setting, songLyricOffset};
+  static const profileOnly = {profile};
+  static const appOnly = {appSetting};
 }
+
+/// The keys of the `profile` kind.
+abstract final class LinkProfileKeys {
+  static const name = 'name';
+  static const photo = 'photo';
+}
+
+/// The longest profile name, as the profile editor allows.
+const linkProfileMaxNameLength = 50;
+
+/// The largest profile picture that travels: a 512 pixel PNG fits well
+/// inside it.
+const linkProfilePhotoMaxBytes = 2 << 20;
+
+final _sha256Pattern = RegExp(r'^[0-9a-f]{64}$');
+
+/// The app settings that travel, by their [AppSettings] field names.
+///
+/// Not synced, on purpose: anything about this device's screen, storage,
+/// output or accounts (layout, theme, folders, download and tagging rules,
+/// extensions, lyric and scrobbling services, notifications), and whatever
+/// the sound settings already carry.
+abstract final class LinkAppSettingKeys {
+  static const locale = 'locale';
+  static const lyricsTranslationLanguage = 'lyricsTranslationLanguage';
+  static const lyricsTranslationSecondLanguage =
+      'lyricsTranslationSecondLanguage';
+  static const lyricsAutoTranslate = 'lyricsAutoTranslate';
+  static const lyricsRomanize = 'lyricsRomanize';
+  static const lyricsRomanizedMainLine = 'lyricsRomanizedMainLine';
+  static const lyricsPreferBestTiming = 'lyricsPreferBestTiming';
+  static const playerShowTranslation = 'playerShowTranslation';
+  static const playerShowPronunciation = 'playerShowPronunciation';
+  static const skipBackSeconds = 'skipBackSeconds';
+  static const skipForwardSeconds = 'skipForwardSeconds';
+  static const resumeRewind = 'resumeRewind';
+  static const queueNoDuplicates = 'queueNoDuplicates';
+  static const autoplay = 'autoplay';
+  static const autoplayPersonalization = 'autoplayPersonalization';
+  static const autoplayRandomness = 'autoplayRandomness';
+
+  static const _text = {
+    locale,
+    lyricsTranslationLanguage,
+    lyricsTranslationSecondLanguage,
+  };
+  static const _switches = {
+    lyricsAutoTranslate,
+    lyricsRomanize,
+    lyricsRomanizedMainLine,
+    lyricsPreferBestTiming,
+    playerShowTranslation,
+    playerShowPronunciation,
+    resumeRewind,
+    queueNoDuplicates,
+    autoplay,
+    autoplayPersonalization,
+  };
+  static const all = {
+    ..._text,
+    ..._switches,
+    skipBackSeconds,
+    skipForwardSeconds,
+    autoplayRandomness,
+  };
+}
+
+/// The synced app settings of [settings].
+Map<String, Object> linkAppSettingValues(AppSettings settings) => {
+  LinkAppSettingKeys.locale: settings.locale,
+  LinkAppSettingKeys.lyricsTranslationLanguage:
+      settings.lyricsTranslationLanguage,
+  LinkAppSettingKeys.lyricsTranslationSecondLanguage:
+      settings.lyricsTranslationSecondLanguage,
+  LinkAppSettingKeys.lyricsAutoTranslate: settings.lyricsAutoTranslate,
+  LinkAppSettingKeys.lyricsRomanize: settings.lyricsRomanize,
+  LinkAppSettingKeys.lyricsRomanizedMainLine: settings.lyricsRomanizedMainLine,
+  LinkAppSettingKeys.lyricsPreferBestTiming: settings.lyricsPreferBestTiming,
+  LinkAppSettingKeys.playerShowTranslation: settings.playerShowTranslation,
+  LinkAppSettingKeys.playerShowPronunciation: settings.playerShowPronunciation,
+  LinkAppSettingKeys.skipBackSeconds: settings.skipBackSeconds,
+  LinkAppSettingKeys.skipForwardSeconds: settings.skipForwardSeconds,
+  LinkAppSettingKeys.resumeRewind: settings.resumeRewind,
+  LinkAppSettingKeys.queueNoDuplicates: settings.queueNoDuplicates,
+  LinkAppSettingKeys.autoplay: settings.autoplay,
+  LinkAppSettingKeys.autoplayPersonalization: settings.autoplayPersonalization,
+  LinkAppSettingKeys.autoplayRandomness: settings.autoplayRandomness,
+};
+
+// A language as the app names it: `system`, `en`, `zh_CN`. A language this
+// build lacks is refused where it would be applied.
+final _localePattern = RegExp(r'^(system|[a-z]{2,3}(_[A-Za-z]{2,4})?)$');
+
+/// [value] for app setting [key] as this app stores it, or null when it is
+/// not one.
+Object? linkAppSettingValue(String key, Object? value) => switch (key) {
+  LinkAppSettingKeys.locale when value is String =>
+    _localePattern.hasMatch(value) ? value : null,
+  LinkAppSettingKeys.lyricsTranslationLanguage ||
+  LinkAppSettingKeys.lyricsTranslationSecondLanguage when value is String =>
+    value.trim().length <= 16 ? value.trim() : null,
+  LinkAppSettingKeys.skipBackSeconds when value is num =>
+    skipIntervalChoices.contains(value) ? value.toInt() : null,
+  LinkAppSettingKeys.skipForwardSeconds when value is num =>
+    skipIntervalChoices.contains(value) ? value.toInt() : null,
+  LinkAppSettingKeys.autoplayRandomness when value is num && value.isFinite =>
+    autoplayRandomnessFromJson(value),
+  _ when LinkAppSettingKeys._switches.contains(key) && value is bool => value,
+  _ => null,
+};
 
 /// The longest song key kept, in characters.
 const linkSoundMaxSongKeyLength = 512;
@@ -75,6 +211,7 @@ abstract final class LinkSoundSettingKeys {
   static const autoMixPitch = 'autoMixPitch';
   static const autoMixEcho = 'autoMixEcho';
   static const autoMixLowPass = 'autoMixLowPass';
+  static const autoMixMatching = 'autoMixMatching';
 
   static const all = {
     normalizationPreamp,
@@ -85,6 +222,7 @@ abstract final class LinkSoundSettingKeys {
     autoMixPitch,
     autoMixEcho,
     autoMixLowPass,
+    autoMixMatching,
   };
 }
 
@@ -109,6 +247,7 @@ Map<String, Object> linkSoundSettingValues(AppSettings settings) => {
   LinkSoundSettingKeys.autoMixPitch: settings.autoMixPitch,
   LinkSoundSettingKeys.autoMixEcho: settings.autoMixEcho,
   LinkSoundSettingKeys.autoMixLowPass: settings.autoMixLowPass,
+  LinkSoundSettingKeys.autoMixMatching: settings.autoMixMatching.name,
 };
 
 /// [value] for setting [key] as this app stores it, or null when it is not
@@ -130,6 +269,8 @@ Object? linkSoundSettingValue(String key, Object? value) => switch (key) {
   ),
   LinkSoundSettingKeys.autoMixEcho ||
   LinkSoundSettingKeys.autoMixLowPass when value is bool => value,
+  LinkSoundSettingKeys.autoMixMatching when value is String =>
+    AutoMixMatching.values.any((level) => level.name == value) ? value : null,
   _ => null,
 };
 
@@ -274,6 +415,57 @@ class LinkSoundItem {
           origin: origin,
           deleted: deleted,
           data: data,
+        );
+      case LinkSoundKinds.profile:
+        final key = json['key'];
+        Map<String, dynamic>? data;
+        switch (key) {
+          case LinkProfileKeys.name:
+            // A name always has a value, which may be empty.
+            final name = raw is Map ? raw['value'] : null;
+            if (deleted || name is! String) return null;
+            final trimmed = name.trim();
+            if (trimmed.length > linkProfileMaxNameLength) return null;
+            data = {'value': trimmed};
+          case LinkProfileKeys.photo:
+            if (!deleted) {
+              final hash = raw is Map ? raw['sha256'] : null;
+              final size = raw is Map ? _int(raw['size']) : null;
+              if (hash is! String ||
+                  !_sha256Pattern.hasMatch(hash) ||
+                  size == null ||
+                  size <= 0 ||
+                  size > linkProfilePhotoMaxBytes) {
+                return null;
+              }
+              data = {'sha256': hash, 'size': size};
+            }
+          default:
+            return null;
+        }
+        return LinkSoundItem(
+          kind: LinkSoundKinds.profile,
+          key: key as String,
+          updatedMs: updatedMs,
+          origin: origin,
+          deleted: deleted,
+          data: data,
+        );
+      case LinkSoundKinds.appSetting:
+        final key = json['key'];
+        if (key is! String || !LinkAppSettingKeys.all.contains(key)) {
+          return null;
+        }
+        // A setting always has a value; it is never deleted.
+        if (deleted || raw is! Map) return null;
+        final value = linkAppSettingValue(key, raw['value']);
+        if (value == null) return null;
+        return LinkSoundItem(
+          kind: LinkSoundKinds.appSetting,
+          key: key,
+          updatedMs: updatedMs,
+          origin: origin,
+          data: {'value': value},
         );
       default:
         return null;

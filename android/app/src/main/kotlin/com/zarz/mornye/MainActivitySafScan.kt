@@ -9,12 +9,39 @@ import java.io.IOException
 import java.security.MessageDigest
 import java.util.Locale
 
+// A scan outlives the Activity that started it, so its state is kept for the
+// process: the next Activity reads the same progress and can pause or cancel.
+internal val safScanLock = Any()
+internal var safScanProgress = MainActivity.SafScanProgress()
+@Volatile internal var safScanCancel = false
+@Volatile internal var safScanPaused = false
+@Volatile internal var safScanActive = false
+
+// ThreadLocal.withInitial needs API 26; a subclass works on every version.
+private val sha1Digest = object : ThreadLocal<MessageDigest>() {
+    override fun initialValue(): MessageDigest = MessageDigest.getInstance("SHA-1")
+}
+private val hexChars = charArrayOf(
+    '0', '1', '2', '3', '4', '5', '6', '7',
+    '8', '9', 'a', 'b', 'c', 'd', 'e', 'f',
+)
+
 internal fun MainActivity.buildStableLibraryId(filePath: String): String {
-        val digest = MessageDigest.getInstance("SHA-1")
-        val bytes = digest.digest(filePath.toByteArray(Charsets.UTF_8))
-        val hex = bytes.joinToString("") { "%02x".format(it) }
-        return "lib_$hex"
+    val digest = sha1Digest.get()!!
+    digest.reset()
+    val bytes = digest.digest(filePath.toByteArray(Charsets.UTF_8))
+    val chars = CharArray(4 + bytes.size * 2)
+    chars[0] = 'l'
+    chars[1] = 'i'
+    chars[2] = 'b'
+    chars[3] = '_'
+    for (i in bytes.indices) {
+        val v = bytes[i].toInt() and 0xff
+        chars[4 + i * 2] = hexChars[v ushr 4]
+        chars[5 + i * 2] = hexChars[v and 0x0f]
     }
+    return String(chars)
+}
 
 internal fun MainActivity.resetSafScanProgress() {
         synchronized(safScanLock) {
@@ -97,6 +124,7 @@ internal fun MainActivity.loadExistingFilesFromSnapshot(snapshotPath: String): M
     // CUE files are handled separately.
     private val libraryScanAudioExtensions = setOf(
         ".flac", ".m4a", ".mp4", ".aac", ".mp3", ".opus", ".ogg",
+        ".ac3", ".ec3", ".eac3", ".ac4",
         ".ape", ".wv", ".mpc", ".wav", ".aiff", ".aif", ".dsf", ".dff"
     )
 
@@ -274,12 +302,7 @@ internal fun MainActivity.scanSafTree(
             val outputFile = File(requireNotNull(outputPath))
             val checkpointFile = File(checkpointPath)
             outputFile.parentFile?.mkdirs()
-            // Discard stale output that has no checkpoint.
-            if (outputFile.exists() && !checkpointFile.exists()) {
-                try { outputFile.delete() } catch (_: Exception) {}
-            } else if (!outputFile.exists() && checkpointFile.exists()) {
-                try { checkpointFile.delete() } catch (_: Exception) {}
-            }
+            prepareSafScanCheckpoint(outputFile, checkpointFile)
             repairSafScanOutput(outputFile.absolutePath)
             reconcileSafScanCheckpoint(
                 outputFile.absolutePath,
@@ -289,23 +312,39 @@ internal fun MainActivity.scanSafTree(
             mutableMapOf()
         }
         val checkpointWriter = checkpointPath?.let {
-            FileOutputStream(File(it), true).bufferedWriter(Charsets.UTF_8)
+            FileOutputStream(File(it), true).writer(Charsets.UTF_8).buffered(32 * 1024)
         }
         val ndjsonWriter = outputPath?.let {
-            FileOutputStream(File(it), true).bufferedWriter(Charsets.UTF_8)
+            FileOutputStream(File(it), true).writer(Charsets.UTF_8).buffered(16 * 1024)
         }
         var resultCount = outputPath?.let(::countSafScanRows) ?: 0
+        var pendingCheckpointFlush = 0
+        var pendingCheckpointBytes = 0
         fun checkpointed(uri: String, lastModified: Long): Boolean =
             checkpoint[uri] == lastModified
 
+        fun flushWriters() {
+            if (pendingCheckpointFlush == 0) return
+            // Flush NDJSON rows before advancing the checkpoint file.
+            ndjsonWriter?.flush()
+            checkpointWriter?.flush()
+            pendingCheckpointFlush = 0
+            pendingCheckpointBytes = 0
+        }
+
         fun recordCheckpoint(uri: String, lastModified: Long) {
             if (checkpointWriter == null || uri.isBlank()) return
+            val modStr = lastModified.toString()
             checkpoint[uri] = lastModified
             checkpointWriter.write(uri)
             checkpointWriter.write('\t'.code)
-            checkpointWriter.write(lastModified.toString())
+            checkpointWriter.write(modStr)
             checkpointWriter.newLine()
-            checkpointWriter.flush()
+            pendingCheckpointFlush++
+            pendingCheckpointBytes += uri.length + modStr.length + 2
+            if (pendingCheckpointFlush >= 32 || pendingCheckpointBytes >= 16 * 1024) {
+                flushWriters()
+            }
         }
 
         fun putResult(obj: JSONObject) {
@@ -339,7 +378,9 @@ internal fun MainActivity.scanSafTree(
             val cueUri = cueDoc.uri.toString()
             val cueAlreadyIndexed = checkpointed(cueUri, cue.lastModified)
             if (safScanStopRequested()) {
+                flushWriters()
                 ndjsonWriter?.close()
+                checkpointWriter?.close()
                 spill?.abandon()
                 return cancelledResult()
             }
@@ -388,7 +429,6 @@ internal fun MainActivity.scanSafTree(
                     folderCovers.fill(trackObj, cue.folderImage)
                     putResult(trackObj)
                 }
-                ndjsonWriter?.flush()
                 recordCheckpoint(cueUri, cue.lastModified)
 
             } catch (e: Exception) {
@@ -414,7 +454,9 @@ internal fun MainActivity.scanSafTree(
         for (audio in audioFiles) {
             val doc = audio.doc
             if (safScanStopRequested()) {
+                flushWriters()
                 ndjsonWriter?.close()
+                checkpointWriter?.close()
                 spill?.abandon()
                 return cancelledResult()
             }
@@ -464,7 +506,9 @@ internal fun MainActivity.scanSafTree(
                     error = e.message ?: e.javaClass.simpleName
                     null
                 }
-                metadata?.let { folderCovers.fill(it, audio.folderImage) }
+                if (metadata != null && !metadata.optBoolean("isVideo")) {
+                    folderCovers.fill(metadata, audio.folderImage)
+                }
                 SafAudioScanOutcome(stableUri, name, lastModified, metadata, error)
             },
         ) { audio, result ->
@@ -479,14 +523,12 @@ internal fun MainActivity.scanSafTree(
                 if (metadataObj == null) {
                     errors++
                     reportLibraryScanError(outcome.uri, "Read metadata", outcome.error ?: "No readable audio metadata for ${outcome.name}")
-                } else {
+                } else if (!metadataObj.optBoolean("isVideo")) {
                     try {
                         metadataObj.put("id", buildStableLibraryId(outcome.uri))
                         metadataObj.put("filePath", outcome.uri)
                         metadataObj.put("fileModTime", outcome.lastModified)
                         putResult(metadataObj)
-                        // Flush before recording the checkpoint to avoid losing the row.
-                        ndjsonWriter?.flush()
                         recordCheckpoint(outcome.uri, outcome.lastModified)
                     } catch (error: Exception) {
                         errors++
@@ -499,7 +541,9 @@ internal fun MainActivity.scanSafTree(
             reportScanned()
         }
         if (!completed) {
+            flushWriters()
             ndjsonWriter?.close()
+            checkpointWriter?.close()
             spill?.abandon()
             return cancelledResult()
         }
@@ -510,6 +554,7 @@ internal fun MainActivity.scanSafTree(
         }
 
         if (ndjsonWriter != null) {
+            flushWriters()
             ndjsonWriter.close()
             checkpointWriter?.close()
             return mapOf("path" to outputPath, "count" to resultCount, "error_count" to errors)
@@ -517,6 +562,7 @@ internal fun MainActivity.scanSafTree(
         spill!!.raw(if (resultCount == 0) "[]" else "]")
         return spill.result()
         } catch (e: Exception) {
+            try { flushWriters() } catch (_: Exception) {}
             try { ndjsonWriter?.close() } catch (_: Exception) {}
             try { checkpointWriter?.close() } catch (_: Exception) {}
             spill?.abandon()
@@ -875,7 +921,9 @@ internal fun MainActivity.scanSafTreeIncremental(
                     onFailure = { message ->
                         reportLibraryScanError(audio.doc.uri.toString(), "Read metadata", message)
                     },
-                )?.also { folderCovers.fill(it, audio.folderImage) }
+                )?.also {
+                    if (!it.optBoolean("isVideo")) folderCovers.fill(it, audio.folderImage)
+                }
             },
         ) { audio, result ->
             updateSafScanProgress { it.currentFile = audio.name }
@@ -888,6 +936,8 @@ internal fun MainActivity.scanSafTreeIncremental(
             }
             if (metadataObj == null) {
                 errors++
+            } else if (metadataObj.optBoolean("isVideo")) {
+                currentUris.remove(audio.doc.uri.toString())
             } else {
                 try {
                     val stableUri = audio.doc.uri.toString()

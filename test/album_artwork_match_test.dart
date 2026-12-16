@@ -95,6 +95,25 @@ void main() {
       isNull,
       reason: 'Another edition with fewer songs than the local album',
     );
+    expect(
+      pickArtworkCandidate(album, [
+        _candidate(
+          'First Light (Deluxe)',
+          'Example Band',
+          tracks: 24,
+          year: 2019,
+        ),
+      ]),
+      isNull,
+      reason: 'A larger deluxe edition can have the same release year',
+    );
+    expect(
+      pickArtworkCandidate(album, [
+        _candidate('First Light', 'Example Band', tracks: 12, year: 2019),
+      ]),
+      isNotNull,
+      reason: 'A partially scanned album can still use its own cover',
+    );
   });
 
   test('prefers the closest release and keeps the first on a tie', () {

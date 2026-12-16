@@ -19,6 +19,7 @@ class DeckSource {
     this.allowFixedVolume = false,
     this.dapExclusive = false,
     this.usbMaxSampleRate = 0,
+    this.usbDitherHighPass = false,
   }) : network = false,
        arriving = false;
 
@@ -30,7 +31,8 @@ class DeckSource {
       requiresDsd = false,
       allowFixedVolume = false,
       dapExclusive = false,
-      usbMaxSampleRate = 0;
+      usbMaxSampleRate = 0,
+      usbDitherHighPass = false;
 
   /// What a [QueuedPlaybackDeck] started: a URL or a path.
   factory DeckSource.queued(String source) =>
@@ -49,6 +51,7 @@ class DeckSource {
   final bool allowFixedVolume;
   final bool dapExclusive;
   final int usbMaxSampleRate;
+  final bool usbDitherHighPass;
 
   /// Whether only Android's native USB and AAudio outputs, which the
   /// audioplayers deck hosts, can play this source the way it was asked
@@ -67,6 +70,7 @@ class DeckSource {
           allowFixedVolume: allowFixedVolume,
           dapExclusive: dapExclusive,
           usbMaxSampleRate: usbMaxSampleRate,
+          usbDitherHighPass: usbDitherHighPass,
         );
 }
 
@@ -137,6 +141,10 @@ abstract class SwitchingPlaybackDeck
   /// with that source. False: [configureOutput] picks it before the source.
   @protected
   bool get routesEachSource;
+
+  /// Inspects a source before selecting its engine, if the deck needs it.
+  @protected
+  FutureOr<void> inspectSource(DeckSource source) {}
 
   /// Whether [error], from loading a source on the alternate deck, means
   /// its engine is missing; the source then loads on the primary deck.
@@ -259,6 +267,8 @@ abstract class SwitchingPlaybackDeck
     if (!routesEachSource) return source.loadOn(_active);
     final revision = ++_loadRevision;
     bool stale() => _disposed || revision != _loadRevision;
+    await inspectSource(source);
+    if (stale()) return;
     final previous = _active;
     try {
       if (_pendingSwitches > 0 ||
@@ -392,6 +402,7 @@ abstract class SwitchingPlaybackDeck
     bool allowFixedVolume = false,
     bool dapExclusive = false,
     int usbMaxSampleRate = 0,
+    bool usbDitherHighPass = false,
   }) => _load(
     DeckSource.file(
       path,
@@ -402,6 +413,7 @@ abstract class SwitchingPlaybackDeck
       allowFixedVolume: allowFixedVolume,
       dapExclusive: dapExclusive,
       usbMaxSampleRate: usbMaxSampleRate,
+      usbDitherHighPass: usbDitherHighPass,
     ),
   );
 

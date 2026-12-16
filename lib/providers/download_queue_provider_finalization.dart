@@ -105,10 +105,8 @@ extension _DownloadQueueFinalization on DownloadQueueNotifier {
   }) async {
     if (!settings.saveFolderCover || filePath == null) return;
     try {
-      // The cover the song itself carries: the backend's, then the track's.
       final url =
-          normalizeRemoteHttpUrl(result['cover_url']?.toString()) ??
-          normalizeRemoteHttpUrl(track.coverUrl) ??
+          normalizeRemoteHttpUrl(_downloadAlbumCover(track, result)) ??
           normalizeRemoteHttpUrl(item.track.coverUrl);
       if (url == null ||
           !await _holdsAlbumFiles(

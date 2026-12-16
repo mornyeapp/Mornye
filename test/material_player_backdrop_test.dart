@@ -96,6 +96,8 @@ class _WholeBoxMask extends StatelessWidget {
             curve: motion.curve,
             child: Hero(
               tag: kNowPlayingArtworkHeroTag,
+              curve: Curves.linear,
+              transitionOnUserGestures: true,
               child: ShaderMask(
                 blendMode: BlendMode.dstIn,
                 shaderCallback: (bounds) => const LinearGradient(
@@ -189,7 +191,8 @@ Future<void> _waitForImages(WidgetTester tester) async {
 }
 
 /// What drawing the cover directly instead of through an 8-bit offscreen
-/// copy may change: rounding, by at most one level in a channel. With an
+/// copy may change: rounding, by at most two levels in a channel (Linux
+/// rasterizes the noise cover two levels apart, macOS one). With an
 /// opaque cover only a few channels are left where the offscreen's origin
 /// rounded a sample differently; a translucent cover blends every pixel.
 void _expectRounding(
@@ -199,7 +202,7 @@ void _expectRounding(
   String? reason,
 }) {
   final difference = _difference(band, whole);
-  expect(difference.max, lessThanOrEqualTo(1), reason: reason);
+  expect(difference.max, lessThanOrEqualTo(2), reason: reason);
   if (opaque) {
     expect(difference.count, lessThan(band.length ~/ 5000), reason: reason);
   }
@@ -385,9 +388,16 @@ void main() {
       return pixels.sublist((y * 160 + x) * 4, (y * 160 + x) * 4 + 4);
     }
 
-    await tester.pump(const Duration(milliseconds: 390));
+    // Frames that come on time: one long step would read as a late frame.
+    Future<void> advance(int milliseconds) async {
+      for (var left = milliseconds; left > 0; left -= 16) {
+        await tester.pump(Duration(milliseconds: left < 16 ? left : 16));
+      }
+    }
+
+    await advance(390);
     final flying = await fadePixel();
-    await tester.pump(const Duration(milliseconds: 50));
+    await advance(50);
     final settled = await fadePixel();
     for (var channel = 0; channel < 4; channel++) {
       expect(flying[channel], closeTo(settled[channel], 5));
@@ -582,6 +592,24 @@ void main() {
     expect(
       clip.depthFirstIterateChildren().whereType<PictureLayer>(),
       isNotEmpty,
+    );
+
+    // A longer Cover fade starts the band higher up the cover.
+    final long = (await mask(
+      (item, showArtwork) => MaterialPlayerBackdrop(
+        mediaItem: item,
+        colorScheme: _scheme,
+        showArtwork: showArtwork,
+        fadeStart: 0.608,
+      ),
+    )).maskRect!;
+    expect(long.bottom, box.bottom);
+    expect(
+      long.top * dpr,
+      inInclusiveRange(
+        box.height * 0.608 * dpr - 2,
+        box.height * 0.608 * dpr - 1,
+      ),
     );
   });
 

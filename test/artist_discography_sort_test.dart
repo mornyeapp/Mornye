@@ -278,4 +278,31 @@ void main() {
       });
     }
   }
+
+  test('a discography fetch keeps its failure with the outcome', () {
+    final l10n = lookupAppLocalizations(const Locale('en'));
+    expect(
+      discographyFetchMessage(l10n, failedAlbums: 0),
+      'No albums available',
+    );
+    expect(
+      discographyFetchMessage(l10n, failedAlbums: 3),
+      'Could not load these albums. Try again.',
+    );
+    expect(
+      discographyFetchMessage(l10n, failedAlbums: 1, outcome: 'Added'),
+      'Added\nFailed to fetch some albums',
+    );
+    expect(
+      discographyFetchMessage(l10n, failedAlbums: 0, outcome: 'Added'),
+      'Added',
+    );
+    expect(
+      discographyFetchMessage(
+        lookupAppLocalizations(const Locale('id')),
+        failedAlbums: 2,
+      ),
+      'Album ini tidak dapat dimuat. Coba lagi.',
+    );
+  });
 }

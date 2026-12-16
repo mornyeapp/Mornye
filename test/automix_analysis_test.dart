@@ -125,6 +125,66 @@ void main() {
     expect(late.incomingStart, Duration.zero);
   });
 
+  test('a looser matching level takes confirmed beats and a wider tempo', () {
+    AutoMixPlan at(
+      AutoMixMatching matching, {
+      double confidence = 0.9,
+      bool confirmed = false,
+      double to = 124,
+    }) => AutoMixPlan.create(
+      outgoingDuration: const Duration(seconds: 180),
+      incomingDuration: const Duration(seconds: 200),
+      outro: grid(120),
+      intro: AutoMixBeatGrid(
+        bpm: to,
+        phase: 0.17,
+        confidence: confidence,
+        firstSound: 0.1,
+        confirmed: confirmed,
+      ),
+      outroOffset: 156,
+      options: AutoMixOptions(matching: matching),
+    )!;
+    // A beat one window is sure of mixes at every level.
+    for (final matching in AutoMixMatching.values) {
+      expect(at(matching).beatMatched, isTrue);
+    }
+    // A less certain one needs a second window, and a level that takes it.
+    for (final (confidence, levels) in [
+      (0.45, [AutoMixMatching.more, AutoMixMatching.most]),
+      (0.32, [AutoMixMatching.most]),
+      (0.28, <AutoMixMatching>[]),
+    ]) {
+      for (final matching in AutoMixMatching.values) {
+        expect(
+          at(matching, confidence: confidence, confirmed: true).beatMatched,
+          levels.contains(matching),
+          reason: '$confidence at ${matching.name}',
+        );
+        expect(
+          at(matching, confidence: confidence).fallbackReason,
+          AutoMixFallbackReason.unreliableBeats,
+        );
+      }
+    }
+    // Slowing 131, 135 and 138 BPM to 120 changes them 8.4%, 11.1% and 13%.
+    for (final (to, levels) in [
+      (131.0, [AutoMixMatching.more, AutoMixMatching.most]),
+      (135.0, [AutoMixMatching.most]),
+      (138.0, <AutoMixMatching>[]),
+    ]) {
+      for (final matching in AutoMixMatching.values) {
+        expect(
+          at(matching, to: to).fallbackReason,
+          levels.contains(matching)
+              ? isNull
+              : AutoMixFallbackReason.incompatibleTempo,
+          reason: '$to at ${matching.name}',
+        );
+      }
+    }
+  });
+
   test('incompatible or uncertain beats use unstretched crossfade', () {
     for (final transition in [
       plan(120, 160),
@@ -224,6 +284,20 @@ void main() {
     expect(end.rate, 1);
     expect(end.incoming, 1);
     expect(end.outgoing, closeTo(0, 0.00001));
+  });
+
+  test('equalized decks leave headroom for coincident full-scale peaks', () {
+    final transition = plan(120, 124);
+    for (var step = 0; step <= 100; step++) {
+      final levels = autoMixEnvelope(
+        transition.duration * (step / 100),
+        transition,
+        limitSummedGain: true,
+      );
+      expect(levels.outgoing + levels.incoming, closeTo(1, 1e-12));
+      if (step == 0) expect(levels.outgoing, 1);
+      if (step == 100) expect(levels.incoming, closeTo(1, 1e-12));
+    }
   });
 
   test('AutoMix is off for new and existing settings, and persists opt-in', () {

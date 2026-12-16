@@ -169,9 +169,21 @@ fn read_internal(
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<Value, String> {
     let mut reader = RangeReader::new(url, check)?;
-    let mut metadata = tags::read_file_metadata(&mut reader, hint, hint, check)?;
-    let extension = tags::file_metadata_extension(hint, hint)?;
-    if let Ok(cover) = tags::extract_cover(&mut reader, &extension[1..], check)
+    let mut cover = None;
+    let mut metadata =
+        tags::read_file_metadata_with_cover(&mut reader, hint, hint, Some(&mut cover), check)?;
+    let cover = if cover.is_some() {
+        cover
+    } else {
+        let format = metadata["format"].as_str().unwrap_or_default();
+        if matches!(format, "ape" | "wv" | "mpc") {
+            let extension = tags::file_metadata_extension(hint, hint)?;
+            tags::extract_cover(&mut reader, &extension[1..], check).ok()
+        } else {
+            None
+        }
+    };
+    if let Some(cover) = cover
         && !cover.data.is_empty()
         && cover.data.len() <= 4 * 1024 * 1024
     {

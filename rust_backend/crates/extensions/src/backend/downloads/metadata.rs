@@ -131,8 +131,34 @@ pub(super) fn download_metadata_fields(
     fields
 }
 
+pub(super) fn different_album(selected: &str, provided: &str) -> bool {
+    let selected = selected.trim();
+    let provided = provided.trim();
+    !selected.is_empty()
+        && !provided.is_empty()
+        && selected.to_lowercase() != provided.to_lowercase()
+}
+
+pub(super) fn release_field(key: &str) -> bool {
+    matches!(
+        key,
+        "album_artist"
+            | "cover_url"
+            | "release_date"
+            | "album_type"
+            | "upc"
+            | "label"
+            | "copyright"
+            | "track_number"
+            | "total_tracks"
+            | "disc_number"
+            | "total_discs"
+    )
+}
+
 pub(super) fn apply_metadata(request: &mut DownloadRequest, track: &Value, source: bool) {
     let mut value = serde_json::to_value(&*request).expect("download request serialization");
+    let other_release = different_album(&request.album_name, text(track, "album_name"));
     for (target, key) in [
         ("track_name", "name"),
         ("artist_name", "artists"),
@@ -153,6 +179,9 @@ pub(super) fn apply_metadata(request: &mut DownloadRequest, track: &Value, sourc
         ("qobuz_id", "qobuz_id"),
         ("deezer_id", "deezer_id"),
     ] {
+        if other_release && release_field(target) {
+            continue;
+        }
         if !source
             && matches!(
                 target,
@@ -185,7 +214,7 @@ pub(super) fn apply_metadata(request: &mut DownloadRequest, track: &Value, sourc
         "disc_number",
         "total_discs",
     ] {
-        if !source && key == "duration_ms" {
+        if (!source && key == "duration_ms") || (other_release && release_field(key)) {
             continue;
         }
         if value[key] == 0 && track[key].as_i64().is_some_and(|number| number > 0) {

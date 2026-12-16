@@ -3,6 +3,7 @@ import 'dart:convert';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/models/equalizer_filter_text.dart';
 import 'package:mornye/models/equalizer_settings.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 
@@ -15,6 +16,12 @@ class EqualizerState {
   final EqualizerSettings settings;
   final List<EqualizerPreset> presets;
   final String? error;
+}
+
+/// Saving or importing a preset while [EqualizerController.maxPresets] other
+/// presets exist.
+class EqualizerPresetLimit extends FormatException {
+  const EqualizerPresetLimit() : super('Maximum 100 custom presets.');
 }
 
 final equalizerProvider = NotifierProvider<EqualizerController, EqualizerState>(
@@ -113,9 +120,7 @@ class EqualizerController extends Notifier<EqualizerState> {
       throw const FormatException('Preset name must contain 1–80 characters.');
     }
     final next = state.presets.where((v) => v.name != trimmed).toList();
-    if (next.length >= 100) {
-      throw const FormatException('Maximum 100 custom presets.');
-    }
+    if (next.length >= maxPresets) throw const EqualizerPresetLimit();
     _deletedPresets.remove(trimmed);
     _commit(state.settings, [
       ...next,
@@ -138,6 +143,42 @@ class EqualizerController extends Notifier<EqualizerState> {
         ...EqualizerPreset(name, state.settings).toJson(),
       });
 
+  /// The filters playing now as a plain text filter list.
+  String exportFilters() => EqualizerFilterText.format(state.settings);
+
+  /// Whether [importFile] takes [source] as a preset file of the app rather
+  /// than a plain text filter list.
+  static bool isPresetFile(String source) => source.trimLeft().startsWith('{');
+
+  /// Takes a preset file of the app or a plain text filter list. Returns how
+  /// many filters of the list were of a kind the equalizer has none of.
+  int importFile(String source) {
+    if (isPresetFile(source)) {
+      importPreset(source);
+      return 0;
+    }
+    return importFilters(source);
+  }
+
+  /// Plays the filters of a plain text filter list. A list that names its
+  /// own preamp carries its headroom, so none is added on top.
+  int importFilters(String source) {
+    if (source.length > 65536) {
+      throw const FormatException('Preset file is too large.');
+    }
+    final text = EqualizerFilterText.parse(source);
+    final preamp = text.preamp;
+    update(
+      state.settings.copyWith(
+        parametric: true,
+        filters: text.filters,
+        preamp: preamp?.clamp(-24.0, 12.0),
+        autoHeadroom: preamp == null ? null : false,
+      ),
+    );
+    return text.skipped;
+  }
+
   void importPreset(String source) {
     if (source.length > 65536) {
       throw const FormatException('Preset file is too large.');
@@ -151,9 +192,7 @@ class EqualizerController extends Notifier<EqualizerState> {
     }
     final preset = EqualizerPreset.fromJson(Map<String, dynamic>.from(decoded));
     final others = state.presets.where((v) => v.name != preset.name).toList();
-    if (others.length >= 100) {
-      throw const FormatException('Maximum 100 custom presets.');
-    }
+    if (others.length >= maxPresets) throw const EqualizerPresetLimit();
     _deletedPresets.remove(preset.name);
     _commit(preset.settings.copyWith(enabled: state.settings.enabled), [
       ...others,

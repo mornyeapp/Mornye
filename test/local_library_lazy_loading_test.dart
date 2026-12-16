@@ -101,6 +101,11 @@ class _DownloadExtensions extends ExtensionNotifier {
   );
 }
 
+class _NoDownloadExtensions extends ExtensionNotifier {
+  @override
+  ExtensionState build() => const ExtensionState();
+}
+
 class _BatchQueue extends _Queue {
   _BatchQueue(this._record);
   final void Function(List<DownloadQueueBatch>, String, String?) _record;
@@ -291,6 +296,55 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+
+    testWidgets('playlist download without a download extension adds nothing '
+        '(Mornye: $mornye)', (tester) async {
+      tester.view.physicalSize = const Size(800, 1200);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final calls = <List<DownloadQueueBatch>>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(_DownloadSettings.new),
+            extensionProvider.overrideWith(_NoDownloadExtensions.new),
+            downloadHistoryProvider.overrideWith(() => history),
+            localLibraryProvider.overrideWith(() => local),
+            libraryCollectionsProvider.overrideWith(
+              () => _SelectionCollections((_) {}, withTracks: true),
+            ),
+            downloadQueueProvider.overrideWith(
+              () => _BatchQueue(
+                (batches, service, quality) => calls.add(batches),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: QueueTab(librarySection: 'playlists')),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(tester.element(find.byType(QueueTab)));
+      await tester.ensureVisible(find.text('First'));
+      await tester.longPress(find.text('First'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.bulkDownloadPlaylistsButton(1)));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text(l10n.dialogDownload));
+      await tester.pumpAndSettle();
+      expect(calls, isEmpty);
+      expect(find.text(l10n.extensionsNoDownloadProvider), findsOneWidget);
+      expect(find.text(l10n.snackbarAddedTracksToQueue(1)), findsNothing);
+      // The selection stays, so the person can try again later.
+      expect(find.text(l10n.bulkDownloadPlaylistsButton(1)), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('playlist selection confirms one deletion (Mornye: $mornye)', (
       tester,

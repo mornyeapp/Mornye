@@ -12,6 +12,42 @@ DocumentFragment parseEditorialNotes(String value) {
   return fragment;
 }
 
+const _breakingTags = {
+  'p',
+  'div',
+  'br',
+  'li',
+  'ul',
+  'ol',
+  'blockquote',
+  'tr',
+  'h1',
+  'h2',
+  'h3',
+};
+final _anySpace = RegExp(r'\s+');
+
+/// [value] as one plain line for a short preview: markup dropped, and
+/// paragraphs, list items and line breaks kept apart by a space.
+String editorialNotesLine(String value) {
+  final buffer = StringBuffer();
+  void visit(Node node) {
+    if (node is Text) {
+      buffer.write(node.data);
+      return;
+    }
+    final breaks = node is Element && _breakingTags.contains(node.localName);
+    if (breaks) buffer.write(' ');
+    for (final child in node.nodes) {
+      visit(child);
+    }
+    if (breaks) buffer.write(' ');
+  }
+
+  visit(parseEditorialNotes(value));
+  return buffer.toString().replaceAll(_anySpace, ' ').trim();
+}
+
 String? albumDescriptionFromMetadata(Map<String, dynamic>? metadata) {
   final notes =
       metadata?['editorial_notes'] ??

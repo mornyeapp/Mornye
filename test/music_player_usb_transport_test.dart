@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/direct_usb_handover.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
 
@@ -24,6 +25,7 @@ void main() {
     late bool volumeBlocked;
     Map<String, dynamic>? statusReply;
     Completer<Map<String, dynamic>>? pendingStatus;
+    Completer<Map<String, dynamic>>? pendingVolume;
     Map<String, dynamic>? hardwareVolume;
     late String transport;
     late Map<dynamic, dynamic> prepareArguments;
@@ -51,12 +53,14 @@ void main() {
       volumeBlocked = false;
       statusReply = null;
       pendingStatus = null;
+      pendingVolume = null;
       hardwareVolume = null;
       transport = 'pcm';
       prepareArguments = {};
       pauseReply = null;
       prepareReply = null;
       position = 0;
+      directUsbHandover.reset();
       native.messenger.setMockMethodCallHandler(events, (_) async => null);
       native.messenger.setMockMethodCallHandler(methods, (call) async {
         usbCalls.add(call.method);
@@ -84,6 +88,7 @@ void main() {
             };
           case 'volume':
             expect((call.arguments as Map)['token'], token);
+            if (pendingVolume != null) return pendingVolume!.future;
             return {
               ...hardwareVolume!,
               'token': token,
@@ -166,6 +171,7 @@ void main() {
       expect(prepareArguments['direct'], isTrue);
       expect(prepareArguments['allowDop'], isTrue);
       expect(prepareArguments['maxSampleRate'], 0);
+      expect(prepareArguments['ditherHighPass'], isFalse);
     });
 
     test('the highest sample rate reaches the direct driver', () async {
@@ -176,6 +182,16 @@ void main() {
         usbMaxSampleRate: 48000,
       );
       expect(prepareArguments['maxSampleRate'], 48000);
+    });
+
+    test('the dither type reaches the direct driver', () async {
+      await deck.setFileSource(
+        '/one.flac',
+        preferBitPerfect: true,
+        directUsb: true,
+        usbDitherHighPass: true,
+      );
+      expect(prepareArguments['ditherHighPass'], isTrue);
     });
 
     test('hardware volume changes the DAC, never PCM gain', () async {
@@ -198,6 +214,53 @@ void main() {
       await deck.stop();
       expect(usbHardwareVolume.value, isNull);
     });
+
+    test(
+      'a volume reply arriving after unplug cannot take over a new DAC',
+      () async {
+        hardwareVolume = {
+          'available': true,
+          'minDb': -80,
+          'maxDb': 0,
+          'currentDb': -60,
+        };
+        await deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        final oldToken = token;
+        await deck.resume();
+        pendingVolume = Completer<Map<String, dynamic>>();
+        final adjusting = adjustUsbHardwareVolume(1);
+        await _until(() => usbCalls.contains('volume'));
+        await event('paused', reason: 'route_changed');
+        await _until(() => deck.state == PlaybackDeckState.paused);
+        expect(usbHardwareVolume.value, isNull);
+        await adjustUsbHardwareVolume(1);
+        expect(usbCalls.where((call) => call == 'volume'), hasLength(1));
+
+        hardwareVolume = {...hardwareVolume!, 'currentDb': -20};
+        await deck.setFileSource(
+          '/two.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        expect(token, isNot(oldToken));
+        pendingVolume!.complete({
+          ...hardwareVolume!,
+          'token': oldToken,
+          'currentDb': -58,
+        });
+        await adjusting;
+        expect(usbHardwareVolume.value?.token, token);
+        expect(usbHardwareVolume.value?.currentDb, -20);
+        pendingVolume = null;
+        await adjustUsbHardwareVolume(-1);
+        expect(usbHardwareVolume.value?.currentDb, -22);
+        await deck.stop();
+      },
+    );
 
     test(
       'uncontrolled DAC is blocked without ordinary full-volume fallback',
@@ -319,6 +382,124 @@ void main() {
         throwsA(isA<UsbDsdUnavailable>()),
       );
       expect(native.sources['usb-test'], isNull);
+    });
+
+    group('an idle Direct USB DAC', () {
+      const wait = Duration(milliseconds: 150);
+
+      setUp(() {
+        final usual = AudioplayersPlaybackDeck.usbIdleRelease;
+        AudioplayersPlaybackDeck.usbIdleRelease = const Duration(
+          milliseconds: 30,
+        );
+        addTearDown(() => AudioplayersPlaybackDeck.usbIdleRelease = usual);
+      });
+
+      test('is let go while paused, and play reloads the song', () async {
+        await deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        await deck.resume();
+        position = 42000;
+        await deck.pause();
+        expect(deck.needsSourceReload, isFalse);
+
+        await _until(() => usbCalls.contains('endSession'));
+
+        expect(deck.needsSourceReload, isTrue);
+        expect(deck.state, PlaybackDeckState.paused);
+        expect(usbAudioStatus.value.reason, 'ready');
+        expect(directUsbHandover.holds, isFalse);
+        expect(directUsbHandover.active, isTrue);
+        // The song keeps its place without asking the closed output.
+        position = 0;
+        final calls = usbCalls.length;
+        expect(await deck.getCurrentPosition(), const Duration(seconds: 42));
+        await deck.seek(const Duration(seconds: 50));
+        expect(await deck.getCurrentPosition(), const Duration(seconds: 50));
+        expect(usbCalls, hasLength(calls));
+        await expectLater(deck.resume(), throwsA(isA<UsbOutputUnavailable>()));
+        expect(usbCalls, isNot(contains('seek')));
+      });
+
+      test('is kept by a song that plays on within the delay', () async {
+        await deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        await deck.resume();
+        await deck.pause();
+        await deck.resume();
+
+        await Future<void>.delayed(wait);
+
+        expect(usbCalls, isNot(contains('endSession')));
+        expect(deck.needsSourceReload, isFalse);
+        expect(deck.state, PlaybackDeckState.playing);
+      });
+
+      test('is let go by a song prepared and never started', () async {
+        position = 7000;
+        await deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+
+        await _until(() => usbCalls.contains('endSession'));
+
+        expect(deck.needsSourceReload, isTrue);
+        expect(await deck.getCurrentPosition(), const Duration(seconds: 7));
+      });
+
+      test('is let go after the last song, which then restarts', () async {
+        await deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        await deck.resume();
+        position = 60000;
+        await event('complete');
+
+        await _until(() => usbCalls.contains('endSession'));
+
+        expect(await deck.getCurrentPosition(), Duration.zero);
+      });
+
+      test('a new song ends the wait', () async {
+        await deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        await deck.resume();
+        await deck.pause();
+        await deck.setFileSource(
+          '/two.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        await deck.resume();
+
+        await Future<void>.delayed(wait);
+
+        expect(usbCalls, isNot(contains('endSession')));
+      });
+
+      test('the Android mixer output is never let go', () async {
+        await deck.setFileSource('/one.flac', preferBitPerfect: true);
+        await deck.resume();
+        await deck.pause();
+
+        await Future<void>.delayed(wait);
+
+        expect(usbCalls, isNot(contains('endSession')));
+        expect(deck.needsSourceReload, isFalse);
+      });
     });
 
     tearDown(() async {
@@ -461,6 +642,82 @@ void main() {
       await _until(() => deck.state == PlaybackDeckState.paused);
       expect(native.playing, isEmpty);
       expect(usbAudioStatus.value.reason, 'decode_failed');
+    });
+
+    group('the Direct USB hold on the DAC', () {
+      test('starts with the load, and a refusal ends it', () async {
+        prepareReply = Completer();
+        final loading = deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        await _until(() => usbCalls.contains('prepare'));
+        expect(directUsbHandover.holds, isTrue);
+        prepareReply!.complete({'reason': 'unsupported'});
+        await loading;
+        expect(directUsbHandover.holds, isFalse);
+        expect(directUsbHandover.active, isTrue);
+      });
+
+      test('ends when a pause cancels the load', () async {
+        prepareReply = Completer();
+        final loading = deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        await _until(() => usbCalls.contains('prepare'));
+        await deck.cancelPreparation();
+        await loading;
+        expect(directUsbHandover.holds, isFalse);
+      });
+
+      test('lasts while the song plays and ends when it stops', () async {
+        await deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        await deck.resume();
+        expect(directUsbHandover.holds, isTrue);
+        await deck.stop();
+        expect(directUsbHandover.holds, isFalse);
+        expect(directUsbHandover.active, isTrue);
+        final later = DateTime.now().add(DirectUsbHandover.settle);
+        directUsbHandover.now = () => later;
+        expect(directUsbHandover.active, isFalse);
+      });
+
+      test('ends when the output fails', () async {
+        await deck.setFileSource(
+          '/one.flac',
+          preferBitPerfect: true,
+          directUsb: true,
+        );
+        await deck.resume();
+        await event('paused', reason: 'route_changed');
+        await _until(() => deck.state == PlaybackDeckState.paused);
+        expect(directUsbHandover.holds, isFalse);
+      });
+
+      test('never starts on the Android mixer', () async {
+        await deck.setFileSource('/one.flac', preferBitPerfect: true);
+        await deck.resume();
+        expect(directUsbHandover.holds, isFalse);
+        expect(directUsbHandover.active, isFalse);
+      });
+    });
+
+    test('lost transfers are short gaps, so the song keeps playing', () async {
+      await deck.setFileSource('/one.flac', preferBitPerfect: true);
+      await deck.resume();
+      final status = usbAudioStatus.value;
+      await event('dropouts');
+      await pumpEventQueue();
+      expect(deck.state, PlaybackDeckState.playing);
+      expect(deck.needsSourceReload, isFalse);
+      expect(usbAudioStatus.value, same(status));
     });
 
     test('unverified route falls back before starting USB audio', () async {

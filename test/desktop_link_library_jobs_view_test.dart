@@ -8,8 +8,13 @@ import 'package:mornye/services/link/desktop/link_library_jobs_host.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_link_library_jobs_view.dart';
+import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/network_desktop_list.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -128,4 +133,68 @@ void main() {
       },
     );
   }
+
+  group('Mornye on a computer', () {
+    setUp(() => debugDesktopPlatformOverride = true);
+    tearDown(() => debugDesktopPlatformOverride = null);
+
+    Future<void> pump(WidgetTester tester, _Host host) async {
+      tester.view.physicalSize = const Size(1000, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [linkDesktopHostProvider.overrideWith(() => host)],
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: 560,
+                  child: DesktopLinkLibraryJobsView(),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('file changes are plain rows that still stop', (tester) async {
+      final host = _Host([
+        (
+          deviceId: 'phone-b',
+          job: const LinkLibraryJob(
+            id: 'convert',
+            action: LinkLibraryAction.convert,
+            status: LinkLibraryJobStatus.running,
+            total: 2,
+            currentTitle: 'Converting song',
+          ),
+        ),
+      ]);
+      await pump(tester, host);
+      expect(find.byType(SettingsGroup), findsNothing);
+      expect(
+        find.descendant(
+          of: find.byType(LinkLibraryJobRow),
+          matching: find.byType(DesktopPlainRow),
+        ),
+        findsOneWidget,
+      );
+      expect(find.textContaining('From iPhone'), findsOneWidget);
+      await tester.tap(findByTooltip('Stop after the current song'));
+      expect(host.cancelled, ['phone-b:convert']);
+    });
+
+    testWidgets('no file changes is a gray line', (tester) async {
+      await pump(tester, _Host(const []));
+      expect(find.byType(NetworkDesktopNote), findsOneWidget);
+      expect(find.text('No file changes yet'), findsOneWidget);
+      expect(find.byType(EmptyState), findsNothing);
+    });
+  });
 }

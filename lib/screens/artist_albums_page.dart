@@ -47,10 +47,10 @@ class _ArtistAlbumsPage extends StatelessWidget {
                     slivers: [
                       SliverPadding(
                         padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                        sliver: SliverLayoutBuilder(
-                          builder: (context, constraints) {
+                        sliver: SliverLayoutInfoBuilder<double>(
+                          select: (constraints) => constraints.crossAxisExtent,
+                          builder: (context, width) {
                             const gap = 12.0;
-                            final width = constraints.crossAxisExtent;
                             final fit =
                                 (width + gap) ~/ (searchCoverMinExtent + gap);
                             final count = fit < 2 ? 2 : fit;
@@ -153,29 +153,32 @@ class _ArtistAlbumCell extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => Semantics(
-    button: true,
-    label: context.l10n.a11yOpenAlbum(album.name),
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          SizedBox.square(
-            dimension: coverSize,
-            child: Stack(
-              fit: StackFit.expand,
-              children: [
-                _ArtistAlbumCover(album: album, size: coverSize),
-                DesktopCoverHover(borderRadius: BorderRadius.circular(8)),
-                if (showTypeBadge) _ArtistAlbumTypeBadge(album: album),
-              ],
+  Widget build(BuildContext context) => MornyeZoomSource(
+    radius: 8,
+    child: Semantics(
+      button: true,
+      label: context.l10n.a11yOpenAlbum(album.name),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox.square(
+              dimension: coverSize,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _ArtistAlbumCover(album: album, size: coverSize),
+                  DesktopCoverHover(borderRadius: BorderRadius.circular(8)),
+                  if (showTypeBadge) _ArtistAlbumTypeBadge(album: album),
+                ],
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(child: _ArtistAlbumCaption(album: album)),
-        ],
+            const SizedBox(height: 8),
+            Expanded(child: _ArtistAlbumCaption(album: album)),
+          ],
+        ),
       ),
     ),
   );
@@ -204,22 +207,23 @@ class _ArtistAlbumCover extends StatelessWidget {
       coverUrl: album.coverUrl,
       baseName: '${album.artists} - ${album.name}',
       enabled: enabled,
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(8),
-        child: album.coverUrl != null
-            ? CachedCoverImage(
-                imageUrl: album.coverUrl!,
-                width: size,
-                height: size,
-                fit: BoxFit.cover,
-                memCacheWidth: (size * 2).round(),
-                memCacheHeight: (size * 2).round(),
-                placeholder: (context, url) => ShimmerLoading(
-                  child: Container(color: colorScheme.surfaceContainerHighest),
-                ),
-                errorWidget: (context, url, error) => fallback,
-              )
-            : fallback,
+      child: SizedBox.square(
+        dimension: size,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: album.coverUrl != null
+              ? CachedCoverImage(
+                  imageUrl: album.coverUrl!,
+                  fit: BoxFit.cover,
+                  placeholder: (context, url) => ShimmerLoading(
+                    child: Container(
+                      color: colorScheme.surfaceContainerHighest,
+                    ),
+                  ),
+                  errorWidget: (context, url, error) => fallback,
+                )
+              : fallback,
+        ),
       ),
     );
   }
@@ -246,7 +250,7 @@ class _ArtistAlbumTypeBadge extends StatelessWidget {
             : context.l10n.releaseTypeSingle,
         style: const TextStyle(
           color: Colors.white,
-          fontSize: 10,
+          fontSize: 11,
           fontWeight: FontWeight.w600,
         ),
       ),
@@ -280,9 +284,11 @@ class _ArtistAlbumCaption extends StatelessWidget {
         ),
         const SizedBox(height: 2),
         Text(
-          album.totalTracks > 0
-              ? '$year ${context.l10n.tracksCount(album.totalTracks)}'
-              : year,
+          [
+            if (year.isNotEmpty) year,
+            if (album.totalTracks > 0)
+              context.l10n.tracksCount(album.totalTracks),
+          ].join(' · '),
           style: theme.textTheme.bodySmall?.copyWith(
             color: theme.colorScheme.onSurfaceVariant,
           ),

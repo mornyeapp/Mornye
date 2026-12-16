@@ -4,17 +4,29 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/physics.dart';
-import 'package:flutter/rendering.dart';
-import 'package:liquid_glass_easy/liquid_glass_easy.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassBackdropGroup;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
+import 'package:mornye/widgets/repainting_shader_mask.dart';
 
 Future<ui.FragmentProgram>? _selectionMaskProgram;
 ui.FragmentProgram? _loadedSelectionMaskProgram;
 const _heldWidthGrowth = 0.28;
-const _heldHeightGrowth = 0.24;
+const _heldHeightGrowth = 0.34;
+// The glass package's note for a native rim band: thickness 32 at 1.24.
+const _heldLensDepth = 0.34;
+const _heldLensIndex = 1.24;
+const _heldLensFringe = 0.25;
 const _pillRadius = 32.0;
+
+/// How near its slot, in slots, a lens carried there is set down.
+const _landingDistance = 0.18;
+
+/// Lets a host test, which has no shader filters, run the held lens.
+@visibleForTesting
+bool? debugSelectionLensSupported;
 
 /// Selection with a transient lens over the fixed-size foreground while held.
 /// It refracts both the bar's backdrop and its icons, rendered only once.
@@ -29,6 +41,7 @@ class MornyeSelectionPill extends StatefulWidget {
     this.liquidInteraction = false,
     this.contrastBlocked,
     this.selectionColor,
+    this.restingFill,
     this.maskItemForeground = true,
     this.interactionBuilder,
   });
@@ -49,6 +62,9 @@ class MornyeSelectionPill extends StatefulWidget {
   /// entire item at a tab boundary. Builders receive `selected: false` in this
   /// mode so the unmasked foreground retains its normal color.
   final Color? selectionColor;
+
+  /// The pill at rest. Null keeps the faint fill of a segmented control.
+  final Color? restingFill;
   final bool maskItemForeground;
 
   /// Lets the bar animate its glass behind the fixed-size foreground using the
@@ -66,14 +82,14 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
   bool _dragCancelled = false;
   bool _pressed = false;
   int? _pressedIndex;
-  double? _dragAlignment;
+  bool _dragging = false;
   int? _activePointer;
   final _foregroundKey = GlobalKey();
 
   /// How far the held lens has swollen, on the fast spring.
   late final AnimationController _press = AnimationController.unbounded(
     vsync: this,
-  )..addListener(() => setState(() {}));
+  );
 
   /// Where the pill stands, as a directional alignment. A drag places it
   /// under the finger; otherwise the snappy spring carries it to its slot,
@@ -83,6 +99,7 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     vsync: this,
     value: _slotAlignment(widget.selectedIndex),
   );
+  late final Listenable _visualChanges = Listenable.merge([_slide, _press]);
 
   /// The slot the pill is moving to, or null after a drag placed it.
   double? _slideTarget;
@@ -90,6 +107,12 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
   /// The finger's velocity, in alignment units a second, for the next move.
   double? _releaseVelocity;
   bool _slideShown = false;
+
+  /// False while the pill is on its way to another slot. The lens stays
+  /// lifted for the trip, so a new selection carries glass, not a flat pill.
+  bool _landed = true;
+  bool _lifted = false;
+  bool _lensEnabled = false;
   ui.FragmentProgram? _maskProgram;
   Widget? _items;
   int? _itemsSelected;
@@ -98,6 +121,7 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
   void initState() {
     super.initState();
     _slideTarget = _slide.value;
+    _slide.addListener(_slideMoved);
     _slideShown =
         widget.selectedIndex >= 0 &&
         widget.selectedIndex < widget.labels.length;
@@ -121,11 +145,32 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     );
   }
 
+  /// Lifts or sets down the lens: up under a finger and while the pill
+  /// moves to another slot.
+  void _syncLift() {
+    final lifted = _lensEnabled && (_pressed || _dragging || !_landed);
+    if (lifted == _lifted) return;
+    _lifted = lifted;
+    _animatePress(lifted ? 1 : 0);
+  }
+
+  void _slideMoved() {
+    final target = _slideTarget;
+    final count = widget.labels.length;
+    if (!_landed && target != null) {
+      final slots = count <= 1
+          ? 0.0
+          : (_slide.value - target).abs() * (count - 1) / 2;
+      if (slots <= _landingDistance) _landed = true;
+    }
+    _syncLift();
+  }
+
   /// Sends the pill to [selected]'s slot unless a drag holds it. Runs during
   /// build, after the parent has applied a new selection, so a released pill
   /// never heads for the old slot first.
   void _followSelection(int selected, int count) {
-    if (_dragAlignment != null) return;
+    if (_dragging) return;
     final shown = selected >= 0 && selected < count;
     final target = _slotAlignment(selected);
     final velocity = _releaseVelocity;
@@ -133,14 +178,16 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     if (!shown || !_slideShown || MediaQuery.disableAnimationsOf(context)) {
       _slideShown = shown;
       _slideTarget = target;
+      _landed = true;
       if (_slide.value != target) _slide.value = target;
       return;
     }
     if (target == _slideTarget && velocity == null) return;
     _slideTarget = target;
+    _landed = false;
     _slide.animateWith(
       SpringSimulation(
-        MornyeMotion.snappySpring,
+        MornyeMotion.carrySpring,
         _slide.value,
         target,
         velocity ?? _slide.velocity,
@@ -152,6 +199,32 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
   /// The pill's alignment on screen. It may bounce between slots, but stops
   /// at the ends of the bar rather than running past them.
   double get _shownAlignment => _slide.value.clamp(-1.0, 1.0);
+
+  /// The slot stays the same size. A slide moves its painted contents while
+  /// the separate press spring changes their shape and glass settings.
+  Widget _movingSlot(int count, Widget child) {
+    final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    return Positioned.fill(
+      child: IgnorePointer(
+        child: FractionallySizedBox(
+          alignment: AlignmentDirectional.centerStart,
+          widthFactor: 1 / count,
+          heightFactor: 1,
+          child: AnimatedBuilder(
+            animation: _slide,
+            child: child,
+            builder: (_, child) => FractionalTranslation(
+              translation: Offset(
+                direction * (_shownAlignment + 1) * (count - 1) / 2,
+                0,
+              ),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
   Future<void> _loadMaskProgram() async {
     try {
@@ -190,7 +263,7 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     if (oldWidget.labels.length != widget.labels.length ||
         oldWidget.selectedIndex != widget.selectedIndex) {
       _dragIndex = null;
-      _dragAlignment = null;
+      _dragging = false;
       _pressedIndex = null;
     }
   }
@@ -214,12 +287,15 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     final alignment = Directionality.of(context) == TextDirection.rtl
         ? -position
         : position;
-    setState(() {
-      _dragIndex = logical;
-      _dragAlignment = alignment;
-    });
+    // A masked row already paints the selection at the finger. Only an
+    // item builder that receives the preview selection needs a new row.
+    final needsRebuild =
+        !_dragging || (widget.selectionColor == null && _dragIndex != logical);
+    _dragIndex = logical;
+    _dragging = true;
     _slideTarget = null;
     _slide.value = alignment;
+    if (needsRebuild) setState(() {});
   }
 
   /// The pill's velocity for a horizontal finger [velocity] in pixels a
@@ -241,11 +317,17 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
     final scheme = Theme.of(context).colorScheme;
     final lensEnabled =
         widget.liquidInteraction &&
-        ui.ImageFilter.isShaderFilterSupported &&
+        (debugSelectionLensSupported ??
+            ui.ImageFilter.isShaderFilterSupported) &&
         !MediaQuery.disableAnimationsOf(context) &&
         !(widget.contrastBlocked ?? MediaQuery.highContrastOf(context));
-    final pressProgress = lensEnabled ? _press.value.clamp(0.0, 1.0) : 0.0;
-    final restingOpacity = 1 - pressProgress;
+    _lensEnabled = lensEnabled;
+    _syncLift();
+    final outlines = MornyeTheme.glassOutlinesOf(context);
+    final isDark = scheme.brightness == Brightness.dark;
+    final resting =
+        widget.restingFill ??
+        scheme.onSurface.withValues(alpha: isDark ? 0.12 : 0.08);
     final content = Listener(
       // An accepted drag can end with a PointerCancelEvent. Do not navigate
       // when the OS interrupts the gesture (e.g. opening system controls).
@@ -267,28 +349,28 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
               ? count - visual - 1
               : visual;
         });
-        _animatePress(1);
+        _syncLift();
       },
       onPointerUp: (event) {
         if (event.pointer != _activePointer) return;
         _activePointer = null;
-        _animatePress(0);
         setState(() {
           _pressed = false;
           _pressedIndex = null;
-          _dragAlignment = null;
+          _dragging = false;
         });
+        _syncLift();
       },
       onPointerCancel: (event) {
         if (event.pointer != _activePointer) return;
         _activePointer = null;
-        _animatePress(0);
         setState(() {
           _dragCancelled = true;
           _pressed = false;
           _pressedIndex = null;
-          _dragAlignment = null;
+          _dragging = false;
         });
+        _syncLift();
       },
       child: Padding(
         padding: widget.padding,
@@ -303,7 +385,7 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
               final index = _dragIndex;
               setState(() {
                 _dragIndex = null;
-                _dragAlignment = null;
+                _dragging = false;
                 // The pill leaves the finger at the finger's speed.
                 _releaseVelocity = _alignmentVelocity(
                   details.velocity.pixelsPerSecond.dx,
@@ -314,84 +396,82 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
             },
             onHorizontalDragCancel: () => setState(() {
               _dragIndex = null;
-              _dragAlignment = null;
+              _dragging = false;
             }),
             child: Stack(
               fit: StackFit.passthrough,
               clipBehavior: Clip.none,
               children: [
                 if (selected >= 0 && selected < count)
-                  Positioned.fill(
-                    child: IgnorePointer(
-                      child: AnimatedBuilder(
-                        animation: _slide,
-                        builder: (context, child) => Align(
-                          alignment: AlignmentDirectional(_shownAlignment, 0),
-                          child: child,
-                        ),
-                        child: FractionallySizedBox(
-                          widthFactor: 1 / count,
-                          heightFactor: 1,
-                          // Share the lens outline while fading into it. A
-                          // fixed resting pill leaves a second capsule inside
-                          // the held glass, especially during release.
-                          child: Transform.scale(
-                            scaleX: 1 + _heldWidthGrowth * pressProgress,
-                            scaleY: 1 + _heldHeightGrowth * pressProgress,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: scheme.onSurface.withValues(
-                                  alpha:
-                                      restingOpacity *
-                                      (scheme.brightness == Brightness.dark
-                                          ? 0.12
-                                          : 0.08),
-                                ),
-                                borderRadius: BorderRadius.circular(
-                                  _pillRadius,
-                                ),
-                                border: MornyeTheme.glassOutlinesOf(context)
-                                    ? Border.all(
-                                        color: scheme.onSurface.withValues(
-                                          alpha: 0.05 * restingOpacity,
-                                        ),
-                                        width: 0.5,
-                                      )
-                                    : null,
-                                boxShadow: [
-                                  BoxShadow(
-                                    color: Colors.black.withValues(
-                                      alpha: 0.08 * restingOpacity,
-                                    ),
-                                    blurRadius: 1,
-                                    offset: const Offset(0, 0.5),
-                                  ),
-                                ],
+                  _movingSlot(
+                    count,
+                    AnimatedBuilder(
+                      animation: _press,
+                      builder: (context, _) {
+                        final pressProgress = lensEnabled
+                            ? _press.value.clamp(0.0, 1.0)
+                            : 0.0;
+                        final restingOpacity = 1 - pressProgress;
+                        // Keep the fading fill on the same outline as the glass.
+                        return Transform.scale(
+                          scaleX: 1 + _heldWidthGrowth * pressProgress,
+                          scaleY: 1 + _heldHeightGrowth * pressProgress,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: resting.withValues(
+                                alpha: resting.a * restingOpacity,
                               ),
+                              borderRadius: BorderRadius.circular(_pillRadius),
+                              border: outlines
+                                  ? Border.all(
+                                      color: scheme.onSurface.withValues(
+                                        alpha: 0.05 * restingOpacity,
+                                      ),
+                                      width: 0.5,
+                                    )
+                                  : null,
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(
+                                    alpha: 0.08 * restingOpacity,
+                                  ),
+                                  blurRadius: 1,
+                                  offset: const Offset(0, 0.5),
+                                ),
+                              ],
                             ),
                           ),
-                        ),
-                      ),
+                        );
+                      },
                     ),
                   ),
                 _foreground(
                   selected,
                   count,
-                  pressProgress,
+                  lensEnabled,
                   _buildItems(selected),
                 ),
                 // The lens must sample the foreground as well as the page.
                 // Below the icons it would look like a rim on a flat backdrop.
                 if (lensEnabled && selected >= 0 && selected < count)
-                  _interactionLens(selected, count, pressProgress),
+                  _interactionLens(count),
               ],
             ),
           ),
         ),
       ),
     );
-    return widget.interactionBuilder?.call(context, pressProgress, content) ??
-        content;
+    final interactionBuilder = widget.interactionBuilder;
+    if (interactionBuilder == null) return content;
+    return AnimatedBuilder(
+      animation: _press,
+      child: content,
+      builder: (context, child) => interactionBuilder(
+        context,
+        lensEnabled ? _press.value.clamp(0.0, 1.0) : 0.0,
+        child!,
+      ),
+    );
   }
 
   Widget _buildItems(int selected) {
@@ -444,92 +524,54 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
         : child;
   }
 
-  Widget _foreground(
-    int selected,
-    int count,
-    double pressProgress,
-    Widget child,
-  ) {
+  Widget _foreground(int selected, int count, bool lensEnabled, Widget child) {
     final color = widget.selectionColor;
     if (color == null) return child;
-    return AnimatedBuilder(
-      animation: _slide,
-      builder: (context, child) => _SelectionForegroundScope(
-        rowKey: _foregroundKey,
-        alignment: Directionality.of(context) == TextDirection.rtl
-            ? -_shownAlignment
-            : _shownAlignment,
-        count: count,
-        scaleX: 1 + _heldWidthGrowth * pressProgress,
-        scaleY: 1 + _heldHeightGrowth * pressProgress,
-        program: _maskProgram,
-        color: selected >= 0 && selected < count
-            ? color
-            : color.withValues(alpha: 0),
-        child: child!,
-      ),
+    return _SelectionForegroundScope(
+      rowKey: _foregroundKey,
+      repaint: _visualChanges,
+      rtl: Directionality.of(context) == TextDirection.rtl,
+      lensEnabled: lensEnabled,
+      readAlignment: () => _shownAlignment,
+      readPress: () => _press.value,
+      count: count,
+      program: _maskProgram,
+      color: selected >= 0 && selected < count
+          ? color
+          : color.withValues(alpha: 0),
       child: child,
     );
   }
 
-  Widget _interactionLens(
-    int selected,
-    int count,
-    double progress,
-  ) => Positioned.fill(
-    child: IgnorePointer(
-      child: AnimatedBuilder(
-        animation: _slide,
-        builder: (context, child) => Align(
-          alignment: AlignmentDirectional(_shownAlignment, 0),
-          child: child,
-        ),
-        child: FractionallySizedBox(
-          widthFactor: 1 / count,
-          heightFactor: 1,
-          child: Transform.scale(
-            scaleX: 1 + _heldWidthGrowth * progress,
-            scaleY: 1 + _heldHeightGrowth * progress,
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(_pillRadius),
-              child: LiquidGlassBatch.exclude(
-                child: MornyeLiquidBackdrop(
-                  borderRadius: BorderRadius.circular(_pillRadius),
-                  clarity: 1,
-                  interaction: true,
-                  progress: progress,
-                  blurSigma: 0,
-                  // A broader bevel makes the held lens visible as it crosses
-                  // the icons, while leaving its center undistorted.
-                  refractionDepth: 0.18,
-                  refractionWidth: 18,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      borderRadius: BorderRadius.circular(_pillRadius),
-                      color: Colors.white.withValues(
-                        alpha:
-                            progress *
-                            (Theme.of(context).brightness == Brightness.light
-                                ? 0.24
-                                : 0.08),
-                      ),
-                      border: MornyeTheme.glassOutlinesOf(context)
-                          ? Border.all(
-                              color: Colors.white.withValues(
-                                alpha: 0.6 * progress,
-                              ),
-                              width: 0.75,
-                            )
-                          : null,
-                    ),
-                    child: const SizedBox.expand(),
-                  ),
-                ),
+  Widget _interactionLens(int count) => _movingSlot(
+    count,
+    AnimatedBuilder(
+      animation: _press,
+      builder: (context, _) {
+        final progress = _press.value.clamp(0.0, 1.0);
+        if (progress <= 0) return const SizedBox.shrink();
+        return Transform.scale(
+          scaleX: 1 + _heldWidthGrowth * progress,
+          scaleY: 1 + _heldHeightGrowth * progress,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(_pillRadius),
+            // The held lens lies over its bar's glass and reads it.
+            child: GlassBackdropGroup(
+              enabled: false,
+              child: MornyeLiquidBackdrop(
+                borderRadius: BorderRadius.circular(_pillRadius),
+                interaction: true,
+                progress: progress,
+                // A deep bend with colour at its fold, as held glass has.
+                refractionDepth: _heldLensDepth,
+                refractiveIndex: _heldLensIndex,
+                chromaticAberration: _heldLensFringe,
+                child: const SizedBox.expand(),
               ),
             ),
           ),
-        ),
-      ),
+        );
+      },
     ),
   );
 }
@@ -569,25 +611,32 @@ class _MornyeSelectionForegroundState extends State<MornyeSelectionForeground> {
     late Rect local;
     late double width;
     late double rowHeight;
-    return _SelectionShaderMask(
-      maskIntersects: (bounds) {
+    return RepaintingShaderMask(
+      blendMode: BlendMode.srcATop,
+      repaint: scope.repaint,
+      maskIntersects: (box, bounds) {
         // A transparent srcATop source leaves the foreground unchanged.
         if (scope.color.a == 0) return false;
         final row =
-            scope.rowKey.currentContext!.findRenderObject()! as RenderBox;
-        final box = context.findRenderObject()! as RenderBox;
+            scope.rowKey.currentContext?.findRenderObject() as RenderBox?;
+        if (row == null || !row.hasSize) return false;
         width = row.size.width / scope.count;
         rowHeight = row.size.height;
-        final left = (scope.alignment + 1) * (row.size.width - width) / 2;
+        final alignment = scope.rtl
+            ? -scope.readAlignment()
+            : scope.readAlignment();
+        final pressProgress = scope.lensEnabled
+            ? scope.readPress().clamp(0.0, 1.0)
+            : 0.0;
+        final scaleX = 1 + _heldWidthGrowth * pressProgress;
+        final scaleY = 1 + _heldHeightGrowth * pressProgress;
+        final left = (alignment + 1) * (row.size.width - width) / 2;
         final lens = Rect.fromCenter(
           center: Offset(left + width / 2, rowHeight / 2),
-          width: width * scope.scaleX,
-          height: rowHeight * scope.scaleY,
+          width: width * scaleX,
+          height: rowHeight * scaleY,
         );
-        local = Rect.fromPoints(
-          box.globalToLocal(row.localToGlobal(lens.topLeft)),
-          box.globalToLocal(row.localToGlobal(lens.bottomRight)),
-        );
+        local = MatrixUtils.transformRect(row.getTransformTo(box), lens);
         // Keep generous AA room, including inverse foreground scaling.
         final padX = 2 * math.max(1.0, local.width / width);
         final padY = 2 * math.max(1.0, local.height / rowHeight);
@@ -631,78 +680,36 @@ class _MornyeSelectionForegroundState extends State<MornyeSelectionForeground> {
   }
 }
 
-class _SelectionShaderMask extends ShaderMask {
-  const _SelectionShaderMask({
-    required this.maskIntersects,
-    required super.shaderCallback,
-    required super.child,
-  }) : super(blendMode: BlendMode.srcATop);
-
-  final bool Function(Rect) maskIntersects;
-
-  @override
-  RenderShaderMask createRenderObject(BuildContext context) =>
-      _SelectionRenderShaderMask(
-        maskIntersects: maskIntersects,
-        shaderCallback: shaderCallback,
-      );
-
-  @override
-  void updateRenderObject(BuildContext context, RenderShaderMask renderObject) {
-    super.updateRenderObject(context, renderObject);
-    (renderObject as _SelectionRenderShaderMask).maskIntersects =
-        maskIntersects;
-  }
-}
-
-class _SelectionRenderShaderMask extends RenderShaderMask {
-  _SelectionRenderShaderMask({
-    required this.maskIntersects,
-    required super.shaderCallback,
-  }) : super(blendMode: BlendMode.srcATop);
-
-  bool Function(Rect) maskIntersects;
-
-  @override
-  void paint(PaintingContext context, Offset offset) {
-    final foreground = child;
-    if (foreground != null && !maskIntersects(foreground.paintBounds)) {
-      // Drop any layer retained from a previous intersecting frame.
-      layer = null;
-      context.paintChild(foreground, offset);
-    } else {
-      // The predicate prepared this paint's geometry for shaderCallback.
-      super.paint(context, offset);
-    }
-  }
-}
-
 class _SelectionForegroundScope extends InheritedWidget {
   const _SelectionForegroundScope({
     required this.rowKey,
-    required this.alignment,
+    required this.repaint,
+    required this.rtl,
+    required this.lensEnabled,
+    required this.readAlignment,
+    required this.readPress,
     required this.count,
-    required this.scaleX,
-    required this.scaleY,
     required this.program,
     required this.color,
     required super.child,
   });
 
   final GlobalKey rowKey;
-  final double alignment;
+  final Listenable repaint;
+  final bool rtl;
+  final bool lensEnabled;
+  final double Function() readAlignment;
+  final double Function() readPress;
   final int count;
-  final double scaleX;
-  final double scaleY;
   final ui.FragmentProgram? program;
   final Color color;
 
   @override
   bool updateShouldNotify(_SelectionForegroundScope oldWidget) =>
-      alignment != oldWidget.alignment ||
+      repaint != oldWidget.repaint ||
+      rtl != oldWidget.rtl ||
+      lensEnabled != oldWidget.lensEnabled ||
       count != oldWidget.count ||
-      scaleX != oldWidget.scaleX ||
-      scaleY != oldWidget.scaleY ||
       program != oldWidget.program ||
       color != oldWidget.color ||
       rowKey != oldWidget.rowKey;

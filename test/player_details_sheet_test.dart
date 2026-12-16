@@ -9,6 +9,9 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/desktop_info_section.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/mornye_metadata_row.dart';
 import 'package:mornye/widgets/mornye_player_details_sheet.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
 
@@ -103,7 +106,24 @@ void main() {
         await open(tester, mornye: true);
         expect(find.byType(MornyePlayerDetailsSheet), findsOneWidget);
         expect(find.byType(AppBottomSheet), findsNothing);
-        expect(find.byType(AppSheetHandle), findsOneWidget);
+        // A computer's panel has no handle: gray labels in a column before
+        // the values and a Done capsule.
+        expect(
+          find.byType(AppSheetHandle),
+          desktop ? findsNothing : findsOneWidget,
+        );
+        expect(
+          find.byType(DesktopInfoRow),
+          desktop ? findsWidgets : findsNothing,
+        );
+        expect(
+          find.byType(MornyeMetadataRow),
+          desktop ? findsNothing : findsWidgets,
+        );
+        expect(
+          find.widgetWithText(DesktopPushButton, 'Done'),
+          desktop ? findsOneWidget : findsNothing,
+        );
         expect(
           find.byKey(const ValueKey('app-sheet-dialog')),
           desktop ? findsOneWidget : findsNothing,
@@ -111,6 +131,40 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  }
+
+  testWidgets('the Material sheet ends at its last row', (tester) async {
+    await open(tester, mornye: false);
+    final list = find.byType(ListView);
+    final viewport = tester.state<ScrollableState>(
+      find.descendant(of: list, matching: find.byType(Scrollable)),
+    );
+    final screen =
+        tester.view.physicalSize.height / tester.view.devicePixelRatio;
+    // Three rows fill their list, and the sheet is no taller than them.
+    expect(viewport.position.maxScrollExtent, 0);
+    expect(tester.getSize(list).height, lessThan(screen * 0.4));
+    expect(
+      tester.getBottomLeft(list).dy -
+          tester.getBottomLeft(find.text('An album')).dy,
+      lessThan(48),
+    );
+  });
+
+  for (final desktop in [false, true]) {
+    testWidgets('the Mornye ${desktop ? 'dialog' : 'sheet'} ends at its '
+        'last row', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      await open(tester, mornye: true);
+      final list = find.byType(CustomScrollView);
+      final rows = find.byType(desktop ? DesktopInfoRow : MornyeMetadataRow);
+      // Only the list's own padding follows the last row.
+      expect(
+        tester.getBottomLeft(list).dy - tester.getBottomLeft(rows.last).dy,
+        moreOrLessEquals(desktop ? 12 : 24),
+      );
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets('Mornye decodes the cover at its thumbnail size', (tester) async {

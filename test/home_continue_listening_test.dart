@@ -33,8 +33,13 @@ Widget _home({
   bool saved = true,
   bool card = true,
   List<WeeklyRelease> releases = const [],
+  _GoneSession? gone,
 }) => ProviderScope(
   overrides: [
+    if (gone != null)
+      musicPlayerControllerProvider.overrideWithValue(
+        _RefusingController(gone),
+      ),
     homeNewReleasesProvider.overrideWith((ref) => Stream.value(releases)),
     weeklyReleasesProvider.overrideWith(
       (ref, refresh) async => WeeklyReleaseFeed(releases),
@@ -52,6 +57,7 @@ Widget _home({
     extensionProvider.overrideWith(_Extensions.new),
     exploreProvider.overrideWith(_Explore.new),
     downloadHistoryProvider.overrideWith(_History.new),
+    downloadQueueProvider.overrideWith(_Queue.new),
     recentAccessProvider.overrideWith(_Recent.new),
     libraryMixesProvider.overrideWith((ref) async => const []),
     playerUiEnabledProvider.overrideWithValue(true),
@@ -59,7 +65,7 @@ Widget _home({
       (ref, notifier) => Stream<MediaItem?>.value(null),
     ),
     playbackResumeProvider.overrideWith(
-      (ref) async => saved
+      (ref) async => saved && !(gone?.cleared ?? false)
           ? (
               media: const PlayableMedia(
                 id: 'network://nas/Album/song.flac',
@@ -77,7 +83,7 @@ Widget _home({
     theme: AppTheme.dark(),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
-    home: const HomeTab(mode: HomeTabMode.combined),
+    home: const HomeTab(),
   ),
 );
 
@@ -240,6 +246,28 @@ void main() {
     });
   }
 
+  testWidgets('Continue listening says so when its songs are gone', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 1400);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final gone = _GoneSession();
+    await tester.pumpWidget(_home(gone: gone));
+    await tester.pump();
+    await tester.pump();
+
+    await tester.tap(find.text('Saved song'));
+    await _settle(tester);
+    expect(gone.cleared, isTrue);
+    expect(
+      find.text('The songs from your last session are no longer available.'),
+      findsOneWidget,
+    );
+    expect(find.text('Saved song'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a long press changes a shortcut and Reset restores them', (
     tester,
   ) async {
@@ -272,6 +300,49 @@ void main() {
     await _settle(tester);
     expect(find.text('Loved'), findsNothing);
     expect(find.text('Equalizer'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('shortcuts can be removed down to none and added back', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await _open(tester, desktop: false, width: 400);
+
+    await tester.longPress(find.text('Equalizer'));
+    await _settle(tester);
+    // Nothing to add while all four slots are taken.
+    expect(find.text('Add shortcut'), findsNothing);
+    await tester.tap(find.text('Remove shortcut'));
+    await _settle(tester);
+    expect(find.text('Equalizer'), findsNothing);
+    expect(find.text('Shuffle library'), findsOneWidget);
+
+    await tester.longPress(find.text('Shuffle library'));
+    await _settle(tester);
+    await tester.tap(find.text('Add shortcut'));
+    await _settle(tester);
+    await tester.ensureVisible(find.text('Loved'));
+    await _settle(tester);
+    await tester.tap(find.text('Loved'));
+    await _settle(tester);
+    expect(find.text('Loved'), findsOneWidget);
+
+    for (final label in [
+      'Shuffle library',
+      'Listening statistics',
+      'Network storage',
+      'Loved',
+    ]) {
+      await tester.ensureVisible(find.text(label));
+      await _settle(tester);
+      await tester.longPress(find.text(label));
+      await _settle(tester);
+      await tester.tap(find.text('Remove shortcut'));
+      await _settle(tester);
+    }
+    // With nothing left the section leaves Home.
+    expect(find.text('Shortcuts'), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -345,7 +416,31 @@ class _History extends DownloadHistoryNotifier {
   DownloadHistoryState build() => DownloadHistoryState();
 }
 
+/// An idle queue. The real one restores itself and, on a Linux desktop,
+/// runs xdg-user-dir to find the Music folder.
+class _Queue extends DownloadQueueNotifier {
+  @override
+  DownloadQueueState build() => const DownloadQueueState();
+}
+
 class _Recent extends RecentAccessNotifier {
   @override
   RecentAccessState build() => const RecentAccessState(isLoaded: true);
+}
+
+/// The saved session, cleared once a resume finds none of its songs.
+class _GoneSession {
+  bool cleared = false;
+}
+
+class _RefusingController extends MusicPlayerController {
+  _RefusingController(this.session);
+
+  final _GoneSession session;
+
+  @override
+  Future<bool> resumeSavedSession() async {
+    session.cleared = true;
+    return false;
+  }
 }

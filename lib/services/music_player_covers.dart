@@ -17,6 +17,74 @@ class _MusicCovers {
 
   CoverStore get _store => handler._dependencies.coverStore;
 
+  MediaItem original(MediaItem item) {
+    if (item.extras?['trackArtwork'] != true) return item;
+    final extras = {...?item.extras};
+    final uri = extras.remove('originalArtUri') as String?;
+    extras.remove('trackArtwork');
+    extras.remove('trackArtworkAnimation');
+    return item.copyWith(
+      artUri: uri == null ? null : Uri.parse(uri),
+      extras: extras,
+    );
+  }
+
+  void publish(MediaItem item) {
+    final source =
+        (item.extras?['originSource'] ?? item.extras?['source']) as String?;
+    final art = source != null && mediaKindOf(item).isSong
+        ? TrackArtworkFolder.instance.ready(
+            source,
+            item.title,
+            item.artist ?? '',
+            item.album ?? '',
+          )
+        : null;
+    handler.mediaItem.add(
+      art == null
+          ? item
+          : item.copyWith(
+              artUri: Uri.file(art.poster),
+              extras: {
+                ...?item.extras,
+                'trackArtwork': true,
+                'originalArtUri': ?item.artUri?.toString(),
+                'trackArtworkAnimation': ?art.animation,
+              },
+            ),
+    );
+  }
+
+  void refreshTrackArtwork() {
+    final item = handler.mediaItem.value;
+    if (handler._disposed || item == null || !mediaKindOf(item).isSong) return;
+    final source = item.extras?['source'] as String?;
+    if (source == null) return;
+    final lookup = TrackArtworkFolder.instance.resolve(
+      item.extras?['originSource'] as String? ?? source,
+      item.title,
+      item.artist ?? '',
+      item.album ?? '',
+    );
+    if (lookup == null) {
+      if (item.extras?['trackArtwork'] == true) publish(original(item));
+      return;
+    }
+    unawaited(
+      lookup.then((art) {
+        final current = handler.mediaItem.value;
+        if (handler._disposed ||
+            current == null ||
+            current.extras?['source'] != source) {
+          return;
+        }
+        if (art != null || current.extras?['trackArtwork'] == true) {
+          publish(original(current));
+        }
+      }),
+    );
+  }
+
   /// Shows the network cover [ref] once the store has it, fetching it when
   /// it is not stored yet and checking a stored one.
   void fetch(String? ref) {
@@ -27,6 +95,7 @@ class _MusicCovers {
   /// [fetch] for the network cover of [media], unless it shows the cover
   /// from its tags.
   void fetchFor(PlayableMedia media) {
+    refreshTrackArtwork();
     if (_store.songCover(media.source) == null) fetch(media.coverReference);
   }
 
@@ -87,6 +156,7 @@ class _MusicCovers {
   /// for listening statistics to keep: its tag cover's, else its network
   /// cover's, else the artwork when it outlasts this run.
   String? reference(MediaItem item) {
+    item = original(item);
     final source = item.extras?['source']?.toString();
     final shown = source == null ? null : _store.songCover(source);
     if (shown != null && item.artUri == Uri.file(shown.path)) {
@@ -114,11 +184,11 @@ class _MusicCovers {
     final source = current?.extras?['source']?.toString();
     if (current != null && source != null) {
       final updated = covered(
-        current,
+        original(current),
         source,
         current.extras?['artworkRef']?.toString(),
       );
-      if (updated != null) handler.mediaItem.add(updated);
+      if (updated != null) publish(updated);
     }
     var changed = false;
     for (var i = 0; i < handler._media.length; i++) {

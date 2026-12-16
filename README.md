@@ -324,9 +324,10 @@ equalizer lives in **Settings > Playback** and in the Now Playing menu.
 
 Turn on **Hi-res and bit-perfect audio** under **Settings > Playback**, then
 choose the direct USB driver or AAudio exclusive mode. Without either, Android
-USB output needs Android 14 or later. Direct USB can be much louder than
-normal playback and the phone's volume buttons may not control it, so lower
-your DAC or amplifier volume before you press play.
+USB output needs Android 14 or later. On Direct USB, the phone's volume
+buttons adjust the DAC when it supports hardware volume and Android sends
+the keys to Mornye. For fixed-volume output, use the DAC or amplifier's own
+control. Lower the volume before you press play.
 
 </details>
 
@@ -446,6 +447,7 @@ Interested in contributing? Check out the [Contributing Guide](CONTRIBUTING.md) 
   <a href="https://betterlyrics.org"><b>BetterLyrics</b></a> &nbsp;·&nbsp;
   <a href="https://developers.deezer.com"><b>Deezer</b></a> &nbsp;·&nbsp;
   <a href="https://musicbrainz.org"><b>MusicBrainz</b></a> &nbsp;·&nbsp;
+  <a href="https://www.radio-browser.info/"><b>Radio Browser</b></a> &nbsp;·&nbsp;
   <a href="https://song.link"><b>Song.link</b></a> &nbsp;·&nbsp;
   <a href="https://github.com/FlazeIGuess/unitune-api"><b>UniTune</b></a> &nbsp;·&nbsp;
   <a href="https://squigly.link"><b>Squigly</b></a>

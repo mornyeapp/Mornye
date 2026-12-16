@@ -863,6 +863,7 @@
   "@aboutSpecialThanks": {
     "description": "Section for special thanks"
   },
+  "aboutRadioBrowserDesc": "Directorio de emisoras de radio en directo mantenido por la comunidad.",
   "aboutLinks": "Enlaces",
   "@aboutLinks": {
     "description": "Section for external links"
@@ -1204,7 +1205,7 @@
   "@setupLanguageDescription": {
     "description": "Description for the language selection step in setup"
   },
-  "setupLanguageSystemDefault": "Idioma predeterminado",
+  "setupLanguageSystemDefault": "Predeterminado del sistema",
   "@setupLanguageSystemDefault": {
     "description": "Option to use the system language"
   },
@@ -2158,6 +2159,8 @@
   "@trackDiscNumber": {
     "description": "Metadata label - disc number"
   },
+  "albumTrackFormatSetting": "Mostrar formato de archivo en los álbumes",
+  "albumTrackDurationSetting": "Duración de las pistas en los álbumes",
   "trackDuration": "Duración",
   "@trackDuration": {
     "description": "Metadata label - track length"
@@ -8285,18 +8288,6 @@
         "type": "String"
       }
     }
-  },
-  "homeTaglineListening": "¿Qué escuchamos?",
-  "@homeTaglineListening": {
-    "description": "Rotating Home prompt under the greeting"
-  },
-  "homeTaglineLink": "¿Tienes un enlace? Pégalo en la búsqueda",
-  "@homeTaglineLink": {
-    "description": "Rotating Home prompt explaining that links can be pasted into search"
-  },
-  "homeTaglineDiscover": "Encuentra tu próximo álbum favorito",
-  "@homeTaglineDiscover": {
-    "description": "Rotating Home prompt under the greeting"
   },
   "homeContinueListening": "Seguir escuchando",
   "@homeContinueListening": {

@@ -350,10 +350,13 @@ void main() {
       expect(changes, [0]);
       final home = tester.getCenter(find.text('Home'));
       final library = tester.getCenter(find.text('Library'));
-      final pill = find.descendant(
+      final slots = find.descendant(
         of: find.byType(MornyeSelectionPill),
         matching: find.byType(FractionallySizedBox),
       );
+      final pill = find
+          .descendant(of: slots.first, matching: find.byType(DecoratedBox))
+          .first;
       final gesture = await tester.startGesture(home);
       // Move within tabs, across their boundaries, and reverse direction.
       // One frame must put the pill under the finger without a settling delay.

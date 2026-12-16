@@ -15,6 +15,8 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/local_library_provider.dart'
+    show localLibraryProvider;
 import 'package:mornye/providers/download_lyrics_translation_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
@@ -757,6 +759,9 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     String? qualityOverride,
     String? playlistName,
     int? playlistPosition,
+
+    /// Saves beside an existing file of the same name instead of skipping.
+    bool keepBoth = false,
   }) {
     final settings = ref.read(settingsProvider);
     updateSettings(settings);
@@ -771,7 +776,7 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
       qualityOverride: qualityOverride,
       playlistName: playlistName,
       playlistPosition: playlistPosition,
-      preserveQualityVariant: settings.allowQualityVariants,
+      preserveQualityVariant: keepBoth || settings.allowQualityVariants,
       networkDownloadFolder: settings.networkDownloadFolder,
     );
 
@@ -936,6 +941,17 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     if (status == DownloadStatus.completed &&
         current.status != DownloadStatus.completed) {
       _translateLyricsOf(next);
+      final settings = ref.read(settingsProvider);
+      final path = next.filePath;
+      if (Platform.isAndroid &&
+          settings.localLibraryEnabled &&
+          !settings.saveDownloadHistory &&
+          path != null &&
+          isContentUri(path)) {
+        unawaited(
+          ref.read(localLibraryProvider.notifier).indexDownloadedDocument(path),
+        );
+      }
     }
 
     if (Platform.isAndroid && status == DownloadStatus.finalizing) {
@@ -977,7 +993,24 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
     String id, {
     required String error,
     required DownloadErrorType errorType,
+    int? providersTried,
+    String? service,
   }) {
+    final providerId = service?.trim() ?? '';
+    if (errorType == DownloadErrorType.notFound &&
+        providersTried == 1 &&
+        providerId.isNotEmpty) {
+      final name = ref
+          .read(extensionProvider)
+          .extensions
+          .where((extension) => extension.id == providerId)
+          .firstOrNull
+          ?.displayName
+          .trim();
+      error = notFoundOnProvider(
+        name == null || name.isEmpty ? providerId : name,
+      );
+    }
     updateItemStatus(
       id,
       DownloadStatus.failed,
@@ -1500,13 +1533,13 @@ class DownloadQueueNotifier extends Notifier<DownloadQueueState> {
   }
 
   void removeItem(String id) {
-    final removedItem = state.items.where((item) => item.id == id).firstOrNull;
+    final removedItem = state.lookup.byItemId[id];
     _locallyCancelledItemIds.remove(id);
     state = state.withoutItem(id);
     _saveQueueToStorage();
 
     // Clean stale album RG entries when a track is removed from the queue.
-    // Only purge for items that were NOT completed — completed items' RG data
+    // Only purge for items that were NOT completed: completed items' RG data
     // must survive removal because album gain is computed after the last track
     // finishes, by which time earlier completed tracks have been removed.
     if (removedItem != null && removedItem.status != DownloadStatus.completed) {

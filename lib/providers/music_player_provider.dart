@@ -12,6 +12,7 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/history_row_mapper.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_media_identity.dart';
+import 'package:mornye/services/library_mixes.dart' show LibraryMixKind;
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/utils/artist_utils.dart';
@@ -119,8 +120,12 @@ final playbackResumeProvider = FutureProvider<PlaybackResumePreview?>((
       ref.invalidateSelf();
     }),
   );
+  final preview = await loadPlaybackResumePreview(runtime);
+  // The music card offers songs only; stations, episodes and audiobook
+  // files are continued from their own pages.
+  if (preview != null && !preview.media.kind.isSong) return null;
   return resumePreviewForLibrary(
-    await loadPlaybackResumePreview(runtime),
+    preview,
     localLibraryEnabled: localLibraryEnabled,
     libraryItem: (media) => _libraryItemForMedia(
       ref,
@@ -395,6 +400,19 @@ final currentQueueIndexProvider = Provider<int>((ref) {
       : queue.indexWhere((item) => item.id == id);
 });
 
+/// The song after the current one in the queue.
+final nextQueueItemProvider = Provider<MediaItem?>((ref) {
+  final queue = ref.watch(playQueueProvider).value ?? const <MediaItem>[];
+  final index = ref.watch(currentQueueIndexProvider);
+  if (index < 0 || index + 1 >= queue.length) return null;
+  return queue[index + 1];
+});
+
+/// The cover of the song after the current one in the queue.
+final nextQueueArtUriProvider = Provider<String?>(
+  (ref) => ref.watch(nextQueueItemProvider)?.artUri?.toString(),
+);
+
 /// Drives the player the screens show: the local one, or [remote] while
 /// another device plays in its place.
 class MusicPlayerController {
@@ -417,6 +435,14 @@ class MusicPlayerController {
 
   bool get sleepAtEndOfSong => _handler?.sleepAtEndOfSong ?? false;
 
+  /// What the sleep timer waits for; off without a player.
+  SleepTimerMode get sleepTimerMode =>
+      _handler?.sleepTimerMode.value ?? SleepTimerMode.off;
+
+  /// Whether "end of song" means anything for the current item: false for
+  /// a station.
+  bool get canSleepAtItemEnd => _handler?.canSleepAtItemEnd ?? true;
+
   Future<MusicPlayerHandler?> ensureInitialized() async {
     try {
       return await _runtime.initialize();
@@ -425,7 +451,34 @@ class MusicPlayerController {
     }
   }
 
+  /// Plays [items] from [initialIndex]. Without [initialPosition] an episode
+  /// or audiobook file resumes from its stored progress; a given position,
+  /// zero included, is where it starts.
   Future<void> playAll(
+    List<PlayableMedia> items, {
+    int initialIndex = 0,
+    Duration? initialPosition,
+  }) async {
+    // A remote device sends on songs only and plays a station, episode or
+    // audiobook file picked first on this device.
+    if (remote case final remote?) {
+      await remote.playAll(items, initialIndex: initialIndex);
+      // The remote cannot take a start; seek wherever the item now plays.
+      if (initialPosition != null) await seek(initialPosition);
+      return;
+    }
+    final handler = await ensureInitialized();
+    await handler?.setQueueAndPlay(
+      items,
+      initialIndex: initialIndex,
+      initialPosition: initialPosition,
+    );
+  }
+
+  /// Plays [items], a mix of [kind], like [playAll]. While that queue plays
+  /// here, how each of its songs goes counts for the mix.
+  Future<void> playMix(
+    LibraryMixKind kind,
     List<PlayableMedia> items, {
     int initialIndex = 0,
   }) async {
@@ -433,7 +486,17 @@ class MusicPlayerController {
       return remote.playAll(items, initialIndex: initialIndex);
     }
     final handler = await ensureInitialized();
-    await handler?.setQueueAndPlay(items, initialIndex: initialIndex);
+    if (handler == null || items.isEmpty) return;
+    final since = DateTime.now();
+    // The queue is replaced before the first await, so its count is known.
+    final playing = handler.setQueueAndPlay(items, initialIndex: initialIndex);
+    _runtime.suggestionOutcomes.followMix(
+      kind,
+      [for (final item in items) item.source],
+      queue: handler.queueGeneration,
+      since: since,
+    );
+    await playing;
   }
 
   Future<void> playSingle(PlayableMedia item) => playAll([item]);
@@ -501,6 +564,13 @@ class MusicPlayerController {
     await handler.stop(keepResume: true);
   }
 
+  /// Ends playback and empties the queue, as when the songs run out. A
+  /// remote device keeps playing.
+  Future<void> endPlayback() async {
+    if (remote != null) return;
+    await _handler?.stop(keepResume: false);
+  }
+
   Future<bool>? _resumeFuture;
 
   Future<bool> resumeSavedSession() {
@@ -537,6 +607,27 @@ class MusicPlayerController {
   void setSleepTimer(Duration duration) => _handler?.setSleepTimer(duration);
 
   void setSleepTimerEndOfSong() => _handler?.setSleepTimerEndOfSong();
+
+  void setSleepTimerEndOfChapter() => _handler?.setSleepTimerEndOfChapter();
+
+  /// Skips forward or back by the spoken-item skip settings; a song keeps
+  /// the system interval and a station does nothing. Local player only.
+  Future<void> skipForward() async {
+    if (remote == null) await _handler?.fastForward();
+  }
+
+  Future<void> skipBack() async {
+    if (remote == null) await _handler?.rewind();
+  }
+
+  Future<void> skipToChapter(int index) async {
+    if (remote == null) await _handler?.skipToChapter(index);
+  }
+
+  /// Plays the current show or book at [speed] and keeps it for that show
+  /// or book; null returns it to the app's speed.
+  Future<void> setCollectionSpeed(double? speed) async =>
+      _handler?.setCollectionSpeed(speed);
 
   void cancelSleepTimer() => _handler?.cancelSleepTimer();
 
@@ -644,6 +735,17 @@ class MusicPlayerController {
       unawaited(remote.removeQueueItem(item));
     } else {
       _handler?.removeQueuedItem(item);
+    }
+  }
+
+  /// Removes [items], such as every song after the current one, at once.
+  void removeQueuedItems(List<MediaItem> items) {
+    if (remote case final remote?) {
+      for (final item in items) {
+        unawaited(remote.removeQueueItem(item));
+      }
+    } else {
+      _handler?.removeQueuedItems(items);
     }
   }
 }
