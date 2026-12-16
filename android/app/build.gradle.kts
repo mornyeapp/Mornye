@@ -281,7 +281,7 @@ dependencies {
     compileOnly("com.antonkarpenko:ffmpeg-kit-audio:3.0.0")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20260814")
+    testImplementation("org.json:json:20261213")
     // Keep Flutter integration_test's older runner aligned with native tests.
     debugImplementation("androidx.test:runner:1.7.0")
     debugImplementation("androidx.test.ext:junit:1.3.0")
