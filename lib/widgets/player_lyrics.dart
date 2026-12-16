@@ -41,6 +41,10 @@ part 'player_lyrics_word_sweep.dart';
 
 const _mornyeLyricFontSize = 34.0;
 
+/// How long a line change eases the brightness, size and blur of the lines
+/// around it.
+const _lineEmphasis = Duration(milliseconds: 420);
+
 /// Material lyric sizes on desktop, where the lyrics panel is far wider than
 /// a phone. Null keeps the text theme's size (phones and tablets).
 double? get _materialLyricFontSize => isDesktopPlatform ? 32 : null;
@@ -167,15 +171,25 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   bool _loading = false;
   Duration _displayLead = Duration.zero;
 
-  /// How far ahead of the audio lines change while lyrics advance, in track
-  /// time; see [lyricsDisplayLead]. Paused, loading and scrubbed lyrics show
-  /// the exact position.
+  /// Mornye eases a line change: the new line is the clear one only halfway
+  /// through, which read as lyrics behind the song when it began on time.
+  bool _easedLineChanges = false;
+
+  /// A word sweep keeps exact time; an early change would cut its last word.
+  bool _wordTimed = false;
+
+  /// How early a line change starts, so that it is half done at the line.
+  Duration get _anticipation =>
+      _easedLineChanges && !_wordTimed ? _lineEmphasis ~/ 2 : Duration.zero;
+
+  /// How far ahead of the audio lines change, in track time: a frame's wait
+  /// while playing ([lyricsDisplayLead]) and [_anticipation]. None scrubbing.
   Duration get _lead {
-    if (!_playing || _loading || widget.seekPreview.value != null) {
-      return Duration.zero;
-    }
+    if (widget.seekPreview.value != null) return Duration.zero;
     final speed = ref.read(playbackStateProvider).value?.speed ?? 1.0;
-    return speed.isFinite && speed > 0 ? _displayLead * speed : Duration.zero;
+    if (!speed.isFinite || speed <= 0) return Duration.zero;
+    final display = _playing && !_loading ? _displayLead : Duration.zero;
+    return (display + _anticipation) * speed;
   }
 
   /// The position the lines were last set for, and how far [_steady] held
@@ -375,6 +389,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _displayLead = lyricsDisplayLead(
       displayOf(View.maybeOf(context))?.refreshRate,
     );
+    _easedLineChanges =
+        context.isMornye && !MediaQuery.disableAnimationsOf(context);
     // Appearance can rebuild when transport controls fade (for example with
     // custom glass clarity). Keep the existing playback subscription and the
     // user's scroll ownership; only new lyrics/page activation should reset it.
@@ -458,6 +474,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       lyricsTimelineWithGaps(lyricsShiftedBy(widget.lyrics.lines, _offset)),
     );
     _lineDirections = lyricLineDirections(_lines.map((line) => line.text));
+    _wordTimed = _lines.any(
+      (line) => line.hasWordTiming || line.romanizationWords.isNotEmpty,
+    );
     _timeline = LyricTimelineIndex(_lines);
     _rowReveal.stop();
     _revealFrom = _revealTo = [
@@ -603,8 +622,11 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
           playback?.processingState == AudioProcessingState.buffering) {
         return -1;
       }
+      // [position] is ahead of the audio by the lead.
       _hasStarted =
-          _hasStarted || playback?.playing == true || position > Duration.zero;
+          _hasStarted ||
+          playback?.playing == true ||
+          position - _lead > Duration.zero;
       if (!_hasStarted) return -1;
     }
     return LyricsParser.activeIndex(_lines, position);
@@ -1114,7 +1136,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     // as it arrives instead of switching ahead of the movement.
     final motion = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 420);
+        : _lineEmphasis;
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -1444,7 +1466,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 content = TweenAnimationBuilder<double>(
                   tween: Tween(end: sigma),
                   duration: motion,
-                  curve: Curves.easeInOutCubic,
+                  // A word-timed line sharpens at once, as it brightens.
+                  curve: timed ? Curves.easeOutCubic : Curves.easeInOutCubic,
                   child: content,
                   builder: (context, value, child) => LyricBlur(
                     sigma: value,

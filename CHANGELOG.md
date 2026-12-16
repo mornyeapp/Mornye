@@ -56,6 +56,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Opening the player in the Material style**: The player's opening bounce is no longer cut short after you swipe it open.
 - **Songs in both your downloads and your Library**: Playback controls now act on the entry you picked when the same file is both a download and a scanned song.
 - **Empty band under the lyrics in the Mornye style**: When the lyrics hide the player's controls, the lines now run to the bottom edge of the screen. They used to stop short of it and leave an empty band there, on a phone held upright or on its side.
+- **Lyrics running behind the song in the Mornye style**: A lyric line now lights up as it is sung. It used to start brightening only when the line began, so it stood out about a fifth of a second late and the lyrics seemed to lag behind the music. Lines timed word by word also come into focus sooner.
 
 ## [5.5.1] - 2026-12-06
 
