@@ -259,6 +259,7 @@ bool FFmpegKitFlutterPlugin::LoadLibrary() {
     LOAD_FN(fn_get_last_completed_session_json_, FnStrVoid, "ffmpegkit_get_last_completed_session_json");
     LOAD_FN(fn_get_sessions_json_, FnStrVoid, "ffmpegkit_get_sessions_json");
     LOAD_FN(fn_clear_sessions_, FnVoid, "ffmpegkit_clear_sessions");
+    LOAD_FN(fn_release_session_, FnVoidLong, "ffmpegkit_release_session");
     LOAD_FN(fn_get_sessions_by_state_json_, FnStrInt, "ffmpegkit_get_sessions_by_state_json");
     LOAD_FN(fn_get_ffmpeg_sessions_json_, FnStrVoid, "ffmpegkit_get_ffmpeg_sessions_json");
     LOAD_FN(fn_get_ffprobe_sessions_json_, FnStrVoid, "ffmpegkit_get_ffprobe_sessions_json");
@@ -534,6 +535,17 @@ void FFmpegKitFlutterPlugin::HandleMethodCall(
         if (s && fn_free_) fn_free_(s);
     };
 
+    // libffmpegkit's execute calls do nothing for a session its history has
+    // dropped, so without this check the call would succeed and no completion
+    // event would come.
+    auto in_history = [this, &free_str](long sid) {
+        if (!fn_get_session_json_) return false;
+        char* json = fn_get_session_json_(sid);
+        if (!json) return false;
+        free_str(json);
+        return true;
+    };
+
     // The dispatch below is wrapped so that an unexpected exception (e.g. a
     // bad_variant_access from a mistyped argument, or a std::sto* conversion)
     // is reported back to Dart as an error instead of crashing the host app.
@@ -635,7 +647,7 @@ void FFmpegKitFlutterPlugin::HandleMethodCall(
             } else result->Success(flutter::EncodableValue());
         } else result->Success(flutter::EncodableValue());
     }
-    else if (method == "thereAreAsynchronousMessagesInTransmit") {
+    else if (method == "abstractSessionThereAreAsynchronousMessagesInTransmit") {
         long sid = (long)GetIntArg(args, "sessionId");
         if (fn_session_there_are_async_messages_) {
             result->Success(flutter::EncodableValue(fn_session_there_are_async_messages_(sid) != 0));
@@ -710,6 +722,10 @@ void FFmpegKitFlutterPlugin::HandleMethodCall(
     // Execution
     else if (method == "ffmpegSessionExecute") {
         long sid = (long)GetIntArg(args, "sessionId");
+        if (!in_history(sid)) {
+            result->Error("SESSION_NOT_FOUND", "Session not found.");
+            return;
+        }
         if (fn_ffmpeg_execute_) {
             auto shared_result = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
             std::thread([this, sid, shared_result]() {
@@ -724,6 +740,10 @@ void FFmpegKitFlutterPlugin::HandleMethodCall(
     }
     else if (method == "ffprobeSessionExecute") {
         long sid = (long)GetIntArg(args, "sessionId");
+        if (!in_history(sid)) {
+            result->Error("SESSION_NOT_FOUND", "Session not found.");
+            return;
+        }
         if (fn_ffprobe_execute_) {
             auto shared_result = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
             std::thread([this, sid, shared_result]() {
@@ -738,6 +758,10 @@ void FFmpegKitFlutterPlugin::HandleMethodCall(
     }
     else if (method == "mediaInformationSessionExecute") {
         long sid = (long)GetIntArg(args, "sessionId");
+        if (!in_history(sid)) {
+            result->Error("SESSION_NOT_FOUND", "Session not found.");
+            return;
+        }
         int timeout = (int)GetIntArg(args, "waitTimeout", 5000);
         if (fn_media_info_execute_) {
             auto shared_result = std::shared_ptr<flutter::MethodResult<flutter::EncodableValue>>(std::move(result));
@@ -753,16 +777,28 @@ void FFmpegKitFlutterPlugin::HandleMethodCall(
     }
     else if (method == "asyncFFmpegSessionExecute") {
         long sid = (long)GetIntArg(args, "sessionId");
+        if (!in_history(sid)) {
+            result->Error("SESSION_NOT_FOUND", "Session not found.");
+            return;
+        }
         if (fn_async_ffmpeg_execute_) fn_async_ffmpeg_execute_(sid);
         result->Success(flutter::EncodableValue());
     }
     else if (method == "asyncFFprobeSessionExecute") {
         long sid = (long)GetIntArg(args, "sessionId");
+        if (!in_history(sid)) {
+            result->Error("SESSION_NOT_FOUND", "Session not found.");
+            return;
+        }
         if (fn_async_ffprobe_execute_) fn_async_ffprobe_execute_(sid);
         result->Success(flutter::EncodableValue());
     }
     else if (method == "asyncMediaInformationSessionExecute") {
         long sid = (long)GetIntArg(args, "sessionId");
+        if (!in_history(sid)) {
+            result->Error("SESSION_NOT_FOUND", "Session not found.");
+            return;
+        }
         int timeout = (int)GetIntArg(args, "waitTimeout", 5000);
         if (fn_async_media_info_execute_) fn_async_media_info_execute_(sid, timeout);
         result->Success(flutter::EncodableValue());
@@ -922,6 +958,10 @@ void FFmpegKitFlutterPlugin::HandleMethodCall(
     }
     else if (method == "clearSessions") {
         if (fn_clear_sessions_) fn_clear_sessions_();
+        result->Success(flutter::EncodableValue());
+    }
+    else if (method == "releaseSession" && fn_release_session_) {
+        fn_release_session_((long)GetIntArg(args, "sessionId"));
         result->Success(flutter::EncodableValue());
     }
     else if (method == "getSessionsByState") {

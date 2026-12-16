@@ -531,7 +531,7 @@ packages:
       path: "third_party/ffmpeg_kit_flutter_new_audio"
       relative: true
     source: path
-    version: "3.0.0"
+    version: "4.0.0"
   ffmpeg_kit_flutter_platform_interface:
     dependency: transitive
     description:

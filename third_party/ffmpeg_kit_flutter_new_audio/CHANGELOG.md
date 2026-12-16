@@ -1,3 +1,10 @@
+## 4.0.0
+
+* Updated the mobile libraries to FFmpeg 9.1.
+* Kept callbacks and logs available for sessions that outlive the native history.
+* Added privacy manifests to the iOS frameworks.
+* See [Mornye patches](MORNYE_PATCHES.md) for the local integration.
+
 ## 3.0.0
 
 * **Requires iOS 15.0 and macOS 11.0.** The FFmpeg 8.1.3 frameworks are built with Xcode 27, which can't target older versions. Before upgrading, raise the app's deployment target: `platform :ios, '15.0'` in `ios/Podfile` or `platform :osx, '11.0'` in `macos/Podfile`, and the same in the Runner target's build settings. Apps that need older versions can stay on 2.6.2.

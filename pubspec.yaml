@@ -91,7 +91,7 @@ dependencies:
   logger: ^2.8.0
 
   # FFmpeg for audio conversion
-  ffmpeg_kit_flutter_new_audio: 3.0.0
+  ffmpeg_kit_flutter_new_audio: 4.0.0
   open_filex: ^5.0.0
 
   video_player: ^2.14.1

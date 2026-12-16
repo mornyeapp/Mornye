@@ -141,6 +141,7 @@ class FFmpegKitFlutterPlugin : public flutter::Plugin {
   FnStrVoid fn_get_last_completed_session_json_ = nullptr;
   FnStrVoid fn_get_sessions_json_ = nullptr;
   FnVoid fn_clear_sessions_ = nullptr;
+  FnVoidLong fn_release_session_ = nullptr;
   FnStrInt fn_get_sessions_by_state_json_ = nullptr;
   FnStrVoid fn_get_ffmpeg_sessions_json_ = nullptr;
   FnStrVoid fn_get_ffprobe_sessions_json_ = nullptr;

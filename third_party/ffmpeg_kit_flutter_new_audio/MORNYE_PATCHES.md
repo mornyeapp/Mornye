@@ -1,16 +1,22 @@
 # Local FFmpegKit patch
 
-Based on ffmpeg_kit_flutter_new_audio 3.0.0 (license retained in LICENSE).
+Based on ffmpeg_kit_flutter_new_audio 4.0.0 (license retained in LICENSE).
 The upstream `example` app, `test` folder and maintainer `scripts` folder
 are not copied.
 
 The root `pubspec.yaml` overrides the package with this copy
 (`dependency_overrides: ffmpeg_kit_flutter_new_audio: path:
 third_party/ffmpeg_kit_flutter_new_audio`), next to the pinned
-`ffmpeg_kit_flutter_new_audio: 3.0.0`. The version is the one in this
-folder's `pubspec.yaml` (3.0.0, unchanged). The app's
+`ffmpeg_kit_flutter_new_audio: 4.0.0`. The version is the one in this
+folder's `pubspec.yaml` (4.0.0, unchanged). The app's
 `android/app/build.gradle.kts` compiles against the same
 `com.antonkarpenko:ffmpeg-kit-audio` version as `android/build.gradle` here.
+
+The 4.0.0 update uses FFmpeg 9.1 on both mobile platforms. The app uses
+Swift Package Manager on iOS, with the eight checksums from the upstream
+`9.1-audio` release. Android uses version 3.0.0 of the audio AAR.
+The new Dart and native session handlers retain active sessions even
+after they leave the native history.
 
 ## Patches
 
