@@ -789,6 +789,35 @@ void main() {
     },
   );
 
+  test(
+    'multi-channel DSD files are skipped without counting as scan errors',
+    () async {
+      final storage = _Storage({
+        '': [
+          const NetworkEntry('stereo.dsf', 'stereo.dsf'),
+          const NetworkEntry('surround.dsf', 'surround.dsf'),
+        ],
+      });
+      final scan =
+          await scanner(storage, (source) async {
+            final surround = source.endsWith('surround.dsf');
+            return {
+              'title': surround ? 'Surround' : 'Stereo',
+              'format': 'dsf',
+              'channels': surround ? 6 : 2,
+            };
+          }).scan(
+            NetworkStorageService.source('nas', ''),
+            checkpoint: () async {},
+            onProgress: (_, _, _) {},
+          );
+      expect(scan.expectedCount, 1);
+      expect(scan.errorCount, 0);
+      expect(scan.preserveMissingPaths, isEmpty);
+      expect((await scan.rows().toList()).single['trackName'], 'Stereo');
+    },
+  );
+
   test('empty folder produces a valid empty scan without writes', () async {
     late InstrumentedScanOutput output;
     final scan =
