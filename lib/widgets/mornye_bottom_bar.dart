@@ -346,6 +346,11 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
               ? destinations[leadingIndex].label
               : context.l10n.mornyeSearch,
           iconSize: 25,
+          // Keep the compact colours ready for the next fold without running
+          // a theme animation behind the full tabs on every Search switch.
+          style: shown
+              ? null
+              : const ButtonStyle(animationDuration: Duration.zero),
           constraints: const BoxConstraints.tightFor(
             width: _compactSize,
             height: _compactSize,

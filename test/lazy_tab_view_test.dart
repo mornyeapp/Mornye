@@ -113,6 +113,48 @@ void main() {
     },
   );
 
+  testWidgets('an unrelated switch leaves a hidden tab alone until replaced', (
+    tester,
+  ) async {
+    const key = ValueKey('library');
+    const tabs = [Text('Home'), Text('Albums', key: key), Text('Search')];
+    Future<void> show(int index, {List<Widget> children = tabs}) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: LazyTabView(
+            index: index,
+            fade: const AppMotionSpec(
+              Duration(milliseconds: 140),
+              Curves.linear,
+            ),
+            children: children,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    await show(1);
+    await show(0);
+    final library = find.ancestor(
+      of: find.text('Albums', skipOffstage: false),
+      matching: find.byType(HiddenTabMediaQuery, skipOffstage: false),
+    );
+    final hidden = tester.widget(library);
+    await show(2);
+    expect(tester.widget(library), same(hidden));
+
+    await show(
+      0,
+      children: const [
+        Text('Home'),
+        Text('Songs', key: key),
+      ],
+    );
+    expect(find.text('Albums', skipOffstage: false), findsNothing);
+    expect(find.text('Songs', skipOffstage: false), findsOneWidget);
+  });
+
   testWidgets('hidden tab tickers pause and resume without remounting', (
     tester,
   ) async {
@@ -349,6 +391,66 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a quick return keeps the visible mix and skips a fleeting tab', (
+    tester,
+  ) async {
+    const fade = AppMotionSpec(Duration(milliseconds: 200), Curves.easeInOut);
+    Future<void> select(int index, {bool motion = true}) => tester.pumpWidget(
+      MaterialApp(
+        home: LazyTabView(
+          index: index,
+          fade: motion ? fade : null,
+          children: const [
+            Text('Home', key: ValueKey('Home')),
+            Text('Library', key: ValueKey('Library')),
+            Text('Search', key: ValueKey('Search')),
+          ],
+        ),
+      ),
+    );
+    double opacity(String name) => tester
+        .widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.text(name),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+    bool visible(String name) => tester
+        .widget<Visibility>(
+          find.byWidgetPredicate(
+            (w) => w is Visibility && w.key == ValueKey(name),
+          ),
+        )
+        .visible;
+
+    await select(0);
+    await select(1);
+    await tester.pump(const Duration(milliseconds: 60));
+    final part = opacity('Library');
+    expect(part, inExclusiveRange(0, 0.5));
+    await select(0);
+    expect(opacity('Home'), closeTo(1 - part, 0.001));
+    expect(opacity('Library'), 1);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(visible('Library'), isFalse);
+    expect(opacity('Home'), 1);
+
+    await select(1);
+    await tester.pump(const Duration(milliseconds: 20));
+    await select(2);
+    expect(visible('Home'), isTrue);
+    expect(visible('Library'), isFalse);
+    expect(opacity('Search'), 0);
+    await select(2, motion: false);
+    expect(visible('Home'), isFalse);
+    expect(opacity('Search'), 1);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
 
   testWidgets('a tab fade uses one opacity layer in either direction', (
     tester,

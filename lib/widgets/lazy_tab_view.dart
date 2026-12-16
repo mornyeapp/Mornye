@@ -28,6 +28,7 @@ class LazyTabView extends StatefulWidget {
 class _LazyTabViewState extends State<LazyTabView>
     with SingleTickerProviderStateMixin {
   final _mountedTabs = <Key>{};
+  final _hiddenTabs = <Key, Widget>{};
   bool _preloadScheduled = false;
   late final _fade = AnimationController(vsync: this, value: 1)
     ..addStatusListener((status) {
@@ -35,8 +36,6 @@ class _LazyTabViewState extends State<LazyTabView>
         setState(() => _leaving = null);
       }
     });
-  Curve? _curve;
-  late Animation<double> _fadeIn = _fade;
 
   /// The tab kept underneath while the new tab fades in.
   Key? _leaving;
@@ -57,29 +56,36 @@ class _LazyTabViewState extends State<LazyTabView>
   @override
   void didUpdateWidget(covariant LazyTabView oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (!identical(widget.children, oldWidget.children)) _hiddenTabs.clear();
     final left = oldWidget.index < oldWidget.children.length
         ? oldWidget.children[oldWidget.index].key ?? ValueKey(oldWidget.index)
         : null;
-    _mountedTabs.retainAll(_tabKeys);
+    final keys = _tabKeys;
+    _mountedTabs.retainAll(keys);
     final shown = _tabKey(widget.index);
     _mountedTabs.add(shown);
     final fade = widget.fade;
-    if (left != shown) {
-      if (fade == null ||
-          fade.duration == Duration.zero ||
-          !_tabKeys.contains(left)) {
-        // Cleared first: the controller's completion must not set state here.
-        _leaving = null;
-        _fade.value = 1;
-      } else {
-        _leaving = left;
-        if (fade.curve != _curve) {
-          _curve = fade.curve;
-          _fadeIn = _fade.drive(CurveTween(curve: fade.curve));
-        }
-        _fade.duration = fade.duration;
-        _fade.forward(from: 0);
-      }
+    if (fade == null ||
+        fade.duration == Duration.zero ||
+        !keys.contains(left) ||
+        (_leaving != null && !keys.contains(_leaving))) {
+      // Clear first so completing the controller cannot request another build.
+      _leaving = null;
+      if (_fade.value != 1) _fade.value = 1;
+    } else if (left != shown) {
+      // On a quick return the two pages trade places in the stack. Preserve
+      // the visible mix by giving the new top page the complementary opacity.
+      final returning = shown == _leaving;
+      final start = returning ? 1 - _fade.value : 0.0;
+      // When a third tab is tapped, keep whichever page was most visible
+      // underneath. A barely started intermediate tab should never flash up.
+      final backdrop = !returning && _fade.value < 0.5 ? _leaving : left;
+      _leaving = null;
+      _fade
+        ..value = start
+        ..duration = fade.duration
+        ..animateTo(1, curve: fade.curve);
+      if (_fade.isAnimating) _leaving = backdrop;
     }
     _schedulePreload();
   }
@@ -126,12 +132,27 @@ class _LazyTabViewState extends State<LazyTabView>
       fit: StackFit.expand,
       children: [
         for (var index = 0; index < widget.children.length; index++)
-          if (index != widget.index) _tab(index),
+          if (index != widget.index) _backgroundTab(index),
         // Compositing the new page over the old one needs one full-page
         // opacity layer. Keep the selected page above the old one both ways.
         _tab(widget.index),
       ],
     );
+  }
+
+  // Only the tab fading out needs a new visibility and focus configuration.
+  // A parked page keeps the same wrappers until the shell changes its pages.
+  Widget _backgroundTab(int index) {
+    final key = _tabKey(index);
+    if (!_mountedTabs.contains(key)) {
+      return Visibility(
+        key: key,
+        visible: false,
+        child: widget.children[index],
+      );
+    }
+    if (key == _leaving) return _tab(index);
+    return _hiddenTabs.putIfAbsent(key, () => _tab(index));
   }
 
   Widget _tab(int index) {
@@ -148,7 +169,7 @@ class _LazyTabViewState extends State<LazyTabView>
       child: IgnorePointer(
         ignoring: leaving,
         child: FadeTransition(
-          opacity: fadingIn ? _fadeIn : kAlwaysCompleteAnimation,
+          opacity: fadingIn ? _fade : kAlwaysCompleteAnimation,
           child: DecoratedBox(
             // A tab may rely on the shell for its background. During the
             // fade include that background so the tab below fades out too.
@@ -163,9 +184,7 @@ class _LazyTabViewState extends State<LazyTabView>
                 enabled: shown,
                 child: HiddenTabMediaQuery(
                   hidden: !shown,
-                  child: _mountedTabs.contains(key)
-                      ? widget.children[index]
-                      : const SizedBox.shrink(),
+                  child: widget.children[index],
                 ),
               ),
             ),

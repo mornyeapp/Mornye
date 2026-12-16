@@ -297,6 +297,8 @@ void main() {
         final probeBuilds = await pushProbeInLibrary(tester);
         final builds = probeBuilds.single;
         List<Widget> pages() => [
+          for (final key in const ['tab-home', 'tab-library'])
+            tester.widget(find.byKey(ValueKey(key), skipOffstage: false).last),
           ...tester.widgetList(find.byType(HomeTab, skipOffstage: false)),
           tester.widget(find.byType(_ProbePage, skipOffstage: false)),
         ];

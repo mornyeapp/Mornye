@@ -106,7 +106,17 @@ class MainShell extends ConsumerStatefulWidget {
 
 class _MainShellState extends ConsumerState<MainShell>
     with TickerProviderStateMixin, WidgetsBindingObserver {
-  late int _currentIndex;
+  // A tab switch changes the selected controls and the visible pages. Keep
+  // the scaffold, navigation destinations and tab navigators between taps.
+  late final ValueNotifier<int> _selection;
+  int get _currentIndex => _selection.value;
+
+  Widget _withSelection(Widget Function(int index) build) =>
+      ValueListenableBuilder<int>(
+        valueListenable: _selection,
+        builder: (_, index, _) => build(index),
+      );
+
   final _mornyeChrome = MornyeChromeController();
   // Preserves the tab view element (and its kept-alive tabs) when the body
   // structure swaps between rail and bottom-bar layouts on rotation.
@@ -221,7 +231,7 @@ class _MainShellState extends ConsumerState<MainShell>
       }
     }
     if (index == _currentIndex) return;
-    _currentIndex = index;
+    _selection.value = index;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted && _pageController.hasClients) {
         _pageController.jumpToPage(_currentIndex);
@@ -318,7 +328,7 @@ class _MainShellState extends ConsumerState<MainShell>
       StartupTab.library => ShellTab.library,
       StartupTab.radio => ShellTab.radio,
     };
-    _currentIndex = tabs.indexOf(startupTab);
+    _selection = ValueNotifier(tabs.indexOf(startupTab));
     _pageController = PageController(initialPage: _currentIndex);
     _tabJumpTransitionController = AnimationController(
       vsync: this,
@@ -573,6 +583,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _shareSubscription?.cancel();
     _audioOpenSubscription?.cancel();
     _pageController.dispose();
+    _selection.dispose();
     _tabJumpOpacity.dispose();
     _tabJumpScaleCurve.dispose();
     _tabJumpTransitionController.dispose();
@@ -666,7 +677,7 @@ class _MainShellState extends ConsumerState<MainShell>
       // cannot do this because _currentIndex is already updated below.)
       ref.read(previewPlayerProvider.notifier).stop();
       _tabLeftBehind = null;
-      setState(() => _currentIndex = index);
+      _selection.value = index;
       ShellNavigationService.syncState(
         currentTabIndex: _currentIndex,
         tabs: _tabs,
@@ -762,7 +773,7 @@ class _MainShellState extends ConsumerState<MainShell>
     if (_currentIndex != index) {
       ref.read(previewPlayerProvider.notifier).stop();
       _tabLeftBehind = null;
-      setState(() => _currentIndex = index);
+      _selection.value = index;
       ShellNavigationService.syncState(
         currentTabIndex: _currentIndex,
         tabs: _tabs,
@@ -1187,9 +1198,11 @@ class _MainShellState extends ConsumerState<MainShell>
         heroAnimationsEnabled: heroAnimationsEnabled,
         child: const _HomeTabRoot(),
       ),
-      _TabShown(
+      ValueListenableBuilder<int>(
         key: const ValueKey('tab-library'),
-        shown: _currentIndex == 1,
+        valueListenable: _selection,
+        builder: (_, index, child) =>
+            _TabShown(shown: index == 1, child: child!),
         child: _TabNavigator(
           navigatorKey: _libraryTabNavigatorKey,
           observers: [
@@ -1227,11 +1240,10 @@ class _MainShellState extends ConsumerState<MainShell>
     ];
 
     final maxIndex = tabs.length - 1;
-    final selectedDestination = _currentIndex.clamp(0, maxIndex);
     if (_currentIndex > maxIndex) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          setState(() => _currentIndex = maxIndex);
+          _selection.value = maxIndex;
           if (_pageController.hasClients) {
             _pageController.jumpToPage(maxIndex);
           }
@@ -1253,30 +1265,34 @@ class _MainShellState extends ConsumerState<MainShell>
           child: child,
         );
 
+    final stacked = context.isMornye || isAndroidTv;
+    final pages = [
+      for (var index = 0; index < tabs.length; index++)
+        KeyedSubtree(
+          key: tabs[index].key,
+          child: observeScroll(tabs[index], index),
+        ),
+    ];
     final pageView = KeyedSubtree(
       key: _pageViewKey,
-      child: context.isMornye || isAndroidTv
-          ? LazyTabView(
-              index: selectedDestination,
-              preloadKeys: isAndroidTv
-                  ? const {}
-                  : {const ValueKey('tab-search')},
-              // A phone cross-fades its tabs as the platform's music app
-              // does, briefly, so the glass bar's backdrop settles soon.
-              fade: context.isMornye && !isDesktopPlatform && !isAndroidTv
-                  ? AppMotion.effectsFast(
-                      context,
-                      const AppMotionSpec(Duration.zero, Curves.linear),
-                      mornye: MornyeMotion.effectsFast,
-                    )
-                  : null,
-              children: [
-                for (var index = 0; index < tabs.length; index++)
-                  KeyedSubtree(
-                    key: tabs[index].key,
-                    child: observeScroll(tabs[index], index),
-                  ),
-              ],
+      child: stacked
+          ? _withSelection(
+              (index) => LazyTabView(
+                index: index.clamp(0, maxIndex),
+                preloadKeys: isAndroidTv
+                    ? const {}
+                    : {const ValueKey('tab-search')},
+                // A phone cross-fades its tabs as the platform's music app
+                // does, briefly, so the glass bar's backdrop settles soon.
+                fade: context.isMornye && !isDesktopPlatform && !isAndroidTv
+                    ? AppMotion.effectsFast(
+                        context,
+                        const AppMotionSpec(Duration.zero, Curves.linear),
+                        mornye: MornyeMotion.effectsFast,
+                      )
+                    : null,
+                children: pages,
+              ),
             )
           : FadeTransition(
               opacity: _tabOpacity,
@@ -1300,13 +1316,15 @@ class _MainShellState extends ConsumerState<MainShell>
                   // kept-alive pages otherwise keep running offscreen.
                   itemBuilder: (context, index) => _KeepAliveTabPage(
                     key: ValueKey(order[index]),
-                    child: TickerMode(
-                      enabled: index == _currentIndex,
-                      // Kept-alive hidden pages keep their last size, so
-                      // resizes and rail motion rebuild only the page shown.
-                      child: HiddenTabMediaQuery(
-                        hidden: index != _currentIndex,
-                        child: observeScroll(tabs[index], index),
+                    child: _withSelection(
+                      (selected) => TickerMode(
+                        enabled: index == selected,
+                        // Kept-alive hidden pages keep their last size, so
+                        // resizes and rail motion rebuild only the page shown.
+                        child: HiddenTabMediaQuery(
+                          hidden: index != selected,
+                          child: pages[index],
+                        ),
                       ),
                     ),
                   ),
@@ -1329,16 +1347,21 @@ class _MainShellState extends ConsumerState<MainShell>
           child: Scaffold(
             body: Consumer(
               child: SelectionOverlayHost(child: pageView),
-              builder: (context, ref, body) => TvShell(
-                destinations: _navigationDestinations(
+              builder: (context, ref, body) {
+                final destinations = _navigationDestinations(
                   tabs: order,
                   queuedCount: _watchQueuedCount(ref),
                   repoUpdatesCount: _watchRepoUpdatesCount(ref),
-                ),
-                selectedIndex: selectedDestination,
-                onSelected: _onNavTap,
-                child: body!,
-              ),
+                );
+                return _withSelection(
+                  (index) => TvShell(
+                    destinations: destinations,
+                    selectedIndex: index.clamp(0, maxIndex),
+                    onSelected: _onNavTap,
+                    child: body!,
+                  ),
+                );
+              },
             ),
           ),
         ),
@@ -1349,7 +1372,6 @@ class _MainShellState extends ConsumerState<MainShell>
       // Desktop windows: a rail (Material) or source-list sidebar (Mornye)
       // with a persistent player; no bottom tabs or touch gestures.
       final mornye = context.isMornye;
-      final selectedTab = order[selectedDestination];
       return DownloadQueueFeedback(
         child: DesktopLinkTransferNotices(
           child: Scaffold(
@@ -1358,22 +1380,26 @@ class _MainShellState extends ConsumerState<MainShell>
               child: SelectionOverlayHost(child: pageView),
               builder: (context, ref, body) {
                 final queuedCount = _watchQueuedCount(ref);
-                return DesktopShellLayout(
-                  destinations: _desktopDestinations(
-                    tabs: order,
-                    // Mornye shows the queue on its Downloads link instead.
-                    queueCount: mornye ? 0 : queuedCount,
-                    repoUpdatesCount: _watchRepoUpdatesCount(ref),
+                final destinations = _desktopDestinations(
+                  tabs: order,
+                  // Mornye shows the queue on its Downloads link instead.
+                  queueCount: mornye ? 0 : queuedCount,
+                  repoUpdatesCount: _watchRepoUpdatesCount(ref),
+                );
+                final links = mornye
+                    ? _desktopLibraryLinks(queueCount: queuedCount)
+                    : const <DesktopSidebarLink>[];
+                return _withSelection(
+                  (index) => DesktopShellLayout(
+                    destinations: destinations,
+                    selected: order[index.clamp(0, maxIndex)],
+                    onSelected: _onShellTabRequested,
+                    libraryLinks: links,
+                    // The Material rail opens playlists alone.
+                    onOpenLibraryLink: _openDesktopLibraryLink,
+                    onOpenProfile: mornye ? _openDesktopProfile : null,
+                    body: body!,
                   ),
-                  selected: selectedTab,
-                  onSelected: _onShellTabRequested,
-                  libraryLinks: mornye
-                      ? _desktopLibraryLinks(queueCount: queuedCount)
-                      : const [],
-                  // The Material rail opens playlists alone.
-                  onOpenLibraryLink: _openDesktopLibraryLink,
-                  onOpenProfile: mornye ? _openDesktopProfile : null,
-                  body: body!,
                 );
               },
             ),
@@ -1400,7 +1426,6 @@ class _MainShellState extends ConsumerState<MainShell>
               queuedCount: _watchQueuedCount(ref),
               repoUpdatesCount: _watchRepoUpdatesCount(ref),
             ),
-            selectedDestination: selectedDestination,
             maxIndex: maxIndex,
           ),
         ),
@@ -1535,7 +1560,6 @@ class _MainShellState extends ConsumerState<MainShell>
     WidgetRef ref, {
     required Widget pageView,
     required List<NavigationDestination> destinations,
-    required int selectedDestination,
     required int maxIndex,
   }) {
     final screenSize = MediaQuery.sizeOf(context);
@@ -1568,13 +1592,15 @@ class _MainShellState extends ConsumerState<MainShell>
                       left: !rtl,
                       right: rtl,
                       bottom: false,
-                      child: ExpressiveNavigationRail(
-                        selectedIndex: selectedDestination,
-                        onDestinationSelected: _onNavTap,
-                        backgroundColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainer,
-                        destinations: destinations,
+                      child: _withSelection(
+                        (index) => ExpressiveNavigationRail(
+                          selectedIndex: index.clamp(0, maxIndex),
+                          onDestinationSelected: _onNavTap,
+                          backgroundColor: Theme.of(
+                            context,
+                          ).colorScheme.surfaceContainer,
+                          destinations: destinations,
+                        ),
                       ),
                     );
                   },
@@ -1638,23 +1664,25 @@ class _MainShellState extends ConsumerState<MainShell>
                     child: useNavigationRail
                         ? const MiniPlayer()
                         : _KeyboardOpenProvider(
-                            child: ValueListenableBuilder<bool>(
-                              valueListenable: _mornyeChrome,
-                              builder: (context, collapsed, _) =>
-                                  MornyeBottomBar(
-                                    collapsed:
-                                        canMinimizeChrome &&
-                                        collapsed &&
-                                        !_KeyboardOpenScope.of(context),
-                                    destinations: destinations,
-                                    selectedIndex: selectedDestination,
-                                    onSelected: _onNavTap,
-                                    onHome: () => _onNavTap(0),
-                                    onSearch: _openSearchFromBar,
-                                    blurEnabled:
-                                        usesMornyePhoneGlassSettings ||
-                                        mornyeBlurEnabled,
-                                  ),
+                            child: ListenableBuilder(
+                              listenable: Listenable.merge([
+                                _mornyeChrome,
+                                _selection,
+                              ]),
+                              builder: (context, _) => MornyeBottomBar(
+                                collapsed:
+                                    canMinimizeChrome &&
+                                    _mornyeChrome.value &&
+                                    !_KeyboardOpenScope.of(context),
+                                destinations: destinations,
+                                selectedIndex: _currentIndex.clamp(0, maxIndex),
+                                onSelected: _onNavTap,
+                                onHome: () => _onNavTap(0),
+                                onSearch: _openSearchFromBar,
+                                blurEnabled:
+                                    usesMornyePhoneGlassSettings ||
+                                    mornyeBlurEnabled,
+                              ),
                             ),
                           ),
                   ),
@@ -1692,12 +1720,14 @@ class _MainShellState extends ConsumerState<MainShell>
                         surface: Theme.of(context).colorScheme.surface,
                         overlay: settingsGroupOverlay(context),
                         opacity: 0.72,
-                        child: ExpressiveNavigationBar(
-                          selectedIndex: _currentIndex.clamp(0, maxIndex),
-                          onDestinationSelected: _onNavTap,
-                          isTablet: isTablet,
-                          backgroundColor: Colors.transparent,
-                          destinations: destinations,
+                        child: _withSelection(
+                          (index) => ExpressiveNavigationBar(
+                            selectedIndex: index.clamp(0, maxIndex),
+                            onDestinationSelected: _onNavTap,
+                            isTablet: isTablet,
+                            backgroundColor: Colors.transparent,
+                            destinations: destinations,
+                          ),
                         ),
                       ),
                   ],
@@ -1919,7 +1949,7 @@ class _PageDepthObserver extends NavigatorObserver {
 /// the page from above the tab's navigator: handed down as a parameter it
 /// would build the navigator again, and every page on it.
 class _TabShown extends InheritedWidget {
-  const _TabShown({super.key, required this.shown, required super.child});
+  const _TabShown({required this.shown, required super.child});
 
   final bool shown;
 

@@ -25,6 +25,7 @@ import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
+import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 
 import 'support/tooltip_finder.dart';
@@ -511,6 +512,13 @@ void main() {
                 .first,
           ),
         );
+        // The hidden button should already match the active tab when the
+        // next scroll starts, even if the selection pill is still moving.
+        await tester.pump();
+        expect(
+          iconColor('mornye-compact-search', Icons.search),
+          index == 3 ? primary : scheme.onSurface,
+        );
         await tester.pumpAndSettle();
         expect(activeTab.value, index);
         final tabIcons = find.descendant(
@@ -942,18 +950,27 @@ void main() {
       await pumpShell(tester);
       var tabBuilds = 0;
       var playerBuilds = 0;
+      var marqueeBuilds = 0;
       final previous = debugOnRebuildDirtyWidget;
       debugOnRebuildDirtyWidget = (element, builtOnce) {
         previous?.call(element, builtOnce);
         if (element.widget is MornyeTabBar) tabBuilds++;
         if (element.widget is MiniPlayer) playerBuilds++;
+        if (element.widget is OverflowMarquee) marqueeBuilds++;
       };
       addTearDown(() => debugOnRebuildDirtyWidget = previous);
       chrome.value = true;
       await tester.pump();
+      expect(find.byType(OverflowMarquee), findsNWidgets(2));
+      final compactBuilds = marqueeBuilds;
       for (var frame = 0; frame < 25; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
       }
+      expect(
+        marqueeBuilds,
+        compactBuilds,
+        reason: 'The changing width only lays out the title and artist',
+      );
       expect(
         tabBuilds,
         lessThanOrEqualTo(2),
