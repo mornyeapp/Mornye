@@ -24,16 +24,19 @@ const _device = LinkDeviceIdentity(
   appVersion: '5.5.1',
 );
 
-LinkServerRecord _record({String? publicAddress, String? suggested}) =>
-    LinkServerRecord(
-      serverId: 'server-1',
-      name: 'NAS',
-      connectionId: 'connection-1',
-      address: _lan,
-      fingerprint: _fingerprint,
-      publicAddress: publicAddress,
-      suggestedPublicAddress: suggested,
-    );
+LinkServerRecord _record({
+  String address = _lan,
+  String? publicAddress,
+  String? suggested,
+}) => LinkServerRecord(
+  serverId: 'server-1',
+  name: 'NAS',
+  connectionId: 'connection-1',
+  address: address,
+  fingerprint: _fingerprint,
+  publicAddress: publicAddress,
+  suggestedPublicAddress: suggested,
+);
 
 const _info = LinkServerInfo(
   serverId: 'server-1',
@@ -97,6 +100,9 @@ class _Network {
   /// would accept any socket.
   final strangers = <String>{};
 
+  /// Answering hosts that take this long to open the socket.
+  final delays = <String, Duration>{};
+
   final connects = <String>[];
   final probes = <String>[];
   final sockets = <_Socket>[];
@@ -116,7 +122,10 @@ class _Network {
     if (answering.contains(uri.host) || strangers.contains(uri.host)) {
       final socket = _Socket();
       sockets.add(socket);
-      return Future.value(socket);
+      final delay = delays[uri.host];
+      return delay == null
+          ? Future.value(socket)
+          : Future.delayed(delay, () => socket);
     }
     if (refusing.contains(uri.host)) {
       return Future.error(const SocketException('No route to host'));
@@ -408,6 +417,101 @@ void main() {
         expect(session.activeOrigin, Uri.parse(_lan));
         return session;
       });
+    });
+  });
+
+  group('addresses outside the LAN', () {
+    const overlay = 'https://100.100.1.3:47710';
+    const named = 'https://nas.example.org:47710';
+
+    test('off Wi-Fi a typed overlay address is still tried first', () {
+      _fake((async) {
+        final network = _Network()
+          ..answering.addAll(['100.100.1.3', _publicHost]);
+        final session = _session(
+          network,
+          _record(address: overlay, publicAddress: _public),
+        )..networkChanged(localNetwork: false);
+        session.start();
+        async.flushMicrotasks();
+        expect(network.connects.first, '100.100.1.3');
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(overlay));
+        return session;
+      });
+    });
+
+    test('a DNS name gets the full handshake time, not the LAN limit', () {
+      _fake((async) {
+        final network = _Network()
+          ..answering.addAll(['nas.example.org', _publicHost])
+          ..delays['nas.example.org'] = const Duration(seconds: 5);
+        final session = _session(
+          network,
+          _record(address: named, publicAddress: _public),
+        )..start();
+        async.elapse(const Duration(seconds: 6));
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(named));
+        expect(network.connects, ['nas.example.org']);
+        return session;
+      });
+    });
+
+    test('leaving Wi-Fi keeps a link on an address outside the LAN', () {
+      _fake((async) {
+        final network = _Network()
+          ..answering.addAll(['100.100.1.3', _publicHost]);
+        final session = _session(
+          network,
+          _record(address: overlay, publicAddress: _public),
+        )..start();
+        async.flushMicrotasks();
+        final socket = network.sockets.single;
+
+        session.networkChanged(localNetwork: false);
+        async.elapse(const Duration(seconds: 10));
+        expect(socket.closed, isFalse);
+        expect(session.activeOrigin, Uri.parse(overlay));
+        return session;
+      });
+    });
+
+    test('only private, link-local and .local addresses are LAN-only', () {
+      for (final host in [
+        '10.0.0.2',
+        '172.16.0.1',
+        '172.31.255.254',
+        '192.168.1.3',
+        '169.254.1.1',
+        '[fe80::1]',
+        '[febf::1]',
+        '[fd12::1]',
+        '[fc00::1]',
+        '[::ffff:192.168.1.3]',
+        'nas.local',
+        'NAS.LOCAL.',
+      ]) {
+        expect(linkLanOnlyAddress(Uri.parse('https://$host:1')), isTrue);
+      }
+      for (final host in [
+        '100.64.0.1',
+        '100.100.1.3',
+        '172.32.0.1',
+        '8.8.8.8',
+        '127.0.0.1',
+        '[2001:db8::1]',
+        '[fec0::1]',
+        'nas',
+        'nas.example.org',
+        'local.example.org',
+      ]) {
+        expect(
+          linkLanOnlyAddress(Uri.parse('https://$host:1')),
+          isFalse,
+          reason: host,
+        );
+      }
     });
   });
 }

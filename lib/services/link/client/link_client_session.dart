@@ -119,6 +119,31 @@ Future<LinkProbedInfo> linkProbeInfo(
   );
 }
 
+/// Whether [origin] can only answer on the local network: a private
+/// (RFC 1918), link-local or unique-local address, or a `.local` name.
+bool linkLanOnlyAddress(Uri origin) {
+  final host = origin.host.toLowerCase();
+  if (host.endsWith('.local') || host.endsWith('.local.')) return true;
+  final address = InternetAddress.tryParse(host.split('%').first);
+  if (address == null) return false;
+  var bytes = address.rawAddress;
+  if (bytes.length == 16) {
+    final mapped =
+        bytes.take(10).every((byte) => byte == 0) &&
+        bytes[10] == 0xff &&
+        bytes[11] == 0xff;
+    if (!mapped) {
+      return (bytes[0] == 0xfe && bytes[1] & 0xc0 == 0x80) ||
+          bytes[0] & 0xfe == 0xfc;
+    }
+    bytes = bytes.sublist(12);
+  }
+  return bytes[0] == 10 ||
+      (bytes[0] == 172 && bytes[1] & 0xf0 == 16) ||
+      (bytes[0] == 192 && bytes[1] == 168) ||
+      (bytes[0] == 169 && bytes[1] == 254);
+}
+
 /// A public origin whose `info` matched the pairing, ready for the socket.
 class _PublicRoute {
   const _PublicRoute(
@@ -423,8 +448,9 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
         network == _network &&
         attempt == _attempt &&
         _state == LinkConnectionState.connected;
+    final lanOnly = linkLanOnlyAddress(Uri.parse(_server.address));
     if (_activePublic) {
-      if (_localNetwork && await _lanAnswers()) {
+      if ((_localNetwork || !lanOnly) && await _lanAnswers()) {
         if (!current()) return;
         _log.i('The computer answers on the LAN again; moving there');
         _reconnect(graceful: true);
@@ -441,8 +467,8 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       }
       return;
     }
-    if (!_localNetwork && _publicOrigin != null) {
-      // The LAN address cannot answer without Wi-Fi: go public now.
+    if (!_localNetwork && lanOnly && _publicOrigin != null) {
+      // A LAN-only address cannot answer without Wi-Fi: go public now.
       _log.i('Left the local network; reconnecting over the public route');
       _reconnect();
       return;
@@ -698,9 +724,12 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       final publicOrigin = _publicOrigin;
       Map<String, dynamic>? reply;
       var suggestedPublicAddress = _server.suggestedPublicAddress;
-      // Without Wi-Fi the LAN address cannot answer, and on a network where
-      // the public origin already worked it is not worth the wait.
-      final tryLan = publicOrigin == null || (_localNetwork && !_preferPublic);
+      // Without Wi-Fi a LAN-only address cannot answer, and on a network
+      // where the public origin already worked it is not worth the wait.
+      final lanOnly = linkLanOnlyAddress(localOrigin);
+      final tryLan =
+          publicOrigin == null ||
+          (!_preferPublic && (_localNetwork || !lanOnly));
       if (publicOrigin != null) {
         // Checked while the LAN is tried, so a LAN that does not answer
         // costs no more than its short timeout.
@@ -718,7 +747,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
             localOrigin,
             client,
             publicEndpoint: false,
-            limit: publicRoute == null || _lanPatience
+            limit: publicRoute == null || _lanPatience || !lanOnly
                 ? _handshakeTimeout
                 : _lanTimeout,
           );
