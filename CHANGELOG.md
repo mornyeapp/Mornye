@@ -38,6 +38,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Audio info names the device that plays**: Audio info now shows the output in use and the volume and gain applied to the song, also when a computer sends the song to a device other than its default one.
 - **Podcast links through extensions**: A show link that an extension recognizes now opens the show in Podcasts, or its listening page when the extension only knows that page.
 - **Lighter glass on Mornye phones**: The tab bar and the mini player draw their glass together, which takes less work on every frame.
+- **Settings opens on your settings**: Support Development moved from the top of Settings to sit beside About, and its row no longer shows the monthly goal. The goal and its percentage are still on the Support Development page.
 
 ### Fixed
 

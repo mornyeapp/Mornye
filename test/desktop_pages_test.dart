@@ -208,6 +208,76 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets('opens on the first category, with support beside About', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        // Tall enough to build every category.
+        tester.view.physicalSize = const Size(1400, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          app(
+            mornye: mornye,
+            home: Scaffold(
+              body: SettingsTab(
+                remoteConfigService: AppRemoteConfigService(
+                  client: MockClient(
+                    (_) async => http.Response(
+                      '{"donate":{"monthly_goal":{"enabled":true,'
+                      '"active":true,"progress_ratio":0.09,'
+                      '"progress_percent":9,"display":{"percentage":true}}}}',
+                      200,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final list = find.byKey(const ValueKey('settings-category-list'));
+        final categories = [
+          for (final element
+              in find
+                  .descendant(
+                    of: list,
+                    matching: find.byWidgetPredicate((widget) {
+                      final key = widget.key;
+                      return key is ValueKey<String> &&
+                          key.value.startsWith('settings-category:');
+                    }),
+                  )
+                  .evaluate())
+            (element.widget.key! as ValueKey<String>).value,
+        ];
+        expect(categories.sublist(0, 2), [
+          'settings-category:profile',
+          'settings-category:Appearance',
+        ]);
+        expect(categories.sublist(categories.length - 2), [
+          'settings-category:Support Development',
+          'settings-category:About',
+        ]);
+        expect(
+          tester.getSemantics(
+            find.descendant(
+              of: find.byKey(const ValueKey('settings-category:Appearance')),
+              matching: find.byType(InkWell),
+            ),
+          ),
+          isSemantics(isSelected: true),
+        );
+        // The goal and its percentage belong to the Donate page.
+        expect(
+          find.descendant(of: list, matching: find.text('9%')),
+          findsNothing,
+        );
+        semantics.dispose();
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('a new category ${mornye ? 'cuts in' : 'fades in'}', (
         tester,
       ) async {
