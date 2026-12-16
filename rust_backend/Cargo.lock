@@ -1935,6 +1935,7 @@ dependencies = [
  "http-body-util",
  "hyper-rustls",
  "hyper-util",
+ "rcgen",
  "rustls",
  "rustls-native-certs",
  "rustls-platform-verifier",

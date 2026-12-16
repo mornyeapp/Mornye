@@ -24,12 +24,13 @@ url.workspace = true
 serde.workspace = true
 
 [dev-dependencies]
+rcgen.workspace = true
 serde_json.workspace = true
 
-[target.'cfg(target_vendor = "apple")'.dependencies]
+[target.'cfg(any(windows, target_vendor = "apple"))'.dependencies]
 rustls-platform-verifier.workspace = true
 
-[target.'cfg(not(target_vendor = "apple"))'.dependencies]
+[target.'cfg(not(any(windows, target_vendor = "apple")))'.dependencies]
 rustls-native-certs.workspace = true
 
 [lints]
