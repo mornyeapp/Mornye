@@ -23,6 +23,7 @@ class _Server {
   final started = <String>[];
   final closed = <String>[];
   bool unreachable = false;
+  int failDownloads = 0;
 
   void put(String source, String text, {String? identity = 'v1'}) {
     files[source] = utf8.encode(text);
@@ -62,6 +63,10 @@ class _Transfer implements NetworkPlaybackTransfer {
   }) async {
     _source = source;
     server.started.add(source);
+    if (server.failDownloads > 0) {
+      server.failDownloads--;
+      throw const FileSystemException('cache directory unavailable');
+    }
     final bytes = server.files[source]!;
     final half = bytes.length ~/ 2;
     final sink = output.openWrite();
@@ -194,6 +199,15 @@ void main() {
     expect(await subject.ready(_b, _wait), isTrue);
     expect(await subject.lookup(_a), isNull);
     expect(await files(), isNot(contains(endsWith('.part'))));
+  });
+
+  test('a transient cache file error retries the download', () async {
+    server.failDownloads = 1;
+    final subject = cache()..want([_a]);
+
+    expect(await subject.ready(_a, _wait), isTrue);
+    expect(server.started.where((source) => source == _a), hasLength(2));
+    expect(await subject.lookup(_a), isNotNull);
   });
 
   test('a copy is arriving only while wanted and not yet stored', () async {
