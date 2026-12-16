@@ -121,6 +121,9 @@ jobs:
       - name: Test the release notes script
         run: python3 -m unittest discover -s scripts -p 'test_release_notes.py'
 
+      - name: Test APK signer checks and published fingerprint
+        run: python3 -m unittest discover -s scripts -p 'test_apk_signing.py'
+
   flutter:
     name: Flutter analyze & test
     runs-on: ubuntu-latest

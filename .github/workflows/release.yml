@@ -185,7 +185,8 @@ jobs:
           signing_dir="$(mktemp -d "$RUNNER_TEMP/mornye-signing.XXXXXX")"
           trap 'rm -rf "$signing_dir"' EXIT
           printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$signing_dir/release.jks"
-          apksigner="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          build_tools="$ANDROID_HOME/build-tools/37.0.0"
+          apksigner="$build_tools/apksigner"
           apk_dir=build/app/outputs/flutter-apk
 
           for target in arm64-v8a:arm64 armeabi-v7a:arm32; do
@@ -225,6 +226,8 @@ jobs:
               echo "ERROR: Refusing to publish a debug-signed APK" >&2
               exit 1
             fi
+            package="$("$build_tools/aapt2" dump packagename "$apk")"
+            python3 scripts/apk_signing.py --verify-package "$package" <<< "$report"
             printf '%s\n' "$report" | grep -E '^Verifies$|^Verified using v[1234] scheme|certificate SHA-256 digest:'
           done
 
@@ -1091,6 +1094,7 @@ jobs:
               >> /tmp/release_body.txt
           fi
 
+          apk_info="$(python3 scripts/apk_signing.py --print-info)"
           cat >> /tmp/release_body.txt << FOOTER
 
           ---
@@ -1101,6 +1105,13 @@ jobs:
           - **arm64**: \`Mornye-${VERSION}-arm64.apk\` (recommended for modern devices)
           - **arm32**: \`Mornye-${VERSION}-arm32.apk\` (older devices)
           - \`*.apk.idsig\`: V4 signatures for \`adb install --incremental\` only; normal installs do not need them
+
+          [Verify either APK](https://github.com/${REPO_OWNER}/${REPO_NAME}/blob/${GITHUB_SHA}/README.md#apk-signature-verification)
+          using the package name and signing certificate SHA-256 fingerprint below.
+
+          \`\`\`text
+          ${apk_info}
+          \`\`\`
 
           #### iOS
           - **iOS**: \`Mornye-${VERSION}-ios-unsigned.ipa\` (sideload required)
