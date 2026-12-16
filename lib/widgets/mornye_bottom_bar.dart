@@ -244,7 +244,6 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     final onSelected = widget.onSelected;
     final onHome = widget.onHome;
     final onSearch = widget.onSearch;
-    final blurEnabled = widget.blurEnabled;
     final hasPlayer =
         ref.watch(playerUiEnabledProvider) &&
         ref.watch(
@@ -254,10 +253,20 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     final phoneGlassLevel = MornyeGlass.phoneChromeLevel;
     final glassLevel = phoneGlassLevel ?? ref.watch(mornyeGlassLevelProvider);
     final liquidGlass = glassLevel == MornyeGlassLevel.liquid;
+    final fullGlass =
+        phoneGlassLevel == MornyeGlassLevel.liquid &&
+        ref.watch(
+          themeProvider.select((settings) => settings.mornyeFullLiquidGlass),
+        );
+    final blurEnabled = widget.blurEnabled || fullGlass;
+    // A flat phone bar keeps the same capsule, touch targets and fold.
+    // MornyeMovingGlass supplies its actual material to every surface below.
+    final phoneCapsule =
+        blurEnabled || phoneGlassLevel == MornyeGlassLevel.liquid;
     // Animated glass tabs already reserve 8px above their visible capsule.
     final glassTabs = MornyeTabBar.usesLiquidGlass(
       context,
-      blurEnabled: blurEnabled,
+      blurEnabled: phoneCapsule,
       liquidGlass: liquidGlass,
       contrastBlocked: ref.watch(
         mornyeGlassContrastBlockedProvider(MediaQuery.highContrastOf(context)),
@@ -265,15 +274,12 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
     );
     final tabGap = glassTabs ? 0.0 : 8.0;
     final shareGlassPasses =
+        blurEnabled &&
         glassTabs &&
         shaderFiltersSupported &&
         MornyeTheme.glassClarityOf(context) > 0.2;
     final useAdaptiveBlur =
-        blurEnabled &&
-        phoneGlassLevel == MornyeGlassLevel.liquid &&
-        !ref.watch(
-          themeProvider.select((settings) => settings.mornyeFullLiquidGlass),
-        );
+        blurEnabled && phoneGlassLevel == MornyeGlassLevel.liquid && !fullGlass;
     // These contents do not depend on animation progress. Retain their widget
     // instances so folding only updates geometry and foreground opacity. A
     // backdrop inside a fading layer loses access to the page behind the bar.
@@ -316,7 +322,7 @@ class _MornyeBottomBarState extends ConsumerState<MornyeBottomBar>
           selectedIndex: selectedIndex,
           onSelected: (index) =>
               index == destinations.length - 1 ? onSearch() : onSelected(index),
-          blurEnabled: blurEnabled,
+          blurEnabled: phoneCapsule,
           liquidGlass: liquidGlass,
           contentOpacity: _tabOpacity,
           fold: _tabAnimation,

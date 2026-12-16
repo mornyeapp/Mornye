@@ -29,8 +29,8 @@ const _landingDistance = 0.18;
 @visibleForTesting
 bool? debugSelectionLensSupported;
 
-/// Selection with a transient lens over the fixed-size foreground while held.
-/// It refracts both the bar's backdrop and its icons, rendered only once.
+/// Selection that lifts over the fixed-size foreground while held.
+/// Its optional lens refracts both the bar's backdrop and its icons.
 class MornyeSelectionPill extends StatefulWidget {
   const MornyeSelectionPill({
     super.key,
@@ -40,6 +40,7 @@ class MornyeSelectionPill extends StatefulWidget {
     required this.itemBuilder,
     this.padding = const EdgeInsets.all(4),
     this.liquidInteraction = false,
+    this.refractSelection = true,
     this.contrastBlocked,
     this.selectionColor,
     this.restingFill,
@@ -54,6 +55,9 @@ class MornyeSelectionPill extends StatefulWidget {
   itemBuilder;
   final EdgeInsets padding;
   final bool liquidInteraction;
+
+  /// When false the moving pill keeps its fill and the same lift spring.
+  final bool refractSelection;
 
   /// The parent's glass contrast policy, including an explicit user override.
   /// Standalone controls respect the system contrast request by default.
@@ -429,7 +433,10 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
                     position,
                     AnimatedBuilder(
                       animation: _press,
-                      builder: (context, _) {
+                      child: widget.refractSelection
+                          ? null
+                          : DecoratedBox(decoration: fillAt(1)),
+                      builder: (context, fill) {
                         final pressProgress = lensEnabled
                             ? _press.value.clamp(0.0, 1.0)
                             : 0.0;
@@ -437,9 +444,11 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
                         return Transform.scale(
                           scaleX: 1 + _heldWidthGrowth * pressProgress,
                           scaleY: 1 + _heldHeightGrowth * pressProgress,
-                          child: DecoratedBox(
-                            decoration: fillAt(1 - pressProgress),
-                          ),
+                          child:
+                              fill ??
+                              DecoratedBox(
+                                decoration: fillAt(1 - pressProgress),
+                              ),
                         );
                       },
                     ),
@@ -452,7 +461,10 @@ class _MornyeSelectionPillState extends State<MornyeSelectionPill>
                 ),
                 // The lens must sample the foreground as well as the page.
                 // Below the icons it would look like a rim on a flat backdrop.
-                if (lensEnabled && selected >= 0 && selected < count)
+                if (lensEnabled &&
+                    widget.refractSelection &&
+                    selected >= 0 &&
+                    selected < count)
                   _interactionLens(count, position),
               ],
             ),

@@ -43,9 +43,28 @@ class PlayerUnderlay extends StatefulWidget {
 
 /// Holds a [PlayerUnderlay] snapshot while this route animates or follows an
 /// interactive gesture, collapsing underlying glass layers into a single pass.
-mixin OverlayUnderlayRoute<T> on TransitionRoute<T> {
+mixin OverlayUnderlayRoute<T> on ModalRoute<T> {
   VoidCallback? _releaseOverlayMotion;
   bool _forcedOverlayMotion = false;
+
+  @override
+  Widget buildModalBarrier() {
+    final barrier = super.buildModalBarrier();
+    if (barrier is! AnimatedModalBarrier) return barrier;
+    // Follow the route's own colour animation in paint. The dismissal
+    // gestures and accessibility actions stay in place between ticks.
+    return CustomPaint(
+      painter: _BarrierTint(barrier.color),
+      child: ModalBarrier(
+        dismissible: barrier.dismissible,
+        onDismiss: barrier.onDismiss,
+        semanticsLabel: barrier.semanticsLabel,
+        barrierSemanticsDismissible: barrier.barrierSemanticsDismissible,
+        clipDetailsNotifier: barrier.clipDetailsNotifier,
+        semanticsOnTapHint: barrier.semanticsOnTapHint,
+      ),
+    );
+  }
 
   /// Forces the underlay snapshot on during an interactive drag or predictive
   /// back preview even while the animation controller is stationary.
@@ -83,6 +102,23 @@ mixin OverlayUnderlayRoute<T> on TransitionRoute<T> {
     _forcedOverlayMotion = false;
     super.dispose();
   }
+}
+
+class _BarrierTint extends CustomPainter {
+  _BarrierTint(this.color) : super(repaint: color);
+
+  final Animation<Color?> color;
+  final _paint = Paint();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final value = color.value;
+    if (value == null || value.a == 0) return;
+    canvas.drawRect(Offset.zero & size, _paint..color = value);
+  }
+
+  @override
+  bool shouldRepaint(_BarrierTint oldDelegate) => color != oldDelegate.color;
 }
 
 class _PlayerUnderlayState extends State<PlayerUnderlay> {

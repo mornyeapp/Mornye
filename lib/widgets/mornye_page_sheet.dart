@@ -53,11 +53,13 @@ class MornyePageSheetScope extends InheritedWidget {
 Future<T?> showMornyePageSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  ValueChanged<bool>? onSettledChanged,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
   return navigator.push(
     _PageSheetRoute<T>(
       builder: builder,
+      onSettledChanged: onSettledChanged,
       barrierColor: CupertinoDynamicColor.resolve(
         kCupertinoModalBarrierColor,
         context,
@@ -76,6 +78,7 @@ class _PageSheetRoute<T> extends PopupRoute<T>
     with SteadyStartRoute<T>, OverlayUnderlayRoute<T> {
   _PageSheetRoute({
     required this.builder,
+    required this.onSettledChanged,
     required this.barrierColor,
     required this.barrierLabel,
     required this.reducedMotion,
@@ -86,6 +89,7 @@ class _PageSheetRoute<T> extends PopupRoute<T>
   static const double _backGesturePreview = 0.25;
 
   final WidgetBuilder builder;
+  final ValueChanged<bool>? onSettledChanged;
   final bool reducedMotion;
   final CapturedThemes capturedThemes;
 
@@ -123,12 +127,17 @@ class _PageSheetRoute<T> extends PopupRoute<T>
   @override
   void install() {
     super.install();
+    controller!.addStatusListener(_reportSettled);
     WidgetsBinding.instance.addObserver(
       _backGesture = _PageSheetBackGesture(this),
     );
   }
 
   double get _height => subtreeContext?.size?.height ?? 0;
+
+  void _reportSettled(AnimationStatus status) {
+    onSettledChanged?.call(status == AnimationStatus.completed);
+  }
 
   /// Moves the sheet down by [delta] pixels and returns what is left over
   /// once it is fully open again, for the list to scroll.
@@ -294,6 +303,7 @@ class _PageSheetRoute<T> extends PopupRoute<T>
 
   @override
   void dispose() {
+    controller?.removeStatusListener(_reportSettled);
     if (_backGesture case final observer?) {
       WidgetsBinding.instance.removeObserver(observer);
     }
@@ -323,6 +333,26 @@ class _PageSheetBackGesture with WidgetsBindingObserver {
 
   @override
   void handleCancelBackGesture() => route._cancelBackGesture();
+}
+
+/// The opaque sheet hides the shell below its rounded corners. Keep the
+/// visible strip live, including video, without drawing the hidden glass bar.
+class MornyeSheetBackdropClipper extends CustomClipper<Rect> {
+  MornyeSheetBackdropClipper(BuildContext context)
+    : _height =
+          MediaQuery.paddingOf(context).top +
+          _PageSheetState._topGap +
+          _PageSheetState._radius;
+
+  final double _height;
+
+  @override
+  Rect getClip(Size size) =>
+      Rect.fromLTWH(0, 0, size.width, math.min(size.height, _height));
+
+  @override
+  bool shouldReclip(MornyeSheetBackdropClipper oldClipper) =>
+      oldClipper._height != _height;
 }
 
 class _PageSheet extends StatefulWidget {

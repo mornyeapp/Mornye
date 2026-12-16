@@ -19,6 +19,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
@@ -81,6 +82,7 @@ void main() {
     WidgetTester tester, {
     required bool desktop,
     required bool mornye,
+    bool lowEnd = false,
     Stream<MediaItem?>? items,
     ValueNotifier<bool>? style,
     AppSettings settings = const AppSettings(
@@ -106,6 +108,7 @@ void main() {
       ProviderScope(
         overrides: [
           initialSettingsProvider.overrideWithValue(settings),
+          lowEndDeviceProvider.overrideWithValue(lowEnd),
           settingsProvider.overrideWith(_Settings.new),
           extensionProvider.overrideWith(_Extensions.new),
           exploreProvider.overrideWith(_Explore.new),
@@ -585,6 +588,105 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a low-end phone skips bar blur until it is requested', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: true, lowEnd: true);
+    final bar = find.byType(MornyeBottomBar);
+    final filters = find.descendant(
+      of: bar,
+      matching: find.byType(BackdropFilter),
+    );
+    expect(bar, findsOneWidget);
+    expect(filters, findsNothing);
+    final settings = ProviderScope.containerOf(
+      tester.element(bar),
+    ).read(settingsProvider.notifier);
+    settings.setForceBackdropBlur(true);
+    await settle(tester);
+    expect(filters, findsWidgets);
+    settings.setForceBackdropBlur(false);
+    await settle(tester);
+    expect(filters, findsNothing);
+  });
+
+  final clippedShell = find.byWidgetPredicate(
+    (widget) =>
+        widget is ClipRect && widget.clipper is MornyeSheetBackdropClipper,
+  );
+
+  testWidgets('only a resting Settings sheet clips the shell behind it', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: true);
+    tester.view.padding = const FakeViewPadding(top: 44);
+    await tester.pump();
+    final home = ShellNavigationService.activeTabNavigator();
+    expect(home, isNotNull);
+    ShellNavigationService.requestTab(ShellTab.settings);
+    await tester.pump();
+    expect(clippedShell, findsNothing);
+    await settle(tester);
+    await settle(tester);
+    final clip = tester.widget<ClipRect>(clippedShell);
+    expect(clip.clipBehavior, Clip.hardEdge);
+    final size = tester.getSize(clippedShell);
+    final visible = clip.clipper!.getClip(size);
+    final sheet = find
+        .ancestor(
+          of: find.byType(MornyePageSheetHeader),
+          matching: find.byType(ClipRSuperellipse),
+        )
+        .last;
+    final corners = tester.widget<ClipRSuperellipse>(sheet).borderRadius;
+    final radius = corners.resolve(TextDirection.ltr).topLeft.y;
+    expect(visible.width, size.width);
+    expect(
+      visible.bottom,
+      greaterThanOrEqualTo(tester.getTopLeft(sheet).dy + radius),
+    );
+    expect(visible.bottom, lessThan(size.height / 4));
+
+    final list = find
+        .descendant(
+          of: find.byType(SettingsTab),
+          matching: find.byType(CustomScrollView),
+        )
+        .first;
+    final drag = await tester.startGesture(tester.getCenter(list));
+    await drag.moveBy(const Offset(0, 25));
+    await drag.moveBy(const Offset(0, 60));
+    await tester.pump();
+    expect(clippedShell, findsNothing);
+    await tester.pump(const Duration(milliseconds: 150));
+    await drag.up();
+    await settle(tester);
+    await settle(tester);
+    expect(clippedShell, findsOneWidget);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(clippedShell, findsNothing);
+    await settle(tester);
+    expect(find.byType(SettingsTab), findsNothing);
+    expect(ShellNavigationService.activeTabNavigator(), same(home));
+  });
+
+  testWidgets('a Settings sheet with reduced motion restores the whole shell', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpShell(tester, desktop: false, mornye: true);
+    ShellNavigationService.requestTab(ShellTab.settings);
+    await tester.pump();
+    expect(clippedShell, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(clippedShell, findsNothing);
+  });
 
   testWidgets('the Radio tab takes the place of Settings on a Material phone '
       'and gives it back', (tester) async {

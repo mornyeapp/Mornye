@@ -829,9 +829,10 @@ class MornyeTabBar extends ConsumerWidget {
       contrastBlocked: contrastBlocked,
     );
     final motion = MornyeMovingGlass._of(context);
-    // Adaptive blur scales on press but has no refraction depth to animate.
+    // Flat and adaptive bars scale on press without animating refraction.
     // The same capsule still follows the fold and changes in constraints.
-    final adaptive = motion?.alwaysAdaptiveBlur == true
+    final flat = motion?.glassLevel == MornyeGlassLevel.flat;
+    final adaptive = flat || motion?.alwaysAdaptiveBlur == true
         ? RepaintBoundary(child: _capsule(0))
         : null;
     return Padding(
@@ -844,6 +845,7 @@ class MornyeTabBar extends ConsumerWidget {
             ? Colors.black.withValues(alpha: 0.42)
             : null,
         maskItemForeground: false,
+        refractSelection: !flat,
         liquidInteraction:
             floating &&
             MornyeTheme.glassClarityOf(context) > 0.2 &&

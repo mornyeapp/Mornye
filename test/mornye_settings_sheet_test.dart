@@ -147,6 +147,45 @@ void main() {
     expect(find.byType(SettingsTab), findsNothing);
   });
 
+  testWidgets('the dismiss barrier stays built while the sheet slides away', (
+    tester,
+  ) async {
+    await _openSheet(tester);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == 'Dismiss' &&
+            widget.properties.onDismiss != null,
+      ),
+      findsOneWidget,
+    );
+    await tester.tapAt(const Offset(160, _statusBar / 2));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+
+    final sheet = find.byType(ClipRSuperellipse).first;
+    final start = tester.getTopLeft(sheet).dy;
+    var rebuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (element.widget is ModalBarrier) rebuilds++;
+    };
+    try {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    expect(tester.getTopLeft(sheet).dy, greaterThan(start));
+    expect(rebuilds, 0);
+    await tester.pumpAndSettle();
+    expect(_sheetHeader, findsNothing);
+    expect(find.text('Open'), findsOneWidget);
+  });
+
   testWidgets('a drag down at the top of the list dismisses the sheet, a '
       'short one does not', (tester) async {
     await _openSheet(tester);

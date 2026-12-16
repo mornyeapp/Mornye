@@ -355,6 +355,59 @@ void main() {
   }
 
   testWidgets(
+    'a flat phone bar lifts the selection and honours full glass in place',
+    (tester) async {
+      MornyeGlass.debugShaderFilterSupport = true;
+      debugSelectionLensSupported = true;
+      addTearDown(() {
+        MornyeGlass.debugShaderFilterSupport = null;
+        debugSelectionLensSupported = null;
+      });
+      await pumpShell(tester, lowEnd: true, liquidGlass: false);
+      final bar = find.byType(MornyeBottomBar);
+      final player = tester.state(find.byType(MiniPlayer));
+      final lenses = find.descendant(
+        of: bar,
+        matching: find.byType(AdaptiveGlass),
+      );
+      final filters = find.descendant(
+        of: bar,
+        matching: find.byType(BackdropFilter),
+      );
+      final capsule = find.descendant(
+        of: find.byType(MornyeTabBar),
+        matching: find.byType(MornyeGlass),
+      );
+      final rest = tester.getRect(capsule);
+      expect(lenses, findsNothing);
+      expect(filters, findsNothing);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Home')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(tester.getTopLeft(capsule).dy, lessThan(rest.top));
+      expect(lenses, findsNothing);
+      expect(filters, findsNothing);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      final theme = ProviderScope.containerOf(
+        tester.element(bar),
+      ).read(themeProvider.notifier);
+      await theme.setMornyeFullLiquidGlass(true);
+      await tester.pumpAndSettle();
+      expect(lenses, findsNWidgets(2));
+      expect(tester.getRect(capsule), rest);
+      expect(tester.state(find.byType(MiniPlayer)), same(player));
+      await theme.setMornyeFullLiquidGlass(false);
+      await tester.pumpAndSettle();
+      expect(lenses, findsNothing);
+      expect(filters, findsNothing);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
+
+  testWidgets(
     'full phone glass applies immediately without replacing the player',
     (tester) async {
       MornyeGlass.debugShaderFilterSupport = true;

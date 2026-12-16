@@ -67,6 +67,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -584,6 +585,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _audioOpenSubscription?.cancel();
     _pageController.dispose();
     _selection.dispose();
+    _settingsSheetSettled.dispose();
     _tabJumpOpacity.dispose();
     _tabJumpScaleCurve.dispose();
     _tabJumpTransitionController.dispose();
@@ -633,6 +635,7 @@ class _MainShellState extends ConsumerState<MainShell>
   }
 
   bool _settingsPageOpen = false;
+  final _settingsSheetSettled = ValueNotifier(false);
 
   /// Settings on a phone or tablet: Mornye's page sheet, or a Material page.
   Future<void> _openProfileSettings() async {
@@ -642,7 +645,12 @@ class _MainShellState extends ConsumerState<MainShell>
     ref.read(previewPlayerProvider.notifier).stop();
     try {
       if (context.isMornye) {
-        await showSettingsSheet(context);
+        await showSettingsSheet(
+          context,
+          onSettledChanged: (settled) {
+            if (mounted) _settingsSheetSettled.value = settled;
+          },
+        );
       } else {
         await Navigator.of(context, rootNavigator: true).push(
           SteadyPageRoute<void>(
@@ -652,6 +660,7 @@ class _MainShellState extends ConsumerState<MainShell>
       }
     } finally {
       _settingsPageOpen = false;
+      if (mounted) _settingsSheetSettled.value = false;
     }
   }
 
@@ -1434,7 +1443,15 @@ class _MainShellState extends ConsumerState<MainShell>
     return DownloadQueueFeedback(
       // Mornye's glass bar is the costly part of a page under a moving
       // player. Material flies its cover as a Hero out of the live page.
-      child: PlayerUnderlay(enabled: context.isMornye, child: shell),
+      child: ValueListenableBuilder<bool>(
+        valueListenable: _settingsSheetSettled,
+        builder: (context, settled, child) => ClipRect(
+          clipBehavior: settled ? Clip.hardEdge : Clip.none,
+          clipper: settled ? MornyeSheetBackdropClipper(context) : null,
+          child: child,
+        ),
+        child: PlayerUnderlay(enabled: context.isMornye, child: shell),
+      ),
     );
   }
 
@@ -1635,7 +1652,10 @@ class _MainShellState extends ConsumerState<MainShell>
         key: _bottomBarKey,
         builder: (context) {
           if (context.isMornye) {
-            final mornyeBlurEnabled = ref.watch(mornyeBlurEnabledProvider);
+            final mornyeBlurEnabled =
+                ref.watch(mornyeBlurEnabledProvider) ||
+                (usesMornyePhoneGlassSettings &&
+                    !ref.watch(lowEndDeviceProvider));
             return ListenableBuilder(
               listenable: _chromeSurfaceListenable,
               builder: (context, child) => Theme(
@@ -1679,9 +1699,7 @@ class _MainShellState extends ConsumerState<MainShell>
                                 onSelected: _onNavTap,
                                 onHome: () => _onNavTap(0),
                                 onSearch: _openSearchFromBar,
-                                blurEnabled:
-                                    usesMornyePhoneGlassSettings ||
-                                    mornyeBlurEnabled,
+                                blurEnabled: mornyeBlurEnabled,
                               ),
                             ),
                           ),
