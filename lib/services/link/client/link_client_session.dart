@@ -56,6 +56,11 @@ abstract interface class LinkSession implements LinkClientApi {
   /// moves back to the LAN when the host answers there again.
   void networkChanged({required bool localNetwork});
 
+  /// While [hold] is true (a transfer, remote playback or playing together
+  /// runs over the link), the session does not move to another route
+  /// unless the current one breaks.
+  void holdRoute(bool hold);
+
   Future<void> dispose();
 }
 
@@ -143,6 +148,9 @@ bool linkLanOnlyAddress(Uri origin) {
       (bytes[0] == 192 && bytes[1] == 168) ||
       (bytes[0] == 169 && bytes[1] == 254);
 }
+
+/// How a route check went: a slow answer says nothing about the socket.
+enum _Answer { yes, silent, no }
 
 /// A public origin whose `info` matched the pairing, ready for the socket.
 class _PublicRoute {
@@ -315,6 +323,16 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   /// then the only way in, so it gets the full handshake time.
   var _lanPatience = false;
 
+  /// The app asked to keep the route ([holdRoute]).
+  var _held = false;
+
+  /// Requests and uploads under way on [_http].
+  var _inFlight = 0;
+
+  /// Moving to another route would interrupt something; only a route that
+  /// breaks is left.
+  bool get _routeHeld => _held || _inFlight > 0;
+
   @override
   LinkServerRecord get server => _activeOrigin == null
       ? _server
@@ -432,6 +450,16 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     }
   }
 
+  @override
+  void holdRoute(bool hold) {
+    if (_disposed || hold == _held) return;
+    _held = hold;
+    // A move to the LAN put off while the route was held happens now.
+    if (!hold && _activePublic && _state == LinkConnectionState.connected) {
+      unawaited(_checkRoute(_network));
+    }
+  }
+
   /// Drops the link and connects again without waiting for the backoff.
   /// [graceful] lets requests on a public client finish, for a move to the
   /// LAN while the public route still works.
@@ -455,8 +483,10 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
         _state == LinkConnectionState.connected;
     final lanOnly = linkLanOnlyAddress(Uri.parse(_server.address));
     if (_activePublic) {
-      if ((_localNetwork || !lanOnly) && await _lanAnswers()) {
-        if (!current()) return;
+      if (!_routeHeld &&
+          (_localNetwork || !lanOnly) &&
+          await _lanAnswer() == _Answer.yes) {
+        if (!current() || _routeHeld) return;
         _log.i('The computer answers on the LAN again; moving there');
         _reconnect(graceful: true);
         return;
@@ -465,10 +495,12 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       final origin = _activeOrigin;
       final client = _http;
       if (origin == null || client == null) return;
-      final alive = await _answers(origin, client, _lanTimeout * 2);
-      if (!alive && current()) {
+      // A slow answer is left to the socket's own ping; requests on the
+      // public client may finish either way.
+      if (await _probe(origin, client, _lanTimeout * 2) == _Answer.no &&
+          current()) {
         _log.i('The public route stopped answering; reconnecting');
-        _reconnect();
+        _reconnect(graceful: true);
       }
       return;
     }
@@ -478,7 +510,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       _reconnect();
       return;
     }
-    if (!await _lanAnswers() && current()) {
+    if (await _lanAnswer() == _Answer.no && current()) {
       _log.i('The LAN address stopped answering; reconnecting');
       _reconnect();
     }
@@ -493,31 +525,39 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     }
   }
 
-  /// Whether the host answers `info` on its LAN address within
-  /// [_lanTimeout], as the paired computer.
-  Future<bool> _lanAnswers() async {
+  /// How the host answers `info` on its LAN address within [_lanTimeout];
+  /// silent while LAN access is not allowed.
+  Future<_Answer> _lanAnswer() async {
     final origin = Uri.parse(_server.address);
-    if (!await _mayReachLan(origin) || _disposed) return false;
+    if (!await _mayReachLan(origin) || _disposed) return _Answer.silent;
     // The LAN client stays for the requests already on it; a public link
     // probes with a client of its own.
     final shared = !_activePublic ? _http : null;
     final client = shared ?? _createHttpClient(_server);
     try {
-      return await _answers(origin, client, _lanTimeout);
+      return await _probe(origin, client, _lanTimeout);
     } finally {
       if (shared == null) client.close(force: true);
     }
   }
 
-  Future<bool> _answers(Uri origin, HttpClient client, Duration timeout) async {
+  Future<_Answer> _probe(
+    Uri origin,
+    HttpClient client,
+    Duration timeout,
+  ) async {
     try {
       final info = (await _probeInfo(origin, client, timeout)).info;
-      return info == null ||
-          (info.serverId == _server.serverId &&
+      return info != null &&
+              info.serverId == _server.serverId &&
               info.fingerprint.toLowerCase() ==
-                  _server.fingerprint.toLowerCase());
+                  _server.fingerprint.toLowerCase()
+          ? _Answer.yes
+          : _Answer.no;
+    } on TimeoutException {
+      return _Answer.silent;
     } on Object {
-      return false;
+      return _Answer.no;
     }
   }
 
@@ -531,14 +571,16 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     _lanRecheck = _timer(_lanRecheckInterval, () async {
       _lanRecheck = null;
       if (attempt != _attempt || _disposed) return;
-      if (_localNetwork && await _lanAnswers()) {
-        if (attempt != _attempt || _state != LinkConnectionState.connected) {
-          return;
-        }
+      final back =
+          !_routeHeld && _localNetwork && await _lanAnswer() == _Answer.yes;
+      if (attempt != _attempt || _state != LinkConnectionState.connected) {
+        return;
+      }
+      if (back && !_routeHeld) {
         _log.i('The computer answers on the LAN again; moving there');
         _preferPublic = false;
         _reconnect(graceful: true);
-      } else if (attempt == _attempt) {
+      } else {
         _scheduleLanRecheck();
       }
     });
@@ -962,6 +1004,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       queryParameters: query.isEmpty ? null : query,
     );
     final LinkHttpResponse response;
+    _inFlight++;
     try {
       if (!_activePublic) await _ensureAccess(origin);
       response = await linkHttpSend(
@@ -974,6 +1017,8 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       );
     } catch (error) {
       throw linkTransportException(error);
+    } finally {
+      _inFlight--;
     }
     return _answer(response);
   }
@@ -993,6 +1038,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     }
     final origin = _origin;
     final LinkHttpResponse response;
+    _inFlight++;
     try {
       if (!_activePublic) await _ensureAccess(origin);
       response = await linkHttpUpload(
@@ -1005,6 +1051,8 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       );
     } catch (error) {
       throw linkTransportException(error);
+    } finally {
+      _inFlight--;
     }
     _answer(response);
   }

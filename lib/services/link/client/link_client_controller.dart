@@ -285,11 +285,11 @@ class LinkClientController extends Notifier<LinkClientState> {
       onError: (Object error) =>
           _log.w('Watching local network failed: $error'),
     );
-    ref.listen(
-      linkKeepConnectedProvider,
-      (_, keep) => _updateConnected(() => _keepConnected = keep),
-      fireImmediately: true,
-    );
+    ref.listen(linkKeepConnectedProvider, (_, keep) {
+      // The same transfers and playback keep the session on its route.
+      _session?.holdRoute(keep);
+      _updateConnected(() => _keepConnected = keep);
+    }, fireImmediately: true);
     ref.listen(linkPhoneOptionsProvider, (previous, next) {
       if (!next.loaded ||
           previous?.loaded != true ||
@@ -421,6 +421,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     unawaited(_syncBackgroundConnection());
     if (next != null) {
       next.networkChanged(localNetwork: state.localNetworkAvailable);
+      next.holdRoute(_keepConnected);
       if (!_connected) next.pause();
       next.start();
     }

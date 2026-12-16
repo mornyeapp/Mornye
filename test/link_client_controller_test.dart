@@ -787,6 +787,23 @@ void main() {
     expect(harness.state.connection, LinkConnectionState.connecting);
   });
 
+  test('what keeps the session connected also holds its route', () async {
+    final harness = await _started();
+    harness.keepConnected(true);
+    await pumpEventQueue();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    final session = harness.sessions.single;
+    expect(session.routeHeld, isTrue);
+
+    harness.keepConnected(false);
+    await pumpEventQueue();
+    expect(session.routeHeld, isFalse);
+    harness.keepConnected(true);
+    await pumpEventQueue();
+    expect(session.routeHeld, isTrue);
+  });
+
   test('the session stays connected in the background when asked', () async {
     final harness = await _started(platform: 'ios');
     await harness.controller.pair(linkTestTarget('a'), '123456');

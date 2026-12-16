@@ -117,6 +117,12 @@ class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
     if (calls.isNotEmpty) calls.add('network');
   }
 
+  /// What [holdRoute] was told last.
+  bool routeHeld = false;
+
+  @override
+  void holdRoute(bool hold) => routeHeld = hold;
+
   @override
   void updateServer(LinkServerRecord server) {
     this.server = server;

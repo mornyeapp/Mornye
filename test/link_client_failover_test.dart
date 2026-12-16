@@ -101,6 +101,9 @@ class _Network {
   /// would accept any socket.
   final strangers = <String>{};
 
+  /// Answering hosts whose `info` is too slow for a probe.
+  final slowInfo = <String>{};
+
   /// Answering hosts that take this long to open the socket.
   final delays = <String, Duration>{};
 
@@ -145,7 +148,7 @@ class _Network {
     Duration timeout,
   ) {
     probes.add(origin.host);
-    if (answering.contains(origin.host)) {
+    if (answering.contains(origin.host) && !slowInfo.contains(origin.host)) {
       return Future.value(const LinkProbedInfo(_info));
     }
     if (strangers.contains(origin.host)) {
@@ -423,6 +426,77 @@ void main() {
         // The LAN comes back without any connectivity event.
         network.answering.add(_lanHost);
         async.elapse(LinkClientSession.defaultLanRecheckInterval);
+        expect(session.connectionState, LinkConnectionState.connected);
+        expect(session.activeOrigin, Uri.parse(_lan));
+        return session;
+      });
+    });
+  });
+
+  group('working links', () {
+    test('a slow LAN answer does not drop a link that works', () {
+      _fake((async) {
+        final network = _Network()
+          ..answering.addAll([_lanHost, _publicHost])
+          ..slowInfo.add(_lanHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.flushMicrotasks();
+        final socket = network.sockets.single;
+
+        // A busy computer takes longer than the probe allows.
+        session.networkChanged(localNetwork: true);
+        async.elapse(const Duration(seconds: 30));
+        expect(network.probes, contains(_lanHost));
+        expect(socket.closed, isFalse);
+        expect(session.activeOrigin, Uri.parse(_lan));
+        return session;
+      });
+    });
+
+    test('a slow public answer does not drop a link that works', () {
+      _fake((async) {
+        final network = _Network()..answering.add(_publicHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..networkChanged(localNetwork: false)
+          ..start();
+        async.flushMicrotasks();
+        final socket = network.sockets.single;
+
+        // The origin is slow to answer, the socket on it is fine.
+        network.slowInfo.add(_publicHost);
+        session.networkChanged(localNetwork: false);
+        async.elapse(const Duration(seconds: 30));
+        expect(
+          network.probes.where((host) => host == _publicHost),
+          hasLength(2),
+        );
+        expect(socket.closed, isFalse);
+        expect(network.connects, [_publicHost]);
+        return session;
+      });
+    });
+
+    test('a held route waits for the transfer before moving to the LAN', () {
+      _fake((async) {
+        final network = _Network()..answering.add(_publicHost);
+        final session = _session(network, _record(publicAddress: _public))
+          ..start();
+        async.elapse(LinkClientSession.defaultLanTimeout);
+        expect(session.activeOrigin, Uri.parse(_public));
+        final socket = network.sockets.single;
+
+        session.holdRoute(true);
+        network.answering.add(_lanHost);
+        session.networkChanged(localNetwork: true);
+        async.elapse(LinkClientSession.defaultLanRecheckInterval * 2);
+        expect(socket.closed, isFalse);
+        expect(session.activeOrigin, Uri.parse(_public));
+
+        // The transfer ended: the move happens now, not 2 minutes later.
+        session.holdRoute(false);
+        async.flushMicrotasks();
+        expect(socket.closed, isTrue);
         expect(session.connectionState, LinkConnectionState.connected);
         expect(session.activeOrigin, Uri.parse(_lan));
         return session;
