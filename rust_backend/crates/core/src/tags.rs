@@ -3,6 +3,7 @@
 
 mod comments;
 mod containers;
+mod dsd;
 mod file;
 mod id3;
 mod library;
