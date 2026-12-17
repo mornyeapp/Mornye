@@ -1499,7 +1499,10 @@ extension _QueueTabItemWidgets on _QueueTabState {
     // Null where the playlist drag around the song takes the long press.
     required VoidCallback? onLongPress,
   }) {
-    final fileExistsListenable = _fileExistsListenable(item.filePath);
+    final fileExistsListenable = _fileExistsCache.listenable(
+      item.filePath,
+      forRow: true,
+    );
     final isSelected = _selectedIds.contains(item.id);
     final dateStr = libraryRowDate(context, item.addedAt);
 
@@ -1699,7 +1702,10 @@ extension _QueueTabItemWidgets on _QueueTabState {
     // Null where the playlist drag around the song takes the long press.
     required VoidCallback? onLongPress,
   }) {
-    final fileExistsListenable = _fileExistsListenable(item.filePath);
+    final fileExistsListenable = _fileExistsCache.listenable(
+      item.filePath,
+      forRow: true,
+    );
     final isSelected = _selectedIds.contains(item.id);
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     final quality = item.qualityForMode(_libraryQualityLabelMode);
