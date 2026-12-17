@@ -556,7 +556,13 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                     builder: (context, ref, lyrics) =>
                         ref.watch(playerMediaKindProvider).isSpoken
                         ? showsLyrics
-                              ? PlayerTranscript(seekPreview: _seekPreview)
+                              ? PlayerTranscript(
+                                  seekPreview: _seekPreview,
+                                  colorScheme: colorScheme,
+                                  options: TranscriptOptionsButton(
+                                    colorScheme: colorScheme,
+                                  ),
+                                )
                               : const SizedBox.shrink()
                         : lyrics!,
                     child: PlayerLyricsSection(

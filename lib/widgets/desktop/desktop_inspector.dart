@@ -588,7 +588,11 @@ class _InspectorLyricsState extends ConsumerState<_InspectorLyrics> {
   @override
   Widget build(BuildContext context) =>
       ref.watch(playerMediaKindProvider).isSpoken
-      ? PlayerTranscript(seekPreview: _seekPreview)
+      ? PlayerTranscript(
+          seekPreview: _seekPreview,
+          colorScheme: widget.colorScheme,
+          options: TranscriptOptionsButton(colorScheme: widget.colorScheme),
+        )
       : PlayerLyricsSection(
           metadata: _metadata,
           seekPreview: _seekPreview,

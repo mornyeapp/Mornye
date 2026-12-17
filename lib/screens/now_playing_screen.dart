@@ -886,6 +886,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                               ? _currentPage == 1
                                     ? PlayerTranscript(
                                         seekPreview: _seekPreview,
+                                        colorScheme: colorScheme,
                                       )
                                     : const SizedBox.shrink()
                               : _lyricsSection(
@@ -895,6 +896,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                 ),
                           lyricsOptions: kind.isSong
                               ? _lyricsOptionsButton(colorScheme)
+                              : kind.isSpoken
+                              ? _transcriptOptionsButton(colorScheme)
                               : null,
                           onPageChanged: _setMornyePage,
                           onTrackNavigation: (context, item) {
@@ -934,7 +937,15 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           ),
                         ),
                         lyricsBuilder: (_) => kind.isSpoken
-                            ? PlayerTranscript(seekPreview: _seekPreview)
+                            ? PlayerTranscript(
+                                seekPreview: _seekPreview,
+                                colorScheme: colorScheme,
+                                options: _landscape
+                                    ? null
+                                    : _autoHidingLyricsControls(
+                                        _transcriptOptionsButton(colorScheme),
+                                      ),
+                              )
                             : _lyricsSection(colorScheme, isActive: true),
                         onOpenLyrics: _toggleMaterialLyrics,
                         onOpenQueue: () =>
@@ -1735,6 +1746,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     translationOwner: this,
     onOpenChanged: _onLyricsOptionsOpenChanged,
   );
+
+  Widget _transcriptOptionsButton(ColorScheme colorScheme) =>
+      TranscriptOptionsButton(
+        colorScheme: colorScheme,
+        onOpenChanged: _onLyricsOptionsOpenChanged,
+      );
 
   void _onLyricsOptionsOpenChanged(bool open) {
     if (!mounted) return;

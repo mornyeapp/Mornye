@@ -114,7 +114,11 @@ void main() {
         expect(reader().lyrics.lines.single.text, 'The train');
         expect(reader().lyrics.lines.single.translation, 'Kereta');
         expect(reader().showTranslation, isTrue);
-        await tester.tap(findByTooltip('Hide Translation').first);
+        // The translation toggle sits in the menu, as in the lyrics menu.
+        await tester.tap(find.byKey(const ValueKey('transcript-options')));
+        await tester.pumpAndSettle();
+        expect(find.text('Chapters'), findsNothing);
+        await tester.tap(find.text('Hide Translation').last);
         await tester.pumpAndSettle();
         expect(reader().showTranslation, isFalse);
       },

@@ -240,6 +240,19 @@ Widget _controls(MediaItem item, {ColorScheme? scheme}) => Builder(
   },
 );
 
+/// The transcript with its options over the end of the text, as a computer
+/// and Material phones show it.
+Widget _transcript(PlaybackSeekPreview preview) => Builder(
+  builder: (context) {
+    final scheme = Theme.of(context).colorScheme;
+    return PlayerTranscript(
+      seekPreview: preview,
+      colorScheme: scheme,
+      options: TranscriptOptionsButton(colorScheme: scheme),
+    );
+  },
+);
+
 AppLocalizations _l10n(WidgetTester tester) =>
     AppLocalizations.of(tester.element(find.byType(Scaffold).first));
 
@@ -277,17 +290,22 @@ void main() {
           chapters: _chapters,
           settle: true,
           transcript: '[01:30.00]A sentence\n[01:35.00]Next sentence',
-          child: PlayerTranscript(seekPreview: preview),
+          child: _transcript(preview),
         );
         expect(find.byType(SyncedLyricsView), findsOneWidget);
+        // The text starts at once, with no title row above it.
+        expect(find.text('Transcript'), findsNothing);
         await tester.tap(find.text('A sentence', findRichText: true).first);
         await tester.pump();
         expect(player.calls, contains('seek:90'));
-        await tester.tap(find.text('Chapters'));
+        await tester.tap(find.byKey(const ValueKey('transcript-options')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Chapters').last);
         await tester.pumpAndSettle();
         expect(find.text('Opening'), findsOneWidget);
-        await tester.tap(find.text('Transcript'));
+        await tester.tapAt(const Offset(10, 10));
         await tester.pumpAndSettle();
+        expect(find.text('Opening'), findsNothing);
         expect(find.byType(SyncedLyricsView), findsOneWidget);
       },
     );
@@ -303,9 +321,11 @@ void main() {
           item: _episode,
           player: _Player(),
           settle: true,
-          child: PlayerTranscript(seekPreview: preview),
+          child: _transcript(preview),
         );
-        expect(find.text('Import subtitles'), findsOneWidget);
+        expect(find.text('Import Subtitles'), findsOneWidget);
+        // Without a transcript or chapters the menu has nothing to add.
+        expect(find.byKey(const ValueKey('transcript-options')), findsNothing);
         await tester.tap(find.text('Download Whisper Base (60 MB)'));
         await tester.pumpAndSettle();
         expect(find.textContaining('Hugging Face'), findsOneWidget);
