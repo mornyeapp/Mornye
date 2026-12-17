@@ -444,6 +444,24 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       _slideSelectItems = filteredUnifiedItems;
       _slideSelectItemIds = [for (final item in filteredUnifiedItems) item.id];
     }
+    PinnedRowLayout? songLayout() {
+      // Downloads and collection shortcuts have independent row heights.
+      if (leadCount != 0 || collectionCount != 0) return null;
+      return (
+        items: filteredUnifiedItems,
+        style: (
+          Theme.of(context),
+          Localizations.localeOf(context),
+          Directionality.of(context),
+          MediaQuery.textScalerOf(context),
+          MediaQuery.boldTextOf(context),
+          _sortMode,
+          _libraryQualityLabelMode,
+          _isSelectionMode,
+        ),
+      );
+    }
+
     Widget trackTile(UnifiedLibraryItem item, {required bool grid}) {
       // The first hold, and a hold on a selected song, drags to a playlist;
       // any other hold selects and follows the finger over more songs.
@@ -808,6 +826,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             _buildSectionedTrackSlivers(
               context: context,
               items: filteredUnifiedItems,
+              rowLayout: songLayout(),
               leadCount: leadCount,
               leadBuilder: leadListCell,
               rowBuilder: (index) =>
@@ -818,6 +837,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
               sliver: PinnedSectionSliverList(
                 headerIndexes: const [],
+                rowLayout: songLayout(),
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     if (index < collectionCount) {

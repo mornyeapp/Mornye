@@ -184,6 +184,61 @@ void main() {
     });
   }
 
+  testWidgets('appending a page reuses only unchanged song measurements', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final built = <int>[];
+    final songs = List.generate(600, (_) => Object());
+    Widget page(List<Object> rows, {double height = 50}) => MaterialApp(
+      home: CustomScrollView(
+        controller: controller,
+        slivers: [
+          PinnedSectionSliverList(
+            headerIndexes: [0, if (rows.length > 300) 301],
+            rowLayout: (items: rows, style: height),
+            delegate: SliverChildBuilderDelegate((context, index) {
+              built.add(index);
+              if (index == 0 || index == 301) {
+                return SizedBox(height: 40, child: Text('Header $index'));
+              }
+              final row = index > 301 ? index - 2 : index - 1;
+              return SizedBox(
+                height: identical(songs[row], rows[row]) ? height : 100,
+                child: Text('Song $row'),
+              );
+            }, childCount: rows.length + (rows.length > 300 ? 2 : 1)),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(page(songs.sublist(0, 300)));
+    controller.jumpTo(14040);
+    await tester.pump();
+    await tester.pumpWidget(page(songs));
+    built.clear();
+    controller.jumpTo(7040.25);
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Song 140')).dy, -0.25);
+    expect(built.length, lessThan(25));
+
+    controller.jumpTo(0);
+    await tester.pump();
+    final edited = List<Object>.of(songs)..[90] = Object();
+    await tester.pumpWidget(page(edited));
+    controller.jumpTo(7090.25);
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Song 140')).dy, -0.25);
+
+    controller.jumpTo(0);
+    await tester.pump();
+    await tester.pumpWidget(page(edited, height: 60));
+    controller.jumpTo(6080.25);
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Song 100')).dy, -0.25);
+  });
+
   testWidgets('a new delegate forgets measurements of offscreen rows', (
     tester,
   ) async {

@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// Immutable items in display order, excluding section headers, and the
+/// inputs that affect their heights. Omit for lists with unrelated lead rows.
+typedef PinnedRowLayout = ({List<Object> items, Object style});
+
 /// A vertical lazy list whose section headers pin and push one another away.
 ///
 /// Only the active header is retained outside the viewport. Headers and rows
@@ -13,21 +17,30 @@ class PinnedSectionSliverList extends SliverList {
     super.key,
     required super.delegate,
     required this.headerIndexes,
+    this.rowLayout,
   });
 
   /// Sorted indexes of header children in [delegate].
   final List<int> headerIndexes;
+
+  /// Allows the measured prefix to survive an append of more of the same
+  /// kind of row. Other lists start over when the delegate changes.
+  final PinnedRowLayout? rowLayout;
 
   @override
   RenderSliverList createRenderObject(BuildContext context) =>
       _RenderPinnedSectionList(
         childManager: context as SliverMultiBoxAdaptorElement,
         headerIndexes: headerIndexes,
+        rowLayout: rowLayout,
       );
 
   @override
   void updateRenderObject(BuildContext context, RenderSliverList renderObject) {
-    (renderObject as _RenderPinnedSectionList).updateSections(headerIndexes);
+    (renderObject as _RenderPinnedSectionList).updateSections(
+      headerIndexes,
+      rowLayout,
+    );
   }
 }
 
@@ -36,9 +49,12 @@ class _RenderPinnedSectionList extends RenderSliverList
   _RenderPinnedSectionList({
     required super.childManager,
     required List<int> headerIndexes,
-  }) : _headerIndexes = headerIndexes;
+    required PinnedRowLayout? rowLayout,
+  }) : _headerIndexes = headerIndexes,
+       _rowLayout = rowLayout;
 
   List<int> _headerIndexes;
+  PinnedRowLayout? _rowLayout;
   RenderBox? _header;
   double? _pinnedOffset;
 
@@ -48,12 +64,47 @@ class _RenderPinnedSectionList extends RenderSliverList
   double? _measuredWidth;
   bool _layingOut = false;
 
-  void updateSections(List<int> value) {
-    // A new delegate can replace offscreen songs without moving any header.
-    _rowEnds.clear();
+  bool _keepsPrefix(List<int> headers, PinnedRowLayout? layout) {
+    final old = _rowLayout;
+    if (old == null || layout == null || old.style != layout.style) {
+      return false;
+    }
+    if (headers.length < _headerIndexes.length ||
+        layout.items.length < old.items.length) {
+      return false;
+    }
+    for (var i = 0; i < _headerIndexes.length; i++) {
+      if (headers[i] != _headerIndexes[i]) return false;
+    }
+    final previousCount = old.items.length + _headerIndexes.length;
+    if (headers.length > _headerIndexes.length &&
+        headers[_headerIndexes.length] < previousCount) {
+      return false;
+    }
+    if (identical(layout.items, old.items)) return true;
+    // Compare only through the measured rows and their next neighbour.
+    // A section ending at that boundary changes its last card's margin.
+    final count = math.min(old.items.length, _rowEnds.length + 1);
+    for (var i = 0; i < count; i++) {
+      if (!identical(layout.items[i], old.items[i])) return false;
+    }
+    return true;
+  }
+
+  void updateSections(List<int> value, PinnedRowLayout? layout) {
+    if (_rowEnds.isNotEmpty) {
+      if (!_keepsPrefix(value, layout)) {
+        _rowEnds.clear();
+      } else if (_rowEnds.length ==
+          _rowLayout!.items.length + _headerIndexes.length) {
+        // The final card can lose its trailing group margin on append.
+        _rowEnds.removeLast();
+      }
+    }
+    _rowLayout = layout;
     if (listEquals(value, _headerIndexes)) return;
     _headerIndexes = value;
-    markNeedsLayout();
+    super.markNeedsLayout();
   }
 
   // Return the slot in the sorted header list, so one search gives us
@@ -89,7 +140,16 @@ class _RenderPinnedSectionList extends RenderSliverList
   void markNeedsLayout() {
     // A child can request a new layout after its text or size changes.
     // Inserting and removing rows during layout also marks the list dirty.
-    if (!_layingOut) _rowEnds.clear();
+    if (!_layingOut && _rowEnds.isNotEmpty) {
+      final first = firstChild;
+      if (_rowLayout == null || first == null) {
+        _rowEnds.clear();
+      } else {
+        // A mounted child may have changed. The immutable rows before it
+        // still have the same data and layout inputs.
+        _rowEnds.length = math.min(_rowEnds.length, indexOf(first));
+      }
+    }
     super.markNeedsLayout();
   }
 

@@ -179,6 +179,7 @@ extension _QueueTabSections on _QueueTabState {
   Widget _buildSectionedTrackSlivers({
     required BuildContext context,
     required List<UnifiedLibraryItem> items,
+    required PinnedRowLayout? rowLayout,
     required Widget Function(int index) rowBuilder,
     required int leadCount,
     required Widget Function(int index) leadBuilder,
@@ -188,6 +189,7 @@ extension _QueueTabSections on _QueueTabState {
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
       sliver: _LibrarySectionList(
         sections: sections,
+        rowLayout: rowLayout,
         leadCount: leadCount,
         leadBuilder: leadBuilder,
         rowBuilder: (index, section) => TrackCardSegment.at(
@@ -694,11 +696,13 @@ class _LibrarySectionList extends StatelessWidget {
   const _LibrarySectionList({
     required this.sections,
     required this.rowBuilder,
+    this.rowLayout,
     this.leadCount = 0,
     this.leadBuilder,
   });
 
   final List<_LibrarySection> sections;
+  final PinnedRowLayout? rowLayout;
   final Widget Function(int index, _LibrarySection section) rowBuilder;
   final int leadCount;
   final Widget Function(int index)? leadBuilder;
@@ -715,6 +719,7 @@ class _LibrarySectionList extends StatelessWidget {
     }
     return PinnedSectionSliverList(
       headerIndexes: headers,
+      rowLayout: rowLayout,
       delegate: SliverChildBuilderDelegate((context, index) {
         if (index < leadCount) return leadBuilder!(index);
         var low = 0;
