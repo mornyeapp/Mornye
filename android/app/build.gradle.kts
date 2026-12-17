@@ -49,7 +49,9 @@ val rustAndroidAbis = providers.environmentVariable("MORNYE_RUST_ANDROID_ABIS")
     .get()
     .split(",")
 val supportedRustAndroidAbis = setOf("arm64-v8a", "armeabi-v7a")
-val discordSdkEnabled = providers.environmentVariable("MORNYE_DISCORD_SDK").orElse("1").get() != "0"
+val discordSdk = file("../../third_party/mornye_discord/sdk/discord_partner_sdk.aar")
+val discordSdkEnabled = providers.environmentVariable("MORNYE_DISCORD_SDK").orElse("1").get() != "0" &&
+    discordSdk.isFile
 require(rustAndroidAbis.size == rustAndroidAbis.toSet().size) {
     "MORNYE_RUST_ANDROID_ABIS must not contain duplicate ABIs"
 }
@@ -119,8 +121,12 @@ android {
         java.srcDir(dolbyDecoderDir.get().dir("java").asFile)
         jniLibs.srcDir(dolbyDecoderDir.get().dir("jni").asFile)
         java.srcDir("src/rust/kotlin")
+        java.srcDir(if (discordSdkEnabled) "src/discord/kotlin" else "src/noDiscord/kotlin")
         java.srcDir(rustBackendDir.resolve("target/bindings/kotlin"))
         jniLibs.srcDir(rustBackendDir.resolve("target/android/jniLibs"))
+    }
+    if (discordSdkEnabled) {
+        sourceSets.getByName("androidTest").java.srcDir("src/discordAndroidTest/kotlin")
     }
 
     compileOptions {
@@ -262,8 +268,7 @@ flutter {
 
 dependencies {
     compileOnly("org.checkerframework:checker-qual:4.5.0")
-    val discordSdk = file("../../third_party/mornye_discord/sdk/discord_partner_sdk.aar")
-    if (discordSdkEnabled && discordSdk.exists()) {
+    if (discordSdkEnabled) {
         implementation(files(discordSdk))
     }
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
