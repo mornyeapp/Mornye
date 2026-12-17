@@ -83,6 +83,13 @@ void main() {
         );
         await tester.pumpAndSettle();
         expect(find.text(title), findsWidgets);
+        // Moving the bottom bar leaves the track content in place.
+        final scroll = find.byType(CustomScrollView).first;
+        final details = tester.widget(scroll);
+        addTearDown(tester.view.resetPadding);
+        tester.view.padding = const FakeViewPadding(bottom: 96);
+        await tester.pump();
+        expect(tester.widget(scroll), same(details));
         title = 'Edited title';
         await tester.runAsync(
           () => SourceMetadataEvents.instance.publish(item.filePath),

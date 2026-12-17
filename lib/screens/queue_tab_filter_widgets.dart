@@ -1,5 +1,22 @@
 part of 'queue_tab.dart';
 
+// The shell changes its bottom padding as the player and navigation bar
+// move. Only the thumb and NavBarSliverSpacer need to follow that inset.
+Widget _libraryPageScroller({
+  required String? Function(double fraction) labelAt,
+  required Widget child,
+}) => Builder(
+  builder: (context) {
+    final padding = MediaQuery.paddingOf(context);
+    return LibraryFastScroller(
+      topPadding: padding.top + kToolbarHeight,
+      bottomPadding: padding.bottom,
+      labelAt: labelAt,
+      child: child,
+    );
+  },
+);
+
 extension _QueueTabFilterWidgets on _QueueTabState {
   /// Count text left, action buttons right, always on one line; on narrow
   /// widths the buttons scale down instead of truncating the count.
@@ -930,12 +947,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         hasMoreLibrary: hasMoreLibrary,
         isPageLoading: isPageLoading,
       ),
-      child: LibraryFastScroller(
-        topPadding: MediaQuery.paddingOf(context).top + kToolbarHeight,
-        bottomPadding: context.navBarBottomInset,
-        labelAt: labelAt,
-        child: content,
-      ),
+      child: _libraryPageScroller(labelAt: labelAt, child: content),
     );
 
     if (historyViewMode != 'grid') return scrollAwareContent;

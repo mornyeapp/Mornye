@@ -553,9 +553,7 @@ extension _QueueTabSections on _QueueTabState {
             }
             return false;
           },
-          child: LibraryFastScroller(
-            topPadding: MediaQuery.paddingOf(context).top + kToolbarHeight,
-            bottomPadding: context.navBarBottomInset,
+          child: _libraryPageScroller(
             // Artist totals are unknown; the thumb spans the loaded rows.
             labelAt: (fraction) => entries.isEmpty
                 ? null
@@ -645,9 +643,7 @@ extension _QueueTabSections on _QueueTabState {
             const NavBarSliverSpacer(),
           ],
         );
-        return LibraryFastScroller(
-          topPadding: MediaQuery.paddingOf(context).top + kToolbarHeight,
-          bottomPadding: context.navBarBottomInset,
+        return _libraryPageScroller(
           labelAt: (fraction) => entries.isEmpty
               ? null
               : _sectionInitial(

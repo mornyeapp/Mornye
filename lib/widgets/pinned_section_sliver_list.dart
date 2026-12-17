@@ -27,7 +27,7 @@ class PinnedSectionSliverList extends SliverList {
 
   @override
   void updateRenderObject(BuildContext context, RenderSliverList renderObject) {
-    (renderObject as _RenderPinnedSectionList).headerIndexes = headerIndexes;
+    (renderObject as _RenderPinnedSectionList).updateSections(headerIndexes);
   }
 }
 
@@ -42,7 +42,15 @@ class _RenderPinnedSectionList extends RenderSliverList
   RenderBox? _header;
   double? _pinnedOffset;
 
-  set headerIndexes(List<int> value) {
+  // Exact end offsets of the contiguous prefix already scrolled past.
+  // Keep the numbers only. A row can include a cover and live playback UI.
+  final _rowEnds = <double>[];
+  double? _measuredWidth;
+  bool _layingOut = false;
+
+  void updateSections(List<int> value) {
+    // A new delegate can replace offscreen songs without moving any header.
+    _rowEnds.clear();
     if (listEquals(value, _headerIndexes)) return;
     _headerIndexes = value;
     markNeedsLayout();
@@ -78,20 +86,84 @@ class _RenderPinnedSectionList extends RenderSliverList
   }
 
   @override
+  void markNeedsLayout() {
+    // A child can request a new layout after its text or size changes.
+    // Inserting and removing rows during layout also marks the list dirty.
+    if (!_layingOut) _rowEnds.clear();
+    super.markNeedsLayout();
+  }
+
+  @override
+  void collectGarbage(int leadingGarbage, int trailingGarbage) {
+    // RenderSliverList has just laid out these rows, even on a long jump.
+    var child = firstChild;
+    for (var i = 0; i < leadingGarbage && child != null; i++) {
+      final index = indexOf(child);
+      if (index > _rowEnds.length) break;
+      final offset = super.childScrollOffset(child);
+      if (offset == null || !child.hasSize) break;
+      final end = offset + child.size.height;
+      if (index < _rowEnds.length && _rowEnds[index] != end) {
+        _rowEnds.length = index;
+      }
+      if (index == _rowEnds.length) _rowEnds.add(end);
+      child = childAfter(child);
+    }
+    super.collectGarbage(leadingGarbage, trailingGarbage);
+  }
+
+  void _resumeMeasuredRange() {
+    final first = firstChild;
+    if (first == null) return;
+    final start = constraints.scrollOffset + constraints.cacheOrigin;
+    final end = start + constraints.remainingCacheExtent;
+    if ((childScrollOffset(first) ?? 0) >= end && indexOf(first) > 0) {
+      // The start is always known, even immediately after a data change.
+      if (start == 0) {
+        super.collectGarbage(0, childCount);
+        return;
+      }
+      if (_rowEnds.isEmpty || _rowEnds.last < start) return;
+    } else {
+      final last = indexOf(lastChild!);
+      if (last >= _rowEnds.length || _rowEnds[last] >= start) return;
+    }
+
+    // The old and new cache ranges are disjoint. Start at the first row
+    // ending at or past the target, or walk on from the last known offset.
+    var low = 0;
+    var high = _rowEnds.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (_rowEnds[mid] < start) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    super.collectGarbage(0, childCount);
+    if (low > 0) addInitialChild(index: low, layoutOffset: _rowEnds[low - 1]);
+  }
+
+  @override
   void performLayout() {
     assert(constraints.axisDirection == AxisDirection.down);
     assert(constraints.growthDirection == GrowthDirection.forward);
-    _pinnedOffset = null;
-    // Search and the fast scroller can jump straight back to the start.
-    // When the old rows are all past the new cache, let SliverList start
-    // at zero instead of building every intervening row in reverse.
-    final first = firstChild;
-    if (first != null &&
-        constraints.scrollOffset + constraints.cacheOrigin == 0 &&
-        (childScrollOffset(first) ?? 0) >= constraints.remainingCacheExtent &&
-        indexOf(first) > 0) {
-      collectGarbage(0, childCount);
+    if (_measuredWidth != constraints.crossAxisExtent) {
+      _rowEnds.clear();
+      _measuredWidth = constraints.crossAxisExtent;
     }
+    _layingOut = true;
+    try {
+      _layoutRows();
+    } finally {
+      _layingOut = false;
+    }
+  }
+
+  void _layoutRows() {
+    _pinnedOffset = null;
+    _resumeMeasuredRange();
     super.performLayout();
     if (geometry!.scrollOffsetCorrection != null) return;
     if (_headerIndexes.isEmpty && _header == null) return;

@@ -153,6 +153,12 @@ void main() {
                   .widgetList<AppSlider>(find.byType(AppSlider))
                   .firstWhere((slider) => slider.semanticLabel == 'Bass');
         final bassSlider = bass();
+        // The shell can shrink or expand under an open equalizer.
+        tester.view.padding = const FakeViewPadding(bottom: 96);
+        await tester.pump();
+        expect(tester.widget<Scaffold>(find.byType(Scaffold)), same(page));
+        expect(tester.widget(picker), same(bandPicker));
+        expect(bass(), same(bassSlider));
         final gainSlider = mornye
             ? tester
                   .widgetList<MornyeLevelSlider>(find.byType(MornyeLevelSlider))

@@ -40,6 +40,7 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
+import 'package:mornye/widgets/library_fast_scroller.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -344,6 +345,45 @@ void main() {
       )
       .hitTestable();
 
+  for (final (view, mornye) in [
+    ('grid', false),
+    ('list', false),
+    ('list', true),
+  ]) {
+    testWidgets('the Library $view keeps its songs when the bottom bar moves '
+        '(Mornye: $mornye)', (tester) async {
+      await pumpLibrary(
+        tester,
+        mornye: mornye,
+        size: const Size(412, 915),
+        dates: List.filled(90, DateTime(2026, 1, 12)),
+        settings: AppSettings(
+          defaultLibraryView: 'all',
+          historyViewMode: view,
+          listeningStatisticsEnabled: false,
+        ),
+      );
+      final card = view == 'grid' ? TrackGridCard : TrackCard;
+      expect(find.byType(card), findsWidgets);
+      var builds = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        if (element.widget.runtimeType == card) builds++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      for (final height in [80.0, 112.0, 144.0, 96.0, 0.0]) {
+        tester.view.padding = FakeViewPadding(bottom: height);
+        await tester.pump(const Duration(milliseconds: 16));
+        final thumb = tester.widget<LibraryFastScroller>(
+          find.byType(LibraryFastScroller),
+        );
+        expect(thumb.bottomPadding, height);
+      }
+      expect(builds, 0);
+    });
+  }
+
   for (final mornye in [false, true]) {
     testWidgets('the Library search button skips distant songs '
         '(Mornye: $mornye)', (tester) async {
@@ -378,6 +418,13 @@ void main() {
       expect(find.text(first.title), findsOneWidget);
       expect(built, contains(first.title));
       expect(built.length, lessThan(25));
+
+      // A second drag can resume inside the range measured before search.
+      built.clear();
+      scroll.innerController.jumpTo(8000.25);
+      await tester.pump();
+      expect(find.text(first.title), findsNothing);
+      expect(built.length, inInclusiveRange(1, 24));
     });
   }
 

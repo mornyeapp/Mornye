@@ -95,6 +95,53 @@ void main() {
   });
 
   for (final pinned in [true, false]) {
+    testWidgets('scrubbing a measured range skips variable-height rows '
+        '(pinned: $pinned)', (tester) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final built = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CustomScrollView(
+            controller: controller,
+            slivers: [
+              PinnedSectionSliverList(
+                headerIndexes: pinned ? const [0, 60, 180] : const [],
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  built.add(index);
+                  return SizedBox(
+                    height: index.isEven ? 50 : 70,
+                    child: Text('Row $index'),
+                  );
+                }, childCount: 300),
+              ),
+            ],
+          ),
+        ),
+      );
+      // The first pass measures every row, including the ones skipped over.
+      controller.jumpTo(15000);
+      await tester.pump();
+      for (final index in [120, 208, 45, 226]) {
+        built.clear();
+        final offset = (index ~/ 2) * 120 + (index.isOdd ? 50 : 0);
+        controller.jumpTo(offset + 0.25);
+        await tester.pump();
+        final row = find.text('Row $index');
+        expect(tester.getTopLeft(row).dy, -0.25);
+        if (pinned) {
+          final header = index >= 180
+              ? 180
+              : index >= 60
+              ? 60
+              : 0;
+          final pinnedRow = find.text('Row $header', skipOffstage: false);
+          expect(tester.getTopLeft(pinnedRow).dy, 0);
+        }
+        expect(built.length, lessThan(25));
+      }
+    });
+
     testWidgets('returning to search skips distant rows (pinned: $pinned)', (
       tester,
     ) async {
@@ -136,6 +183,95 @@ void main() {
       expect(find.text('Item 180', skipOffstage: false), findsNothing);
     });
   }
+
+  testWidgets('a new delegate forgets measurements of offscreen rows', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    Widget songs(double height) => MaterialApp(
+      home: CustomScrollView(
+        controller: controller,
+        slivers: [
+          PinnedSectionSliverList(
+            headerIndexes: const [],
+            delegate: SliverChildBuilderDelegate(
+              (_, index) => SizedBox(
+                height: index < 40 ? 50 : height,
+                child: Text('Row $index'),
+              ),
+              childCount: 300,
+            ),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpWidget(songs(50));
+    controller.jumpTo(12000);
+    await tester.pump();
+    controller.jumpTo(0);
+    await tester.pump();
+    // Only offscreen items change. Row 100 starts at 40 * 50 + 60 * 80.
+    await tester.pumpWidget(songs(80));
+    controller.jumpTo(6800);
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Row 100')).dy, 0);
+  });
+
+  testWidgets('resizing and text scaling invalidate measured heights', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    addTearDown(tester.view.reset);
+    final scale = ValueNotifier(1.0);
+    addTearDown(scale.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ValueListenableBuilder<double>(
+          valueListenable: scale,
+          builder: (_, value, child) => MediaQuery(
+            data: MediaQueryData(textScaler: TextScaler.linear(value)),
+            child: child!,
+          ),
+          child: CustomScrollView(
+            controller: controller,
+            slivers: [
+              PinnedSectionSliverList(
+                headerIndexes: const [],
+                delegate: SliverChildBuilderDelegate(
+                  (_, index) => LayoutBuilder(
+                    builder: (context, constraints) => SizedBox(
+                      height: MediaQuery.textScalerOf(
+                        context,
+                      ).scale(constraints.maxWidth < 500 ? 60 : 50),
+                      child: Text('Row $index'),
+                    ),
+                  ),
+                  childCount: 300,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    Future<void> visit(double offset, int index) async {
+      controller.jumpTo(offset);
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('Row $index')).dy, 0);
+      controller.jumpTo(0);
+      await tester.pump();
+    }
+
+    await visit(12000, 240);
+    tester.view.physicalSize = const Size(400, 600);
+    await tester.pump();
+    await visit(12000, 200);
+    scale.value = 1.25;
+    await tester.pump();
+    await visit(12000, 160);
+  });
 
   testWidgets('returning to the top keeps overlapping and kept-alive rows', (
     tester,
