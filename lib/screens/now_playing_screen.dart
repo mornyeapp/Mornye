@@ -1037,12 +1037,22 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                   colorScheme: colorScheme,
                                   width: PlayerPlaybackModeToolbar.segmentWidth,
                                 ),
+                                // A pill like the lyrics toggle of a song.
                                 ExpressiveIconButton(
+                                  key: const ValueKey(
+                                    'material-transcript-toggle',
+                                  ),
                                   tooltip: _currentPage == 1
                                       ? context.l10n.nowPlayingTabPlayer
                                       : context.l10n.nowPlayingTranscript,
                                   selected: _showsPage(1),
                                   width: PlayerPlaybackModeToolbar.segmentWidth,
+                                  foregroundColor: _showsPage(1)
+                                      ? colorScheme.onPrimaryContainer
+                                      : colorScheme.onSurfaceVariant,
+                                  backgroundColor: _showsPage(1)
+                                      ? colorScheme.primaryContainer
+                                      : colorScheme.surfaceContainerHigh,
                                   icon: const AppIcon(Icons.subtitles_outlined),
                                   onPressed: _toggleMaterialLyrics,
                                 ),

@@ -426,8 +426,11 @@ class PlayerPlaybackControls extends ConsumerWidget {
                         colorScheme: colorScheme,
                       )
                     : spoken
+                    // Quieter fills than the seconds skips, like the footer's.
                     ? ExpressiveIconButton(
+                        key: const ValueKey('spoken-previous'),
                         foregroundColor: colorScheme.onSurfaceVariant,
+                        backgroundColor: colorScheme.surfaceContainerHigh,
                         tooltip: previousTooltip,
                         icon: const Icon(Icons.skip_previous),
                         onPressed: controller.previous,
@@ -440,7 +443,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
                       )
                     : spoken
                     ? ExpressiveIconButton(
+                        key: const ValueKey('spoken-next'),
                         foregroundColor: colorScheme.onSurfaceVariant,
+                        backgroundColor: colorScheme.surfaceContainerHigh,
                         tooltip: nextTooltip,
                         icon: const Icon(Icons.skip_next),
                         onPressed: controller.next,

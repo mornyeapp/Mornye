@@ -372,8 +372,32 @@ void main() {
           ),
         );
         await settlePlayer(tester);
+        // Material portrait keeps the lyrics toggle's pill for transcripts.
+        final pill = !mornye && size.width < size.height;
+        Color? fill() => tester
+            .widget<ExpressiveIconButton>(
+              find.byKey(const ValueKey('material-transcript-toggle')),
+            )
+            .backgroundColor;
+        final closedFill = pill ? fill() : null;
+        if (pill) {
+          expect(closedFill, isNotNull);
+          // Chapter skips at the transport's ends are pills too.
+          for (final key in ['spoken-previous', 'spoken-next']) {
+            expect(
+              tester
+                  .widget<ExpressiveIconButton>(find.byKey(ValueKey(key)))
+                  .backgroundColor,
+              isNotNull,
+            );
+          }
+        }
         await tester.tap(findByTooltip('Transcript').first);
         await settlePlayer(tester);
+        if (pill) {
+          expect(fill(), isNotNull);
+          expect(fill(), isNot(closedFill));
+        }
         expect(find.byType(PlayerTranscript), findsOneWidget);
         expect(find.byType(SyncedLyricsView), findsOneWidget);
         expect(find.byType(PlayerLyricsSection), findsNothing);
