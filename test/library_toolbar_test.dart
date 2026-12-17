@@ -518,15 +518,21 @@ void main() {
         }
       };
       addTearDown(() => debugOnRebuildDirtyWidget = saved);
-      scroll.innerController.jumpTo(12000.25);
-      await tester.pump();
-      debugOnRebuildDirtyWidget = saved;
       final cards = find.byType(TrackCard, skipOffstage: false);
-      expect(covers.length, inInclusiveRange(1, 30));
-      for (final card in tester.widgetList<TrackCard>(cards)) {
-        expect(card.leading, isA<Hero>());
-        expect(card.onTap, isNotNull);
+      // Follow a long jump with a smaller one just beyond the cache.
+      for (final offset in [12000.25, 13900.25]) {
+        covers.clear();
+        scroll.innerController.jumpTo(offset);
+        await tester.pump();
+        final retained = tester.widgetList<TrackCard>(cards).toList();
+        expect(retained.length, inInclusiveRange(1, 30));
+        expect(covers.length, inInclusiveRange(1, retained.length + 1));
+        for (final card in retained) {
+          expect(card.leading, isA<Hero>());
+          expect(card.onTap, isNotNull);
+        }
       }
+      debugOnRebuildDirtyWidget = saved;
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text(first.title), findsNothing);
 

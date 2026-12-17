@@ -203,7 +203,9 @@ class _RenderPinnedSectionList extends RenderSliverList
     }
     final start = constraints.scrollOffset + constraints.cacheOrigin;
     final gap = start - (childScrollOffset(after)! + after.size.height);
-    if (gap <= constraints.viewportMainAxisExtent) return insert();
+    // Near the cache, prefer the full card. The previous height only
+    // chooses the builder. Each new row still gets its own measurement.
+    if (gap <= after.size.height) return insert();
 
     _measuring = true;
     final RenderBox? child;
