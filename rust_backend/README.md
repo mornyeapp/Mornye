@@ -124,7 +124,8 @@ python scripts/build_ipadic.py /path/to/downloads/lindera-ipadic-7.4.2.zip
 python scripts/build_japanese_readings.py /path/to/downloads
 (cd rust_backend && cargo test --locked -p mornye-mobile --lib native_japanese)
 (cd rust_backend && cargo test --locked -p mornye-desktop --test c_abi japanese_readings)
-flutter test test/japanese_readings_test.dart test/lyrics_translation_provider_test.dart
+flutter test test/japanese_readings_test.dart \
+  test/lyrics_translation_romanization_test.dart test/lyrics_translation_provider_test.dart
 ```
 
 For a dictionary upgrade, review the field layout, input checksums and
