@@ -437,8 +437,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
           else
             _buildTrackList(context),
         ],
-        selectionBar: showsSelectionBar
-            ? _buildSelectionBar(context, ids)
+        selectionBarBuilder: showsSelectionBar
+            ? _selectionBarBuilder(context, ids)
             : null,
       ),
     );
@@ -446,7 +446,10 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
 
   /// The Library selection bar of the album pages: playback, FLAC upgrade,
   /// re-enrich, convert, ReplayGain and delete.
-  Widget _buildSelectionBar(BuildContext context, List<String> ids) {
+  CollectionSelectionBarBuilder _selectionBarBuilder(
+    BuildContext context,
+    List<String> ids,
+  ) {
     final items = _selectedItems;
     final allSelected = ids.isNotEmpty && selectedIds.length == ids.length;
     final flacEligible = items.every((item) => item.localItem != null)
@@ -458,12 +461,12 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 item.localItem!,
           ]
         : const <LocalLibraryItem>[];
-    return LibraryTrackSelectionBar(
+    return (bottomPadding) => LibraryTrackSelectionBar(
       selectedCount: selectedIds.length,
       allSelected: allSelected,
       onClose: exitSelectionMode,
       onToggleSelectAll: allSelected ? exitSelectionMode : () => selectAll(ids),
-      bottomPadding: MediaQuery.paddingOf(context).bottom,
+      bottomPadding: bottomPadding,
       playbackActions: LibrarySelectionPlaybackActions(
         items: items,
         onClose: exitSelectionMode,

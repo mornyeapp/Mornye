@@ -1317,7 +1317,7 @@ void main() {
           bottomInset: 0,
           appBar: const SliverToBoxAdapter(child: SizedBox(height: 10)),
           slivers: const [SliverToBoxAdapter(child: Text('content'))],
-          selectionBar: const Text('selection-bar'),
+          selectionBarBuilder: (_) => const Text('selection-bar'),
         ),
       );
 
@@ -1337,6 +1337,7 @@ void main() {
     testWidgets('reserves the measured height of a multi-row selection bar', (
       tester,
     ) async {
+      var barBuilds = 0;
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light(),
@@ -1347,12 +1348,16 @@ void main() {
             bottomInset: 0,
             appBar: const SliverToBoxAdapter(child: SizedBox(height: 10)),
             slivers: const [SliverToBoxAdapter(child: Text('content'))],
-            selectionBar: const SizedBox(height: 260),
+            selectionBarBuilder: (_) {
+              barBuilds++;
+              return const SizedBox(height: 260);
+            },
           ),
         ),
       );
       await tester.pumpAndSettle();
 
+      expect(barBuilds, 1);
       expect(
         tester
             .getSize(find.byKey(const ValueKey('collection-selection-spacer')))
@@ -1396,7 +1401,7 @@ void main() {
       final source = playlist.readAsStringSync();
 
       expect(source, contains('SelectionModeMixin<PlaylistScreen>'));
-      expect(source, contains('SelectionBottomBar('));
+      expect(source, contains('selectionBarBuilder:'));
       expect(source, contains('isSelectionMode: isSelectionMode'));
     });
   });

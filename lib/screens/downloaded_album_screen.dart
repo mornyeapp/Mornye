@@ -321,10 +321,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     final qualityLabelMode = ref.watch(
       settingsProvider.select((s) => s.libraryQualityLabelMode),
     );
-    final bottomPadding = isSelectionMode
-        ? MediaQuery.paddingOf(context).bottom
-        : 0.0;
-
     return DesktopListScope(
       onSelectAll: tracks.isEmpty
           ? null
@@ -379,7 +375,9 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
               genres: [for (final item in tracks) item.genre],
             ),
         ],
-        selectionBar: _buildSelectionBottomBar(tracks, bottomPadding),
+        selectionBarBuilder: showsSelectionBar
+            ? _selectionBarBuilder(tracks)
+            : null,
       ),
     );
   }
@@ -1075,14 +1073,14 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     ];
   }
 
-  Widget _buildSelectionBottomBar(
+  CollectionSelectionBarBuilder _selectionBarBuilder(
     List<DownloadHistoryItem> tracks,
-    double bottomPadding,
   ) {
     final allSelected =
         selectedIds.length == tracks.length && tracks.isNotEmpty;
+    final selectedUnified = _selectedUnifiedItems(tracks);
 
-    return LibraryTrackSelectionBar(
+    return (bottomPadding) => LibraryTrackSelectionBar(
       selectedCount: selectedIds.length,
       allSelected: allSelected,
       onClose: exitSelectionMode,
@@ -1092,7 +1090,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       bottomPadding: bottomPadding,
       albumDelete: true,
       playbackActions: LibrarySelectionPlaybackActions(
-        items: _selectedUnifiedItems(tracks),
+        items: selectedUnified,
         onClose: exitSelectionMode,
       ),
       onReEnrich: () => _reEnrichSelected(tracks),

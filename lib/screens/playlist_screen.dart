@@ -102,11 +102,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         _tracks[index],
   ];
 
-  Widget _buildSelectionBottomBar(
+  CollectionSelectionBarBuilder _selectionBarBuilder(
     BuildContext context,
     ColorScheme colorScheme,
     List<String> ids,
-    double bottomPadding,
   ) {
     final selectedCount = selectedIds.length;
     final download = SelectionActionButton(
@@ -115,7 +114,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       onPressed: selectedCount == 0 ? null : _downloadSelected,
       colorScheme: colorScheme,
     );
-    return buildSelectionBar(
+    return (bottomPadding) => buildSelectionBar(
       ids: ids,
       bottomPadding: bottomPadding,
       // A Mornye computer keeps the capsule at its own width.
@@ -272,10 +271,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
 
   Widget _buildPage(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bottomPadding = isSelectionMode
-        ? MediaQuery.paddingOf(context).bottom
-        : 0.0;
-
     _selection.update(_tracks);
     final ids = _selection.ids;
     slideSelectIds = ids;
@@ -295,12 +290,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         scrollController: scrollController,
         isSelectionMode: isSelectionMode,
         onExitSelectionMode: exitSelectionMode,
-        selectionBar: _buildSelectionBottomBar(
-          context,
-          colorScheme,
-          ids,
-          bottomPadding,
-        ),
+        selectionBarBuilder: isSelectionMode
+            ? _selectionBarBuilder(context, colorScheme, ids)
+            : null,
         appBar: _buildAppBar(context, colorScheme),
         slivers: [
           // The desktop table fades in once over its skeleton's place;

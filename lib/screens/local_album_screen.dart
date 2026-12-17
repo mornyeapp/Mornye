@@ -375,9 +375,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
         ),
       ),
     );
-    final bottomPadding = isSelectionMode
-        ? MediaQuery.paddingOf(context).bottom
-        : 0.0;
     final ranks = ref.watch(albumTrackRanksProvider(_sortKey));
     if (!mapEquals(ranks, _trackRanks)) {
       _trackRanks = ranks;
@@ -474,7 +471,9 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             ),
         ],
       ],
-      selectionBar: _buildSelectionBottomBar(tracks, bottomPadding),
+      selectionBarBuilder: showsSelectionBar
+          ? _selectionBarBuilder(tracks)
+          : null,
     );
     return DesktopListScope(
       onSelectAll: tracks.isEmpty
@@ -1248,15 +1247,14 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     ];
   }
 
-  Widget _buildSelectionBottomBar(
+  CollectionSelectionBarBuilder _selectionBarBuilder(
     List<LocalLibraryItem> tracks,
-    double bottomPadding,
   ) {
     final allSelected =
         selectedIds.length == tracks.length && tracks.isNotEmpty;
     final selectedUnified = _selectedUnifiedItems(tracks);
 
-    return LibraryTrackSelectionBar(
+    return (bottomPadding) => LibraryTrackSelectionBar(
       selectedCount: selectedIds.length,
       allSelected: allSelected,
       onClose: exitSelectionMode,

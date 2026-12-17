@@ -478,10 +478,6 @@ class _LibraryTracksFolderScreenState
             ),
           );
 
-    final bottomPadding = isSelectionMode
-        ? MediaQuery.paddingOf(context).bottom
-        : 0.0;
-
     final inHistory = _folderData.inHistory(existingHistoryKeys);
     final artworkSources =
         TrackArtworkFolder.instance.enabled && folderTracks.isNotEmpty
@@ -503,13 +499,9 @@ class _LibraryTracksFolderScreenState
       scrollController: scrollController,
       isSelectionMode: showsSelectionBar,
       onExitSelectionMode: exitSelectionMode,
-      selectionBar: _buildSelectionBottomBar(
-        context,
-        colorScheme,
-        entries,
-        ids,
-        bottomPadding,
-      ),
+      selectionBarBuilder: showsSelectionBar
+          ? _selectionBarBuilder(context, colorScheme, entries, ids)
+          : null,
       appBar: _buildAppBar(context, colorScheme, title, entries, playlist),
       slivers: [
         if (_editingOrder && isDesktopPlatform && context.isMornye)
@@ -918,12 +910,11 @@ class _LibraryTracksFolderScreenState
     );
   }
 
-  Widget _buildSelectionBottomBar(
+  CollectionSelectionBarBuilder _selectionBarBuilder(
     BuildContext context,
     ColorScheme colorScheme,
     List<CollectionTrackEntry> entries,
     List<String> ids,
-    double bottomPadding,
   ) {
     final selectedCount = selectedIds.length;
     final isWishlist = widget.mode == LibraryTracksFolderMode.wishlist;
@@ -945,7 +936,7 @@ class _LibraryTracksFolderScreenState
     final canPlay = files.isNotEmpty && !_trackActionInProgress;
     final deleteLabel = context.l10n.selectionDeleteTracksCount(localCount);
 
-    return buildSelectionBar(
+    return (bottomPadding) => buildSelectionBar(
       ids: ids,
       bottomPadding: bottomPadding,
       children: [
