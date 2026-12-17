@@ -799,7 +799,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           else
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-              sliver: SliverList(
+              sliver: PinnedSectionSliverList(
+                headerIndexes: const [],
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     if (index < collectionCount) {

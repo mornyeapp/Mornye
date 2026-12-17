@@ -82,8 +82,19 @@ class _RenderPinnedSectionList extends RenderSliverList
     assert(constraints.axisDirection == AxisDirection.down);
     assert(constraints.growthDirection == GrowthDirection.forward);
     _pinnedOffset = null;
+    // Search and the fast scroller can jump straight back to the start.
+    // When the old rows are all past the new cache, let SliverList start
+    // at zero instead of building every intervening row in reverse.
+    final first = firstChild;
+    if (first != null &&
+        constraints.scrollOffset + constraints.cacheOrigin == 0 &&
+        (childScrollOffset(first) ?? 0) >= constraints.remainingCacheExtent &&
+        indexOf(first) > 0) {
+      collectGarbage(0, childCount);
+    }
     super.performLayout();
     if (geometry!.scrollOffsetCorrection != null) return;
+    if (_headerIndexes.isEmpty && _header == null) return;
     final oldHeader = _header?.parent == this ? _header : null;
     final pin = math.max(0.0, constraints.overlap);
     final leadingOffset = constraints.scrollOffset + pin;

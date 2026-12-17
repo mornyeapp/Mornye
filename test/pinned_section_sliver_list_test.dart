@@ -94,6 +94,97 @@ void main() {
     expect(find.textContaining('Section ').evaluate().length, lessThan(4));
   });
 
+  for (final pinned in [true, false]) {
+    testWidgets('returning to search skips distant rows (pinned: $pinned)', (
+      tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      final built = <int>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: CustomScrollView(
+            controller: controller,
+            slivers: [
+              const SliverToBoxAdapter(child: SizedBox(height: 90)),
+              PinnedSectionSliverList(
+                headerIndexes: pinned ? const [0, 180] : const [],
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  built.add(index);
+                  return SizedBox(
+                    height: index.isEven ? 50 : 70,
+                    child: Text('Item $index'),
+                  );
+                }, childCount: 300),
+              ),
+            ],
+          ),
+        ),
+      );
+      final initial = built.toList();
+      controller.jumpTo(14490);
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('Item 240')).dy, 0);
+      if (pinned) {
+        expect(find.text('Item 180', skipOffstage: false), findsOneWidget);
+      }
+      built.clear();
+      controller.jumpTo(0);
+      await tester.pump();
+      expect(tester.getTopLeft(find.text('Item 0')).dy, 90);
+      expect(built, initial);
+      expect(find.text('Item 180', skipOffstage: false), findsNothing);
+    });
+  }
+
+  testWidgets('returning to the top keeps overlapping and kept-alive rows', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CustomScrollView(
+          controller: controller,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+          slivers: [
+            PinnedSectionSliverList(
+              headerIndexes: const [0, 100],
+              delegate: SliverChildBuilderDelegate(
+                (context, index) => KeepAlive(
+                  keepAlive: index == 120,
+                  child: SizedBox(height: 50, child: Text('Item $index')),
+                ),
+                childCount: 200,
+                addAutomaticKeepAlives: false,
+                addRepaintBoundaries: false,
+                addSemanticIndexes: false,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+    final near = tester.element(find.text('Item 5'));
+    controller.jumpTo(150);
+    await tester.pump();
+    controller.jumpTo(0);
+    await tester.pump();
+    expect(tester.element(find.text('Item 5')), same(near));
+
+    controller.jumpTo(5900);
+    await tester.pump();
+    final kept = tester.element(find.text('Item 120'));
+    controller.jumpTo(0);
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Item 0')).dy, 0);
+    expect(find.text('Item 100', skipOffstage: false), findsNothing);
+    controller.jumpTo(5900);
+    await tester.pump();
+    expect(tester.element(find.text('Item 120')), same(kept));
+    expect(tester.getTopLeft(find.text('Item 120')).dy, 100);
+  });
+
   testWidgets('one section lookup covers every visible row in a long run', (
     tester,
   ) async {
