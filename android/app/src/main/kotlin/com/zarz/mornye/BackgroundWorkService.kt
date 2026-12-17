@@ -15,8 +15,8 @@ import androidx.core.app.NotificationCompat
 import java.util.concurrent.atomic.AtomicInteger
 
 /**
- * Keeps user-started, non-download work (library scans, app update
- * downloads) running with the screen off. Without a foreground service the
+ * Keeps user-started work (library batches, scans and app updates)
+ * running with the screen off. Without a foreground service the
  * process becomes cached when the activity stops, and Android freezes it.
  *
  * Work is reference-counted by kind; the service stops itself when the last
@@ -25,7 +25,7 @@ import java.util.concurrent.atomic.AtomicInteger
  * Progress updates are coalesced on a dedicated notification thread.
  */
 class BackgroundWorkService : Service() {
-    private data class Work(val title: String, val text: String, val progress: Int)
+    private data class Work(val title: String, val text: String, val progress: Int, val batch: Boolean)
 
     companion object {
         private const val CHANNEL_ID = "background_work"
@@ -48,7 +48,7 @@ class BackgroundWorkService : Service() {
             synchronized(works) {
                 if (instance?.stopping == true) return false
                 works.remove(kind)
-                works[kind] = Work(title, text, -1)
+                works[kind] = Work(title, text, -1, kind.startsWith("batch_"))
             }
             val active = instance
             if (active != null && active.inForeground && !active.stopping) {
@@ -72,7 +72,7 @@ class BackgroundWorkService : Service() {
 
         /** [progress] is a percentage, or negative for indeterminate. */
         fun update(kind: String, title: String, text: String, progress: Int): Boolean {
-            val work = Work(title, text, progress.coerceAtMost(100))
+            val work = Work(title, text, progress.coerceAtMost(100), kind.startsWith("batch_"))
             synchronized(works) {
                 if (!works.containsKey(kind)) return false
                 if (works[kind] == work && works.keys.lastOrNull() == kind) return true
@@ -134,7 +134,7 @@ class BackgroundWorkService : Service() {
                     "Background tasks",
                     NotificationManager.IMPORTANCE_LOW,
                 ).apply {
-                    description = "Library scans and app updates in progress"
+                    description = "Library actions, scans and app updates in progress"
                     setShowBadge(false)
                 },
             )
@@ -146,7 +146,7 @@ class BackgroundWorkService : Service() {
         if (stopping) return START_NOT_STICKY
         // startForegroundService requires startForeground even when the work
         // already ended before this command arrived.
-        val current = latestWork() ?: Work("Mornye", "", -1)
+        val current = latestWork() ?: Work("Mornye", "", -1, false)
         if (!inForeground) {
             val notification = buildNotification(current)
             try {
@@ -238,12 +238,15 @@ class BackgroundWorkService : Service() {
         val pendingIntent = mainActivityContentIntent()
         val builder = NotificationCompat.Builder(this, CHANNEL_ID)
             .setContentTitle(work.title)
-            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setSmallIcon(R.drawable.ic_notification_mornye)
             .setContentIntent(pendingIntent)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_PROGRESS)
+        if (work.batch) {
+            builder.setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        }
         if (work.text.isNotEmpty()) {
             builder.setContentText(work.text.lineSequence().first())
             builder.setStyle(NotificationCompat.BigTextStyle().bigText(work.text))

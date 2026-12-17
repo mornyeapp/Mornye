@@ -62,35 +62,33 @@ Future<void> redownloadTrack(
   );
   if (!confirmed || !context.mounted) return;
 
-  var cancelled = false;
-  BatchProgressDialog.show(
+  final settings = ref.read(settingsProvider);
+  final extensions = ref.read(extensionProvider);
+  final queue = ref.read(downloadQueueProvider).items;
+  final plan = await BatchProgressDialog.run<TrackRedownloadPlan?>(
     context: context,
     title: context.l10n.trackRedownload,
     total: 1,
     icon: Icons.download_outlined,
-    onCancel: () {
-      cancelled = true;
-      BatchProgressDialog.dismiss(context);
+    action: (work) async {
+      work.update(current: 1, detail: item.trackName);
+      TrackRedownloadPlan result;
+      try {
+        result = await LocalTrackRedownloadService.planRedownload(
+          item,
+          settings: settings,
+          extensionState: extensions,
+          queue: queue,
+          sourceTrackId: sourceTrackId,
+        );
+      } catch (error) {
+        _log.w('Re-download lookup failed for ${item.id}: $error');
+        result = const TrackRedownloadPlan(TrackRedownloadStatus.noMatch);
+      }
+      return work.cancelled ? null : result;
     },
   );
-  BatchProgressDialog.update(current: 1, detail: item.trackName);
-
-  final settings = ref.read(settingsProvider);
-  TrackRedownloadPlan plan;
-  try {
-    plan = await LocalTrackRedownloadService.planRedownload(
-      item,
-      settings: settings,
-      extensionState: ref.read(extensionProvider),
-      queue: ref.read(downloadQueueProvider).items,
-      sourceTrackId: sourceTrackId,
-    );
-  } catch (error) {
-    _log.w('Re-download lookup failed for ${item.id}: $error');
-    plan = const TrackRedownloadPlan(TrackRedownloadStatus.noMatch);
-  }
-  if (cancelled || !context.mounted) return;
-  BatchProgressDialog.dismiss(context);
+  if (plan == null || !context.mounted) return;
 
   final message = switch (plan.status) {
     TrackRedownloadStatus.noService =>

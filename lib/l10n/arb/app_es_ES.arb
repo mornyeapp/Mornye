@@ -10422,6 +10422,10 @@
   "@reorganizeLibraryMoving": {
     "description": "Title of the progress dialog while files are moved"
   },
+  "batchRunInBackground": "Ejecutar en segundo plano",
+  "@batchRunInBackground": {
+    "description": "Button of a batch progress dialog: hides the dialog while the work goes on; Library lists the work until it ends"
+  },
   "reorganizeLibraryDone": "Moved {moved} of {total} {total, plural, =1{file} other{files}}",
   "@reorganizeLibraryDone": {
     "description": "Snackbar after reorganizing files",

@@ -12618,6 +12618,7 @@
   "reorganizeLibrarySafNote": "Folder download kamu dipilih lewat pemilih folder Android, jadi setiap file disalin ke tempat barunya lalu dihapus. Untuk koleksi besar, ini bisa memakan waktu.",
   "reorganizeLibraryConfirmAction": "Pindahkan File",
   "reorganizeLibraryMoving": "Memindahkan file",
+  "batchRunInBackground": "Jalankan di Latar Belakang",
   "reorganizeLibraryDone": "{moved} dari {total} file dipindahkan",
   "reorganizeLibraryDoneWithFailures": "{moved} dari {total} file dipindahkan · {failed} gagal",
   "openAudio": "Buka audio",

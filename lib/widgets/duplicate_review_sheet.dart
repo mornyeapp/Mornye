@@ -23,6 +23,7 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/song_leftovers_provider.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
+import 'package:mornye/services/batch_work.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/utils/duplicate_cleanup_policy.dart';
 import 'package:mornye/utils/logger.dart';
@@ -196,39 +197,53 @@ class _DuplicateReviewSheetState extends ConsumerState<DuplicateReviewSheet> {
   Future<void> _deleteEntries(DuplicateCleanupPlan plan) async {
     final historyNotifier = ref.read(downloadHistoryProvider.notifier);
     final route = ModalRoute.of(context);
-    final (:deleted, :skipped) = await deleteReviewedDuplicateCopies(
-      plan: plan,
-      cancelled: () => !mounted || route?.isActive == false,
-      onProgress: (current, total) {
-        setState(() {
-          _noticeIsError = false;
-          _notice = context.l10n.duplicatesChecking(current, total);
-        });
-      },
-      deleteFile: ref.read(songLeftoversProvider).deleteDuplicate,
-      removePhysicalFile: (path) async {
-        // A download may also be indexed by a scan. Clear both references so
-        // playlist resolution by ISRC finds the surviving file, not a ghost.
-        await historyNotifier.removePhysicalFiles([path]);
-        await _localLibraryNotifier.removePhysicalFiles([path]);
-      },
-      removeIndexEntry: (entry) async {
-        if (entry.source == 'downloaded') {
-          await historyNotifier.removeFromHistory(entry.id);
-        } else {
-          await LibraryDatabase.instance.deleteByPath(entry.filePath);
-          _deletedLocalRows = true;
-        }
-      },
+    final l10n = context.l10n;
+    final work = BatchWork(
+      title: l10n.linkFileDeleting,
+      total: plan.groupCount,
+      single: plan.entriesToDelete.length > 1,
+      l10n: l10n,
     );
+    final delete = ref.read(songLeftoversProvider).deleteDuplicate;
+    final failed = await work.run(() async {
+      final (:deleted, :skipped) = await deleteReviewedDuplicateCopies(
+        plan: plan,
+        cancelled: () => work.cancelled || !mounted || route?.isActive == false,
+        onProgress: (current, total) {
+          work.update(current: current);
+          setState(() {
+            _noticeIsError = false;
+            _notice = context.l10n.duplicatesChecking(current, total);
+          });
+        },
+        deleteFile: delete,
+        removePhysicalFile: (path) async {
+          // A download may also be indexed by a scan. Clear both references so
+          // playlist resolution by ISRC finds the surviving file, not a ghost.
+          await historyNotifier.removePhysicalFiles([path]);
+          await _localLibraryNotifier.removePhysicalFiles([path]);
+        },
+        removeIndexEntry: (entry) async {
+          if (entry.source == 'downloaded') {
+            await historyNotifier.removeFromHistory(entry.id);
+          } else {
+            await LibraryDatabase.instance.deleteByPath(entry.filePath);
+            _deletedLocalRows = true;
+          }
+        },
+      );
+      if (!mounted || route?.isActive == false) work.cancel();
+      final failed = plan.entriesToDelete.length - deleted;
+      work.failed = deleted == 0 && failed > 0;
+      work.summary = [
+        if (deleted > 0 || failed == 0) l10n.snackbarDeletedTracks(deleted),
+        if (failed > 0) l10n.duplicatesCopiesNotDeleted(failed),
+        if (skipped > 0) l10n.duplicatesVerificationFailed,
+      ].join('\n');
+      return failed;
+    });
     if (!mounted) return;
-    final failed = plan.entriesToDelete.length - deleted;
-    _notice = [
-      if (deleted > 0 || failed == 0)
-        context.l10n.snackbarDeletedTracks(deleted),
-      if (failed > 0) context.l10n.duplicatesCopiesNotDeleted(failed),
-      if (skipped > 0) context.l10n.duplicatesVerificationFailed,
-    ].join('\n');
+    _notice = work.summary;
     _noticeIsError = failed > 0;
     _reload();
   }

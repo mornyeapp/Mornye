@@ -203,6 +203,7 @@ class PlatformBridge {
       StreamController<ExtensionSessionGrantEvent>.broadcast();
   static final StreamController<void> _libraryStorageEvents =
       StreamController<void>.broadcast();
+  static final _backgroundCancellations = <String, VoidCallback>{};
   static final StreamController<void> _verificationNotificationEvents =
       StreamController<void>.broadcast();
   static final StreamController<void> _setupFolderSelectionEvents =
@@ -612,6 +613,9 @@ class PlatformBridge {
           return null;
         case 'extensionVerificationNotificationTapped':
           _verificationNotificationEvents.add(null);
+          return null;
+        case 'iosBatchExpired':
+          _backgroundCancellations.remove(call.arguments)?.call();
           return null;
         case 'iosBackgroundDownloadExpired':
           final raw = call.arguments;
@@ -1929,7 +1933,12 @@ class PlatformBridge {
     String kind, {
     required String title,
     String text = '',
+    VoidCallback? onCancel,
   }) async {
+    if (Platform.isIOS && onCancel != null) {
+      _ensureBackendEventHandler();
+      _backgroundCancellations[kind] = onCancel;
+    }
     final started = await _channel.invokeMethod<bool>('startBackgroundWork', {
       'kind': kind,
       'title': title,
@@ -1938,7 +1947,7 @@ class PlatformBridge {
     return started ?? false;
   }
 
-  /// Returns whether the Android work notification still owns this progress.
+  /// Returns whether the system task still owns this progress.
   /// [progress] is a percentage, or negative while indeterminate.
   static Future<bool> updateBackgroundWork(
     String kind, {
@@ -1954,8 +1963,13 @@ class PlatformBridge {
       }) ??
       false;
 
-  static Future<void> stopBackgroundWork(String kind) =>
-      _invokeVoid('stopBackgroundWork', {'kind': kind});
+  static Future<void> stopBackgroundWork(String kind, {bool success = true}) {
+    _backgroundCancellations.remove(kind);
+    return _invokeVoid('stopBackgroundWork', {
+      'kind': kind,
+      'success': success,
+    });
+  }
 
   /// Keeps a paired Android phone available as a Link playback target.
   static Future<bool> startLinkConnectionService(String name) async =>

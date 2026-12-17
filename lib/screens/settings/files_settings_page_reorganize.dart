@@ -86,30 +86,38 @@ Future<void> _reorganizeExistingDownloads(
   );
   if (confirmed != true || !context.mounted) return;
 
-  var cancelled = false;
-  BatchProgressDialog.show(
-    context: context,
-    title: context.l10n.reorganizeLibraryMoving,
-    total: ready.moves.length,
-    icon: Icons.drive_file_move_outlined,
-    onCancel: () {
-      cancelled = true;
-      BatchProgressDialog.dismiss(context);
-    },
-  );
-
-  final LibraryReorganizationResult result;
+  final l10n = context.l10n;
+  final container = ProviderScope.containerOf(context, listen: false);
   try {
-    result = await queue.applyLibraryReorganization(
-      ready,
-      isCancelled: () => cancelled,
-      onProgress: (done, move) =>
-          BatchProgressDialog.update(current: done, detail: move.trackName),
+    final message = await BatchProgressDialog.run(
+      context: context,
+      title: l10n.reorganizeLibraryMoving,
+      total: ready.moves.length,
+      icon: Icons.drive_file_move_outlined,
+      canMinimize: true,
+      single: true,
+      action: (work) async {
+        final result = await queue.applyLibraryReorganization(
+          ready,
+          isCancelled: () => work.cancelled,
+          onProgress: (done, move) =>
+              work.update(current: done, detail: move.trackName),
+        );
+        await history.reloadFromStorage();
+        await library.reloadFromStorage();
+        await collections.reloadFromDatabase();
+        container.invalidate(playbackResumeProvider);
+        work.failed = result.moved == 0 && result.failed + result.missing > 0;
+        return work.summary = reorganizeLibraryResultMessage(
+          l10n,
+          result,
+          ready.moves.length,
+        );
+      },
     );
-    await history.reloadFromStorage();
-    await library.reloadFromStorage();
-    await collections.reloadFromDatabase();
-    if (context.mounted) ref.invalidate(playbackResumeProvider);
+    if (navigator.mounted) {
+      showAppSnackBar(navigator.context, content: Text(message));
+    }
   } catch (error) {
     if (context.mounted) {
       showAppSnackBar(
@@ -119,18 +127,7 @@ Future<void> _reorganizeExistingDownloads(
         ),
       );
     }
-    return;
-  } finally {
-    if (context.mounted && !cancelled) BatchProgressDialog.dismiss(context);
   }
-
-  if (!context.mounted) return;
-  showAppSnackBar(
-    context,
-    content: Text(
-      reorganizeLibraryResultMessage(context.l10n, result, ready.moves.length),
-    ),
-  );
 }
 
 /// The snackbar after moving files; a cancelled run says it stopped.

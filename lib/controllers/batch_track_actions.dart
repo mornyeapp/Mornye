@@ -167,14 +167,16 @@ Future<void> showBatchConvertSheet(
             Navigator.pop(sheetContext);
             _performBatchConversion(
               modalContext,
-              ref,
+              container,
               selectedItems: selectedItems,
               targetFormat: format,
               bitrate: bitrate,
               losslessQuality: losslessQuality,
               losslessProcessing: losslessProcessing,
               keepOriginal: keepOriginal,
-              onExitSelectionMode: onExitSelectionMode,
+              onExitSelectionMode: () {
+                if (ref.context.mounted) onExitSelectionMode();
+              },
             );
           },
     ),
@@ -185,7 +187,7 @@ Future<void> showBatchConvertSheet(
 
 Future<void> _performBatchConversion(
   BuildContext context,
-  WidgetRef ref, {
+  ProviderContainer container, {
   required List<UnifiedLibraryItem> selectedItems,
   required String targetFormat,
   required String bitrate,
@@ -261,28 +263,11 @@ Future<void> _performBatchConversion(
   int successCount = 0;
   final failures = <String>[];
   final total = convertibleItems.length;
-  final settings = ref.read(settingsProvider);
+  final settings = container.read(settingsProvider);
   final shouldEmbedLyrics =
       settings.embedLyrics && settings.lyricsMode != 'external';
 
-  var cancelled = false;
-  BatchProgressDialog.show(
-    context: context,
-    title: context.l10n.trackConvertConverting,
-    total: total,
-    icon: Icons.transform,
-    onCancel: () {
-      cancelled = true;
-      BatchProgressDialog.dismiss(context);
-    },
-  );
-
-  for (int i = 0; i < total; i++) {
-    if (!context.mounted || cancelled) break;
-    final item = convertibleItems[i];
-
-    BatchProgressDialog.update(current: i + 1, detail: item.trackName);
-
+  Future<void> convert(UnifiedLibraryItem item) async {
     final result = await convertLibraryTrack(
       filePath: item.filePath,
       metadata: <String, String>{
@@ -330,29 +315,36 @@ Future<void> _performBatchConversion(
     }
   }
 
-  await ref.read(downloadHistoryProvider.notifier).reloadFromStorage();
-  await ref.read(localLibraryProvider.notifier).reloadFromStorage();
-
+  final l10n = context.l10n;
   onExitSelectionMode();
-
-  if (context.mounted) {
-    if (!cancelled) {
-      BatchProgressDialog.dismiss(context);
-    }
-    showAppSnackBar(
-      context,
-      content: Text(
-        batchConvertResultMessage(
-          context.l10n,
-          successCount: successCount,
-          total: total,
-          targetFormat: targetFormat,
-          failures: failures,
-          stopped: cancelled && successCount + failures.length < total,
-        ),
-      ),
-    );
-  }
+  final message = await BatchProgressDialog.run(
+    context: context,
+    title: l10n.trackConvertConverting,
+    total: total,
+    canMinimize: true,
+    single: true,
+    action: (work) async {
+      for (final (index, item) in convertibleItems.indexed) {
+        if (work.cancelled) break;
+        work.update(current: index + 1, detail: item.trackName);
+        await convert(item);
+      }
+      await container
+          .read(downloadHistoryProvider.notifier)
+          .reloadFromStorage();
+      await container.read(localLibraryProvider.notifier).reloadFromStorage();
+      work.failed = successCount == 0;
+      return work.summary = batchConvertResultMessage(
+        l10n,
+        successCount: successCount,
+        total: total,
+        targetFormat: targetFormat,
+        failures: failures,
+        stopped: work.cancelled && successCount + failures.length < total,
+      );
+    },
+  );
+  if (context.mounted) showAppSnackBar(context, content: Text(message));
 }
 
 /// The snackbar after a batch conversion. With nothing converted it leads
@@ -757,28 +749,11 @@ Future<void> runBatchReplayGain(
 
   if (!confirmed || !context.mounted) return;
 
-  var cancelled = false;
   int successCount = 0;
   var unsupportedDecoder = false;
   final total = selectedItems.length;
 
-  BatchProgressDialog.show(
-    context: context,
-    title: remove
-        ? context.l10n.replayGainRemoving
-        : context.l10n.replayGainBatchAnalyzing,
-    total: total,
-    icon: Icons.graphic_eq,
-    onCancel: () {
-      cancelled = true;
-      BatchProgressDialog.dismiss(context);
-    },
-  );
-
-  for (int i = 0; i < total; i++) {
-    if (!context.mounted || cancelled) break;
-    final item = selectedItems[i];
-    BatchProgressDialog.update(current: i + 1, detail: item.trackName);
+  Future<void> process(UnifiedLibraryItem item) async {
     try {
       final ok = remove
           ? await ReplayGainService.removeFromFile(item.filePath)
@@ -811,25 +786,32 @@ Future<void> runBatchReplayGain(
     } catch (_) {}
   }
 
-  onExitSelectionMode();
-
-  if (successCount > 0 && context.mounted) {
-    await container.read(localLibraryProvider.notifier).reloadFromStorage();
-  }
-
-  if (!context.mounted) return;
-  if (!cancelled) {
-    BatchProgressDialog.dismiss(context);
-  }
-  showAppSnackBar(
-    context,
-    content: Text(
-      [
+  final l10n = context.l10n;
+  if (sourceContext.mounted) onExitSelectionMode();
+  final message = await BatchProgressDialog.run(
+    context: context,
+    title: remove ? l10n.replayGainRemoving : l10n.replayGainBatchAnalyzing,
+    total: total,
+    icon: Icons.graphic_eq,
+    canMinimize: true,
+    single: true,
+    action: (work) async {
+      for (final (index, item) in selectedItems.indexed) {
+        if (work.cancelled) break;
+        work.update(current: index + 1, detail: item.trackName);
+        await process(item);
+      }
+      if (successCount > 0) {
+        await container.read(localLibraryProvider.notifier).reloadFromStorage();
+      }
+      work.failed = successCount == 0;
+      return work.summary = [
         remove
-            ? context.l10n.replayGainRemoveBatchSuccess(successCount, total)
-            : context.l10n.replayGainBatchSuccess(successCount, total),
-        if (unsupportedDecoder) context.l10n.replayGainUnsupportedDecoder,
-      ].join('\n'),
-    ),
+            ? l10n.replayGainRemoveBatchSuccess(successCount, total)
+            : l10n.replayGainBatchSuccess(successCount, total),
+        if (unsupportedDecoder) l10n.replayGainUnsupportedDecoder,
+      ].join('\n');
+    },
   );
+  if (context.mounted) showAppSnackBar(context, content: Text(message));
 }

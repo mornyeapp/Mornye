@@ -130,6 +130,36 @@ void main() {
   });
 
   test(
+    'batch fallback replaces progress with one dismissible result',
+    () async {
+      final service = NotificationService();
+      await service.showBatchProgress(
+        kind: 'batch_test',
+        id: 110,
+        title: 'Converting',
+        body: '2 / 4',
+        progress: 25,
+      );
+      await service.showBatchResult(id: 110, title: 'Finished', body: '3 of 4');
+      final shown = [
+        for (final call in methodCalls)
+          if (call.method == 'show') call.arguments as Map<Object?, Object?>,
+      ];
+      expect(shown.map((a) => a['id']), [110, 110]);
+      final first = shown.first['platformSpecifics'] as Map<Object?, Object?>;
+      final last = shown.last['platformSpecifics'] as Map<Object?, Object?>;
+      expect(first['channelId'], NotificationService.batchChannelId);
+      expect(first['ongoing'], isTrue);
+      expect(first['progress'], 25);
+      expect(first['playSound'], isFalse);
+      expect(last['ongoing'], isFalse);
+      expect(last['autoCancel'], isTrue);
+      expect(last['showProgress'], isFalse);
+      expect(shown.last['body'], '3 of 4');
+    },
+  );
+
+  test(
     'scan with unknown total shows count and indeterminate progress',
     () async {
       final service = NotificationService();

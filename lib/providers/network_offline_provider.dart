@@ -5,12 +5,12 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/services/batch_work.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/network_offline_saver.dart';
 import 'package:mornye/services/network_storage_service.dart';
-import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/utils/file_access.dart';
 
 final networkOfflineProvider =
@@ -58,19 +58,21 @@ class NetworkOfflineNotifier extends Notifier<LinkOfflineProgress?> {
         if (item.historyItem != null && networkOfflineOrigin(item) != null)
           networkOfflineOrigin(item)!: item.historyItem!,
     };
-    final notices = NotificationService();
     final l10n = appLocalizationsFor(settings.locale);
+    final work = BatchWork(
+      l10n: l10n,
+      total: songs.length,
+      single: true,
+      title: l10n.offlineSaving,
+      onCancel: cancel.cancel,
+    );
     state = LinkOfflineProgress(done: 0, total: songs.length, title: '');
     var lastProgressAt = DateTime.fromMillisecondsSinceEpoch(0);
-    try {
-      await notices.beginBackgroundWork(
-        'network_offline',
-        title: l10n.offlineSave,
-      );
+    Future<LinkOfflineResult> transfer() async {
       final originSources = remoteHistoryIds.isEmpty
           ? <LocalLibrarySource>[]
           : [...await LibraryDatabase.instance.getSources()];
-      return await LinkOfflineSaver(
+      final saver = LinkOfflineSaver(
         serverId: 'network',
         idPrefix: 'offline',
         serviceName: 'Network offline',
@@ -147,7 +149,8 @@ class NetworkOfflineNotifier extends Notifier<LinkOfflineProgress?> {
               !path.startsWith('network://') &&
               await fileExists(path);
         },
-      ).save(
+      );
+      final result = await saver.save(
         songs,
         cancel: cancel,
         onProgress: (progress) {
@@ -158,21 +161,36 @@ class NetworkOfflineNotifier extends Notifier<LinkOfflineProgress?> {
                   now.difference(lastProgressAt).inMilliseconds >= 120)) {
             lastProgressAt = now;
             state = progress;
+            work.update(
+              current: progress.done + 1,
+              detail: progress.title,
+              fraction: progress.fraction,
+            );
           }
         },
       );
-    } finally {
-      transport.close();
-      try {
-        if (ref.mounted) await library.reloadFromStorage();
-      } finally {
+      if (result.cancelled) work.markStopped();
+      work.failed = result.failed == songs.length;
+      work.summary = l10n.offlineResult(
+        result.saved,
+        result.skipped,
+        result.failed,
+      );
+      return result;
+    }
+
+    try {
+      return await work.run(() async {
         try {
-          await notices.endBackgroundWork('network_offline');
+          return await transfer();
         } finally {
-          _cancel = null;
-          if (ref.mounted) state = null;
+          transport.close();
+          if (ref.mounted) await library.reloadFromStorage();
         }
-      }
+      });
+    } finally {
+      _cancel = null;
+      if (ref.mounted) state = null;
     }
   }
 }

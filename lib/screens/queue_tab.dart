@@ -30,6 +30,7 @@ import 'package:mornye/widgets/pinned_section_sliver_list.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
@@ -1004,6 +1005,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                 ? _buildDesktopQueueToolbar(context)
                 : null,
           ),
+          const SliverToBoxAdapter(child: MinimizedBatchList()),
           _buildQueueHeaderSliver(context, colors),
           // The rows share the header's centered column on wide windows.
           SliverPadding(
@@ -1396,6 +1398,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     ],
                   ),
 
+                const SliverToBoxAdapter(child: MinimizedBatchList()),
                 if (showSearchField && !songsTable && !toolbarSearch)
                   SliverToBoxAdapter(
                     key: _searchFieldKey,
