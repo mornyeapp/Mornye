@@ -1733,27 +1733,41 @@ class _MainShellState extends ConsumerState<MainShell>
             ),
             child: Builder(
               builder: (context) {
+                final surface = Theme.of(context).colorScheme.surface;
+                final overlay = settingsGroupOverlay(context);
+                // Painting the same tint over an opaque base changes no
+                // pixels. Keep both layers when either end of a fade needs
+                // transparency or the bar shows a blurred backdrop.
+                final sharedFill =
+                    !blurEnabled &&
+                    PlayerArtworkSurface.staysOpaque(context, surface);
+                Widget navigation() {
+                  final bar = _withSelection(
+                    (index) => ExpressiveNavigationBar(
+                      selectedIndex: index.clamp(0, maxIndex),
+                      onDestinationSelected: _onNavTap,
+                      isTablet: isTablet,
+                      backgroundColor: Colors.transparent,
+                      destinations: destinations,
+                    ),
+                  );
+                  if (sharedFill) return bar;
+                  return PlayerArtworkSurface(
+                    surface: surface,
+                    overlay: overlay,
+                    opacity: 0.72,
+                    child: bar,
+                  );
+                }
+
                 final bottomBar = Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const MiniPlayer(),
-                    // The bar's container fill separates it; no divider,
-                    // so the mini player and the bar read as one surface.
-                    if (!useNavigationRail)
-                      PlayerArtworkSurface(
-                        surface: Theme.of(context).colorScheme.surface,
-                        overlay: settingsGroupOverlay(context),
-                        opacity: 0.72,
-                        child: _withSelection(
-                          (index) => ExpressiveNavigationBar(
-                            selectedIndex: index.clamp(0, maxIndex),
-                            onDestinationSelected: _onNavTap,
-                            isTablet: isTablet,
-                            backgroundColor: Colors.transparent,
-                            destinations: destinations,
-                          ),
-                        ),
-                      ),
+                    if (sharedFill)
+                      const MiniPlayer(paintMaterialSurface: false)
+                    else
+                      const MiniPlayer(),
+                    if (!useNavigationRail) navigation(),
                   ],
                 );
                 // The backdrop blur re-filters everything scrolling
@@ -1762,8 +1776,8 @@ class _MainShellState extends ConsumerState<MainShell>
                 // appearance settings.
                 if (!blurEnabled) {
                   return PlayerArtworkSurface(
-                    surface: Theme.of(context).colorScheme.surface,
-                    overlay: settingsGroupOverlay(context),
+                    surface: surface,
+                    overlay: overlay,
                     child: bottomBar,
                   );
                 }

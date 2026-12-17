@@ -128,6 +128,40 @@ void main() {
       expect(palette.requests, [_coverA]);
     });
 
+    testWidgets('a static row theme ignores tab visibility changes', (
+      tester,
+    ) async {
+      final visible = ValueNotifier(true);
+      addTearDown(visible.dispose);
+      palette.cached[_coverA] = red;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: ValueListenableBuilder<bool>(
+            valueListenable: visible,
+            builder: (context, value, child) =>
+                TickerMode(enabled: value, child: child!),
+            child: const PlayerArtworkTheme(
+              artUri: _coverA,
+              animates: false,
+              child: SizedBox(key: probe),
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final theme = find
+          .ancestor(of: find.byKey(probe), matching: find.byType(Theme))
+          .first;
+      final initial = tester.widget(theme);
+      for (final value in [false, true]) {
+        visible.value = value;
+        await tester.pump();
+        expect(tester.widget(theme), same(initial));
+        expect(shown(tester), red);
+      }
+    });
+
     testWidgets('keeps the previous scheme until the next cover resolves, '
         'then moves every role at once', (tester) async {
       final theme = AppTheme.light();

@@ -97,6 +97,42 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a burst of thumb moves updates the list once per frame', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(host(controller: controller));
+    controller.jumpTo(1000);
+    await tester.pump();
+    final gesture = await tester.startGesture(tester.getCenter(thumb()));
+    await gesture.moveBy(const Offset(0, 20));
+    await tester.pump();
+    final start = controller.offset;
+    var updates = 0;
+    controller.addListener(() => updates++);
+
+    for (var i = 0; i < 6; i++) {
+      await gesture.moveBy(const Offset(0, 2));
+    }
+    await tester.pump();
+    expect(controller.offset, closeTo(start + 12 * 16, 0.01));
+    expect(updates, 1);
+
+    // Reach the end, reverse by two pixels and release before the next frame.
+    await gesture.moveBy(const Offset(0, 2000));
+    await gesture.moveBy(const Offset(0, -2));
+    await gesture.up();
+    expect(controller.offset, controller.position.maxScrollExtent - 2 * 16);
+    expect(updates, 2);
+    // A subsequent jump to search must win over any queued thumb move.
+    controller.jumpTo(0);
+    await tester.pump(const Duration(seconds: 2));
+    expect(controller.offset, 0);
+    expect(updates, 3);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('thumb follows the actual scroll position', (tester) async {
     final controller = ScrollController();
     addTearDown(controller.dispose);

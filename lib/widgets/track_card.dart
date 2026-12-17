@@ -573,24 +573,34 @@ class _CurrentTrackArtworkThemeState extends State<_CurrentTrackArtworkTheme> {
 /// outside its silhouette.
 class _InsetShapeClipper extends CustomClipper<Path> {
   const _InsetShapeClipper({
-    required this.shape,
+    required this.from,
+    required this.to,
+    required this.progress,
     required this.inset,
     required this.textDirection,
-  });
+  }) : super(reclip: progress);
 
-  final ShapeBorder shape;
+  final ShapeBorder from;
+  final ShapeBorder to;
+  final Animation<double>? progress;
   final EdgeInsets inset;
   final TextDirection textDirection;
 
   @override
-  Path getClip(Size size) => shape.getOuterPath(
-    inset.deflateRect(Offset.zero & size),
-    textDirection: textDirection,
-  );
+  Path getClip(Size size) {
+    final t = progress?.value ?? 1.0;
+    final shape = t == 1 ? to : ShapeBorder.lerp(from, to, t)!;
+    return shape.getOuterPath(
+      inset.deflateRect(Offset.zero & size),
+      textDirection: textDirection,
+    );
+  }
 
   @override
   bool shouldReclip(_InsetShapeClipper oldClipper) =>
-      shape != oldClipper.shape ||
+      progress != oldClipper.progress ||
+      from != oldClipper.from ||
+      to != oldClipper.to ||
       inset != oldClipper.inset ||
       textDirection != oldClipper.textDirection;
 }
@@ -824,39 +834,31 @@ class _LazyShapeMorph extends StatefulWidget {
 class _LazyShapeMorphState extends State<_LazyShapeMorph>
     with TickerProviderStateMixin {
   AnimationController? _controller;
-  late double _resting = widget.active ? 1.0 : 0.0;
 
   @override
   void didUpdateWidget(_LazyShapeMorph oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.active == widget.active) return;
-    final target = widget.active ? 1.0 : 0.0;
     if (widget.motion.duration == Duration.zero) {
       _disposeController();
-      _resting = target;
       return;
     }
+    if (oldWidget.active == widget.active) return;
     final controller = _controller ??= AnimationController(
       vsync: this,
-      value: _resting,
+      value: oldWidget.active ? 1 : 0,
     )..addStatusListener(_onStatus);
     controller.animateTo(
-      target,
+      widget.active ? 1 : 0,
       duration: widget.motion.duration,
       curve: widget.motion.curve,
     );
   }
 
   void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && !widget.active) {
-      _resting = 0.0;
-      _disposeController();
-      if (mounted) setState(() {});
-    } else if (status == AnimationStatus.completed && widget.active) {
-      _resting = 1.0;
-      _disposeController();
-      if (mounted) setState(() {});
-    }
+    // animateTo completes in both directions, even when targeting zero.
+    if (status != AnimationStatus.completed) return;
+    _disposeController();
+    if (mounted) setState(() {});
   }
 
   void _disposeController() {
@@ -874,30 +876,23 @@ class _LazyShapeMorphState extends State<_LazyShapeMorph>
     super.dispose();
   }
 
-  Widget _clip(double progress) {
-    if (progress <= 0) {
+  @override
+  Widget build(BuildContext context) {
+    // Keep the same ClipPath above the row and its artwork throughout the
+    // move. Its clipper follows the spring without rebuilding the children.
+    if (_controller == null && !widget.active) {
       return ClipPath(clipBehavior: Clip.none, child: widget.child);
     }
     return ClipPath(
       clipper: _InsetShapeClipper(
-        shape: progress >= 1
-            ? widget.to
-            : ShapeBorder.lerp(widget.from, widget.to, progress)!,
+        from: widget.from,
+        to: widget.to,
+        progress: _controller,
         inset: widget.inset,
         textDirection: widget.textDirection,
       ),
       clipBehavior: Clip.antiAlias,
       child: widget.child,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = _controller;
-    if (controller == null) return _clip(_resting);
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) => _clip(controller.value.clamp(0.0, 1.0)),
     );
   }
 }
