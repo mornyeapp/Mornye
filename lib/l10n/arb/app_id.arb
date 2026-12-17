@@ -11434,7 +11434,23 @@
   "@settingsKeyboardShortcuts": {
     "description": "Desktop Settings page that lists the app's keyboard shortcuts"
   },
-  "settingsKeyboardShortcutsSubtitle": "Tombol untuk pemutaran, navigasi dan panel",
+  "settingsKeyboardShortcutsSubtitle": "Pintasan keyboard, pintasan global dan Stream Deck",
+  "desktopRepeat": "Ganti mode pengulangan",
+  "desktopLocalKeys": "Di Mornye",
+  "desktopGlobalKeys": "Pintasan global",
+  "desktopGlobalHint": "Kontrol pemutaran meski jendela Mornye diminimalkan. Pilih kombinasi yang belum dipakai atau tombol fungsi.",
+  "desktopRecordKey": "Tekan pintasan baru. Tekan Esc untuk batal.",
+  "desktopUnassigned": "Belum diatur",
+  "desktopKeyReserved": "Pilih pintasan lain. Untuk pintasan global, sertakan Ctrl, Alt atau Command, atau gunakan tombol fungsi.",
+  "desktopKeyConflict": "Pintasan ini sudah dipakai Mornye. Hapus dulu atau pilih kombinasi lain.",
+  "desktopKeyUnavailable": "Sistem gagal mendaftarkan pintasan ini. Periksa pengaturan sistem atau coba kombinasi lain.",
+  "desktopPlayerApi": "API pemutar lokal",
+  "desktopPlayerApiHint": "Izinkan alat di komputer ini membaca lagu saat ini dan mengontrol pemutaran dengan token.",
+  "desktopPlayerApiError": "API gagal dijalankan. Periksa penyimpanan kunci sistem dan port 47821, lalu coba lagi.",
+  "desktopCopyToken": "Salin token akses",
+  "desktopTokenError": "Gagal menyalin token akses.",
+  "desktopRotateToken": "Ganti token akses",
+  "desktopRotateHint": "Alat yang terhubung akan memerlukan token baru. Lanjutkan?",
   "@settingsKeyboardShortcutsSubtitle": {
     "description": "Subtitle of the Keyboard Shortcuts entry in desktop Settings"
   },

@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
@@ -12,6 +13,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/services/app_navigation_service.dart';
+import 'package:mornye/services/local_player_api.dart';
 import 'package:mornye/services/music_playback_deck.dart'
     show usbHardwareVolume;
 import 'package:mornye/services/shell_navigation_service.dart';
@@ -46,6 +48,59 @@ class DesktopShortcuts extends ConsumerStatefulWidget {
 
 class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
   static const _volumeStep = 0.05;
+  final _artwork = LocalPlayerArtwork();
+
+  @override
+  void initState() {
+    super.initState();
+    desktopBindings.addListener(_bindingsChanged);
+    onDesktopHotKey = (id) {
+      if (id < 0 || id >= DesktopCommand.values.length) return;
+      final command = DesktopCommand.values[id];
+      if (desktopBindings.acceptsGlobal(command)) _run(command);
+    };
+    ref.listenManual(playerUiEnabledProvider, (_, enabled) {
+      unawaited(desktopBindings.activate(enabled));
+      localPlayerApi.attach(enabled ? _localRequest : null);
+    }, fireImmediately: true);
+  }
+
+  void _bindingsChanged() => setState(() {});
+
+  Future<Object?> _localRequest(String op) async {
+    if (!mounted || !ref.read(playerUiEnabledProvider)) return null;
+    final lyrics = desktopInspectorPanel.value == DesktopInspectorPanel.lyrics;
+    switch (op) {
+      case 'status':
+        return localPlayerSnapshot(
+          ref.read(currentMediaItemProvider).value,
+          ref.read(playbackStateProvider).value,
+          volume: _volume,
+          lyrics: lyrics,
+        );
+      case 'artwork':
+        return {
+          'image': await _artwork.read(
+            ref.read(currentMediaItemProvider).value?.artUri,
+          ),
+        };
+      case 'showLyrics':
+      case 'hideLyrics':
+        if (lyrics != (op == 'showLyrics')) _run(DesktopCommand.lyrics);
+      case 'play':
+      case 'pause':
+        if (ref.read(playbackPlayingProvider) != (op == 'play')) {
+          _run(DesktopCommand.playPause);
+        }
+      default:
+        final command = desktopPlayerCommands
+            .where((c) => c.name == op)
+            .firstOrNull;
+        if (command == null) return null;
+        _run(command);
+    }
+    return {'accepted': true};
+  }
 
   // Holds focus while no control or page has it, so shortcuts still reach
   // the actions below before a route claims focus.
@@ -64,6 +119,10 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
 
   @override
   void dispose() {
+    desktopBindings.removeListener(_bindingsChanged);
+    onDesktopHotKey = null;
+    unawaited(desktopBindings.activate(false));
+    localPlayerApi.attach(null);
     _idleFocus.dispose();
     super.dispose();
   }
@@ -80,26 +139,25 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
     return focus == null || focus is FocusScopeNode || focus == _idleFocus;
   }
 
-  bool _playerCommand(DesktopCommand command) => switch (command) {
-    DesktopCommand.playPause ||
-    DesktopCommand.next ||
-    DesktopCommand.previous ||
-    DesktopCommand.volumeUp ||
-    DesktopCommand.volumeDown ||
-    DesktopCommand.lyrics ||
-    DesktopCommand.upNext ||
-    DesktopCommand.miniPlayer => true,
-    _ => false,
-  };
+  bool _playerCommand(DesktopCommand command) =>
+      desktopPlayerCommands.contains(command) ||
+      command == DesktopCommand.upNext ||
+      command == DesktopCommand.miniPlayer;
 
   bool _canRun(DesktopCommand command) {
+    if (desktopBindings.recording) return false;
+    if (desktopBindings.customized(command) && _editingText) return false;
     if (_playerCommand(command) && !ref.read(playerUiEnabledProvider)) {
       return false;
     }
     return switch (command) {
       DesktopCommand.openAudioFiles ||
       DesktopCommand.openAudioFolder => !ref.read(openAudioControllerProvider),
-      DesktopCommand.playPause => !_editingText && _nothingFocused,
+      DesktopCommand.playPause =>
+        !_editingText &&
+            (_nothingFocused ||
+                desktopCommandShortcut(command)?.trigger !=
+                    LogicalKeyboardKey.space),
       // Text fields use these keys for caret movement.
       DesktopCommand.next ||
       DesktopCommand.previous ||
@@ -144,6 +202,18 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
         _nudgeVolume(_volumeStep);
       case DesktopCommand.volumeDown:
         _nudgeVolume(-_volumeStep);
+      case DesktopCommand.shuffle:
+        final mode = ref.read(playbackStateProvider).value?.shuffleMode;
+        unawaited(controller.setShuffle(mode != AudioServiceShuffleMode.all));
+      case DesktopCommand.repeat:
+        final mode = ref.read(playbackStateProvider).value?.repeatMode;
+        unawaited(
+          controller.setRepeatMode(switch (mode) {
+            null || AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+            AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
+            _ => AudioServiceRepeatMode.none,
+          }),
+        );
       case DesktopCommand.search:
         _closePages();
         ShellNavigationService.requestSearch();
@@ -262,13 +332,17 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
     }
   }
 
-  void _nudgeVolume(double delta) {
+  double? get _volume {
     final usb = usbHardwareVolume.value;
-    final current = usb == null
+    return usb == null
         ? ref.read(systemVolumeProvider).value
         : usb.available
         ? usb.fraction
         : null;
+  }
+
+  void _nudgeVolume(double delta) {
+    final current = _volume;
     if (current == null) return;
     unawaited(
       ref.read(systemVolumeWriterProvider)((current + delta).clamp(0.0, 1.0)),
@@ -323,7 +397,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
             _DesktopMenuBar(state: this, child: child!),
       );
     }
-    return child;
+    return DesktopBindingsScope(child: child);
   }
 }
 
@@ -369,11 +443,21 @@ class _DesktopMenuBarState extends ConsumerState<_DesktopMenuBar> {
 
   PlatformMenuItem _command(String label, DesktopCommand command) {
     final state = widget.state;
+    final key = desktopCommandShortcut(command);
+    final typingKey =
+        key != null &&
+        !key.control &&
+        !key.alt &&
+        !key.meta &&
+        key.trigger.keyLabel.length == 1;
     return PlatformMenuItem(
       label: label,
-      shortcut: command == DesktopCommand.playPause
+      shortcut:
+          command == DesktopCommand.playPause ||
+              desktopBindings.recording ||
+              typingKey
           ? null
-          : desktopCommandShortcut(command),
+          : key,
       onSelected: () => state._run(command),
     );
   }
@@ -415,6 +499,8 @@ class _DesktopMenuBarState extends ConsumerState<_DesktopMenuBar> {
     final mode = desktopWindowMode.value;
     final shown = (
       widget.state,
+      desktopBindings.revision,
+      desktopBindings.recording,
       l10n,
       material,
       mornye,
@@ -574,6 +660,8 @@ class _DesktopMenuBarState extends ConsumerState<_DesktopMenuBar> {
                 _command(l10n.desktopMenuPlayPause, DesktopCommand.playPause),
                 _command(l10n.nowPlayingNextTrack, DesktopCommand.next),
                 _command(l10n.nowPlayingPreviousTrack, DesktopCommand.previous),
+                _command(l10n.actionShuffle, DesktopCommand.shuffle),
+                _command(l10n.desktopRepeat, DesktopCommand.repeat),
               ],
             ),
             PlatformMenuItemGroup(

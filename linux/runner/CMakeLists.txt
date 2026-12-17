@@ -26,6 +26,11 @@ target_link_options(${BINARY_NAME} PRIVATE
 
 target_link_libraries(${BINARY_NAME} PRIVATE flutter)
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::GTK)
+pkg_check_modules(X11 IMPORTED_TARGET x11)
+if(X11_FOUND)
+  target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::X11)
+  target_compile_definitions(${BINARY_NAME} PRIVATE MORNYE_X11_HOTKEYS)
+endif()
 target_link_libraries(${BINARY_NAME} PRIVATE PkgConfig::EGL)
 target_link_libraries(${BINARY_NAME} PRIVATE ${CMAKE_DL_LIBS})
 

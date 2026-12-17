@@ -17,9 +17,13 @@ mornye-link.workspace = true
 mornye-cast.workspace = true
 chrono.workspace = true
 getrandom.workspace = true
+http-body-util.workspace = true
+hyper.workspace = true
+hyper-util.workspace = true
 notify.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
+subtle = "2.6"
 tokio.workspace = true
 url.workspace = true
 

@@ -688,6 +688,20 @@ pub(crate) static METHODS: &[Entry] = &[
         c.rt.watcher.stop();
         Ok(Reply::null())
     }),
+    pool("localPlayerStart", |c, a| {
+        null(
+            c.rt.local_player
+                .start(&a.string("digest", ""), &a.string("session", "")),
+        )
+    }),
+    pool("localPlayerStop", |c, _| {
+        c.rt.local_player.stop();
+        Ok(Reply::null())
+    }),
+    inline("localPlayerReply", |c, a| {
+        c.rt.local_player.reply(a.value());
+        Ok(Reply::null())
+    }),
     // Desktop only: the Mornye Link server (link.rs, LINK_CONTRACT.md 6).
     pool("linkStart", |c, a| c.rt.link.start(&c.rt.config, a)),
     pool("linkStop", |c, _| {

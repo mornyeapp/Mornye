@@ -218,6 +218,8 @@ class PlatformBridge {
       StreamController<String>.broadcast();
   static final StreamController<Map<String, dynamic>> _linkRequestEvents =
       StreamController<Map<String, dynamic>>.broadcast();
+  static final _localPlayerRequests =
+      StreamController<Map<String, dynamic>>.broadcast();
   static final StreamController<Map<String, dynamic>> _linkMessageEvents =
       StreamController<Map<String, dynamic>>.broadcast();
   static final StreamController<Map<String, dynamic>> _linkClientEvents =
@@ -476,6 +478,17 @@ class PlatformBridge {
   static Stream<Map<String, dynamic>> linkRequestEvents() =>
       _events(_linkRequestEvents);
 
+  static Stream<Map<String, dynamic>> localPlayerRequests() =>
+      _events(_localPlayerRequests);
+
+  static Future<void> startLocalPlayer(String digest, String session) =>
+      _invokeVoid('localPlayerStart', {'digest': digest, 'session': session});
+
+  static Future<void> stopLocalPlayer() => _invokeVoid('localPlayerStop');
+
+  static Future<void> replyLocalPlayer(int id, Object? result) =>
+      _invokeVoid('localPlayerReply', {'id': id, 'result': result});
+
   /// WebSocket messages from phones: `deviceId` and `message`.
   static Stream<Map<String, dynamic>> linkMessageEvents() =>
       _events(_linkMessageEvents);
@@ -548,6 +561,11 @@ class PlatformBridge {
           final args = call.arguments;
           final root = args is Map ? args['root']?.toString() ?? '' : '';
           if (root.isNotEmpty) _libraryFolderChangeEvents.add(root);
+          return null;
+        case 'localPlayerRequest':
+          if (call.arguments is Map) {
+            _localPlayerRequests.add(_linkMap(call.arguments));
+          }
           return null;
         case 'linkRequest':
           if (call.arguments is Map) {

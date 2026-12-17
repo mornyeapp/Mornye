@@ -8,6 +8,7 @@
 
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -71,6 +72,7 @@ class FlutterWindow : public Win32Window {
   std::unique_ptr<DolbyMediaPlayers> dolby_media_players_;
   flutter::EncodableList pending_audio_;
   bool audio_ready_ = false;
+  std::set<int> hot_keys_;
 
   // Frames still to ask for after the window first showed.
   int startup_redraws_left_ = 0;

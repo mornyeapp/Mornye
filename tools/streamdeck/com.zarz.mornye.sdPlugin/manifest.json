@@ -1,0 +1,30 @@
+{
+  "$schema": "https://schemas.elgato.com/streamdeck/plugins/manifest.json",
+  "UUID": "com.zarz.mornye",
+  "Name": "Mornye",
+  "Author": "Mornye",
+  "Version": "1.0.0.0",
+  "Description": "Control Mornye Desktop and see the current track on your Stream Deck.",
+  "Category": "Mornye",
+  "CategoryIcon": "note",
+  "Icon": "icon",
+  "CodePath": "plugin.js",
+  "SDKVersion": 2,
+  "Nodejs": { "Version": "24" },
+  "Software": { "MinimumVersion": "7.1" },
+  "OS": [
+    { "Platform": "mac", "MinimumVersion": "13" },
+    { "Platform": "windows", "MinimumVersion": "10" }
+  ],
+  "Actions": [
+    {
+      "UUID": "com.zarz.mornye.control",
+      "Name": "Player control",
+      "Icon": "note",
+      "Tooltip": "Choose a playback command or display the current track.",
+      "Controllers": ["Keypad"],
+      "PropertyInspectorPath": "settings.html",
+      "States": [{ "Image": "key", "TitleAlignment": "middle", "FontSize": 11, "FontStyle": "Bold" }]
+    }
+  ]
+}

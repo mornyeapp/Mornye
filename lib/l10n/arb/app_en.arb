@@ -14539,7 +14539,23 @@
   "@settingsKeyboardShortcuts": {
     "description": "Desktop Settings page that lists the app's keyboard shortcuts"
   },
-  "settingsKeyboardShortcutsSubtitle": "Keys for playback, navigation and panels",
+  "settingsKeyboardShortcutsSubtitle": "Keyboard shortcuts, global hotkeys and Stream Deck",
+  "desktopRepeat": "Cycle repeat mode",
+  "desktopLocalKeys": "In Mornye",
+  "desktopGlobalKeys": "Global hotkeys",
+  "desktopGlobalHint": "Control playback even when Mornye is minimized. Choose an unused key combination or a function key.",
+  "desktopRecordKey": "Press a new shortcut. Press Esc to cancel.",
+  "desktopUnassigned": "Unassigned",
+  "desktopKeyReserved": "Use a different shortcut. For global hotkeys, include Ctrl, Alt or Command, or use a function key.",
+  "desktopKeyConflict": "Mornye already uses this shortcut. Clear it first or choose another.",
+  "desktopKeyUnavailable": "The system could not register this shortcut. Check system settings or try another combination.",
+  "desktopPlayerApi": "Local player API",
+  "desktopPlayerApiHint": "Let tools on this computer read the current song and control playback using a token.",
+  "desktopPlayerApiError": "Could not start the API. Check the system keychain and port 47821, then try again.",
+  "desktopCopyToken": "Copy access token",
+  "desktopTokenError": "Could not copy the access token.",
+  "desktopRotateToken": "Replace access token",
+  "desktopRotateHint": "Connected tools will need the new token. Continue?",
   "@settingsKeyboardShortcutsSubtitle": {
     "description": "Subtitle of the Keyboard Shortcuts entry in desktop Settings"
   },
