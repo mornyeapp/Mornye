@@ -2578,7 +2578,11 @@ class PlatformBridge {
     return type == 'album' ||
         type == 'playlist' ||
         type == 'artist' ||
-        ((type == 'podcast' || type == 'podcast_website') &&
+        ((type == 'podcast' ||
+                type == 'podcast_website' ||
+                (type == 'podcast_episode' &&
+                    result['name'] is String &&
+                    (result['name'] as String).trim().isNotEmpty)) &&
             result['id'] is String &&
             (result['id'] as String).isNotEmpty);
   }

@@ -239,7 +239,8 @@ class TrackNotifier extends Notifier<TrackState> {
         if (podcastUrl != null &&
             ref.read(settingsProvider).usesBuiltInPlayer) {
           state = TrackState(
-            podcastUrl: type == 'podcast_website' ? url : podcastUrl,
+            // Keep the original page for the episode selector or website.
+            podcastUrl: type == 'podcast' ? podcastUrl : url,
             searchExtensionId: extensionId,
           );
           return;

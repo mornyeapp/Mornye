@@ -7566,6 +7566,7 @@
   },
   "podcastFeedErrorNotAFeed": "Tautan ini tidak mengarah ke feed podcast.",
   "podcastNoPublicFeed": "Mornye belum menemukan feed RSS publik untuk podcast ini. Kamu bisa mendengarkannya di situs podcast.",
+  "podcastEpisodeNotFound": "Mornye belum bisa memastikan episode mana yang cocok di feed RSS publik. Kamu bisa mendengarkannya di halaman episode.",
   "@podcastFeedErrorNotAFeed": {
     "description": "Why a feed could not be read: the page is not a feed"
   },

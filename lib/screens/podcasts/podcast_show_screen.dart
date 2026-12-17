@@ -167,6 +167,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           context,
           show: show,
           followed: true,
+          feed: preview?.value,
           episodeCount: summary.episodes,
           all: all.value ?? const [],
           listed: listed,
@@ -257,8 +258,20 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     PodcastFeed? feed,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
+    final linkedId = feed?.linkedEpisode?.id;
+    if (linkedId != null &&
+        _filter == PodcastEpisodeFilter.all &&
+        _sort == PodcastEpisodeSort.newest) {
+      listed = listed.whenData((views) {
+        final index = views.indexWhere((view) => view.id == linkedId);
+        if (index <= 0) return views;
+        return [views[index], ...views.take(index), ...views.skip(index + 1)];
+      });
+    }
     final visible = listed.value ?? const <PodcastEpisodeView>[];
-    final target = podcastPlayTarget(all);
+    final target = linkedId == null
+        ? podcastPlayTarget(all)
+        : all.where((view) => view.id == linkedId).firstOrNull;
     final ids = [for (final view in visible) view.id];
     slideSelectIds = ids;
     // Selecting from the menu starts empty, so pruning keeps the mode.

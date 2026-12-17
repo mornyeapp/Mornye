@@ -365,6 +365,7 @@ class PodcastFeed {
     required this.show,
     required this.episodes,
     this.newFeedUrl,
+    this.linkedEpisode,
   });
 
   final PodcastShow show;
@@ -372,6 +373,47 @@ class PodcastFeed {
 
   /// Where the feed says it has moved to, if it says so.
   final String? newFeedUrl;
+
+  /// Only set on the preview opened from a particular episode link.
+  final PodcastEpisode? linkedEpisode;
+
+  /// Keep the full feed for Follow and leave the cached show preview alone.
+  /// A directory can report a local calendar day while RSS includes a zone.
+  PodcastFeed? forEpisode(String title, {DateTime? published}) {
+    final spaces = RegExp(r'\s+');
+    String normalize(String value) =>
+        value.trim().toLowerCase().replaceAll(spaces, ' ');
+    final requested = normalize(title);
+    if (requested.isEmpty) return null;
+    final matches = episodes
+        .where((e) => normalize(e.title) == requested)
+        .toList();
+    DateTime day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+    PodcastEpisode? selected;
+    if (published == null) {
+      selected = matches.singleOrNull;
+    } else {
+      final date = day(published);
+      final sameDay = matches.where(
+        (e) => e.published != null && day(e.published!.toUtc()) == date,
+      );
+      selected = sameDay.singleOrNull;
+      if (selected == null) {
+        final only = matches.singleOrNull;
+        final time = only?.published?.toUtc();
+        if (time == null || day(time).difference(date).inDays.abs() <= 1) {
+          selected = only;
+        }
+      }
+    }
+    if (selected == null) return null;
+    return PodcastFeed(
+      show: show,
+      episodes: episodes,
+      newFeedUrl: newFeedUrl,
+      linkedEpisode: selected,
+    );
+  }
 }
 
 DateTime? _date(Object? value) =>

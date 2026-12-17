@@ -229,6 +229,99 @@ void main() {
     },
   );
 
+  Future<PodcastFeed> openEpisode(String key, String name, {String? date}) {
+    final page = 'https://example.org/episode/$key';
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger =
+        TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'findURLHandler') return 'example.metadata';
+      if (call.method == 'handleURLWithExtension') {
+        return {
+          'type': 'podcast_episode',
+          'id': feedUrl,
+          'name': name,
+          'episode_url': page,
+          'episode_date': ?date,
+        };
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    return container
+        .listen(podcastPreviewProvider(page).future, (_, _) {})
+        .read();
+  }
+
+  test(
+    'a podcast episode link selects one entry and follows the entire feed',
+    () async {
+      final feed = await openEpisode('b', ' episode   B ', date: '2026-11-11');
+      expect(feed.linkedEpisode, feed.episodes.last);
+      expect(feed.episodes.last.audioUrl, endsWith('/b.mp3'));
+      final original = await container
+          .read(podcastRepositoryProvider)
+          .preview(feedUrl);
+      expect(original.linkedEpisode, isNull);
+      expect(await database.shows(), isEmpty);
+      await notifier().followFeed(feed);
+      expect(await database.episodesOf(feed.show.id), hasLength(2));
+      feeds[feedUrl] = _feed(['c', 'a', 'b']);
+      final newer = await openEpisode('c', 'Episode c', date: '2026-11-13');
+      expect(newer.linkedEpisode, newer.episodes.first);
+      expect(
+        (await database.episode(newer.linkedEpisode!.id))!.episode.guid,
+        'c',
+      );
+    },
+  );
+
+  test(
+    'a podcast episode uses its date to disambiguate repeated titles',
+    () async {
+      feeds[feedUrl] = _feed(['a', 'b']).replaceFirst('Episode b', 'Episode a');
+      final feed = await openEpisode('dated', 'Episode a', date: '2026-11-11');
+      expect(feed.linkedEpisode, feed.episodes.last);
+      expect(feed.episodes.last.guid, 'b');
+      expect(
+        feed.forEpisode('Episode a', published: DateTime.utc(2026, 11, 9)),
+        isNull,
+      );
+    },
+  );
+
+  test(
+    'unmatched and ambiguous podcast episodes keep the listening page',
+    () async {
+      feeds[feedUrl] = _feed(['a', 'b']).replaceFirst('Episode b', 'Episode a');
+      for (final key in ['a', 'missing']) {
+        await expectLater(
+          openEpisode(key, 'Episode $key'),
+          throwsA(
+            isA<PodcastShowWithoutFeed>()
+                .having((e) => e.episodeMissing, 'missing episode', true)
+                .having((e) => e.page.path, 'episode page', '/episode/$key'),
+          ),
+        );
+      }
+      expect(await database.shows(), isEmpty);
+    },
+  );
+
+  test('a podcast episode keeps its page if the feed has no audio', () async {
+    feeds[feedUrl] = _feed([]);
+    await expectLater(
+      openEpisode('empty', 'Missing episode'),
+      throwsA(
+        isA<PodcastShowWithoutFeed>().having(
+          (e) => e.page.path,
+          'episode page',
+          '/episode/empty',
+        ),
+      ),
+    );
+  });
+
   Future<List<PodcastEpisodeView>> episodes(PodcastEpisodesQuery query) {
     final subscription = container.listen(
       podcastEpisodeListProvider(query).future,

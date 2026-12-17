@@ -351,6 +351,16 @@ class PodcastsNotifier extends Notifier<PodcastsState> {
     return show;
   }
 
+  /// A shared episode can be newer than a subscription's last refresh.
+  /// Reuse its RSS entry so it can be downloaded without fetching the feed twice.
+  Future<void> _includeLinkedEpisode(PodcastEpisode episode) async {
+    final show = await _database.show(episode.showId);
+    if (show == null || await _database.episode(episode.id) != null) return;
+    await _database.saveFeed(show, [episode], markNew: false);
+    _changed();
+    await reload();
+  }
+
   /// Stops following [showId] and deletes its downloads and progress.
   Future<void> unfollow(String showId) async {
     await _repository.unsubscribe(showId);
@@ -582,12 +592,16 @@ final podcastEpisodeListProvider = FutureProvider.autoDispose
           : List.unmodifiable(kept.reversed);
     });
 
-/// A provider recognized the show but could only supply its public page.
+/// The requested show or episode can only be opened on its public page.
 class PodcastShowWithoutFeed extends PodcastFeedException {
-  const PodcastShowWithoutFeed(this.title, this.page)
-    : super(PodcastFeedError.notAFeed);
+  const PodcastShowWithoutFeed(
+    this.title,
+    this.page, {
+    this.episodeMissing = false,
+  }) : super(PodcastFeedError.notAFeed);
   final String title;
   final Uri page;
+  final bool episodeMissing;
 }
 
 /// A show that is not followed, fetched without saving it.
@@ -621,7 +635,39 @@ final podcastPreviewProvider = FutureProvider.autoDispose
             Uri.parse(url),
           );
         }
-        return repository.preview(url ?? input);
+        if (url == null || result?['type'] != 'podcast_episode') {
+          return repository.preview(url ?? input);
+        }
+        final title = result!['name'] as String;
+        final page =
+            ExtensionLinkResolver.webUrl(result['episode_url']) ??
+            ExtensionLinkResolver.webUrl(input);
+        final date = result['episode_date'];
+        final published = date is String ? DateTime.tryParse(date) : null;
+        // A newly shared episode may be newer than the cached preview.
+        PodcastFeed? linked;
+        try {
+          final feed = await repository.preview(url, useCache: false);
+          linked = feed.forEpisode(title, published: published);
+        } on PodcastFeedException catch (error) {
+          if (page == null ||
+              (error.kind != PodcastFeedError.noEpisodes &&
+                  error.kind != PodcastFeedError.notAFeed)) {
+            rethrow;
+          }
+        }
+        if (linked == null) {
+          if (page == null) {
+            throw const PodcastFeedException(PodcastFeedError.notAFeed);
+          }
+          throw PodcastShowWithoutFeed(title, page, episodeMissing: true);
+        }
+        if (ref.mounted) {
+          await ref
+              .read(podcastsProvider.notifier)
+              ._includeLinkedEpisode(linked.linkedEpisode!);
+        }
+        return linked;
       },
       retry: (count, error) => error is PodcastShowWithoutFeed
           ? null

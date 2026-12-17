@@ -157,7 +157,10 @@ typedef PodcastByteOpener =
 PodcastByteOpener httpPodcastByteOpener([http.Client? client]) {
   final shared = client ?? http.Client();
   return (url, {headers = const {}}) async {
-    final request = http.Request('GET', url)..headers.addAll(headers);
+    // Podcast analytics and ad services can add several hops before the CDN.
+    final request = http.Request('GET', url)
+      ..maxRedirects = 10
+      ..headers.addAll(headers);
     final response = await shared
         .send(request)
         .timeout(const Duration(seconds: 20));

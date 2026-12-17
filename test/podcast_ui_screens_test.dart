@@ -249,6 +249,13 @@ Future<void> _openMenu(WidgetTester tester) async {
 }
 
 void main() {
+  test('podcast episode and show URIs open as links in podcast search', () {
+    const id = '1234567890abcdefghijkl';
+    expect(looksLikeFeedLink('spotify:episode:$id'), isTrue);
+    expect(looksLikeFeedLink('spotify:show:$id'), isTrue);
+    expect(looksLikeFeedLink('spotify:track:$id'), isFalse);
+  });
+
   for (final mornye in [false, true]) {
     group(mornye ? 'Mornye' : 'Material', () {
       testWidgets('an empty main view points at search', (tester) async {
@@ -562,6 +569,52 @@ void main() {
         expect(find.text('Open website'), findsOneWidget);
         expect(find.text('Follow'), findsNothing);
       });
+
+      testWidgets(
+        'a linked podcast episode stays first and playable after Follow',
+        (tester) async {
+          final show = _show(1, followed: false);
+          final linked = _episode(show, 1);
+          final world = _World(
+            preview: PodcastFeed(
+              show: show,
+              episodes: [_episode(show, 2), linked],
+              linkedEpisode: linked,
+            ),
+            episodes: {
+              show.id: [_view(show, 2), _view(show, 1)],
+            },
+          );
+          await _pump(
+            tester,
+            world,
+            mornye: mornye,
+            home: const PodcastShowScreen(
+              feedUrl: 'https://example.org/episode/1',
+            ),
+          );
+          for (final followed in [false, true]) {
+            if (followed) {
+              await tester.tap(find.text('Follow'));
+              await tester.pumpAndSettle();
+              expect(find.text('Following'), findsOneWidget);
+              expect(
+                findByTooltip('Follow the show to download'),
+                findsNothing,
+              );
+            }
+            expect(
+              tester.getTopLeft(find.text('Episode 1')).dy,
+              lessThan(tester.getTopLeft(find.text('Episode 2')).dy),
+            );
+            await tester.tap(find.text('Play'));
+            await tester.pump();
+            final (queue, index) = world.player!.plays.last;
+            expect(queue, [linked.id, _episode(show, 2).id]);
+            expect(index, 0);
+          }
+        },
+      );
 
       testWidgets('a show page resolves to the followed subscription', (
         tester,
