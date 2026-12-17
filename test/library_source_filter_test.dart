@@ -338,13 +338,20 @@ void main() {
       albumArtist: 'Guest; Shelf Artist',
     );
 
-    expect(await browse(studio, artists: true), ['Guest', 'Studio Artist']);
+    expect(await browse(studio, artists: true), [
+      'Duo Artist', 'Guest', 'Studio Artist', //
+    ]);
     expect(await browse(LibrarySource.downloaded, artists: true), [
-      'Down Artist', 'Far Artist', 'Guest', //
+      'Down Artist', 'Far Artist', 'Guest', 'Pair Artist', //
     ]);
     expect(await browse(LibrarySource.onDevice, artists: true), [
-      'Down Artist', 'Guest', 'Home Artist', 'Studio Artist', //
+      'Down Artist', 'Duo Artist', 'Guest', 'Home Artist', 'Pair Artist',
+      'Studio Artist', //
     ]);
+    expect(await search(studio, LibrarySearchKind.artists, 'duo'), [
+      'Duo Artist',
+    ]);
+    expect(await search(shelf, LibrarySearchKind.artists, 'duo'), isEmpty);
 
     QueueLibraryDbQuery guest(String? source, {bool songs = false}) =>
         QueueLibraryDbQuery(

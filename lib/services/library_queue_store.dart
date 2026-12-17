@@ -1,6 +1,7 @@
 import 'package:sqflite/sqflite.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/services/album_completeness.dart';
+import 'package:mornye/services/library_artist_counts.dart';
 import 'package:mornye/services/library_schema.dart';
 import 'package:mornye/services/library_file_sizes.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
@@ -21,10 +22,9 @@ String missingReplayGainSqlPredicate({required String hasReplayGainExpr}) =>
 /// page or count read, before it builds the query's filters.
 final _albumArtistOwnerKeys = Expando<List<String>>('albumArtistOwnerKeys');
 
-/// What artist reads derive from every album artist: the Artists list for
-/// each source and the album artists that credit each artist. Kept until
-/// either database is written ([sqlite.readWriteStamp]), so names are split
-/// once per Library change rather than on every page read.
+/// The Artists list for each source and the album artists that credit each
+/// artist. Kept until either database is written ([sqlite.readWriteStamp]),
+/// so names are split once per Library change.
 class _ArtistCredits {
   _ArtistCredits(this.db, this.stamp);
 
@@ -565,11 +565,8 @@ class LibraryQueueStore {
     ]);
   }
 
-  /// Album artists across downloaded and scanned music, without loading tracks
-  /// into Dart. Scanned paths already represented by downloads are excluded.
-  /// An album artist that credits several artists ("A & B", "A feat. B")
-  /// counts toward each of them, so every artist is listed once. The whole
-  /// list is built once per Library change and source; a page is a slice.
+  /// Artists credited by albums or tracks across downloaded and scanned
+  /// music. The list is built once per Library change and source.
   Future<List<Map<String, dynamic>>> artistPage(
     QueueLibraryDbQuery request,
   ) async {
@@ -601,17 +598,13 @@ class LibraryQueueStore {
     final parts = <String>[
       if (request.source != 'local')
         '''
-        SELECT sort_album_artist AS artist_key,
-          ${sqlite.libraryArtistLabelSql('h')} AS artist_name,
-          cover_url, NULL AS cover_path, file_path AS sample_file_path
+        SELECT ${LibraryArtistCounts.columns('h', local: false)}
         FROM history_db.history h
         ${onDevice ? "WHERE h.file_path NOT LIKE 'network://%'" : ''}
       ''',
       if (local)
         '''
-          SELECT album_artist_norm AS artist_key,
-            ${sqlite.libraryArtistLabelSql('l')} AS artist_name,
-            NULL AS cover_url, cover_path, file_path AS sample_file_path
+          SELECT ${LibraryArtistCounts.columns('l', local: true)}
           FROM ${LibrarySchema.visibleView} l
           WHERE ${_notShadowedByHistory('l')}
             ${onDevice ? "AND l.file_path NOT LIKE 'network://%'" : ''}
@@ -620,60 +613,15 @@ class LibraryQueueStore {
     ];
     // A folder without scanning turned on has nothing to list.
     if (parts.isEmpty) return const [];
-    final owners = await _db.rawQuery(
-      '''
-      SELECT artist_key, MIN(artist_name) AS artist_name,
-        MAX(NULLIF(cover_url, '')) AS cover_url,
-        MAX(NULLIF(cover_path, '')) AS cover_path,
-        MAX(sample_file_path) AS sample_file_path,
-        COUNT(*) AS track_count
-      FROM (${parts.join(' UNION ALL ')})
-      WHERE artist_key != ''
-      GROUP BY artist_key
-    ''',
+    final groups = await _db.rawQuery(
+      LibraryArtistCounts.groupedSql(parts.join(' UNION ALL ')),
       [if (local) ?folder],
     );
-    final artists = <String, Map<String, dynamic>>{};
-    for (final owner in owners) {
-      final label = libraryArtistName(owner['artist_name'] as String?);
-      final names = splitArtistNames(label);
-      final credited = <String, String>{
-        if (names.length <= 1)
-          owner['artist_key']! as String: label
-        else
-          for (final name in names)
-            if (libraryArtistKey(name) case final key when key.isNotEmpty)
-              key: libraryArtistName(name),
-      };
-      for (final MapEntry(:key, value: name) in credited.entries) {
-        final artist = artists[key];
-        if (artist == null) {
-          artists[key] = {...owner, 'artist_key': key, 'artist_name': name};
-          continue;
-        }
-        artist['track_count'] =
-            (artist['track_count'] as int) + (owner['track_count'] as int);
-        if (name.compareTo(artist['artist_name'] as String) < 0) {
-          artist['artist_name'] = name;
-        }
-        for (final column in const [
-          'cover_url',
-          'cover_path',
-          'sample_file_path',
-        ]) {
-          final value = owner[column] as String?;
-          final current = artist[column] as String?;
-          if (value != null &&
-              (current == null || value.compareTo(current) > 0)) {
-            artist[column] = value;
-          }
-        }
-      }
+    final artists = LibraryArtistCounts();
+    for (final group in groups) {
+      artists.add(group);
     }
-    return List.unmodifiable([
-      for (final key in artists.keys.toList()..sort())
-        Map<String, Object?>.unmodifiable(artists[key]!),
-    ]);
+    return List.unmodifiable(artists.sorted());
   }
 
   /// Genre tags across downloaded and scanned music, one row for each

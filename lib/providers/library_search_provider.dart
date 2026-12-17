@@ -88,7 +88,9 @@ Future<List<LibrarySearchHit>> _searchMetadata(
     limit: request.limit,
     offset: request.offset,
     typosOnly: typosOnly,
-    isCancelled: typosOnly ? () => !ref.mounted : null,
+    isCancelled: typosOnly || request.kind == LibrarySearchKind.artists
+        ? () => !ref.mounted
+        : null,
   );
 }
 

@@ -79,6 +79,13 @@ for line in sys.stdin:
       .toList();
 
   @override
+  Future<QueryCursor> rawQueryCursor(
+    String sql,
+    List<Object?>? arguments, {
+    int? bufferSize,
+  }) async => SqliteTestCursor((await rawQuery(sql, arguments)).iterator);
+
+  @override
   Future<int> rawInsert(String sql, [List<Object?>? arguments]) async =>
       (await _request(sql, arguments, insert: true) as num).toInt();
 
@@ -179,6 +186,17 @@ for line in sys.stdin:
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class SqliteTestCursor implements QueryCursor {
+  SqliteTestCursor(this.rows);
+  final Iterator<Map<String, Object?>> rows;
+  @override
+  Map<String, Object?> get current => rows.current;
+  @override
+  Future<bool> moveNext() async => rows.moveNext();
+  @override
+  Future<void> close() async {}
 }
 
 class _Batch implements Batch {

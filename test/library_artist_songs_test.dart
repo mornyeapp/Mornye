@@ -158,6 +158,68 @@ void main() {
     expect(await _songIds('Nobody'), isEmpty);
   });
 
+  test(
+    'search, browsing and the artist page count collaborations once',
+    () async {
+      const artist = 'Arijit Singh';
+      final library = LibraryDatabase.instance;
+      await HistoryDatabase.instance.upsertBatch([
+        for (var i = 0; i < 5; i++) _download('solo$i', artist),
+        _download('pair', '$artist, Sakina Khan'),
+        _download('trio', 'A.R. Rahman, $artist, Shreya'),
+        _download(
+          'guest',
+          'Rochak Kohli feat. $artist',
+          albumArtist: 'Various Artists',
+        ),
+      ]);
+      final db = await library.database;
+      await _addScanned(
+        db,
+        'shared',
+        '$artist, Asees Kaur',
+        albumArtist: '$artist & Asees Kaur',
+      );
+      await _addScanned(db, 'hidden', artist, source: 'disabled');
+
+      Future<List<LibrarySearchHit>> search(String query, {String? source}) =>
+          library.searchLibrary(
+            query: query,
+            kind: LibrarySearchKind.artists,
+            includeLocal: true,
+            source: source,
+          );
+
+      final songs = await _songIds(artist);
+      expect(songs, hasLength(9));
+      final songHits = await library.searchLibrary(
+        query: 'arijit singh',
+        kind: LibrarySearchKind.songs,
+        includeLocal: true,
+      );
+      expect(
+        songHits.map(
+          (hit) => '${hit.source == 'local' ? 'local' : 'dl'}_${hit.id}',
+        ),
+        unorderedEquals(songs),
+      );
+      final hit = (await search('arijit singh')).single;
+      expect(hit.title, artist);
+      expect(hit.trackCount, songs.length);
+      final entry = (await library.getQueueArtistPage(
+        const QueueLibraryDbQuery(searchQuery: artist),
+      )).single;
+      expect(entry['artist_key'], hit.id);
+      expect(entry['track_count'], songs.length);
+      expect((await search(artist, source: 'downloaded')).single.trackCount, 8);
+      expect((await search(artist, source: 'local')).single.trackCount, 1);
+      expect((await search('Sakina Khan')).single.trackCount, 1);
+      expect((await search('Rochak Kohli')).single.trackCount, 1);
+      expect((await search('Asees Kaur')).single.trackCount, 1);
+      expect(await search('Arijit Khan'), isEmpty);
+    },
+  );
+
   test('a song by two artists is on both artist pages, and the artist list '
       'names each artist once', () async {
     final library = LibraryDatabase.instance;
@@ -244,6 +306,13 @@ void main() {
       expect(await _songIds('Zoë Johnston'), {'dl_band'});
       expect(await _songIds('Above'), isEmpty);
       expect(await _songIds('Beyond'), isEmpty);
+      final hits = await LibraryDatabase.instance.searchLibrary(
+        query: 'beyond',
+        kind: LibrarySearchKind.artists,
+        includeLocal: true,
+      );
+      expect(hits.single.title, 'Above & Beyond');
+      expect(hits.single.trackCount, 2);
     },
   );
 
@@ -362,8 +431,8 @@ void main() {
           (a) => a['artist_key'] == 'café nova',
         );
         expect(entry['artist_name'], name);
-        // Its own song, the album it is the album artist of, and the duo.
-        expect(entry['track_count'], 3);
+        // Solo, album artist, guest and duo.
+        expect(entry['track_count'], 4);
         expect(
           artists.map((a) => a['artist_key']),
           containsAll(['cafe nova', 'café-nova', 'sol']),
@@ -384,14 +453,14 @@ void main() {
         );
         final found = hits.singleWhere((a) => a.id == 'café nova');
         expect(found.title, name);
-        expect(found.trackCount, 2);
+        expect(found.trackCount, 4);
         final typoHits = await library.searchLibrary(
           query: 'Cafe\u0301  Nvoa',
           kind: LibrarySearchKind.artists,
           includeLocal: true,
           typosOnly: true,
         );
-        expect(typoHits.singleWhere((a) => a.id == 'café nova').trackCount, 2);
+        expect(typoHits.singleWhere((a) => a.id == 'café nova').trackCount, 4);
         final albums = await library.getQueueAlbumPage(
           const QueueLibraryDbQuery(
             albumArtist: lookup,
