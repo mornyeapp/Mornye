@@ -111,9 +111,13 @@ class TranscriptJobs extends Notifier<TranscriptProgress?> {
       store: ref.read(transcriptStoreProvider),
     );
     token.onCancel(job.cancel);
+    // An episode downloaded while it streams still plays its link.
+    final downloaded = item.episode
+        ? await ref.read(podcastActionsProvider).downloadedPath(item.id)
+        : null;
     final result = await job.run(
       id: item.id,
-      source: item.source,
+      source: downloaded ?? item.source,
       duration: duration,
       progress: progress,
     );

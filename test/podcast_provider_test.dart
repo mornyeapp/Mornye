@@ -497,6 +497,24 @@ void main() {
     expect(player.positions.last, Duration.zero);
   });
 
+  test('a download is found for an episode still playing its link', () async {
+    feeds[feedUrl] = _feed(['b', 'a']);
+    final show = await notifier().follow(feedUrl);
+    final stored = [
+      for (final record in await database.episodesOf(show.id)) record.episode,
+    ];
+    final actions = container.read(podcastActionsProvider);
+    expect(await actions.downloadedPath(stored[0].id), isNull);
+    await actions.download(stored[0]);
+    await downloads.whenIdle();
+    expect(
+      await actions.downloadedPath(stored[0].id),
+      (await downloads.fileFor(stored[0])).path,
+    );
+    expect(await actions.downloadedPath(stored[1].id), isNull);
+    expect(await actions.downloadedPath('missing'), isNull);
+  });
+
   test('episodePlayable follows the queue item contract', () {
     final show = PodcastShow(
       id: podcastShowId(feedUrl),

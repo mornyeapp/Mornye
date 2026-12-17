@@ -872,6 +872,17 @@ class PodcastActions {
     };
   }
 
+  /// The downloaded file of the episode [id] on disk, even while the player
+  /// still streams it from before the download.
+  Future<String?> downloadedPath(String id) async {
+    final record = await _repository.database.episode(id);
+    if (record == null) return null;
+    final paths = await _existingDownloadedPaths(record.episode.showId, [
+      record.episode,
+    ]);
+    return paths[id];
+  }
+
   /// Plays [episode] of [show]; with [queue], plays on through it in its
   /// order. The player resumes each where it stopped; [position] is an
   /// explicit start for [episode] (a chapter, or zero to start over).
