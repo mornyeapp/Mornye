@@ -43,6 +43,7 @@ import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/song_row_tap.dart';
+import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
 
@@ -342,6 +343,43 @@ void main() {
                     (widget.label! as Text).data == label)),
       )
       .hitTestable();
+
+  for (final mornye in [false, true]) {
+    testWidgets('the Library search button skips distant songs '
+        '(Mornye: $mornye)', (tester) async {
+      await pumpLibrary(
+        tester,
+        mornye: mornye,
+        size: const Size(412, 915),
+        dates: List.filled(300, DateTime(2026, 1, 12)),
+      );
+      final scroll = tester.state<NestedScrollViewState>(
+        find.byType(NestedScrollView),
+      );
+      final first = tester.widget<TrackCard>(find.byType(TrackCard).first);
+      scroll.innerController.jumpTo(12000.25);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.text(first.title), findsNothing);
+
+      final built = <String>{};
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        if (element.widget case TrackCard(:final title)) built.add(title);
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      await tester.tap(find.byKey(const ValueKey('library-search-action')));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pump(const Duration(seconds: 1));
+      expect(scroll.outerController.offset, 0);
+      expect(scroll.innerController.offset, 0);
+      expect(find.text(first.title), findsOneWidget);
+      expect(built, contains(first.title));
+      expect(built.length, lessThan(25));
+    });
+  }
 
   testWidgets('Mornye shares toolbar glass without grouping scrolling songs', (
     tester,
