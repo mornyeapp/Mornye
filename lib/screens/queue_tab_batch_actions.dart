@@ -1,6 +1,13 @@
 part of 'queue_tab.dart';
 
 extension _QueueTabBatchActions on _QueueTabState {
+  // Restoring the toolbar after a dialog only needs the current inset.
+  // Its builder follows subsequent changes.
+  double get _selectionBottomInset {
+    final media = context.getInheritedWidgetOfExactType<MediaQuery>();
+    return media?.data.padding.bottom ?? 0;
+  }
+
   List<LocalLibraryItem> _selectedFlacEligibleLocalItems(
     List<UnifiedLibraryItem> allItems,
   ) {
@@ -62,13 +69,7 @@ extension _QueueTabBatchActions on _QueueTabState {
         }
         _suppressSelectionOverlay = false;
         if (didStartConversion) return;
-        final bottomPadding =
-            this.context
-                .getInheritedWidgetOfExactType<MediaQuery>()
-                ?.data
-                .padding
-                .bottom ??
-            0;
+        final bottomPadding = _selectionBottomInset;
         if (_isSelectionMode) {
           _syncSelectionOverlay(items: allItems, bottomPadding: bottomPadding);
         } else if (_isPlaylistSelectionMode) {
@@ -111,7 +112,7 @@ extension _QueueTabBatchActions on _QueueTabState {
         if (_isSelectionMode) {
           _syncSelectionOverlay(
             items: allItems,
-            bottomPadding: MediaQuery.paddingOf(context).bottom,
+            bottomPadding: _selectionBottomInset,
           );
         }
       },

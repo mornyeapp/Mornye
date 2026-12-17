@@ -41,6 +41,7 @@ import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/library_fast_scroller.dart';
+import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -381,6 +382,29 @@ void main() {
         expect(thumb.bottomPadding, height);
       }
       expect(builds, 0);
+
+      await tester.longPress(find.text('Song 0').hitTestable());
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final bar = find.byType(LibraryTrackSelectionBar);
+      expect(bar, findsOneWidget);
+      builds = 0;
+      tester.view.padding = const FakeViewPadding(bottom: 88);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<LibraryTrackSelectionBar>(bar).bottomPadding, 88);
+      final selectedBuilds = builds;
+
+      await tester.binding.handlePopRoute();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(bar, findsNothing);
+      builds = 0;
+      tester.view.padding = const FakeViewPadding(bottom: 128);
+      await tester.pump();
+      expect((selectedBuilds, builds), (0, 0));
     });
   }
 
