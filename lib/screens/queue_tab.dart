@@ -530,6 +530,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   }
 
   void _clearSearch() {
+    _searchFocusNode.unfocus();
     _searchDebounce?.cancel();
     if (_searchQuery.isEmpty) return;
     setState(() {
@@ -697,10 +698,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       clearTooltip: context.l10n.dialogClear,
       samplesBackdrop: false,
       onChanged: _onSearchChanged,
-      onClear: () {
-        _clearSearch();
-        FocusScope.of(context).unfocus();
-      },
+      onClear: _clearSearch,
     ),
   );
 
@@ -1417,10 +1415,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           clearTooltip: context.l10n.dialogClear,
                           samplesBackdrop: false,
                           onChanged: _onSearchChanged,
-                          onClear: () {
-                            _clearSearch();
-                            FocusScope.of(context).unfocus();
-                          },
+                          onClear: _clearSearch,
                         ),
                       ),
                     ),

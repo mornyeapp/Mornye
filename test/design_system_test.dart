@@ -232,6 +232,43 @@ void main() {
   });
 
   group('AppSearchField', () {
+    testWidgets('an outside tap clears focus but preserves the query', (
+      tester,
+    ) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Column(
+              children: [
+                AppSearchField(
+                  controller: controller,
+                  hintText: 'Search',
+                  clearTooltip: 'Clear',
+                  onClear: () {},
+                ),
+                const Text('Results'),
+              ],
+            ),
+          ),
+        ),
+      );
+      final field = find.byType(EditableText);
+      await tester.enterText(field, 'Album');
+      await tester.pump();
+      final focus = tester.widget<EditableText>(field).focusNode;
+      expect(focus.hasFocus, isTrue);
+      await tester.tap(find.text('Results'));
+      await tester.pump();
+      focus.enclosingScope!.requestFocus();
+      await tester.pump();
+      expect(focus.hasFocus, isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(controller.text, 'Album');
+    });
+
     testWidgets('a field beside toolbar buttons is as tall as they are in '
         'Mornye only', (tester) async {
       final controller = TextEditingController();

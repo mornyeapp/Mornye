@@ -960,6 +960,47 @@ void main() {
     expect(container.read(settingsProvider).historyViewMode, 'grid');
   });
 
+  testWidgets('switching Library layout keeps dismissed search out of focus', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, size: const Size(412, 915));
+    final editor = find.descendant(
+      of: find.byType(AppSearchField),
+      matching: find.byType(EditableText),
+    );
+    await tester.showKeyboard(editor);
+    final focus = tester.widget<EditableText>(editor).focusNode;
+    final page = focus.enclosingScope!;
+    // Let the focused editor register its outside-tap handler.
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue);
+    // Android Back hides the keyboard without moving the cursor.
+    tester.testTextInput.hide();
+    await tester.pump();
+    await tester.tap(toolButton(l10nOf(tester).appearanceHistoryViewGrid));
+    await tester.pump();
+    expect(focus.hasFocus, isFalse);
+    // The tab's navigator may give focus back to the page on rebuild.
+    page.requestFocus();
+    await tester.pump();
+    expect(focus.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await tester.tap(editor);
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.enterText(editor, 'song');
+    await tester.pump();
+    await tester.tap(findByTooltip(l10nOf(tester).dialogClear).hitTestable());
+    await tester.pump();
+    page.requestFocus();
+    await tester.pump();
+    expect(tester.widget<EditableText>(editor).controller.text, isEmpty);
+    expect(focus.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+  });
+
   testWidgets('reduced motion keeps the separate Material buttons', (
     tester,
   ) async {
