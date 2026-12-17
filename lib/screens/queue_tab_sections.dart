@@ -180,7 +180,7 @@ extension _QueueTabSections on _QueueTabState {
     required BuildContext context,
     required List<UnifiedLibraryItem> items,
     required PinnedRowLayout? rowLayout,
-    required Widget Function(int index) rowBuilder,
+    required IndexedWidgetBuilder rowBuilder,
     required int leadCount,
     required Widget Function(int index) leadBuilder,
   }) {
@@ -192,11 +192,11 @@ extension _QueueTabSections on _QueueTabState {
         rowLayout: rowLayout,
         leadCount: leadCount,
         leadBuilder: leadBuilder,
-        rowBuilder: (index, section) => TrackCardSegment.at(
+        rowBuilder: (context, index, section) => TrackCardSegment.at(
           key: ValueKey(items[index].id),
           index: index - section.start,
           count: section.length,
-          child: rowBuilder(index),
+          child: rowBuilder(context, index),
         ),
       ),
     );
@@ -522,7 +522,7 @@ extension _QueueTabSections on _QueueTabState {
                   slivers: [
                     _LibrarySectionList(
                       sections: sections,
-                      rowBuilder: (index, section) {
+                      rowBuilder: (_, index, section) {
                         final entry = entries[index];
                         return _BrowseRow(
                           key: ValueKey('artist_${entry.key}'),
@@ -626,7 +626,7 @@ extension _QueueTabSections on _QueueTabState {
                 ),
                 sliver: _LibrarySectionList(
                   sections: sections,
-                  rowBuilder: (index, section) {
+                  rowBuilder: (_, index, section) {
                     final entry = entries[index];
                     return _BrowseRow(
                       key: ValueKey('genre_${entry.key}'),
@@ -703,7 +703,12 @@ class _LibrarySectionList extends StatelessWidget {
 
   final List<_LibrarySection> sections;
   final PinnedRowLayout? rowLayout;
-  final Widget Function(int index, _LibrarySection section) rowBuilder;
+  final Widget Function(
+    BuildContext context,
+    int index,
+    _LibrarySection section,
+  )
+  rowBuilder;
   final int leadCount;
   final Widget Function(int index)? leadBuilder;
 
@@ -739,7 +744,7 @@ class _LibrarySectionList extends StatelessWidget {
           return _LibrarySectionHeader(label: section.label);
         }
         final row = offset - (hasHeader ? 1 : 0);
-        return rowBuilder(section.start + row, section);
+        return rowBuilder(context, section.start + row, section);
       }, childCount: count),
     );
   }

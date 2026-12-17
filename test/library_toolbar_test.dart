@@ -408,7 +408,94 @@ void main() {
     });
   }
 
+  testWidgets('fast grid scrubbing builds only the cards in view', (
+    tester,
+  ) async {
+    await pumpLibrary(
+      tester,
+      size: const Size(412, 915),
+      dates: List.filled(300, DateTime(2026, 1, 12)),
+      settings: const AppSettings(
+        defaultLibraryView: 'all',
+        historyViewMode: 'grid',
+        listeningStatisticsEnabled: false,
+      ),
+    );
+    final scroll = tester.state<NestedScrollViewState>(
+      find.byType(NestedScrollView),
+    );
+    scroll.innerController.jumpTo(1200);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final thumb = find
+        .descendant(
+          of: find.byType(LibraryFastScroller),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is GestureDetector &&
+                widget.onVerticalDragUpdate != null,
+          ),
+        )
+        .hitTestable();
+    final drag = await tester.startGesture(tester.getCenter(thumb));
+    await drag.moveBy(const Offset(0, 24));
+    await tester.pump();
+    final cards = find.byType(TrackGridCard);
+    final cached = find.byType(TrackGridCard, skipOffstage: false);
+    final start = scroll.innerController.offset;
+    for (var i = 0; i < 5; i++) {
+      await drag.moveBy(const Offset(0, 64));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(cards, findsWidgets);
+      expect(cached.evaluate().length, cards.evaluate().length);
+    }
+    final end = scroll.innerController.offset;
+    expect(end - start, greaterThan(4000));
+    final first = tester.element(cards.first);
+    await drag.up();
+    await tester.pump();
+    expect(cached.evaluate().length, greaterThan(cards.evaluate().length));
+    expect(tester.element(cards.first), same(first));
+    expect(scroll.innerController.offset, end);
+  });
+
   for (final mornye in [false, true]) {
+    testWidgets(
+      'a long jump with larger text reaches the same song as scrolling '
+      '(Mornye: $mornye)',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpLibrary(
+          tester,
+          mornye: mornye,
+          size: const Size(540, 915),
+          dates: List.generate(
+            150,
+            (index) => DateTime(2026, 12 - index ~/ 18),
+          ),
+        );
+        final scroll = tester
+            .state<NestedScrollViewState>(find.byType(NestedScrollView))
+            .innerController;
+        final first = find.byType(TrackCard).first;
+        const target = 8130.25;
+        scroll.jumpTo(target);
+        await tester.pump();
+        final title = tester.widget<TrackCard>(first).title;
+        final position = tester.getTopLeft(first);
+        // Overlapping steps lay out each intervening song with all controls.
+        for (var y = 0.0; y < target; y += 650) {
+          scroll.jumpTo(y);
+          await tester.pump();
+        }
+        scroll.jumpTo(target);
+        await tester.pump();
+        expect(tester.widget<TrackCard>(first).title, title);
+        expect(tester.getTopLeft(first), position);
+      },
+    );
+
     testWidgets('the Library search button skips distant songs '
         '(Mornye: $mornye)', (tester) async {
       await pumpLibrary(
@@ -421,8 +508,25 @@ void main() {
         find.byType(NestedScrollView),
       );
       final first = tester.widget<TrackCard>(find.byType(TrackCard).first);
+      final covers = <String>{};
+      final saved = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        saved?.call(element, builtOnce);
+        final widget = element.widget;
+        if (widget is Hero && widget.tag.toString().startsWith('cover_lib_')) {
+          covers.add(widget.tag.toString());
+        }
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = saved);
       scroll.innerController.jumpTo(12000.25);
       await tester.pump();
+      debugOnRebuildDirtyWidget = saved;
+      final cards = find.byType(TrackCard, skipOffstage: false);
+      expect(covers.length, inInclusiveRange(1, 30));
+      for (final card in tester.widgetList<TrackCard>(cards)) {
+        expect(card.leading, isA<Hero>());
+        expect(card.onTap, isNotNull);
+      }
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text(first.title), findsNothing);
 

@@ -184,6 +184,50 @@ void main() {
     });
   }
 
+  testWidgets('a long jump keeps tall rows and the last child complete', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final measured = <int>[];
+    final rows = List.generate(100, (_) => Object());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CustomScrollView(
+          controller: controller,
+          slivers: [
+            PinnedSectionSliverList(
+              headerIndexes: const [],
+              rowLayout: (items: rows, style: 1),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final measuring = PinnedSectionSliverList.measuringRow(context);
+                if (measuring) measured.add(index);
+                return SizedBox(
+                  height: index == 30 ? 3000 : 50,
+                  child: Text(measuring ? 'Measure' : 'Row $index'),
+                );
+              }, childCount: rows.length),
+            ),
+          ],
+        ),
+      ),
+    );
+    controller.jumpTo(3500);
+    await tester.pump();
+    expect(measured, contains(30));
+    expect(find.text('Measure', skipOffstage: false), findsNothing);
+    expect(tester.getTopLeft(find.text('Row 30')).dy, -2000);
+
+    controller.jumpTo(12000);
+    await tester.pump();
+    expect(measured, contains(97));
+    expect(measured, isNot(contains(99)));
+    expect(find.text('Measure', skipOffstage: false), findsNothing);
+    controller.jumpTo(7275);
+    await tester.pump();
+    expect(tester.getTopLeft(find.text('Row 95')).dy, 425);
+  });
+
   testWidgets('appending a page reuses only unchanged song measurements', (
     tester,
   ) async {

@@ -501,6 +501,20 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       );
     }
 
+    Widget listTile(BuildContext rowContext, int index) {
+      final item = filteredUnifiedItems[index];
+      if (!_isSelectionMode &&
+          PinnedSectionSliverList.measuringRow(rowContext)) {
+        return TrackCard(
+          leading: SizedBox.square(dimension: context.tokens.coverList),
+          title: item.trackName,
+          subtitle: _librarySongSubtitle(context, item, colorScheme),
+          trailing: SizedBox.square(dimension: context.tokens.minTouchTarget),
+        );
+      }
+      return trackTile(item, grid: false);
+    }
+
     // Songs, not Singles, offer Shuffle while the tools show. Another app
     // takes one song at a time, so there is nothing to shuffle there.
     final showShuffle =
@@ -545,7 +559,23 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       ),
     );
 
-    final content = CustomScrollView(
+    // A thumb sweep can jump an entire viewport every frame. Build only
+    // visible grid cells while held, then resume prefetching on release.
+    // Keep the same slivers so neither change rebuilds a visible card.
+    Widget scrollView({required List<Widget> slivers}) {
+      return Builder(
+        builder: (context) => CustomScrollView(
+          scrollCacheExtent:
+              historyViewMode == 'grid' &&
+                  LibraryFastScroller.draggingOf(context)
+              ? const ScrollCacheExtent.pixels(0)
+              : null,
+          slivers: slivers,
+        ),
+      );
+    }
+
+    final content = scrollView(
       slivers: [
         if (rootLibrary && (filterMode == 'albums' || filterMode == 'singles'))
           SliverToBoxAdapter(child: _buildAlbumsModeToggle(context)),
@@ -829,8 +859,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               rowLayout: songLayout(),
               leadCount: leadCount,
               leadBuilder: leadListCell,
-              rowBuilder: (index) =>
-                  trackTile(filteredUnifiedItems[index], grid: false),
+              rowBuilder: listTile,
             )
           else
             SliverPadding(
@@ -860,7 +889,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                         key: ValueKey(item.id),
                         index: afterCollections,
                         count: leadCount + filteredUnifiedItems.length,
-                        child: trackTile(item, grid: false),
+                        child: listTile(context, trackIndex),
                       );
                     }
                     return const SizedBox.shrink();

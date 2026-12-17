@@ -27,6 +27,14 @@ class PinnedSectionSliverList extends SliverList {
   /// kind of row. Other lists start over when the delegate changes.
   final PinnedRowLayout? rowLayout;
 
+  /// A long forward jump needs the height of intervening rows only. The
+  /// delegate can omit controls and images if it preserves their dimensions.
+  /// Consult this synchronously in the delegate with its own build context.
+  static bool measuringRow(BuildContext context) =>
+      context is SliverMultiBoxAdaptorElement &&
+      context.renderObject is _RenderPinnedSectionList &&
+      (context.renderObject as _RenderPinnedSectionList)._measuring;
+
   @override
   RenderSliverList createRenderObject(BuildContext context) =>
       _RenderPinnedSectionList(
@@ -63,6 +71,7 @@ class _RenderPinnedSectionList extends RenderSliverList
   final _rowEnds = <double>[];
   double? _measuredWidth;
   bool _layingOut = false;
+  bool _measuring = false;
 
   bool _keepsPrefix(List<int> headers, PinnedRowLayout? layout) {
     final old = _rowLayout;
@@ -170,6 +179,45 @@ class _RenderPinnedSectionList extends RenderSliverList
       child = childAfter(child);
     }
     super.collectGarbage(leadingGarbage, trailingGarbage);
+  }
+
+  @override
+  RenderBox? insertAndLayoutChild(
+    BoxConstraints childConstraints, {
+    required RenderBox? after,
+    bool parentUsesSize = false,
+  }) {
+    RenderBox? insert() => super.insertAndLayoutChild(
+      childConstraints,
+      after: after,
+      parentUsesSize: parentUsesSize,
+    );
+
+    // RenderSliverList walks unmeasured rows until the first one ending
+    // inside its cache. It also keeps the last row on a jump past the end.
+    if (_rowLayout == null ||
+        after == null ||
+        after != lastChild ||
+        indexOf(after) + 2 >= (childManager.estimatedChildCount ?? 0)) {
+      return insert();
+    }
+    final start = constraints.scrollOffset + constraints.cacheOrigin;
+    final gap = start - (childScrollOffset(after)! + after.size.height);
+    if (gap <= constraints.viewportMainAxisExtent) return insert();
+
+    _measuring = true;
+    final RenderBox? child;
+    try {
+      child = insert();
+    } finally {
+      _measuring = false;
+    }
+    if (child != null && child.size.height >= gap) {
+      // Even an unusually tall row must be complete in its first frame.
+      super.collectGarbage(0, 1);
+      return insert();
+    }
+    return child;
   }
 
   void _resumeMeasuredRange() {
