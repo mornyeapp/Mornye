@@ -452,12 +452,27 @@ class Media3PlayerPluginTest {
         awaitEvent("state", failOnError = true) { it["state"] == "completed" }
     }
 
-    @Test fun customParametricEqualizerPlaysFlac() {
-        val flac = File(files, "custom-eq.flac")
+    private fun flac(): File = File(files, "gapless-a.flac").apply {
         instrumentation.context.assets.open("gapless-a.flac").use { input ->
-            flac.outputStream().use { input.copyTo(it) }
+            outputStream().use { input.copyTo(it) }
         }
-        playWithCustomEqualizer(flac)
+    }
+
+    @Test fun seekingNearTheEndOfFlacDrainsAndCanPlayAgain() {
+        create()
+        call("setVolume", mapOf("volume" to 0.0)).success()
+        val duration = requireNotNull(setSource(flac()))
+        repeat(3) {
+            call("play").success()
+            awaitEvent("state", failOnError = true) { it["state"] == "playing" }
+            call("seek", mapOf("positionMs" to duration - 200)).success()
+            awaitEvent("completed", seconds = 5, failOnError = true)
+            awaitEvent("state", failOnError = true) { it["state"] == "completed" }
+        }
+    }
+
+    @Test fun customParametricEqualizerPlaysFlac() {
+        playWithCustomEqualizer(flac())
     }
 
     private fun customEqualizer(): Map<String, Any?> {

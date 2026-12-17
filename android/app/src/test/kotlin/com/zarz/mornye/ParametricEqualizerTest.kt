@@ -137,6 +137,68 @@ class ParametricEqualizerTest {
     }
 
     @Test
+    fun endOfStreamKeepsTheUnwrittenPcmWhenTheCodecReusesItsMemory() {
+        val dsp = ParametricEqualizerDsp()
+        val write = ParametricEqualizerWrite()
+        val codec = floats(floatArrayOf(0f, 0.25f, -0.5f, 0.75f, 0f))
+        val input = codec.asReadOnlyBuffer().order(codec.order()).apply {
+            position(4)
+            limit(16)
+        }
+        val output = write.bufferFor(input, dsp, C.ENCODING_PCM_FLOAT)
+        assertTrue(output.isDirect)
+        assertNull(write.filtered)
+        assertEquals(input.order(), output.order())
+        assertEquals(12, output.remaining())
+        assertEquals(4, input.position())
+        write.forward(input, output) {
+            assertEquals(0.25f, it.float, 0f)
+            false
+        }
+        assertEquals(8, input.position())
+
+        // AudioTrack accepted one frame. The sink still has the other two
+        // when the codec reclaims the storage behind its read-only view.
+        codec.putFloat(8, 1f).putFloat(12, 1f)
+        assertSame(output, write.bufferFor(input, dsp, C.ENCODING_PCM_FLOAT))
+        write.forward(input, output) {
+            assertEquals(-0.5f, it.float, 0f)
+            assertEquals(0.75f, it.float, 0f)
+            true
+        }
+        assertEquals(input.limit(), input.position())
+
+        // The next packet can reuse both objects with a smaller valid range.
+        input.position(8)
+        val next = write.bufferFor(input, dsp, C.ENCODING_PCM_FLOAT)
+        assertSame(output, next)
+        assertEquals(8, next.remaining())
+        assertEquals(1f, next.getFloat(next.position()), 0f)
+    }
+
+    @Test
+    fun flushReplacesPendingPcmWithUnmodifiedEncodedBytes() {
+        val dsp = ParametricEqualizerDsp()
+        dsp.prepare(48000, 1)
+        dsp.configure(configuration(emptyList(), -6.0206))
+        val write = ParametricEqualizerWrite()
+        val codec = floats(floatArrayOf(0.5f, 0.75f))
+        val input = codec.asReadOnlyBuffer().order(codec.order())
+        val first = write.bufferFor(input, dsp, C.ENCODING_PCM_FLOAT)
+        assertEquals(true, write.filtered)
+        assertEquals(0.25f, first.getFloat(0), 1e-5f)
+        write.forward(input, first) { false }
+        write.clear()
+
+        codec.putLong(0, 0x123456789abcdefL)
+        val next = write.bufferFor(input, dsp, C.ENCODING_INVALID)
+        assertEquals(false, write.filtered)
+        codec.putLong(0, 0L)
+        assertEquals(0x123456789abcdefL, next.getLong(0))
+        assertEquals(0, input.position())
+    }
+
+    @Test
     fun elevenFiltersTakeEffectOnTheNextBufferWhenTheSinkNeedsARetry() {
         val dsp = ParametricEqualizerDsp()
         dsp.prepare(48000, 2)
@@ -150,6 +212,7 @@ class ParametricEqualizerTest {
 
         dsp.configure(configuration(List(11) { filter("peak", 1000.0, 0.0, 1.0) }, -6.0206))
         assertSame(raw, write.bufferFor(input, dsp, encoding))
+        assertNull(write.filtered)
         raw.position(raw.limit())
         write.forward(input, raw) { true }
 
@@ -157,6 +220,7 @@ class ParametricEqualizerTest {
         input.position(8)
         val processed = write.bufferFor(input, dsp, encoding)
         assertNotSame(input, processed)
+        assertEquals(true, write.filtered)
         assertEquals(8, input.position())
         assertEquals(0.125f, processed.getFloat(0), 1e-5f)
         assertEquals(0.25f, input.getFloat(8), 0f)
