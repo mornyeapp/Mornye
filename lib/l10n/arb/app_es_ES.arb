@@ -7069,6 +7069,23 @@
   "@nowPlayingTabPlayer": {
     "description": "Tab label for the player view"
   },
+  "nowPlayingTranscript": "Transcripción",
+  "transcriptImport": "Importar subtítulos",
+  "transcriptEmpty": "Abre un archivo SRT, VTT o LRC, o crea una transcripción en este dispositivo.",
+  "transcriptFailed": "No se pudo leer la transcripción. Comprueba el archivo o inténtalo de nuevo.",
+  "transcriptGenerate": "Transcribir en el dispositivo",
+  "transcriptGenerateInfo": "Whisper transcribirá este episodio o parte del libro en el dispositivo. Puede tardar y consumir batería. El resultado sustituirá la transcripción seleccionada sin modificar tus archivos.",
+  "transcriptDownload": "Descargar Whisper Base (60 MB)",
+  "transcriptDownloadInfo": "Descarga el modelo de voz opcional desde Hugging Face. El audio se queda en el dispositivo. Puedes eliminar el modelo cuando quieras.",
+  "transcriptRemove": "Eliminar Whisper Base",
+  "transcriptRemoveInfo": "Libera 60 MB y conserva todas las transcripciones guardadas.",
+  "transcriptModelError": "No se pudo descargar o verificar el modelo. Comprueba la conexión y el espacio disponible.",
+  "transcriptSpeechError": "No se pudo transcribir el audio. Si se reproduce en línea, prueba a descargarlo primero.",
+  "transcriptAppearance": "Tamaño y sincronización del texto",
+  "transcriptTiming": "Sincronización de subtítulos",
+  "transcriptTranslateInfo": "Envía el texto a {provider} para traducirlo. El proveedor puede cobrar por el servicio.",
+  "transcriptReset": "Usar subtítulos originales",
+  "transcriptResetInfo": "Elimina la copia importada o generada y vuelve a buscar subtítulos locales o del editor.",
   "nowPlayingTabLyrics": "Letra de la canción",
   "@nowPlayingTabLyrics": {
     "description": "Tab label for the lyrics view"

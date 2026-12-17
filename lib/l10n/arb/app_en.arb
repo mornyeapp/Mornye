@@ -10058,6 +10058,23 @@
   "@nowPlayingTabPlayer": {
     "description": "Tab label for the player view"
   },
+  "nowPlayingTranscript": "Transcript",
+  "transcriptImport": "Import subtitles",
+  "transcriptEmpty": "Open an SRT, VTT or LRC file, or create a transcript on this device.",
+  "transcriptFailed": "Couldn’t read the transcript. Check the file or try again.",
+  "transcriptGenerate": "Transcribe on device",
+  "transcriptGenerateInfo": "Transcribe the current episode or book part locally with Whisper. This can take time and use battery. The result replaces the selected transcript without changing your files.",
+  "transcriptDownload": "Download Whisper Base (60 MB)",
+  "transcriptDownloadInfo": "Download the optional speech model from Hugging Face. Audio stays on this device. You can remove the model at any time.",
+  "transcriptRemove": "Remove Whisper Base",
+  "transcriptRemoveInfo": "Free up 60 MB and keep all saved transcripts.",
+  "transcriptModelError": "Couldn’t download or verify the model. Check your connection and available space.",
+  "transcriptSpeechError": "Couldn’t transcribe this audio. For a streaming episode, try downloading it first.",
+  "transcriptAppearance": "Text size and timing",
+  "transcriptTiming": "Subtitle timing",
+  "transcriptTranslateInfo": "Send the transcript text to {provider} for translation. Provider charges may apply.",
+  "transcriptReset": "Use original subtitles",
+  "transcriptResetInfo": "Remove the imported or generated copy for this item and look for local or publisher subtitles again.",
   "nowPlayingTabLyrics": "Lyrics",
   "@nowPlayingTabLyrics": {
     "description": "Tab label for the lyrics view"

@@ -260,6 +260,7 @@ class PodcastEpisode {
     this.type = PodcastEpisodeType.full,
     this.explicit = false,
     this.chaptersUrl,
+    this.transcripts = const {},
     this.inlineChapters = const [],
     this.link,
   });
@@ -286,6 +287,9 @@ class PodcastEpisode {
 
   /// The JSON chapters file the feed points to.
   final String? chaptersUrl;
+
+  /// Public transcript URLs and their MIME types, in feed order.
+  final Map<String, String> transcripts;
   final List<PodcastInlineChapter> inlineChapters;
   final String? link;
 
@@ -306,6 +310,7 @@ class PodcastEpisode {
     if (type != PodcastEpisodeType.full) 'type': type.name,
     if (explicit) 'explicit': true,
     if (chaptersUrl != null) 'chaptersUrl': chaptersUrl,
+    if (transcripts.isNotEmpty) 'transcripts': transcripts,
     if (inlineChapters.isNotEmpty)
       'inlineChapters': [for (final c in inlineChapters) c.toJson()],
     if (link != null) 'link': link,
@@ -341,6 +346,12 @@ class PodcastEpisode {
       type: PodcastEpisodeType.parse(json['type']),
       explicit: json['explicit'] == true,
       chaptersUrl: json['chaptersUrl'] as String?,
+      transcripts: {
+        if (json['transcripts'] case final Map<Object?, Object?> entries)
+          for (final entry in entries.entries)
+            if (entry.key is String && entry.value is String)
+              entry.key as String: entry.value as String,
+      },
       inlineChapters: [
         for (final chapter in json['inlineChapters'] as List? ?? const [])
           ?PodcastInlineChapter.fromJson(chapter),

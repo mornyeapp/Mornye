@@ -8,6 +8,8 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/transcript_provider.dart';
+import 'package:mornye/services/spoken_transcript.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -24,6 +26,8 @@ import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
+import 'package:mornye/widgets/player_kinds/player_transcript.dart';
+import 'package:mornye/widgets/player_lyrics.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -36,6 +40,10 @@ class _Player extends MusicPlayerController {
   final bool itemEnd;
   final SleepTimerMode mode;
   final calls = <String>[];
+
+  @override
+  Future<void> seek(Duration position) async =>
+      calls.add('seek:${position.inSeconds}');
 
   @override
   Future<void> togglePlayPause(bool isPlaying) async =>
@@ -153,6 +161,7 @@ Future<ProviderContainer> _pump(
   List<MediaItem>? queue,
   AppSettings settings = _settings,
   bool settle = false,
+  String? transcript,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(420, 900);
@@ -161,6 +170,12 @@ Future<ProviderContainer> _pump(
   final container = ProviderContainer(
     overrides: [
       initialSettingsProvider.overrideWithValue(settings),
+      speechModelInstalledProvider.overrideWith((ref) async => false),
+      transcriptProvider.overrideWith(
+        (ref, item) async =>
+            transcript == null ? null : parseTranscript(transcript),
+      ),
+      translatedTranscriptProvider.overrideWith((ref, request) async => null),
       currentMediaItemProvider.overrideWithBuild(
         (ref, notifier) => Stream.value(item),
       ),
@@ -247,6 +262,58 @@ Widget _opener(Future<void> Function(BuildContext context) open) => Builder(
 void main() {
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
+
+    testWidgets(
+      '$style: audiobook transcript seeks and keeps chapters accessible',
+      (tester) async {
+        final player = _Player();
+        final preview = PlaybackSeekPreview();
+        addTearDown(preview.dispose);
+        await _pump(
+          tester,
+          mornye: mornye,
+          item: _bookPart,
+          player: player,
+          chapters: _chapters,
+          settle: true,
+          transcript: '[01:30.00]A sentence\n[01:35.00]Next sentence',
+          child: PlayerTranscript(seekPreview: preview),
+        );
+        expect(find.byType(SyncedLyricsView), findsOneWidget);
+        await tester.tap(find.text('A sentence', findRichText: true).first);
+        await tester.pump();
+        expect(player.calls, contains('seek:90'));
+        await tester.tap(find.text('Chapters'));
+        await tester.pumpAndSettle();
+        expect(find.text('Opening'), findsOneWidget);
+        await tester.tap(find.text('Transcript'));
+        await tester.pumpAndSettle();
+        expect(find.byType(SyncedLyricsView), findsOneWidget);
+      },
+    );
+
+    testWidgets(
+      '$style: podcast transcript offers optional model before download',
+      (tester) async {
+        final preview = PlaybackSeekPreview();
+        addTearDown(preview.dispose);
+        final container = await _pump(
+          tester,
+          mornye: mornye,
+          item: _episode,
+          player: _Player(),
+          settle: true,
+          child: PlayerTranscript(seekPreview: preview),
+        );
+        expect(find.text('Import subtitles'), findsOneWidget);
+        await tester.tap(find.text('Download Whisper Base (60 MB)'));
+        await tester.pumpAndSettle();
+        expect(find.textContaining('Hugging Face'), findsOneWidget);
+        await tester.tap(find.text('Cancel'));
+        await tester.pumpAndSettle();
+        expect(container.read(transcriptJobsProvider), isNull);
+      },
+    );
 
     testWidgets('$style: a song keeps its timeline and track buttons', (
       tester,

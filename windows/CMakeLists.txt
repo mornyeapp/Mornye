@@ -50,6 +50,10 @@ add_subdirectory(${FLUTTER_MANAGED_DIR})
 add_subdirectory("runner")
 
 
+# Keep the speech engine portable across CPUs, including release builders.
+foreach(feature NATIVE SSE42 AVX AVX2 FMA F16C BMI2)
+  set(GGML_${feature} OFF CACHE BOOL "Keep Whisper compatible with older CPUs")
+endforeach()
 include(flutter/generated_plugins.cmake)
 
 # permission_handler_windows still includes <experimental/coroutine>, which

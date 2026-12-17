@@ -48,11 +48,11 @@ import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
-import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
+import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/player_metadata_title.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
@@ -294,9 +294,6 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                   child: Consumer(
                     builder: (context, ref, upNext) {
                       final kind = ref.watch(playerMediaKindProvider);
-                      final chapters =
-                          kind.isSpoken &&
-                          ref.watch(playerChaptersProvider).isNotEmpty;
                       return Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -325,8 +322,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                             ),
                             const SizedBox(width: 4),
                           ],
-                          // Talk lists its chapters where songs show lyrics.
-                          if (kind.isSong || chapters) ...[
+                          if (!kind.isLive) ...[
                             _RoundButton(
                               tooltip: kind.isSong
                                   ? desktopTooltip(
@@ -334,11 +330,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                                       context.l10n.nowPlayingTabLyrics,
                                       DesktopCommand.lyrics,
                                     )
-                                  : context.l10n.playerChapters,
+                                  : context.l10n.nowPlayingTranscript,
                               icon: !kind.isSong
                                   ? (mornye
-                                        ? CupertinoIcons.list_number
-                                        : Icons.format_list_numbered)
+                                        ? CupertinoIcons.quote_bubble
+                                        : Icons.subtitles_outlined)
                                   : mornye
                                   ? CupertinoIcons.quote_bubble
                                   : Icons.lyrics_outlined,
@@ -556,14 +552,12 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                 duration: switchDuration,
                 curve: crossFade.curve,
                 child: NoScrollbars(
-                  // An episode's or book's chapters take the lyrics' place.
                   child: Consumer(
                     builder: (context, ref, lyrics) =>
                         ref.watch(playerMediaKindProvider).isSpoken
-                        ? const Align(
-                            alignment: AlignmentDirectional.topStart,
-                            child: PlayerChaptersList(padding: EdgeInsets.zero),
-                          )
+                        ? showsLyrics
+                              ? PlayerTranscript(seekPreview: _seekPreview)
+                              : const SizedBox.shrink()
                         : lyrics!,
                     child: PlayerLyricsSection(
                       metadata: _metadata,
@@ -741,16 +735,9 @@ class _PlayerColumn extends StatelessWidget {
                     item: mediaItem,
                     color: colorScheme.onSurfaceVariant,
                   ),
-                  // The chapter list opens in the side panel.
                   PlayerSpokenDetails(
                     kind: kind,
                     color: colorScheme.onSurfaceVariant,
-                    onChaptersTap: () {
-                      if (desktopInspectorPanel.value !=
-                          DesktopInspectorPanel.lyrics) {
-                        toggleDesktopInspector(DesktopInspectorPanel.lyrics);
-                      }
-                    },
                   ),
                 ],
               ),

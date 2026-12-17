@@ -30,6 +30,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/player_artwork_video_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/providers/transcript_provider.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/services/network_metadata_service.dart';
 import 'package:mornye/services/network_storage_service.dart';
@@ -71,6 +72,7 @@ import 'package:mornye/widgets/overflow_marquee.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
+import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
 import 'package:mornye/widgets/player_lyrics_section.dart';
@@ -212,6 +214,15 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          transcriptProvider.overrideWith(
+            (ref, item) async => LyricsParser.parse(
+              '[00:00.00]On the platform\n[00:12.50]The train arrives',
+            ),
+          ),
+          translatedTranscriptProvider.overrideWith(
+            (ref, request) async => null,
+          ),
+          speechModelInstalledProvider.overrideWith((ref) async => false),
           if (controller != null)
             musicPlayerControllerProvider.overrideWithValue(controller),
           if (remote != null)
@@ -342,6 +353,34 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
+    for (final size in [const Size(390, 844), const Size(844, 390)]) {
+      testWidgets('spoken transcript opens from Now Playing ($mornye, $size)', (
+        tester,
+      ) async {
+        await pumpNowPlaying(
+          tester,
+          size: size,
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
+        );
+        mediaItems.add(
+          item('first').copyWith(
+            extras: const {
+              'source': '/books/part.m4b',
+              'kind': 'book',
+              'collectionId': 'book',
+            },
+          ),
+        );
+        await settlePlayer(tester);
+        await tester.tap(findByTooltip('Transcript').first);
+        await settlePlayer(tester);
+        expect(find.byType(PlayerTranscript), findsOneWidget);
+        expect(find.byType(SyncedLyricsView), findsOneWidget);
+        expect(find.byType(PlayerLyricsSection), findsNothing);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    }
+
     testWidgets(
       'late duration refreshes the open player without reopening ($mornye)',
       (tester) async {

@@ -465,9 +465,24 @@ class MornyePlayerLayout extends ConsumerWidget {
                 queue: landscapeQueue,
                 controls: landscapeControls,
                 volume: landscapeVolume,
-                leadingAction: mediaKindOf(mediaItem).isSong
-                    ? null
-                    : PlayerSleepButton(colorScheme: colorScheme),
+                leadingAction: mediaKindOf(mediaItem).isLive
+                    ? PlayerSleepButton(colorScheme: colorScheme)
+                    : mediaKindOf(mediaItem).isSpoken
+                    ? Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          PlayerSleepButton(colorScheme: colorScheme),
+                          IconButton(
+                            tooltip: showLyrics
+                                ? context.l10n.nowPlayingTabPlayer
+                                : context.l10n.nowPlayingTranscript,
+                            color: Colors.white,
+                            icon: const Icon(CupertinoIcons.quote_bubble),
+                            onPressed: () => onPageChanged(showLyrics ? 0 : 1),
+                          ),
+                        ],
+                      )
+                    : null,
                 roomBelow: lyricsRoomBelow,
               ),
             ),

@@ -57,6 +57,7 @@ import 'package:mornye/widgets/player_kinds/player_kind_actions.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
+import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
@@ -250,8 +251,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       currentMediaItemProvider,
       (previous, next) {
         if (previous?.value?.id != next.value?.id) _seekPreview.reset();
-        // A station or talk has no lyrics page.
-        if (!mediaKindOf(next.value).isSong && _currentPage == 1) {
+        if (mediaKindOf(next.value).isLive && _currentPage == 1) {
           setState(() => _currentPage = 0);
         }
         unawaited(
@@ -262,7 +262,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
         );
       },
     );
-    if (!mediaKindOf(ref.read(currentMediaItemProvider).value).isSong &&
+    if (mediaKindOf(ref.read(currentMediaItemProvider).value).isLive &&
         _currentPage == 1) {
       _currentPage = 0;
     }
@@ -882,12 +882,20 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           ),
                           lyricsControlsHidden: _lyricsControlsHidden,
                           lyricsOptionsOpen: _lyricsOptionsOpen,
-                          lyricsBuilder: (showOptions) => _lyricsSection(
-                            colorScheme,
-                            isActive: _currentPage == 1,
-                            showOptions: showOptions,
-                          ),
-                          lyricsOptions: _lyricsOptionsButton(colorScheme),
+                          lyricsBuilder: (showOptions) => kind.isSpoken
+                              ? _currentPage == 1
+                                    ? PlayerTranscript(
+                                        seekPreview: _seekPreview,
+                                      )
+                                    : const SizedBox.shrink()
+                              : _lyricsSection(
+                                  colorScheme,
+                                  isActive: _currentPage == 1,
+                                  showOptions: showOptions,
+                                ),
+                          lyricsOptions: kind.isSong
+                              ? _lyricsOptionsButton(colorScheme)
+                              : null,
                           onPageChanged: _setMornyePage,
                           onTrackNavigation: (context, item) {
                             // The menu may lead to another page, which
@@ -912,7 +920,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                         metadata: _trackMetadata,
                         seekPreview: _seekPreview,
                         colorScheme: colorScheme,
-                        showLyrics: kind.isSong && _currentPage == 1,
+                        showLyrics: !kind.isLive && _currentPage == 1,
                         immersive: _lyricsImmersive,
                         compactPlayer: ref.watch(
                           settingsProvider.select((s) => s.compactPlayer),
@@ -925,8 +933,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                             (s) => s.landscapeLyricsArtwork,
                           ),
                         ),
-                        lyricsBuilder: (_) =>
-                            _lyricsSection(colorScheme, isActive: true),
+                        lyricsBuilder: (_) => kind.isSpoken
+                            ? PlayerTranscript(seekPreview: _seekPreview)
+                            : _lyricsSection(colorScheme, isActive: true),
                         onOpenLyrics: _toggleMaterialLyrics,
                         onOpenQueue: () =>
                             _showQueueSheet(context, colorScheme),
@@ -940,18 +949,18 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                     children: [
                       if (mornye && !_landscape)
                         FractionallySizedBox(
-                          widthFactor: 0.72,
+                          widthFactor: kind.isSpoken ? 0.92 : 0.72,
                           child: Row(
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
-                              // A station or talk has no lyrics; its sleep
-                              // timer takes the slot.
                               if (!kind.isSong)
-                                PlayerSleepButton(colorScheme: colorScheme)
-                              else
+                                PlayerSleepButton(colorScheme: colorScheme),
+                              if (!kind.isLive)
                                 IconButton(
                                   tooltip: _currentPage == 1
                                       ? context.l10n.nowPlayingTabPlayer
+                                      : kind.isSpoken
+                                      ? context.l10n.nowPlayingTranscript
                                       : context.l10n.nowPlayingTabLyrics,
                                   isSelected: _showsPage(1),
                                   color: Colors.white,
@@ -1012,12 +1021,21 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                   colorScheme: colorScheme,
                                   width: PlayerPlaybackModeToolbar.segmentWidth,
                                 ),
-                              ] else if (kind.isSpoken)
+                              ] else if (kind.isSpoken) ...[
                                 PlayerSleepButton(
                                   colorScheme: colorScheme,
                                   width: PlayerPlaybackModeToolbar.segmentWidth,
-                                )
-                              else ...[
+                                ),
+                                ExpressiveIconButton(
+                                  tooltip: _currentPage == 1
+                                      ? context.l10n.nowPlayingTabPlayer
+                                      : context.l10n.nowPlayingTranscript,
+                                  selected: _showsPage(1),
+                                  width: PlayerPlaybackModeToolbar.segmentWidth,
+                                  icon: const AppIcon(Icons.subtitles_outlined),
+                                  onPressed: _toggleMaterialLyrics,
+                                ),
+                              ] else ...[
                                 // Filled pills like the shuffle and repeat
                                 // segments between them.
                                 ExpressiveIconButton(
@@ -1384,7 +1402,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       _lastLyricsControlsStatus = null;
     });
     _scheduleLyricsControlsHide();
-    if (_currentPage == 1) {
+    if (_currentPage == 1 && ref.read(playerMediaKindProvider).isSong) {
       _logLyricsAutoHideBlockers();
       unawaited(
         _trackMetadata.load(
@@ -1408,7 +1426,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       _lyricsScrollDistance = 0;
     });
     _scheduleLyricsControlsHide();
-    if (_currentPage == 1) {
+    if (_currentPage == 1 && ref.read(playerMediaKindProvider).isSong) {
       _logLyricsAutoHideBlockers();
       unawaited(
         _trackMetadata.load(

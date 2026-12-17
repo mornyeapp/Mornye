@@ -3,11 +3,14 @@ PODS:
   - mornye_discord (0.1.0):
     - Flutter
   - MornyeBackend (0.1.0)
+  - whisper_ggml_plus (1.3.1):
+    - Flutter
 
 DEPENDENCIES:
   - Flutter (from `Flutter`)
   - mornye_discord (from `.symlinks/plugins/mornye_discord/ios`)
   - MornyeBackend (from `../rust_backend/target/ios`)
+  - whisper_ggml_plus (from `.symlinks/plugins/whisper_ggml_plus/ios`)
 
 EXTERNAL SOURCES:
   Flutter:
@@ -16,11 +19,14 @@ EXTERNAL SOURCES:
     :path: ".symlinks/plugins/mornye_discord/ios"
   MornyeBackend:
     :path: "../rust_backend/target/ios"
+  whisper_ggml_plus:
+    :path: ".symlinks/plugins/whisper_ggml_plus/ios"
 
 SPEC CHECKSUMS:
   Flutter: 71a624a5bc0c04062bf19101d501e466baf2fb47
   mornye_discord: c0d77f28bede4f260ae46f39d61cce16462bb716
   MornyeBackend: a4cd829fb5408457b95a7f3f5bbdc4259ceb529b
+  whisper_ggml_plus: 03dbc05ca07acd625beec982db80b41dae2fe005
 
 PODFILE CHECKSUM: c5b07f58e2d4e13ad2067c822b981cd6f72c5225
 

@@ -201,7 +201,10 @@ class SongLyricsOffsetSetting extends ConsumerWidget {
     super.key,
     required this.songKey,
     this.subtitle,
+    this.title,
   });
+
+  final String? title;
 
   /// The song's [songLyricsOffsetKey].
   final String songKey;
@@ -215,7 +218,7 @@ class SongLyricsOffsetSetting extends ConsumerWidget {
     final notifier = ref.read(songLyricsOffsetsProvider.notifier);
     return _LyricsOffsetSlider(
       key: const ValueKey('lyrics-offset-this-song'),
-      title: context.l10n.lyricsOffsetThisSong,
+      title: title ?? context.l10n.lyricsOffsetThisSong,
       subtitle: subtitle,
       offsetMs: offsetMs,
       onChanged: (value, {required persist}) =>

@@ -8901,6 +8901,23 @@
   "@nowPlayingTabPlayer": {
     "description": "Tab label for the player view"
   },
+  "nowPlayingTranscript": "Transkrip",
+  "transcriptImport": "Impor subtitle",
+  "transcriptEmpty": "Buka file SRT, VTT, atau LRC, atau buat transkrip di perangkat ini.",
+  "transcriptFailed": "Transkrip tidak bisa dibaca. Periksa file atau coba lagi.",
+  "transcriptGenerate": "Transkripsi di perangkat",
+  "transcriptGenerateInfo": "Gunakan Whisper di perangkat untuk episode atau bagian buku ini. Proses ini memerlukan waktu dan daya baterai. Hasilnya menggantikan transkrip pilihan tanpa mengubah file asli.",
+  "transcriptDownload": "Unduh Whisper Base (60 MB)",
+  "transcriptDownloadInfo": "Unduh model suara opsional dari Hugging Face. Audio tetap di perangkat ini. Kamu bisa menghapus model kapan saja.",
+  "transcriptRemove": "Hapus Whisper Base",
+  "transcriptRemoveInfo": "Kosongkan 60 MB ruang penyimpanan. Semua transkrip tersimpan tetap tersedia.",
+  "transcriptModelError": "Model gagal diunduh atau diverifikasi. Periksa koneksi dan ruang penyimpanan.",
+  "transcriptSpeechError": "Audio ini belum bisa ditranskripsi. Untuk episode streaming, coba unduh dulu.",
+  "transcriptAppearance": "Ukuran dan waktu teks",
+  "transcriptTiming": "Waktu subtitle",
+  "transcriptTranslateInfo": "Kirim teks transkrip ke {provider} untuk diterjemahkan. Penyedia mungkin mengenakan biaya.",
+  "transcriptReset": "Gunakan subtitle asli",
+  "transcriptResetInfo": "Hapus salinan impor atau hasil transkripsi ini dan cari lagi subtitle lokal atau dari penerbit.",
   "nowPlayingTabLyrics": "Lirik",
   "@nowPlayingTabLyrics": {
     "description": "Tab label for the lyrics view"

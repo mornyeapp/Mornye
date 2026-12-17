@@ -91,6 +91,8 @@ dependencies:
 
   # FFmpeg for audio conversion
   ffmpeg_kit_flutter_new_audio: 4.0.0
+  # On-device transcription. The speech model is an optional user download.
+  whisper_ggml_plus: 1.5.2
   open_filex: ^5.0.0
 
   video_player: ^2.14.1
