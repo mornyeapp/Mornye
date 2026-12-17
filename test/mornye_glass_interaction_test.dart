@@ -353,6 +353,19 @@ void main() {
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
       expect(changes, [0]);
+      // Home and Search use one mask each. Library keeps the badge
+      // outside its moving tint even when the pill straddles two tabs.
+      final masks = find.byType(MornyeSelectionForeground);
+      expect(masks, findsNWidgets(4));
+      expect(find.ancestor(of: find.text('7'), matching: masks), findsNothing);
+      expect(
+        tester.element(
+          find.ancestor(of: find.byIcon(Icons.home), matching: masks),
+        ),
+        same(
+          tester.element(find.ancestor(of: find.text('Home'), matching: masks)),
+        ),
+      );
       final home = tester.getCenter(find.text('Home'));
       final library = tester.getCenter(find.text('Library'));
       final slots = find.descendant(

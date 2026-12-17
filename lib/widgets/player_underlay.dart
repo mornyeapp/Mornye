@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
-import 'package:mornye/widgets/motion_header_banner.dart';
+import 'package:mornye/widgets/transition_snapshot.dart';
 
 /// The page under the full player and animated modal overlays. While a route
 /// moves over it, the page is drawn as one picture, so its glass and lists are
@@ -134,11 +134,8 @@ class _BarrierTint extends CustomPainter {
 }
 
 class _PlayerUnderlayState extends State<PlayerUnderlay> {
-  final _picture = SnapshotController();
-
-  // The page was touched, or moved itself, during this move and is painted
-  // live until it ends.
-  bool _touched = false;
+  final _picture = TransitionSnapshotController();
+  final _painter = NativeSnapshotPainter();
 
   @override
   void initState() {
@@ -147,7 +144,6 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
     NowPlayingRoute.coverLanding.addListener(_retake);
     NowPlayingRoute.landingDip.addListener(_dip);
     PlayerUnderlay._overlayMotions.addListener(_follow);
-    MotionHeaderBanner.activeVideoCount.addListener(_follow);
     _follow();
   }
 
@@ -163,19 +159,14 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
     NowPlayingRoute.coverLanding.removeListener(_retake);
     NowPlayingRoute.landingDip.removeListener(_dip);
     PlayerUnderlay._overlayMotions.removeListener(_follow);
-    MotionHeaderBanner.activeVideoCount.removeListener(_follow);
     _picture.dispose();
+    _painter.dispose();
     super.dispose();
   }
 
   void _follow() {
     final moving = NowPlayingRoute.moving.value || PlayerUnderlay.overlayMoving;
-    if (!moving) _touched = false;
-    _picture.allowSnapshotting =
-        widget.enabled &&
-        moving &&
-        !_touched &&
-        !MotionHeaderBanner.hasActiveVideo;
+    _picture.active = widget.enabled && moving;
   }
 
   // The mini player hides or shows its cover under the picture.
@@ -183,17 +174,13 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
 
   // A landing player moves the mini player, which a picture would hold still.
   void _dip() {
-    if (_touched || NowPlayingRoute.landingDip.value == 0) return;
-    _touched = true;
-    _follow();
+    if (NowPlayingRoute.landingDip.value != 0) _picture.release();
   }
 
   // A closing player lets touches through to this page. A scrolled list
   // under a still picture would look stuck until the player is gone.
   void _touch(PointerDownEvent event) {
-    if (!_picture.allowSnapshotting) return;
-    _touched = true;
-    _follow();
+    _picture.release();
   }
 
   @override
@@ -202,6 +189,7 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
     onPointerDown: _touch,
     child: SnapshotWidget(
       controller: _picture,
+      painter: _painter,
       mode: SnapshotMode.permissive,
       autoresize: true,
       child: _UnderlayScope(child: widget.child),

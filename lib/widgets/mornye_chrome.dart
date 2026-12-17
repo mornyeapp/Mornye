@@ -873,45 +873,47 @@ class MornyeTabBar extends ConsumerWidget {
             FadeTransition(opacity: contentOpacity, child: child),
           ],
         ),
-        itemBuilder: (context, index, selected) => ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 54),
-          child: Padding(
-            padding: EdgeInsets.symmetric(vertical: floating ? 0 : 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                IconTheme(
-                  data: IconThemeData(
-                    size: 25,
-                    color: selected ? scheme.primary : scheme.onSurface,
-                  ),
-                  child: Opacity(
-                    opacity: hiddenIconIndices.contains(index) ? 0 : 1,
-                    child: destinations[index].icon is MornyeNavigationIcon
-                        ? destinations[index].icon
-                        : MornyeSelectionForeground(
-                            child: destinations[index].icon,
-                          ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                MornyeSelectionForeground(
-                  child: Text(
-                    destinations[index].label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontSize: floating ? 11 : null,
-                      fontWeight: FontWeight.w600,
-                      color: selected ? scheme.primary : scheme.onSurface,
-                    ),
-                  ),
-                ),
-              ],
+        itemBuilder: (context, index, selected) {
+          final destination = destinations[index];
+          final color = selected ? scheme.primary : scheme.onSurface;
+          // A plain icon and its label can share one moving mask. An icon
+          // with a badge masks itself so the counter keeps its own colors.
+          final separateIcon = destination.icon is MornyeNavigationIcon;
+          final label = Text(
+            destination.label,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontSize: floating ? 11 : null,
+              fontWeight: FontWeight.w600,
+              color: color,
             ),
-          ),
-        ),
+          );
+          final content = Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              IconTheme(
+                data: IconThemeData(size: 25, color: color),
+                child: Opacity(
+                  opacity: hiddenIconIndices.contains(index) ? 0 : 1,
+                  child: destination.icon,
+                ),
+              ),
+              const SizedBox(height: 2),
+              separateIcon ? MornyeSelectionForeground(child: label) : label,
+            ],
+          );
+          return ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 54),
+            child: Padding(
+              padding: EdgeInsets.symmetric(vertical: floating ? 0 : 6),
+              child: separateIcon
+                  ? content
+                  : MornyeSelectionForeground(child: content),
+            ),
+          );
+        },
       ),
     );
   }

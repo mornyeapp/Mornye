@@ -11,6 +11,7 @@ import 'package:mornye/screens/settings/appearance_settings_page.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/animation_utils.dart' show slidePageRoute;
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart'
     show DesktopSidebar;
@@ -101,6 +102,7 @@ void main() {
     WidgetTester tester,
     SharedPreferences prefs, {
     bool lowEnd = false,
+    Widget home = const MornyeSettingsTheme(child: AppearanceSettingsPage()),
   }) async {
     tester.view.physicalSize = const Size(390, 1000);
     tester.view.devicePixelRatio = 1;
@@ -121,7 +123,7 @@ void main() {
             themeMode: mode,
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const MornyeSettingsTheme(child: AppearanceSettingsPage()),
+            home: home,
           ),
         ),
       ),
@@ -201,6 +203,102 @@ void main() {
     await tester.tap(find.text('Full Liquid Glass'));
     await tester.pumpAndSettle();
     expect(prefs.getBool(kMornyeFullLiquidGlassKey), isFalse);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+  Future<NavigatorState> pushAppearance(
+    WidgetTester tester, {
+    required bool lowEnd,
+    bool mornye = false,
+  }) async {
+    SharedPreferences.setMockInitialValues({
+      if (mornye) kThemeStyleKey: 'mornye',
+    });
+    final prefs = await SharedPreferences.getInstance();
+    await openSettings(
+      tester,
+      prefs,
+      lowEnd: lowEnd,
+      home: const Scaffold(body: Text('Settings')),
+    );
+    final navigator = Navigator.of(tester.element(find.text('Settings')));
+    const page = AppearanceSettingsPage();
+    navigator.push(
+      slidePageRoute<void>(
+        page: mornye ? const MornyeSettingsTheme(child: page) : page,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    return navigator;
+  }
+
+  for (final lowEnd in [false, true]) {
+    testWidgets(
+      'the Material preview follows the device profile (low end $lowEnd)',
+      (tester) async {
+        await pushAppearance(tester, lowEnd: lowEnd);
+        final card = findAppIcon(Icons.play_circle_fill);
+        expect(card, findsOneWidget);
+        final preview = find.ancestor(
+          of: card,
+          matching: find.byType(SnapshotWidget),
+        );
+        if (lowEnd) {
+          final picture = tester.widget<SnapshotWidget>(preview).controller;
+          expect(picture.allowSnapshotting, isTrue);
+          await tester.pumpAndSettle();
+          expect(picture.allowSnapshotting, isFalse);
+        } else {
+          expect(preview, findsNothing);
+          await tester.pumpAndSettle();
+        }
+        expect(find.text('Mornye').hitTestable(), findsOneWidget);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
+  }
+
+  testWidgets('the glass sample is cached only while Appearance slides', (
+    tester,
+  ) async {
+    final navigator = await pushAppearance(tester, lowEnd: true, mornye: true);
+    final preview = find.ancestor(
+      of: find.byType(MornyeMovingGlass),
+      matching: find.byType(SnapshotWidget),
+    );
+    final picture = tester.widget<SnapshotWidget>(preview).controller;
+    expect(picture.allowSnapshotting, isTrue);
+    final slider = find.byKey(const ValueKey('mornye-glass-clarity'));
+    expect(
+      find.ancestor(of: slider, matching: find.byType(SnapshotWidget)),
+      findsNothing,
+    );
+    await tester.pumpAndSettle();
+    expect(picture.allowSnapshotting, isFalse);
+    expect(tester.widget<AppSlider>(slider).onChanged, isNotNull);
+    expect(
+      tester
+          .widget<MornyeMovingGlass>(find.byType(MornyeMovingGlass))
+          .alwaysAdaptiveBlur,
+      isTrue,
+    );
+    await tester.tap(find.text('Full Liquid Glass'));
+    await tester.pumpAndSettle();
+    expect(
+      tester
+          .widget<MornyeMovingGlass>(find.byType(MornyeMovingGlass))
+          .alwaysAdaptiveBlur,
+      isFalse,
+    );
+    expect(picture.allowSnapshotting, isFalse);
+    navigator.pop();
+    await tester.pump();
+    expect(picture.allowSnapshotting, isTrue);
+    tester.binding.handleMemoryPressure();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(picture.allowSnapshotting, isFalse);
+    await tester.pumpAndSettle();
+    expect(find.text('Settings'), findsOneWidget);
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
   testWidgets('switching theme style updates the app in place', (tester) async {

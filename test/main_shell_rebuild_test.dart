@@ -589,6 +589,65 @@ void main() {
     });
   }
 
+  testWidgets(
+    'rapid Mornye tab returns keep the player and badges live on a low-end phone',
+    (tester) async {
+      final items = StreamController<MediaItem?>.broadcast();
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: true,
+        lowEnd: true,
+        items: items.stream,
+      );
+      final builds = await pushProbeInLibrary(tester);
+      final before = shellAndPages(tester);
+      final initialBuilds = builds.single;
+      Iterable<SnapshotWidget> pictures() => tester
+          .widgetList<SnapshotWidget>(
+            find.byType(SnapshotWidget, skipOffstage: false),
+          )
+          .where((widget) => widget.controller.allowSnapshotting);
+      for (var i = 0; i < 6; i++) {
+        ShellNavigationService.requestTab(
+          i.isEven ? ShellTab.library : ShellTab.home,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(pictures(), hasLength(1));
+        items.add(
+          MediaItem(id: 'track-$i', title: 'Playing $i', artist: 'Artist'),
+        );
+        queue.setQueued(i + 1);
+        if (i == 2) {
+          tester.binding.handleMemoryPressure();
+          expect(pictures(), isEmpty);
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await settle(tester);
+      expect(pictures(), isEmpty);
+      // Search preloads a second HomeTab. Check the selected navigator.
+      expect(
+        ShellNavigationService.activeTabNavigator(),
+        same(ShellNavigationService.homeTabNavigatorKey.currentState),
+      );
+      expect(find.text('6'), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Playing 5'),
+        ),
+        findsWidgets,
+      );
+      expect(builds.single, initialBuilds);
+      expectSameInstances(before, shellAndPages(tester));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('a low-end phone skips bar blur until it is requested', (
     tester,
   ) async {
