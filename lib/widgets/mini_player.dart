@@ -58,6 +58,7 @@ class MiniPlayer extends ConsumerStatefulWidget {
     super.key,
     this.compact = false,
     this.bottomPadding = 8,
+    this.paintMaterialSurface = true,
     this.onGlassLiftChanged,
   });
 
@@ -67,6 +68,9 @@ class MiniPlayer extends ConsumerStatefulWidget {
 
   final bool compact;
   final double bottomPadding;
+
+  /// The phone shell can paint one opaque fill behind both bars.
+  final bool paintMaterialSurface;
 
   @override
   ConsumerState<MiniPlayer> createState() => _MiniPlayerState();
@@ -162,6 +166,7 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     final body = _MiniPlayerBody(
       compact: widget.compact,
       bottomPadding: widget.bottomPadding,
+      paintMaterialSurface: widget.paintMaterialSurface,
       onGlassLiftChanged: widget.onGlassLiftChanged,
     );
     if (context.isMornye) return body;
@@ -182,11 +187,13 @@ class _MiniPlayerBody extends ConsumerStatefulWidget {
   const _MiniPlayerBody({
     required this.compact,
     required this.bottomPadding,
+    required this.paintMaterialSurface,
     required this.onGlassLiftChanged,
   });
 
   final bool compact;
   final double bottomPadding;
+  final bool paintMaterialSurface;
   final ValueChanged<bool>? onGlassLiftChanged;
 
   @override
@@ -1226,12 +1233,14 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             // preview does not remount the swipe region mid-drag.
             builder: (context, dragging, child) =>
                 Opacity(opacity: dragging ? 0 : 1, child: child),
-            child: PlayerArtworkSurface(
-              surface: colorScheme.surface,
-              overlay: settingsGroupOverlay(context),
-              opacity: 0.72,
-              child: swipeable,
-            ),
+            child: widget.paintMaterialSurface
+                ? PlayerArtworkSurface(
+                    surface: colorScheme.surface,
+                    overlay: settingsGroupOverlay(context),
+                    opacity: 0.72,
+                    child: swipeable,
+                  )
+                : swipeable,
           );
   }
 }

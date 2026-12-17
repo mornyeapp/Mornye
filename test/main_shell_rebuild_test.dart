@@ -960,16 +960,22 @@ void main() {
     });
   }
 
-  testWidgets('a song change swaps the Material bar scheme at once and fades '
-      'only its fills', (tester) async {
+  Future<void> checkBarFills(
+    WidgetTester tester, {
+    required bool blur,
+    bool translucent = false,
+  }) async {
     final a = ColorScheme.fromSeed(
       seedColor: Colors.teal,
       brightness: Brightness.dark,
     );
-    final b = ColorScheme.fromSeed(
+    final next = ColorScheme.fromSeed(
       seedColor: Colors.red,
       brightness: Brightness.dark,
     );
+    final b = translucent
+        ? next.copyWith(surface: next.surface.withValues(alpha: 0.6))
+        : next;
     PlayerArtworkTheme.debugPalette = _Palette({
       '/covers/a.jpg': a,
       '/covers/b.jpg': b,
@@ -977,7 +983,17 @@ void main() {
     addTearDown(() => PlayerArtworkTheme.debugPalette = null);
     final items = StreamController<MediaItem?>.broadcast();
     addTearDown(items.close);
-    await pumpShell(tester, desktop: false, mornye: false, items: items.stream);
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      items: items.stream,
+      settings: AppSettings(
+        searchProvider: 'example',
+        hasSearchedBefore: true,
+        forceBackdropBlur: blur,
+      ),
+    );
     MediaItem song(String id) => MediaItem(
       id: id,
       title: 'Song $id',
@@ -1038,8 +1054,41 @@ void main() {
       Colors.white.withValues(alpha: 0.08),
       b.surface,
     );
-    expect(to, everyElement(tinted.withValues(alpha: tinted.a * 0.72)));
+    final shared = !blur && !translucent;
+    expect(
+      find.ancestor(of: bar, matching: find.byType(PlayerArtworkSurface)),
+      findsNWidgets(shared || blur ? 1 : 2),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MiniPlayer),
+        matching: find.byType(PlayerArtworkSurface),
+      ),
+      findsNWidgets(shared ? 0 : 1),
+    );
+    expect(
+      to,
+      everyElement(shared ? tinted : tinted.withValues(alpha: tinted.a * 0.72)),
+    );
     expect(tester.takeException(), isNull);
+  }
+
+  testWidgets('the solid Material bar fades one shared fill on song change', (
+    tester,
+  ) async {
+    await checkBarFills(tester, blur: false);
+  });
+
+  testWidgets('the blurred Material bar fades its translucent fills', (
+    tester,
+  ) async {
+    await checkBarFills(tester, blur: true);
+  });
+
+  testWidgets('a translucent artwork scheme keeps both Material bar layers', (
+    tester,
+  ) async {
+    await checkBarFills(tester, blur: false, translucent: true);
   });
 }
 
