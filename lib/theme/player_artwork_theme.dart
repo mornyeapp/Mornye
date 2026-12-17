@@ -124,13 +124,20 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
   void didChangeDependencies() {
     super.didChangeDependencies();
     _sync();
-    _onScreen = TickerMode.valuesOf(context).enabled;
+    _readVisibility();
+  }
+
+  // Static song rows never move their scheme. Subscribing each one to
+  // TickerMode would rebuild the whole visible list on every tab switch.
+  void _readVisibility() {
+    _onScreen = widget.animates && TickerMode.valuesOf(context).enabled;
   }
 
   @override
   void didUpdateWidget(PlayerArtworkTheme oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.artUri != widget.artUri) _sync();
+    if (oldWidget.animates != widget.animates) _readVisibility();
   }
 
   @override
@@ -178,14 +185,11 @@ class _PlayerArtworkThemeState extends State<PlayerArtworkTheme>
     if (artwork == _artwork) return;
     _artwork = artwork;
     _from = _shown;
-    final motion = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
-    if (!animate ||
-        !widget.animates ||
-        _from == null ||
-        motion.duration == Duration.zero) {
+    const instant = AppMotionSpec(Duration.zero, Curves.linear);
+    final motion = animate && widget.animates && _from != null
+        ? AppMotion.effects(context, instant)
+        : instant;
+    if (motion.duration == Duration.zero) {
       _from = null;
       _controller?.value = 1;
       return;

@@ -71,12 +71,7 @@ class AppContentCard extends StatelessWidget {
                   Theme.of(context).colorScheme.surfaceContainerHighest,
               borderRadius: radius,
               borderSide: borderSide,
-              clipBehavior: onTap == null && onLongPress == null
-                  ? clipBehavior
-                  : Clip.antiAlias,
-              onTap: onTap,
-              onLongPress: onLongPress,
-              child: child,
+              child: _rowContent(context, radius),
             ),
           );
         }
@@ -130,6 +125,33 @@ class AppContentCard extends StatelessWidget {
     );
     return margin == null ? surface : Padding(padding: margin!, child: surface);
   }
+
+  // The row's ink and controls stay put while the surface fades beneath them.
+  Widget _rowContent(BuildContext context, BorderRadius radius) {
+    final interactive = onTap != null || onLongPress != null;
+    final state = Theme.of(context).colorScheme.onSurface;
+    return Material(
+      type: MaterialType.transparency,
+      borderRadius: radius,
+      clipBehavior: interactive ? Clip.antiAlias : clipBehavior,
+      child: interactive
+          ? Semantics(
+              container: true,
+              button: true,
+              child: InkWell(
+                onTap: onTap,
+                onLongPress: onLongPress,
+                borderRadius: radius,
+                splashFactory: InkSparkle.splashFactory,
+                splashColor: M3EStateLayer.splashColor(state),
+                highlightColor: Colors.transparent,
+                overlayColor: M3EStateLayer.overlayColorHoverFocus(state),
+                child: child,
+              ),
+            )
+          : child,
+    );
+  }
 }
 
 /// Lightweight filled surface for list rows: allocates no controller or ticker
@@ -139,18 +161,12 @@ class _LazyFilledCardSurface extends StatefulWidget {
     required this.color,
     required this.borderRadius,
     required this.borderSide,
-    required this.clipBehavior,
-    required this.onTap,
-    required this.onLongPress,
     required this.child,
   });
 
   final Color color;
   final BorderRadius borderRadius;
   final BorderSide? borderSide;
-  final Clip clipBehavior;
-  final VoidCallback? onTap;
-  final VoidCallback? onLongPress;
   final Widget child;
 
   @override
@@ -224,30 +240,6 @@ class _LazyFilledCardSurfaceState extends State<_LazyFilledCardSurface>
 
   @override
   Widget build(BuildContext context) {
-    final interactive = widget.onTap != null || widget.onLongPress != null;
-    // The same state layers and semantics as the M3ECard rows had.
-    final state = Theme.of(context).colorScheme.onSurface;
-    final content = Material(
-      type: MaterialType.transparency,
-      borderRadius: widget.borderRadius,
-      clipBehavior: widget.clipBehavior,
-      child: interactive
-          ? Semantics(
-              container: true,
-              button: true,
-              child: InkWell(
-                onTap: widget.onTap,
-                onLongPress: widget.onLongPress,
-                borderRadius: widget.borderRadius,
-                splashFactory: InkSparkle.splashFactory,
-                splashColor: M3EStateLayer.splashColor(state),
-                highlightColor: Colors.transparent,
-                overlayColor: M3EStateLayer.overlayColorHoverFocus(state),
-                child: widget.child,
-              ),
-            )
-          : widget.child,
-    );
     return DecoratedBox(
       decoration: BoxDecoration(
         color: _controller == null ? widget.color : _currentColor,
@@ -256,7 +248,7 @@ class _LazyFilledCardSurfaceState extends State<_LazyFilledCardSurface>
             ? null
             : Border.fromBorderSide(widget.borderSide!),
       ),
-      child: content,
+      child: widget.child,
     );
   }
 }
