@@ -3,13 +3,16 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/download_result.dart';
+import 'package:mornye/services/backend/rust_ffi_backend.dart';
 import 'package:mornye/services/download_file_finalizer.dart';
 import 'package:mornye/services/ffmpeg_conversion.dart';
 import 'package:mornye/models/ffmpeg_models.dart';
 import 'package:mornye/services/ffmpeg_desktop.dart';
 import 'package:mornye/services/ffmpeg_probe.dart';
+import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/audio_conversion_utils.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/lyrics_metadata_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
@@ -157,6 +160,88 @@ void main() {
       expect((await FFmpegProbe.audioProperties(path)).bitDepth, 24);
     }
   });
+
+  for (final nativeAvailable in [true, false]) {
+    test(
+      nativeAvailable
+          ? 'ALAC to FLAC preserves the comment, UPC and PCM samples'
+          : 'ALAC to FLAC keeps the original when the comment cannot be saved',
+      () async {
+        if (!haveTools()) return;
+        const comment = 'Notes 音楽\nSecond line';
+        const upc = '001234567890';
+        final music = await Directory('${directory.path}/music').create();
+        final input = '${music.path}/album.m4a';
+        await ffmpeg([
+          '-i',
+          await source(16, 44100),
+          '-c:a',
+          'alac',
+          '-metadata',
+          'comment=$comment',
+          input,
+        ]);
+        final originalHash = await pcmHash(input, 16);
+        RustFfiBackend.debugShared = RustFfiBackend(
+          openTransport: nativeAvailable
+              ? null
+              : () => throw StateError('Native writer unavailable'),
+          loadConfig: () async => DesktopBackendConfig(
+            appSupportDir: directory.path,
+            documentsDir: directory.path,
+            tempDir: directory.path,
+          ),
+        );
+        addTearDown(() => RustFfiBackend.debugShared = null);
+        final metadata = <String, String>{};
+        if (nativeAvailable) {
+          await PlatformBridge.initExtensionSystem(
+            '${directory.path}/extensions',
+            '${directory.path}/data',
+            masterKey: base64Encode(List.filled(32, 0)),
+            lyricsProviders: const [],
+            lyricsFetchOptions: const {},
+            allowedDirectories: [music.path],
+          );
+          await PlatformBridge.editFileMetadata(input, {'upc': upc});
+          final tags = await PlatformBridge.readFileMetadata(input);
+          expect(tags['comment'], comment);
+          expect(tags['upc'], upc);
+          mergePlatformMetadataForTagEmbed(target: metadata, source: tags);
+        } else {
+          metadata['COMMENT'] = comment;
+        }
+        final output = await FFmpegConversion.convertAudioFormat(
+          inputPath: input,
+          targetFormat: 'flac',
+          bitrate: '',
+          metadata: metadata,
+        );
+        final path = '${music.path}/album.flac';
+        expect(await File(input).exists(), !nativeAvailable);
+        expect(await File(path).exists(), nativeAvailable);
+        if (!nativeAvailable) {
+          expect(output, isNull);
+          expect(await pcmHash(input, 16), originalHash);
+          return;
+        }
+        expect(output, path);
+        expect(await pcmHash(path, 16), originalHash);
+        final tags = await PlatformBridge.readFileMetadata(path);
+        expect(tags['comment'], comment);
+        expect(tags['upc'], upc);
+        final raw = utf8.decode(
+          await File(path).readAsBytes(),
+          allowMalformed: true,
+        );
+        expect(raw, contains('COMMENT=$comment'));
+        expect(raw, isNot(contains('DESCRIPTION=$comment')));
+        expect(raw, contains('BARCODE=$upc'));
+      },
+      skip:
+          nativeAvailable && Platform.environment['MORNYE_DESKTOP_LIB'] == null,
+    );
+  }
 
   for (final (depth, rate) in [(16, 44100), (24, 96000)]) {
     test('WAV to FLAC preserves $depth-bit PCM, tags and artwork', () async {

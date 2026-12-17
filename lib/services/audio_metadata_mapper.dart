@@ -157,6 +157,9 @@ class AudioMetadataMapper {
           vorbis['GENRE'] = value;
         case 'ISRC':
           vorbis['ISRC'] = value;
+        case 'BARCODE':
+        case 'UPC':
+          vorbis['BARCODE'] = value;
         case 'LABEL':
         case 'ORGANIZATION':
           vorbis['ORGANIZATION'] = value;

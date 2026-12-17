@@ -117,6 +117,10 @@ pub(super) fn flac(metadata: &mut AudioMetadata, items: &[(String, String)]) {
     metadata.copyright = get("COPYRIGHT");
     metadata.composer = get("COMPOSER");
     metadata.comment = get("COMMENT");
+    // FFmpeg stores an MP4 comment as DESCRIPTION when muxing FLAC.
+    if metadata.comment.trim().is_empty() {
+        metadata.comment = get("DESCRIPTION");
+    }
     metadata.explicit = truthy(&get("ITUNESADVISORY"));
     metadata.album_type = get("RELEASETYPE");
     if metadata.album_type.is_empty() && truthy(&get("COMPILATION")) {

@@ -393,7 +393,7 @@ fn flac_header(
     if let Some(embedding) = embed_mode {
         if matches!(embedding, FlacEmbed::Download(_)) {
             for (key, aliases) in [
-                ("COMMENT", &[][..]),
+                ("COMMENT", &["DESCRIPTION"][..]),
                 ("GENRE", &[][..]),
                 ("COMPOSER", &[][..]),
                 ("ORGANIZATION", &["LABEL", "PUBLISHER"][..]),
@@ -563,6 +563,15 @@ fn get_comment(comments: &[Vec<u8>], key: &str) -> String {
 }
 
 fn edit_comments(comments: &mut Vec<Vec<u8>>, fields: &Fields) {
+    // Drop FFmpeg's alias when replacing a legacy comment. Keep a distinct
+    // description if the file already carries both tags.
+    if let Some(value) = fields.get("comment") {
+        let previous = get_comment(comments, "COMMENT");
+        let description = get_comment(comments, "DESCRIPTION");
+        if previous.trim().is_empty() || previous == description || *value == description {
+            set_comment(comments, "DESCRIPTION", "");
+        }
+    }
     for (field, key) in [
         ("title", "TITLE"),
         ("album", "ALBUM"),

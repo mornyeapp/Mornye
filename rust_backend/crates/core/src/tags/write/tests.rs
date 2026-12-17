@@ -219,11 +219,54 @@ fn read_flac(data: &[u8]) -> crate::tags::AudioMetadata {
 }
 
 #[test]
+fn flac_comments_round_trip_ffmpeg_description_and_keep_the_release_barcode() {
+    let input = flac_with_comments(&["DESCRIPTION=Notes 音楽", "BARCODE=001234567890"]);
+    assert_eq!(read_flac(&input).comment, "Notes 音楽");
+    let mut output = Vec::new();
+    rewrite_audio_tags(
+        &mut Cursor::new(&input),
+        &mut output,
+        "flac",
+        &Fields::from([("comment".into(), "Notes 音楽".into())]),
+        None,
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(
+        flac_comment_list(&output),
+        ["BARCODE=001234567890", "COMMENT=Notes 音楽"]
+    );
+    assert_eq!(read_flac(&output).upc, "001234567890");
+    assert_eq!(read_flac(&output).comment, "Notes 音楽");
+    assert_eq!(output[output.len() - 4..], input[input.len() - 4..]);
+}
+
+#[test]
+fn flac_comments_prefer_explicit_comment_and_allow_clearing_legacy_description() {
+    let both = flac_with_comments(&["description=Other text", "COMMENT=Notes"]);
+    assert_eq!(read_flac(&both).comment, "Notes");
+    let input = flac_with_comments(&["description=Legacy notes", "CUSTOM=Keep"]);
+    let mut output = Vec::new();
+    rewrite_audio_tags(
+        &mut Cursor::new(input),
+        &mut output,
+        "flac",
+        &Fields::from([("comment".into(), String::new())]),
+        None,
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert!(read_flac(&output).comment.is_empty());
+    assert_eq!(flac_comment_list(&output), ["CUSTOM=Keep"]);
+}
+
+#[test]
 fn flac_downloads_clear_excluded_provider_tags_only() {
     let input = flac_with_comments(&[
         "TITLE=Example",
         "GENRE=Jazz",
         "COMMENT=Source",
+        "DESCRIPTION=Source",
         "PUBLISHER=Original",
         "UPC=100",
         "CUSTOM=Keep",
