@@ -287,7 +287,9 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
         isSelectionMode: isSelectionMode,
         onExitSelectionMode: exitSelectionMode,
         backgroundColor: colorScheme.surface,
-        selectionBar: _selectionBar(context, visible, followed: followed),
+        selectionBarBuilder: isSelectionMode
+            ? _selectionBarBuilder(visible, followed: followed)
+            : null,
         appBar: _header(
           context,
           show: show,
@@ -319,18 +321,18 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     );
   }
 
-  Widget _selectionBar(
-    BuildContext context,
+  CollectionSelectionBarBuilder _selectionBarBuilder(
     List<PodcastEpisodeView> visible, {
     required bool followed,
   }) {
     final allSelected =
         visible.isNotEmpty && selectedIds.length == visible.length;
-    return PodcastSelectionBar(
-      selected: [
-        for (final view in visible)
-          if (selectedIds.contains(view.id)) view,
-      ],
+    final selected = [
+      for (final view in visible)
+        if (selectedIds.contains(view.id)) view,
+    ];
+    return (bottomPadding) => PodcastSelectionBar(
+      selected: selected,
       allSelected: allSelected,
       followed: followed,
       onClose: exitSelectionMode,
@@ -340,7 +342,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
       onDownload: _downloadSelected,
       onRemoveDownloads: (views) =>
           ignorePodcastFuture(_removeSelectedDownloads(views)),
-      bottomPadding: isSelectionMode ? MediaQuery.paddingOf(context).bottom : 0,
+      bottomPadding: bottomPadding,
     );
   }
 

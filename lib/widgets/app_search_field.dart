@@ -193,7 +193,10 @@ class AppSearchField extends StatelessWidget {
         ),
         onChanged: onChanged,
         onSubmitted: onSubmitted,
-        onTapOutside: (_) => FocusScope.of(context).unfocus(),
+        // A tab navigator can focus the page again after a layout change.
+        // Clear its remembered field so the keyboard stays dismissed.
+        onTapOutside: (_) =>
+            (focusNode ?? FocusManager.instance.primaryFocus)?.unfocus(),
       ),
     );
     if (!mornye) return field;

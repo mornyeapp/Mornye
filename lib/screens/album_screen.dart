@@ -498,10 +498,6 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         ? null
         : _commonQualityTrack(tracks);
     final pageBackgroundColor = colorScheme.surface;
-    final bottomPadding = isSelectionMode
-        ? MediaQuery.paddingOf(context).bottom
-        : 0.0;
-
     _selection.update(tracks);
     final ids = _selection.ids;
     slideSelectIds = ids;
@@ -513,13 +509,9 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
       isSelectionMode: isSelectionMode,
       onExitSelectionMode: exitSelectionMode,
       backgroundColor: pageBackgroundColor,
-      selectionBar: _buildSelectionBottomBar(
-        context,
-        colorScheme,
-        tracks,
-        ids,
-        bottomPadding,
-      ),
+      selectionBarBuilder: isSelectionMode
+          ? _selectionBarBuilder(context, colorScheme, tracks, ids)
+          : null,
       appBar: _buildAppBar(
         context,
         colorScheme,
@@ -971,12 +963,11 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         tracks[index],
   ];
 
-  Widget _buildSelectionBottomBar(
+  CollectionSelectionBarBuilder _selectionBarBuilder(
     BuildContext barContext,
     ColorScheme colorScheme,
     List<Track> tracks,
     List<String> ids,
-    double bottomPadding,
   ) {
     final selectedCount = selectedIds.length;
     final addToPlaylist = SelectionActionButton(
@@ -999,7 +990,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
           : () => _downloadSelected(context, tracks),
       colorScheme: colorScheme,
     );
-    return buildSelectionBar(
+    return (bottomPadding) => buildSelectionBar(
       ids: ids,
       bottomPadding: bottomPadding,
       // A Mornye computer lays the capsules in one row, as the Library's.

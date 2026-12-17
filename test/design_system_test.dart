@@ -232,6 +232,43 @@ void main() {
   });
 
   group('AppSearchField', () {
+    testWidgets('an outside tap clears focus but preserves the query', (
+      tester,
+    ) async {
+      final controller = TextEditingController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: Column(
+              children: [
+                AppSearchField(
+                  controller: controller,
+                  hintText: 'Search',
+                  clearTooltip: 'Clear',
+                  onClear: () {},
+                ),
+                const Text('Results'),
+              ],
+            ),
+          ),
+        ),
+      );
+      final field = find.byType(EditableText);
+      await tester.enterText(field, 'Album');
+      await tester.pump();
+      final focus = tester.widget<EditableText>(field).focusNode;
+      expect(focus.hasFocus, isTrue);
+      await tester.tap(find.text('Results'));
+      await tester.pump();
+      focus.enclosingScope!.requestFocus();
+      await tester.pump();
+      expect(focus.hasFocus, isFalse);
+      expect(tester.testTextInput.isVisible, isFalse);
+      expect(controller.text, 'Album');
+    });
+
     testWidgets('a field beside toolbar buttons is as tall as they are in '
         'Mornye only', (tester) async {
       final controller = TextEditingController();
@@ -1317,7 +1354,7 @@ void main() {
           bottomInset: 0,
           appBar: const SliverToBoxAdapter(child: SizedBox(height: 10)),
           slivers: const [SliverToBoxAdapter(child: Text('content'))],
-          selectionBar: const Text('selection-bar'),
+          selectionBarBuilder: (_) => const Text('selection-bar'),
         ),
       );
 
@@ -1337,6 +1374,7 @@ void main() {
     testWidgets('reserves the measured height of a multi-row selection bar', (
       tester,
     ) async {
+      var barBuilds = 0;
       await tester.pumpWidget(
         MaterialApp(
           theme: AppTheme.light(),
@@ -1347,12 +1385,16 @@ void main() {
             bottomInset: 0,
             appBar: const SliverToBoxAdapter(child: SizedBox(height: 10)),
             slivers: const [SliverToBoxAdapter(child: Text('content'))],
-            selectionBar: const SizedBox(height: 260),
+            selectionBarBuilder: (_) {
+              barBuilds++;
+              return const SizedBox(height: 260);
+            },
           ),
         ),
       );
       await tester.pumpAndSettle();
 
+      expect(barBuilds, 1);
       expect(
         tester
             .getSize(find.byKey(const ValueKey('collection-selection-spacer')))
@@ -1396,7 +1438,7 @@ void main() {
       final source = playlist.readAsStringSync();
 
       expect(source, contains('SelectionModeMixin<PlaylistScreen>'));
-      expect(source, contains('SelectionBottomBar('));
+      expect(source, contains('selectionBarBuilder:'));
       expect(source, contains('isSelectionMode: isSelectionMode'));
     });
   });

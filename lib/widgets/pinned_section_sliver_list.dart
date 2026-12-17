@@ -4,6 +4,10 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 
+/// Immutable items in display order, excluding section headers, and the
+/// inputs that affect their heights. Omit for lists with unrelated lead rows.
+typedef PinnedRowLayout = ({List<Object> items, Object style});
+
 /// A vertical lazy list whose section headers pin and push one another away.
 ///
 /// Only the active header is retained outside the viewport. Headers and rows
@@ -13,21 +17,38 @@ class PinnedSectionSliverList extends SliverList {
     super.key,
     required super.delegate,
     required this.headerIndexes,
+    this.rowLayout,
   });
 
   /// Sorted indexes of header children in [delegate].
   final List<int> headerIndexes;
+
+  /// Allows the measured prefix to survive an append of more of the same
+  /// kind of row. Other lists start over when the delegate changes.
+  final PinnedRowLayout? rowLayout;
+
+  /// A long forward jump needs the height of intervening rows only. The
+  /// delegate can omit controls and images if it preserves their dimensions.
+  /// Consult this synchronously in the delegate with its own build context.
+  static bool measuringRow(BuildContext context) =>
+      context is SliverMultiBoxAdaptorElement &&
+      context.renderObject is _RenderPinnedSectionList &&
+      (context.renderObject as _RenderPinnedSectionList)._measuring;
 
   @override
   RenderSliverList createRenderObject(BuildContext context) =>
       _RenderPinnedSectionList(
         childManager: context as SliverMultiBoxAdaptorElement,
         headerIndexes: headerIndexes,
+        rowLayout: rowLayout,
       );
 
   @override
   void updateRenderObject(BuildContext context, RenderSliverList renderObject) {
-    (renderObject as _RenderPinnedSectionList).headerIndexes = headerIndexes;
+    (renderObject as _RenderPinnedSectionList).updateSections(
+      headerIndexes,
+      rowLayout,
+    );
   }
 }
 
@@ -36,16 +57,63 @@ class _RenderPinnedSectionList extends RenderSliverList
   _RenderPinnedSectionList({
     required super.childManager,
     required List<int> headerIndexes,
-  }) : _headerIndexes = headerIndexes;
+    required PinnedRowLayout? rowLayout,
+  }) : _headerIndexes = headerIndexes,
+       _rowLayout = rowLayout;
 
   List<int> _headerIndexes;
+  PinnedRowLayout? _rowLayout;
   RenderBox? _header;
   double? _pinnedOffset;
 
-  set headerIndexes(List<int> value) {
+  // Exact end offsets of the contiguous prefix already scrolled past.
+  // Keep the numbers only. A row can include a cover and live playback UI.
+  final _rowEnds = <double>[];
+  double? _measuredWidth;
+  bool _layingOut = false;
+  bool _measuring = false;
+
+  bool _keepsPrefix(List<int> headers, PinnedRowLayout? layout) {
+    final old = _rowLayout;
+    if (old == null || layout == null || old.style != layout.style) {
+      return false;
+    }
+    if (headers.length < _headerIndexes.length ||
+        layout.items.length < old.items.length) {
+      return false;
+    }
+    for (var i = 0; i < _headerIndexes.length; i++) {
+      if (headers[i] != _headerIndexes[i]) return false;
+    }
+    final previousCount = old.items.length + _headerIndexes.length;
+    if (headers.length > _headerIndexes.length &&
+        headers[_headerIndexes.length] < previousCount) {
+      return false;
+    }
+    if (identical(layout.items, old.items)) return true;
+    // Compare only through the measured rows and their next neighbour.
+    // A section ending at that boundary changes its last card's margin.
+    final count = math.min(old.items.length, _rowEnds.length + 1);
+    for (var i = 0; i < count; i++) {
+      if (!identical(layout.items[i], old.items[i])) return false;
+    }
+    return true;
+  }
+
+  void updateSections(List<int> value, PinnedRowLayout? layout) {
+    if (_rowEnds.isNotEmpty) {
+      if (!_keepsPrefix(value, layout)) {
+        _rowEnds.clear();
+      } else if (_rowEnds.length ==
+          _rowLayout!.items.length + _headerIndexes.length) {
+        // The final card can lose its trailing group margin on append.
+        _rowEnds.removeLast();
+      }
+    }
+    _rowLayout = layout;
     if (listEquals(value, _headerIndexes)) return;
     _headerIndexes = value;
-    markNeedsLayout();
+    super.markNeedsLayout();
   }
 
   // Return the slot in the sorted header list, so one search gives us
@@ -78,20 +146,134 @@ class _RenderPinnedSectionList extends RenderSliverList
   }
 
   @override
+  void markNeedsLayout() {
+    // A child can request a new layout after its text or size changes.
+    // Inserting and removing rows during layout also marks the list dirty.
+    if (!_layingOut && _rowEnds.isNotEmpty) {
+      final first = firstChild;
+      if (_rowLayout == null || first == null) {
+        _rowEnds.clear();
+      } else {
+        // A mounted child may have changed. The immutable rows before it
+        // still have the same data and layout inputs.
+        _rowEnds.length = math.min(_rowEnds.length, indexOf(first));
+      }
+    }
+    super.markNeedsLayout();
+  }
+
+  @override
+  void collectGarbage(int leadingGarbage, int trailingGarbage) {
+    // RenderSliverList has just laid out these rows, even on a long jump.
+    var child = firstChild;
+    for (var i = 0; i < leadingGarbage && child != null; i++) {
+      final index = indexOf(child);
+      if (index > _rowEnds.length) break;
+      final offset = super.childScrollOffset(child);
+      if (offset == null || !child.hasSize) break;
+      final end = offset + child.size.height;
+      if (index < _rowEnds.length && _rowEnds[index] != end) {
+        _rowEnds.length = index;
+      }
+      if (index == _rowEnds.length) _rowEnds.add(end);
+      child = childAfter(child);
+    }
+    super.collectGarbage(leadingGarbage, trailingGarbage);
+  }
+
+  @override
+  RenderBox? insertAndLayoutChild(
+    BoxConstraints childConstraints, {
+    required RenderBox? after,
+    bool parentUsesSize = false,
+  }) {
+    RenderBox? insert() => super.insertAndLayoutChild(
+      childConstraints,
+      after: after,
+      parentUsesSize: parentUsesSize,
+    );
+
+    // RenderSliverList walks unmeasured rows until the first one ending
+    // inside its cache. It also keeps the last row on a jump past the end.
+    if (_rowLayout == null ||
+        after == null ||
+        after != lastChild ||
+        indexOf(after) + 2 >= (childManager.estimatedChildCount ?? 0)) {
+      return insert();
+    }
+    final start = constraints.scrollOffset + constraints.cacheOrigin;
+    final gap = start - (childScrollOffset(after)! + after.size.height);
+    // Near the cache, prefer the full card. The previous height only
+    // chooses the builder. Each new row still gets its own measurement.
+    if (gap <= after.size.height) return insert();
+
+    _measuring = true;
+    final RenderBox? child;
+    try {
+      child = insert();
+    } finally {
+      _measuring = false;
+    }
+    if (child != null && child.size.height >= gap) {
+      // Even an unusually tall row must be complete in its first frame.
+      super.collectGarbage(0, 1);
+      return insert();
+    }
+    return child;
+  }
+
+  void _resumeMeasuredRange() {
+    final first = firstChild;
+    if (first == null) return;
+    final start = constraints.scrollOffset + constraints.cacheOrigin;
+    final end = start + constraints.remainingCacheExtent;
+    if ((childScrollOffset(first) ?? 0) >= end && indexOf(first) > 0) {
+      // The start is always known, even immediately after a data change.
+      if (start == 0) {
+        super.collectGarbage(0, childCount);
+        return;
+      }
+      if (_rowEnds.isEmpty || _rowEnds.last < start) return;
+    } else {
+      final last = indexOf(lastChild!);
+      if (last >= _rowEnds.length || _rowEnds[last] >= start) return;
+    }
+
+    // The old and new cache ranges are disjoint. Start at the first row
+    // ending at or past the target, or walk on from the last known offset.
+    var low = 0;
+    var high = _rowEnds.length;
+    while (low < high) {
+      final mid = (low + high) ~/ 2;
+      if (_rowEnds[mid] < start) {
+        low = mid + 1;
+      } else {
+        high = mid;
+      }
+    }
+    super.collectGarbage(0, childCount);
+    if (low > 0) addInitialChild(index: low, layoutOffset: _rowEnds[low - 1]);
+  }
+
+  @override
   void performLayout() {
     assert(constraints.axisDirection == AxisDirection.down);
     assert(constraints.growthDirection == GrowthDirection.forward);
-    _pinnedOffset = null;
-    // Search and the fast scroller can jump straight back to the start.
-    // When the old rows are all past the new cache, let SliverList start
-    // at zero instead of building every intervening row in reverse.
-    final first = firstChild;
-    if (first != null &&
-        constraints.scrollOffset + constraints.cacheOrigin == 0 &&
-        (childScrollOffset(first) ?? 0) >= constraints.remainingCacheExtent &&
-        indexOf(first) > 0) {
-      collectGarbage(0, childCount);
+    if (_measuredWidth != constraints.crossAxisExtent) {
+      _rowEnds.clear();
+      _measuredWidth = constraints.crossAxisExtent;
     }
+    _layingOut = true;
+    try {
+      _layoutRows();
+    } finally {
+      _layingOut = false;
+    }
+  }
+
+  void _layoutRows() {
+    _pinnedOffset = null;
+    _resumeMeasuredRange();
     super.performLayout();
     if (geometry!.scrollOffsetCorrection != null) return;
     if (_headerIndexes.isEmpty && _header == null) return;

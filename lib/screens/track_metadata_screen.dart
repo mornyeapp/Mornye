@@ -861,7 +861,6 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bottomInset = context.navBarBottomInset;
 
     return GestureDetector(
       behavior: HitTestBehavior.translucent,
@@ -902,7 +901,7 @@ class _TrackMetadataScreenState extends ConsumerState<TrackMetadataScreen>
                       ),
                     ),
             ),
-            SliverToBoxAdapter(child: SizedBox(height: bottomInset)),
+            const NavBarSliverSpacer(),
           ],
         ),
       ),

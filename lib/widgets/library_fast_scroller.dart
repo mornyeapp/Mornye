@@ -35,6 +35,11 @@ class LibraryFastScroller extends StatefulWidget {
   final double topPadding;
   final double bottomPadding;
 
+  /// Whether the user is dragging this viewport's thumb.
+  static bool draggingOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ThumbDrag>()?.dragging ??
+      false;
+
   @override
   State<LibraryFastScroller> createState() => _LibraryFastScrollerState();
 }
@@ -355,7 +360,7 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
               behavior: ScrollConfiguration.of(
                 context,
               ).copyWith(scrollbars: _long ? false : null),
-              child: widget.child,
+              child: _ThumbDrag(dragging: _dragging, child: widget.child),
             ),
             if (_long)
               Positioned.fill(
@@ -366,6 +371,16 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
       ),
     );
   }
+}
+
+class _ThumbDrag extends InheritedWidget {
+  const _ThumbDrag({required this.dragging, required super.child});
+
+  final bool dragging;
+
+  @override
+  bool updateShouldNotify(_ThumbDrag oldWidget) =>
+      dragging != oldWidget.dragging;
 }
 
 enum _ScrollerPart { thumb, bubble }

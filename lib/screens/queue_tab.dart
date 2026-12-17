@@ -530,6 +530,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   }
 
   void _clearSearch() {
+    _searchFocusNode.unfocus();
     _searchDebounce?.cancel();
     if (_searchQuery.isEmpty) return;
     setState(() {
@@ -697,10 +698,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       clearTooltip: context.l10n.dialogClear,
       samplesBackdrop: false,
       onChanged: _onSearchChanged,
-      onClear: () {
-        _clearSearch();
-        FocusScope.of(context).unfocus();
-      },
+      onClear: _clearSearch,
     ),
   );
 
@@ -1302,23 +1300,6 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     final selectionItems = getFilterData(
       historyFilterMode,
     ).filteredUnifiedItems;
-    if (_isSelectionMode || _isPlaylistSelectionMode) {
-      final bottomPadding = MediaQuery.paddingOf(context).bottom;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_isSelectionMode) {
-          _syncSelectionOverlay(
-            items: selectionItems,
-            bottomPadding: bottomPadding,
-          );
-        }
-        if (_isPlaylistSelectionMode) {
-          _syncPlaylistSelectionOverlay(
-            playlists: collectionState.playlists,
-            bottomPadding: bottomPadding,
-          );
-        }
-      });
-    }
 
     // The back and search lenses share one backdrop read. The group needs
     // a box around the header slivers. Keep scrolling content out of it, as
@@ -1434,10 +1415,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           clearTooltip: context.l10n.dialogClear,
                           samplesBackdrop: false,
                           onChanged: _onSearchChanged,
-                          onClear: () {
-                            _clearSearch();
-                            FocusScope.of(context).unfocus();
-                          },
+                          onClear: _clearSearch,
                         ),
                       ),
                     ),
@@ -1603,7 +1581,29 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             .firstOrNull;
         if (anchor != null) _playLibraryItem(anchor, selectionItems);
       },
-      child: page,
+      // Keep the padding dependency off QueueTab. It would otherwise stay
+      // subscribed even after selection ends and rebuild every visible row.
+      child: Builder(
+        builder: (context) {
+          if (!_isSelectionMode && !_isPlaylistSelectionMode) return page;
+          final bottomPadding = MediaQuery.paddingOf(context).bottom;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            if (_isSelectionMode) {
+              _syncSelectionOverlay(
+                items: selectionItems,
+                bottomPadding: bottomPadding,
+              );
+            } else if (_isPlaylistSelectionMode) {
+              _syncPlaylistSelectionOverlay(
+                playlists: collectionState.playlists,
+                bottomPadding: bottomPadding,
+              );
+            }
+          });
+          return page;
+        },
+      ),
     );
   }
 

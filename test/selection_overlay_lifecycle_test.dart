@@ -49,7 +49,7 @@ void main() {
             onExitSelectionMode: () {},
             appBar: const SliverAppBar(title: Text('Album')),
             slivers: const [],
-            selectionBar: const Text('Delete 1 track'),
+            selectionBarBuilder: (_) => const Text('Delete 1 track'),
           ),
         ),
       );
@@ -84,7 +84,7 @@ void main() {
                     onExitSelectionMode: () {},
                     appBar: const SliverAppBar(title: Text('Album')),
                     slivers: const [],
-                    selectionBar: const Text('Delete 1 track'),
+                    selectionBarBuilder: (_) => const Text('Delete 1 track'),
                   )
                 : const Scaffold(body: Text('No tracks found for this album')),
           ),

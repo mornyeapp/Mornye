@@ -179,7 +179,8 @@ extension _QueueTabSections on _QueueTabState {
   Widget _buildSectionedTrackSlivers({
     required BuildContext context,
     required List<UnifiedLibraryItem> items,
-    required Widget Function(int index) rowBuilder,
+    required PinnedRowLayout? rowLayout,
+    required IndexedWidgetBuilder rowBuilder,
     required int leadCount,
     required Widget Function(int index) leadBuilder,
   }) {
@@ -188,13 +189,14 @@ extension _QueueTabSections on _QueueTabState {
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
       sliver: _LibrarySectionList(
         sections: sections,
+        rowLayout: rowLayout,
         leadCount: leadCount,
         leadBuilder: leadBuilder,
-        rowBuilder: (index, section) => TrackCardSegment.at(
+        rowBuilder: (context, index, section) => TrackCardSegment.at(
           key: ValueKey(items[index].id),
           index: index - section.start,
           count: section.length,
-          child: rowBuilder(index),
+          child: rowBuilder(context, index),
         ),
       ),
     );
@@ -520,7 +522,7 @@ extension _QueueTabSections on _QueueTabState {
                   slivers: [
                     _LibrarySectionList(
                       sections: sections,
-                      rowBuilder: (index, section) {
+                      rowBuilder: (_, index, section) {
                         final entry = entries[index];
                         return _BrowseRow(
                           key: ValueKey('artist_${entry.key}'),
@@ -553,9 +555,7 @@ extension _QueueTabSections on _QueueTabState {
             }
             return false;
           },
-          child: LibraryFastScroller(
-            topPadding: MediaQuery.paddingOf(context).top + kToolbarHeight,
-            bottomPadding: context.navBarBottomInset,
+          child: _libraryPageScroller(
             // Artist totals are unknown; the thumb spans the loaded rows.
             labelAt: (fraction) => entries.isEmpty
                 ? null
@@ -626,7 +626,7 @@ extension _QueueTabSections on _QueueTabState {
                 ),
                 sliver: _LibrarySectionList(
                   sections: sections,
-                  rowBuilder: (index, section) {
+                  rowBuilder: (_, index, section) {
                     final entry = entries[index];
                     return _BrowseRow(
                       key: ValueKey('genre_${entry.key}'),
@@ -645,9 +645,7 @@ extension _QueueTabSections on _QueueTabState {
             const NavBarSliverSpacer(),
           ],
         );
-        return LibraryFastScroller(
-          topPadding: MediaQuery.paddingOf(context).top + kToolbarHeight,
-          bottomPadding: context.navBarBottomInset,
+        return _libraryPageScroller(
           labelAt: (fraction) => entries.isEmpty
               ? null
               : _sectionInitial(
@@ -698,12 +696,19 @@ class _LibrarySectionList extends StatelessWidget {
   const _LibrarySectionList({
     required this.sections,
     required this.rowBuilder,
+    this.rowLayout,
     this.leadCount = 0,
     this.leadBuilder,
   });
 
   final List<_LibrarySection> sections;
-  final Widget Function(int index, _LibrarySection section) rowBuilder;
+  final PinnedRowLayout? rowLayout;
+  final Widget Function(
+    BuildContext context,
+    int index,
+    _LibrarySection section,
+  )
+  rowBuilder;
   final int leadCount;
   final Widget Function(int index)? leadBuilder;
 
@@ -719,6 +724,7 @@ class _LibrarySectionList extends StatelessWidget {
     }
     return PinnedSectionSliverList(
       headerIndexes: headers,
+      rowLayout: rowLayout,
       delegate: SliverChildBuilderDelegate((context, index) {
         if (index < leadCount) return leadBuilder!(index);
         var low = 0;
@@ -738,7 +744,7 @@ class _LibrarySectionList extends StatelessWidget {
           return _LibrarySectionHeader(label: section.label);
         }
         final row = offset - (hasHeader ? 1 : 0);
-        return rowBuilder(section.start + row, section);
+        return rowBuilder(context, section.start + row, section);
       }, childCount: count),
     );
   }

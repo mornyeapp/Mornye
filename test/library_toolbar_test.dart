@@ -40,6 +40,8 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
+import 'package:mornye/widgets/library_fast_scroller.dart';
+import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -344,7 +346,156 @@ void main() {
       )
       .hitTestable();
 
+  for (final (view, mornye) in [
+    ('grid', false),
+    ('list', false),
+    ('list', true),
+  ]) {
+    testWidgets('the Library $view keeps its songs when the bottom bar moves '
+        '(Mornye: $mornye)', (tester) async {
+      await pumpLibrary(
+        tester,
+        mornye: mornye,
+        size: const Size(412, 915),
+        dates: List.filled(90, DateTime(2026, 1, 12)),
+        settings: AppSettings(
+          defaultLibraryView: 'all',
+          historyViewMode: view,
+          listeningStatisticsEnabled: false,
+        ),
+      );
+      final card = view == 'grid' ? TrackGridCard : TrackCard;
+      expect(find.byType(card), findsWidgets);
+      var builds = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        if (element.widget.runtimeType == card) builds++;
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = previous);
+      for (final height in [80.0, 112.0, 144.0, 96.0, 0.0]) {
+        tester.view.padding = FakeViewPadding(bottom: height);
+        await tester.pump(const Duration(milliseconds: 16));
+        final thumb = tester.widget<LibraryFastScroller>(
+          find.byType(LibraryFastScroller),
+        );
+        expect(thumb.bottomPadding, height);
+      }
+      expect(builds, 0);
+
+      await tester.longPress(find.text('Song 0').hitTestable());
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final bar = find.byType(LibraryTrackSelectionBar);
+      expect(bar, findsOneWidget);
+      builds = 0;
+      tester.view.padding = const FakeViewPadding(bottom: 88);
+      await tester.pump();
+      await tester.pump();
+      expect(tester.widget<LibraryTrackSelectionBar>(bar).bottomPadding, 88);
+      final selectedBuilds = builds;
+
+      await tester.binding.handlePopRoute();
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(bar, findsNothing);
+      builds = 0;
+      tester.view.padding = const FakeViewPadding(bottom: 128);
+      await tester.pump();
+      expect((selectedBuilds, builds), (0, 0));
+    });
+  }
+
+  testWidgets('fast grid scrubbing builds only the cards in view', (
+    tester,
+  ) async {
+    await pumpLibrary(
+      tester,
+      size: const Size(412, 915),
+      dates: List.filled(300, DateTime(2026, 1, 12)),
+      settings: const AppSettings(
+        defaultLibraryView: 'all',
+        historyViewMode: 'grid',
+        listeningStatisticsEnabled: false,
+      ),
+    );
+    final scroll = tester.state<NestedScrollViewState>(
+      find.byType(NestedScrollView),
+    );
+    scroll.innerController.jumpTo(1200);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+    final thumb = find
+        .descendant(
+          of: find.byType(LibraryFastScroller),
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is GestureDetector &&
+                widget.onVerticalDragUpdate != null,
+          ),
+        )
+        .hitTestable();
+    final drag = await tester.startGesture(tester.getCenter(thumb));
+    await drag.moveBy(const Offset(0, 24));
+    await tester.pump();
+    final cards = find.byType(TrackGridCard);
+    final cached = find.byType(TrackGridCard, skipOffstage: false);
+    final start = scroll.innerController.offset;
+    for (var i = 0; i < 5; i++) {
+      await drag.moveBy(const Offset(0, 64));
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(cards, findsWidgets);
+      expect(cached.evaluate().length, cards.evaluate().length);
+    }
+    final end = scroll.innerController.offset;
+    expect(end - start, greaterThan(4000));
+    final first = tester.element(cards.first);
+    await drag.up();
+    await tester.pump();
+    expect(cached.evaluate().length, greaterThan(cards.evaluate().length));
+    expect(tester.element(cards.first), same(first));
+    expect(scroll.innerController.offset, end);
+  });
+
   for (final mornye in [false, true]) {
+    testWidgets(
+      'a long jump with larger text reaches the same song as scrolling '
+      '(Mornye: $mornye)',
+      (tester) async {
+        tester.platformDispatcher.textScaleFactorTestValue = 1.6;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+        await pumpLibrary(
+          tester,
+          mornye: mornye,
+          size: const Size(540, 915),
+          dates: List.generate(
+            150,
+            (index) => DateTime(2026, 12 - index ~/ 18),
+          ),
+        );
+        final scroll = tester
+            .state<NestedScrollViewState>(find.byType(NestedScrollView))
+            .innerController;
+        final first = find.byType(TrackCard).first;
+        const target = 8130.25;
+        scroll.jumpTo(target);
+        await tester.pump();
+        final title = tester.widget<TrackCard>(first).title;
+        final position = tester.getTopLeft(first);
+        // Overlapping steps lay out each intervening song with all controls.
+        for (var y = 0.0; y < target; y += 650) {
+          scroll.jumpTo(y);
+          await tester.pump();
+        }
+        scroll.jumpTo(target);
+        await tester.pump();
+        expect(tester.widget<TrackCard>(first).title, title);
+        expect(tester.getTopLeft(first), position);
+      },
+    );
+
     testWidgets('the Library search button skips distant songs '
         '(Mornye: $mornye)', (tester) async {
       await pumpLibrary(
@@ -357,8 +508,31 @@ void main() {
         find.byType(NestedScrollView),
       );
       final first = tester.widget<TrackCard>(find.byType(TrackCard).first);
-      scroll.innerController.jumpTo(12000.25);
-      await tester.pump();
+      final covers = <String>{};
+      final saved = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        saved?.call(element, builtOnce);
+        final widget = element.widget;
+        if (widget is Hero && widget.tag.toString().startsWith('cover_lib_')) {
+          covers.add(widget.tag.toString());
+        }
+      };
+      addTearDown(() => debugOnRebuildDirtyWidget = saved);
+      final cards = find.byType(TrackCard, skipOffstage: false);
+      // Follow a long jump with a smaller one just beyond the cache.
+      for (final offset in [12000.25, 13900.25]) {
+        covers.clear();
+        scroll.innerController.jumpTo(offset);
+        await tester.pump();
+        final retained = tester.widgetList<TrackCard>(cards).toList();
+        expect(retained.length, inInclusiveRange(1, 30));
+        expect(covers.length, inInclusiveRange(1, retained.length + 1));
+        for (final card in retained) {
+          expect(card.leading, isA<Hero>());
+          expect(card.onTap, isNotNull);
+        }
+      }
+      debugOnRebuildDirtyWidget = saved;
       await tester.pump(const Duration(milliseconds: 500));
       expect(find.text(first.title), findsNothing);
 
@@ -378,6 +552,13 @@ void main() {
       expect(find.text(first.title), findsOneWidget);
       expect(built, contains(first.title));
       expect(built.length, lessThan(25));
+
+      // A second drag can resume inside the range measured before search.
+      built.clear();
+      scroll.innerController.jumpTo(8000.25);
+      await tester.pump();
+      expect(find.text(first.title), findsNothing);
+      expect(built.length, inInclusiveRange(1, 24));
     });
   }
 
@@ -783,6 +964,47 @@ void main() {
       tester.element(find.byType(QueueTab)),
     );
     expect(container.read(settingsProvider).historyViewMode, 'grid');
+  });
+
+  testWidgets('switching Library layout keeps dismissed search out of focus', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, size: const Size(412, 915));
+    final editor = find.descendant(
+      of: find.byType(AppSearchField),
+      matching: find.byType(EditableText),
+    );
+    await tester.showKeyboard(editor);
+    final focus = tester.widget<EditableText>(editor).focusNode;
+    final page = focus.enclosingScope!;
+    // Let the focused editor register its outside-tap handler.
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue);
+    // Android Back hides the keyboard without moving the cursor.
+    tester.testTextInput.hide();
+    await tester.pump();
+    await tester.tap(toolButton(l10nOf(tester).appearanceHistoryViewGrid));
+    await tester.pump();
+    expect(focus.hasFocus, isFalse);
+    // The tab's navigator may give focus back to the page on rebuild.
+    page.requestFocus();
+    await tester.pump();
+    expect(focus.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
+
+    await tester.tap(editor);
+    await tester.pump();
+    expect(focus.hasPrimaryFocus, isTrue);
+    expect(tester.testTextInput.isVisible, isTrue);
+    await tester.enterText(editor, 'song');
+    await tester.pump();
+    await tester.tap(findByTooltip(l10nOf(tester).dialogClear).hitTestable());
+    await tester.pump();
+    page.requestFocus();
+    await tester.pump();
+    expect(tester.widget<EditableText>(editor).controller.text, isEmpty);
+    expect(focus.hasFocus, isFalse);
+    expect(tester.testTextInput.isVisible, isFalse);
   });
 
   testWidgets('reduced motion keeps the separate Material buttons', (

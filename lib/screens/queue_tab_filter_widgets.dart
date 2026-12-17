@@ -1,5 +1,22 @@
 part of 'queue_tab.dart';
 
+// The shell changes its bottom padding as the player and navigation bar
+// move. Only the thumb and NavBarSliverSpacer need to follow that inset.
+Widget _libraryPageScroller({
+  required String? Function(double fraction) labelAt,
+  required Widget child,
+}) => Builder(
+  builder: (context) {
+    final padding = MediaQuery.paddingOf(context);
+    return LibraryFastScroller(
+      topPadding: padding.top + kToolbarHeight,
+      bottomPadding: padding.bottom,
+      labelAt: labelAt,
+      child: child,
+    );
+  },
+);
+
 extension _QueueTabFilterWidgets on _QueueTabState {
   /// Count text left, action buttons right, always on one line; on narrow
   /// widths the buttons scale down instead of truncating the count.
@@ -427,6 +444,24 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       _slideSelectItems = filteredUnifiedItems;
       _slideSelectItemIds = [for (final item in filteredUnifiedItems) item.id];
     }
+    PinnedRowLayout? songLayout() {
+      // Downloads and collection shortcuts have independent row heights.
+      if (leadCount != 0 || collectionCount != 0) return null;
+      return (
+        items: filteredUnifiedItems,
+        style: (
+          Theme.of(context),
+          Localizations.localeOf(context),
+          Directionality.of(context),
+          MediaQuery.textScalerOf(context),
+          MediaQuery.boldTextOf(context),
+          _sortMode,
+          _libraryQualityLabelMode,
+          _isSelectionMode,
+        ),
+      );
+    }
+
     Widget trackTile(UnifiedLibraryItem item, {required bool grid}) {
       // The first hold, and a hold on a selected song, drags to a playlist;
       // any other hold selects and follows the finger over more songs.
@@ -464,6 +499,20 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 child: tile,
               ),
       );
+    }
+
+    Widget listTile(BuildContext rowContext, int index) {
+      final item = filteredUnifiedItems[index];
+      if (!_isSelectionMode &&
+          PinnedSectionSliverList.measuringRow(rowContext)) {
+        return TrackCard(
+          leading: SizedBox.square(dimension: context.tokens.coverList),
+          title: item.trackName,
+          subtitle: _librarySongSubtitle(context, item, colorScheme),
+          trailing: SizedBox.square(dimension: context.tokens.minTouchTarget),
+        );
+      }
+      return trackTile(item, grid: false);
     }
 
     // Songs, not Singles, offer Shuffle while the tools show. Another app
@@ -510,7 +559,23 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       ),
     );
 
-    final content = CustomScrollView(
+    // A thumb sweep can jump an entire viewport every frame. Build only
+    // visible grid cells while held, then resume prefetching on release.
+    // Keep the same slivers so neither change rebuilds a visible card.
+    Widget scrollView({required List<Widget> slivers}) {
+      return Builder(
+        builder: (context) => CustomScrollView(
+          scrollCacheExtent:
+              historyViewMode == 'grid' &&
+                  LibraryFastScroller.draggingOf(context)
+              ? const ScrollCacheExtent.pixels(0)
+              : null,
+          slivers: slivers,
+        ),
+      );
+    }
+
+    final content = scrollView(
       slivers: [
         if (rootLibrary && (filterMode == 'albums' || filterMode == 'singles'))
           SliverToBoxAdapter(child: _buildAlbumsModeToggle(context)),
@@ -791,16 +856,17 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             _buildSectionedTrackSlivers(
               context: context,
               items: filteredUnifiedItems,
+              rowLayout: songLayout(),
               leadCount: leadCount,
               leadBuilder: leadListCell,
-              rowBuilder: (index) =>
-                  trackTile(filteredUnifiedItems[index], grid: false),
+              rowBuilder: listTile,
             )
           else
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
               sliver: PinnedSectionSliverList(
                 headerIndexes: const [],
+                rowLayout: songLayout(),
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     if (index < collectionCount) {
@@ -823,7 +889,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                         key: ValueKey(item.id),
                         index: afterCollections,
                         count: leadCount + filteredUnifiedItems.length,
-                        child: trackTile(item, grid: false),
+                        child: listTile(context, trackIndex),
                       );
                     }
                     return const SizedBox.shrink();
@@ -930,12 +996,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         hasMoreLibrary: hasMoreLibrary,
         isPageLoading: isPageLoading,
       ),
-      child: LibraryFastScroller(
-        topPadding: MediaQuery.paddingOf(context).top + kToolbarHeight,
-        bottomPadding: context.navBarBottomInset,
-        labelAt: labelAt,
-        child: content,
-      ),
+      child: _libraryPageScroller(labelAt: labelAt, child: content),
     );
 
     if (historyViewMode != 'grid') return scrollAwareContent;

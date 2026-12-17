@@ -1487,20 +1487,11 @@ extension _QueueTabItemWidgets on _QueueTabState {
     );
   }
 
-  Widget _buildUnifiedLibraryItem(
+  Widget _librarySongSubtitle(
     BuildContext context,
     UnifiedLibraryItem item,
-    ColorScheme colorScheme, {
-    required List<DownloadHistoryItem> downloadedNavigationItems,
-    required int? downloadedNavigationIndex,
-    required List<LocalLibraryItem> localNavigationItems,
-    required int? localNavigationIndex,
-    required List<UnifiedLibraryItem> libraryItems,
-    // Null where the playlist drag around the song takes the long press.
-    required VoidCallback? onLongPress,
-  }) {
-    final fileExistsListenable = _fileExistsListenable(item.filePath);
-    final isSelected = _selectedIds.contains(item.id);
+    ColorScheme colorScheme,
+  ) {
     final dateStr = libraryRowDate(context, item.addedAt);
 
     final isDownloaded = item.source == LibraryItemSource.downloaded;
@@ -1512,27 +1503,9 @@ extension _QueueTabItemWidgets on _QueueTabState {
     final sourceColor = colorScheme.surfaceContainerHighest;
     final sourceTextColor = colorScheme.onSurfaceVariant;
 
-    final open = _libraryItemOpenAction(
-      item,
-      downloadedNavigationItems: downloadedNavigationItems,
-      downloadedNavigationIndex: downloadedNavigationIndex,
-      localNavigationItems: localNavigationItems,
-      localNavigationIndex: localNavigationIndex,
-    );
-
-    final playbackKey = _libraryPlaybackKey(item);
-    final leading = Hero(
-      tag: 'cover_lib_${item.id}',
-      transitionOnUserGestures: heroFollowsBackSwipe(context),
-      child: _buildUnifiedCoverImage(
-        item,
-        colorScheme,
-        context.tokens.coverList,
-      ),
-    );
     // The text reads the row's supporting colour, which follows the fill of
     // the current track; the badges keep their own surfaces.
-    final subtitle = Builder(
+    return Builder(
       builder: (context) {
         final textColor = DefaultTextStyle.of(context).style.color;
         return Column(
@@ -1604,6 +1577,43 @@ extension _QueueTabItemWidgets on _QueueTabState {
         );
       },
     );
+  }
+
+  Widget _buildUnifiedLibraryItem(
+    BuildContext context,
+    UnifiedLibraryItem item,
+    ColorScheme colorScheme, {
+    required List<DownloadHistoryItem> downloadedNavigationItems,
+    required int? downloadedNavigationIndex,
+    required List<LocalLibraryItem> localNavigationItems,
+    required int? localNavigationIndex,
+    required List<UnifiedLibraryItem> libraryItems,
+    // Null where the playlist drag around the song takes the long press.
+    required VoidCallback? onLongPress,
+  }) {
+    final fileExistsListenable = _fileExistsCache.listenable(
+      item.filePath,
+      forRow: true,
+    );
+    final isSelected = _selectedIds.contains(item.id);
+    final open = _libraryItemOpenAction(
+      item,
+      downloadedNavigationItems: downloadedNavigationItems,
+      downloadedNavigationIndex: downloadedNavigationIndex,
+      localNavigationItems: localNavigationItems,
+      localNavigationIndex: localNavigationIndex,
+    );
+    final playbackKey = _libraryPlaybackKey(item);
+    final leading = Hero(
+      tag: 'cover_lib_${item.id}',
+      transitionOnUserGestures: heroFollowsBackSwipe(context),
+      child: _buildUnifiedCoverImage(
+        item,
+        colorScheme,
+        context.tokens.coverList,
+      ),
+    );
+    final subtitle = _librarySongSubtitle(context, item, colorScheme);
     void play() => _playLibraryItem(item, libraryItems);
     // A song whose file is missing has no play action and keeps opening.
     final tap = songRowTap(
@@ -1699,7 +1709,10 @@ extension _QueueTabItemWidgets on _QueueTabState {
     // Null where the playlist drag around the song takes the long press.
     required VoidCallback? onLongPress,
   }) {
-    final fileExistsListenable = _fileExistsListenable(item.filePath);
+    final fileExistsListenable = _fileExistsCache.listenable(
+      item.filePath,
+      forRow: true,
+    );
     final isSelected = _selectedIds.contains(item.id);
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     final quality = item.qualityForMode(_libraryQualityLabelMode);
