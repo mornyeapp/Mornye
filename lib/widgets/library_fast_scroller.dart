@@ -53,10 +53,13 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
   Duration? _lastDragTime;
   double _dragTravel = 0;
   double _dragDirection = 0;
+  double? _dragTarget;
+  int? _dragFrame;
   Timer? _hideTimer;
 
   @override
   void dispose() {
+    _clearDragTarget();
     _hideTimer?.cancel();
     _position?.removeListener(_onPositionChanged);
     _fraction.dispose();
@@ -67,6 +70,7 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
     if (context == null) return;
     final position = Scrollable.maybeOf(context, axis: Axis.vertical)?.position;
     if (position == null || position == _position) return;
+    _clearDragTarget();
     _position?.removeListener(_onPositionChanged);
     _position = position;
     position.addListener(_onPositionChanged);
@@ -165,16 +169,42 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
         Curves.easeIn.transform(((speed - 240) / 720).clamp(0.0, 1.0)) *
         ((_dragTravel - 24) / 96).clamp(0.0, 1.0);
     final scale = fine + (coarse - fine) * acceleration;
-    position.jumpTo(
-      (position.pixels + dy * scale).clamp(
-        position.minScrollExtent,
-        position.maxScrollExtent,
-      ),
+    // Several moves can arrive between frames. Apply speed and bounds to
+    // each one so a reversal at either edge still moves the thumb back.
+    _dragTarget = ((_dragTarget ?? position.pixels) + dy * scale).clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
     );
+    _dragFrame ??= WidgetsBinding.instance.scheduleFrameCallback((_) {
+      _dragFrame = null;
+      _flushDrag();
+    });
+  }
+
+  void _clearDragTarget() {
+    final frame = _dragFrame;
+    if (frame != null) WidgetsBinding.instance.cancelFrameCallbackWithId(frame);
+    _dragFrame = null;
+    _dragTarget = null;
+  }
+
+  void _flushDrag() {
+    final target = _dragTarget;
+    final position = _position;
+    _clearDragTarget();
+    if (target == null || position == null || !position.hasContentDimensions) {
+      return;
+    }
+    final pixels = target.clamp(
+      position.minScrollExtent,
+      position.maxScrollExtent,
+    );
+    if (pixels != position.pixels) position.jumpTo(pixels);
   }
 
   void _endDrag() {
     if (!_dragging) return;
+    _flushDrag();
     setState(() {
       _dragging = false;
       _show();
