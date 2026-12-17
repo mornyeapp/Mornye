@@ -388,6 +388,15 @@ class PlayerArtworkSurface extends StatelessWidget {
 
   final Widget? child;
 
+  /// Whether the fill stays opaque all the way to its current target.
+  /// A moving surface can be following a different color from [fallback].
+  static bool staysOpaque(BuildContext context, Color fallback) {
+    final scope = context.dependOnInheritedWidgetOfExactType<_ArtworkSurface>();
+    final moving = scope?.surface;
+    if (moving == null) return fallback.a == 1;
+    return moving.value.a == 1 && scope?.target?.a == 1;
+  }
+
   @override
   Widget build(BuildContext context) {
     final moving = PlayerArtworkTheme.surfaceOf(context);

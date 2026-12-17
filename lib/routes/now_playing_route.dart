@@ -9,6 +9,7 @@ import 'package:material_3_expressive/material_3_expressive.dart'
 import 'package:mornye/services/app_orientation.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart' show PageScalePolicy;
 
 /// Hero tag shared by the mini player artwork and the full player artwork so
 /// the cover visually expands when the player opens.
@@ -1009,6 +1010,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
               : ColoredBox(color: Colors.black.withValues(alpha: scrimOpacity)),
         ),
         _surface(
+          context: context,
           bounds: bounds,
           size: size,
           radius: radius,
@@ -1106,9 +1108,10 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// The Mornye mini player's corner, which the page keeps while it moves.
   static const _capsuleRadius = 32.0;
 
-  /// A full-size page drawn [width] wide, scaled as a picture from its top
-  /// left, so the drag preview grows the way the player then does.
+  /// Scale from the top left so the drag preview grows just as the player
+  /// does after the handoff, including on small GPUs.
   static Widget growingPage({
+    required BuildContext context,
     required Size size,
     required double width,
     required Widget child,
@@ -1121,7 +1124,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     child: Transform.scale(
       scale: width / size.width,
       alignment: Alignment.topLeft,
-      filterQuality: width == size.width ? null : FilterQuality.low,
+      filterQuality: width == size.width
+          ? null
+          : PageScalePolicy.filterFor(context),
       child: child,
     ),
   );
@@ -1135,6 +1140,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// their height, so its layout never changes while the surface moves.
   /// Without [bounds] it fills the route unclipped and unscaled.
   Widget _surface({
+    required BuildContext context,
     required Rect? bounds,
     required Size size,
     required double radius,
@@ -1143,7 +1149,11 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   }) {
     final surface = ClipRRect(
       key: const ValueKey('player-surface'),
-      clipBehavior: bounds == null ? Clip.none : Clip.antiAlias,
+      clipBehavior: bounds == null
+          ? Clip.none
+          : radius == 0
+          ? Clip.hardEdge
+          : Clip.antiAlias,
       borderRadius: BorderRadius.circular(radius),
       child: OverflowBox(
         alignment: Alignment.topLeft,
@@ -1158,11 +1168,10 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
           child: Transform.scale(
             scale: bounds == null ? 1 : bounds.width / size.width,
             alignment: Alignment.topLeft,
-            // Scaled as a picture, so its text is not drawn again at a new
-            // size on every frame.
+            // Use the same scaling path as the drag preview.
             filterQuality: bounds == null || bounds.width == size.width
                 ? null
-                : FilterQuality.low,
+                : PageScalePolicy.filterFor(context),
             child: child,
           ),
         ),

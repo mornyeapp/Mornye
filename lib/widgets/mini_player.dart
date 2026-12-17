@@ -616,6 +616,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       key: const ValueKey('mini-player-drag-preview'),
                       borderRadius: BorderRadius.circular(cornerRadius),
                       child: NowPlayingRoute.growingPage(
+                        context: context,
                         size: size,
                         width: bounds.width,
                         child: DecoratedBox(

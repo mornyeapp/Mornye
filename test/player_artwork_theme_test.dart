@@ -281,6 +281,35 @@ void main() {
 
       setUp(() => builds = 0);
 
+      testWidgets(
+        'the blur can blend directly only over an opaque surface throughout a skip',
+        (tester) async {
+          final theme = AppTheme.light();
+          palette.cached[_coverA] = red;
+          palette.cached[_coverB] = green.copyWith(
+            surface: green.surface.withValues(alpha: 0.5),
+          );
+          bool opaque() => PlayerArtworkSurface.staysOpaque(
+            tester.element(find.byKey(probe)),
+            Colors.black,
+          );
+          Future<void> show(String cover) => tester.pumpWidget(
+            host(cover, theme, fadesSurfaceOnly: true, child: page),
+          );
+          await show(_coverA);
+          expect(opaque(), isTrue);
+          await show(_coverB);
+          expect(background(tester).a, 1);
+          expect(opaque(), isFalse);
+          await tester.pump(const Duration(milliseconds: 40));
+          expect(background(tester).a, lessThan(1));
+          await show(_coverA);
+          expect(opaque(), isFalse);
+          await tester.pumpAndSettle();
+          expect(opaque(), isTrue);
+        },
+      );
+
       testWidgets('swaps the scheme in one step while the background moves', (
         tester,
       ) async {

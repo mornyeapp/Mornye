@@ -25,7 +25,7 @@ class SteadyPageRoute<T> extends MaterialPageRoute<T> with SteadyStartRoute<T> {
   });
 }
 
-/// On low-end Android phones, drawing a scaled card or tab directly avoids
+/// On low-end Android phones, drawing a scaled card, player or tab directly avoids
 /// the extra full-screen render target needed to filter it as a picture.
 class PageScalePolicy extends InheritedWidget {
   const PageScalePolicy({
@@ -39,6 +39,10 @@ class PageScalePolicy extends InheritedWidget {
   static bool _lowEndOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<PageScalePolicy>()?.lowEnd ??
       false;
+
+  /// Scale live content directly when a full-screen filter is too costly.
+  static FilterQuality? filterFor(BuildContext context) =>
+      _lowEndOf(context) ? null : FilterQuality.low;
 
   @override
   bool updateShouldNotify(PageScalePolicy oldWidget) =>
@@ -608,9 +612,7 @@ class _LeavingCard extends AnimatedWidget {
       child: Transform.scale(
         scale:
             1 - (1 - MaterialPhonePageTransitionsBuilder._cardScale) * drawnIn,
-        filterQuality: drawnIn > 0 && !PageScalePolicy._lowEndOf(context)
-            ? FilterQuality.low
-            : null,
+        filterQuality: drawnIn > 0 ? PageScalePolicy.filterFor(context) : null,
         // Always in the tree, so the page keeps its state when it leaves.
         child: ClipRRect(
           clipBehavior: drawnIn > 0 ? Clip.antiAlias : Clip.none,
