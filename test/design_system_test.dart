@@ -1010,6 +1010,47 @@ void main() {
       home: Scaffold(body: child),
     );
 
+    for (final mornye in [false, true]) {
+      testWidgets('skipped Library songs keep the row height and text width '
+          '(Mornye: $mornye)', (tester) async {
+        final theme = mornye
+            ? MornyeTheme.build(Brightness.light)
+            : AppTheme.light();
+        final tokens = theme.extension<AppTokens>() ?? AppTokens.standard;
+        const subtitle = SizedBox(width: double.infinity, height: 64);
+        final card = TrackCard(
+          leading: SizedBox.square(dimension: tokens.coverList),
+          title: 'Song',
+          subtitle: subtitle,
+          trailing: SizedBox.square(dimension: tokens.minTouchTarget),
+        );
+        final skipped = TrackCard.measureLibraryRow(
+          title: card.title,
+          subtitle: subtitle,
+        );
+        await tester.pumpWidget(
+          host(
+            Theme(
+              data: theme,
+              child: SizedBox(
+                width: 360,
+                child: Column(
+                  children: [
+                    for (final row in [card, skipped])
+                      TrackCardSegment.at(index: 0, count: 3, child: row),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        final rows = find.byType(TrackCardSegment);
+        final labels = find.byWidget(subtitle);
+        expect(tester.getSize(rows.last), tester.getSize(rows.first));
+        expect(tester.getSize(labels.last), tester.getSize(labels.first));
+      });
+    }
+
     testWidgets('lays out leading, title, subtitle and trailing', (
       tester,
     ) async {

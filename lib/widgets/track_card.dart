@@ -210,6 +210,68 @@ class TrackCard extends StatelessWidget {
   /// where the menu has none. Selection mode turns it off.
   final QueueSwipeActions? queueSwipe;
 
+  static EdgeInsets _filledMargin(BuildContext context, AppTokens tokens) =>
+      TrackCardSegment.marginOf(context) ??
+      EdgeInsets.symmetric(horizontal: tokens.gapLg, vertical: tokens.gapXs);
+
+  static const _subtitleGap = SizedBox(height: 2);
+
+  static Text _title(
+    String title,
+    TextTheme theme, {
+    bool current = false,
+    Color? color,
+  }) => Text(
+    title,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: theme.bodyLarge?.copyWith(
+      fontWeight: current ? FontWeight.w700 : FontWeight.w500,
+      color: color,
+    ),
+  );
+
+  /// Measures a filled Library row that will be discarded during layout.
+  /// Keep the actual text and its available width, without mounting a card,
+  /// artwork, controls or a player subscription for every skipped song.
+  static Widget measureLibraryRow({
+    required String title,
+    required Widget subtitle,
+  }) => Builder(
+    builder: (context) {
+      final tokens = context.tokens;
+      final margin = _filledMargin(context, tokens);
+      final cover = tokens.coverList;
+      final button = tokens.minTouchTarget;
+      final padding = tokens.gapMd;
+      final divider = context.isMornye
+          ? DividerTheme.of(context).space ?? 16
+          : 0.0;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          margin.left + padding + cover + tokens.gapMd,
+          margin.top + padding,
+          margin.right + padding + button + tokens.gapSm,
+          margin.bottom + padding + divider,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: cover > button ? cover : button,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _title(title, Theme.of(context).textTheme),
+              _subtitleGap,
+              subtitle,
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     if (context.isMornye) return _buildCard(context);
@@ -231,19 +293,14 @@ class TrackCard extends StatelessWidget {
     final borderRadius =
         (filled ? TrackCardSegment.radiusOf(context) : null) ??
         tokens.borderRadiusCover;
-    final segmentMargin = filled ? TrackCardSegment.marginOf(context) : null;
     // The two styles carry their own outer margin so no call site has to
     // repeat it: flat rows sit tight inside a collection list, filled cards
     // get the Material list margin.
     final cardMargin =
         margin ??
-        segmentMargin ??
-        (style == TrackCardStyle.flat
-            ? EdgeInsets.symmetric(horizontal: tokens.gapSm, vertical: 2)
-            : EdgeInsets.symmetric(
-                horizontal: tokens.gapLg,
-                vertical: tokens.gapXs,
-              ));
+        (filled
+            ? _filledMargin(context, tokens)
+            : EdgeInsets.symmetric(horizontal: tokens.gapSm, vertical: 2));
     // A Mornye row of one line is as tall as its trailing control.
     final singleLine = !material && subtitle == null;
     final flatInset = singleLine ? 0.0 : tokens.gapMd;
@@ -334,6 +391,14 @@ class TrackCard extends StatelessWidget {
           )
         : leading;
 
+    final titleText = _title(
+      title,
+      theme.textTheme,
+      current: current,
+      // The accent is Mornye's only sign of the current track.
+      color: isCurrent && !material ? colorScheme.primary : contentColor,
+    );
+
     final card = AppContentCard(
       elevation: 0,
       mornyeSurface: false,
@@ -352,9 +417,9 @@ class TrackCard extends StatelessWidget {
             const Positioned.fill(child: QueueSwipeSemantics()),
           Container(
             padding: contentPadding,
-            constraints: BoxConstraints(
-              minHeight: singleLine ? tokens.minTouchTarget : 0,
-            ),
+            constraints: singleLine
+                ? BoxConstraints(minHeight: tokens.minTouchTarget)
+                : null,
             child: Row(
               children: [
                 if (isSelectionMode) ...[
@@ -381,45 +446,32 @@ class TrackCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                fontWeight: current
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                // The accent as status: Mornye's only sign
-                                // of the current track.
-                                color: isCurrent && !material
-                                    ? colorScheme.primary
-                                    : contentColor,
+                      if (titleBadges.isEmpty && durationLabel == null)
+                        titleText
+                      else
+                        Row(
+                          children: [
+                            Flexible(child: titleText),
+                            for (final badge in titleBadges) ...[
+                              const SizedBox(width: 6),
+                              badge,
+                            ],
+                            if (durationLabel case final label?) ...[
+                              SizedBox(width: tokens.gapSm),
+                              Text(
+                                label,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: supportingStyle.color,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ),
-                          for (final badge in titleBadges) ...[
-                            const SizedBox(width: 6),
-                            badge,
+                            ],
                           ],
-                          if (durationLabel case final label?) ...[
-                            SizedBox(width: tokens.gapSm),
-                            Text(
-                              label,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: supportingStyle.color,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                        ),
                       if (subtitle != null) ...[
-                        const SizedBox(height: 2),
+                        _subtitleGap,
                         DefaultTextStyle.merge(
                           style: supportingStyle,
                           child: subtitle!,

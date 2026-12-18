@@ -503,13 +503,16 @@ extension _QueueTabFilterWidgets on _QueueTabState {
 
     Widget listTile(BuildContext rowContext, int index) {
       final item = filteredUnifiedItems[index];
-      if (!_isSelectionMode &&
-          PinnedSectionSliverList.measuringRow(rowContext)) {
-        return TrackCard(
-          leading: SizedBox.square(dimension: context.tokens.coverList),
+      final measure = PinnedSectionSliverList.measurementsOf(rowContext);
+      if (!_isSelectionMode && measure != null) {
+        return TrackCard.measureLibraryRow(
           title: item.trackName,
-          subtitle: _librarySongSubtitle(context, item, colorScheme),
-          trailing: SizedBox.square(dimension: context.tokens.minTouchTarget),
+          subtitle: _librarySongSubtitle(
+            context,
+            item,
+            colorScheme,
+            measure: measure,
+          ),
         );
       }
       return trackTile(item, grid: false);

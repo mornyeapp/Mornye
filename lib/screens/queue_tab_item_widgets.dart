@@ -1498,8 +1498,9 @@ extension _QueueTabItemWidgets on _QueueTabState {
   Widget _librarySongSubtitle(
     BuildContext context,
     UnifiedLibraryItem item,
-    ColorScheme colorScheme,
-  ) {
+    ColorScheme colorScheme, {
+    PinnedRowMeasurements? measure,
+  }) {
     final dateStr = libraryRowDate(context, item.addedAt);
 
     final isDownloaded = item.source == LibraryItemSource.downloaded;
@@ -1516,71 +1517,76 @@ extension _QueueTabItemWidgets on _QueueTabState {
     return Builder(
       builder: (context) {
         final textColor = DefaultTextStyle.of(context).style.color;
+        final status = offlineAvailabilityLabel(context, item);
+        // Artist lookups use the user's search provider, independent of the
+        // history service the audio was downloaded from.
+        Widget artist() => ClickableArtistName(
+          artistName: item.artistName,
+          coverUrl: item.coverUrl,
+          style: Theme.of(
+            context,
+          ).textTheme.bodySmall?.copyWith(color: textColor),
+        );
+        Widget details() => Row(
+          children: [
+            Container(
+              padding: context.tokens.badgePadding,
+              decoration: BoxDecoration(
+                color: sourceColor,
+                borderRadius: context.tokens.borderRadiusBadge,
+              ),
+              child: Text(
+                sourceLabel,
+                style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: sourceTextColor,
+                  fontSize: context.tokens.badgeFontSize,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+            const SizedBox(width: 8),
+            Flexible(
+              child: Text(
+                dateStr,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(
+                  context,
+                ).textTheme.labelSmall?.copyWith(color: textColor),
+              ),
+            ),
+            if (quality != null && quality.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              _buildLibraryQualityBadge(
+                context,
+                colorScheme,
+                quality,
+                listStyle: true,
+              ),
+            ],
+            if (status != null) ...[
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  status,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.labelSmall,
+                ),
+              ),
+            ],
+          ],
+        );
+        // Skipped songs have the same text width and theme within a jump.
+        // Each distinct credit and set of labels still gets real text layout.
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
-            // The history service is where the audio was downloaded from;
-            // artist lookups use the user's search provider instead.
-            ClickableArtistName(
-              artistName: item.artistName,
-              coverUrl: item.coverUrl,
-              style: Theme.of(
-                context,
-              ).textTheme.bodySmall?.copyWith(color: textColor),
-            ),
+            measure?.reuse(item.artistName, artist) ?? artist(),
             const SizedBox(height: 2),
-            Row(
-              children: [
-                Container(
-                  padding: context.tokens.badgePadding,
-                  decoration: BoxDecoration(
-                    color: sourceColor,
-                    borderRadius: context.tokens.borderRadiusBadge,
-                  ),
-                  child: Text(
-                    sourceLabel,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: sourceTextColor,
-                      fontSize: context.tokens.badgeFontSize,
-                      fontWeight: FontWeight.w500,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 8),
-                Flexible(
-                  child: Text(
-                    dateStr,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(
-                      context,
-                    ).textTheme.labelSmall?.copyWith(color: textColor),
-                  ),
-                ),
-                if (quality != null && quality.isNotEmpty) ...[
-                  const SizedBox(width: 8),
-                  _buildLibraryQualityBadge(
-                    context,
-                    colorScheme,
-                    quality,
-                    listStyle: true,
-                  ),
-                ],
-                if (offlineAvailabilityLabel(context, item)
-                    case final status?) ...[
-                  const SizedBox(width: 8),
-                  Flexible(
-                    child: Text(
-                      status,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelSmall,
-                    ),
-                  ),
-                ],
-              ],
-            ),
+            measure?.reuse((sourceLabel, dateStr, quality, status), details) ??
+                details(),
           ],
         );
       },

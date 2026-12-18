@@ -184,6 +184,49 @@ void main() {
     });
   }
 
+  testWidgets('a jump measures each repeated part once and forgets it', (
+    tester,
+  ) async {
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    final measured = <bool>[];
+    final rows = List.generate(300, (_) => Object());
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CustomScrollView(
+          controller: controller,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+          slivers: [
+            PinnedSectionSliverList(
+              headerIndexes: const [],
+              rowLayout: (items: rows, style: 1),
+              delegate: SliverChildBuilderDelegate((context, index) {
+                final measure = PinnedSectionSliverList.measurementsOf(context);
+                Widget part() {
+                  if (measure != null) measured.add(index.isEven);
+                  return SizedBox(
+                    height: index.isEven ? 50 : 70,
+                    child: Text('Row $index'),
+                  );
+                }
+
+                return measure?.reuse(index.isEven, part) ?? part();
+              }, childCount: rows.length),
+            ),
+          ],
+        ),
+      ),
+    );
+    for (final index in [100, 200]) {
+      measured.clear();
+      controller.jumpTo(index * 60.0 + 0.25);
+      await tester.pump();
+      expect(measured, unorderedEquals([true, false]));
+      expect(tester.getTopLeft(find.text('Row $index')).dy, -0.25);
+      expect(tester.getTopLeft(find.text('Row ${index + 1}')).dy, 49.75);
+    }
+  });
+
   testWidgets('a long jump keeps tall rows and the last child complete', (
     tester,
   ) async {
@@ -200,7 +243,8 @@ void main() {
               headerIndexes: const [],
               rowLayout: (items: rows, style: 1),
               delegate: SliverChildBuilderDelegate((context, index) {
-                final measuring = PinnedSectionSliverList.measuringRow(context);
+                final measuring =
+                    PinnedSectionSliverList.measurementsOf(context) != null;
                 if (measuring) measured.add(index);
                 return SizedBox(
                   height: index == 30 ? 3000 : 50,

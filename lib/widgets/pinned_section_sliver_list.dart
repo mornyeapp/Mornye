@@ -8,6 +8,53 @@ import 'package:flutter/widgets.dart';
 /// inputs that affect their heights. Omit for lists with unrelated lead rows.
 typedef PinnedRowLayout = ({List<Object> items, Object style});
 
+/// Heights of identical parts of skipped rows, valid for one layout pass.
+/// A part's key must cover its text, style and available width.
+class PinnedRowMeasurements {
+  PinnedRowMeasurements._();
+
+  final _heights = <Object, double>{};
+
+  Widget reuse(Object key, Widget Function() build) {
+    final height = _heights[key];
+    if (height != null) return SizedBox(height: height);
+    return _RecordHeight(
+      onLayout: (height) => _heights[key] = height,
+      child: build(),
+    );
+  }
+}
+
+class _RecordHeight extends SingleChildRenderObjectWidget {
+  const _RecordHeight({required this.onLayout, required super.child});
+
+  final ValueChanged<double> onLayout;
+
+  @override
+  _RenderRecordHeight createRenderObject(BuildContext context) =>
+      _RenderRecordHeight(onLayout);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderRecordHeight renderObject,
+  ) {
+    renderObject.onLayout = onLayout;
+  }
+}
+
+class _RenderRecordHeight extends RenderProxyBox {
+  _RenderRecordHeight(this.onLayout);
+
+  ValueChanged<double> onLayout;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onLayout(size.height);
+  }
+}
+
 /// A vertical lazy list whose section headers pin and push one another away.
 ///
 /// Only the active header is retained outside the viewport. Headers and rows
@@ -30,10 +77,12 @@ class PinnedSectionSliverList extends SliverList {
   /// A long forward jump needs the height of intervening rows only. The
   /// delegate can omit controls and images if it preserves their dimensions.
   /// Consult this synchronously in the delegate with its own build context.
-  static bool measuringRow(BuildContext context) =>
-      context is SliverMultiBoxAdaptorElement &&
-      context.renderObject is _RenderPinnedSectionList &&
-      (context.renderObject as _RenderPinnedSectionList)._measuring;
+  static PinnedRowMeasurements? measurementsOf(BuildContext context) {
+    if (context is! SliverMultiBoxAdaptorElement) return null;
+    final list = context.renderObject;
+    if (list is! _RenderPinnedSectionList || !list._measuring) return null;
+    return list._measurements ??= PinnedRowMeasurements._();
+  }
 
   @override
   RenderSliverList createRenderObject(BuildContext context) =>
@@ -72,6 +121,7 @@ class _RenderPinnedSectionList extends RenderSliverList
   double? _measuredWidth;
   bool _layingOut = false;
   bool _measuring = false;
+  PinnedRowMeasurements? _measurements;
 
   bool _keepsPrefix(List<int> headers, PinnedRowLayout? layout) {
     final old = _rowLayout;
@@ -267,6 +317,7 @@ class _RenderPinnedSectionList extends RenderSliverList
     try {
       _layoutRows();
     } finally {
+      _measurements = null;
       _layingOut = false;
     }
   }

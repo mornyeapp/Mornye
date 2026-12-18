@@ -8,6 +8,8 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
     show GlassBackdropGroup;
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EButton, M3EButtonGroup, M3EButtonGroupType;
+import 'package:mornye/controllers/clickable_metadata.dart'
+    show ClickableArtistName;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/settings.dart';
@@ -74,9 +76,10 @@ class _Settings extends SettingsNotifier {
 /// Downloaded songs added on [dates]. With a queue item present and the
 /// database page empty, the Library renders this in-memory snapshot.
 class _History extends DownloadHistoryNotifier {
-  _History(this.dates);
+  _History(this.dates, this.artists);
 
   final List<DateTime> dates;
+  final List<String> artists;
 
   @override
   DownloadHistoryState build() => DownloadHistoryState(
@@ -85,7 +88,7 @@ class _History extends DownloadHistoryNotifier {
         DownloadHistoryItem(
           id: 'song-$index',
           trackName: 'Song $index',
-          artistName: 'Artist',
+          artistName: artists[index % artists.length],
           albumName: 'Album $index',
           filePath: '/music/song-$index.flac',
           service: 'example-provider',
@@ -196,6 +199,7 @@ void main() {
     bool mornye = false,
     bool reduceMotion = false,
     List<DateTime>? dates,
+    List<String> artists = const ['Artist'],
     List<UserPlaylistCollection> playlists = const [],
     List<CollectionTrackEntry> loved = const [],
     bool withQueueItem = true,
@@ -244,7 +248,7 @@ void main() {
             ),
           ),
           downloadHistoryProvider.overrideWith(
-            () => _History(dates ?? [DateTime(2026, 1, 10)]),
+            () => _History(dates ?? [DateTime(2026, 1, 10)], artists),
           ),
           localLibraryProvider.overrideWith(() => _Local(local)),
           libraryCollectionsProvider.overrideWith(
@@ -470,6 +474,7 @@ void main() {
           tester,
           mornye: mornye,
           size: const Size(540, 915),
+          artists: const ['Artist', 'First artist, Second artist', '作曲家'],
           dates: List.generate(
             150,
             (index) => DateTime(2026, 12 - index ~/ 18),
@@ -509,10 +514,14 @@ void main() {
       );
       final first = tester.widget<TrackCard>(find.byType(TrackCard).first);
       final covers = <String>{};
+      final builtCards = <String>{};
+      var artistRows = 0;
       final saved = debugOnRebuildDirtyWidget;
       debugOnRebuildDirtyWidget = (element, builtOnce) {
         saved?.call(element, builtOnce);
         final widget = element.widget;
+        if (widget is TrackCard) builtCards.add(widget.title);
+        if (widget is ClickableArtistName && !builtOnce) artistRows++;
         if (widget is Hero && widget.tag.toString().startsWith('cover_lib_')) {
           covers.add(widget.tag.toString());
         }
@@ -522,11 +531,16 @@ void main() {
       // Follow a long jump with a smaller one just beyond the cache.
       for (final offset in [12000.25, 13900.25]) {
         covers.clear();
+        builtCards.clear();
+        artistRows = 0;
         scroll.innerController.jumpTo(offset);
         await tester.pump();
         final retained = tester.widgetList<TrackCard>(cards).toList();
         expect(retained.length, inInclusiveRange(1, 30));
         expect(covers.length, inInclusiveRange(1, retained.length + 1));
+        expect(builtCards.length, inInclusiveRange(1, retained.length + 1));
+        // All skipped songs credit the same artist. One layout is enough.
+        expect(artistRows, inInclusiveRange(1, retained.length + 2));
         for (final card in retained) {
           expect(card.leading, isA<Hero>());
           expect(card.onTap, isNotNull);
