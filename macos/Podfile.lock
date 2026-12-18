@@ -26,6 +26,6 @@ SPEC CHECKSUMS:
   media_kit_libs_macos_audio: 06f3cf88d6d89c7c3c87eae57689d1c6adb335b2
   whisper_ggml_plus: 679c4d6243cd309dacdbb7ab4901466d3a49f51c
 
-PODFILE CHECKSUM: f1492809aaab18d1aa355c788bdff877a05c18c6
+PODFILE CHECKSUM: 98ee37a1a7ffbec34dced86c37b20e7c191b0d05
 
 COCOAPODS: 1.17.0
