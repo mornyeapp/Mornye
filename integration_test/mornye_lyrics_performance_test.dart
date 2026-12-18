@@ -191,7 +191,7 @@ void runLyricsPerformanceTests({required bool mornye}) {
       final before = position().pixels;
       start();
       final touch = await tester.startGesture(
-        tester.getCenter(find.byType(ListView)),
+        tester.getCenter(find.bySubtype<ListView>()),
       );
       try {
         await touch.moveBy(const Offset(0, -24));

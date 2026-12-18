@@ -1546,7 +1546,7 @@ void main() {
     await settlePlayer(tester);
     await tester.tap(findAppIcon(CupertinoIcons.quote_bubble));
     await settlePlayer(tester);
-    final list = find.byType(ListView);
+    final list = find.bySubtype<ListView>();
     final bounds = tester.getRect(list);
     final scroll = tester.widget<ListView>(list).controller!;
     final initial = scroll.offset;
@@ -1625,7 +1625,7 @@ void main() {
       await tester.tap(findAppIcon(CupertinoIcons.quote_bubble));
       await settlePlayer(tester);
       int masks() => tester.layers.whereType<ShaderMaskLayer>().length;
-      final list = find.byType(ListView);
+      final list = find.bySubtype<ListView>();
       final scrollable = find
           .descendant(of: list, matching: find.byType(Scrollable))
           .first;
@@ -1669,7 +1669,7 @@ void main() {
       final toggle = findAppIcon(CupertinoIcons.quote_bubble);
       await tester.tap(toggle);
       await settlePlayer(tester);
-      final list = find.byType(ListView);
+      final list = find.bySubtype<ListView>();
       final scroll = tester.state<ScrollableState>(
         find.descendant(of: list, matching: find.byType(Scrollable)).first,
       );
@@ -1946,7 +1946,7 @@ void main() {
       'Line 70 with enough words to wrap across several rows',
     );
     expect(current, findsOneWidget);
-    final list = find.byType(ListView);
+    final list = find.bySubtype<ListView>();
     void expectUpperFocus(Finder line) {
       final bounds = tester.getRect(line);
       final viewport = tester.getRect(list);
@@ -2072,7 +2072,7 @@ void main() {
             bounds.left + 8 + (bounds.width - 16) * fraction,
             bounds.center.dy,
           );
-          final list = find.byType(ListView);
+          final list = find.bySubtype<ListView>();
           double offset() => tester.widget<ListView>(list).controller!.offset;
           void expectFocus() {
             final seconds = tester.widget<Slider>(slider).value / 1000;
@@ -2249,7 +2249,7 @@ void main() {
     slider().onChangeStart!(0);
     await preview(35000);
     await preview(0);
-    final list = tester.widget<ListView>(find.byType(ListView));
+    final list = tester.widget<ListView>(find.bySubtype<ListView>());
     expect(list.controller!.offset, 0);
     controller.completions.single.complete();
     await settlePlayer(tester);
@@ -2360,7 +2360,7 @@ void main() {
         await settlePlayer(tester);
         await tester.tap(findAppIcon(CupertinoIcons.quote_bubble));
         await settlePlayer(tester);
-        final list = find.byType(ListView);
+        final list = find.bySubtype<ListView>();
         final bounds = tester.getRect(list);
         final scrollable = find.descendant(
           of: list,
@@ -2491,7 +2491,7 @@ void main() {
         await completeLyrics(tester);
         await tester.pump(const Duration(milliseconds: 4900));
         expect(play.hitTestable(), findsOneWidget);
-        final list = find.byType(ListView);
+        final list = find.bySubtype<ListView>();
         final originalHeight = tester.getSize(list).height;
         final originalTop = tester.getTopLeft(find.text(lyric)).dy;
         await tester.pump(const Duration(milliseconds: 100));
@@ -2649,11 +2649,11 @@ void main() {
 
         // The setting controls the timer. Mornye's portrait gesture remains
         // available when automatic hiding is disabled.
-        await tester.drag(find.byType(ListView), const Offset(0, -100));
+        await tester.drag(find.bySubtype<ListView>(), const Offset(0, -100));
         await settlePlayer(tester);
         if (mornye && !landscape) {
           expect(toggle.hitTestable(), findsNothing);
-          final bounds = tester.getRect(find.byType(ListView));
+          final bounds = tester.getRect(find.bySubtype<ListView>());
           await tester.tapAt(Offset(bounds.right - 6, bounds.top + 10));
           await settlePlayer(tester);
         }
@@ -2715,7 +2715,7 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
         expect(toggle.hitTestable(), findsOneWidget);
 
-        final list = find.byType(ListView);
+        final list = find.bySubtype<ListView>();
         await tester.drag(list, const Offset(0, -100));
         await settlePlayer(tester);
         expect(toggle.hitTestable(), findsNothing);
@@ -2831,7 +2831,7 @@ void main() {
     expect(find.byType(PlayerVolumeControl).hitTestable(), findsNothing);
     expect(find.byType(PlayerPlaybackControls).hitTestable(), findsNothing);
 
-    final bounds = tester.getRect(find.byType(ListView));
+    final bounds = tester.getRect(find.bySubtype<ListView>());
     await tester.tapAt(Offset(bounds.right - 6, bounds.top + 10));
     await settlePlayer(tester);
     expect(toggle.hitTestable(), findsOneWidget);
@@ -3133,7 +3133,7 @@ void main() {
         if (!landscape) {
           expect(find.byType(PlayerVolumeControl).hitTestable(), findsNothing);
         }
-        final bounds = tester.getRect(find.byType(ListView));
+        final bounds = tester.getRect(find.bySubtype<ListView>());
         await tester.tapAt(Offset(bounds.right - 6, bounds.top + 10));
         await settlePlayer(tester);
         expect(toggle.hitTestable(), findsOneWidget);
@@ -6007,7 +6007,7 @@ void main() {
             find.byKey(const ValueKey('landscape-actions-reveal')),
           );
         } else {
-          final bounds = tester.getRect(find.byType(ListView));
+          final bounds = tester.getRect(find.bySubtype<ListView>());
           await tester.tapAt(Offset(bounds.right - 6, bounds.top + 10));
         }
         await settlePlayer(tester);
@@ -6127,8 +6127,10 @@ void main() {
             await settlePlayer(tester);
           }
 
-          double offset() =>
-              tester.widget<ListView>(find.byType(ListView)).controller!.offset;
+          double offset() => tester
+              .widget<ListView>(find.bySubtype<ListView>())
+              .controller!
+              .offset;
 
           await seek(2000);
           expect(timed('Lead'), findsOneWidget);
@@ -6704,7 +6706,7 @@ void main() {
         final originalPixels = await pixelsAt(1100, 'First second');
         final options = find.byKey(const ValueKey('lyrics-language-options'));
         if (mornye && options.hitTestable().evaluate().isEmpty) {
-          final bounds = tester.getRect(find.byType(ListView));
+          final bounds = tester.getRect(find.bySubtype<ListView>());
           await tester.tapAt(Offset(bounds.right - 6, bounds.top + 10));
           await settlePlayer(tester);
         }

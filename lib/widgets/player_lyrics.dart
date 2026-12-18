@@ -8,10 +8,11 @@ import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/rendering.dart'
     show
-        ItemExtentBuilder,
         OverflowBoxFit,
         RenderAbstractViewport,
-        ScrollDirection;
+        RenderSliverVariedExtentList,
+        ScrollDirection,
+        SliverConstraints;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -259,7 +260,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
           vsync: this,
           duration: const Duration(milliseconds: 420),
         )
-        ..addListener(_revealTick)
+        ..addListener(_refreshExtents)
         ..addStatusListener(_revealStatusChanged);
   // Rows are rebuilt only when their inputs change. A reveal tick moves row
   // extents and the rows being revealed, which listen to it themselves.
@@ -309,10 +310,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     super.setState(fn);
   }
 
-  /// Rebuilds the list shell for the new extents and leaves the rows alone:
-  /// rebuilding every visible row on each frame of a reveal made backing
-  /// vocals and instrumental gaps stutter as they opened.
-  void _revealTick() {
+  /// A reveal tick or a batch of measurements can move the rows without
+  /// changing their contents. Rebuild the list shell and keep the rows.
+  void _refreshExtents() {
     if (mounted) super.setState(() {});
   }
 
@@ -779,6 +779,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       return;
     }
     _lineLayoutKey = key;
+    _rowsDirty = true;
     _measurementTimer?.cancel();
     _measurementTimer = null;
     _measurementPainter?.dispose();
@@ -852,6 +853,12 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       }
       _lineMeasurements[row] = (height, pronunciationHeight, translationHeight);
       _pronunciationLayouts[index] = pronunciationLayout;
+      // A fast scroll can build a row before its phrase alignment is ready.
+      // A new alignment changes the row's contents as well as its height.
+      if (pronunciationLayout != null &&
+          _lineKeys[index].currentContext != null) {
+        _rowsDirty = true;
+      }
       _measurementRevision++;
     };
     if (_lines.length <= 128) {
@@ -903,7 +910,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         _measureRow!(_unmeasuredRows.first);
         measured++;
       }
-      setState(() {});
+      _refreshExtents();
       _scheduleLineMeasurements();
     });
   }
@@ -927,7 +934,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _measurementFramePending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _measurementFramePending = false;
-      if (mounted && _visible) setState(() {});
+      if (mounted && _visible) _refreshExtents();
     });
   }
 
@@ -1287,7 +1294,6 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
             blurLyrics,
             motion,
             constraints.maxWidth,
-            _measurementRevision,
             widget.seekPreview.value != null,
             _visible,
             _rowReveal.isAnimating,
@@ -1304,11 +1310,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
           final list = _lyricList(
             revision: _rowsRevision,
             controller: _scroll,
-            itemExtentBuilder: mornye
-                ? (index, _) => index < lines.length
-                      ? _lineExtents![index]
-                      : creditsHeight!
-                : null,
+            extents: mornye ? _lineExtents : null,
+            creditsHeight: creditsHeight,
             padding: EdgeInsets.fromLTRB(
               inset,
               topPadding,
@@ -1623,20 +1626,138 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
 ListView _lyricList({
   required int revision,
   required ScrollController controller,
-  required ItemExtentBuilder? itemExtentBuilder,
+  required _LyricExtentSnapshot? extents,
+  required double? creditsHeight,
   required EdgeInsets padding,
   required int itemCount,
   required NullableIndexedWidgetBuilder itemBuilder,
-}) => ListView.custom(
-  controller: controller,
-  itemExtentBuilder: itemExtentBuilder,
-  padding: padding,
-  childrenDelegate: _LyricRowsDelegate(
+}) {
+  final rows = _LyricRowsDelegate(
     itemBuilder,
     childCount: itemCount,
     revision: revision,
-  ),
-);
+  );
+  if (extents == null) {
+    return ListView.custom(
+      controller: controller,
+      padding: padding,
+      childrenDelegate: rows,
+    );
+  }
+  return _MeasuredLyricList(
+    controller: controller,
+    padding: padding,
+    sliver: _MeasuredLyricSliver(
+      delegate: rows,
+      extents: extents,
+      creditsHeight: creditsHeight,
+    ),
+  );
+}
+
+/// Flutter's varied-extent list sums every preceding height for each child
+/// on every scroll frame. Mornye already keeps those sums for auto-scroll.
+class _MeasuredLyricList extends ListView {
+  _MeasuredLyricList({
+    required super.controller,
+    required super.padding,
+    required this.sliver,
+  }) : super.custom(childrenDelegate: sliver.delegate);
+
+  final _MeasuredLyricSliver sliver;
+
+  @override
+  Widget buildChildLayout(BuildContext context) => sliver;
+}
+
+class _MeasuredLyricSliver extends SliverVariedExtentList {
+  _MeasuredLyricSliver({
+    required super.delegate,
+    required this.extents,
+    required this.creditsHeight,
+  }) : super(
+         itemExtentBuilder: (index, _) => index < extents.length
+             ? extents[index]
+             : index == extents.length
+             ? creditsHeight
+             : null,
+       );
+
+  final _LyricExtentSnapshot extents;
+  final double? creditsHeight;
+
+  @override
+  _RenderMeasuredLyricSliver createRenderObject(BuildContext context) =>
+      _RenderMeasuredLyricSliver(
+        childManager: context as SliverMultiBoxAdaptorElement,
+        itemExtentBuilder: itemExtentBuilder,
+        extents: extents,
+        creditsHeight: creditsHeight,
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderMeasuredLyricSliver renderObject,
+  ) {
+    renderObject
+      ..extents = extents
+      ..creditsHeight = creditsHeight;
+    super.updateRenderObject(context, renderObject);
+  }
+}
+
+class _RenderMeasuredLyricSliver extends RenderSliverVariedExtentList {
+  _RenderMeasuredLyricSliver({
+    required super.childManager,
+    required super.itemExtentBuilder,
+    required this.extents,
+    required this.creditsHeight,
+  });
+
+  _LyricExtentSnapshot extents;
+  double? creditsHeight;
+
+  @override
+  double indexToLayoutOffset(double itemExtent, int index) =>
+      index <= extents.length ? extents.offsetForRow(index) : _height;
+
+  // Like RenderSliverVariedExtentList, include the line ending exactly at
+  // the boundary. Several hidden backing rows can share that offset.
+  int _rowAt(double scrollOffset) {
+    final row = extents.rowAtOffset(scrollOffset, includeBoundary: false);
+    if (row == extents.length && creditsHeight == null && row > 0) {
+      return row - 1;
+    }
+    return row;
+  }
+
+  @override
+  int getMinChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
+      _rowAt(scrollOffset);
+
+  @override
+  int getMaxChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
+      _rowAt(scrollOffset);
+
+  double get _height =>
+      extents.offsetForRow(extents.length) + (creditsHeight ?? 0);
+
+  @override
+  double estimateMaxScrollOffset(
+    SliverConstraints constraints, {
+    int? firstIndex,
+    int? lastIndex,
+    double? leadingScrollOffset,
+    double? trailingScrollOffset,
+  }) => _height;
+
+  @override
+  double computeMaxScrollOffset(
+    SliverConstraints constraints,
+    double itemExtent,
+  ) => _height;
+}
 
 class _LyricRowsDelegate extends SliverChildBuilderDelegate {
   _LyricRowsDelegate(
@@ -1764,22 +1885,6 @@ class _LyricExtentGeometry {
       );
     }
   }
-
-  (double, double, double) prefix(
-    List<(double, double, double)> tree,
-    int row,
-  ) {
-    var result = (0.0, 0.0, 0.0);
-    for (var node = row; node > 0; node -= node & -node) {
-      final value = tree[node];
-      result = (
-        result.$1 + value.$1,
-        result.$2 + value.$2,
-        result.$3 + value.$3,
-      );
-    }
-    return result;
-  }
 }
 
 class _LyricExtentSnapshot extends ListBase<double> {
@@ -1798,23 +1903,35 @@ class _LyricExtentSnapshot extends ListBase<double> {
       (from.$2 + change.$2 * progress) * visibility.dx +
       (from.$3 + change.$3 * progress) * visibility.dy;
 
-  double offsetForRow(int row) => _value(
-    geometry.prefix(geometry.prefixStarts, row),
-    geometry.prefix(geometry.prefixChanges, row),
-  );
+  double _blockHeight(int node) =>
+      _value(geometry.prefixStarts[node], geometry.prefixChanges[node]);
 
-  int rowAtOffset(double offset) {
-    var low = 0;
-    var high = length;
-    while (low < high) {
-      final middle = (low + high + 1) ~/ 2;
-      if (offsetForRow(middle) <= offset) {
-        low = middle;
-      } else {
-        high = middle - 1;
+  // Sum the same Fenwick blocks in the same order as rowAtOffset so a
+  // fractional offset still lands exactly on its own boundary.
+  double offsetForRow(int row) {
+    var end = 0;
+    var offset = 0.0;
+    while (end < row) {
+      end += 1 << ((row - end).bitLength - 1);
+      offset += _blockHeight(end);
+    }
+    return offset;
+  }
+
+  // Walk the tree once, without a second prefix sum at every search step.
+  int rowAtOffset(double offset, {bool includeBoundary = true}) {
+    var row = 0;
+    var height = 0.0;
+    for (var bit = length.bitLength - 1; bit >= 0; bit--) {
+      final next = row + (1 << bit);
+      if (next > length) continue;
+      final start = height + _blockHeight(next);
+      if (start < offset || (includeBoundary && start == offset)) {
+        row = next;
+        height = start;
       }
     }
-    return low;
+    return row;
   }
 
   @override

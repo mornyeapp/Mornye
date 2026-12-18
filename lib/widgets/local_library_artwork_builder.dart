@@ -30,6 +30,7 @@ class _LocalLibraryArtworkBuilderState
   static const Duration _verifiedTtl = Duration(seconds: 30);
   static final LinkedHashMap<String, DateTime> _verifiedPaths =
       LinkedHashMap<String, DateTime>();
+  static final _pendingChecks = <String, Future<bool>>{};
   static bool _clearListenerAttached = false;
 
   String? _coverPath;
@@ -38,9 +39,10 @@ class _LocalLibraryArtworkBuilderState
   static void _ensureClearListener() {
     if (_clearListenerAttached) return;
     _clearListenerAttached = true;
-    DownloadedEmbeddedCoverResolver.previewsCleared.addListener(
-      _verifiedPaths.clear,
-    );
+    DownloadedEmbeddedCoverResolver.previewsCleared.addListener(() {
+      _verifiedPaths.clear();
+      _pendingChecks.clear();
+    });
   }
 
   static bool _isRecentlyVerified(String path) {
@@ -69,14 +71,14 @@ class _LocalLibraryArtworkBuilderState
     _ensureClearListener();
     _checkCover();
     DownloadedEmbeddedCoverResolver.previewsCleared.addListener(
-      _onCoverChanged,
+      _onPreviewsCleared,
     );
   }
 
   @override
   void dispose() {
     DownloadedEmbeddedCoverResolver.previewsCleared.removeListener(
-      _onCoverChanged,
+      _onPreviewsCleared,
     );
     super.dispose();
   }
@@ -98,19 +100,34 @@ class _LocalLibraryArtworkBuilderState
         : coverFilePath(candidate) ?? candidate;
     final path = _coverPath;
     if (path == null || _isRecentlyVerified(path)) return;
-    var available = false;
+    // Album rows often mount together. Share just the scan check so each
+    // song still resolves its own embedded artwork when the thumbnail is gone.
+    final check = _pendingChecks.putIfAbsent(path, () => _available(path));
+    final available = await check;
+    // Only the first waiter updates the cache. A clear may already have
+    // started a new check for this path.
+    if (identical(_pendingChecks[path], check)) {
+      _pendingChecks.remove(path);
+      if (available) _markVerified(path);
+    }
+    if (available || !mounted || generation != _generation) return;
+    setState(() => _coverPath = null);
+  }
+
+  static Future<bool> _available(String path) async {
     try {
       final stat = await File(path).stat();
-      available = stat.type == FileSystemEntityType.file && stat.size > 0;
+      return stat.type == FileSystemEntityType.file && stat.size > 0;
     } catch (_) {
       // An expired scan path must not hide recoverable embedded artwork.
+      return false;
     }
-    if (available) {
-      _markVerified(path);
-      return;
-    }
-    if (!mounted || generation != _generation) return;
-    setState(() => _coverPath = null);
+  }
+
+  void _onPreviewsCleared() {
+    if (!mounted) return;
+    if (_coverPath != null) _checkCover();
+    setState(() {});
   }
 
   void _onCoverChanged() {
