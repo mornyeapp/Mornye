@@ -875,17 +875,10 @@ jobs:
             echo "FLUTTER_PREBUILT_ENGINE_VERSION=$engine" >> "$GITHUB_ENV"
           fi
 
+      # A native SDK checkout for each architecture. The Flutter action's
+      # download needs unzip, which the Windows runners no longer have.
       - name: Setup Flutter
-        if: matrix.arch == 'x64'
-        uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
-        with:
-          channel: "stable"
-          flutter-version-file: .fvmrc
-          cache: true
-
-      - name: Setup native ARM64 Flutter
-        if: matrix.arch == 'arm64'
-        run: ./scripts/setup_flutter_windows_arm64.ps1
+        run: ./scripts/setup_flutter_windows.ps1
 
       - name: Cache pub dependencies
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

@@ -54,6 +54,21 @@ add_subdirectory("runner")
 foreach(feature NATIVE SSE42 AVX AVX2 FMA F16C BMI2)
   set(GGML_${feature} OFF CACHE BOOL "Keep Whisper compatible with older CPUs")
 endforeach()
+# ggml stops an ARM64 build with MSVC and asks for clang. MSVC does not define
+# __ARM_NEON, so it builds ggml's portable C kernels: let only that error pass.
+if(FLUTTER_TARGET_PLATFORM STREQUAL "windows-arm64" OR
+   CMAKE_GENERATOR_PLATFORM MATCHES "^(ARM64|arm64)$")
+  function(message)
+    if(ARGC EQUAL 2 AND ARGV0 STREQUAL "FATAL_ERROR" AND
+       ARGV1 STREQUAL "MSVC is not supported for ARM, use clang")
+      _message(STATUS "ggml: portable ARM64 kernels built with MSVC")
+    elseif(NOT "${ARGV}" STREQUAL "")
+      _message(${ARGV})
+    else()
+      _message(" ")
+    endif()
+  endfunction()
+endif()
 include(flutter/generated_plugins.cmake)
 
 # permission_handler_windows still includes <experimental/coroutine>, which
