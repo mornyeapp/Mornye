@@ -1093,6 +1093,14 @@ final libraryCollectionsProvider =
       LibraryCollectionsNotifier.new,
     );
 
+/// Encode once per change while a Songs list is ordered by its stars.
+final libraryFavoriteSortKeysProvider = Provider.autoDispose<String>((ref) {
+  final keys = ref.watch(
+    libraryCollectionsProvider.select((s) => s.lovedKeysView),
+  );
+  return jsonEncode(keys.toList(growable: false));
+});
+
 final libraryPlaylistPickerSummariesProvider = FutureProvider.autoDispose
     .family<List<PlaylistPickerSummary>, PlaylistPickerSummaryRequest>((
       ref,

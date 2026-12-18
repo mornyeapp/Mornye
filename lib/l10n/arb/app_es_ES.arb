@@ -9087,6 +9087,8 @@
   },
   "desktopVolumeUp": "Increase volume",
   "desktopVolumeDown": "Decrease volume",
+  "desktopTableAutoFitAllColumns": "Autoajustar todas las columnas",
+  "desktopTableResetColumnWidths": "Restablecer ancho de las columnas",
   "desktopTableSortedAscending": "{column}, sorted ascending",
   "@desktopTableSortedAscending": {
     "description": "Screen reader label of a song table column header that sorts the table A to Z",

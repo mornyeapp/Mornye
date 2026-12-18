@@ -11349,6 +11349,8 @@
   },
   "desktopVolumeUp": "Naikkan volume",
   "desktopVolumeDown": "Turunkan volume",
+  "desktopTableAutoFitAllColumns": "Sesuaikan Lebar Semua Kolom",
+  "desktopTableResetColumnWidths": "Atur Ulang Lebar Kolom",
   "desktopTableSortedAscending": "{column}, urut naik",
   "@desktopTableSortedAscending": {
     "description": "Screen reader label of a song table column header that sorts the table A to Z",

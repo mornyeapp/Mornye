@@ -14102,6 +14102,8 @@
   },
   "desktopVolumeUp": "Increase volume",
   "desktopVolumeDown": "Decrease volume",
+  "desktopTableAutoFitAllColumns": "Auto-fit All Columns",
+  "desktopTableResetColumnWidths": "Reset Column Widths",
   "desktopTableSortedAscending": "{column}, sorted ascending",
   "@desktopTableSortedAscending": {
     "description": "Screen reader label of a song table column header that sorts the table A to Z",

@@ -13,6 +13,16 @@ const _stripedSongColumns = [
   TrackTableColumn.quality,
 ];
 
+final _songTableSorts = <String, TrackTableSort>{
+  'a-z': (column: TrackTableColumn.title, ascending: true),
+  'z-a': (column: TrackTableColumn.title, ascending: false),
+  for (final column in _stripedSongColumns)
+    if (column != TrackTableColumn.title) ...{
+      '${column.name}-asc': (column: column, ascending: true),
+      '${column.name}-desc': (column: column, ascending: false),
+    },
+};
+
 /// "May 5, 14:30" in the app language, for the date on a Library row.
 String libraryRowDate(BuildContext context, DateTime date) {
   final locale = Localizations.localeOf(context).toLanguageTag();
@@ -1247,12 +1257,13 @@ extension _QueueTabItemWidgets on _QueueTabState {
     );
   }
 
-  /// The striped Songs header's menu, as the reference app's: every column
-  /// but Title by name, checked while shown; a choice shows or hides it.
+  /// Only the striped layout lets the user hide individual columns.
   void _showSongColumnsMenu(
     BuildContext context,
     Offset position,
-    Set<String> hidden,
+    Set<String>? hidden,
+    VoidCallback fitAll,
+    VoidCallback reset,
   ) {
     final columns = [
       for (final column in _stripedSongColumns)
@@ -1263,17 +1274,30 @@ extension _QueueTabItemWidgets on _QueueTabState {
       context,
       position: position,
       groups: [
-        [
-          for (final (:column, :label) in columns)
-            ContextMenuAction(
-              icon: Icons.view_column_outlined,
-              label: label,
-              checked: !hidden.contains(column.name),
-              onSelected: () => setDesktopSongsColumnHidden(
-                column.name,
-                !hidden.contains(column.name),
+        if (hidden != null)
+          [
+            for (final (:column, :label) in columns)
+              ContextMenuAction(
+                icon: Icons.view_column_outlined,
+                label: label,
+                checked: !hidden.contains(column.name),
+                onSelected: () => setDesktopSongsColumnHidden(
+                  column.name,
+                  !hidden.contains(column.name),
+                ),
               ),
-            ),
+          ],
+        [
+          ContextMenuAction(
+            icon: Icons.swap_horiz,
+            label: context.l10n.desktopTableAutoFitAllColumns,
+            onSelected: fitAll,
+          ),
+          ContextMenuAction(
+            icon: Icons.restore,
+            label: context.l10n.desktopTableResetColumnWidths,
+            onSelected: reset,
+          ),
         ],
       ],
     );
@@ -1297,15 +1321,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
       openAction,
     );
     final byId = table.byId;
-    final sort = switch (_sortMode) {
-      'a-z' => (column: TrackTableColumn.title, ascending: true),
-      'z-a' => (column: TrackTableColumn.title, ascending: false),
-      'artist-asc' => (column: TrackTableColumn.artist, ascending: true),
-      'artist-desc' => (column: TrackTableColumn.artist, ascending: false),
-      'album-asc' => (column: TrackTableColumn.album, ascending: true),
-      'album-desc' => (column: TrackTableColumn.album, ascending: false),
-      _ => null,
-    };
     // The striped table spans the pane, as a native table does.
     final striped = _songsTableLayout(context, filterMode);
     final inset = EdgeInsets.symmetric(
@@ -1369,31 +1384,24 @@ extension _QueueTabItemWidgets on _QueueTabState {
                   onOpenDetails: openAction(item),
                 );
               },
-              onHeaderContextMenu: striped
-                  ? (position) =>
-                        _showSongColumnsMenu(context, position, hidden)
-                  : null,
-              sort: sort,
-              sortableColumns: const {
-                TrackTableColumn.title,
-                TrackTableColumn.artist,
-                TrackTableColumn.album,
-              },
+              columnWidths: striped
+                  ? desktopSongsWidths
+                  : desktopSongsListWidths,
+              onHeaderContextMenu: (position, fitAll, reset) =>
+                  _showSongColumnsMenu(
+                    context,
+                    position,
+                    striped ? hidden : null,
+                    fitAll,
+                    reset,
+                  ),
+              sort: _songTableSorts[_sortMode],
               onSort: (next) {
-                final mode = switch (next) {
-                  null => 'latest',
-                  (column: TrackTableColumn.title, ascending: true) => 'a-z',
-                  (column: TrackTableColumn.title, ascending: false) => 'z-a',
-                  (column: TrackTableColumn.artist, ascending: true) =>
-                    'artist-asc',
-                  (column: TrackTableColumn.artist, ascending: false) =>
-                    'artist-desc',
-                  (column: TrackTableColumn.album, ascending: true) =>
-                    'album-asc',
-                  (column: TrackTableColumn.album, ascending: false) =>
-                    'album-desc',
-                  _ => _sortMode,
-                };
+                final mode = next == null
+                    ? 'latest'
+                    : _songTableSorts.entries
+                          .firstWhere((e) => e.value == next)
+                          .key;
                 _setSortMode(mode);
               },
             ),

@@ -817,6 +817,7 @@ class LibraryQueueStore {
     }
 
     if (request.source != 'local') {
+      final songOrder = _songOrderColumns(request, 'h', args);
       final where = <String>[];
       _appendQueueHistoryFilters(where, args, request);
       if (request.filterMode == 'singles' && _combinesAlbums(request)) {
@@ -883,6 +884,7 @@ class LibraryQueueStore {
           h.sort_genre,
           ${_releaseSortColumn(request.sortMode, 'h')},
           h.sort_added${wholeList ? ', h.explicit' : ''}
+          $songOrder
           ${_trackSizeColumns(request.sortMode)}
           ${_albumOrderColumns(request.sortMode, 'h')}
         FROM history_db.history h
@@ -893,6 +895,7 @@ class LibraryQueueStore {
     }
 
     if (request.includeLocal && request.source != 'downloaded') {
+      final songOrder = _songOrderColumns(request, 'l', args);
       final where = <String>[_notShadowedByHistory('l')];
       _appendQueueLocalFilters(where, args, request);
       if (request.filterMode == 'singles' && _combinesAlbums(request)) {
@@ -960,6 +963,7 @@ class LibraryQueueStore {
           l.sort_genre,
           ${_releaseSortColumn(request.sortMode, 'l')},
           l.sort_added${wholeList ? ', l.explicit' : ''}
+          $songOrder
           ${_trackSizeColumns(request.sortMode)}
           ${_albumOrderColumns(request.sortMode, 'l')}
         FROM ${LibrarySchema.visibleView} l
@@ -1018,6 +1022,7 @@ class LibraryQueueStore {
           NULL AS sort_genre,
           NULL AS sort_release,
           NULL AS sort_added${wholeList ? ', NULL AS explicit' : ''}
+          ${_songOrderColumns(request, null, args)}
           ${isLibrarySizeSort(request.sortMode) ? ', NULL AS file_size_bytes, 1 AS sort_size_unknown, 0 AS sort_size' : ''}
           ${isAlbumOrderSort(request.sortMode) ? ', 0 AS sort_disc, 999 AS sort_track_number' : ''}
         WHERE 0
@@ -1624,6 +1629,64 @@ class LibraryQueueStore {
     ''';
   }
 
+  /// Project non-null seek keys only for the active Songs column. Bind any
+  /// SELECT parameters before the filters and cursor of this source.
+  String _songOrderColumns(
+    QueueLibraryDbQuery request,
+    String? alias,
+    List<Object?> args,
+  ) {
+    final mode = request.sortMode;
+    String field(String name) => alias == null ? 'NULL' : '$alias.$name';
+    if (mode.startsWith('duration-')) {
+      final seconds = "COALESCE(${field('duration')}, 0)";
+      return ', ($seconds <= 0) AS sort_unknown, $seconds AS sort_duration';
+    }
+    if (mode.startsWith('quality-')) {
+      // Older downloads may only have a display label. Prefer measured
+      // tags, then recover the common leading bit-depth and bitrate labels.
+      final legacyDepth = alias == 'h'
+          ? "CASE WHEN LOWER(TRIM(h.quality)) GLOB '[0-9][0-9][- ]bit*' "
+                "THEN CAST(h.quality AS INTEGER) END"
+          : 'NULL';
+      final legacyBitrate = alias == 'h'
+          ? "CASE WHEN h.quality LIKE '%kbps' AND h.quality NOT LIKE '%bit%' "
+                "THEN CAST(h.quality AS INTEGER) END"
+          : 'NULL';
+      final depth =
+          "COALESCE(NULLIF(${field('bit_depth')}, 0), $legacyDepth, 0)";
+      final rate = "COALESCE(${field('sample_rate')}, 0)";
+      final bitrate =
+          "COALESCE(NULLIF(${field('bitrate')}, 0), $legacyBitrate, 0)";
+      // With no bit depth, rank encoded files by bitrate before sample rate.
+      return '''
+        , ($depth <= 0 AND $rate <= 0 AND $bitrate <= 0) AS sort_unknown,
+          $depth AS sort_depth,
+          CASE WHEN $depth > 0 THEN $rate ELSE $bitrate END AS sort_resolution,
+          CASE WHEN $depth > 0 THEN $bitrate ELSE $rate END AS sort_detail
+      ''';
+    }
+    if (!mode.startsWith('favorite-')) return '';
+    if (alias == null || request.favoriteKeysJson == '[]') {
+      return ', 1 AS sort_favorite';
+    }
+    // Match UnifiedLibraryItem.collectionKey, including offline copies.
+    final fallback = alias == 'l'
+        ? "'local:' || l.id"
+        : '''CASE WHEN h.origin_file_path IS NOT NULL
+                    AND h.service IN ('Network offline', 'Mornye Link')
+                  THEN 'local:' || COALESCE(h.spotify_id, h.id)
+                  ELSE COALESCE(NULLIF(TRIM(h.service), ''), 'builtin') || ':' || h.id
+             END''';
+    args.add(request.favoriteKeysJson);
+    return '''
+      , (CASE WHEN TRIM(COALESCE($alias.isrc, '')) <> ''
+              THEN 'isrc:' || UPPER(TRIM($alias.isrc))
+              ELSE $fallback END
+         NOT IN (SELECT value FROM json_each(?))) AS sort_favorite
+    ''';
+  }
+
   String _sizeJoin(String sortMode, String schema, String alias) =>
       isLibrarySizeSort(sortMode)
       ? 'LEFT JOIN $schema.track_file_sizes file_sizes ON file_sizes.item_id = $alias.id'
@@ -1710,6 +1773,27 @@ class LibraryQueueStore {
     ];
     return [
       ...switch (sortMode) {
+        'duration-asc' || 'duration-desc' when songs => [
+          const _QueueOrderTerm('sort_unknown'),
+          _QueueOrderTerm(
+            'sort_duration',
+            descending: sortMode == 'duration-desc',
+          ),
+          name,
+        ],
+        'quality-asc' || 'quality-desc' when songs => [
+          const _QueueOrderTerm('sort_unknown'),
+          for (final column in ['sort_depth', 'sort_resolution', 'sort_detail'])
+            _QueueOrderTerm(column, descending: sortMode == 'quality-desc'),
+          name,
+        ],
+        'favorite-asc' || 'favorite-desc' when songs => [
+          _QueueOrderTerm(
+            'sort_favorite',
+            descending: sortMode == 'favorite-desc',
+          ),
+          name,
+        ],
         'size-asc' || 'size-desc' => [
           const _QueueOrderTerm('sort_size_unknown'),
           _QueueOrderTerm('sort_size', descending: sortMode == 'size-desc'),

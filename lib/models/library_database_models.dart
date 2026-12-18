@@ -347,6 +347,10 @@ class QueueLibraryDbQuery {
   final String? format;
   final String? metadata;
   final String sortMode;
+
+  /// Snapshot of collection keys for a favorite sort, bound as one SQLite
+  /// parameter even when the user has thousands of favorites.
+  final String favoriteKeysJson;
   final bool includeLocal;
   final bool excludeNetwork;
 
@@ -372,6 +376,7 @@ class QueueLibraryDbQuery {
     this.format,
     this.metadata,
     this.sortMode = 'latest',
+    this.favoriteKeysJson = '[]',
     this.includeLocal = true,
     this.excludeNetwork = false,
     this.playbackOnly = false,

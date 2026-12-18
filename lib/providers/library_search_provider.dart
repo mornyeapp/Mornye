@@ -134,6 +134,9 @@ Future<List<LibraryPlaybackSong>> _readSongList(
     format: request.format,
     metadata: request.metadata,
     sortMode: request.sortMode,
+    favoriteKeysJson: request.sortMode.startsWith('favorite-')
+        ? ref.watch(libraryFavoriteSortKeysProvider)
+        : '[]',
     includeLocal: request.includeLocal,
   ),
   (row) {

@@ -99,6 +99,7 @@ class _QueueLibraryPageRequest implements QueueLibraryPageKey {
   final String? filterFormat;
   final String? filterMetadata;
   final String sortMode;
+  final String favoriteKeysJson;
   final bool localLibraryEnabled;
   final QueueLibraryDbCursor? cursor;
 
@@ -112,6 +113,7 @@ class _QueueLibraryPageRequest implements QueueLibraryPageKey {
     required this.filterFormat,
     required this.filterMetadata,
     required this.sortMode,
+    required this.favoriteKeysJson,
     required this.localLibraryEnabled,
     this.cursor,
   });
@@ -128,6 +130,7 @@ class _QueueLibraryPageRequest implements QueueLibraryPageKey {
     format: filterFormat,
     metadata: filterMetadata,
     sortMode: sortMode,
+    favoriteKeysJson: favoriteKeysJson,
     includeLocal: localLibraryEnabled,
     cursor: cursor,
   );
@@ -155,6 +158,7 @@ class _QueueLibraryPageRequest implements QueueLibraryPageKey {
       filterFormat,
       filterMetadata,
       sortMode,
+      favoriteKeysJson,
       localLibraryEnabled,
     ),
   );

@@ -157,8 +157,22 @@ const librarySortModes = [
   'genre-desc',
 ];
 
+/// Additional orders that only make sense for individual songs.
+const librarySongColumnSortModes = [
+  'duration-asc',
+  'duration-desc',
+  'quality-asc',
+  'quality-desc',
+  'favorite-asc',
+  'favorite-desc',
+];
+
 String librarySortModeFromJson(Object? value) =>
-    value is String && librarySortModes.contains(value) ? value : 'latest';
+    value is String &&
+        (librarySortModes.contains(value) ||
+            librarySongColumnSortModes.contains(value))
+    ? value
+    : 'latest';
 
 String libraryAlbumSortModeFromJson(Object? value) =>
     const [

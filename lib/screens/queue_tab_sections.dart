@@ -45,6 +45,9 @@ extension _QueueTabSections on _QueueTabState {
   Iterable<String> get _availableLibrarySortModes {
     final mode =
         widget.librarySection ?? ref.read(settingsProvider).historyFilterMode;
+    if (isDesktopPlatform && (mode == 'all' || mode == 'singles')) {
+      return [...librarySortModes, ...librarySongColumnSortModes];
+    }
     return mode == 'playlists'
         ? librarySortModes.where(
             (sort) => !sort.startsWith('size-') && !sort.startsWith('year-'),
@@ -54,6 +57,13 @@ extension _QueueTabSections on _QueueTabState {
 
   String _sortLabel(BuildContext context, String mode) {
     final l10n = context.l10n;
+    if (librarySongColumnSortModes.contains(mode)) {
+      final sort = _songTableSorts[mode]!;
+      final label = trackTableColumnLabel(context, sort.column);
+      return sort.ascending
+          ? l10n.desktopTableSortedAscending(label)
+          : l10n.desktopTableSortedDescending(label);
+    }
     return switch (mode) {
       'oldest' => l10n.libraryFilterSortOldest,
       'size-desc' => l10n.libraryFilterSortSizeLargest,
@@ -244,6 +254,8 @@ extension _QueueTabSections on _QueueTabState {
                 'release-newest' ||
                 'release-oldest' => Icons.event_outlined,
                 'genre-asc' || 'genre-desc' => Icons.category_outlined,
+                'quality-asc' || 'quality-desc' => Icons.high_quality_outlined,
+                'favorite-asc' || 'favorite-desc' => Icons.star_border,
                 'size-desc' || 'size-asc' => Icons.storage_outlined,
                 _ => Icons.schedule,
               },

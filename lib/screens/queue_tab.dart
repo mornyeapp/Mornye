@@ -318,6 +318,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     final settings = ref.read(settingsProvider);
     final mode = settings.historySortMode;
     final section = widget.librarySection ?? settings.historyFilterMode;
+    if (librarySongColumnSortModes.contains(mode) &&
+        (!isDesktopPlatform || (section != 'all' && section != 'singles'))) {
+      return 'latest';
+    }
     // Playlists have no size or release year. Keep the saved song order.
     return section == 'playlists' &&
             (mode.startsWith('size-') || mode.startsWith('year-'))
@@ -723,6 +727,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     filterFormat: _filterFormat,
     filterMetadata: _filterMetadata,
     sortMode: _sortMode,
+    favoriteKeysJson: _sortMode.startsWith('favorite-')
+        ? ref.read(libraryFavoriteSortKeysProvider)
+        : '[]',
     localLibraryEnabled: localLibraryEnabled,
     cursor: cursor,
   );
@@ -949,6 +956,12 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     _initializePageController();
     _applyDefaultLibraryViewOnTabVisible();
     ref.watch(settingsProvider.select((s) => s.historySortMode));
+    if (_sortMode.startsWith('favorite-')) {
+      // A star can move a song across page boundaries. Discard old cursors.
+      ref.listen(libraryFavoriteSortKeysProvider, (_, _) {
+        setState(_resetLibraryPaging);
+      });
+    }
     _desktopSongsTable = ref.watch(
       settingsProvider.select((s) => s.desktopSongsTable),
     );
