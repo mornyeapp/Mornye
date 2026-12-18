@@ -198,7 +198,7 @@ void main() {
           for (final track in _tracks)
             TrackListTile(
               track: track,
-              isInHistory: true,
+              history: Provider((_) => true),
               onDownload: ({bool forceQualityPicker = false}) {},
               leading: Text('${track.trackNumber}'),
             ),

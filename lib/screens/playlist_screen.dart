@@ -302,13 +302,22 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
             enabled: isDesktopPlatform,
             sliver: _buildTrackList(context, colorScheme),
           ),
-          _buildPlaylistFooter(context, colorScheme),
-          if (!_isLoading && _tracks.isNotEmpty && !isSelectionMode)
-            CollectionSuggestionsSliver(
-              collectionKey:
-                  'playlist:${widget.metadataProviderId}:'
-                  '${widget.playlistId ?? widget.playlistName}',
-              tracks: _tracks,
+          if (!_isLoading && _tracks.isNotEmpty)
+            CollectionEndSliver(
+              key: ValueKey((
+                widget.metadataProviderId,
+                widget.playlistId ?? widget.playlistName,
+              )),
+              builder: (context) => [
+                _buildPlaylistFooter(context, colorScheme),
+                if (!isSelectionMode)
+                  CollectionSuggestionsSliver(
+                    collectionKey:
+                        'playlist:${widget.metadataProviderId}:'
+                        '${widget.playlistId ?? widget.playlistName}',
+                    tracks: _tracks,
+                  ),
+              ],
             ),
         ],
       ),
@@ -584,17 +593,17 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       );
     }
 
-    _historySnapshot.update(_tracks);
+    final tracks = _tracks;
     final ids = _selection.ids;
-    final historyKeys = _historySnapshot.lookupKeys;
-    final existingHistoryKeys = ref.watch(
-      downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
-    );
     if (isDesktopPlatform) {
+      _historySnapshot.update(tracks);
+      final existingHistoryKeys = ref.watch(
+        downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
+      );
       final inHistory = [
-        for (final key in historyKeys) existingHistoryKeys.contains(key),
+        for (final key in _historySnapshot.lookupKeys)
+          existingHistoryKeys.contains(key),
       ];
-      final tracks = _tracks;
       void activate(int index) => TrackListTile.activate(
         context,
         ref,
@@ -621,28 +630,28 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         showAlbum: true,
       );
     }
+    final history = _historySnapshot.historyFor(tracks);
     return SliverPadding(
       padding: EdgeInsets.symmetric(
         horizontal: wideListInset(context),
       ).copyWith(top: collectionRunTopGap(context)),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
-          final track = _tracks[index];
+          final track = tracks[index];
           final selectionId = ids[index];
-          final isInHistory = existingHistoryKeys.contains(historyKeys[index]);
           // Material joins the rows into one connected list.
           return TrackCardSegment.at(
             key: ValueKey(selectionId),
             index: index,
-            count: _tracks.length,
+            count: tracks.length,
             child: slideSelectRow(
               selectionId,
               StaggeredListItem(
                 index: index,
                 child: TrackListTile(
                   track: track,
-                  isInHistory: isInHistory,
-                  queue: _tracks,
+                  history: history(index),
+                  queue: tracks,
                   queueIndex: index,
                   isSelectionMode: isSelectionMode,
                   isSelected: selectedIds.contains(selectionId),
@@ -688,7 +697,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
               ),
             ),
           );
-        }, childCount: _tracks.length),
+        }, childCount: tracks.length),
       ),
     );
   }

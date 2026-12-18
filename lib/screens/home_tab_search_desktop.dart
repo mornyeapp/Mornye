@@ -142,8 +142,11 @@ extension _HomeTabSearchDesktopUI on _HomeTabState {
     required List<int> indexes,
     required bool showLocalLibraryIndicator,
   }) {
-    final isInHistory = _watchSearchHistory(resultsRef, tracks);
-    final history = [for (var i = 0; i < tracks.length; i++) isInHistory(i)];
+    _historySnapshot.update(tracks);
+    final existing = resultsRef.watch(
+      downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
+    );
+    final history = _historySnapshot.lookupKeys.map(existing.contains).toList();
     // Result ids can repeat; the result index keeps each row unique.
     final ids = [
       for (var i = 0; i < tracks.length; i++) '${tracks[i].id}#${indexes[i]}',

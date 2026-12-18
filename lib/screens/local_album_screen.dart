@@ -64,14 +64,12 @@ import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
-import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
-import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 class LocalAlbumScreen extends ConsumerStatefulWidget {
@@ -101,8 +99,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   late AlbumTrackOrder<LocalLibraryItem> _trackOrder;
   Map<String, int>? _trackRanks;
   List<LocalLibraryItem> get _sortedTracksCache => _trackOrder.tracks;
-  Map<int, List<LocalLibraryItem>> get _discGroupsCache =>
-      _trackOrder.discGroups;
   List<LocalLibraryItem>? _loadedTracks;
   bool _loadingTracks = false;
   Object? _loadError;
@@ -132,8 +128,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     );
   }
 
-  List<int> get _sortedDiscNumbersCache => _trackOrder.discNumbers;
-  bool get _hasMultipleDiscsCache => _trackOrder.discGroups.length > 1;
   String? _commonQualityCache;
   String? _commonQualityModeCache;
 
@@ -436,38 +430,54 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                       ),
                     ),
                   )
-                : _buildTrackList(context, colorScheme, tracks),
-          ),
-          if (!_loadingTracks && context.isMornye)
-            buildTrackListFooter(
-              context,
-              colorScheme,
-              _albumTracks,
-              albumLayout: true,
-            ),
-          if (showRelated)
-            CollectionSuggestionsSliver(
-              albumLayout: true,
-              collectionKey:
-                  'local-album:${widget.artistName}:${widget.albumName}',
-              tracks: [
-                for (final item in tracks)
-                  Track(
-                    id: item.id,
-                    name: item.trackName,
-                    artistName: item.artistName,
-                    albumName: item.albumName,
-                    duration: item.duration ?? 0,
-                    isrc: item.isrc,
+                : isDesktopPlatform
+                ? _buildDesktopTable(context, tracks)
+                : buildLibraryAlbumTrackList(
+                    context,
+                    order: _trackOrder,
+                    id: (track) => track.id,
+                    discNumber: (track) => track.discNumber,
+                    animate: widget.loadTracks == null,
+                    itemBuilder: (context, track, _) =>
+                        _buildTrackItem(context, track),
                   ),
+          ),
+          if (!_loadingTracks)
+            CollectionEndSliver(
+              key: ValueKey((widget.albumName, widget.artistName)),
+              builder: (context) => [
+                if (context.isMornye)
+                  buildTrackListFooter(
+                    context,
+                    colorScheme,
+                    _albumTracks,
+                    albumLayout: true,
+                  ),
+                if (showRelated) ...[
+                  CollectionSuggestionsSliver(
+                    albumLayout: true,
+                    collectionKey:
+                        'local-album:${widget.artistName}:${widget.albumName}',
+                    tracks: [
+                      for (final item in tracks)
+                        Track(
+                          id: item.id,
+                          name: item.trackName,
+                          artistName: item.artistName,
+                          albumName: item.albumName,
+                          duration: item.duration ?? 0,
+                          isrc: item.isrc,
+                        ),
+                    ],
+                  ),
+                  LibraryAlbumRelatedShelves(
+                    albumName: widget.albumName,
+                    artistName: widget.artistName,
+                    tracks: _albumTracks,
+                    genres: [for (final item in tracks) item.genre],
+                  ),
+                ],
               ],
-            ),
-          if (showRelated)
-            LibraryAlbumRelatedShelves(
-              albumName: widget.albumName,
-              artistName: widget.artistName,
-              tracks: _albumTracks,
-              genres: [for (final item in tracks) item.genre],
             ),
         ],
       ],
@@ -628,7 +638,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
               return [
                 ?networkOfflineItemsAction(context, ref, items),
                 ?networkUploadAction(context, ref, items),
-                ...linkTransferActions(context, ref, items),
+                ...linkTransferActions(context, ref, () => items),
               ];
             },
           )
@@ -637,11 +647,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
           // More.
           Consumer(
             builder: (toolbar, ref, _) {
-              final transfers = linkTransferActions(
-                toolbar,
-                ref,
-                _albumItems(),
-              );
+              final transfers = linkTransferActions(toolbar, ref, _albumItems);
               return HeaderShareMore(
                 onShare: () => showSongShare(
                   context,
@@ -675,11 +681,13 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       actions: Consumer(
         builder: (context, ref, _) {
           final isCurrent = ref.watch(
-            currentMediaItemProvider.select(
-              (state) => _sortedTracksCache.any(
-                (track) => _isCurrentTrack(state.value, track),
-              ),
-            ),
+            currentMediaItemProvider.select((state) {
+              final item = state.value;
+              return item != null &&
+                  _sortedTracksCache.any(
+                    (track) => _isCurrentTrack(item, track),
+                  );
+            }),
           );
           final isPlaying = isCurrent && ref.watch(playbackPlayingProvider);
           return AlbumPlayActions(
@@ -921,55 +929,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     return firstQuality;
   }
 
-  Widget _buildTrackList(
-    BuildContext context,
-    ColorScheme colorScheme,
-    List<LocalLibraryItem> tracks,
-  ) {
-    if (isDesktopPlatform) return _buildDesktopTable(context, tracks);
-    final discGroups = _discGroupsCache;
-    final hasMultipleDiscs = _hasMultipleDiscsCache;
-
-    final slivers = <Widget>[];
-
-    for (final discNumber in _sortedDiscNumbersCache) {
-      final discTracks = discGroups[discNumber]!;
-
-      if (hasMultipleDiscs) {
-        slivers.add(
-          SliverToBoxAdapter(child: DiscSeparatorChip(discNumber: discNumber)),
-        );
-      }
-
-      slivers.add(
-        SliverList(
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final track = discTracks[index];
-            // Material joins the rows of a disc into one connected list.
-            return TrackCardSegment.at(
-              key: ValueKey(track.id),
-              index: index,
-              count: discTracks.length,
-              child: StaggeredListItem(
-                index: index,
-                animate: widget.loadTracks == null,
-                child: _buildTrackItem(context, track),
-              ),
-            );
-          }, childCount: discTracks.length),
-        ),
-      );
-    }
-
-    return SliverPadding(
-      // A disc label brings its own space above the first run.
-      padding: EdgeInsets.symmetric(
-        horizontal: wideListInset(context),
-      ).copyWith(top: hasMultipleDiscs ? 0 : collectionRunTopGap(context)),
-      sliver: SliverMainAxisGroup(slivers: slivers),
-    );
-  }
-
   /// The desktop song table: a click plays (in Mornye a click marks the row
   /// and a double click plays it), right-click opens the selection's
   /// actions.
@@ -1189,9 +1148,9 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             onOpen: () => _openMetadata(track),
             onEnterSelectionMode: () => holdToSelect(track.id),
             onPlay: play,
-            queueSwipe: libraryItemQueueSwipe(
+            queueSwipe: resolvedLibraryItemQueueSwipe(
               ref,
-              UnifiedLibraryItem.fromLocalLibrary(track),
+              () async => UnifiedLibraryItem.fromLocalLibrary(track),
             ),
           );
         },

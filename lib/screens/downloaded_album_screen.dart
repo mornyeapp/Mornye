@@ -55,7 +55,6 @@ import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
-import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
@@ -63,7 +62,6 @@ import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
-import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 class DownloadedAlbumScreen extends ConsumerStatefulWidget {
@@ -339,41 +337,60 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
         onExitSelectionMode: exitSelectionMode,
         appBar: _buildAppBar(context, colorScheme, tracks, qualityLabelMode),
         slivers: [
-          _buildTrackList(context, colorScheme, order),
-          if (context.isMornye)
-            buildTrackListFooter(context, colorScheme, [
-              for (final item in tracks)
-                UnifiedLibraryItem.fromDownloadHistory(item).toTrack(),
-            ], albumLayout: true),
-          if (!showsSelectionBar)
-            CollectionSuggestionsSliver(
-              albumLayout: true,
-              collectionKey:
-                  'downloaded-album:${widget.artistName}:${widget.albumName}',
-              tracks: [
-                for (final item in tracks)
-                  // No source: history IDs are not provider IDs, so the
-                  // extension looks the songs up.
-                  Track(
-                    id: item.spotifyId ?? item.id,
-                    name: item.trackName,
-                    artistName: item.artistName,
-                    albumName: item.albumName,
-                    duration: item.duration ?? 0,
-                    isrc: item.isrc,
-                  ),
-              ],
+          if (isDesktopPlatform)
+            _buildDesktopTable(context, tracks)
+          else
+            buildLibraryAlbumTrackList(
+              context,
+              order: order,
+              id: (track) => track.id,
+              discNumber: (track) => track.discNumber,
+              itemBuilder: (context, track, index) =>
+                  _buildTrackItem(context, track, tracks, index),
             ),
-          if (!showsSelectionBar)
-            LibraryAlbumRelatedShelves(
-              albumName: widget.albumName,
-              artistName: widget.artistName,
-              tracks: [
+          CollectionEndSliver(
+            key: ValueKey((widget.albumName, widget.artistName)),
+            builder: (context) {
+              late final albumTracks = [
                 for (final item in tracks)
                   UnifiedLibraryItem.fromDownloadHistory(item).toTrack(),
-              ],
-              genres: [for (final item in tracks) item.genre],
-            ),
+              ];
+              return [
+                if (context.isMornye)
+                  buildTrackListFooter(
+                    context,
+                    colorScheme,
+                    albumTracks,
+                    albumLayout: true,
+                  ),
+                if (!showsSelectionBar) ...[
+                  CollectionSuggestionsSliver(
+                    albumLayout: true,
+                    collectionKey:
+                        'downloaded-album:${widget.artistName}:${widget.albumName}',
+                    tracks: [
+                      for (final item in tracks)
+                        // History IDs need a lookup by the extension.
+                        Track(
+                          id: item.spotifyId ?? item.id,
+                          name: item.trackName,
+                          artistName: item.artistName,
+                          albumName: item.albumName,
+                          duration: item.duration ?? 0,
+                          isrc: item.isrc,
+                        ),
+                    ],
+                  ),
+                  LibraryAlbumRelatedShelves(
+                    albumName: widget.albumName,
+                    artistName: widget.artistName,
+                    tracks: albumTracks,
+                    genres: [for (final item in tracks) item.genre],
+                  ),
+                ],
+              ];
+            },
+          ),
         ],
         selectionBarBuilder: showsSelectionBar
             ? _selectionBarBuilder(tracks)
@@ -523,7 +540,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
               return [
                 ?networkOfflineItemsAction(context, ref, items),
                 ?networkUploadAction(context, ref, items),
-                ...linkTransferActions(context, ref, items),
+                ...linkTransferActions(context, ref, () => items),
               ];
             },
           )
@@ -532,7 +549,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           // More.
           Consumer(
             builder: (toolbar, ref, _) {
-              final transfers = linkTransferActions(toolbar, ref, albumItems());
+              final transfers = linkTransferActions(toolbar, ref, albumItems);
               return HeaderShareMore(
                 onShare: () => showSongShare(
                   context,
@@ -733,84 +750,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
     _commonQualityModeCache = mode;
     _commonQualityCache = firstQuality;
     return firstQuality;
-  }
-
-  Widget _buildTrackList(
-    BuildContext context,
-    ColorScheme colorScheme,
-    AlbumTrackOrder<DownloadHistoryItem> order,
-  ) {
-    final tracks = order.tracks;
-    final discMap = order.discGroups;
-
-    if (isDesktopPlatform) return _buildDesktopTable(context, tracks);
-    if (discMap.length <= 1) {
-      return SliverPadding(
-        padding: EdgeInsets.symmetric(
-          horizontal: wideListInset(context),
-        ).copyWith(top: collectionRunTopGap(context)),
-        sliver: SliverList(
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final track = tracks[index];
-            // Material joins the rows into one connected list.
-            return TrackCardSegment.at(
-              key: ValueKey(track.id),
-              index: index,
-              count: tracks.length,
-              child: StaggeredListItem(
-                index: index,
-                child: _buildTrackItem(context, track, tracks, index),
-              ),
-            );
-          }, childCount: tracks.length),
-        ),
-      );
-    }
-
-    final discNumbers = order.discNumbers;
-    final navigationIndexById = <String, int>{
-      for (var index = 0; index < tracks.length; index++)
-        tracks[index].id: index,
-    };
-    final slivers = <Widget>[];
-    var revealIndex = 0;
-
-    for (final discNumber in discNumbers) {
-      final discTracks = discMap[discNumber];
-      if (discTracks == null || discTracks.isEmpty) continue;
-
-      slivers.add(
-        SliverToBoxAdapter(child: DiscSeparatorChip(discNumber: discNumber)),
-      );
-      final discRevealStart = revealIndex;
-      revealIndex += discTracks.length;
-      slivers.add(
-        SliverList(
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final track = discTracks[index];
-            return TrackCardSegment.at(
-              key: ValueKey(track.id),
-              index: index,
-              count: discTracks.length,
-              child: StaggeredListItem(
-                index: discRevealStart + index,
-                child: _buildTrackItem(
-                  context,
-                  track,
-                  tracks,
-                  navigationIndexById[track.id] ?? 0,
-                ),
-              ),
-            );
-          }, childCount: discTracks.length),
-        ),
-      );
-    }
-
-    return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-      sliver: SliverMainAxisGroup(slivers: slivers),
-    );
   }
 
   /// The desktop song table: a click plays (in Mornye a click marks the row
@@ -1036,9 +975,9 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           onPlay: playback.isCurrent
               ? toggle
               : () => _openFile(track, queueItems: navigationItems),
-          queueSwipe: libraryItemQueueSwipe(
+          queueSwipe: resolvedLibraryItemQueueSwipe(
             rowRef,
-            UnifiedLibraryItem.fromDownloadHistory(track),
+            () async => UnifiedLibraryItem.fromDownloadHistory(track),
           ),
         ),
       ),

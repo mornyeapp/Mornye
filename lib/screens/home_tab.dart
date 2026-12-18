@@ -1527,11 +1527,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildHomeSectionsSliver(AppMotionSpec sectionMotion) {
-    final phoneShelves =
-        _showsHome &&
-        context.isMornye &&
-        !isDesktopPlatform &&
-        !_usesTabletSizes(context);
+    final lazyShelves = _showsHome && context.isMornye && !isDesktopPlatform;
     final sections = !_showsHome
         ? const SizedBox.shrink()
         : _HomeSections(
@@ -1539,9 +1535,9 @@ class _HomeTabState extends ConsumerState<HomeTab>
             inset:
                 (context.isMornye ? mornyePageMargin() - 8 : 16) +
                 homeContentInset(context),
-            sliverMotion: phoneShelves ? sectionMotion : null,
+            sliverMotion: lazyShelves ? sectionMotion : null,
           );
-    if (phoneShelves) return sections;
+    if (lazyShelves) return sections;
     return SliverToBoxAdapter(child: _resizeSection(sectionMotion, sections));
   }
 
@@ -1678,7 +1674,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
                   extensions: extensions,
                 )
               : _buildSearchResults(
-                  resultsRef: ref,
                   tracks: tracks,
                   isLoading: isLoading,
                   error: error,

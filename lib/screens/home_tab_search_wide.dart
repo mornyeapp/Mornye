@@ -93,9 +93,9 @@ extension _HomeTabSearchWideUI on _HomeTabState {
     // A compact preview of result types precedes the full shelves. The
     // provider does not supply a relevance ranking across different types.
     final topResults = overview && context.isMornye;
+    final history = _historySnapshot.historyFor(songs);
 
     void addSongs() {
-      final isInHistory = _watchSearchHistory(resultsRef, songs);
       final songFilter = overview ? filterFor('track') : null;
       Widget cell(BuildContext context, int index, double extent) =>
           _SearchSongCoverCell(
@@ -103,7 +103,7 @@ extension _HomeTabSearchWideUI on _HomeTabState {
             key: ValueKey('track-${songs[index].id}#${songIndexes[index]}'),
             track: songs[index],
             extent: extent,
-            isInHistory: isInHistory(index),
+            history: history(index),
             showLocalLibraryIndicator: showLocalLibraryIndicator,
             onDownload: ({bool forceQualityPicker = false}) => _downloadTrack(
               songIndexes[index],
@@ -133,7 +133,6 @@ extension _HomeTabSearchWideUI on _HomeTabState {
     if (topResults) {
       final albums = _sortCollectionResults(buckets.albumItems);
       final playlists = _sortCollectionResults(buckets.playlistItems);
-      final isInHistory = _watchSearchHistory(resultsRef, songs);
       final picks = [
         for (final (kind, index) in _topResultPicks(
           songs: songs.length,
@@ -144,7 +143,7 @@ extension _HomeTabSearchWideUI on _HomeTabState {
             'track' => _SearchTopSongCard(
               key: ValueKey('top-track-${songs[index].id}'),
               track: songs[index],
-              isInHistory: isInHistory(index),
+              history: history(index),
               showLocalLibraryIndicator: showLocalLibraryIndicator,
               onDownload: ({bool forceQualityPicker = false}) => _downloadTrack(
                 songIndexes[index],
@@ -534,19 +533,20 @@ class _SearchTopSongCard extends ConsumerWidget {
   const _SearchTopSongCard({
     super.key,
     required this.track,
-    required this.isInHistory,
+    required this.history,
     required this.showLocalLibraryIndicator,
     required this.onDownload,
   });
 
   final Track track;
-  final bool isInHistory;
+  final ProviderListenable<bool> history;
   final bool showLocalLibraryIndicator;
   final void Function({bool forceQualityPicker}) onDownload;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
+    final isInHistory = ref.watch(history);
     final isQueued = ref.watch(
       downloadQueueLookupProvider.select(
         (lookup) => lookup.byTrackId.containsKey(track.id),
@@ -669,7 +669,7 @@ class _SearchSongCoverCell extends ConsumerWidget {
     super.key,
     required this.track,
     required this.extent,
-    required this.isInHistory,
+    required this.history,
     required this.showLocalLibraryIndicator,
     required this.onDownload,
     required this.onSaveCover,
@@ -678,7 +678,7 @@ class _SearchSongCoverCell extends ConsumerWidget {
   final Track track;
 
   final double extent;
-  final bool isInHistory;
+  final ProviderListenable<bool> history;
   final bool showLocalLibraryIndicator;
   final void Function({bool forceQualityPicker}) onDownload;
   final VoidCallback onSaveCover;
@@ -689,6 +689,7 @@ class _SearchSongCoverCell extends ConsumerWidget {
     final colorScheme = theme.colorScheme;
     final l10n = context.l10n;
     final mornye = context.isMornye;
+    final isInHistory = ref.watch(history);
     final isQueued = ref.watch(
       downloadQueueLookupProvider.select(
         (lookup) => lookup.byTrackId.containsKey(track.id),

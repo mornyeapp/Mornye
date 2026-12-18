@@ -558,27 +558,32 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
               ),
             ),
           ),
-        if (!_isLoading && _error == null && tracks.isNotEmpty) ...[
-          _buildAlbumFooter(context, colorScheme, tracks),
-          if (!isSelectionMode)
-            CollectionSuggestionsSliver(
-              collectionKey: 'album:${widget.extensionId}:${widget.albumId}',
-              tracks: tracks,
-              albumLayout: true,
-            ),
-          if (!isSelectionMode)
-            CatalogAlbumRelatedShelves(
-              albumId: widget.albumId,
-              albumName: _albumName,
-              providerId: _directMetadataProviderId(),
-              artistId: _artistId,
-              artistName:
-                  widget.artistName ??
-                  tracks.first.albumArtist ??
-                  tracks.first.artistName,
-              extensionId: widget.extensionId,
-            ),
-        ],
+        if (!_isLoading && _error == null && tracks.isNotEmpty)
+          CollectionEndSliver(
+            key: ValueKey((widget.extensionId, widget.albumId)),
+            builder: (context) => [
+              _buildAlbumFooter(context, colorScheme, tracks),
+              if (!isSelectionMode) ...[
+                CollectionSuggestionsSliver(
+                  collectionKey:
+                      'album:${widget.extensionId}:${widget.albumId}',
+                  tracks: tracks,
+                  albumLayout: true,
+                ),
+                CatalogAlbumRelatedShelves(
+                  albumId: widget.albumId,
+                  albumName: _albumName,
+                  providerId: _directMetadataProviderId(),
+                  artistId: _artistId,
+                  artistName:
+                      widget.artistName ??
+                      tracks.first.albumArtist ??
+                      tracks.first.artistName,
+                  extensionId: widget.extensionId,
+                ),
+              ],
+            ],
+          ),
       ],
     );
     return DesktopListScope(
@@ -819,23 +824,15 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
     List<Track> tracks,
     Track? commonQualityTrack,
   ) {
-    _historySnapshot.update(tracks);
     final ids = _selection.ids;
-    final historyKeys = _historySnapshot.lookupKeys;
-    final existingHistoryKeys = ref.watch(
-      downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
-    );
-    int discNumber(Track track) {
-      final number = track.discNumber ?? 1;
-      return number > 0 ? number : 1;
-    }
-
-    final hasMultipleDiscs = tracks.any(
-      (track) => discNumber(track) > 1 || (track.totalDiscs ?? 1) > 1,
-    );
     if (isDesktopPlatform) {
+      _historySnapshot.update(tracks);
+      final existingHistoryKeys = ref.watch(
+        downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
+      );
       final inHistory = [
-        for (final key in historyKeys) existingHistoryKeys.contains(key),
+        for (final key in _historySnapshot.lookupKeys)
+          existingHistoryKeys.contains(key),
       ];
       void activate(int index) => TrackListTile.activate(
         context,
@@ -866,6 +863,15 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 : (tracks.first.albumArtist ?? tracks.first.artistName)),
       );
     }
+    final history = _historySnapshot.historyFor(tracks);
+    int discNumber(Track track) {
+      final number = track.discNumber ?? 1;
+      return number > 0 ? number : 1;
+    }
+
+    final hasMultipleDiscs = tracks.any(
+      (track) => discNumber(track) > 1 || (track.totalDiscs ?? 1) > 1,
+    );
     final hasLosslessTrait = _audioTraits.any(
       (trait) => trait.toLowerCase().contains('lossless'),
     );
@@ -878,7 +884,6 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
         delegate: SliverChildBuilderDelegate((context, index) {
           final track = tracks[index];
           final selectionId = ids[index];
-          final isInHistory = existingHistoryKeys.contains(historyKeys[index]);
           final disc = discNumber(track);
           final startsDisc =
               hasMultipleDiscs &&
@@ -898,7 +903,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 index: index,
                 child: TrackListTile(
                   track: track,
-                  isInHistory: isInHistory,
+                  history: history(index),
                   queue: tracks,
                   queueIndex: index,
                   albumArtist:

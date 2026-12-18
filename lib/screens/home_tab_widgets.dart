@@ -183,9 +183,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
   final Map<String, (double, double)> thumbnailSizesByExtensionId;
   final VoidCallback onSaveCover;
 
-  /// Resolved by the result page via one batch lookup instead of a per-row
-  /// exists query (which in SAF mode also costs a bridge call per row).
-  final bool isInHistory;
+  final ProviderListenable<bool> history;
 
   const _TrackItemWithStatus({
     super.key,
@@ -195,7 +193,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
     required this.searchExtensionId,
     required this.showLocalLibraryIndicator,
     required this.thumbnailSizesByExtensionId,
-    required this.isInHistory,
+    required this.history,
     required this.onSaveCover,
   });
 
@@ -203,6 +201,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
 
+    final isInHistory = ref.watch(history);
     final isQueued = ref.watch(
       downloadQueueLookupProvider.select(
         (lookup) => lookup.byTrackId.containsKey(track.id),

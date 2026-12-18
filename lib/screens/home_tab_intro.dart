@@ -423,7 +423,7 @@ class _HomeSections extends ConsumerWidget {
   /// Horizontal page margin, wider on tablets.
   final double inset;
 
-  /// On a Mornye phone each section resizes inside the page's lazy list.
+  /// On Mornye phones and tablets each section resizes inside the lazy list.
   final AppMotionSpec? sliverMotion;
 
   @override
@@ -833,7 +833,7 @@ class _HomeSections extends ConsumerWidget {
     if (motion != null) {
       final first = sections.keys.firstOrNull;
       // Keep each section's slot while its height animates and its horizontal
-      // scroll offset in PageStorage when it leaves the phone's viewport.
+      // scroll offset in PageStorage when it leaves the viewport.
       return SliverList.list(
         addSemanticIndexes: false,
         children: [
