@@ -3381,7 +3381,7 @@
   "@libraryAbout": {
     "description": "Section header for about info"
   },
-  "libraryAboutDescription": "Scans your existing music collection to detect duplicates when downloading. Supports FLAC, M4A, MP3, Opus, and OGG formats. Metadata is read from file tags when available.",
+  "libraryAboutDescription": "扫描你现有的音乐收藏，以便在下载时检测重复曲目。支持 FLAC、ALAC、M4A、MP3、Opus、OGG、WAV、AIFF 和 APE 格式。有文件标签时，会从标签中读取元数据。",
   "@libraryAboutDescription": {
     "description": "Description of local library feature"
   },
