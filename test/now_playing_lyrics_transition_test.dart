@@ -3495,6 +3495,66 @@ void main() {
     },
   );
 
+  testWidgets('Material Now Playing menu loves the song and adds it to a '
+      'playlist', (tester) async {
+    await pumpNowPlaying(tester, size: const Size(393, 780));
+    mediaItems.add(item('first'));
+    await settlePlayer(tester);
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(NowPlayingScreen)),
+    );
+    final l10n = AppLocalizations.of(
+      tester.element(find.byType(NowPlayingScreen)),
+    );
+    final sheet = find.byType(BottomSheet);
+    Finder row(String title) =>
+        find.descendant(of: sheet, matching: find.text(title));
+    // The page itself stays without a heart: the menu holds it.
+    expect(findAppIcon(Icons.favorite_border), findsNothing);
+
+    await tester.tap(findAppIcon(Icons.more_vert));
+    await settlePlayer(tester);
+    // The two collection rows lead the menu.
+    expect(
+      tester.getTopLeft(row(l10n.trackOptionAddToLoved)).dy,
+      lessThan(tester.getTopLeft(row(l10n.collectionAddToPlaylist)).dy),
+    );
+    expect(
+      tester.getTopLeft(row(l10n.collectionAddToPlaylist)).dy,
+      lessThan(tester.getTopLeft(row('Go to Album')).dy),
+    );
+    await tester.tap(row(l10n.trackOptionAddToLoved));
+    await settlePlayer(tester);
+    expect(sheet, findsNothing);
+    expect(
+      container.read(libraryCollectionsProvider).loved.single.track.id,
+      'first',
+    );
+
+    // The row then says what a tap undoes, with a filled heart.
+    await tester.tap(findAppIcon(Icons.more_vert));
+    await settlePlayer(tester);
+    expect(row(l10n.trackOptionAddToLoved), findsNothing);
+    expect(
+      find.descendant(of: sheet, matching: findAppIcon(Icons.favorite)),
+      findsOneWidget,
+    );
+    await tester.tap(row(l10n.trackOptionRemoveFromLoved));
+    await settlePlayer(tester);
+    expect(container.read(libraryCollectionsProvider).loved, isEmpty);
+
+    await tester.tap(findAppIcon(Icons.more_vert));
+    await settlePlayer(tester);
+    await tester.tap(row(l10n.collectionAddToPlaylist));
+    // The picker keeps loading playlists here, so it never settles.
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    // The menu gave way to the playlist picker.
+    expect(find.text('Go to Album'), findsNothing);
+    expect(find.text(l10n.collectionCreatePlaylist), findsWidgets);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final layout in ['material', 'portrait', 'landscape']) {
     testWidgets('instrumental dots follow intro, break and seeks ($layout)', (
       tester,

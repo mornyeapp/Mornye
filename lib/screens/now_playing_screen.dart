@@ -1868,6 +1868,21 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           )
         : null;
     if (!mounted || !context.mounted) return;
+    // The Loved row names what a tap does, so it waits for the song's
+    // identity, which the page has usually resolved already.
+    var loved = false;
+    if (kind.isSong) {
+      try {
+        final track = await ref.read(
+          playerCollectionTrackProvider(mediaItem).future,
+        );
+        if (!mounted || !context.mounted) return;
+        loved = ref.read(libraryCollectionsProvider).isLoved(track);
+      } catch (_) {
+        // The row offers Add, and picking it reports the error.
+        if (!mounted || !context.mounted) return;
+      }
+    }
     final sendToDesktop =
         transfer == null || transfer.phone.isEmpty || linkClient == null
         ? null
@@ -1910,6 +1925,24 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                         volumeShown: volumeShown,
                       )
                     : [
+                        // Both act at once or open a sheet: no page arrow.
+                        SettingsItem(
+                          icon: loved ? Icons.favorite : Icons.favorite_border,
+                          iconColor: loved ? colorScheme.error : null,
+                          title: loved
+                              ? sheetContext.l10n.trackOptionRemoveFromLoved
+                              : sheetContext.l10n.trackOptionAddToLoved,
+                          trailing: const SizedBox.shrink(),
+                          onTap: () =>
+                              Navigator.of(sheetContext).pop('favorite'),
+                        ),
+                        SettingsItem(
+                          icon: Icons.playlist_add,
+                          title: sheetContext.l10n.collectionAddToPlaylist,
+                          trailing: const SizedBox.shrink(),
+                          onTap: () =>
+                              Navigator.of(sheetContext).pop('playlist'),
+                        ),
                         if ((mediaItem.album ?? '').trim().isNotEmpty)
                           SettingsItem(
                             icon: Icons.album_outlined,
