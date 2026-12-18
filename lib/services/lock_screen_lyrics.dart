@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/controllers/player_metadata_controller.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/lyrics_output_offset_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/services/lyrics_output.dart';
@@ -26,7 +27,8 @@ class LockScreenLyricTimeline {
   LockScreenLyricTimeline(
     List<LyricLine> lines, {
     Duration offset = Duration.zero,
-  }) : _rows = _rowsOf(lyricsShiftedBy(lines, offset));
+    LockScreenLyricsPreference preference = LockScreenLyricsPreference.original,
+  }) : _rows = _rowsOf(lyricsShiftedBy(lines, offset), preference);
 
   /// The shortest silence that shows the song's own title again. Shorter
   /// pauses keep the line, so the title does not flicker between lines.
@@ -61,7 +63,10 @@ class LockScreenLyricTimeline {
     return (line: text.isEmpty ? null : text, next: next);
   }
 
-  static List<LyricLine> _rowsOf(List<LyricLine> lines) {
+  static List<LyricLine> _rowsOf(
+    List<LyricLine> lines,
+    LockScreenLyricsPreference preference,
+  ) {
     final rows = <LyricLine>[];
     // When the singing stopped: an empty line, or the latest known end of
     // the lines sung so far. A line without an end lasts until the next.
@@ -71,8 +76,8 @@ class LockScreenLyricTimeline {
     for (var index = 0; index < lines.length; index++) {
       final line = lines[index];
       if (line.isBackground) continue;
-      final text = line.text.replaceAll(_whitespace, ' ').trim();
-      if (text.isEmpty) {
+      final original = line.text.replaceAll(_whitespace, ' ').trim();
+      if (original.isEmpty) {
         silentFrom ??= line.time;
         continue;
       }
@@ -81,8 +86,12 @@ class LockScreenLyricTimeline {
       if (silentFrom != null && line.time - silentFrom >= minimumBreak) {
         rows.add(LyricLine(time: silentFrom, text: ''));
       }
-      rows.addAll(_partsOf(line, text, _nextStart(lines, index)));
+      // Even when the displayed words differ, the source decides where
+      // the singing ends, including an end given only by its last word.
       final end = _endOf(line);
+      rows.addAll(
+        _partsOf(line, original, preference, end, _nextStart(lines, index)),
+      );
       if (end == null) {
         sungUntil = null;
       } else if (sungUntil == null || end > sungUntil) {
@@ -111,18 +120,43 @@ class LockScreenLyricTimeline {
     return null;
   }
 
-  /// [text] of [line] in parts that fit the lock screen, each starting
-  /// when its first word is sung: by the word timing when the line has it,
-  /// else at a steady pace across the line. Every part starts before
-  /// [nextStart], so a line never shows over the one after it.
+  static (String, List<LyricWord>) _displayOf(
+    LyricLine line,
+    String original,
+    LockScreenLyricsPreference preference,
+    Duration? end,
+  ) {
+    if (preference == LockScreenLyricsPreference.original) {
+      return (original, line.words);
+    }
+    final (text, words) = preference == LockScreenLyricsPreference.romanization
+        ? (line.romanization, line.romanizationWords)
+        : (line.translation, line.translationWords);
+    final alternative = text?.replaceAll(_whitespace, ' ').trim() ?? '';
+    if (alternative.isEmpty) return (original, line.words);
+    // The parsers check that the words spell the saved text. Their starts
+    // can still fall outside this lead line, so use steady pacing then.
+    if (words.isNotEmpty &&
+        (words.last.time < line.time ||
+            (end != null && words.last.time >= end))) {
+      return (alternative, const []);
+    }
+    return (alternative, words);
+  }
+
+  /// Parts start at their first word, or at a steady pace without word
+  /// timing. Every part starts before [nextStart], so a line never shows
+  /// over the one after it.
   static List<LyricLine> _partsOf(
     LyricLine line,
-    String text,
+    String original,
+    LockScreenLyricsPreference preference,
+    Duration? own,
     Duration? nextStart,
   ) {
-    final own = _endOf(line);
     var end = own;
     if (nextStart != null && (end == null || nextStart < end)) end = nextStart;
+    final (text, words) = _displayOf(line, original, preference, end);
     end ??= line.time + _paceWithoutEnd * text.length;
     final slowest = line.time + _slowestPace * text.length;
     if (own == null && end > slowest) end = slowest;
@@ -131,7 +165,8 @@ class LockScreenLyricTimeline {
       final parts = starts.length;
       final times = [
         line.time,
-        for (final start in starts.skip(1)) _timeAt(line, text, start, end),
+        for (final start in starts.skip(1))
+          _timeAt(line.time, words, text, start, end),
       ];
       var readable = parts > 1;
       for (var part = 0; part < parts && readable; part++) {
@@ -157,24 +192,25 @@ class LockScreenLyricTimeline {
 
   /// When the character at [offset] of [text] is sung.
   static Duration _timeAt(
-    LyricLine line,
+    Duration start,
+    List<LyricWord> words,
     String text,
     int offset,
     Duration end,
   ) {
-    if (line.hasWordTiming) {
+    if (words.isNotEmpty) {
       // Spacing differs between the words and the tidied text, so count
       // the letters before [offset] and find the word that holds the next.
       var before = text.substring(0, offset).replaceAll(_whitespace, '').length;
-      for (final word in line.words) {
+      for (final word in words) {
         final letters = word.text.replaceAll(_whitespace, '').length;
         if (before < letters) {
-          return word.time < line.time ? line.time : word.time;
+          return word.time < start ? start : word.time;
         }
         before -= letters;
       }
     }
-    return line.time + (end - line.time) * (offset / text.length);
+    return start + (end - start) * (offset / text.length);
   }
 }
 
@@ -414,6 +450,7 @@ class LockScreenLyrics extends AudioServicePlatform {
   final DateTime Function() _now;
 
   bool _enabled = false;
+  LockScreenLyricsPreference _preference = LockScreenLyricsPreference.original;
   bool _keepTitle = false;
   bool _inNotification = false;
   bool _inWidget = false;
@@ -474,6 +511,15 @@ class LockScreenLyrics extends AudioServicePlatform {
     _metadata = null;
     _loadedId = null;
     _clearTimeline();
+  }
+
+  /// Rebuild from the same file snapshot, even while the session is hidden.
+  LockScreenLyricsPreference get preference => _preference;
+
+  set preference(LockScreenLyricsPreference value) {
+    if (value == _preference) return;
+    _preference = value;
+    _rebuildTimeline();
   }
 
   /// Whether the line takes the artist's place and the title stays.
@@ -545,8 +591,7 @@ class LockScreenLyrics extends AudioServicePlatform {
         if (!_active || _item?.mediaItem.id != item.id) return;
         if (offset == _offset) return;
         _offset = offset;
-        _timelineLyrics = null;
-        _lyricsChanged();
+        _rebuildTimeline();
       }, onError: (Object error) => _log.w('No lyrics offset: $error')),
     );
   }
@@ -594,8 +639,18 @@ class LockScreenLyrics extends AudioServicePlatform {
     if (identical(lyrics, _timelineLyrics) && _timelineId == id) return;
     _timelineLyrics = lyrics;
     _timelineId = id;
+    _rebuildTimeline();
+  }
+
+  void _rebuildTimeline() {
+    final lyrics = _timelineLyrics;
+    if (lyrics == null) return;
     _timeline = lyrics.synced && lyrics.lines.isNotEmpty
-        ? LockScreenLyricTimeline(lyrics.lines, offset: _offset)
+        ? LockScreenLyricTimeline(
+            lyrics.lines,
+            offset: _offset,
+            preference: _preference,
+          )
         : null;
     _update();
   }
@@ -822,6 +877,7 @@ class LockScreenLyrics extends AudioServicePlatform {
 
 LockScreenLyrics? _installed;
 bool _enabled = false;
+LockScreenLyricsPreference _preference = LockScreenLyricsPreference.original;
 bool _keepTitle = false;
 bool _inNotification = false;
 bool _inWidget = false;
@@ -846,6 +902,7 @@ void installLockScreenLyrics() {
 }
 
 void _apply(LockScreenLyrics installed) => installed
+  ..preference = _preference
   ..keepTitle = _keepTitle
   ..inNotification = _inNotification
   // Without a widget to show it, the line is not followed for one.
@@ -858,11 +915,13 @@ void _apply(LockScreenLyrics installed) => installed
 /// show it too, before or after installing.
 void configureLockScreenLyrics({
   required bool enabled,
+  LockScreenLyricsPreference preference = LockScreenLyricsPreference.original,
   bool keepTitle = false,
   bool inNotification = false,
   bool inWidget = false,
 }) {
   _enabled = enabled;
+  _preference = preference;
   _keepTitle = keepTitle;
   _inNotification = inNotification;
   _inWidget = inWidget;

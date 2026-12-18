@@ -10,6 +10,8 @@ part 'settings.g.dart';
 
 enum StartupTab { home, search, library, radio }
 
+enum LockScreenLyricsPreference { original, romanization, translation }
+
 /// A saved Home layout, or the shipped one when there is none to read.
 HomeLayout homeLayoutFromJson(Object? value) => value is Map
     ? HomeLayout.fromJson(Map<String, dynamic>.from(value))
@@ -570,6 +572,10 @@ class AppSettings {
   /// Show the line being sung in place of the song title on the lock screen.
   final bool lockScreenLyrics;
 
+  /// Which saved text to show, falling back to the original on each line.
+  @JsonKey(unknownEnumValue: LockScreenLyricsPreference.original)
+  final LockScreenLyricsPreference lockScreenLyricsPreference;
+
   /// The lock screen line takes the artist's place and the title stays.
   final bool lockScreenLyricsKeepTitle;
 
@@ -878,6 +884,7 @@ class AppSettings {
     this.lyricsMode = 'embed',
     this.keepScreenOnLyrics = true,
     this.lockScreenLyrics = false,
+    this.lockScreenLyricsPreference = LockScreenLyricsPreference.original,
     this.lockScreenLyricsKeepTitle = false,
     this.lockScreenLyricsInNotification = false,
     this.lockScreenLyricsInWidget = false,
@@ -1131,6 +1138,7 @@ class AppSettings {
     String? lyricsMode,
     bool? keepScreenOnLyrics,
     bool? lockScreenLyrics,
+    LockScreenLyricsPreference? lockScreenLyricsPreference,
     bool? lockScreenLyricsKeepTitle,
     bool? lockScreenLyricsInNotification,
     bool? lockScreenLyricsInWidget,
@@ -1381,6 +1389,8 @@ class AppSettings {
       lyricsMode: lyricsMode ?? this.lyricsMode,
       keepScreenOnLyrics: keepScreenOnLyrics ?? this.keepScreenOnLyrics,
       lockScreenLyrics: lockScreenLyrics ?? this.lockScreenLyrics,
+      lockScreenLyricsPreference:
+          lockScreenLyricsPreference ?? this.lockScreenLyricsPreference,
       lockScreenLyricsKeepTitle:
           lockScreenLyricsKeepTitle ?? this.lockScreenLyricsKeepTitle,
       lockScreenLyricsInNotification:
