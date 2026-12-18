@@ -1,12 +1,100 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/network_audio_analysis_input.dart';
 import 'package:mornye/services/network_storage_service.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   HttpOverrides.global = null;
+
+  test(
+    'WebDAV playback can seek with all six background connections busy',
+    () async {
+      final server = await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      addTearDown(() => server.close(force: true));
+      final ready = Completer<void>();
+      final release = Completer<void>();
+      final backgroundPorts = <int>{};
+      final playbackPorts = <int>{};
+      server.listen((request) async {
+        final port = request.connectionInfo!.remotePort;
+        await request.drain<void>();
+        if (request.headers.value('range') == null) {
+          backgroundPorts.add(port);
+          if (backgroundPorts.length == 6) ready.complete();
+          await release.future;
+          request.response.add([1, 2, 3, 4]);
+        } else {
+          playbackPorts.add(port);
+          expect(request.headers.value('range'), 'bytes=2-3');
+          request.response.statusCode = 206;
+          request.response.headers.set('Content-Range', 'bytes 2-3/4');
+          request.response.contentLength = 2;
+          request.response.add([3, 4]);
+        }
+        await request.response.close();
+      });
+      final storage = NetworkStorageService(
+        read: () async => null,
+        write: (_) async {},
+      );
+      addTearDown(storage.dispose);
+      await storage.save(
+        NetworkConnection(
+          id: 'nas',
+          name: 'NAS',
+          protocol: NetworkProtocol.webdav,
+          address: 'http://127.0.0.1:${server.port}/music/',
+        ),
+      );
+      final client = HttpClient();
+      addTearDown(() => client.close(force: true));
+      final source = NetworkStorageService.source('nas', 'song.flac');
+      final url = Uri.parse(await storage.resolve(source, playback: true));
+      final background = Uri.parse(await storage.resolve(source));
+      Future<void> read() async {
+        final request = await client.getUrl(background);
+        final response = await request.close();
+        expect(await response.expand((chunk) => chunk).toList(), [1, 2, 3, 4]);
+      }
+
+      Future<void> seek() async {
+        final request = await client.getUrl(url);
+        request.headers.set('Range', 'bytes=2-3');
+        final response = await request.close();
+        expect(response.statusCode, 206);
+        expect(await response.expand((chunk) => chunk).toList(), [3, 4]);
+      }
+
+      final directory = await Directory.systemTemp.createTemp(
+        'webdav-analysis-',
+      );
+      addTearDown(() => directory.delete(recursive: true));
+      final input = NetworkAudioAnalysisInput(
+        storage: storage,
+        temporaryDirectory: () async => directory,
+      );
+      await seek();
+      final pending = Future.wait([
+        for (var i = 0; i < 5; i++) read(),
+        input.withFile<void>(source, (file) async {
+          expect(await File(file).readAsBytes(), [1, 2, 3, 4]);
+        }),
+      ]);
+      try {
+        await ready.future.timeout(const Duration(seconds: 5));
+        await seek().timeout(const Duration(seconds: 3));
+        expect(playbackPorts, hasLength(1));
+        expect(backgroundPorts.intersection(playbackPorts), isEmpty);
+      } finally {
+        release.complete();
+        await pending;
+      }
+    },
+  );
 
   test(
     'WebDAV listings and ranges reuse connections; saved credentials rotate the pool',

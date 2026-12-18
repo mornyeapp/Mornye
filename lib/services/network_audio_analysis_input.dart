@@ -7,7 +7,7 @@ import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/network_storage_service.dart';
 
 /// Supplies seekable, unmodified audio to the existing analysers. Credentials
-/// stay in the storage proxy; only an owned temporary file reaches the decoder.
+/// stay in the storage service. Only a temporary file reaches the decoder.
 class NetworkAudioAnalysisInput {
   NetworkAudioAnalysisInput({
     NetworkStorageService? storage,
@@ -20,6 +20,7 @@ class NetworkAudioAnalysisInput {
   final Future<Directory> Function() _temporaryDirectory;
   final Duration timeout;
   final Set<HttpClient> _clients = {};
+  final _readers = <StreamIterator<List<int>>>{};
   int _generation = 0;
 
   static bool isNetwork(String source) => source.startsWith('network://');
@@ -30,18 +31,28 @@ class NetworkAudioAnalysisInput {
     for (final client in _clients) {
       client.close(force: true);
     }
+    for (final reader in _readers) {
+      reader.cancel().ignore();
+    }
   }
 
   Future<T> _withResponse<T>(
     String source,
     String method,
-    Future<T> Function(HttpClientResponse, void Function()) consume,
+    Future<T> Function(Stream<List<int>>, int, void Function()) consume,
   ) async {
     final generation = _generation;
     void checkpoint() {
       if (generation != _generation) throw const AudioAnalysisCancelled();
     }
 
+    if (method == 'GET') {
+      final bytes = await _storage.readNasFile(source);
+      checkpoint();
+      if (bytes != null) {
+        return consume(bytes, -1, checkpoint);
+      }
+    }
     final client = HttpClient()
       ..connectionTimeout = timeout
       ..autoUncompress = false;
@@ -60,7 +71,7 @@ class NetworkAudioAnalysisInput {
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException('Audio server returned ${response.statusCode}');
       }
-      return await consume(response, checkpoint);
+      return await consume(response, response.contentLength, checkpoint);
     } catch (_) {
       checkpoint();
       rethrow;
@@ -71,10 +82,10 @@ class NetworkAudioAnalysisInput {
   }
 
   Future<int> length(String source) =>
-      _withResponse(source, 'HEAD', (response, checkpoint) async {
+      _withResponse(source, 'HEAD', (response, length, checkpoint) async {
         await response.drain<void>().timeout(timeout);
         checkpoint();
-        return response.contentLength;
+        return length;
       });
 
   /// Streams to disk with backpressure, then retains the file until all native
@@ -82,7 +93,7 @@ class NetworkAudioAnalysisInput {
   Future<T> withFile<T>(
     String source,
     Future<T> Function(String path) analyze,
-  ) => _withResponse(source, 'GET', (response, checkpoint) async {
+  ) => _withResponse(source, 'GET', (response, length, checkpoint) async {
     Directory? directory;
     try {
       final root = await _temporaryDirectory();
@@ -92,21 +103,24 @@ class NetworkAudioAnalysisInput {
       final name = Uri.parse(source).pathSegments.last;
       final file = File(p.join(directory.path, 'audio${p.extension(name)}'));
       var received = 0;
-      final sink = file.openWrite();
+      final sink = await file.open(mode: FileMode.write);
+      final reader = StreamIterator(response);
+      _readers.add(reader);
       try {
-        await sink.addStream(
-          response.timeout(timeout).map((chunk) {
-            checkpoint();
-            received += chunk.length;
-            return chunk;
-          }),
-        );
+        checkpoint();
+        while (await reader.moveNext().timeout(timeout)) {
+          checkpoint();
+          final chunk = reader.current;
+          await sink.writeFrom(chunk);
+          received += chunk.length;
+        }
       } finally {
+        _readers.remove(reader);
+        reader.cancel().ignore();
         await sink.close();
       }
       checkpoint();
-      if (received == 0 ||
-          (response.contentLength >= 0 && received != response.contentLength)) {
+      if (received == 0 || (length >= 0 && received != length)) {
         throw const HttpException('Incomplete network audio file');
       }
       final result = await analyze(file.path);
