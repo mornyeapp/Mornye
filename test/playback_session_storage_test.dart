@@ -197,6 +197,43 @@ void main() {
     },
   );
 
+  test('a queue survives reopening without PRAGMA encoding', () async {
+    Future<Database> open() => AppStateDatabase.openWithFactory(
+      databaseFactoryFfi,
+      '${root.path}/utf8_only.db',
+    );
+    final songs = [for (var i = 0; i < 141; i++) _song(i)];
+    final db = await open();
+    try {
+      final errors = <Object>[];
+      await PlaybackSessionWriter(
+        database: AppStateDatabase.withDatabase(
+          _Watched(db, omitEncoding: true),
+        ),
+        onError: errors.add,
+      ).persist(
+        queue: () => (media: songs, originalIndices: null),
+        index: 7,
+        position: const Duration(seconds: 42),
+        shuffle: false,
+        repeatMode: 'all',
+      );
+      expect(errors, isEmpty);
+    } finally {
+      await db.close();
+    }
+
+    final reopened = await open();
+    addTearDown(reopened.close);
+    final session = await AppStateDatabase.withDatabase(
+      _Watched(reopened, omitEncoding: true),
+    ).getPlaybackSession();
+    expect(session?['media'], jsonDecode(_legacyJson(songs)));
+    expect(session?['index'], 7);
+    expect(session?['positionMs'], 42000);
+    expect(session?['repeat'], 'all');
+  });
+
   test('a database in another encoding stores the same text', () async {
     final other = await databaseFactoryFfi.openDatabase(
       inMemoryDatabasePath,
@@ -262,14 +299,16 @@ void main() {
         '${root.path}/cover_$i.jpg',
     };
 
-    final watched = _Watched(db);
+    final watched = _Watched(db, omitEncoding: true);
     expect(
       await readStoredLibraryCoverPaths(root, [
         (database: watched, table: 'playback_session', column: 'media_json'),
       ]),
       covers,
     );
-    final session = await store.getPlaybackSession();
+    final session = await AppStateDatabase.withDatabase(
+      watched,
+    ).getPlaybackSession();
     expect(session?['media'], jsonDecode(legacy));
     expect(session?['index'], 9999);
     expect(session?['positionMs'], 61000);
@@ -366,9 +405,10 @@ String _sameText(String text) => text;
 /// Records the largest value any read returns and how many long-text
 /// pieces it read, through the database and its transactions.
 class _Watched implements Database {
-  _Watched(this._db);
+  _Watched(this._db, {this.omitEncoding = false});
 
   final Database _db;
+  final bool omitEncoding;
   int largest = 0;
   int pieces = 0;
 
@@ -376,6 +416,8 @@ class _Watched implements Database {
     String sql,
     List<Map<String, Object?>> rows,
   ) {
+    // SQLite built with SQLITE_OMIT_UTF16 silently ignores this pragma.
+    if (omitEncoding && sql.toLowerCase() == 'pragma encoding') return const [];
     if (sql.contains('substr(')) pieces++;
     for (final row in rows) {
       for (final value in row.values) {
@@ -395,6 +437,10 @@ class _Watched implements Database {
     String sql, [
     List<Object?>? arguments,
   ]) async => watch(sql, await _db.rawQuery(sql, arguments));
+
+  @override
+  Future<int> rawInsert(String sql, [List<Object?>? arguments]) =>
+      _db.rawInsert(sql, arguments);
 
   @override
   Future<T> transaction<T>(
