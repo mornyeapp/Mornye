@@ -20,6 +20,7 @@ fn acceptor() -> TlsAcceptor {
         .unwrap()
         .self_signed(&key)
         .unwrap();
+    #[allow(deprecated)]
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))

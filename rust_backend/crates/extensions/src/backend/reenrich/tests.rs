@@ -297,6 +297,7 @@ impl Providers {
 /// tracks its JavaScript `results(query)` returns. The catalog is local.
 fn providers(results: &[(&str, &str)]) -> Providers {
     let certificate = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    #[allow(deprecated)]
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))

@@ -512,6 +512,7 @@ fn download_preserves_source_artist_credits_in_response_and_embedded_tags() {
 
 fn network() -> (Arc<NetworkService>, Arc<rustls::ServerConfig>) {
     let certificate = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    #[allow(deprecated)]
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))

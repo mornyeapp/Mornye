@@ -441,6 +441,7 @@ fn proof(pin: &str, fingerprint: &str, device_id: &str) -> String {
 }
 
 async fn connect(port: u16, fingerprint: &str) -> TlsStream<TcpStream> {
+    #[allow(deprecated)]
     let provider = Arc::new(rustls::crypto::ring::default_provider());
     let config = rustls::ClientConfig::builder_with_provider(Arc::clone(&provider))
         .with_safe_default_protocol_versions()
