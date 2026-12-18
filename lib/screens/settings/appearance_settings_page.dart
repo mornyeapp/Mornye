@@ -37,7 +37,23 @@ class AppearanceSettingsPage extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final themeSettings = ref.watch(themeProvider);
-    final settings = ref.watch(settingsProvider);
+    // Returning from Edit Home only needs to refresh the settings shared
+    // with this page. Moving or hiding other shelves leaves the preview alone.
+    final settings = ref.watch(
+      settingsProvider.select(
+        (s) => (
+          heroAnimationsEnabled: s.heroAnimationsEnabled,
+          forceBackdropBlur: s.forceBackdropBlur,
+          locale: s.locale,
+          hideStatusBar: s.hideStatusBar,
+          historyViewMode: s.historyViewMode,
+          desktopSongsTable: s.desktopSongsTable,
+          usesBuiltInPlayer: s.usesBuiltInPlayer,
+          homeContinueListening: s.homeContinueListening,
+          homeRecommendations: s.homeRecommendations,
+        ),
+      ),
+    );
 
     return PopScope(
       canPop: true,

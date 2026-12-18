@@ -151,7 +151,7 @@ List<DesktopDestination> _destinations() => [
       icon: Icons.circle_outlined,
       selectedIcon: Icons.circle,
       label: tab.name,
-      badgeCount: tab == ShellTab.library ? 2 : 0,
+      watchCount: tab == ShellTab.library ? (_) => 2 : null,
     ),
 ];
 

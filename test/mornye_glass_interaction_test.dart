@@ -10,6 +10,8 @@ import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
 
+int _libraryCount(WidgetRef ref) => 7;
+
 void _maskCullingTests() {
   for (final direction in TextDirection.values) {
     testWidgets(
@@ -323,7 +325,7 @@ void main() {
                             NavigationDestination(
                               icon: MornyeNavigationIcon(
                                 icon: Icons.music_note,
-                                badgeCount: 7,
+                                watchCount: _libraryCount,
                               ),
                               label: 'Library',
                             ),

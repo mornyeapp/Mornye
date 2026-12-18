@@ -51,7 +51,6 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/download_queue_feedback.dart';
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/widgets/update_dialog.dart';
-import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/mini_player.dart';
@@ -90,8 +89,8 @@ final _log = AppLogger('MainShell');
 final _materialBottomBarBlur = ImageFilter.blur(sigmaX: 10, sigmaY: 10);
 
 /// The badge counts on Library (queued downloads) and Store (extension
-/// updates). Only the navigation chrome watches them, so a finished
-/// download or an update check does not rebuild every tab.
+/// updates). Only the icon or sidebar row watches each count, so a download
+/// finishing leaves the rest of the navigation and its player alone.
 int _watchQueuedCount(WidgetRef ref) =>
     ref.watch(downloadQueueProvider.select((s) => s.queuedCount));
 
@@ -908,11 +907,7 @@ class _MainShellState extends ConsumerState<MainShell>
     }
   }
 
-  List<DesktopDestination> _desktopDestinations({
-    required List<ShellTab> tabs,
-    required int queueCount,
-    required int repoUpdatesCount,
-  }) {
+  List<DesktopDestination> _desktopDestinations(List<ShellTab> tabs) {
     final l10n = context.l10n;
     final mornye = context.isMornye;
     return [
@@ -933,7 +928,8 @@ class _MainShellState extends ConsumerState<MainShell>
                 ? CupertinoIcons.square_stack_fill
                 : Icons.library_music,
             label: l10n.navLibrary,
-            badgeCount: queueCount,
+            // Mornye shows the queue on its Downloads link instead.
+            watchCount: mornye ? null : _watchQueuedCount,
           ),
           ShellTab.radio => DesktopDestination(
             tab: tab,
@@ -954,7 +950,7 @@ class _MainShellState extends ConsumerState<MainShell>
                 ? CupertinoIcons.square_grid_2x2_fill
                 : Icons.extension,
             label: l10n.navStore,
-            badgeCount: repoUpdatesCount,
+            watchCount: _watchRepoUpdatesCount,
           ),
           ShellTab.search => DesktopDestination(
             tab: tab,
@@ -976,7 +972,7 @@ class _MainShellState extends ConsumerState<MainShell>
 
   /// The pages under the Mornye desktop sidebar's Library heading.
   /// Recently Added is the Library root.
-  List<DesktopSidebarLink> _desktopLibraryLinks({required int queueCount}) {
+  List<DesktopSidebarLink> _desktopLibraryLinks() {
     final l10n = context.l10n;
     return [
       DesktopSidebarLink(
@@ -1013,7 +1009,7 @@ class _MainShellState extends ConsumerState<MainShell>
         id: 'downloads',
         icon: CupertinoIcons.arrow_down_circle,
         label: l10n.libraryDownloads,
-        badgeCount: queueCount,
+        watchCount: _watchQueuedCount,
       ),
     ];
   }
@@ -1351,6 +1347,8 @@ class _MainShellState extends ConsumerState<MainShell>
     // rebuilds the shell or the routes of its tabs; pages read them
     // themselves.
     if (isAndroidTv) {
+      final body = SelectionOverlayHost(child: pageView);
+      final destinations = _navigationDestinations(order);
       return DownloadQueueFeedback(
         child: BackButtonListener(
           onBackButtonPressed: () async {
@@ -1358,23 +1356,13 @@ class _MainShellState extends ConsumerState<MainShell>
             return true;
           },
           child: Scaffold(
-            body: Consumer(
-              child: SelectionOverlayHost(child: pageView),
-              builder: (context, ref, body) {
-                final destinations = _navigationDestinations(
-                  tabs: order,
-                  queuedCount: _watchQueuedCount(ref),
-                  repoUpdatesCount: _watchRepoUpdatesCount(ref),
-                );
-                return _withSelection(
-                  (index) => TvShell(
-                    destinations: destinations,
-                    selectedIndex: index.clamp(0, maxIndex),
-                    onSelected: _onNavTap,
-                    child: body!,
-                  ),
-                );
-              },
+            body: _withSelection(
+              (index) => TvShell(
+                destinations: destinations,
+                selectedIndex: index.clamp(0, maxIndex),
+                onSelected: _onNavTap,
+                child: body,
+              ),
             ),
           ),
         ),
@@ -1385,36 +1373,25 @@ class _MainShellState extends ConsumerState<MainShell>
       // Desktop windows: a rail (Material) or source-list sidebar (Mornye)
       // with a persistent player; no bottom tabs or touch gestures.
       final mornye = context.isMornye;
+      // The selection bar floats over the pages, not the sidebar.
+      final body = SelectionOverlayHost(child: pageView);
+      final destinations = _desktopDestinations(order);
+      final links = mornye
+          ? _desktopLibraryLinks()
+          : const <DesktopSidebarLink>[];
       return DownloadQueueFeedback(
         child: DesktopLinkTransferNotices(
           child: Scaffold(
-            body: Consumer(
-              // The selection bar floats over the pages, not the sidebar.
-              child: SelectionOverlayHost(child: pageView),
-              builder: (context, ref, body) {
-                final queuedCount = _watchQueuedCount(ref);
-                final destinations = _desktopDestinations(
-                  tabs: order,
-                  // Mornye shows the queue on its Downloads link instead.
-                  queueCount: mornye ? 0 : queuedCount,
-                  repoUpdatesCount: _watchRepoUpdatesCount(ref),
-                );
-                final links = mornye
-                    ? _desktopLibraryLinks(queueCount: queuedCount)
-                    : const <DesktopSidebarLink>[];
-                return _withSelection(
-                  (index) => DesktopShellLayout(
-                    destinations: destinations,
-                    selected: order[index.clamp(0, maxIndex)],
-                    onSelected: _onShellTabRequested,
-                    libraryLinks: links,
-                    // The Material rail opens playlists alone.
-                    onOpenLibraryLink: _openDesktopLibraryLink,
-                    onOpenProfile: mornye ? _openDesktopProfile : null,
-                    body: body!,
-                  ),
-                );
-              },
+            body: _withSelection(
+              (index) => DesktopShellLayout(
+                destinations: destinations,
+                selected: order[index.clamp(0, maxIndex)],
+                onSelected: _onShellTabRequested,
+                libraryLinks: links,
+                onOpenLibraryLink: _openDesktopLibraryLink,
+                onOpenProfile: mornye ? _openDesktopProfile : null,
+                body: body,
+              ),
             ),
           ),
         ),
@@ -1434,11 +1411,7 @@ class _MainShellState extends ConsumerState<MainShell>
             context,
             ref,
             pageView: pageView!,
-            destinations: _navigationDestinations(
-              tabs: order,
-              queuedCount: _watchQueuedCount(ref),
-              repoUpdatesCount: _watchRepoUpdatesCount(ref),
-            ),
+            destinations: _navigationDestinations(order),
             maxIndex: maxIndex,
           ),
         ),
@@ -1463,11 +1436,7 @@ class _MainShellState extends ConsumerState<MainShell>
 
   /// Phone, tablet and TV destinations in [tabs] order, with the download
   /// count on Library.
-  List<NavigationDestination> _navigationDestinations({
-    required List<ShellTab> tabs,
-    required int queuedCount,
-    required int repoUpdatesCount,
-  }) {
+  List<NavigationDestination> _navigationDestinations(List<ShellTab> tabs) {
     final l10n = context.l10n;
     final mornye = context.isMornye;
     return <NavigationDestination>[
@@ -1482,26 +1451,18 @@ class _MainShellState extends ConsumerState<MainShell>
           ),
           ShellTab.library => NavigationDestination(
             icon: mornye
-                ? MornyeNavigationIcon(
+                ? const MornyeNavigationIcon(
                     icon: CupertinoIcons.square_stack_fill,
-                    badgeCount: queuedCount,
+                    watchCount: _watchQueuedCount,
                   )
-                : AnimatedBadge(
-                    count: queuedCount,
-                    child: Badge(
-                      isLabelVisible: queuedCount > 0,
-                      label: Text('$queuedCount'),
-                      child: const AppIcon(Icons.library_music_outlined),
-                    ),
+                : const NavigationBadge(
+                    watchCount: _watchQueuedCount,
+                    child: AppIcon(Icons.library_music_outlined),
                   ),
             selectedIcon: SlidingIcon(
-              child: AnimatedBadge(
-                count: queuedCount,
-                child: Badge(
-                  isLabelVisible: queuedCount > 0,
-                  label: Text('$queuedCount'),
-                  child: const AppIcon(Icons.library_music),
-                ),
+              child: const NavigationBadge(
+                watchCount: _watchQueuedCount,
+                child: AppIcon(Icons.library_music),
               ),
             ),
             label: l10n.navLibrary,
@@ -1517,26 +1478,18 @@ class _MainShellState extends ConsumerState<MainShell>
           ),
           ShellTab.repository => NavigationDestination(
             icon: mornye
-                ? MornyeNavigationIcon(
+                ? const MornyeNavigationIcon(
                     icon: CupertinoIcons.square_grid_2x2,
-                    badgeCount: repoUpdatesCount,
+                    watchCount: _watchRepoUpdatesCount,
                   )
-                : AnimatedBadge(
-                    count: repoUpdatesCount,
-                    child: Badge(
-                      isLabelVisible: repoUpdatesCount > 0,
-                      label: Text('$repoUpdatesCount'),
-                      child: const AppIcon(Icons.extension_outlined),
-                    ),
+                : const NavigationBadge(
+                    watchCount: _watchRepoUpdatesCount,
+                    child: AppIcon(Icons.extension_outlined),
                   ),
             selectedIcon: BouncingIcon(
-              child: AnimatedBadge(
-                count: repoUpdatesCount,
-                child: Badge(
-                  isLabelVisible: repoUpdatesCount > 0,
-                  label: Text('$repoUpdatesCount'),
-                  child: const AppIcon(Icons.extension),
-                ),
+              child: const NavigationBadge(
+                watchCount: _watchRepoUpdatesCount,
+                child: AppIcon(Icons.extension),
               ),
             ),
             label: l10n.navStore,

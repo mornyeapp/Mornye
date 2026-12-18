@@ -13,7 +13,7 @@ import 'package:mornye/widgets/mornye_selection_pill.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 import 'package:mornye/widgets/mornye_motion_glass.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
-import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/settings_form.dart';
 
 class MornyeSegmentedControl extends ConsumerWidget {
@@ -733,20 +733,16 @@ class MornyeNavigationIcon extends StatelessWidget {
   const MornyeNavigationIcon({
     super.key,
     required this.icon,
-    required this.badgeCount,
+    required this.watchCount,
   });
 
   final IconData icon;
-  final int badgeCount;
+  final int Function(WidgetRef) watchCount;
 
   @override
-  Widget build(BuildContext context) => AnimatedBadge(
-    count: badgeCount,
-    child: Badge(
-      isLabelVisible: badgeCount > 0,
-      label: Text('$badgeCount'),
-      child: MornyeSelectionForeground(child: Icon(icon)),
-    ),
+  Widget build(BuildContext context) => NavigationBadge(
+    watchCount: watchCount,
+    child: MornyeSelectionForeground(child: Icon(icon)),
   );
 }
 

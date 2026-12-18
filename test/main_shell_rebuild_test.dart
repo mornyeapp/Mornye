@@ -333,6 +333,18 @@ void main() {
           final before = shellAndPages(tester);
           expect(find.text('3'), findsNothing);
 
+          var barBuilds = 0;
+          final saved = debugOnRebuildDirtyWidget;
+          debugOnRebuildDirtyWidget = (element, builtOnce) {
+            saved?.call(element, builtOnce);
+            final widget = element.widget;
+            if (widget is DesktopShellLayout ||
+                widget is MornyeBottomBar ||
+                widget is ExpressiveNavigationBar) {
+              barBuilds++;
+            }
+          };
+          addTearDown(() => debugOnRebuildDirtyWidget = saved);
           setCount(3);
           await settle(tester);
           expect(find.text('3'), findsWidgets);
@@ -342,6 +354,7 @@ void main() {
           expect(find.text('3'), findsNothing);
           expect(find.text('2'), findsWidgets);
 
+          expect(barBuilds, 0);
           expect(probeBuilds.single, builds);
           expectSameInstances(before, shellAndPages(tester));
           expect(tester.takeException(), isNull);

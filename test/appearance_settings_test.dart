@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
@@ -13,12 +14,14 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart' show slidePageRoute;
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart'
     show DesktopSidebar;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/app_icon_finder.dart';
+import 'support/page_back.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -630,6 +633,52 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets(
+    'editing one Home section keeps the other switches and Appearance',
+    (tester) async {
+      SharedPreferences.setMockInitialValues({kThemeStyleKey: 'mornye'});
+      final prefs = await SharedPreferences.getInstance();
+      await openSettings(tester, prefs, lowEnd: true);
+      final edit = find.byKey(const ValueKey('home-edit'));
+      await tester.scrollUntilVisible(
+        edit,
+        250,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(edit);
+      await tester.pumpAndSettle();
+
+      final toggle = find.descendant(
+        of: find.byKey(const ValueKey(HomeSection.topPicks)),
+        matching: find.byType(AppSwitch),
+      );
+      expect(tester.widget<AppSwitch>(toggle).value, isTrue);
+      final switches = find.byType(AppSwitch).evaluate().toSet();
+      expect(switches.length, greaterThan(1));
+      var switchBuilds = 0;
+      var pageBuilds = 0;
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        if (switches.contains(element)) switchBuilds++;
+        if (element.widget is AppearanceSettingsPage) pageBuilds++;
+      };
+      try {
+        await tester.tap(toggle);
+        await tester.pumpAndSettle();
+        expect(tester.widget<AppSwitch>(toggle).value, isFalse);
+        expect(switchBuilds, 1);
+        await pageBack(tester);
+        await tester.pumpAndSettle();
+      } finally {
+        debugOnRebuildDirtyWidget = previous;
+      }
+      expect(find.byType(AppearanceSettingsPage), findsOneWidget);
+      expect(pageBuilds, 0);
+    },
+  );
 
   testWidgets('the Mornye preview shows the tabs the Mornye bar has', (
     tester,
