@@ -393,6 +393,7 @@ pub fn mismatch(device: &Device, rate: u32, channels: u8, bits: u8, dsd: bool) -
     }
 }
 
+#[derive(Clone)]
 pub struct PacketClock {
     nominal: f64,
     feedback: Option<f64>,
@@ -418,6 +419,12 @@ impl PacketClock {
         }
         self.feedback = Some(frames);
         true
+    }
+    /// A DAC already making a large correction needs a short response time.
+    /// Reserve the outer half of the accepted 2% range for that correction.
+    pub fn feedback_near_nominal(&self) -> bool {
+        self.feedback
+            .is_some_and(|frames| (frames - self.nominal).abs() <= self.nominal * 0.01)
     }
     pub fn next(&mut self) -> usize {
         self.remainder += self.feedback.unwrap_or(self.nominal);

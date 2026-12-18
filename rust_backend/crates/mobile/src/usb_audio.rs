@@ -152,6 +152,15 @@ impl UsbDirectOutput {
         unreachable!("Android-only constructor")
     }
 
+    /// Counts refills where all transfers had completed despite queued music.
+    /// This indicates scheduling pressure even when no packet failed.
+    pub fn queue_drains(&self) -> u64 {
+        #[cfg(target_os = "android")]
+        return self.output.queue_drains();
+        #[cfg(not(target_os = "android"))]
+        unreachable!("Android-only constructor")
+    }
+
     pub fn shutdown(&self) {
         #[cfg(target_os = "android")]
         self.output.close();

@@ -951,10 +951,11 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
               : const UsbAudioStatus(reason: 'route_changed'),
         );
       case 'dropouts':
-        // Short gaps the output played through, for the same log.
+        // A late refill can leave the bus empty even if every packet arrived.
+        final drains = event['queueDrains'];
         _log.w(
-          'Native output: ${event['count']} USB transfers lost so far, '
-          'each a short gap',
+          'Native output: ${event['count'] ?? 0} USB transfers lost so far'
+          '${drains is int ? ', USB queue drains=$drains' : ''}',
         );
       case 'complete':
         _timer?.cancel();

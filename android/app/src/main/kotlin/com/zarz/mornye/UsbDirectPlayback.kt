@@ -52,9 +52,10 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
     private var baseUs = 0L
     private var durationUs = 0L
     private var writtenFrames = 0L
-    // Transfers the host skipped, last told to the app log, and when it was read.
+    // USB delivery counters last sent to the app log.
     private var reportedLost = 0L
-    private var lostReadAt = 0L
+    private var reportedDrains = 0L
+    private var deliveryReadAt = 0L
     private var pausedPositionUs = 0L
     private var needsSeek = false
     private var allowFixedVolume = false
@@ -335,6 +336,8 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 val audio = opened ?: throw requireNotNull(refused)
                 output = audio
                 reportedLost = 0
+                reportedDrains = 0
+                deliveryReadAt = 0
                 format = audio.format()
                 val outputRate = audio.format().sampleRate
                 if (!isDsd) playedRates[rate] = outputRate.toInt()
@@ -486,7 +489,7 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
                 fill()
                 val audio = requireNotNull(output)
                 val frames = audio.frames().toLong()
-                reportLost(audio)
+                reportDelivery(audio)
                 if (ended && pending == null && frames >= writtenFrames) {
                     pause()
                     emit(mapOf("token" to token, "event" to "complete"))
@@ -508,15 +511,16 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
         }
     }
 
-    // Short gaps the output played through, for a tester's exported log.
-    private fun reportLost(audio: UsbDirectOutput) {
+    private fun reportDelivery(audio: UsbDirectOutput) {
         val now = SystemClock.elapsedRealtime()
-        if (now - lostReadAt < 2000) return
-        lostReadAt = now
+        if (now - deliveryReadAt < 2000) return
+        deliveryReadAt = now
         val lost = audio.lostTransfers().toLong()
-        if (lost == reportedLost) return
+        val drains = audio.queueDrains().toLong()
+        if (lost == reportedLost && drains == reportedDrains) return
         reportedLost = lost
-        emit(mapOf("token" to token, "event" to "dropouts", "count" to lost))
+        reportedDrains = drains
+        emit(mapOf("token" to token, "event" to "dropouts", "count" to lost, "queueDrains" to drains))
     }
 
     private fun positionUs(): Long {
