@@ -69,6 +69,13 @@ if(FLUTTER_TARGET_PLATFORM STREQUAL "windows-arm64" OR
     endif()
   endfunction()
 endif()
+# ggml and whisper install their static libraries and headers to relative
+# folders, which the generator-expression install prefix turns into invalid
+# paths. Send them to a plain folder outside the bundle.
+foreach(dir BINDIR LIBDIR INCLUDEDIR)
+  string(TOLOWER "${dir}" name)
+  set(CMAKE_INSTALL_${dir} "${CMAKE_BINARY_DIR}/plugin_install/${name}")
+endforeach()
 include(flutter/generated_plugins.cmake)
 
 # permission_handler_windows still includes <experimental/coroutine>, which
