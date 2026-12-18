@@ -11,7 +11,7 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
-## [5.5.5] - Unreleased
+## [5.5.5] - 2026-12-19
 
 ### Added
 
@@ -37,6 +37,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Your computer's downloads on your phone**: On the Link page, turn on *Save downloads from* your computer and the phone copies every download it does not have yet, at once and each time it connects. This can take a lot of storage, and turning it off keeps the songs already saved. On the computer, right-click a finished download to send it to your phone. Updates from the computer can bring lyric changes along with tag changes when you turn on *Compare embedded lyrics too*.
 - **Keyboard shortcuts and global hotkeys on a computer**: In *Settings > Keyboard Shortcuts*, change Mornye's shortcuts and add global hotkeys that work while Mornye is minimized or another app is in front: play and pause, next, previous, volume, lyrics, shuffle and repeat. A Stream Deck can press them with its Hotkey action. Turn on *Local player API* to let tools on the computer read the playing song and control playback with an access token. Global hotkeys and the API stay off until you turn them on.
 - **Re-download from the right-click menu**: On a computer, right-click a song in the Library to re-download it or, for songs that are not FLAC yet, queue them as FLAC, without opening the song's page or selecting first. Thanks @juanov1308-alt.
+- **Sort and resize the Songs columns on a computer**: Click a column title in the Library's Songs table to sort by it, again to reverse the order, and a third time to go back to the Library's own order. Songs then play in the order you see. Drag the line between two titles to change a column's width, and right-click the titles to fit every column or reset the widths. Mornye remembers the widths.
 
 ### Improved
 
@@ -53,6 +54,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Audio info names the device that plays**: Audio info now shows the output in use and the volume and gain applied to the song, also when a computer sends the song to a device other than its default one.
 - **Podcast links through extensions**: A show or episode link that an extension recognizes now opens in Podcasts, or on its listening page when the extension only knows that page. A shared episode comes first on its show's page, ready to play or download even when it is newer than your last refresh. When the show's feed has no matching episode, Mornye says so and offers the episode's page.
 - **Link uses the home network first**: When you saved a public address for your computer, a phone now connects over the home network whenever it can and switches to the public address within seconds when you are away, instead of trying the public address first. It goes back to the home network when you come home. A public address that passes the connection straight through to the computer, such as a port forward, now works with the certificate saved at pairing. Thanks @BartolomeoRusso9.
+- **Simplified Chinese**: The Simplified Chinese translation now covers almost the whole app. Thanks @sige1991.
+- **Playing from a NAS during a scan**: Songs on an SMB or WebDAV share keep playing while a large scan runs, because playback now has a connection of its own. Reading from a share adjusts to how fast the network answers, and a NAS that limits sign-ins no longer refuses Mornye while it is already connected.
 - **Settings opens on your settings**: Support Development moved from the top of Settings to sit beside About, and its row no longer shows the monthly goal. The goal and its percentage are still on the Support Development page.
 - **Loved and playlists from Now Playing in the Material style**: The player's menu now starts with *Add to Loved* and *Add to playlist* for the playing song. Before, the Material player had no way to do either without leaving the page.
 
@@ -60,6 +63,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **Downloads of the wrong length**: A downloaded file that runs more than 10 seconds longer or shorter than the song, such as a preview clip or another version, is now deleted, and with *Auto Fallback* on the download moves on to the next service. The player and the download history show each file's real length.
 - **Freezes and crashes on some Android phones**: Mornye now draws with the older renderer on the Pixel 9a and Pixel 10 Pro with Android 17 and on some Infinix and Xiaomi phones, where it could freeze or close.
+- **Queue lost after closing Mornye on iOS**: When you close Mornye from the app switcher and open it again, your queue and the last song in the mini player are back. Before, the queue was empty every time.
 - **Songs keep playing while lyrics are saved on Android**: Saving online lyrics into the file of the playing song, in a folder you chose, could stop playback. The lyrics are now written without interrupting it, and a paused song gets them even after the app restarts.
 - **Mac app closing by itself**: Mornye on macOS could close when the system's accessibility features asked about a part of the window that was already gone. It now leaves such parts out and sends a fresh description.
 - **Discord status on Android**: Showing what you play on Discord no longer holds up the screen, so it cannot make Mornye stutter or stop responding.
@@ -86,6 +90,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 - **Empty band under the lyrics in the Mornye style**: When the lyrics hide the player's controls, the lines now run to the bottom edge of the screen. They used to stop short of it and leave an empty band there, on a phone held upright or on its side.
 - **Lyrics running behind the song in the Mornye style**: A lyric line now lights up as it is sung. It used to start brightening only when the line began, so it stood out about a fifth of a second late and the lyrics seemed to lag behind the music. Lines timed word by word also come into focus sooner.
 - **Lyrics of the song before**: A song played on another device over Link no longer shows the lyrics file of the song that played before it. Thanks @nousernameavailable1.
+- **Song endings with the New playback engine**: On Android, the last moment of a song is now kept until it has played, so a song you skip to near its end finishes properly and the next one starts.
+- **Keyboard coming back in the Library**: After you hide the keyboard of the Library's search with Back, switching between list and grid or clearing the search no longer opens it again.
 
 ## [5.5.1] - 2026-12-06
 
