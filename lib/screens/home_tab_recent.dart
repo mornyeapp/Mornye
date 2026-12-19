@@ -33,7 +33,7 @@ extension _HomeTabRecentUI on _HomeTabState {
           )
         else if (view.uniqueItems.isNotEmpty)
           SliverPadding(
-            // Material phone rows reach the page edges; they pad themselves.
+            // Material phone rows are one connected run that sets its edges.
             padding:
                 (_homeMaterialPhone(context)
                     ? const EdgeInsets.only(bottom: 8)
@@ -43,13 +43,20 @@ extension _HomeTabRecentUI on _HomeTabState {
               itemCount: view.uniqueItems.length,
               itemBuilder: (context, index) {
                 final item = view.uniqueItems[index];
+                final row = _buildRecentAccessItem(
+                  item,
+                  colorScheme,
+                  view.downloadFilePathByRecentKey,
+                );
                 return KeyedSubtree(
                   key: ValueKey('${item.type.name}:${item.id}'),
-                  child: _buildRecentAccessItem(
-                    item,
-                    colorScheme,
-                    view.downloadFilePathByRecentKey,
-                  ),
+                  child: _homeMaterialPhone(context)
+                      ? ConnectedGroupRow(
+                          index: index,
+                          count: view.uniqueItems.length,
+                          child: row,
+                        )
+                      : row,
                 );
               },
             ),
@@ -111,7 +118,7 @@ extension _HomeTabRecentUI on _HomeTabState {
     }
 
     // A Material phone: the section heading style and a quiet Clear all;
-    // the rows below pad 6 of the 12 under the heading.
+    // the run below starts 4 of the 12 under the heading.
     final phone = _homeMaterialPhone(context);
     return Padding(
       padding:
@@ -167,7 +174,7 @@ extension _HomeTabRecentUI on _HomeTabState {
                 ),
             ],
           ),
-          SizedBox(height: phone ? 6 : 8),
+          const SizedBox(height: 8),
           if (uniqueItems.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
@@ -440,8 +447,9 @@ extension _HomeTabRecentUI on _HomeTabState {
     );
   }
 
-  /// A recent on a Material phone: a plain row on the page with a 52dp
-  /// cover, one quiet supporting line and Dismiss as its one control.
+  /// A recent on a Material phone: a boxed row of the recents' connected
+  /// run with a 52dp cover, one quiet supporting line and Dismiss as its
+  /// one control.
   Widget _buildRecentAccessPhoneRow(
     RecentAccessItem item,
     ColorScheme colorScheme,
@@ -456,7 +464,7 @@ extension _HomeTabRecentUI on _HomeTabState {
         filePath: downloadFilePathByRecentKey[_recentKey(item)],
       ),
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 6),
+        padding: _boxedRowPadding,
         child: Row(
           children: [
             _buildRecentAccessCover(

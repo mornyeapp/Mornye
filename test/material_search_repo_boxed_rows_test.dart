@@ -3,14 +3,26 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/explore_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/providers/track_provider.dart';
+import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/extension_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/fixed_settings.dart';
 import 'support/search_results_fixture.dart';
 
 /// Songs with a preview and a quality, so a row could show every control.
@@ -113,13 +125,151 @@ Future<void> _pumpRepo(
   await tester.pump(const Duration(milliseconds: 800));
 }
 
+class _NoFeed extends ExploreNotifier {
+  @override
+  ExploreState build() => const ExploreState();
+
+  @override
+  Future<void> fetchHomeFeed({bool forceRefresh = false}) async {}
+}
+
+class _History extends DownloadHistoryNotifier {
+  @override
+  DownloadHistoryState build() => DownloadHistoryState();
+}
+
+class _Recents extends RecentAccessNotifier {
+  @override
+  RecentAccessState build() => RecentAccessState(
+    isLoaded: true,
+    items: [
+      for (var i = 0; i < 3; i++)
+        RecentAccessItem(
+          id: 'recent-$i',
+          name: 'Recent $i',
+          type: RecentAccessType.artist,
+          accessedAt: DateTime(2026, 1, 20 - i),
+          providerId: 'example',
+        ),
+    ],
+  );
+}
+
+/// Search on a Material phone with nothing typed, no feed and three
+/// recents.
+Future<void> _pumpRecents(WidgetTester tester) async {
+  tester.view.physicalSize = const Size(393, 852);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  SharedPreferences.setMockInitialValues({});
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        settingsProvider.overrideWith(
+          () => FixedSettingsNotifier(
+            const AppSettings(
+              searchProvider: 'example',
+              hasSearchedBefore: true,
+            ),
+          ),
+        ),
+        extensionProvider.overrideWith(() => SearchFixtureExtensions()),
+        exploreProvider.overrideWith(_NoFeed.new),
+        downloadHistoryProvider.overrideWith(_History.new),
+        downloadHistoryBatchExistsProvider.overrideWith(
+          (ref, request) async => <String>{},
+        ),
+        downloadQueueLookupProvider.overrideWith(
+          (ref) => DownloadQueueState().lookup,
+        ),
+        currentMediaItemProvider.overrideWithBuild(
+          (ref, notifier) => Stream.value(null),
+        ),
+        recentAccessProvider.overrideWith(_Recents.new),
+        trackProvider.overrideWith(SearchFixtureResults.new),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.dark(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: const Scaffold(body: HomeTab(mode: HomeTabMode.search)),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
 /// The row that holds [title]: the nearest [InkWell] above it.
 Finder _rowOf(String title) =>
     find.ancestor(of: find.text(title), matching: find.byType(InkWell)).first;
 
+/// The box of a connected run around the row holding [title]: a filled
+/// [Material] with rounded corners.
+Material _boxOf(WidgetTester tester, String title) => tester.widget<Material>(
+  find
+      .ancestor(
+        of: find.text(title),
+        matching: find.byWidgetPredicate(
+          (w) =>
+              w is Material &&
+              w.color != null &&
+              (w.shape is RoundedRectangleBorder || w.borderRadius != null),
+        ),
+      )
+      .first,
+);
+
+/// Expects the row holding [title] boxed in the quiet group fill, with the
+/// corners of its place in the run.
+void _expectBoxed(
+  WidgetTester tester,
+  String title, {
+  required bool first,
+  required bool last,
+}) {
+  final context = tester.element(find.text(title));
+  final box = _boxOf(tester, title);
+  final shape = box.shape;
+  expect(box.color, settingsGroupColor(context));
+  expect(
+    shape is RoundedRectangleBorder ? shape.borderRadius : box.borderRadius,
+    connectedRowRadius(context, first: first, last: last),
+  );
+}
+
 void main() {
-  testWidgets('a Material phone song result is plain with one trailing '
-      'control', (tester) async {
+  testWidgets('Material phone search results are boxed connected runs', (
+    tester,
+  ) async {
+    await pumpSearchFixture(
+      tester,
+      size: const Size(393, 852),
+      mornye: false,
+      results: _PreviewResults(),
+    );
+    // Each section is one run: large corners at its ends, small between.
+    _expectBoxed(tester, 'Found artist 0', first: true, last: false);
+    _expectBoxed(tester, 'Found artist 1', first: false, last: true);
+    final gap =
+        tester.getTopLeft(_rowOf('Found artist 1')).dy -
+        tester.getBottomLeft(_rowOf('Found artist 0')).dy;
+    expect(gap, 2);
+    // Navigation rows keep their quiet arrow.
+    expect(
+      find.descendant(
+        of: _rowOf('Found album 0'),
+        matching: find.byWidgetPredicate(
+          (w) => w is AppIcon && w.icon == Icons.chevron_right,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material phone song result keeps one trailing control', (
+    tester,
+  ) async {
     await pumpSearchFixture(
       tester,
       size: const Size(393, 852),
@@ -146,20 +296,12 @@ void main() {
       find.descendant(of: row, matching: find.byTooltip('Play preview')),
       findsOneWidget,
     );
-    // Quality is plain text, and no row draws a fill of its own.
+    // Quality is plain text in the one supporting line.
     expect(
       find.descendant(of: row, matching: find.textContaining('24-bit/96kHz')),
       findsOneWidget,
     );
-    final filled = find.ancestor(
-      of: row,
-      matching: find.byWidgetPredicate(
-        (w) => w is Container && w.decoration is BoxDecoration,
-      ),
-    );
-    expect(filled, findsNothing);
-    // Collection rows open their page without a chevron.
-    expect(find.byIcon(Icons.chevron_right), findsNothing);
+    _expectBoxed(tester, 'Found track 0', first: true, last: false);
     expect(tester.takeException(), isNull);
   });
 
@@ -190,12 +332,43 @@ void main() {
     });
   }
 
-  testWidgets('a Material phone Repo row has no version pill or filled group', (
+  testWidgets('Material phone recent searches are one boxed run', (
+    tester,
+  ) async {
+    await _pumpRecents(tester);
+    _expectBoxed(tester, 'Recent 0', first: true, last: false);
+    _expectBoxed(tester, 'Recent 1', first: false, last: false);
+    _expectBoxed(tester, 'Recent 2', first: false, last: true);
+    // Dismiss stays the row's one control.
+    final row = find.ancestor(
+      of: find.text('Recent 0'),
+      matching: find.byType(ConnectedGroupRow),
+    );
+    expect(
+      find.descendant(of: row, matching: find.byType(AppIconButton)),
+      findsOneWidget,
+    );
+    expect(
+      tester
+          .widget<AppIconButton>(
+            find.descendant(of: row, matching: find.byType(AppIconButton)),
+          )
+          .tooltip,
+      'Dismiss',
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material phone Repo row is boxed, with a plain version', (
     tester,
   ) async {
     await _pumpRepo(tester, mornye: false);
     expect(find.byType(ExtensionRow), findsNWidgets(2));
-    expect(find.byType(SliverSettingsGroup), findsNothing);
+    expect(find.byType(SliverSettingsGroup), findsOneWidget);
+    _expectBoxed(tester, 'Example metadata', first: true, last: false);
+    _expectBoxed(tester, 'Example lyrics', first: false, last: true);
+    // Install stays the row's compact tonal pill.
+    expect(find.widgetWithText(FilledButton, 'Install'), findsOneWidget);
     for (final name in ['Example metadata', 'Example lyrics']) {
       final row = find.ancestor(
         of: find.text(name),
@@ -222,6 +395,13 @@ void main() {
   testWidgets('a Material tablet Repo keeps its grouped rows', (tester) async {
     await _pumpRepo(tester, mornye: false, size: const Size(800, 1280));
     expect(find.byType(SliverSettingsGroup), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a Mornye phone Repo keeps its rows on the page', (tester) async {
+    await _pumpRepo(tester, mornye: true);
+    expect(find.byType(ExtensionRow), findsNWidgets(2));
+    expect(find.byType(SliverSettingsGroup), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

@@ -25,6 +25,8 @@ class _ExtensionItem extends StatelessWidget {
     final serviceHealthColor = serviceHealthStatus == null
         ? null
         : extensionHealthColor(context, serviceHealthStatus);
+    // A Material phone keeps the accent off the tiles; errors keep theirs.
+    final neutral = materialPhoneLayout(context) && !hasError;
 
     return ExtensionRow(
       showDivider: showDivider,
@@ -36,9 +38,13 @@ class _ExtensionItem extends StatelessWidget {
               fallbackIcon: hasError ? Icons.error_outline : Icons.extension,
               background: hasError
                   ? colorScheme.errorContainer
+                  : neutral
+                  ? colorScheme.surfaceContainerHigh
                   : colorScheme.primaryContainer,
               foreground: hasError
                   ? colorScheme.error
+                  : neutral
+                  ? colorScheme.onSurfaceVariant
                   : colorScheme.onPrimaryContainer,
             ),
       title: Text(extension.displayName),
