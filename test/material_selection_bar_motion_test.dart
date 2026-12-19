@@ -1,0 +1,175 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/selection_bottom_bar.dart';
+
+final _selecting = ValueNotifier(false);
+final _mounted = ValueNotifier(true);
+
+/// A page that shows its bar while [_selecting] and goes away with
+/// [_mounted].
+class _Page extends StatefulWidget {
+  const _Page();
+
+  @override
+  State<_Page> createState() => _PageState();
+}
+
+class _PageState extends State<_Page> {
+  final _overlay = SelectionOverlayController();
+  var _taps = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _selecting.addListener(_sync);
+  }
+
+  void _sync() {
+    if (_selecting.value) {
+      _overlay.show(
+        context,
+        (_) => SizedBox(
+          height: 150,
+          child: TextButton(
+            onPressed: () => _taps++,
+            child: Text('Bar $_taps'),
+          ),
+        ),
+      );
+    } else {
+      _overlay.hide();
+    }
+  }
+
+  @override
+  void dispose() {
+    _selecting.removeListener(_sync);
+    _overlay.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => const SizedBox.expand();
+}
+
+Widget _shell({bool mornye = false}) {
+  final chromeKey = GlobalKey();
+  return MaterialApp(
+    theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
+    home: SelectionOverlayHost(
+      bottomBarKey: chromeKey,
+      child: Scaffold(
+        body: ValueListenableBuilder(
+          valueListenable: _mounted,
+          builder: (_, mounted, _) =>
+              mounted ? const _Page() : const SizedBox.expand(),
+        ),
+        bottomNavigationBar: SizedBox(
+          key: chromeKey,
+          height: 140,
+          child: const SelectionCoveredChrome(child: Text('Chrome')),
+        ),
+      ),
+    ),
+  );
+}
+
+double _barOpacity(WidgetTester tester) => tester
+    .widget<FadeTransition>(
+      find
+          .descendant(
+            of: find.byType(AnimatedSelectionBottomBar),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    )
+    .opacity
+    .value;
+
+double _chromeOpacity(WidgetTester tester) => tester
+    .widget<FadeTransition>(
+      find.descendant(
+        of: find.byType(SelectionCoveredChrome),
+        matching: find.byType(FadeTransition),
+      ),
+    )
+    .opacity
+    .value;
+
+void main() {
+  setUp(() {
+    MotionPace.speed = 1;
+    _selecting.value = false;
+    _mounted.value = true;
+  });
+
+  testWidgets('a Material phone bar fades out over the chrome as it comes '
+      'back, and takes no taps meanwhile', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_shell());
+    expect(_chromeOpacity(tester), 1);
+
+    _selecting.value = true;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    // The chrome leaves faster than the bar arrives.
+    expect(_chromeOpacity(tester), lessThan(0.8));
+    expect(_barOpacity(tester), lessThan(_chromeOpacity(tester)));
+    await tester.pumpAndSettle();
+    expect(_chromeOpacity(tester), 0);
+    expect(_barOpacity(tester), 1);
+
+    _selecting.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    // Not cut: the bar is still there, on its way out.
+    expect(find.text('Bar 0'), findsOneWidget);
+    expect(_barOpacity(tester), inExclusiveRange(0.3, 1));
+    expect(_chromeOpacity(tester), inExclusiveRange(0, 0.5));
+    await tester.tap(find.text('Bar 0'), warnIfMissed: false);
+    await tester.pumpAndSettle();
+    expect(find.text('Bar 0'), findsNothing);
+    expect(_chromeOpacity(tester), 1);
+
+    // Shown again, the bar was not tapped while it left.
+    _selecting.value = true;
+    await tester.pumpAndSettle();
+    expect(find.text('Bar 0'), findsOneWidget);
+  });
+
+  testWidgets('a bar whose page goes away leaves at once', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_shell());
+    _selecting.value = true;
+    await tester.pumpAndSettle();
+    _mounted.value = false;
+    await tester.pump();
+    await tester.pump();
+    expect(find.byType(AnimatedSelectionBottomBar), findsNothing);
+  });
+
+  testWidgets('Mornye and a tablet keep the instant exit', (tester) async {
+    for (final (size, mornye) in [
+      (const Size(393, 851), true),
+      (const Size(1280, 800), false),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(_shell(mornye: mornye));
+      _selecting.value = true;
+      await tester.pumpAndSettle();
+      _selecting.value = false;
+      await tester.pump();
+      expect(find.byType(AnimatedSelectionBottomBar), findsNothing);
+    }
+    tester.view.reset();
+  });
+}

@@ -1826,28 +1826,30 @@ class _MainShellState extends ConsumerState<MainShell>
       ),
       child: FloatingChrome(
         blur: blur,
-        child: RepaintBoundary(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              if (showBar) const SizedBox(height: FloatingChrome.gap),
-              MiniPlayer(
-                floating: true,
-                bottomPadding: showBar ? FloatingChrome.gap : 0,
-              ),
-              if (showBar)
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: margin),
-                  child: _withSelection(
-                    (index) => FloatingNavigationBar(
-                      selectedIndex: index.clamp(0, maxIndex),
-                      onDestinationSelected: _onNavTap,
-                      destinations: destinations,
-                      blur: blur,
+        child: SelectionCoveredChrome(
+          child: RepaintBoundary(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (showBar) const SizedBox(height: FloatingChrome.gap),
+                MiniPlayer(
+                  floating: true,
+                  bottomPadding: showBar ? FloatingChrome.gap : 0,
+                ),
+                if (showBar)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: margin),
+                    child: _withSelection(
+                      (index) => FloatingNavigationBar(
+                        selectedIndex: index.clamp(0, maxIndex),
+                        onDestinationSelected: _onNavTap,
+                        destinations: destinations,
+                        blur: blur,
+                      ),
                     ),
                   ),
-                ),
-            ],
+              ],
+            ),
           ),
         ),
       ),

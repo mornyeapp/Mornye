@@ -81,6 +81,100 @@ void main() {
       expect(_sliverOpacity(tester), 1);
     });
 
+    testWidgets('a Material phone keeps the skeleton under the content '
+        'until it is solid', (tester) async {
+      tester.view.physicalSize = const Size(412, 915);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var taps = 0;
+      Widget page(bool loading) => _app(
+        CustomScrollView(
+          slivers: [
+            LoadedSliverFadeIn(
+              loading: loading,
+              sliver: SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 300,
+                  child: loading
+                      ? const Text('skeleton')
+                      : TextButton(
+                          onPressed: () => taps++,
+                          child: const Text('loaded'),
+                        ),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+      double opacityOf(String text) => tester
+          .widget<SliverFadeTransition>(
+            find.ancestor(
+              of: find.text(text),
+              matching: find.byType(SliverFadeTransition),
+            ),
+          )
+          .opacity
+          .value;
+
+      await tester.pumpWidget(page(true));
+      await tester.pumpWidget(page(false));
+      // The frame that brings the rows still draws the skeleton almost
+      // whole beneath them, so the boxes they share do not blink out.
+      expect(find.text('skeleton'), findsOneWidget);
+      expect(opacityOf('loaded'), lessThan(0.2));
+      expect(opacityOf('skeleton'), greaterThan(0.95));
+      // Only the content takes taps.
+      await tester.tap(find.text('loaded'), warnIfMissed: false);
+      expect(taps, 1);
+
+      await tester.pump(const Duration(milliseconds: 50));
+      // It leaves as the content arrives, so nothing is left to drop.
+      expect(opacityOf('skeleton'), inExclusiveRange(0, 0.6));
+      await tester.pumpAndSettle();
+      expect(find.text('skeleton'), findsNothing);
+      expect(opacityOf('loaded'), 1);
+    });
+
+    testWidgets('a Material phone dissolves a loaded screen over its '
+        'loading one, which stays whole', (tester) async {
+      for (final (size, phone) in [
+        (const Size(412, 915), true),
+        (const Size(1280, 800), false),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          _app(const SkeletonCrossfade(child: Text('loading'))),
+        );
+        await tester.pumpWidget(
+          _app(const SkeletonCrossfade(child: Center(child: Text('loaded')))),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+        double opacityOf(String text) => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(
+                    of: find.text(text),
+                    matching: find.byType(FadeTransition),
+                  )
+                  .first,
+            )
+            .opacity
+            .value;
+        expect(opacityOf('loaded'), inExclusiveRange(0, 1));
+        if (phone) {
+          expect(opacityOf('loading'), 1);
+        } else {
+          expect(opacityOf('loading'), lessThan(1));
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('loading'), findsNothing);
+      }
+      tester.view.reset();
+    });
+
     testWidgets('reduced motion and a disabled fade cut', (tester) async {
       await tester.pumpWidget(_page(loading: true, reduced: true));
       await tester.pumpWidget(_page(loading: false, reduced: true));
