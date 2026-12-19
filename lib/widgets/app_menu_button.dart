@@ -8,8 +8,11 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
+import 'package:mornye/widgets/desktop/context_menu.dart'
+    show WideMenuTransition, wideMaterialMenuTheme;
 import 'package:mornye/widgets/mornye_context_menu.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialWideLayout;
 
 /// One row of an [AppMenuButton].
 class AppMenuItem<T extends Object> {
@@ -201,12 +204,18 @@ class _ExpressiveMenuAnchorState<T extends Object>
       if (item.selected == true) selectedValue = item.value;
     }
     final themes = InheritedTheme.capture(from: context, to: overlay.context);
+    final position = menu.alignStart
+        ? M3EMenuAnchorPosition.bottomStart
+        : M3EMenuAnchorPosition.bottomEnd;
+    // A tablet's or computer's menu grows out of the anchor and fades out
+    // before it goes, as the right-click menu does.
+    final wide = materialWideLayout(context);
+    final origin = _menuOrigin(anchor, position, Directionality.of(context));
+    var closing = false;
     final popup = M3EMenuPopup<T>(
       anchor: anchor,
       historyRoute: ModalRoute.of(context),
-      position: menu.alignStart
-          ? M3EMenuAnchorPosition.bottomStart
-          : M3EMenuAnchorPosition.bottomEnd,
+      position: position,
       selectedValue: selectedValue,
       themeOverride: appMenuPopupTheme(context),
       children: [
@@ -230,20 +239,27 @@ class _ExpressiveMenuAnchorState<T extends Object>
         if (mounted && value is T) menu.onSelected(value);
       },
       onDismiss: () {},
-      onRemove: _removeMenu,
+      onRemove: wide
+          ? () {
+              if (closing) return;
+              closing = true;
+              _entry?.markNeedsBuild();
+            }
+          : _removeMenu,
     );
     _entry = OverlayEntry(
-      builder: (context) => themes.wrap(
-        MaterialExpressiveScope(
-          // The popup draws its own scrollbar; the app's desktop scroll
-          // behavior would stack a second one beside it.
-          child: ScrollConfiguration(
-            behavior: ScrollConfiguration.of(
-              context,
-            ).copyWith(scrollbars: false),
-            child: popup,
-          ),
-        ),
+      builder: (context) => _menuOverlay(
+        context,
+        themes: themes,
+        popup: wide
+            ? WideMenuTransition(
+                origin: origin,
+                closing: closing,
+                onClosed: _removeMenu,
+                child: popup,
+              )
+            : popup,
+        closing: closing,
       ),
     );
     overlay.insert(_entry!);
@@ -257,11 +273,55 @@ class _ExpressiveMenuAnchorState<T extends Object>
   );
 }
 
+/// The overlay point a menu opening at [position] hangs from on [anchor].
+Offset _menuOrigin(
+  Rect anchor,
+  M3EMenuAnchorPosition position,
+  TextDirection direction,
+) {
+  final (above, start) = switch (position) {
+    M3EMenuAnchorPosition.topStart => (true, true),
+    M3EMenuAnchorPosition.topEnd => (true, false),
+    M3EMenuAnchorPosition.bottomStart => (false, true),
+    _ => (false, false),
+  };
+  final left = start == (direction == TextDirection.ltr);
+  return Offset(
+    left ? anchor.left : anchor.right,
+    above ? anchor.top : anchor.bottom,
+  );
+}
+
+/// A menu popup in its overlay, in the themes of the page that opened it.
+/// A closing menu lets clicks through to the page.
+Widget _menuOverlay(
+  BuildContext context, {
+  required CapturedThemes themes,
+  required Widget popup,
+  required bool closing,
+}) => IgnorePointer(
+  ignoring: closing,
+  child: themes.wrap(
+    MaterialExpressiveScope(
+      // The popup draws its own scrollbar; the app's desktop scroll
+      // behavior would stack a second one beside it.
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
+        child: popup,
+      ),
+    ),
+  ),
+);
+
 /// The expressive popup's theme on the raised neutral tier the reduced-motion
 /// menus use; the package fills it with `surfaceContainerLow`, which barely
-/// lifts off a neutral dark page. [fitted] is a theme from
-/// [menuFittingLabels]. Only Material phones change; the rest keep [fitted].
+/// lifts off a neutral dark page. A tablet or computer takes the wide menu,
+/// one family with the right-click menu. [fitted] is a theme from
+/// [menuFittingLabels]; Mornye and TV keep it.
 M3EMenuTheme? appMenuPopupTheme(BuildContext context, [M3EMenuTheme? fitted]) {
+  if (materialWideLayout(context)) {
+    return wideMaterialMenuTheme(context, fitted);
+  }
   if (!materialPhoneLayout(context)) return fitted;
   return (fitted ??
           M3ETheme.of(context).menuTheme.metricsFor(M3EMenuVariant.vertical))
@@ -416,6 +476,15 @@ Future<T?> showAppMenuPopup<T extends Object>({
     finish(null);
   }
 
+  // A tablet's or computer's menu fades out before it goes.
+  final wide = materialWideLayout(context);
+  var closing = false;
+  void close() {
+    if (closing || removed) return;
+    closing = true;
+    entry.markNeedsBuild();
+  }
+
   final popupPosition = switch ((preferAbove, alignStart)) {
     (true, true) => M3EMenuAnchorPosition.topStart,
     (true, false) => M3EMenuAnchorPosition.topEnd,
@@ -452,16 +521,22 @@ Future<T?> showAppMenuPopup<T extends Object>({
     ],
     onSelected: (value) => finish(value is T ? value : null),
     onDismiss: () => finish(null),
-    onRemove: remove,
+    onRemove: wide ? close : remove,
   );
+  final origin = _menuOrigin(anchor, popupPosition, Directionality.of(context));
   entry = OverlayEntry(
-    builder: (context) => themes.wrap(
-      MaterialExpressiveScope(
-        child: ScrollConfiguration(
-          behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-          child: popup,
-        ),
-      ),
+    builder: (context) => _menuOverlay(
+      context,
+      themes: themes,
+      popup: wide
+          ? WideMenuTransition(
+              origin: origin,
+              closing: closing,
+              onClosed: remove,
+              child: popup,
+            )
+          : popup,
+      closing: closing,
     ),
   );
   overlay.insert(entry);
