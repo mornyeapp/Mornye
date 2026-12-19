@@ -22,6 +22,7 @@ import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show FloatingChrome, FloatingChromeSurface;
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/l10n/l10n.dart';
@@ -773,7 +774,8 @@ class _MaterialPhoneSelectionBarState
           Expanded(
             child: Semantics(
               liveRegion: true,
-              child: Text(
+              // The changed digits roll as songs are picked.
+              child: RollingCountText(
                 l10n.selectionSelected(widget.selectedCount),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,

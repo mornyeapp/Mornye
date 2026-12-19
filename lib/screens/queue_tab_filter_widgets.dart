@@ -32,7 +32,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       padding: EdgeInsets.fromLTRB(edge, 8, edge, phone ? 4 : 8),
       child: Row(
         children: [
-          Text(
+          // A phone's count rolls its changed digits.
+          RollingCountText(
             countText,
             style: Theme.of(context).textTheme.bodyMedium?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,

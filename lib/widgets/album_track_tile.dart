@@ -10,8 +10,10 @@ import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
@@ -267,18 +269,21 @@ class AlbumTrackPlayButton extends StatelessWidget {
     }
     // Material draws a filled tonal icon button: a solid role pair rather
     // than a faded primary container.
+    final glyph = Icon(
+      context.isMornye
+          ? (isPlaying ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill)
+          : (isPlaying ? Icons.pause : Icons.play_arrow),
+      color: context.isMornye
+          ? colorScheme.primary
+          : colorScheme.onSecondaryContainer,
+      size: dense ? 18 : null,
+    );
     return AppIconButton(
       tooltip: isPlaying ? context.l10n.actionPause : context.l10n.tooltipPlay,
       onPressed: onPlay,
-      icon: Icon(
-        context.isMornye
-            ? (isPlaying ? CupertinoIcons.pause_fill : CupertinoIcons.play_fill)
-            : (isPlaying ? Icons.pause : Icons.play_arrow),
-        color: context.isMornye
-            ? colorScheme.primary
-            : colorScheme.onSecondaryContainer,
-        size: dense ? 18 : null,
-      ),
+      icon: materialPhoneLayout(context)
+          ? GlyphSwap(value: isPlaying, child: symbolIconWidget(glyph))
+          : glyph,
       style: IconButton.styleFrom(
         minimumSize: Size.square(dense ? 32 : context.tokens.minTouchTarget),
         padding: dense ? EdgeInsets.zero : null,

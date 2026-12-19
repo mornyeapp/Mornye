@@ -27,6 +27,8 @@ import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/turn_on_change.dart';
 import 'package:mornye/widgets/mornye_playback_time.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
@@ -741,6 +743,22 @@ _watchPlaybackMode(
   );
 }
 
+/// Shuffle and repeat turn once when switched on; repeat's glyph pops when
+/// it changes between all and one. Autoplay keeps its glyph still.
+Widget _modeGlyph(
+  PlayerPlaybackMode mode,
+  bool selected,
+  IconData icon,
+  Widget glyph,
+) {
+  if (mode == PlayerPlaybackMode.autoplay) return glyph;
+  return TurnOnChange(
+    value: selected,
+    when: (_, on) => on == true,
+    child: GlyphSwap(value: icon, child: glyph),
+  );
+}
+
 /// Queue and transport buttons share behavior while keeping independent watches.
 class PlayerPlaybackModeButton extends ConsumerWidget {
   const PlayerPlaybackModeButton({
@@ -808,7 +826,8 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
       iconSize: iconSize,
       selected: selected,
       tooltip: tooltip,
-      icon: Icon(icon),
+      // Converted here: the button converts only a bare Icon.
+      icon: _modeGlyph(mode, selected, icon, symbolIconWidget(Icon(icon))),
       // Each fill takes its own content role: primary on primaryContainer
       // turns white on light gray with a neutral cover scheme.
       foregroundColor: selected
@@ -949,13 +968,18 @@ class _PlaybackModeSegment extends ConsumerWidget {
               customBorder: shape,
               onTap: onPressed,
               child: Center(
-                child: AppIcon(
+                child: _modeGlyph(
+                  mode,
+                  selected,
                   icon,
-                  size: 24,
-                  color: Color.lerp(
-                    colorScheme.onSurfaceVariant,
-                    colorScheme.onPrimaryContainer,
-                    fill,
+                  AppIcon(
+                    icon,
+                    size: 24,
+                    color: Color.lerp(
+                      colorScheme.onSurfaceVariant,
+                      colorScheme.onPrimaryContainer,
+                      fill,
+                    ),
                   ),
                 ),
               ),

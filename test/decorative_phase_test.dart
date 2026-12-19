@@ -171,6 +171,8 @@ void main() {
         await tester.pumpWidget(host);
         await tester.pump();
         expect(DecorativePhase.debugClockRunning, isFalse);
+        // A phone's bars first settle to their rest, in under half a second.
+        await tester.pump(const Duration(milliseconds: 500));
         expect(await _framesInOneSecond(tester), 0);
       }
     });

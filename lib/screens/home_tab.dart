@@ -152,6 +152,7 @@ import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
+import 'package:mornye/widgets/motion/mark_title_intro.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_caption.dart';
@@ -1383,7 +1384,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildHeaderSliver({required String? greeting}) {
-    return AppSliverHeader.tabRoot(
+    final header = AppSliverHeader.tabRoot(
       alignToContent: true,
       contentInset: homeContentInset(context),
       title: widget.mode == HomeTabMode.search
@@ -1406,6 +1407,8 @@ class _HomeTabState extends ConsumerState<HomeTab>
           ? const HomeProfileButton()
           : null,
     );
+    // The app's mark turns into the greeting once after a launch.
+    return greeting == null ? header : MarkTitleIntro(child: header);
   }
 
   Widget _buildHomeIntroSliver({
