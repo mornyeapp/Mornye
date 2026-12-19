@@ -1,0 +1,237 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
+import 'package:mornye/widgets/motion/turn_on_change.dart';
+import 'package:mornye/widgets/now_playing_indicator.dart';
+
+enum _Look { phone, reducedMotion, mornye, tablet }
+
+/// Pumps [build] for [look], then flips its flag and returns the flag.
+Future<ValueNotifier<bool>> _pump(
+  WidgetTester tester,
+  Widget Function(bool on) build, {
+  _Look look = _Look.phone,
+  bool from = false,
+}) async {
+  tester.view.devicePixelRatio = 2.75;
+  // 1455 by 873 points for a tablet; a phone is 393 by 851.
+  tester.view.physicalSize = look == _Look.tablet
+      ? const Size(4000, 2400)
+      : const Size(1080, 2340);
+  addTearDown(tester.view.reset);
+  final flag = ValueNotifier(from);
+  await tester.pumpWidget(
+    MaterialApp(
+      theme: look == _Look.mornye
+          ? MornyeTheme.build(Brightness.dark)
+          : AppTheme.dark(),
+      home: Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: look == _Look.reducedMotion),
+          child: Scaffold(
+            body: Center(
+              child: ValueListenableBuilder(
+                valueListenable: flag,
+                builder: (context, on, _) => build(on),
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  // Lets the theme settle, so only the detail is left to tick.
+  for (var i = 0; i < 30 && tester.binding.transientCallbackCount > 0; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  return flag;
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  for (var i = 0; i < 80 && tester.binding.transientCallbackCount > 0; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
+Widget _playGlyph(bool on) =>
+    GlyphSwap(value: on, child: Icon(on ? Icons.pause : Icons.play_arrow));
+
+void main() {
+  group('GlyphSwap', () {
+    testWidgets('a phone shows both glyphs while one swaps for the other', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, _playGlyph);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(find.byType(Icon), findsOneWidget);
+
+      flag.value = true;
+      await tester.pump();
+      // The old glyph is still whole on the first frame.
+      expect(find.byIcon(Icons.play_arrow), findsOneWidget);
+      expect(find.byIcon(Icons.pause), findsOneWidget);
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+
+      await _settle(tester);
+      expect(find.byIcon(Icons.play_arrow), findsNothing);
+      expect(find.byIcon(Icons.pause), findsOneWidget);
+      expect(
+        find.descendant(
+          of: find.byType(GlyphSwap),
+          matching: find.byType(FadeTransition),
+        ),
+        findsNothing,
+      );
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    testWidgets('a rebuild with the same value does not swap', (tester) async {
+      final flag = await _pump(tester, _playGlyph);
+      flag.value = false;
+      flag.notifyListeners();
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tablet]) {
+      testWidgets('${look.name} swaps at once', (tester) async {
+        final flag = await _pump(tester, _playGlyph, look: look);
+        flag.value = true;
+        await tester.pump();
+        expect(find.byIcon(Icons.play_arrow), findsNothing);
+        expect(find.byIcon(Icons.pause), findsOneWidget);
+        expect(tester.binding.transientCallbackCount, 0);
+      });
+    }
+  });
+
+  group('RollingCountText', () {
+    test('rolls only the characters that changed', () {
+      final step = RollingCountText.changes('26 songs', '27 songs')!;
+      expect(step, hasLength(1));
+      expect(step.single.from, const TextRange(start: 1, end: 2));
+      expect(step.single.to, const TextRange(start: 1, end: 2));
+
+      // A number that gains a digit rolls whole.
+      final carry = RollingCountText.changes('99 songs', '100 songs')!;
+      expect(carry.single.from, const TextRange(start: 0, end: 2));
+      expect(carry.single.to, const TextRange(start: 0, end: 3));
+
+      final grouped = RollingCountText.changes('1,210 songs', '1,209 songs')!;
+      expect(grouped.single.to, const TextRange(start: 3, end: 5));
+
+      expect(RollingCountText.changes('26 songs', '26 songs'), isNull);
+      expect(RollingCountText.changes('Songs', 'Albums'), isNull);
+      expect(RollingCountText.changes('2 of 3', '4'), isNull);
+    });
+
+    Widget count(bool on) => RollingCountText(on ? '27 songs' : '26 songs');
+
+    testWidgets('a phone rolls a new count and rests as plain text', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, count);
+      final rest = tester.getRect(find.text('26 songs'));
+      flag.value = true;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      // The line takes its new text at once; only paint moves.
+      expect(tester.getRect(find.text('27 songs')).topLeft, rest.topLeft);
+      await _settle(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(
+        tester.renderObject(find.text('27 songs')).parent.runtimeType,
+        isNot(
+          predicate<Type>((type) => type.toString() == '_RenderRollingDigits'),
+        ),
+      );
+    });
+
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tablet]) {
+      testWidgets('${look.name} changes the count in place', (tester) async {
+        final flag = await _pump(tester, count, look: look);
+        flag.value = true;
+        await tester.pump();
+        expect(find.text('27 songs'), findsOneWidget);
+        expect(tester.binding.transientCallbackCount, 0);
+      });
+    }
+  });
+
+  group('TurnOnChange', () {
+    Widget mode(bool on) => TurnOnChange(
+      value: on,
+      when: (_, to) => to == true,
+      child: const Icon(Icons.repeat),
+    );
+
+    testWidgets('a phone turns the glyph when the mode turns on only', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, mode);
+      flag.value = true;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await _settle(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      flag.value = false;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tablet]) {
+      testWidgets('${look.name} does not turn', (tester) async {
+        final flag = await _pump(tester, mode, look: look);
+        flag.value = true;
+        await tester.pump();
+        expect(tester.binding.transientCallbackCount, 0);
+      });
+    }
+  });
+
+  group('NowPlayingIndicator', () {
+    tearDown(DecorativePhase.debugResetClock);
+
+    Widget bars(bool on) => NowPlayingIndicator(playing: on);
+
+    testWidgets('a phone settles the bars when paused and stops', (
+      tester,
+    ) async {
+      final flag = await _pump(tester, bars, from: true);
+      flag.value = false;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await _settle(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(DecorativePhase.debugClockRunning, isFalse);
+
+      flag.value = true;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await _settle(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+      flag.value = false;
+      await _settle(tester);
+    });
+
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tablet]) {
+      testWidgets('${look.name} holds the bars where they are', (tester) async {
+        final flag = await _pump(tester, bars, look: look, from: true);
+        flag.value = false;
+        await tester.pump();
+        expect(tester.binding.transientCallbackCount, 0);
+        expect(DecorativePhase.debugClockRunning, isFalse);
+      });
+    }
+  });
+}
