@@ -369,7 +369,7 @@ class TrackCard extends StatelessWidget {
     if (context.isMornye) return _buildCard(context);
     // A selected current row keeps the app's selection fill, so a
     // selection reads as one colour.
-    return _CurrentTrackArtworkTheme(
+    return CurrentTrackArtworkTheme(
       current: isCurrent && !isSelected,
       child: Builder(builder: _buildCard),
     );
@@ -666,18 +666,22 @@ class TrackCard extends StatelessWidget {
 /// in the tree either way, so the row's shape morph and ripple survive the
 /// switch, and it reads the player only while the row is current, so rows
 /// outside a [ProviderScope] still build.
-class _CurrentTrackArtworkTheme extends StatefulWidget {
-  const _CurrentTrackArtworkTheme({required this.current, required this.child});
+class CurrentTrackArtworkTheme extends StatefulWidget {
+  const CurrentTrackArtworkTheme({
+    super.key,
+    required this.current,
+    required this.child,
+  });
 
   final bool current;
   final Widget child;
 
   @override
-  State<_CurrentTrackArtworkTheme> createState() =>
+  State<CurrentTrackArtworkTheme> createState() =>
       _CurrentTrackArtworkThemeState();
 }
 
-class _CurrentTrackArtworkThemeState extends State<_CurrentTrackArtworkTheme> {
+class _CurrentTrackArtworkThemeState extends State<CurrentTrackArtworkTheme> {
   ProviderSubscription<String?>? _subscription;
   String? _artUri;
 
@@ -688,7 +692,7 @@ class _CurrentTrackArtworkThemeState extends State<_CurrentTrackArtworkTheme> {
   }
 
   @override
-  void didUpdateWidget(_CurrentTrackArtworkTheme oldWidget) {
+  void didUpdateWidget(CurrentTrackArtworkTheme oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.current != widget.current) _listen();
   }
