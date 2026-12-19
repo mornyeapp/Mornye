@@ -271,27 +271,34 @@ extension _QueueTabNavigation on _QueueTabState {
     Navigator.of(context).push(route).then((_) => _searchFocusNode.unfocus());
   }
 
+  /// Opens [page] out of the cell just tapped, when one was.
+  void _openFromCell(Widget page) => _navigateWithUnfocus(
+    cardPageRoute<void>(
+      Navigator.of(context),
+      (_) => page,
+      card: takeTappedCard(),
+    ),
+  );
+
   void _navigateToDownloadedAlbum(_GroupedAlbum album) {
-    _navigateWithUnfocus(
-      slidePageRoute(
-        page: album.mixedAlbumKey != null
-            ? LibraryMixScreen.album(
-                album: LibraryBrowseEntry(
-                  source: 'mixed',
-                  key: album.mixedAlbumKey!,
-                  name: album.albumName,
-                  artist: album.artistName,
-                  cover: album.coverUrl,
-                  samplePath: album.sampleFilePath,
-                  trackCount: album.displayTrackCount,
-                ),
-              )
-            : DownloadedAlbumScreen(
-                albumName: album.albumName,
-                artistName: album.artistName,
-                coverUrl: album.coverUrl,
+    _openFromCell(
+      album.mixedAlbumKey != null
+          ? LibraryMixScreen.album(
+              album: LibraryBrowseEntry(
+                source: 'mixed',
+                key: album.mixedAlbumKey!,
+                name: album.albumName,
+                artist: album.artistName,
+                cover: album.coverUrl,
+                samplePath: album.sampleFilePath,
+                trackCount: album.displayTrackCount,
               ),
-      ),
+            )
+          : DownloadedAlbumScreen(
+              albumName: album.albumName,
+              artistName: album.artistName,
+              coverUrl: album.coverUrl,
+            ),
     );
   }
 
@@ -329,17 +336,15 @@ extension _QueueTabNavigation on _QueueTabState {
   void _navigateToLocalAlbum(_GroupedLocalAlbum album) {
     Future<List<LocalLibraryItem>> loadTracks() => _loadLocalAlbumTracks(album);
 
-    _navigateWithUnfocus(
-      slidePageRoute(
-        page: LocalAlbumScreen(
-          albumName: album.albumName,
-          artistName: album.artistName,
-          coverPath: album.coverPath,
-          tracks: album.tracks,
-          loadTracks: album.tracks.isEmpty && album.displayTrackCount > 0
-              ? loadTracks
-              : null,
-        ),
+    _openFromCell(
+      LocalAlbumScreen(
+        albumName: album.albumName,
+        artistName: album.artistName,
+        coverPath: album.coverPath,
+        tracks: album.tracks,
+        loadTracks: album.tracks.isEmpty && album.displayTrackCount > 0
+            ? loadTracks
+            : null,
       ),
     );
   }
@@ -365,38 +370,26 @@ extension _QueueTabNavigation on _QueueTabState {
   }
 
   void _openWishlistFolder() {
-    _navigateWithUnfocus(
-      SteadyPageRoute(
-        builder: (_) => const LibraryTracksFolderScreen(
-          mode: LibraryTracksFolderMode.wishlist,
-        ),
-      ),
+    _openFromCell(
+      const LibraryTracksFolderScreen(mode: LibraryTracksFolderMode.wishlist),
     );
   }
 
   void _openLovedFolder() {
-    _navigateWithUnfocus(
-      SteadyPageRoute(
-        builder: (_) => const LibraryTracksFolderScreen(
-          mode: LibraryTracksFolderMode.loved,
-        ),
-      ),
+    _openFromCell(
+      const LibraryTracksFolderScreen(mode: LibraryTracksFolderMode.loved),
     );
   }
 
   void _openFavoriteArtistsFolder() {
-    _navigateWithUnfocus(
-      SteadyPageRoute(builder: (_) => const FavoriteArtistsScreen()),
-    );
+    _openFromCell(const FavoriteArtistsScreen());
   }
 
   void _openPlaylistById(String playlistId) {
-    _navigateWithUnfocus(
-      SteadyPageRoute(
-        builder: (_) => LibraryTracksFolderScreen(
-          mode: LibraryTracksFolderMode.playlist,
-          playlistId: playlistId,
-        ),
+    _openFromCell(
+      LibraryTracksFolderScreen(
+        mode: LibraryTracksFolderMode.playlist,
+        playlistId: playlistId,
       ),
     );
   }

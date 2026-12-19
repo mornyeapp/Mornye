@@ -338,16 +338,11 @@ class TrackListSkeleton extends StatelessWidget {
         ),
       );
     }
+    // The loaded rows' compact cover, on a phone too.
     return _MaterialTrackSkeletonRun(
       itemCount: itemCount,
       underHeader: underHeader,
-      leading: materialPhoneLayout(context)
-          ? const SkeletonBox(
-              width: materialRowCoverSize,
-              height: materialRowCoverSize,
-              borderRadius: materialRowCoverRadius,
-            )
-          : const SkeletonBox(width: 48, height: 48, borderRadius: 8),
+      leading: const SkeletonBox(width: 48, height: 48, borderRadius: 8),
     );
   }
 }
@@ -386,7 +381,7 @@ class _MaterialTrackSkeletonRun extends StatelessWidget {
 
 /// One Material track row with leading art or number, two text lines and
 /// the preview and options buttons: a filled row of a connected list, as
-/// dense as a phone's [TrackCard] there. Only the placeholders shimmer.
+/// tall as the loaded [TrackCard] there. Only the placeholders shimmer.
 class _MaterialTrackSkeleton extends StatelessWidget {
   const _MaterialTrackSkeleton({
     required this.index,
@@ -406,21 +401,16 @@ class _MaterialTrackSkeleton extends StatelessWidget {
     final last = index == count - 1;
     final fill = settingsGroupColor(context);
     return Container(
-      // The margin, fill and corners of a [TrackCardSegment] row, with a
-      // phone's dense padding.
+      // The margin, fill, corners and padding of a [TrackCardSegment] row; a
+      // phone's is as tall as its loaded row, 72dp.
       margin: EdgeInsets.fromLTRB(
         tokens.gapLg,
         first ? tokens.gapXs : 1,
         tokens.gapLg,
         last ? tokens.gapXs : 1,
       ),
-      padding: plain
-          ? EdgeInsets.symmetric(
-              horizontal: tokens.gapMd,
-              vertical: tokens.gapSm,
-            )
-          : EdgeInsets.all(tokens.gapMd),
-      height: plain ? materialRowCoverSize + 2 * tokens.gapSm : null,
+      padding: EdgeInsets.all(tokens.gapMd),
+      height: plain ? tokens.minTouchTarget + 2 * tokens.gapMd : null,
       decoration: BoxDecoration(
         color: fill,
         borderRadius: connectedRowRadius(context, first: first, last: last),

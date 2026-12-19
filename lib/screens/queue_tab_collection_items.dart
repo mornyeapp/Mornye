@@ -737,18 +737,22 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       excludeSemantics: true,
       onTap: onTap,
       onLongPress: onLongPress,
-      // It gives under a press, as Home's shelf tiles do.
-      child: ExpressivePressable.builder(
-        builder: (context, pressed) => ShelfTileInk(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          onHighlightChanged: pressed,
-          borderRadius: BorderRadius.circular(materialTileCoverRadius),
-          child: _phoneCollectionCaption(
-            theme,
-            cover: cover,
-            title: title,
-            countLabel: countLabel,
+      // It gives under a press, as Home's shelf tiles do, and its page grows
+      // out of it.
+      child: MornyeZoomSource(
+        radius: materialTileCoverRadius,
+        child: ExpressivePressable.builder(
+          builder: (context, pressed) => ShelfTileInk(
+            onTap: onTap,
+            onLongPress: onLongPress,
+            onHighlightChanged: pressed,
+            borderRadius: BorderRadius.circular(materialTileCoverRadius),
+            child: _phoneCollectionCaption(
+              theme,
+              cover: cover,
+              title: title,
+              countLabel: countLabel,
+            ),
           ),
         ),
       ),

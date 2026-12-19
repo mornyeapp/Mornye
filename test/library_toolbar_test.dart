@@ -37,6 +37,7 @@ import 'package:mornye/services/library_search.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
     show MornyeActionCapsule;
@@ -612,6 +613,34 @@ void main() {
     final song = tester.element(find.text('Song 0'));
     expect(GlassBackdropGroup.keyOf(song), isNull);
     expect(BackdropGroup.of(song), isNull);
+  });
+
+  testWidgets('a Material phone playlist page grows out of its cell', (
+    tester,
+  ) async {
+    final now = DateTime(2026);
+    await pumpLibrary(
+      tester,
+      size: const Size(390, 844),
+      dates: const [],
+      withQueueItem: false,
+      librarySection: 'playlists',
+      playlists: [
+        UserPlaylistCollection(
+          id: 'remote-playlist',
+          name: 'Example saved playlist',
+          createdAt: now,
+          updatedAt: now,
+          tracks: const [],
+        ),
+      ],
+    );
+    await tester.tap(find.text('Example saved playlist'));
+    await tester.pumpAndSettle();
+    expect(
+      ModalRoute.of(tester.element(find.byType(LibraryTracksFolderScreen))),
+      isA<MaterialCardPageRoute<void>>(),
+    );
   });
 
   for (final desktop in [false, true]) {
