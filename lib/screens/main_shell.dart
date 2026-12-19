@@ -245,7 +245,17 @@ class _MainShellState extends ConsumerState<MainShell>
   bool get _settingsTab => shellSettingsIsTab(
     mornye: _indexStyleMornye ?? false,
     showRadio: ref.read(settingsProvider).showsRadioTab,
+    phone: _phoneLayout,
   );
+
+  /// Whether the window has the phone layout, noted in [build] without
+  /// depending on the window size; [_mobileScaffold] rebuilds on a change.
+  late bool _phoneLayout = _readPhoneLayout();
+
+  bool _readPhoneLayout() {
+    final media = context.getInheritedWidgetOfExactType<MediaQuery>()?.data;
+    return media != null && shellPhoneLayout(media.size);
+  }
 
   /// The destinations of the bar, rail or sidebar, in order.
   List<ShellTab> _tabOrder(AppSettings settings) => shellTabOrder(
@@ -737,7 +747,7 @@ class _MainShellState extends ConsumerState<MainShell>
   /// Jumps to the page of [_currentIndex] and fades it in.
   void _showCurrentTabPage() {
     _tabLeaving = false;
-    if (_pageController.hasClients) _pageController.jumpToPage(_currentIndex);
+    _jumpToPage(_currentIndex);
     _playTabFadeThrough();
     _tabExitController.value = 1;
   }
@@ -776,7 +786,23 @@ class _MainShellState extends ConsumerState<MainShell>
       ..forward(from: 0);
   }
 
+  bool _jumpingToPage = false;
+
+  /// Shows [page] of the tab view. A page added since the last layout is
+  /// past the old extent, where the jump reports the clamped page; the
+  /// shell has picked the page already, so that report is ignored.
+  void _jumpToPage(int page) {
+    if (!_pageController.hasClients) return;
+    _jumpingToPage = true;
+    try {
+      _pageController.jumpToPage(page);
+    } finally {
+      _jumpingToPage = false;
+    }
+  }
+
   void _onPageChanged(int index) {
+    if (_jumpingToPage) return;
     _mornyeChrome.expand();
     if (_currentIndex != index) {
       ref.read(previewPlayerProvider.notifier).stop();
@@ -1180,9 +1206,11 @@ class _MainShellState extends ConsumerState<MainShell>
     final heroAnimationsEnabled = ref.watch(
       settingsProvider.select((s) => s.heroAnimationsEnabled),
     );
+    _phoneLayout = _readPhoneLayout();
     final settingsTab = shellSettingsIsTab(
       mornye: context.isMornye,
       showRadio: showRadio,
+      phone: _phoneLayout,
     );
     final order = shellTabOrder(
       showRadio: showRadio,
@@ -1511,7 +1539,8 @@ class _MainShellState extends ConsumerState<MainShell>
                     ),
                     label: l10n.mornyeSearch,
                   ),
-          // Only TV lists Settings here; phones open it from the profile.
+          // TV and Material tablets list Settings here; phones open it from
+          // Home's profile button.
           ShellTab.settings =>
             mornye
                 ? NavigationDestination(
@@ -1539,7 +1568,15 @@ class _MainShellState extends ConsumerState<MainShell>
     required int maxIndex,
   }) {
     final screenSize = MediaQuery.sizeOf(context);
-    final isTablet = screenSize.shortestSide >= 600;
+    final phone = shellPhoneLayout(screenSize);
+    final isTablet = !phone;
+    // A tablet lists Settings where a phone does not: build the destinations
+    // again once the window crosses over.
+    if (phone != _phoneLayout) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && _readPhoneLayout() != _phoneLayout) setState(() {});
+      });
+    }
     // Material follows its expanded window class: landscape tablets get the
     // rail, portrait tablets keep the bottom bar. Mornye keeps a bottom tab
     // bar on tablets, compact and centered once the window is expanded, and
@@ -1668,6 +1705,15 @@ class _MainShellState extends ConsumerState<MainShell>
             );
           }
           final blurEnabled = ref.watch(backdropBlurEnabledProvider);
+          if (phone) {
+            return _floatingChrome(
+              context,
+              destinations: destinations,
+              maxIndex: maxIndex,
+              showBar: !useNavigationRail,
+              blur: blurEnabled,
+            );
+          }
           // The mini player and the bar read as one surface, so the bar
           // takes the playing track's artwork scheme too; with nothing
           // playing both keep the app scheme. Only this scope listens
@@ -1753,6 +1799,56 @@ class _MainShellState extends ConsumerState<MainShell>
             ),
           );
         },
+      ),
+    );
+  }
+
+  /// A Material phone's chrome: the mini player and the navigation bar
+  /// float as two shapes in the app scheme, without the cover's colours.
+  Widget _floatingChrome(
+    BuildContext context, {
+    required List<NavigationDestination> destinations,
+    required int maxIndex,
+    required bool showBar,
+    required bool blur,
+  }) {
+    final dark = Theme.of(context).colorScheme.brightness == Brightness.dark;
+    const margin = FloatingChrome.sideMargin;
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // The gesture area shows the page colour the chrome fades into.
+      value: SystemUiOverlayStyle(
+        systemNavigationBarColor: Colors.transparent,
+        systemNavigationBarDividerColor: Colors.transparent,
+        systemNavigationBarIconBrightness: dark
+            ? Brightness.light
+            : Brightness.dark,
+        systemNavigationBarContrastEnforced: false,
+      ),
+      child: FloatingChrome(
+        child: RepaintBoundary(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (showBar) const SizedBox(height: FloatingChrome.gap),
+              MiniPlayer(
+                floating: true,
+                bottomPadding: showBar ? FloatingChrome.gap : 0,
+              ),
+              if (showBar)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: margin),
+                  child: _withSelection(
+                    (index) => FloatingNavigationBar(
+                      selectedIndex: index.clamp(0, maxIndex),
+                      onDestinationSelected: _onNavTap,
+                      destinations: destinations,
+                      blur: blur,
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
       ),
     );
   }

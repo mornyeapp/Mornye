@@ -43,6 +43,8 @@ import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/tooltip_finder.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const backend = MethodChannel('com.zarz.mornye/backend');
@@ -89,15 +91,15 @@ void main() {
       searchProvider: 'example',
       hasSearchedBefore: true,
     ),
+    Size? size,
   }) async {
     // Whether the Mornye style is on; a test may change it while it runs.
     final mornyeStyle = style ?? ValueNotifier(mornye);
     if (style == null) addTearDown(mornyeStyle.dispose);
     debugDesktopPlatformOverride = desktop;
     debugDesktopTitleBarInContentOverride = false;
-    tester.view.physicalSize = desktop
-        ? const Size(1280, 800)
-        : const Size(430, 932);
+    tester.view.physicalSize =
+        size ?? (desktop ? const Size(1280, 800) : const Size(430, 932));
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final router = GoRouter(
@@ -441,16 +443,22 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('trying the Mornye style on a phone and coming back returns to '
-      'Settings', (tester) async {
+  testWidgets('trying the Mornye style on a tablet and coming back returns '
+      'to Settings', (tester) async {
     final style = ValueNotifier(false);
     addTearDown(style.dispose);
-    await pumpShell(tester, desktop: false, mornye: false, style: style);
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      style: style,
+      size: _portraitTablet,
+    );
     ShellNavigationService.requestTab(ShellTab.settings);
     await settle(tester);
     expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
 
-    // Mornye phones have no Settings destination, so Home shows meanwhile.
+    // Mornye has no Settings destination, so Home shows meanwhile.
     style.value = true;
     await settle(tester);
     style.value = false;
@@ -549,12 +557,14 @@ void main() {
       await settle(tester);
       final home = tester.state(find.byType(HomeTab, skipOffstage: false));
       final library = tester.state(find.byType(QueueTab, skipOffstage: false));
+      // A phone opens Settings as a page, so the Store stands in for it.
+      final other = desktop ? ShellTab.settings : ShellTab.repository;
 
       // Two requests in one frame, then one per frame mid-fade.
-      ShellNavigationService.requestTab(ShellTab.settings);
+      ShellNavigationService.requestTab(other);
       ShellNavigationService.requestTab(ShellTab.home);
       await tester.pump();
-      for (final tab in [ShellTab.library, ShellTab.settings, ShellTab.home]) {
+      for (final tab in [ShellTab.library, other, ShellTab.home]) {
         ShellNavigationService.requestTab(tab);
         await tester.pump(const Duration(milliseconds: 16));
       }
@@ -580,7 +590,7 @@ void main() {
   for (final mornye in [true, false]) {
     final opens = mornye
         ? 'Mornye opens a page sheet once'
-        : 'Material switches to the tab';
+        : 'Material opens a page once';
     testWidgets('Settings on a phone: $opens', (tester) async {
       await pumpShell(tester, desktop: false, mornye: mornye);
       ShellNavigationService.requestTab(ShellTab.settings);
@@ -597,10 +607,129 @@ void main() {
         expect(find.byType(MornyePageSheetHeader), findsNothing);
         expect(find.byType(SettingsTab), findsOneWidget);
         expect(find.byType(HomeTab), findsNothing);
+        // A second request while the page is open does nothing.
+        ShellNavigationService.requestTab(ShellTab.settings);
+        await settle(tester);
+        expect(find.byType(SettingsTab), findsOneWidget);
+        // Back returns to Home, whose tab never changed.
+        Navigator.of(tester.element(find.byType(SettingsTab))).pop();
+        await settle(tester);
+        expect(find.byType(SettingsTab), findsNothing);
+        expect(find.byType(HomeTab).hitTestable(), findsOneWidget);
       }
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Material phone opens Settings from Home, not the bar', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: false);
+    final bar = find.byType(FloatingNavigationBar);
+    expect(bar, findsOneWidget);
+    expect(find.byType(ExpressiveNavigationBar), findsNothing);
+    expect(
+      find.descendant(of: bar, matching: findByTooltip('Settings')),
+      findsNothing,
+    );
+    expect(
+      tester
+          .widget<FloatingNavigationBar>(bar)
+          .destinations
+          .map((d) => d.label),
+      ['Home', 'Library', 'Repo', 'Search'],
+    );
+    await tester.tap(find.byType(HomeProfileButton));
+    await settle(tester);
+    await settle(tester);
+    expect(find.byType(SettingsTab).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the floating bar labels only the selected destination', (
+    tester,
+  ) async {
+    final semantics = tester.ensureSemantics();
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      settings: const AppSettings(
+        searchProvider: 'example',
+        hasSearchedBefore: true,
+        showRadioTab: true,
+      ),
+    );
+    final bar = find.byType(FloatingNavigationBar);
+    Finder label(String text) =>
+        find.descendant(of: bar, matching: find.text(text));
+    final labels = tester
+        .widget<FloatingNavigationBar>(bar)
+        .destinations
+        .map((d) => d.label)
+        .toList();
+    expect(labels, hasLength(5));
+    for (final (index, text) in labels.indexed) {
+      expect(label(text), index == 0 ? findsOneWidget : findsNothing);
+      // Every destination keeps its tooltip and a 48 dp target.
+      final target = find.descendant(of: bar, matching: findByTooltip(text));
+      expect(target, findsOneWidget);
+      expect(tester.getSize(target).width, greaterThanOrEqualTo(48));
+      expect(tester.getSize(target).height, greaterThanOrEqualTo(48));
+    }
+    expect(
+      tester.getSemantics(
+        find.descendant(of: bar, matching: findByTooltip('Library')),
+      ),
+      isSemantics(label: 'Library', isButton: true, isSelected: false),
+    );
+
+    ShellNavigationService.requestTab(ShellTab.library);
+    await settle(tester);
+    expect(label('Home'), findsNothing);
+    expect(label('Library'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    semantics.dispose();
+  });
+
+  testWidgets('the floating bar fits five destinations on a 360 dp phone at '
+      'text scale 1.3', (tester) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.3;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      size: const Size(360, 760),
+      settings: const AppSettings(
+        searchProvider: 'example',
+        hasSearchedBefore: true,
+        showRadioTab: true,
+      ),
+    );
+    final bar = find.byType(FloatingNavigationBar);
+    expect(tester.getSize(bar), const Size(336, 64));
+    for (final tab in [ShellTab.library, ShellTab.repository, ShellTab.home]) {
+      ShellNavigationService.requestTab(tab);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    }
+  });
+
+  testWidgets('a Mornye phone keeps its own bar', (tester) async {
+    await pumpShell(tester, desktop: false, mornye: true);
+    expect(find.byType(MornyeBottomBar), findsOneWidget);
+    expect(find.byType(FloatingNavigationBar), findsNothing);
+    expect(find.byType(FloatingChrome), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(MornyeBottomBar),
+        matching: find.text('Library'),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'rapid Mornye tab returns keep the player and badges live on a low-end phone',
@@ -775,9 +904,14 @@ void main() {
     expect(clippedShell, findsNothing);
   });
 
-  testWidgets('the Radio tab takes the place of Settings on a Material phone '
+  testWidgets('the Radio tab takes the place of Settings on a Material tablet '
       'and gives it back', (tester) async {
-    await pumpShell(tester, desktop: false, mornye: false);
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      size: _portraitTablet,
+    );
     final bar = find.byType(ExpressiveNavigationBar);
     Finder destination(String label) =>
         find.descendant(of: bar, matching: find.text(label));
@@ -820,27 +954,35 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a tab opened on purpose stays when Radio goes away', (
-    tester,
-  ) async {
-    await pumpShell(tester, desktop: false, mornye: false);
-    final settings = ProviderScope.containerOf(
-      tester.element(find.byType(MainShell)),
-    ).read(settingsProvider.notifier);
-    settings.setShowRadioTab(true);
-    await settle(tester);
-    ShellNavigationService.requestTab(ShellTab.search);
-    await settle(tester);
-    final search = ShellNavigationService.activeTabNavigator();
-    expect(search, isNotNull);
+  for (final (device, size) in [('phone', null), ('tablet', _portraitTablet)]) {
+    testWidgets(
+      'a tab opened on purpose stays when Radio goes away ($device)',
+      (tester) async {
+        await pumpShell(tester, desktop: false, mornye: false, size: size);
+        final settings = ProviderScope.containerOf(
+          tester.element(find.byType(MainShell)),
+        ).read(settingsProvider.notifier);
+        settings.setShowRadioTab(true);
+        await settle(tester);
+        // On a phone Radio adds a page past the old last one.
+        ShellNavigationService.requestTab(ShellTab.search);
+        await settle(tester);
+        final search = ShellNavigationService.activeTabNavigator();
+        expect(search, isNotNull);
+        expect(
+          search,
+          same(ShellNavigationService.searchTabNavigatorKey.currentState),
+        );
 
-    settings.setShowRadioTab(false);
-    await settle(tester);
-    await settle(tester);
-    expect(ShellNavigationService.activeTabNavigator(), same(search));
-    expect(find.byType(SettingsTab).hitTestable(), findsNothing);
-    expect(tester.takeException(), isNull);
-  });
+        settings.setShowRadioTab(false);
+        await settle(tester);
+        await settle(tester);
+        expect(ShellNavigationService.activeTabNavigator(), same(search));
+        expect(find.byType(SettingsTab).hitTestable(), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   /// The widget [type]'s state built last; a new instance means its state
   /// built again.
@@ -955,9 +1097,7 @@ void main() {
       );
       await settle(tester);
       final probe = tester.element(find.byType(_ProbePage));
-      final bar = find.byType(
-        mornye ? MornyeBottomBar : ExpressiveNavigationBar,
-      );
+      final bar = find.byType(mornye ? MornyeBottomBar : FloatingNavigationBar);
       expect(bar, findsOneWidget);
       expect(find.byType(ExpressiveNavigationRail), findsNothing);
 
@@ -996,10 +1136,12 @@ void main() {
     addTearDown(() => PlayerArtworkTheme.debugPalette = null);
     final items = StreamController<MediaItem?>.broadcast();
     addTearDown(items.close);
+    // A tablet keeps the artwork-tinted bar; phones float in the app scheme.
     await pumpShell(
       tester,
       desktop: false,
       mornye: false,
+      size: _portraitTablet,
       items: items.stream,
       settings: AppSettings(
         searchProvider: 'example',
@@ -1103,7 +1245,86 @@ void main() {
   ) async {
     await checkBarFills(tester, blur: false, translucent: true);
   });
+
+  for (final blur in [false, true]) {
+    testWidgets('the floating phone chrome keeps the app scheme on song '
+        'change (blur: $blur)', (tester) async {
+      PlayerArtworkTheme.debugPalette = _Palette({
+        '/covers/a.jpg': ColorScheme.fromSeed(
+          seedColor: Colors.teal,
+          brightness: Brightness.dark,
+        ),
+      });
+      addTearDown(() => PlayerArtworkTheme.debugPalette = null);
+      final items = StreamController<MediaItem?>.broadcast();
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: false,
+        items: items.stream,
+        settings: AppSettings(
+          searchProvider: 'example',
+          hasSearchedBefore: true,
+          forceBackdropBlur: blur,
+        ),
+      );
+      items.add(
+        MediaItem(
+          id: 'a',
+          title: 'Song a',
+          artist: 'Artist',
+          duration: const Duration(minutes: 3),
+          artUri: Uri.file('/covers/a.jpg'),
+        ),
+      );
+      await settle(tester);
+      final app = Theme.of(tester.element(find.byType(MainShell))).colorScheme;
+      final bar = find.byType(FloatingNavigationBar);
+      final mini = find.byType(MiniPlayer);
+      expect(
+        find.ancestor(of: bar, matching: find.byType(PlayerArtworkTheme)),
+        findsNothing,
+      );
+      for (final part in [bar, mini]) {
+        expect(Theme.of(tester.element(part)).colorScheme, app);
+        final surface = find.descendant(
+          of: part,
+          matching: find.byType(FloatingChromeSurface),
+        );
+        expect(surface, findsOneWidget);
+        final fill = tester
+            .widget<ColoredBox>(
+              find
+                  .descendant(of: surface, matching: find.byType(ColoredBox))
+                  .first,
+            )
+            .color;
+        expect(
+          fill,
+          blur
+              ? app.surfaceContainerHigh.withValues(alpha: 0.92)
+              : app.surfaceContainerHigh,
+        );
+      }
+      // Two shapes 12 dp from the sides with an 8 dp gap between them.
+      final card = tester.getRect(
+        find.descendant(of: mini, matching: find.byType(FloatingChromeSurface)),
+      );
+      final stadium = tester.getRect(bar);
+      expect(stadium.height, FloatingNavigationBar.height);
+      expect(card.height, 64);
+      expect(stadium.top - card.bottom, FloatingChrome.gap);
+      expect(card.left, FloatingChrome.sideMargin);
+      expect(stadium.left, FloatingChrome.sideMargin);
+      expect(stadium.bottom, 932 - FloatingChrome.bottomMargin);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
+
+/// A portrait tablet: the bar, not the rail, and Settings as a destination.
+const _portraitTablet = Size(800, 1280);
 
 /// Answers each cover's scheme at once, without decoding an image.
 class _Palette extends PlayerArtworkPalette {

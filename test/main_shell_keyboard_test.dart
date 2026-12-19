@@ -29,6 +29,8 @@ import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/tooltip_finder.dart';
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const backend = MethodChannel('com.zarz.mornye/backend');
@@ -163,9 +165,10 @@ void main() {
         matching: find.byType(CustomScrollView),
       );
       final scroll = page(HomeTabMode.browse);
-      final bar = find.byType(ExpressiveNavigationBar);
+      final bar = find.byType(FloatingNavigationBar);
+      // Only the selected destination shows its label; each keeps a tooltip.
       Finder destination(String label) =>
-          find.descendant(of: bar, matching: find.text(label));
+          find.descendant(of: bar, matching: findByTooltip(label));
       expect(find.text('Continue listening'), findsOneWidget);
       expect(find.text('Shortcuts'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
@@ -210,12 +213,14 @@ void main() {
       expect(viewport.position.pixels, greaterThan(0));
       tester.view.physicalSize = const Size(430, 932);
       await tester.pump();
-      await tester.tap(destination('Settings'));
+      // Settings opens from Home's profile button, not the bar.
+      expect(destination('Settings'), findsNothing);
+      await tester.tap(destination('Library'));
       await settleFrames();
-      expect(tester.widget<ExpressiveNavigationBar>(bar).selectedIndex, 4);
+      expect(tester.widget<FloatingNavigationBar>(bar).selectedIndex, 1);
       await tester.tap(destination('Home'));
       await settleFrames();
-      expect(tester.widget<ExpressiveNavigationBar>(bar).selectedIndex, 0);
+      expect(tester.widget<FloatingNavigationBar>(bar).selectedIndex, 0);
       expect(tester.getRect(scroll).bottom, 932);
       expect(tester.takeException(), isNull);
     },
