@@ -591,9 +591,12 @@ Future<T?> showAppModalBottomSheet<T>({
     isScrollControlled: isScrollControlled,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
-    // From a page sheet, a sheet covers the whole screen, not the page sheet.
+    // From a page sheet, a sheet covers the whole screen, not the page sheet;
+    // in the refreshed Material style it covers the floating chrome too.
     useRootNavigator:
-        useRootNavigator || MornyePageSheetScope.maybeOf(context) != null,
+        useRootNavigator ||
+        MornyePageSheetScope.maybeOf(context) != null ||
+        materialRefreshedLayout(context),
     useSafeArea: useSafeArea,
     showDragHandle: showDragHandle,
     constraints: constraints,
