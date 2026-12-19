@@ -17226,6 +17226,14 @@
   "@playbackControlsHint": {
     "description": "One plain line under Controls and headphones on the phone Playback page"
   },
+  "playbackControlsComputer": "Controls",
+  "@playbackControlsComputer": {
+    "description": "Title of the computer settings page for skip buttons and what plays when nothing is queued; a computer has no headphone or vibration settings"
+  },
+  "playbackControlsComputerHint": "Skip buttons and what plays with nothing queued",
+  "@playbackControlsComputerHint": {
+    "description": "One plain line under Controls on the computer Playback page"
+  },
   "playbackAccounts": "Connected accounts",
   "@playbackAccounts": {
     "description": "Heading over Discord, Last.fm, Libre.fm and ListenBrainz on the phone Playback page"
