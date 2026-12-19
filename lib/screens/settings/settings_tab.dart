@@ -50,6 +50,7 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 
@@ -98,6 +99,7 @@ class _Destination {
     required this.title,
     required this.subtitle,
     required this.pageBuilder,
+    this.hint,
     this.keywords = const [],
     this.searchEntries = const [],
     this.beta = false,
@@ -109,6 +111,10 @@ class _Destination {
   final String title;
   final String subtitle;
   final Widget Function() pageBuilder;
+
+  /// The plain line a Material phone shows under the title, when it says
+  /// more than [subtitle] does.
+  final String? hint;
 
   /// Marks the entry with a Beta tag in the phone list. The desktop category
   /// column is too narrow for it, so those pages show the tag themselves.
@@ -133,9 +139,12 @@ class _SearchResult {
 
 /// Destinations that stay visually connected inside one settings card.
 class _Group {
-  const _Group({required this.destinations});
+  const _Group({required this.destinations, this.title});
 
   final List<_Destination> destinations;
+
+  /// The heading a Material phone shows over the card.
+  final String? title;
 }
 
 /// Opens Settings as a page sheet, as Mornye phones and tablets show it.
@@ -213,8 +222,8 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     super.dispose();
   }
 
-  /// Related destinations share one card; whitespace separates each group
-  /// without adding section labels that compete with the page title.
+  /// Related destinations share one card. A Material phone names each group
+  /// over its card; elsewhere whitespace alone separates them.
   List<_Group> _groups(BuildContext context) {
     final l10n = context.l10n;
     final settings = ref.read(settingsProvider);
@@ -250,6 +259,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.purple,
       title: l10n.settingsAppearance,
       subtitle: l10n.settingsAppearanceSubtitle,
+      hint: l10n.settingsAppearanceHint,
       keywords: const [
         'theme',
         'dark',
@@ -272,6 +282,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       subtitle: builtInPlayer
           ? l10n.settingsPlaybackSubtitle
           : l10n.settingsPlaybackExternalSubtitle,
+      hint: builtInPlayer ? l10n.settingsPlaybackHint : null,
       keywords: const ['player', 'audio', 'playback', 'pemutaran'],
       searchEntries: searchCatalog.playback,
       pageBuilder: () => const PlaybackSettingsPage(),
@@ -282,6 +293,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.cyan,
       title: l10n.settingsLyrics,
       subtitle: l10n.settingsLyricsSubtitle,
+      hint: l10n.settingsLyricsHint,
       keywords: const ['lrc', 'synced', 'provider'],
       searchEntries: searchCatalog.lyrics,
       pageBuilder: () => const LyricsSettingsPage(),
@@ -302,6 +314,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.blue,
       title: l10n.settingsLocalLibrary,
       subtitle: l10n.settingsLocalLibrarySubtitle,
+      hint: l10n.settingsLocalLibraryHint,
       keywords: const ['scan', 'local', 'duplicate'],
       searchEntries: searchCatalog.library,
       pageBuilder: () => const LibrarySettingsPage(),
@@ -312,6 +325,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.blueGrey,
       title: l10n.networkStorage,
       subtitle: 'SMB · WebDAV · HTTP(S) · Subsonic',
+      hint: l10n.networkStorageHint,
       keywords: const ['nas', 'server', 'network', 'smb', 'webdav', 'http'],
       pageBuilder: () => const NetworkStorageScreen(),
     );
@@ -364,6 +378,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.green,
       title: l10n.settingsDownload,
       subtitle: l10n.settingsDownloadSubtitle,
+      hint: l10n.settingsDownloadHint,
       keywords: const [
         'quality',
         'flac',
@@ -382,6 +397,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.teal,
       title: l10n.settingsExtensions,
       subtitle: l10n.settingsExtensionsSubtitle,
+      hint: l10n.settingsExtensionsHint,
       keywords: const ['plugin', 'provider', 'priority', 'store'],
       searchEntries: searchCatalog.extensions,
       pageBuilder: () => const ExtensionsPage(),
@@ -392,6 +408,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.orange,
       title: l10n.settingsFiles,
       subtitle: l10n.settingsFilesSubtitle,
+      hint: l10n.settingsFilesHint,
       keywords: const [
         'saf',
         'storage',
@@ -409,6 +426,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.amber,
       title: l10n.settingsMetadata,
       subtitle: l10n.settingsMetadataSubtitle,
+      hint: l10n.settingsMetadataHint,
       keywords: const ['tag', 'cover', 'artwork', 'isrc', 'provider'],
       searchEntries: searchCatalog.metadata,
       pageBuilder: () => const MetadataSettingsPage(),
@@ -419,6 +437,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.blueGrey,
       title: l10n.settingsApp,
       subtitle: l10n.settingsAppSubtitle,
+      hint: l10n.settingsAppHint,
       keywords: const ['update', 'channel', 'debug', 'logging'],
       searchEntries: searchCatalog.app,
       pageBuilder: () => const AppSettingsPage(),
@@ -440,6 +459,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.indigo,
       title: l10n.settingsCache,
       subtitle: l10n.settingsCacheSubtitle,
+      hint: l10n.settingsCacheHint,
       keywords: const ['clear', 'space', 'image', 'temp'],
       searchEntries: searchCatalog.cache,
       pageBuilder: () => const CacheManagementPage(),
@@ -460,6 +480,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       iconColor: Colors.brown,
       title: l10n.logTitle,
       subtitle: l10n.settingsLogsSubtitle,
+      hint: l10n.settingsLogsHint,
       keywords: const ['debug', 'error', 'report'],
       searchEntries: searchCatalog.logs,
       pageBuilder: () => const LogScreen(),
@@ -475,22 +496,41 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       pageBuilder: () => const AboutPage(),
     );
     final sources = _Group(
+      title: l10n.settingsGroupYourMusic,
       destinations: [library, networkStorage, ?link, ?linkDesktop],
     );
     final groups = [
       if (builtInPlayer) ...[
-        _Group(destinations: [appearance, playback, lyrics, spoken]),
+        _Group(
+          title: l10n.settingsGroupLookAndSound,
+          destinations: [appearance, playback, lyrics, spoken],
+        ),
         sources,
-        _Group(destinations: [download, extensions, files, metadata]),
+        _Group(
+          title: l10n.settingsGroupDownloads,
+          destinations: [download, extensions, files, metadata],
+        ),
       ] else ...[
         // Download focus: what shapes a download leads the list.
-        _Group(destinations: [download, files, metadata, lyrics, extensions]),
+        _Group(
+          title: l10n.settingsGroupDownloads,
+          destinations: [download, files, metadata, lyrics, extensions],
+        ),
         sources,
-        _Group(destinations: [appearance, playback]),
+        _Group(
+          title: l10n.settingsGroupLookAndSound,
+          destinations: [appearance, playback],
+        ),
       ],
-      _Group(destinations: [app, ?keyboard, cache, backup]),
+      _Group(
+        title: l10n.settingsGroupAppAndData,
+        destinations: [app, ?keyboard, cache, backup],
+      ),
       // Support sits with the pages about the app, after the settings.
-      _Group(destinations: [logs, donate, about]),
+      _Group(
+        title: l10n.settingsGroupHelp,
+        destinations: [logs, donate, about],
+      ),
     ];
     // The list changes with the player choice; the open category stays open.
     final previous = _cachedGroups;
@@ -609,6 +649,26 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           ? null
           : destination.subtitle,
       showDivider: showDivider,
+      onTap: () => _navigateTo(context, destination.pageBuilder()),
+    );
+  }
+
+  /// A Material phone's row: a round badge, the title and one plain line.
+  Widget _categoryRowFor(_Destination destination) {
+    if (_isPlayerChoice(destination)) {
+      return SettingsCategoryRow(
+        key: const ValueKey('settings-player-choice'),
+        icon: destination.icon,
+        title: context.l10n.sectionPlayer,
+        description: context.l10n.libraryExternalPlayer,
+        onTap: _choosePlayer,
+      );
+    }
+    return SettingsCategoryRow(
+      icon: destination.icon,
+      title: destination.title,
+      titleTrailing: destination.beta ? const BetaBadge() : null,
+      description: destination.hint ?? destination.subtitle,
       onTap: () => _navigateTo(context, destination.pageBuilder()),
     );
   }
@@ -1007,16 +1067,37 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
 
     final List<Widget> body;
     if (query.isEmpty) {
-      Widget card(_Group group) => SettingsGroup(
-        margin: margin,
-        children: [
-          for (var i = 0; i < group.destinations.length; i++)
-            _itemFor(
-              group.destinations[i],
-              showDivider: i != group.destinations.length - 1,
-            ),
-        ],
-      );
+      final phone = materialPhoneLayout(context);
+      Widget card(_Group group) {
+        if (phone) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (group.title case final title?)
+                SettingsSectionHeader(title: title),
+              SettingsGroup(
+                margin: margin,
+                connected: true,
+                children: [
+                  for (final destination in group.destinations)
+                    _categoryRowFor(destination),
+                ],
+              ),
+            ],
+          );
+        }
+        return SettingsGroup(
+          margin: margin,
+          children: [
+            for (var i = 0; i < group.destinations.length; i++)
+              _itemFor(
+                group.destinations[i],
+                showDivider: i != group.destinations.length - 1,
+              ),
+          ],
+        );
+      }
 
       // Material's taller rows leave whole groups beyond the viewport.
       // The shorter Mornye rows often fit in the viewport and its cache.
