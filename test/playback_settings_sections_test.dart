@@ -59,10 +59,12 @@ Future<void> _expectLanded(WidgetTester tester, String label) async {
 
 void main() {
   final l10n = lookupAppLocalizations(const Locale('en'));
+  // The catalog a Material phone searches.
   final labels = {
     for (final entry in SettingsSearchCatalog(
       l10n,
       androidAudio: true,
+      mornye: false,
     ).playback)
       entry.targetLabel,
   };
@@ -70,13 +72,7 @@ void main() {
   setUp(() => debugAndroidAudioSettingsOverride = true);
   tearDown(() => debugAndroidAudioSettingsOverride = null);
 
-  // Mornye rows: a Material page has never shown them.
-  final mornyeOnly = {
-    l10n.playerMovingBackground,
-    l10n.motionArtworkFullScreen,
-  };
-
-  for (final label in labels.difference(mornyeOnly)) {
+  for (final label in labels) {
     for (final cover in ['default', 'fullscreen']) {
       testWidgets('a search for "$label" lands on it on a phone ($cover)', (
         tester,
