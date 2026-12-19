@@ -1453,6 +1453,18 @@ class SettingsSearchCatalog {
            keywords: const ['search cache'],
          ),
          SettingsSearchEntry(
+           icon: Icons.image_search_outlined,
+           title: l10n.cacheRepairArtwork,
+           subtitle: l10n.cacheRepairArtworkDesc,
+           keywords: const [
+             'artwork',
+             'album cover',
+             'csv',
+             'playlist',
+             'sampul',
+           ],
+         ),
+         SettingsSearchEntry(
            icon: Icons.cleaning_services_outlined,
            title: l10n.cacheCleanupUnused,
            subtitle: l10n.cacheCleanupUnusedDesc,

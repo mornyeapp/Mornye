@@ -5167,6 +5167,18 @@
   "@cacheSectionMaintenance": {
     "description": "Section header for cleanup actions"
   },
+  "cacheRepairArtwork": "Repair missing artwork",
+  "cacheRepairArtworkDesc": "Fill missing covers in downloads and playlists using your music files or the original CSV. Existing covers and audio files stay unchanged.",
+  "cacheRepairArtworkCsv": "Choose CSV",
+  "cacheRepairArtworkLocal": "Use downloads",
+  "cacheRepairArtworkNoImages": "No image URLs found. Choose a CSV with an Album Image URL column.",
+  "cacheRepairArtworkResult": "Artwork restored in {downloads} downloads and {entries} playlist entries.",
+  "@cacheRepairArtworkResult": {
+    "placeholders": {
+      "downloads": {"type": "int"},
+      "entries": {"type": "int"}
+    }
+  },
   "cacheAppDirectory": "App cache directory",
   "@cacheAppDirectory": {
     "description": "Cache item title for app cache directory"

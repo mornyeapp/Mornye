@@ -158,10 +158,18 @@ class CsvImportService {
       var tracks = await resolveLink(link);
       if (tracks != null && tracks.isNotEmpty) {
         final isrc = row.isrc?.trim() ?? '';
-        if (tracks.length == 1 &&
-            isrc.isNotEmpty &&
-            (tracks.single.isrc?.trim() ?? '').isEmpty) {
-          tracks = [tracks.single.copyWith(isrc: isrc)];
+        if (tracks.length == 1) {
+          final track = tracks.single;
+          tracks = [
+            track.copyWith(
+              isrc: isrc.isNotEmpty && (track.isrc?.trim() ?? '').isEmpty
+                  ? isrc
+                  : null,
+              coverUrl: (track.coverUrl?.trim() ?? '').isEmpty
+                  ? row.coverUrl
+                  : null,
+            ),
+          ];
         }
         // A playlist would cost one search per song, so it keeps its covers.
         final albums = {for (final track in tracks) track.albumId?.trim()};
@@ -445,6 +453,18 @@ class CsvImportService {
     return folded.replaceAll(_nonWord, ' ').trim();
   }
 
+  static String? _csvCover(String? value) {
+    if (value == null ||
+        !(value.startsWith('https://') || value.startsWith('http://')) ||
+        value.contains(RegExp(r'\s'))) {
+      return null;
+    }
+    final uri = Uri.tryParse(value);
+    return uri != null && uri.host.isNotEmpty && uri.userInfo.isEmpty
+        ? value
+        : null;
+  }
+
   static List<Track> _parseCsv(String content, {int? idSeed}) {
     final List<Track> tracks = [];
     final lines = content.split(_lineSplitPattern);
@@ -512,7 +532,14 @@ class CsvImportService {
             albumName: albumName ?? 'Unknown Album',
             isrc: isrc,
             duration: 0,
-            coverUrl: null,
+            coverUrl: _csvCover(
+              getVal([
+                'album image url',
+                'cover url',
+                'cover_url',
+                'artwork url',
+              ]),
+            ),
           ),
         );
       }

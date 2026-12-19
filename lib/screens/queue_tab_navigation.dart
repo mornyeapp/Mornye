@@ -443,23 +443,22 @@ extension _QueueTabNavigation on _QueueTabState {
       history: HistoryDatabase.instance,
     );
 
-    Widget image(String? cover) => cover == null
-        ? placeholder
-        : LocalOrNetworkCoverImage(
-            url: cover,
-            width: size,
-            height: size,
-            borderRadius: borderRadius,
-            localCacheWidth: cacheExtent,
-            networkCacheWidth: cacheExtent,
-            fadeInDuration: Duration.zero,
-            placeholder: (_) => placeholder,
-            findSongFile:
-                (customCoverPath == null || customCoverPath.isEmpty) &&
-                    playlist.trackCount > 0
-                ? findSongFile
-                : null,
-          );
+    Widget image(String? cover) => LocalOrNetworkCoverImage(
+      key: ValueKey(playlist.id),
+      url: cover ?? '',
+      width: size,
+      height: size,
+      borderRadius: borderRadius,
+      localCacheWidth: cacheExtent,
+      networkCacheWidth: cacheExtent,
+      fadeInDuration: Duration.zero,
+      placeholder: (_) => placeholder,
+      findSongFile:
+          (customCoverPath == null || customCoverPath.isEmpty) &&
+              playlist.trackCount > 0
+          ? findSongFile
+          : null,
+    );
 
     if ((customCoverPath != null && customCoverPath.isNotEmpty) ||
         collectionCoverIsPortable(cover) ||

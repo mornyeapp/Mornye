@@ -3709,6 +3709,12 @@
   "@cacheSectionMaintenance": {
     "description": "Section header for cleanup actions"
   },
+  "cacheRepairArtwork": "Recuperar carátulas faltantes",
+  "cacheRepairArtworkDesc": "Completa las carátulas de descargas y listas con tus archivos de música o el CSV original. Se conservan las carátulas existentes y el audio.",
+  "cacheRepairArtworkCsv": "Elegir CSV",
+  "cacheRepairArtworkLocal": "Usar descargas",
+  "cacheRepairArtworkNoImages": "No se encontraron imágenes. Elige un CSV con una columna Album Image URL.",
+  "cacheRepairArtworkResult": "Se recuperaron carátulas de {downloads} descargas y {entries} entradas de listas.",
   "cacheAppDirectory": "Directorio de caché",
   "@cacheAppDirectory": {
     "description": "Cache item title for app cache directory"

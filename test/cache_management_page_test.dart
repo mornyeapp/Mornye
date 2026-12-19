@@ -168,6 +168,12 @@ void main() {
             false,
           ),
           (
+            Icons.image_search_outlined,
+            l10n.cacheRepairArtwork,
+            l10n.cacheRepairArtworkDesc,
+            true,
+          ),
+          (
             Icons.cleaning_services_outlined,
             l10n.cacheCleanupUnused,
             // One line: the row once repeated itself in other words.
@@ -177,8 +183,15 @@ void main() {
         ],
       );
       for (final row in rows) {
+        if (row.title == l10n.cacheRepairArtwork) continue;
         expect(row.trailing, isA<ExpressiveButton>(), reason: row.title);
       }
+      await tester.tap(find.text(l10n.cacheRepairArtwork));
+      await tester.pumpAndSettle();
+      expect(find.text(l10n.cacheRepairArtworkCsv), findsOneWidget);
+      expect(find.text(l10n.cacheRepairArtworkLocal), findsOneWidget);
+      await tester.tap(find.text(l10n.dialogCancel));
+      await tester.pumpAndSettle();
       // The total counts every sized row, audio analysis and motion included.
       expect(
         find.text(

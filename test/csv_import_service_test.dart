@@ -136,6 +136,23 @@ void main() {
   Future<List<Map<String, dynamic>>> noLookup(String query, int limit) async =>
       fail('unexpected provider lookup for "$query"');
 
+  test('one linked song without artwork keeps the CSV image', () async {
+    const image = 'https://example.test/saved.jpg';
+    final input = row('https://example.test/song').copyWith(coverUrl: image);
+    final result = await CsvImportService.enrichTracksMetadata(
+      [input],
+      resolveLink: (_) async => [row('resolved')],
+      lookup: noLookup,
+    );
+    expect(result.single.coverUrl, image);
+    final album = await CsvImportService.enrichTracksMetadata(
+      [input],
+      resolveLink: (_) async => [row('one'), row('two')],
+      lookup: noLookup,
+    );
+    expect(album.map((t) => t.coverUrl), [null, null]);
+  });
+
   test('link rows resolve in CSV order and expand collections', () async {
     final asked = <String>[];
     final lookups = <String>[];

@@ -459,18 +459,15 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     if (context.isMornye && isDesktopPlatform) {
       // A computer's list row: a 34 pt cover, 13 pt title, 11 pt gray line.
       final gray = Theme.of(context).colorScheme.onSurfaceVariant;
-      final hasCover = hit.cover?.isNotEmpty == true;
       Widget emptyCover(BuildContext context) => ColoredBox(
         color: Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.08),
         child: Center(child: Icon(icon, size: 16, color: gray)),
       );
-      final art = hasCover
-          ? LocalOrNetworkCoverImage(
-              url: hit.cover!,
-              placeholder: emptyCover,
-              songFile: hit.samplePath,
-            )
-          : emptyCover(context);
+      final art = LocalOrNetworkCoverImage(
+        url: hit.cover ?? '',
+        placeholder: emptyCover,
+        songFile: hit.samplePath,
+      );
       Widget row({MediaPlaybackUi? playback}) => Builder(
         key: playback == null ? key : null,
         builder: (context) => Padding(
@@ -535,13 +532,11 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
             ),
             child: SizedBox.square(
               dimension: 52,
-              child: hit.cover?.isNotEmpty == true
-                  ? LocalOrNetworkCoverImage(
-                      url: hit.cover!,
-                      placeholder: fallback,
-                      songFile: hit.samplePath,
-                    )
-                  : fallback(context),
+              child: LocalOrNetworkCoverImage(
+                url: hit.cover ?? '',
+                placeholder: fallback,
+                songFile: hit.samplePath,
+              ),
             ),
           ),
           title: hit.title,
@@ -794,13 +789,11 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                     children: [
                       ClipRRect(
                         borderRadius: radius,
-                        child: hit.cover?.isNotEmpty == true
-                            ? LocalOrNetworkCoverImage(
-                                url: hit.cover!,
-                                placeholder: fallback,
-                                songFile: hit.samplePath,
-                              )
-                            : fallback(context),
+                        child: LocalOrNetworkCoverImage(
+                          url: hit.cover ?? '',
+                          placeholder: fallback,
+                          songFile: hit.samplePath,
+                        ),
                       ),
                       if (selected) ...[
                         ClipRRect(

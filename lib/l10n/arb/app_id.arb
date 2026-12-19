@@ -4123,6 +4123,12 @@
   "@cacheSectionMaintenance": {
     "description": "Section header for cleanup actions"
   },
+  "cacheRepairArtwork": "Pulihkan sampul yang hilang",
+  "cacheRepairArtworkDesc": "Lengkapi sampul di unduhan dan playlist dari file musik atau CSV asli. Sampul yang sudah ada dan file audio tetap utuh.",
+  "cacheRepairArtworkCsv": "Pilih CSV",
+  "cacheRepairArtworkLocal": "Gunakan unduhan",
+  "cacheRepairArtworkNoImages": "URL gambar tidak ditemukan. Pilih CSV dengan kolom Album Image URL.",
+  "cacheRepairArtworkResult": "Sampul dipulihkan untuk {downloads} unduhan dan {entries} entri playlist.",
   "cacheAppDirectory": "Folder cache aplikasi",
   "@cacheAppDirectory": {
     "description": "Cache item title for app cache directory"

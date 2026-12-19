@@ -495,7 +495,12 @@ Future<({List<Track> tracks, int matched})> matchPlaylistImport(
       tracks.add(entries[i].track);
     } else {
       matched++;
-      tracks.add(_localTrack(LocalLibraryItem.fromJson(row)));
+      final local = _localTrack(LocalLibraryItem.fromJson(row));
+      tracks.add(
+        (local.coverUrl?.trim() ?? '').isEmpty
+            ? local.copyWith(coverUrl: entries[i].track.coverUrl)
+            : local,
+      );
     }
   }
   _log.i(
