@@ -228,26 +228,28 @@ class _RadioBrowsePageState extends State<_RadioBrowsePage> {
   }
 
   Widget _row(BuildContext context, _BrowseEntry entry) {
-    final tokens = context.tokens;
     final colors = Theme.of(context).colorScheme;
+    // A phone boxes the rows with the media pages' 52dp tiles.
+    final size = mediaRowCoverSize(context);
     return TrackCard(
-      style: collectionTrackCardStyle(context),
+      style: mediaRowStyle(context),
       leading: ClipRRect(
-        borderRadius: tokens.borderRadiusThumb,
+        borderRadius: mediaRowCoverRadius(context),
         child: SizedBox.square(
-          dimension: tokens.coverList,
+          dimension: size,
           child: ColoredBox(
             color: colors.surfaceContainerHighest,
             child: Center(
               child: AppIcon.adaptive(
                 widget.icon,
-                size: tokens.coverList * 0.45,
+                size: size * 0.45,
                 color: colors.onSurfaceVariant,
               ),
             ),
           ),
         ),
       ),
+      leadingWidth: materialPhoneLayout(context) ? size : null,
       title: entry.label,
       subtitle: Text(
         context.l10n.radioStationCount(entry.count),

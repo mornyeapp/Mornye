@@ -28,6 +28,13 @@ import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show RadioSectionHeading;
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart'
+    show
+        TrackCard,
+        TrackCardSegment,
+        TrackCardStyle,
+        materialRowCoverRadius,
+        materialRowCoverSize;
 
 class WeeklyReleasesScreen extends ConsumerStatefulWidget {
   const WeeklyReleasesScreen({super.key, this.days = 7});
@@ -88,7 +95,26 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(context.l10n.weeklyReleasesDescription),
+                          // A phone sets the note quietly under the
+                          // title's 24.
+                          if (materialPhoneLayout(context))
+                            Padding(
+                              padding: const EdgeInsetsDirectional.only(
+                                start: 8,
+                                end: 8,
+                              ),
+                              child: Text(
+                                context.l10n.weeklyReleasesDescription,
+                                style: Theme.of(context).textTheme.bodyMedium
+                                    ?.copyWith(
+                                      color: Theme.of(
+                                        context,
+                                      ).colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            )
+                          else
+                            Text(context.l10n.weeklyReleasesDescription),
                           const SizedBox(height: 16),
                           SettingsSegmentedChoice<int>(
                             selected: _days,
@@ -163,9 +189,18 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
                             itemCount: releases.length,
                             separatorBuilder: (_, _) => context.isMornye
                                 ? const Divider(height: 1, indent: 88)
+                                : materialPhoneLayout(context)
+                                ? const SizedBox.shrink()
                                 : const SizedBox(height: 2),
                             itemBuilder: (context, index) {
                               final release = releases[index];
+                              if (materialPhoneLayout(context)) {
+                                return _PhoneReleaseRow(
+                                  release: release,
+                                  index: index,
+                                  count: releases.length,
+                                );
+                              }
                               final tile = ListTile(
                                 leading: release.coverUrl == null
                                     ? const SizedBox(
@@ -495,6 +530,75 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
 }
 
 const _periods = [7, 30];
+
+/// A release on a Material phone: a row of the boxed run with the 52dp
+/// cover, the artist and the date on one line.
+class _PhoneReleaseRow extends StatelessWidget {
+  const _PhoneReleaseRow({
+    required this.release,
+    required this.index,
+    required this.count,
+  });
+
+  final WeeklyRelease release;
+  final int index;
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(materialRowCoverRadius);
+    final cover = release.coverUrl;
+    final date = DateFormat.yMMMd(
+      Localizations.localeOf(context).toLanguageTag(),
+    ).format(release.date);
+    return TrackCardSegment.at(
+      index: index,
+      count: count,
+      child: TrackCard(
+        style: TrackCardStyle.filled,
+        leading: cover == null
+            ? ClipRRect(
+                borderRadius: radius,
+                child: SizedBox.square(
+                  dimension: materialRowCoverSize,
+                  child: ColoredBox(
+                    color: colors.surfaceContainerHighest,
+                    child: Center(
+                      child: AppIcon.adaptive(
+                        Icons.album_outlined,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : CachedCoverImage(
+                imageUrl: cover,
+                width: materialRowCoverSize,
+                height: materialRowCoverSize,
+                borderRadius: radius,
+              ),
+        leadingWidth: materialRowCoverSize,
+        leadingRadius: radius,
+        title: release.name,
+        subtitle: Text(
+          '${release.artist} · $date',
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+        ),
+        onTap: () => navigateToAlbum(
+          context,
+          albumName: release.name,
+          albumId: release.id,
+          artistName: release.artist,
+          coverUrl: release.coverUrl,
+          extensionId: release.providerId,
+        ),
+      ),
+    );
+  }
+}
 
 /// [releases] by the week they came out in, newest week first; a week
 /// starts on the locale's [firstDay] (0 is Sunday).

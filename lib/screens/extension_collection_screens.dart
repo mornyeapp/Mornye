@@ -23,6 +23,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
 import 'package:mornye/widgets/desktop/detail_header.dart';
@@ -255,17 +256,30 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
         ),
       );
     }
+    final card = ErrorCard(
+      error: error ?? '',
+      colorScheme: Theme.of(context).colorScheme,
+      onRetry: onRetry,
+    );
+    // A phone keeps the large title of the page it failed to open, with the
+    // notice under it.
+    if (materialPhoneLayout(context)) {
+      return Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            AppSliverHeader.page(title: title),
+            SliverPadding(
+              padding: const EdgeInsets.all(16),
+              sliver: SliverToBoxAdapter(child: card),
+            ),
+          ],
+        ),
+      );
+    }
     return Scaffold(
       appBar: AppBar(title: Text(title)),
       body: Center(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: ErrorCard(
-            error: error ?? '',
-            colorScheme: Theme.of(context).colorScheme,
-            onRetry: onRetry,
-          ),
-        ),
+        child: Padding(padding: const EdgeInsets.all(16), child: card),
       ),
     );
   }

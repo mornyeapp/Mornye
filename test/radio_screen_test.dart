@@ -188,6 +188,18 @@ void main() {
         );
         expect(find.text('Jazz'), findsOneWidget);
         expect(find.text('News'), findsOneWidget);
+        // A Material phone boxes them with the 52dp tiles of the media rows.
+        final row = tester.widget<TrackCard>(
+          find.ancestor(
+            of: find.text('Jazz'),
+            matching: find.byType(TrackCard),
+          ),
+        );
+        expect(
+          row.style,
+          mornye ? isNot(TrackCardStyle.filled) : TrackCardStyle.filled,
+        );
+        if (!mornye) expect(row.leadingWidth, materialRowCoverSize);
 
         await tester.enterText(find.byType(EditableText), 'ne');
         await tester.pumpAndSettle();
