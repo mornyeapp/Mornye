@@ -334,11 +334,10 @@ void main() {
         // The shelf scrolls sideways, so the last show is not built yet.
         expect(find.text('Show 6'), findsNothing);
 
-        if (mornye) {
-          await tester.tap(find.text('Your shows'));
-        } else {
-          await tester.tap(find.text('Show all').first);
-        }
+        // A Material phone's heading opens it too, with a chevron for
+        // Show all.
+        expect(find.text('Show all'), findsNothing);
+        await tester.tap(find.text('Your shows'));
         await tester.pumpAndSettle();
         expect(find.byType(PodcastShowsScreen), findsOneWidget);
         expect(find.text('Show 6'), findsOneWidget);

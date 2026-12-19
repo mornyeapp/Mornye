@@ -31,7 +31,13 @@ import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
-import 'package:mornye/widgets/radio/radio_common.dart' show radioPageInset;
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show
+        mediaRowCoverRadius,
+        mediaRowCoverSize,
+        mediaRowStyle,
+        radioHeadingInset,
+        radioPageInset;
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -278,11 +284,20 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
         AppRefreshIndicator.sliver(enabled: hasFolders),
         if (!widget.showHeader && hasFolders)
           SliverToBoxAdapter(
-            child: _PagerToolbar(
-              inset: gutter,
-              count: count,
-              more: tabHeader == null ? _moreButton(withAdd: true) : null,
-            ),
+            child: materialPhoneLayout(context)
+                // The count under the title's 24; More ends on the page
+                // margin, as the search row's buttons on the other pages.
+                ? _PagerToolbar(
+                    inset: radioHeadingInset(context),
+                    endInset: gutter,
+                    count: count,
+                    more: _moreButton(withAdd: true),
+                  )
+                : _PagerToolbar(
+                    inset: gutter,
+                    count: count,
+                    more: tabHeader == null ? _moreButton(withAdd: true) : null,
+                  ),
           ),
         ...body,
         const NavBarSliverSpacer(),
@@ -493,6 +508,10 @@ class _StatusLine extends ConsumerWidget {
     final color = theme.colorScheme.onSurfaceVariant;
     final style = theme.textTheme.bodyMedium?.copyWith(color: color);
     final tokens = context.tokens;
+    // A phone keeps it under the book count, at the title's 24.
+    final inset = materialPhoneLayout(context)
+        ? radioHeadingInset(context)
+        : this.inset;
     if (scan.running) {
       final reading = scan.total > 0;
       return Padding(
@@ -564,6 +583,7 @@ class _PagerToolbar extends StatelessWidget {
     required this.inset,
     required this.count,
     required this.more,
+    this.endInset,
   });
 
   final double inset;
@@ -571,6 +591,9 @@ class _PagerToolbar extends StatelessWidget {
 
   /// Null where the toolbar holds the More button.
   final Widget? more;
+
+  /// The end padding, when not a gap inside [inset].
+  final double? endInset;
 
   @override
   Widget build(BuildContext context) {
@@ -580,7 +603,7 @@ class _PagerToolbar extends StatelessWidget {
       padding: EdgeInsetsDirectional.fromSTEB(
         inset,
         context.tokens.gapSm,
-        inset - context.tokens.gapSm,
+        endInset ?? inset - context.tokens.gapSm,
         0,
       ),
       child: Row(
@@ -643,9 +666,14 @@ class _ContinueRow extends ConsumerWidget {
       );
     }
     return TrackCard(
-      style: collectionTrackCardStyle(context),
-      leading: AudiobookCover(book: book, size: context.tokens.coverList),
+      style: mediaRowStyle(context),
+      leading: AudiobookCover(
+        book: book,
+        size: mediaRowCoverSize(context),
+        radius: mediaRowCoverRadius(context).topLeft.x,
+      ),
       leadingArtwork: true,
+      leadingRadius: mediaRowCoverRadius(context),
       title: book.title,
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -715,7 +743,7 @@ class _BookTile extends ConsumerWidget {
                     AudiobookCover(
                       book: book,
                       size: size,
-                      radius: mornye ? 8 : context.tokens.radiusCover,
+                      radius: audiobookGridRadius(context),
                     ),
                     DesktopHoverPlayButton(
                       tooltip: started

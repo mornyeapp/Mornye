@@ -683,6 +683,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Audiobooks'), findsNothing);
     expect(find.text('1 book'), findsOneWidget);
+    // A phone sets the count under the headings' 24 and ends More on the
+    // page margin.
+    expect(tester.getTopLeft(find.text('1 book')).dx, 24);
+    expect(tester.getTopRight(findByTooltip('Show menu')).dx, 390 - 16);
 
     await tester.tap(findByTooltip('Show menu'));
     await tester.pumpAndSettle();

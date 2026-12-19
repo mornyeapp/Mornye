@@ -7,11 +7,13 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
 import 'package:mornye/widgets/audiobooks/audiobooks_view.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/podcasts/podcasts_view.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// The pages of the Radio tab, in the order its switcher lists them.
 enum RadioTabPage { stations, podcasts, audiobooks }
@@ -32,9 +34,9 @@ IconData radioTabPageIcon(RadioTabPage page, {required bool mornye}) =>
 /// The page the Radio tab shows. A link that opens a show sets it first.
 final radioTabPage = ValueNotifier<RadioTabPage>(RadioTabPage.stations);
 
-/// Live radio, podcasts and audiobooks under one destination. Material
-/// switches them with primary tabs, Mornye with a segmented control, and a
-/// sideways swipe changes the page in both.
+/// Live radio, podcasts and audiobooks under one destination. A Material
+/// phone switches them with pills, a larger Material screen with primary
+/// tabs, Mornye with a segmented control; a sideways swipe works in all.
 class RadioTab extends StatefulWidget {
   const RadioTab({super.key, this.pages});
 
@@ -155,33 +157,36 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                   ? const HomeProfileButton()
                   : null,
             ),
-            SliverToBoxAdapter(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  16 + inset,
-                  mornye ? 8 : 12,
-                  16 + inset,
-                  4,
+            if (materialPhoneLayout(context))
+              SliverToBoxAdapter(child: _phonePills(controller, labels, inset))
+            else
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    16 + inset,
+                    mornye ? 8 : 12,
+                    16 + inset,
+                    4,
+                  ),
+                  child: mornye
+                      ? ValueListenableBuilder<int>(
+                          valueListenable: _nearest,
+                          builder: (context, nearest, _) =>
+                              MornyeSegmentedControl(
+                                labels: labels,
+                                selectedIndex: nearest,
+                                onChanged: (index) => radioTabPage.value =
+                                    RadioTabPage.values[index],
+                              ),
+                        )
+                      : TabBar(
+                          controller: controller,
+                          isScrollable: true,
+                          tabAlignment: TabAlignment.start,
+                          tabs: [for (final label in labels) Tab(text: label)],
+                        ),
                 ),
-                child: mornye
-                    ? ValueListenableBuilder<int>(
-                        valueListenable: _nearest,
-                        builder: (context, nearest, _) =>
-                            MornyeSegmentedControl(
-                              labels: labels,
-                              selectedIndex: nearest,
-                              onChanged: (index) => radioTabPage.value =
-                                  RadioTabPage.values[index],
-                            ),
-                      )
-                    : TabBar(
-                        controller: controller,
-                        isScrollable: true,
-                        tabAlignment: TabAlignment.start,
-                        tabs: [for (final label in labels) Tab(text: label)],
-                      ),
               ),
-            ),
           ],
           body: TabBarView(
             controller: controller,
@@ -197,6 +202,41 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                   ]
                 : pages,
           ),
+        ),
+      ),
+    );
+  }
+
+  /// A Material phone switches the pages with the Library's pills, whose
+  /// fill follows a swipe between them.
+  Widget _phonePills(
+    TabController controller,
+    List<String> labels,
+    double inset,
+  ) {
+    final animation = controller.animation!;
+    return SingleChildScrollView(
+      key: const ValueKey('radio-page-pills'),
+      scrollDirection: Axis.horizontal,
+      // Pills carry 4dp of their gap on each side.
+      padding: EdgeInsets.fromLTRB(12 + inset, 4, 12 + inset, 0),
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, _) => Row(
+          children: [
+            for (final (index, label) in labels.indexed)
+              LibraryPill(
+                key: ValueKey('radio-page-pill-$index'),
+                label: label,
+                // 1 on the shown page, easing to 0 one page away.
+                selection: (1 - (animation.value - index).abs()).clamp(
+                  0.0,
+                  1.0,
+                ),
+                selected: controller.index == index,
+                onTap: () => radioTabPage.value = RadioTabPage.values[index],
+              ),
+          ],
         ),
       ),
     );

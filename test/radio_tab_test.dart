@@ -6,6 +6,7 @@ import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 
@@ -79,14 +80,13 @@ void main() {
       tester,
     ) async {
       final l10n = await _pump(tester, mornye: mornye);
+      // A Material phone switches with the Library's pills.
       final switcher = mornye
           ? find.byType(MornyeSegmentedControl)
-          : find.byType(TabBar);
+          : find.byKey(const ValueKey('radio-page-pills'));
       expect(switcher, findsOneWidget);
-      expect(
-        find.byType(mornye ? TabBar : MornyeSegmentedControl),
-        findsNothing,
-      );
+      expect(find.byType(TabBar), findsNothing);
+      if (!mornye) expect(find.byType(MornyeSegmentedControl), findsNothing);
       expect(find.text(l10n.navRadio), findsWidgets);
       expect(find.text('station 0'), findsOneWidget);
 
@@ -327,5 +327,52 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('show 2'), findsOneWidget);
     expect(radioTabPage.value, RadioTabPage.podcasts);
+  });
+
+  testWidgets('a Material phone pill fills as a swipe reaches its page', (
+    tester,
+  ) async {
+    await _pump(tester, mornye: false);
+    LibraryPill pill(int index) => tester.widget<LibraryPill>(
+      find.byKey(ValueKey('radio-page-pill-$index')),
+    );
+    expect(pill(0).selected, isTrue);
+    expect(pill(0).selection, 1);
+    expect(pill(1).selection, 0);
+
+    // Halfway through a drag both pills are partly filled.
+    final finger = await tester.startGesture(
+      tester.getCenter(find.text('station 2')),
+    );
+    await finger.moveBy(const Offset(-40, 0));
+    await finger.moveBy(const Offset(-160, 0));
+    await tester.pump();
+    expect(pill(0).selection, inExclusiveRange(0, 1));
+    expect(pill(1).selection, inExclusiveRange(0, 1));
+    await finger.moveBy(const Offset(-200, 0));
+    await finger.up();
+    await tester.pumpAndSettle();
+    expect(pill(1).selected, isTrue);
+    expect(pill(1).selection, 1);
+    expect(pill(0).selection, 0);
+
+    // A tapped pill opens its page.
+    await tester.tap(find.byKey(const ValueKey('radio-page-pill-0')));
+    await tester.pumpAndSettle();
+    expect(radioTabPage.value, RadioTabPage.stations);
+    expect(find.text('station 0'), findsOneWidget);
+    expect(pill(0).selected, isTrue);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a larger Material screen keeps the primary tabs', (
+    tester,
+  ) async {
+    await _pump(tester, mornye: false);
+    tester.view.physicalSize = const Size(1000, 900);
+    await tester.pumpAndSettle();
+    expect(find.byType(TabBar), findsOneWidget);
+    expect(find.byType(LibraryPill), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

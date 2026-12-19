@@ -17,13 +17,16 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/radio/radio_station_cards.dart';
+import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
+import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -312,8 +315,16 @@ void main() {
           'the chips in Material', (tester) async {
         await _pump(tester, mornye: mornye, radio: _Radio());
         final button = find.byType(ExpressiveButton);
+        // A Material phone leads them with the country as a quiet chip.
         expect(
           find.descendant(of: find.byType(ChoiceChipRow), matching: button),
+          findsNothing,
+        );
+        expect(
+          find.descendant(
+            of: find.byType(ChoiceChipRow),
+            matching: find.widgetWithText(ActionChip, 'Germany'),
+          ),
           mornye ? findsNothing : findsOneWidget,
         );
         final heading = find.ancestor(
@@ -738,6 +749,35 @@ void main() {
       });
     });
   }
+
+  testWidgets('a Material phone boxes the station rows and sets the page '
+      'as Home', (tester) async {
+    await _pump(tester, mornye: false, radio: _Radio(), showHeader: false);
+    final row = find.byType(RadioStationTile).first;
+    final card = tester.widget<TrackCard>(
+      find.descendant(of: row, matching: find.byType(TrackCard)),
+    );
+    expect(card.style, TrackCardStyle.filled);
+    final art = tester.widget<RadioStationArtwork>(
+      find.descendant(of: row, matching: find.byType(RadioStationArtwork)),
+    );
+    expect(art.size, materialRowCoverSize);
+    expect(art.borderRadius, BorderRadius.circular(materialRowCoverRadius));
+    // Headings stand at the large title's 24; the heading opens the list.
+    expect(tester.getTopLeft(find.text('Popular near you')).dx, 24);
+    expect(find.text('Show all'), findsNothing);
+    expect(find.bySemanticsLabel('Show all Popular near you'), findsOneWidget);
+    // Add and More stay the tonal header buttons after the field.
+    expect(find.byType(HeaderToolbarGroup), findsOneWidget);
+    expect(findByTooltip('Add a station'), findsOneWidget);
+    // Shelf cards take Home's 148 at radius 16.
+    expect(tester.getSize(find.byType(RadioStationCard).first).width, 148);
+    // The country chip opens the picker.
+    await tester.tap(find.widgetWithText(ActionChip, 'Germany'));
+    await tester.pumpAndSettle();
+    expect(find.text('Japan'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   group('Mornye computer', () {
     setUp(() => debugDesktopPlatformOverride = true);

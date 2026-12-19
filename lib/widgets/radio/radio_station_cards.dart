@@ -19,6 +19,7 @@ import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/track_card.dart' show materialTileCoverRadius;
 
 const _presetGap = 8.0;
 const _presetArt = 44.0;
@@ -199,10 +200,15 @@ class _PresetSkeleton extends StatelessWidget {
 }
 
 /// The side of a station card in a shelf. A Mornye computer takes the
-/// reference app's 204pt station tiles, 20 apart.
+/// reference app's 204pt station tiles, 20 apart; a Material phone Home's
+/// 148.
 double radioCardSize(BuildContext context) => isDesktopPlatform
     ? (context.isMornye ? 204 : 168)
-    : (context.isMornye ? 160 : 128);
+    : context.isMornye
+    ? 160
+    : materialPhoneLayout(context)
+    ? 148
+    : 128;
 
 double _cardGap(BuildContext context) => !context.isMornye
     ? 12
@@ -211,7 +217,9 @@ double _cardGap(BuildContext context) => !context.isMornye
     : 16;
 
 BorderRadius _cardRadius(BuildContext context) => BorderRadius.circular(
-  !context.isMornye
+  materialPhoneLayout(context)
+      ? materialTileCoverRadius
+      : !context.isMornye
       ? context.tokens.radiusCover
       : isDesktopPlatform
       ? 6
@@ -371,16 +379,23 @@ class RadioStationCard extends ConsumerWidget {
                   overflow: TextOverflow.ellipsis,
                   style: coverCaptionStyle(
                     context,
-                    theme.textTheme.labelLarge?.copyWith(
-                      color: current ? colors.primary : colors.onSurface,
-                      // Small regular type under a cover in Mornye, as on Home.
-                      fontSize: context.isMornye ? 13 : null,
-                      fontWeight: current
-                          ? FontWeight.w600
-                          : context.isMornye
-                          ? FontWeight.w400
-                          : null,
-                    ),
+                    materialPhoneLayout(context)
+                        // Home's phone caption.
+                        ? theme.textTheme.bodyMedium?.copyWith(
+                            color: current ? colors.primary : colors.onSurface,
+                            fontWeight: FontWeight.w600,
+                          )
+                        : theme.textTheme.labelLarge?.copyWith(
+                            color: current ? colors.primary : colors.onSurface,
+                            // Small regular type under a cover in Mornye, as
+                            // on Home.
+                            fontSize: context.isMornye ? 13 : null,
+                            fontWeight: current
+                                ? FontWeight.w600
+                                : context.isMornye
+                                ? FontWeight.w400
+                                : null,
+                          ),
                   ),
                 ),
                 Text(
