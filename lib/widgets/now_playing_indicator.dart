@@ -7,7 +7,8 @@ import 'package:material_3_expressive/material_3_expressive.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Three equalizer bars that mark the current track in a list.
 ///
@@ -47,7 +48,7 @@ class _NowPlayingIndicatorState extends State<NowPlayingIndicator>
   bool _motionEnabled = false;
   bool _appActive = true;
 
-  /// A Material phone's bars settle low on a pause and rise on play: 1 is
+  /// Material bars settle low on a pause and rise on play: 1 is
   /// the moving bars, 0 the rest. Made on the first change.
   AnimationController? _level;
   bool _settles = false;
@@ -75,7 +76,7 @@ class _NowPlayingIndicatorState extends State<NowPlayingIndicator>
         TickerMode.valuesOf(context).enabled;
     _settles =
         !MediaQuery.disableAnimationsOf(context) &&
-        materialPhoneLayout(context);
+        materialRefreshedLayout(context);
     if (!_settles) _level?.value = 1;
     _syncAnimation();
   }

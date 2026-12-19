@@ -1771,7 +1771,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a tablet scrolls to it as before', (tester) async {
+    testWidgets('a tablet switches to it without the page between', (
+      tester,
+    ) async {
       await pumpLibrary(tester);
       final l10n = l10nOf(tester);
       final pages = await pagesAfter(
@@ -1783,7 +1785,7 @@ void main() {
           ),
         ),
       );
-      expect(pages.any((page) => page > 0.5 && page < 1.5), isTrue);
+      expect(pages.any((page) => page > 0.5 && page < 1.5), isFalse);
       expect(pages.last, 2);
       expect(tester.takeException(), isNull);
     });

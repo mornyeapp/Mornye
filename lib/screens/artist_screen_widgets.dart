@@ -1494,112 +1494,145 @@ extension _ArtistScreenSections on _ArtistScreenState {
       context,
       const AppMotionSpec(Duration(milliseconds: 200), Curves.linear),
     );
+    void onTap() {
+      final kind = isDesktopPlatform
+          ? desktopClickKind()
+          : DesktopClick.replace;
+      if (isDesktopPlatform &&
+          (isSelectionMode || kind != DesktopClick.replace)) {
+        applyDesktopClick(
+          album.id,
+          kind == DesktopClick.replace ? DesktopClick.toggle : kind,
+          kind == DesktopClick.extend
+              ? sectionAlbums.map((album) => album.id).toList()
+              : const [],
+        );
+      } else if (isSelectionMode) {
+        toggleSelection(album.id);
+      } else {
+        _navigateToAlbum(album);
+      }
+    }
+
+    void onLongPress() {
+      if (!isSelectionMode) {
+        enterSelectionMode(album.id);
+      }
+    }
+
+    final tile = _buildAlbumCardTile(
+      context,
+      album,
+      colorScheme,
+      isSelected: isSelected,
+      tileSize: tileSize,
+      sectionHeight: sectionHeight,
+      showTypeBadge: showTypeBadge,
+      selectionTint: selectionTint,
+    );
+
     return Semantics(
       button: true,
       selected: isSelectionMode && isSelected,
       label: showsSelectionBar
           ? context.l10n.a11ySelectAlbum(album.name)
           : context.l10n.a11yOpenAlbum(album.name),
-      child: GestureDetector(
-        onTap: () {
-          final kind = isDesktopPlatform
-              ? desktopClickKind()
-              : DesktopClick.replace;
-          if (isDesktopPlatform &&
-              (isSelectionMode || kind != DesktopClick.replace)) {
-            applyDesktopClick(
-              album.id,
-              kind == DesktopClick.replace ? DesktopClick.toggle : kind,
-              kind == DesktopClick.extend
-                  ? sectionAlbums.map((album) => album.id).toList()
-                  : const [],
-            );
-          } else if (isSelectionMode) {
-            toggleSelection(album.id);
-          } else {
-            _navigateToAlbum(album);
-          }
-        },
-        onLongPress: () {
-          if (!isSelectionMode) {
-            enterSelectionMode(album.id);
-          }
-        },
-        child: Container(
-          width: tileSize,
-          height: sectionHeight,
-          margin: EdgeInsets.symmetric(
-            horizontal: _isMaterialPhone(context) ? _materialShelfGap / 2 : 4,
-          ),
-          child: MornyeZoomSource(
-            radius: _albumCoverRadius(context),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox.square(
-                  dimension: tileSize,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _ArtistAlbumCover(
-                        album: album,
-                        size: tileSize,
-                        enabled: !isSelectionMode,
-                      ),
-                      DesktopCoverHover(
-                        borderRadius: BorderRadius.circular(
-                          _albumCoverRadius(context),
-                        ),
-                      ),
-                      if (isSelected || showsSelectionBar)
-                        Positioned.fill(
-                          child: AnimatedContainer(
-                            duration: selectionTint.duration,
-                            curve: selectionTint.curve,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                _albumCoverRadius(context),
-                              ),
-                              color: isSelected
-                                  ? colorScheme.primary.withValues(alpha: 0.3)
-                                  : Colors.black.withValues(alpha: 0.1),
-                              border: isSelected
-                                  ? Border.all(
-                                      color: colorScheme.primary,
-                                      width: 3,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      if (showsSelectionBar)
-                        PositionedDirectional(
-                          top: 8,
-                          end: 8,
-                          child: AnimatedSelectionCheckbox(
-                            selected: isSelected,
-                            colorScheme: colorScheme,
-                            size: 28,
-                            unselectedColor: colorScheme.surface.withValues(
-                              alpha: 0.9,
-                            ),
-                          ),
-                        ),
-                      if (showTypeBadge && !_isMaterialPhone(context))
-                        _ArtistAlbumTypeBadge(album: album),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: _ArtistAlbumCaption(
+      // A phone's tile gives under a press, as Home's shelf tiles do.
+      child: PhonePressable(
+        builder: (context, pressed) => pressed == null
+            ? GestureDetector(
+                onTap: onTap,
+                onLongPress: onLongPress,
+                child: tile,
+              )
+            : ShelfTileInk(
+                onTap: onTap,
+                onLongPress: onLongPress,
+                onHighlightChanged: pressed,
+                borderRadius: BorderRadius.circular(_albumCoverRadius(context)),
+                child: tile,
+              ),
+      ),
+    );
+  }
+
+  Widget _buildAlbumCardTile(
+    BuildContext context,
+    ArtistAlbum album,
+    ColorScheme colorScheme, {
+    required bool isSelected,
+    required double tileSize,
+    required double sectionHeight,
+    required bool showTypeBadge,
+    required AppMotionSpec selectionTint,
+  }) {
+    return Container(
+      width: tileSize,
+      height: sectionHeight,
+      margin: EdgeInsets.symmetric(
+        horizontal: _isMaterialPhone(context) ? _materialShelfGap / 2 : 4,
+      ),
+      child: MornyeZoomSource(
+        radius: _albumCoverRadius(context),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox.square(
+              dimension: tileSize,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _ArtistAlbumCover(
                     album: album,
-                    showType: showTypeBadge,
+                    size: tileSize,
+                    enabled: !isSelectionMode,
                   ),
-                ),
-              ],
+                  DesktopCoverHover(
+                    borderRadius: BorderRadius.circular(
+                      _albumCoverRadius(context),
+                    ),
+                  ),
+                  if (isSelected || showsSelectionBar)
+                    Positioned.fill(
+                      child: AnimatedContainer(
+                        duration: selectionTint.duration,
+                        curve: selectionTint.curve,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            _albumCoverRadius(context),
+                          ),
+                          color: isSelected
+                              ? colorScheme.primary.withValues(alpha: 0.3)
+                              : Colors.black.withValues(alpha: 0.1),
+                          border: isSelected
+                              ? Border.all(color: colorScheme.primary, width: 3)
+                              : null,
+                        ),
+                      ),
+                    ),
+                  if (showsSelectionBar)
+                    PositionedDirectional(
+                      top: 8,
+                      end: 8,
+                      child: AnimatedSelectionCheckbox(
+                        selected: isSelected,
+                        colorScheme: colorScheme,
+                        size: 28,
+                        unselectedColor: colorScheme.surface.withValues(
+                          alpha: 0.9,
+                        ),
+                      ),
+                    ),
+                  if (showTypeBadge && !_isMaterialPhone(context))
+                    _ArtistAlbumTypeBadge(album: album),
+                ],
+              ),
             ),
-          ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _ArtistAlbumCaption(album: album, showType: showTypeBadge),
+            ),
+          ],
         ),
       ),
     );

@@ -6,10 +6,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 
-enum _Look { phone, reducedMotion, mornye, tablet }
+enum _Look { phone, reducedMotion, mornye, tablet, tv }
 
 /// Pumps [build] for [look] and returns the value it is built from.
 Future<ValueNotifier<int>> _pump(
@@ -20,10 +21,14 @@ Future<ValueNotifier<int>> _pump(
   bool onScreen = true,
 }) async {
   tester.view.devicePixelRatio = 2.75;
-  tester.view.physicalSize = look == _Look.tablet
+  tester.view.physicalSize = look == _Look.tablet || look == _Look.tv
       ? const Size(4000, 2400)
       : const Size(1080, 2340);
   addTearDown(tester.view.reset);
+  if (look == _Look.tv) {
+    debugAndroidTvOverride = true;
+    addTearDown(() => debugAndroidTvOverride = null);
+  }
   final value = ValueNotifier(0);
   await tester.pumpWidget(
     MaterialApp(
@@ -233,7 +238,18 @@ void main() {
       expect(clips(), resting);
     });
 
-    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tablet]) {
+    testWidgets('a Material tablet steps as a phone does', (tester) async {
+      final value = await _pump(tester, _line, look: _Look.tablet);
+      value.value = 1;
+      await tester.pump();
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+      await _settle(tester);
+      expect(find.text('First'), findsNothing);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
       testWidgets('${look.name} shows the new line at once', (tester) async {
         final value = await _pump(tester, _line, look: look);
         value.value = 1;

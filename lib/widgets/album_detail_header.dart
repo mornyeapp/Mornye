@@ -33,7 +33,8 @@ import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/mornye_bar_anchor.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
@@ -753,7 +754,7 @@ class AlbumDetailHeader extends StatelessWidget {
   }
 }
 
-/// Holds a Material phone page's entrance at its start until its header can
+/// Holds a Material page's entrance at its start until its header can
 /// show whole: the cover (at [detailHeaderCoverCacheWidth]), its blurred
 /// backdrop (at [metadataBackdropCacheExtent]) and the colours from it.
 /// Otherwise the page slides in empty and they pop in together a moment
@@ -782,7 +783,7 @@ class _CoverEntranceHoldState extends State<_CoverEntranceHold> {
     if (_checked) return;
     _checked = true;
     final source = widget.source;
-    if (source == null || !materialPhoneLayout(context)) return;
+    if (source == null || !materialRefreshedLayout(context)) return;
     if (isHttpCoverUrl(source) || coverFilePath(source) == null) return;
     final Object? route = ModalRoute.of(context);
     if (route is! SteadyStartRoute) return;
@@ -1633,8 +1634,8 @@ class HeaderCircleButton extends ConsumerWidget {
       onPressed: onPressed,
       icon: selected == null
           ? glyph
-          // A phone's heart grows past its size as it fills.
-          : materialPhoneLayout(context)
+          // A Material heart grows past its size as it fills.
+          : materialRefreshedLayout(context)
           ? GlyphSwap(
               value: selected,
               kind: selected! ? GlyphSwapKind.love : GlyphSwapKind.settle,
