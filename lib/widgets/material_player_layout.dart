@@ -115,15 +115,26 @@ class MaterialPlayerLayout extends StatelessWidget {
                         final resting =
                             !ref.watch(playbackPlayingProvider) &&
                             !ref.watch(playbackLoadingProvider);
+                        // Flying to or from a floating card, the cover takes
+                        // its resting size on the way, so it fills the slot.
+                        final flight = PlayerCoverFlight.toPlayerOf(context);
                         // The cover is as large as a panel, so it settles
                         // on the slow spatial spring, which stops at its
                         // size; reduced motion changes it at once.
-                        final motion = AppMotion.spatialSlow(
-                          context,
-                          const AppMotionSpec(Duration.zero, Curves.linear),
-                        );
+                        final motion = flight != null
+                            ? const AppMotionSpec(Duration.zero, Curves.linear)
+                            : AppMotion.spatialSlow(
+                                context,
+                                const AppMotionSpec(
+                                  Duration.zero,
+                                  Curves.linear,
+                                ),
+                              );
+                        final restingScale = resting ? 0.9 : 1.0;
                         return AnimatedScale(
-                          scale: resting ? 0.9 : 1,
+                          scale: flight == null
+                              ? restingScale
+                              : 1 + (restingScale - 1) * flight,
                           duration: motion.duration,
                           curve: motion.curve,
                           child: TweenAnimationBuilder<double>(

@@ -47,6 +47,7 @@ import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_track_swipe.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
+import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/mini_player_hold_menu.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -254,7 +255,14 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   late final _coverAway = Listenable.merge([
     NowPlayingRoute.coverLanding,
     _draggingUp,
+    MiniPlayerHandoff.coverAway,
   ]);
+
+  /// Where a cover carried down from a Home card lands.
+  late final MiniPlayerCoverSlot _handoffSlot = (
+    bounds: () => mounted ? _bounds(_artworkKey) : null,
+    radius: _floatingCoverRadius,
+  );
 
   /// Whether the bar is shown as the card of its hold menu instead.
   final _lifted = ValueNotifier<bool>(false);
@@ -265,7 +273,25 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   static const _dragTolerance = Tolerance(distance: 0.002, velocity: 0.02);
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.floating) MiniPlayerHandoff.attachSlot(this, _handoffSlot);
+  }
+
+  @override
+  void didUpdateWidget(_MiniPlayerBody oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.floating == oldWidget.floating) return;
+    if (widget.floating) {
+      MiniPlayerHandoff.attachSlot(this, _handoffSlot);
+    } else {
+      MiniPlayerHandoff.detachSlot(this);
+    }
+  }
+
+  @override
   void dispose() {
+    MiniPlayerHandoff.detachSlot(this);
     _removeDragPreview(resetMoving: true);
     _dragController?.dispose();
     _draggingUp.dispose();
@@ -1133,12 +1159,15 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         child: SizedBox(
           width: context.tokens.coverMini,
           height: context.tokens.coverMini,
-          // A closing Mornye player lands its own cover here,
-          // and a drag up lifts one off; two would show.
+          // A closing Mornye player lands its own cover here, a drag
+          // up lifts one off and a Home card hands one down; two would show.
           child: ListenableBuilder(
             listenable: _coverAway,
             builder: (context, cover) => Opacity(
-              opacity: NowPlayingRoute.coverLanding.value || _draggingUp.value
+              opacity:
+                  NowPlayingRoute.coverLanding.value ||
+                      _draggingUp.value ||
+                      floating && MiniPlayerHandoff.coverAway.value
                   ? 0
                   : 1,
               child: cover,

@@ -9,6 +9,7 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show mediaRowCoverRadius, mediaRowCoverSize, mediaRowStyle;
@@ -139,56 +140,61 @@ class PodcastShowTile extends StatelessWidget {
       button: true,
       label: semanticLabel ?? '$title, $subtitle',
       excludeSemantics: true,
-      child: ShelfTileInk(
-        onTap: onTap,
-        borderRadius: radius,
-        child: SizedBox(
-          width: width,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AspectRatio(
-                aspectRatio: 1,
-                child: PodcastArtwork(url: imageUrl, borderRadius: radius),
-              ),
-              SizedBox(height: coverCaptionGap(context)),
-              Text(
-                title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: coverCaptionStyle(
-                  context,
-                  materialPhoneLayout(context)
-                      // Home's phone caption.
-                      ? theme.textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
-                        )
-                      : theme.textTheme.labelLarge?.copyWith(
-                          color: colorScheme.onSurface,
-                          // Small regular type under a cover in Mornye, as
-                          // on Home.
-                          fontSize: context.isMornye ? 13 : null,
-                          fontWeight: context.isMornye ? FontWeight.w400 : null,
-                        ),
+      child: PhonePressable(
+        builder: (_, pressed) => ShelfTileInk(
+          onHighlightChanged: pressed,
+          onTap: onTap,
+          borderRadius: radius,
+          child: SizedBox(
+            width: width,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AspectRatio(
+                  aspectRatio: 1,
+                  child: PodcastArtwork(url: imageUrl, borderRadius: radius),
                 ),
-              ),
-              Text(
-                subtitle,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: coverCaptionStyle(
-                  context,
-                  theme.textTheme.bodySmall?.copyWith(
-                    color: highlight
-                        ? colorScheme.primary
-                        : colorScheme.onSurfaceVariant,
-                    fontWeight: highlight ? FontWeight.w600 : null,
+                SizedBox(height: coverCaptionGap(context)),
+                Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: coverCaptionStyle(
+                    context,
+                    materialPhoneLayout(context)
+                        // Home's phone caption.
+                        ? theme.textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          )
+                        : theme.textTheme.labelLarge?.copyWith(
+                            color: colorScheme.onSurface,
+                            // Small regular type under a cover in Mornye, as
+                            // on Home.
+                            fontSize: context.isMornye ? 13 : null,
+                            fontWeight: context.isMornye
+                                ? FontWeight.w400
+                                : null,
+                          ),
                   ),
                 ),
-              ),
-            ],
+                Text(
+                  subtitle,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: coverCaptionStyle(
+                    context,
+                    theme.textTheme.bodySmall?.copyWith(
+                      color: highlight
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                      fontWeight: highlight ? FontWeight.w600 : null,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ),

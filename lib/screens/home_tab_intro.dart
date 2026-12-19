@@ -1268,7 +1268,11 @@ class _HomeContinueListeningCard extends ConsumerStatefulWidget {
 class _HomeContinueListeningCardState
     extends ConsumerState<_HomeContinueListeningCard> {
   static const _coverSize = 96.0;
+  static const _phoneCoverSize = 64.0;
   bool _resuming = false;
+
+  /// The phone card's cover, which Play hands down to the mini player.
+  final _phoneCoverKey = GlobalKey();
 
   void _openPlayer() {
     if (isDesktopPlatform) {
@@ -1281,11 +1285,15 @@ class _HomeContinueListeningCardState
     }
   }
 
-  Future<void> _resume({bool openPlayer = false}) async {
+  Future<void> _resume({
+    bool openPlayer = false,
+    MiniPlayerHandoff? handoff,
+  }) async {
     if (_resuming) return;
     setState(() => _resuming = true);
+    var resumed = false;
     try {
-      final resumed = await ref
+      resumed = await ref
           .read(musicPlayerControllerProvider)
           .resumeSavedSession();
       if (!mounted) return;
@@ -1314,6 +1322,7 @@ class _HomeContinueListeningCardState
         );
       }
     } finally {
+      handoff?.settle(started: resumed);
       if (mounted) setState(() => _resuming = false);
     }
   }
@@ -1518,7 +1527,15 @@ class _HomeContinueListeningCardState
         onPlay: isLoading
             ? null
             : current == null
-            ? _resume
+            // The cover follows the song down into the mini player.
+            ? () => _resume(
+                handoff: MiniPlayerHandoff.begin(
+                  context,
+                  source: _phoneCoverKey,
+                  radius: _homePhoneTileRadius,
+                  cover: artwork(_phoneCoverSize),
+                ),
+              )
             : () => controller.togglePlayPause(isPlaying),
         onOpen: isLoading
             ? null
@@ -1640,7 +1657,7 @@ class _HomeContinueListeningCardState
     required VoidCallback? onPlay,
     required VoidCallback? onOpen,
   }) {
-    const coverSize = 64.0;
+    const coverSize = _phoneCoverSize;
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final tokens = context.tokens;
@@ -1687,6 +1704,7 @@ class _HomeContinueListeningCardState
           child: Row(
             children: [
               ClipRRect(
+                key: _phoneCoverKey,
                 borderRadius: BorderRadius.circular(_homePhoneTileRadius),
                 child: SizedBox.square(
                   dimension: coverSize,
