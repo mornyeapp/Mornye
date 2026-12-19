@@ -750,38 +750,46 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
               child: const Center(child: Icon(Icons.album, size: 48)),
             ),
           );
+    // A phone dissolves the album over its loading page, as playlists and
+    // artists do; other layouts keep the switch.
+    Widget reveal(Widget page) =>
+        materialPhoneLayout(context) ? SkeletonCrossfade(child: page) : page;
     if (_isLoading || _error != null) {
-      return _LoadingOrErrorScaffold(
-        title:
-            normalizeOptionalString(widget.albumName) ??
-            (_isLoading ? '' : context.l10n.trackAlbum),
-        collectionHeader: true,
-        coverUrl: cover,
-        albumPreview: preview,
-        isLoading: _isLoading,
-        error: _error,
-        failedMessage: context.l10n.extensionAlbumOpenFailed,
-        loadingBody: AlbumTrackListSkeleton(
-          itemCount: 10,
-          showCoverHeader: preview == null,
+      return reveal(
+        _LoadingOrErrorScaffold(
+          title:
+              normalizeOptionalString(widget.albumName) ??
+              (_isLoading ? '' : context.l10n.trackAlbum),
+          collectionHeader: true,
+          coverUrl: cover,
+          albumPreview: preview,
+          isLoading: _isLoading,
+          error: _error,
+          failedMessage: context.l10n.extensionAlbumOpenFailed,
+          loadingBody: AlbumTrackListSkeleton(
+            itemCount: 10,
+            showCoverHeader: preview == null,
+          ),
+          onRetry: _fetchTracks,
         ),
-        onRetry: _fetchTracks,
       );
     }
 
-    return AlbumScreen(
-      albumId: widget.albumId,
-      albumName: _albumName ?? widget.albumName,
-      description: _description,
-      coverUrl: _albumCover ?? widget.coverUrl,
-      coverPreview: preview,
-      headerVideoUrl: _headerVideoUrl,
-      headerImageUrl: _headerImageUrl,
-      audioTraits: _audioTraits,
-      tracks: _tracks,
-      extensionId: widget.extensionId,
-      artistId: _artistId,
-      artistName: _artistName,
+    return reveal(
+      AlbumScreen(
+        albumId: widget.albumId,
+        albumName: _albumName ?? widget.albumName,
+        description: _description,
+        coverUrl: _albumCover ?? widget.coverUrl,
+        coverPreview: preview,
+        headerVideoUrl: _headerVideoUrl,
+        headerImageUrl: _headerImageUrl,
+        audioTraits: _audioTraits,
+        tracks: _tracks,
+        extensionId: widget.extensionId,
+        artistId: _artistId,
+        artistName: _artistName,
+      ),
     );
   }
 }
