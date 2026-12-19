@@ -12,6 +12,8 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_text_field.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -509,6 +511,80 @@ void main() {
     expect(fill('on'), scheme.onSurface);
     expect(fill('off'), scheme.surfaceContainerLow);
   });
+
+  for (final reduced in [false, true]) {
+    testWidgets('a quiet chip straight on a phone sheet takes the group step, '
+        'in a group or on a page it keeps its fill (reduced=$reduced)', (
+      tester,
+    ) async {
+      _usePhoneView(tester);
+      Widget chip(String key) => AppChoiceChip(
+        key: ValueKey(key),
+        label: Text(key),
+        selected: false,
+        onSelected: (_) {},
+      );
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => Column(
+              children: [
+                chip('page'),
+                TextButton(
+                  onPressed: () => showAppBottomSheet<void>(
+                    context: context,
+                    builder: (_) => Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        chip('sheet'),
+                        SettingsGroup(connected: true, children: [chip('box')]),
+                      ],
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ],
+            ),
+          ),
+          theme: AppTheme.dark(),
+          reduceMotion: reduced,
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final scheme = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme;
+      Color? fill(String key) {
+        if (reduced) {
+          final chip = tester.widget<FilterChip>(
+            find.descendant(
+              of: find.byKey(ValueKey(key)),
+              matching: find.byType(FilterChip),
+            ),
+          );
+          return (chip.color ??
+                  ChipTheme.of(tester.element(find.byKey(ValueKey(key)))).color)
+              ?.resolve({});
+        }
+        return tester
+            .widget<Material>(
+              find
+                  .descendant(
+                    of: find.byKey(ValueKey(key)),
+                    matching: find.byType(Material),
+                  )
+                  .first,
+            )
+            .color;
+      }
+
+      expect(fill('page'), scheme.surfaceContainerLow);
+      expect(fill('sheet'), scheme.surfaceContainerHigh);
+      expect(fill('box'), scheme.surfaceContainerLow);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('the expressive menu sits on the raised neutral tier', (
     tester,

@@ -7,7 +7,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopScopeCapsule;
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show SettingsGroupOnSheet, materialPhoneLayout, settingsRowsConnected;
 
 /// A single tonal selection inside a sheet, without a second glass layer.
 class AppChoiceChip extends StatelessWidget {
@@ -28,12 +29,22 @@ class AppChoiceChip extends StatelessWidget {
   final Widget? icon;
   final int? count;
 
+  /// Straight on a phone sheet a quiet chip takes the step a group takes
+  /// there, so it shows without a box; in a group it keeps the theme's fill.
+  static Color? _sheetFill(BuildContext context) =>
+      materialPhoneLayout(context) &&
+          SettingsGroupOnSheet.of(context) &&
+          !settingsRowsConnected(context)
+      ? Theme.of(context).colorScheme.surfaceContainerHigh
+      : null;
+
   @override
   Widget build(BuildContext context) {
     if (materialExpressiveEnabled(context) && label is Text) {
       final text = label as Text;
       final colors = Theme.of(context).colorScheme;
       final phone = materialPhoneLayout(context);
+      final sheetFill = _sheetFill(context);
       return MaterialExpressiveScope(
         child: Builder(
           builder: (context) {
@@ -59,7 +70,7 @@ class AppChoiceChip extends StatelessWidget {
                 colorScheme: m3e.colorScheme.copyWith(
                   secondaryContainer: colors.onSurface,
                   onSecondaryContainer: colors.surface,
-                  surfaceContainerLow: colors.surfaceContainerLow,
+                  surfaceContainerLow: sheetFill ?? colors.surfaceContainerLow,
                   primary: colors.onSurfaceVariant,
                 ),
                 chipTheme: m3e.chipTheme.copyWith(
@@ -88,11 +99,23 @@ class AppChoiceChip extends StatelessWidget {
           : IconThemeData(
               color: selected ? colors.surface : colors.onSurfaceVariant,
             );
+      final sheetFill = _sheetFill(context);
+      final themed = ChipTheme.of(context).color;
+      final color = sheetFill == null
+          ? null
+          : WidgetStateProperty.resolveWith<Color?>(
+              (states) =>
+                  states.contains(WidgetState.selected) ||
+                      states.contains(WidgetState.disabled)
+                  ? themed?.resolve(states)
+                  : sheetFill,
+            );
       if (singleChoice) {
         return ChoiceChip(
           label: content,
           avatar: icon,
           iconTheme: iconTheme,
+          color: color,
           selected: selected,
           onSelected: onSelected,
         );
@@ -101,6 +124,7 @@ class AppChoiceChip extends StatelessWidget {
         label: content,
         avatar: icon,
         iconTheme: iconTheme,
+        color: color,
         selected: selected,
         onSelected: onSelected,
       );

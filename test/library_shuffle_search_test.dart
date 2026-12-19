@@ -24,6 +24,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EButton;
+import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/tool_button_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -430,11 +431,22 @@ void main() {
       find.ancestor(of: apply, matching: find.byType(SingleChildScrollView)),
       findsNothing,
     );
-    final sheet = Theme.of(tester.element(apply)).colorScheme;
-    final chips = Theme.of(
-      tester.element(find.text(l10n.libraryFilterDownloaded).last),
-    ).colorScheme;
-    expect(chips.surfaceContainerLow, sheet.surfaceContainerHighest);
+    // A quiet chip takes the step a group takes on the sheet, so it shows.
+    final sheet = tester.widget<BottomSheet>(find.byType(BottomSheet));
+    final scheme = Theme.of(tester.element(apply)).colorScheme;
+    final chip = find.ancestor(
+      of: find.text(l10n.libraryFilterDownloaded).last,
+      matching: find.byType(AppChoiceChip),
+    );
+    final fills = tester
+        .widgetList<Material>(
+          find.descendant(of: chip, matching: find.byType(Material)),
+        )
+        .map((material) => material.color)
+        .whereType<Color>()
+        .where((color) => color.a > 0);
+    expect(sheet.backgroundColor, scheme.surfaceContainerLow);
+    expect(fills, contains(scheme.surfaceContainerHigh));
     await tester.tap(find.text(l10n.libraryFilterDownloaded).last);
     await tester.tap(apply);
     await settle(tester, 10);
