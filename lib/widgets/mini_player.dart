@@ -1634,6 +1634,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 ? _FloatingPresence(
                     shown: live != null,
                     arriving: arriving,
+                    behindBar: widget.bottomPadding > 0,
                     onGone: () {
                       if (mounted) setState(() => _leaving = null);
                     },
@@ -1757,12 +1758,13 @@ TextStyle _floatingTitleStyle(TextTheme textTheme) =>
     textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600);
 
 /// The floating card as it comes and goes: the chrome opens room for it
-/// above the bar as it rises from behind the bar's edge, and closes it as
-/// it sinks back with its last song, on the player's grow and shrink springs.
+/// as it rises from behind the bar's edge, or the window's beside a rail,
+/// and closes it as it sinks back, on the player's grow and shrink springs.
 class _FloatingPresence extends StatefulWidget {
   const _FloatingPresence({
     required this.shown,
     required this.arriving,
+    required this.behindBar,
     required this.onGone,
     required this.child,
   });
@@ -1772,6 +1774,10 @@ class _FloatingPresence extends StatefulWidget {
 
   /// Whether the card is first built on its way in.
   final bool arriving;
+
+  /// Whether a bar under the card hides where its room is cut; without one
+  /// nothing but the window cuts the card.
+  final bool behindBar;
 
   /// Called once a leaving card is out of sight.
   final VoidCallback onGone;
@@ -1789,7 +1795,7 @@ class _FloatingPresenceState extends State<_FloatingPresence>
   static const _fadeBy = 0.3;
 
   /// How much of the card's room, the card and the gap under it, is open.
-  /// The room is cut at the bar's edge, so the card rides its top.
+  /// The card rides the room's top.
   late final _room = AnimationController(vsync: this, value: 1);
   bool _started = false;
 
@@ -1853,7 +1859,7 @@ class _FloatingPresenceState extends State<_FloatingPresence>
     builder: (context, child) {
       final room = _room.value.clamp(0.0, 1.0);
       return ClipRect(
-        clipBehavior: room < 1 ? Clip.hardEdge : Clip.none,
+        clipBehavior: room < 1 && widget.behindBar ? Clip.hardEdge : Clip.none,
         child: Align(
           alignment: Alignment.topCenter,
           heightFactor: room,
