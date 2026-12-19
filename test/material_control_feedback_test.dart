@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
@@ -456,6 +457,71 @@ void main() {
         expect(find.byType(AnimatedSwitcher), findsNothing, reason: name);
         await tester.pumpWidget(_host(rows(chosen: 0), theme: theme));
         expect(find.byType(AnimatedOpacity), findsNothing, reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a row outside a box, a switch row and a sheet option give '
+        'under a press too', (tester) async {
+      _view(tester, _phone);
+      var taps = 0;
+      for (final (name, row, face) in <(String, Widget, Finder Function())>[
+        (
+          'lone row',
+          SettingsItem(title: 'Alone', onTap: () => taps++),
+          () => find
+              .ancestor(of: find.text('Alone'), matching: find.byType(InkWell))
+              .first,
+        ),
+        (
+          'switch row',
+          SettingsGroup(
+            children: [
+              SettingsSwitchItem(
+                title: 'Switch',
+                value: false,
+                onChanged: (_) => taps++,
+              ),
+            ],
+          ),
+          () => find
+              .ancestor(
+                of: find.text('Switch'),
+                matching: find.byType(Material),
+              )
+              .first,
+        ),
+        (
+          'sheet option',
+          AppSheetOptions(
+            children: [
+              AppSheetOption(title: const Text('Option'), onTap: () => taps++),
+            ],
+          ),
+          () => find
+              .ancestor(
+                of: find.text('Option'),
+                matching: find.byType(Material),
+              )
+              .first,
+        ),
+        (
+          'lone sheet option',
+          AppSheetOption(title: const Text('Lone'), onTap: () => taps++),
+          () => find
+              .ancestor(of: find.text('Lone'), matching: find.byType(ListTile))
+              .first,
+        ),
+      ]) {
+        await tester.pumpWidget(_host(row));
+        final before = taps;
+        final gesture = await _hold(tester, face());
+        expect(_drawnScale(tester, face()), lessThan(1), reason: name);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(taps, before + 1, reason: name);
+        expect(_drawnScale(tester, face()), 1, reason: name);
+        expect(tester.binding.transientCallbackCount, 0, reason: name);
         await tester.pumpWidget(const SizedBox());
       }
     });

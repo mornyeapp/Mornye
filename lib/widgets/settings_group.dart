@@ -322,6 +322,24 @@ class _RowPressScope extends InheritedWidget {
   bool updateShouldNotify(_RowPressScope oldWidget) => false;
 }
 
+/// A row's ink surface: in a connected box the box gives under the press,
+/// elsewhere on a Material phone the row itself gives.
+class _GivingRow extends StatelessWidget {
+  const _GivingRow({required this.builder});
+
+  final Widget Function(ValueChanged<bool>? onPress) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final boxPress = settingsRowPress(context);
+    if (boxPress != null) return builder(boxPress);
+    return PhonePressable(
+      pressedGive: ExpressivePressable.defaultPressedGive,
+      builder: (context, onPress) => builder(onPress),
+    );
+  }
+}
+
 /// A connected row's box, which gives under a press on a Material phone.
 /// Elsewhere [child] is returned as it is.
 class _PressableRowBox extends StatelessWidget {
@@ -940,95 +958,89 @@ class SettingsItem extends StatelessWidget {
       );
     }
 
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Semantics(
-          selected: selected,
-          inMutuallyExclusiveGroup: selected != null,
-          child: InkWell(
-            onTap: busy ? null : onTap,
-            onHighlightChanged: settingsRowPress(context),
-            borderRadius: context
-                .dependOnInheritedWidgetOfExactType<_GroupRowScope>()
-                ?.inkRadius,
-            splashColor: colorScheme.primary.withValues(alpha: 0.12),
-            highlightColor: context.isMornye
-                ? MornyeTheme.controlFill(context)
-                : Colors.transparent,
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: context.tokens.rowPaddingH,
-                vertical: context.tokens.rowPaddingV,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(
-                  minHeight: context.tokens.rowMinHeight,
-                ),
-                child: Row(
-                  children: [
-                    if (showIcon) ...[
-                      AppIcon.adaptive(
-                        icon!,
-                        color: iconColor ?? colorScheme.onSurfaceVariant,
-                        size: MornyeSettingsTheme.desktopList(context)
-                            ? 16
-                            : 24,
-                      ),
-                      SizedBox(width: context.tokens.rowIconGap),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+    Widget inkRow(ValueChanged<bool>? onPress) => Semantics(
+      selected: selected,
+      inMutuallyExclusiveGroup: selected != null,
+      child: InkWell(
+        onTap: busy ? null : onTap,
+        onHighlightChanged: onPress,
+        borderRadius: context
+            .dependOnInheritedWidgetOfExactType<_GroupRowScope>()
+            ?.inkRadius,
+        splashColor: colorScheme.primary.withValues(alpha: 0.12),
+        highlightColor: context.isMornye
+            ? MornyeTheme.controlFill(context)
+            : Colors.transparent,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: context.tokens.rowPaddingH,
+            vertical: context.tokens.rowPaddingV,
+          ),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: context.tokens.rowMinHeight),
+            child: Row(
+              children: [
+                if (showIcon) ...[
+                  AppIcon.adaptive(
+                    icon!,
+                    color: iconColor ?? colorScheme.onSurfaceVariant,
+                    size: MornyeSettingsTheme.desktopList(context) ? 16 : 24,
+                  ),
+                  SizedBox(width: context.tokens.rowIconGap),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  title,
-                                  style: Theme.of(context).textTheme.bodyLarge
-                                      ?.copyWith(color: titleColor),
-                                ),
-                              ),
-                              if (titleTrailing != null) ...[
-                                const SizedBox(width: 8),
-                                titleTrailing!,
-                              ],
-                            ],
-                          ),
-                          if (subtitle != null) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              subtitle!,
-                              // A Material phone keeps notes small, as Mornye.
-                              style:
-                                  (context.isMornye || calmPhone
-                                          ? Theme.of(
-                                              context,
-                                            ).textTheme.bodySmall
-                                          : Theme.of(
-                                              context,
-                                            ).textTheme.bodyMedium)
-                                      ?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(color: titleColor),
                             ),
-                          ],
-                          if (footer != null) ...[
-                            const SizedBox(height: 8),
-                            footer!,
+                          ),
+                          if (titleTrailing != null) ...[
+                            const SizedBox(width: 8),
+                            titleTrailing!,
                           ],
                         ],
                       ),
-                    ),
-                    if (end != null) ...[const SizedBox(width: 8), end],
-                  ],
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          // A Material phone keeps notes small, as Mornye.
+                          style:
+                              (context.isMornye || calmPhone
+                                      ? Theme.of(context).textTheme.bodySmall
+                                      : Theme.of(context).textTheme.bodyMedium)
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                        ),
+                      ],
+                      if (footer != null) ...[
+                        const SizedBox(height: 8),
+                        footer!,
+                      ],
+                    ],
+                  ),
                 ),
-              ),
+                if (end != null) ...[const SizedBox(width: 8), end],
+              ],
             ),
           ),
         ),
+      ),
+    );
+
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _GivingRow(builder: inkRow),
         if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
@@ -1090,94 +1102,92 @@ class SettingsSwitchItem extends StatelessWidget {
     }
     final showIcon = icon != null && !context.isMornye;
 
-    final content = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        // One focus stop that reads the title, subtitle and on/off state.
-        MergeSemantics(
-          child: Opacity(
-            opacity: isDisabled ? 0.5 : 1.0,
-            child: InkWell(
-              onTap: isDisabled ? null : () => onChanged!(!value),
-              onHighlightChanged: settingsRowPress(context),
-              splashColor: colorScheme.primary.withValues(alpha: 0.12),
-              highlightColor: context.isMornye
-                  ? MornyeTheme.controlFill(context)
-                  : Colors.transparent,
-              child: Padding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: context.tokens.rowPaddingH,
-                  vertical: context.tokens.rowPaddingVCompact,
-                ),
-                child: Row(
-                  children: [
-                    if (showIcon) ...[
-                      AppIcon(
-                        icon,
-                        color: isDisabled
-                            ? colorScheme.outline
-                            : colorScheme.onSurfaceVariant,
-                        size: 24,
-                      ),
-                      SizedBox(width: context.tokens.rowIconGap),
-                    ],
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
+    // One focus stop that reads the title, subtitle and on/off state.
+    Widget inkRow(ValueChanged<bool>? onPress) => MergeSemantics(
+      child: Opacity(
+        opacity: isDisabled ? 0.5 : 1.0,
+        child: InkWell(
+          onTap: isDisabled ? null : () => onChanged!(!value),
+          onHighlightChanged: onPress,
+          splashColor: colorScheme.primary.withValues(alpha: 0.12),
+          highlightColor: context.isMornye
+              ? MornyeTheme.controlFill(context)
+              : Colors.transparent,
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: context.tokens.rowPaddingH,
+              vertical: context.tokens.rowPaddingVCompact,
+            ),
+            child: Row(
+              children: [
+                if (showIcon) ...[
+                  AppIcon(
+                    icon,
+                    color: isDisabled
+                        ? colorScheme.outline
+                        : colorScheme.onSurfaceVariant,
+                    size: 24,
+                  ),
+                  SizedBox(width: context.tokens.rowIconGap),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
                         children: [
-                          Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Flexible(
-                                child: Text(
-                                  title,
-                                  style: Theme.of(context).textTheme.bodyLarge
-                                      ?.copyWith(
-                                        color: isDisabled
-                                            ? colorScheme.outline
-                                            : null,
-                                      ),
-                                ),
-                              ),
-                              if (titleTrailing != null) ...[
-                                const SizedBox(width: 8),
-                                titleTrailing!,
-                              ],
-                            ],
-                          ),
-                          if (subtitle != null) ...[
-                            const SizedBox(height: 2),
-                            Text(
-                              subtitle!,
-                              style:
-                                  (materialPhoneLayout(context)
-                                          ? Theme.of(
-                                              context,
-                                            ).textTheme.bodySmall
-                                          : Theme.of(
-                                              context,
-                                            ).textTheme.bodyMedium)
-                                      ?.copyWith(
-                                        color: isDisabled
-                                            ? colorScheme.outline
-                                            : colorScheme.onSurfaceVariant,
-                                      ),
+                          Flexible(
+                            child: Text(
+                              title,
+                              style: Theme.of(context).textTheme.bodyLarge
+                                  ?.copyWith(
+                                    color: isDisabled
+                                        ? colorScheme.outline
+                                        : null,
+                                  ),
                             ),
+                          ),
+                          if (titleTrailing != null) ...[
+                            const SizedBox(width: 8),
+                            titleTrailing!,
                           ],
                         ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    AppSwitch(
-                      value: value,
-                      onChanged: isDisabled ? null : onChanged,
-                    ),
-                  ],
+                      if (subtitle != null) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitle!,
+                          style:
+                              (materialPhoneLayout(context)
+                                      ? Theme.of(context).textTheme.bodySmall
+                                      : Theme.of(context).textTheme.bodyMedium)
+                                  ?.copyWith(
+                                    color: isDisabled
+                                        ? colorScheme.outline
+                                        : colorScheme.onSurfaceVariant,
+                                  ),
+                        ),
+                      ],
+                    ],
+                  ),
                 ),
-              ),
+                const SizedBox(width: 8),
+                AppSwitch(
+                  value: value,
+                  onChanged: isDisabled ? null : onChanged,
+                ),
+              ],
             ),
           ),
         ),
+      ),
+    );
+
+    final content = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        _GivingRow(builder: inkRow),
         if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
