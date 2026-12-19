@@ -327,9 +327,19 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     bool toolsBesideFilters = false,
   }) {
     final hasActualData = tracks.isNotEmpty;
+    // A phone fades new results in over the skeleton's place, as the wide
+    // layout and collection pages do; a search that refines keeps them.
+    final reveal = materialPhoneLayout(context);
+    Widget revealed({required bool loading, required Widget sliver}) =>
+        LoadedSliverFadeIn(
+          key: const ValueKey('phone-search-results'),
+          loading: loading,
+          sliver: sliver,
+        );
 
     if (!hasActualData && isLoading) {
-      return [const SliverToBoxAdapter(child: HomeSearchSkeleton())];
+      const skeleton = SliverToBoxAdapter(child: HomeSearchSkeleton());
+      return [reveal ? revealed(loading: true, sliver: skeleton) : skeleton];
     }
     if (!hasResults) {
       return [const SliverToBoxAdapter(child: SizedBox.shrink())];
@@ -470,7 +480,10 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     }
 
     slivers.add(const SliverToBoxAdapter(child: SizedBox(height: 16)));
-    return slivers;
+    if (!reveal) return slivers;
+    return [
+      revealed(loading: false, sliver: SliverMainAxisGroup(slivers: slivers)),
+    ];
   }
 
   /// The error, the progress bar of a refresh, and the empty result, above
