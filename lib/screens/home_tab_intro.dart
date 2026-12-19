@@ -937,6 +937,24 @@ class _HomeSections extends ConsumerWidget {
         : _homePhoneHeadless.contains(section)
         ? _homePhoneSectionGap
         : _homePhoneSectionGap - slack;
+    // A phone folds Continue listening away, with its gap, as a song loads
+    // and back as the player is cleared: the sections under it move with it.
+    const resume = HomeSection.continueListening;
+    final folds = materialPhone && layout.shows(resume);
+    final shown = folds ? ({...sections}..remove(resume)) : sections;
+    // How many shown sections stand above it.
+    final at = order
+        .takeWhile((id) => id != resume)
+        .where(shown.containsKey)
+        .length;
+    Widget fold() => _HomeFold(
+      key: const ValueKey(resume),
+      padding: EdgeInsets.only(
+        top: at > 0 ? gapBefore(resume) : 0,
+        bottom: at == 0 && shown.isNotEmpty ? gapBefore(shown.keys.first) : 0,
+      ),
+      child: sections[resume],
+    );
     return notice ??
         Padding(
           padding: EdgeInsets.only(
@@ -951,10 +969,12 @@ class _HomeSections extends ConsumerWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               for (final (index, MapEntry(key: id, value: section))
-                  in sections.entries.indexed) ...[
+                  in shown.entries.indexed) ...[
+                if (folds && index == at) fold(),
                 if (index > 0) SizedBox(height: gapBefore(id)),
                 section,
               ],
+              if (folds && at == shown.length) fold(),
               ...footer,
             ],
           ),
@@ -976,6 +996,93 @@ const _homeStandingSections = {
 
 /// Material phone sections that start without a heading.
 const _homePhoneHeadless = {HomeSection.shortcuts, HomeSection.link};
+
+/// A phone's Continue listening with its gap ([padding]), folding away when
+/// [child] goes null and back when it returns, on Home's resize spring. It
+/// fades out in the first half of the fold and in over the last half.
+class _HomeFold extends StatefulWidget {
+  const _HomeFold({super.key, required this.padding, required this.child});
+
+  final EdgeInsets padding;
+  final Widget? child;
+
+  @override
+  State<_HomeFold> createState() => _HomeFoldState();
+}
+
+class _HomeFoldState extends State<_HomeFold>
+    with SingleTickerProviderStateMixin {
+  /// Time through the current move, from [_from] open to [_to], so a move
+  /// turned back goes on from where it stands.
+  late final _time = AnimationController(vsync: this, value: 1);
+  Curve _curve = Curves.linear;
+  late double _to = widget.child == null ? 0 : 1;
+  late double _from = _to;
+
+  /// The section shown, kept while it folds away.
+  late Widget? _held = widget.child;
+
+  @override
+  void didUpdateWidget(_HomeFold oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final open = widget.child != null;
+    if (open) _held = widget.child;
+    if (open == (_to == 1)) return;
+    _from = _open(_time.value);
+    _to = open ? 1 : 0;
+    final motion = AppMotion.surface(context);
+    if (motion.duration == Duration.zero) {
+      _from = _to;
+      _time.value = 1;
+      if (!open) _held = null;
+      return;
+    }
+    _curve = motion.curve;
+    _time.value = 0;
+    _time.animateTo(1, duration: motion.duration).then((_) {
+      if (mounted && widget.child == null) setState(() => _held = null);
+    });
+  }
+
+  @override
+  void dispose() {
+    _time.dispose();
+    super.dispose();
+  }
+
+  double _open(double time) =>
+      ui.lerpDouble(_from, _to, _curve.transform(time))!.clamp(0.0, 1.0);
+
+  @override
+  Widget build(BuildContext context) {
+    final held = _held;
+    if (held == null) return const SizedBox.shrink();
+    final open = widget.child != null;
+    return IgnorePointer(
+      ignoring: !open,
+      child: ExcludeSemantics(
+        excluding: !open,
+        child: AnimatedBuilder(
+          animation: _time,
+          child: Padding(padding: widget.padding, child: held),
+          builder: (context, child) {
+            final open = _open(_time.value);
+            return ClipRect(
+              child: Align(
+                alignment: AlignmentDirectional.topStart,
+                heightFactor: open,
+                child: Opacity(
+                  opacity: (open * 2 - 1).clamp(0.0, 1.0),
+                  child: child,
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+}
 
 /// The way from the end of Home to the page that arranges it.
 class _HomeEditButton extends StatelessWidget {
@@ -1273,6 +1380,11 @@ class _HomeContinueListeningCardState
 
   /// The phone card's cover, which Play hands down to the mini player.
   final _phoneCoverKey = GlobalKey();
+  MiniPlayerHandoff? _handoff;
+
+  /// The phone card as last shown, and as it stays while Home folds it away.
+  Widget Function({required bool carried})? _phoneShown;
+  Widget? _phoneLeaving;
 
   void _openPlayer() {
     if (isDesktopPlatform) {
@@ -1330,6 +1442,15 @@ class _HomeContinueListeningCardState
   @override
   Widget build(BuildContext context) {
     final playing = ref.watch(currentMediaItemProvider).value;
+    // A phone card offers only a saved session. Once anything loads, Home
+    // folds it away showing what it showed, less a cover carried down.
+    final phone = _homeMaterialPhone(context) && !widget.hero;
+    if (phone && playing != null) {
+      return _phoneLeaving ??=
+          _phoneShown?.call(carried: _handoff?.underway ?? false) ??
+          const SizedBox.shrink();
+    }
+    _phoneLeaving = null;
     final current = mediaKindOf(playing).isSong ? playing : null;
     final resume = ref.watch(playbackResumeProvider).value;
     final mediaItem = current ?? resume?.media.toMediaItem();
@@ -1515,12 +1636,13 @@ class _HomeContinueListeningCardState
       );
     }
 
-    if (_homeMaterialPhone(context) && !hero) {
-      return _phoneCard(
+    if (phone) {
+      Widget card({required bool carried}) => _phoneCard(
         context,
         title: mediaItem.title,
         artist: artist,
         artwork: artwork,
+        carried: carried,
         progress: progress,
         isPlaying: isPlaying,
         isLoading: isLoading,
@@ -1529,7 +1651,7 @@ class _HomeContinueListeningCardState
             : current == null
             // The cover follows the song down into the mini player.
             ? () => _resume(
-                handoff: MiniPlayerHandoff.begin(
+                handoff: _handoff = MiniPlayerHandoff.begin(
                   context,
                   source: _phoneCoverKey,
                   radius: _homePhoneTileRadius,
@@ -1543,6 +1665,8 @@ class _HomeContinueListeningCardState
             ? () => _resume(openPlayer: true)
             : _openPlayer,
       );
+      _phoneShown = card;
+      return card(carried: false);
     }
 
     final Widget content;
@@ -1656,6 +1780,7 @@ class _HomeContinueListeningCardState
     required bool isLoading,
     required VoidCallback? onPlay,
     required VoidCallback? onOpen,
+    bool carried = false,
   }) {
     const coverSize = _phoneCoverSize;
     final colorScheme = Theme.of(context).colorScheme;
@@ -1703,14 +1828,18 @@ class _HomeContinueListeningCardState
           padding: EdgeInsets.all(tokens.gapMd),
           child: Row(
             children: [
-              ClipRRect(
-                key: _phoneCoverKey,
-                borderRadius: BorderRadius.circular(_homePhoneTileRadius),
-                child: SizedBox.square(
-                  dimension: coverSize,
-                  child: artwork(coverSize),
+              // A cover carried down leaves its place empty.
+              if (carried)
+                const SizedBox.square(dimension: coverSize)
+              else
+                ClipRRect(
+                  key: _phoneCoverKey,
+                  borderRadius: BorderRadius.circular(_homePhoneTileRadius),
+                  child: SizedBox.square(
+                    dimension: coverSize,
+                    child: artwork(coverSize),
+                  ),
                 ),
-              ),
               SizedBox(width: tokens.gapLg),
               Expanded(
                 child: Column(
