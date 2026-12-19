@@ -496,6 +496,27 @@ class AppDialogActionStack extends StatelessWidget {
     _ => 0,
   };
 
+  /// A bare label as the tonal button that leads a stack of bare labels.
+  static Widget _leading(Widget action) => switch (action) {
+    ExpressiveButton(
+      :final key,
+      :final onPressed,
+      :final child,
+      :final icon,
+      :final style,
+      text: true,
+    ) =>
+      ExpressiveButton(
+        key: key,
+        onPressed: onPressed,
+        icon: icon,
+        style: style,
+        tonal: true,
+        child: child,
+      ),
+    _ => action,
+  };
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
@@ -505,6 +526,8 @@ class AppDialogActionStack extends StatelessWidget {
         final byWeight = _weight(b.$2, scheme) - _weight(a.$2, scheme);
         return byWeight != 0 ? byWeight : a.$1 - b.$1;
       });
+    // Stacked bare labels all look alike, so the confirming one takes a fill.
+    final lead = ordered.isNotEmpty && _weight(ordered.first.$2, scheme) < 2;
     return _PromptActionScope(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -512,12 +535,27 @@ class AppDialogActionStack extends StatelessWidget {
         children: [
           for (final (i, (_, action)) in ordered.indexed) ...[
             if (i > 0) SizedBox(height: context.tokens.gapSm),
-            action,
+            if (i == 0 && lead)
+              _PromptLead(child: _leading(action))
+            else
+              action,
           ],
         ],
       ),
     );
   }
+}
+
+/// Marks the action that leads a stack of bare labels, which an
+/// [AppDialogAction] answers with a tonal fill.
+class _PromptLead extends InheritedWidget {
+  const _PromptLead({required super.child});
+
+  static bool within(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_PromptLead>() != null;
+
+  @override
+  bool updateShouldNotify(_PromptLead oldWidget) => false;
 }
 
 /// Marks the actions of an [AppDialogActionStack], which an [AppDialogAction]
@@ -600,6 +638,9 @@ class AppDialogAction extends StatelessWidget {
   Widget _prompt(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // A bare label that leads the stack is drawn as a tonal button.
+    final lead = !this.filled && !outlined && _PromptLead.within(context);
+    final filled = this.filled || lead;
     final size = WidgetStatePropertyAll(Size.fromHeight(filled ? 52 : 48));
     final label = WidgetStatePropertyAll(
       theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
@@ -636,6 +677,7 @@ class AppDialogAction extends StatelessWidget {
     return ExpressiveButton(
       onPressed: onPressed,
       outlined: quietOutline,
+      tonal: lead,
       text: !filled && !outlined,
       style: (style ?? const ButtonStyle()).copyWith(
         minimumSize: size,

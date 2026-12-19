@@ -308,6 +308,42 @@ void main() {
     expect(find.text('Delete 3 songs?'), findsNothing);
   });
 
+  testWidgets('a phone confirm with two bare labels fills the confirming one', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      _opener(
+        theme: AppTheme.dark(),
+        (context) => showAppConfirmDialog(
+          context,
+          title: 'Volume warning',
+          message: 'The output may be loud.',
+          confirmLabel: 'I understand',
+          filled: false,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    ExpressiveButton button(String label) => tester.widget<ExpressiveButton>(
+      find.ancestor(
+        of: find.text(label),
+        matching: find.byType(ExpressiveButton),
+      ),
+    );
+    // Stacked, two text buttons would look the same.
+    expect(button('I understand').tonal, isTrue);
+    expect(button('I understand').text, isFalse);
+    expect(button('Cancel').text, isTrue);
+    expect(
+      tester.getRect(find.text('I understand')).bottom,
+      lessThan(tester.getRect(find.text('Cancel')).top),
+    );
+    await tester.tap(find.text('I understand'));
+    await tester.pumpAndSettle();
+    expect(find.text('Volume warning'), findsNothing);
+  });
+
   test('the destructive label stays readable on its tint', () {
     double contrast(Color a, Color b) {
       final (x, y) = (a.computeLuminance(), b.computeLuminance());
