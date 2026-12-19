@@ -292,7 +292,10 @@ class ReorderablePriorityItem extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    final backgroundColor = isDark
+    // A Material phone's rows take the fill of every other settings group.
+    final backgroundColor = materialPhoneLayout(context)
+        ? settingsGroupColor(context)
+        : isDark
         ? Color.alphaBlend(
             Colors.white.withValues(alpha: 0.05),
             colorScheme.surface,

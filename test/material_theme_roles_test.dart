@@ -435,6 +435,25 @@ void main() {
       }
     });
 
+    testWidgets('a phone note takes the fill of the groups around it', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        final group = await _groupColor(tester, theme);
+        await tester.pumpWidget(_host(fills(), theme: theme));
+        await tester.pumpAndSettle();
+        expect(cardFill(tester, SettingsInfoTone.neutral), group);
+        // A warning or an error keeps its own container.
+        expect(
+          cardFill(tester, SettingsInfoTone.warning),
+          theme.colorScheme.tertiaryContainer,
+        );
+      }
+    });
+
     testWidgets('a chosen settings chip takes the neutral inverse fill on a '
         'phone and keeps its container on a tablet', (tester) async {
       addTearDown(tester.view.reset);

@@ -1749,6 +1749,9 @@ class SettingsInfoCard extends StatelessWidget {
       SettingsInfoTone.neutral => (
         mornye
             ? colorScheme.surfaceContainerHighest.withValues(alpha: 0.5)
+            // A phone's note takes the fill of the groups around it.
+            : materialPhoneLayout(context)
+            ? settingsGroupColor(context)
             : colorScheme.surfaceContainerHigh,
         colorScheme.onSurfaceVariant,
       ),
