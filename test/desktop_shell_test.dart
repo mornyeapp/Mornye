@@ -1067,6 +1067,65 @@ void main() {
       expect(controller.calls, isEmpty);
     });
 
+    for (final reducedMotion in [false, true]) {
+      testWidgets('the docked bar rises in and drops away '
+          '(reduced motion $reducedMotion)', (tester) async {
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          item: null,
+          reducedMotion: reducedMotion,
+        );
+        final bar = find.byType(DesktopPlayerBar);
+        final rail = find.byType(DesktopNavigationRail);
+        double top() => tester.getTopLeft(bar).dy;
+        final restTop = top();
+        expect(restTop, 800 - DesktopPlayerBar.materialHeight);
+        final railWithBar = tester.getSize(rail).height;
+
+        desktopPlayerDismissed.value = true;
+        await tester.pump();
+        if (!reducedMotion) {
+          // It keeps its height and slides out past the window's edge,
+          // giving its room back to the content as it goes.
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(top(), inExclusiveRange(restTop, 800));
+          expect(tester.getSize(bar).height, DesktopPlayerBar.materialHeight);
+          expect(tester.getSize(rail).height, top());
+          await tester.pumpAndSettle();
+        }
+        // With reduced motion it goes in one frame.
+        expect(bar, findsNothing);
+        expect(tester.getSize(rail).height, 800);
+
+        desktopPlayerDismissed.value = false;
+        await tester.pump();
+        if (!reducedMotion) {
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(top(), inExclusiveRange(restTop, 800));
+          await tester.pumpAndSettle();
+        }
+        expect(top(), restTop);
+        expect(tester.getSize(rail).height, railWithBar);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the Mornye capsule still comes and goes at once', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: true, width: 1400, item: null);
+      final bar = find.byType(DesktopPlayerBar);
+      expect(bar, findsOneWidget);
+      desktopPlayerDismissed.value = true;
+      await tester.pump();
+      expect(bar, findsNothing);
+      desktopPlayerDismissed.value = false;
+      await tester.pump();
+      expect(bar, findsOneWidget);
+    });
+
     testWidgets('pages start at the top with no shell search bar', (
       tester,
     ) async {

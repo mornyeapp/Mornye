@@ -23,6 +23,7 @@ import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
@@ -374,10 +375,72 @@ class DesktopShellLayout extends ConsumerWidget {
             ],
           ),
         ),
-        if (showPlayer) playerBar,
+        _DockedPlayerBar(shown: showPlayer, child: playerBar),
       ],
     );
   }
+}
+
+/// The Material bar under the rail and the content. It rises into place on
+/// the surface spring and drops away on M3's standard accelerate curve.
+class _DockedPlayerBar extends StatefulWidget {
+  const _DockedPlayerBar({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  State<_DockedPlayerBar> createState() => _DockedPlayerBarState();
+}
+
+class _DockedPlayerBarState extends State<_DockedPlayerBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    value: widget.shown ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(_DockedPlayerBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shown == oldWidget.shown) return;
+    if (widget.shown) {
+      final motion = AppMotion.surface(context);
+      _controller.animateTo(1, duration: motion.duration, curve: motion.curve);
+    } else if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 0;
+    } else {
+      _controller.animateBack(
+        0,
+        duration: MotionPace.duration(const Duration(milliseconds: 200)),
+        curve: Easing.standardAccelerate,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: widget.child,
+    builder: (context, bar) {
+      final value = _controller.value;
+      if (value == 0) return const SizedBox.shrink();
+      // The bar keeps its height and slides out past the window's edge.
+      return ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: value,
+          child: bar,
+        ),
+      );
+    },
+  );
 }
 
 /// How far the computer's Now Playing has opened, from 0 (closed) to 1
