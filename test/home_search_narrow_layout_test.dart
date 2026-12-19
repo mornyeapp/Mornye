@@ -70,9 +70,9 @@ String _paintFingerprint(WidgetTester tester) {
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': '617a0c9ab2c8278c0ca8fe0902428af36fb5fba1',
+  'phone Material': '42b1a51e470d71b439c8b5920e087a071f2e955e',
   'phone Mornye': '059dfc1b88202475ca1baf0d98c02c194bad7ba8',
-  'landscape phone Material': '4e02068ebbb71817cd20e7534043cc6a22c33b01',
+  'landscape phone Material': '289d2b387e3e6df52383a2ea1bd6e9ceac320776',
   'landscape phone Mornye': 'ff442c40551f21d319aab76a5bb314ad2f6627dd',
   'portrait tablet Material': '85a50606984c6ceead36d1887bdc47d91d2c5499',
   'portrait tablet Mornye': '91ea867ef9db7f0c0609ac5c0e8ea603846593f3',

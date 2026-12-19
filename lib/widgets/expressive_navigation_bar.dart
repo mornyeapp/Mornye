@@ -25,7 +25,10 @@ class FloatingChromeSurface extends StatelessWidget {
   /// How much of the fill covers the blurred page.
   static const double frostedOpacity = 0.76;
 
-  static final _filter = ImageFilter.blur(sigmaX: 24, sigmaY: 24);
+  /// The blur of the page behind the fill.
+  static const double blurSigma = 24;
+
+  static final _filter = ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma);
 
   @override
   Widget build(BuildContext context) {
