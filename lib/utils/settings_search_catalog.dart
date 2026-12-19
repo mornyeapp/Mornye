@@ -101,7 +101,7 @@ class SettingsSearchCatalog {
        ],
        appearance = _forPlayer(
          builtInPlayer,
-         {l10n.homeContinueListening},
+         {l10n.homeContinueListening, l10n.appearancePlayerWidget},
          [
            SettingsSearchEntry(
              icon: Icons.rounded_corner,
@@ -170,6 +170,19 @@ class SettingsSearchCatalog {
              subtitle: l10n.appearanceInterfaceSizeDescription,
              keywords: const ['scale', 'zoom', 'ui size', 'density', 'skala'],
            ),
+           if (defaultTargetPlatform == TargetPlatform.android && !isAndroidTv)
+             SettingsSearchEntry(
+               icon: Icons.widgets_outlined,
+               title: l10n.appearancePlayerWidget,
+               subtitle: l10n.appearancePlayerWidgetSubtitle,
+               keywords: const [
+                 'widget',
+                 'launcher',
+                 'home screen',
+                 'opacity',
+                 'layar utama',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.play_circle_outline,
              title: l10n.homeContinueListening,

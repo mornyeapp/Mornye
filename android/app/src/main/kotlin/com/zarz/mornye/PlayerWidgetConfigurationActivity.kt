@@ -1,8 +1,10 @@
 package com.zarz.mornye
 
 import android.app.Activity
+import android.app.AlertDialog
 import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
@@ -21,12 +23,43 @@ import android.widget.LinearLayout
 import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.graphics.ColorUtils
 import java.text.NumberFormat
 import org.json.JSONObject
 
 /** Bottom sheet that styles one player widget, previewing the real widget live. */
 class PlayerWidgetConfigurationActivity : Activity() {
+    companion object {
+        private const val EDIT_DEFAULTS = "com.zarz.mornye.EDIT_PLAYER_WIDGET_DEFAULTS"
+
+        /** Launchers can omit the Edit shortcut even on reconfigurable widgets. */
+        fun openFromSettings(activity: Activity) {
+            val manager = AppWidgetManager.getInstance(activity)
+            val provider = ComponentName(activity, PlayerWidgetProvider::class.java)
+            val ids = manager.getAppWidgetIds(provider).sortedArray()
+            fun open(id: Int) {
+                activity.startActivity(Intent(activity, PlayerWidgetConfigurationActivity::class.java).apply {
+                    if (id == PlayerWidgetStyle.DEFAULTS) action = EDIT_DEFAULTS
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
+                })
+            }
+            if (ids.size <= 1) {
+                open(ids.firstOrNull() ?: PlayerWidgetStyle.DEFAULTS)
+                return
+            }
+            val labels = ids.mapIndexed { index, id ->
+                val (width, height) = PlayerWidgetProvider.dimensions(manager, id)
+                activity.getString(R.string.player_widget_instance, index + 1, width, height)
+            }
+            AlertDialog.Builder(activity)
+                .setTitle(R.string.player_widget_select)
+                .setItems(labels.toTypedArray()) { _, index -> open(ids[index]) }
+                .setNegativeButton(android.R.string.cancel, null)
+                .show()
+        }
+    }
+
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var theme = "artwork"
     private var showArtist = true
@@ -41,11 +74,13 @@ class PlayerWidgetConfigurationActivity : Activity() {
         super.onCreate(savedInstanceState)
         setResult(RESULT_CANCELED)
         widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
-        if (widgetId == AppWidgetManager.INVALID_APPWIDGET_ID) { finish(); return }
+        val defaults = widgetId == PlayerWidgetStyle.DEFAULTS
+        if (defaults && intent.action != EDIT_DEFAULTS) { finish(); return }
         val prefs = PlayerWidgetProvider.preferences(this)
-        theme = prefs.getString("theme_$widgetId", "artwork") ?: "artwork"
-        showArtist = prefs.getBoolean("artist_$widgetId", true)
-        transparency = prefs.getInt("clear_$widgetId", 0).coerceIn(0, 100)
+        val style = PlayerWidgetStyle.read(prefs, widgetId)
+        theme = style.theme
+        showArtist = style.artist
+        transparency = style.transparency
         state = PlayerWidgetProvider.state(this)
         cover = PlayerWidgetProvider.cover(this, state)
 
@@ -95,9 +130,28 @@ class PlayerWidgetConfigurationActivity : Activity() {
             override fun onStopTrackingTouch(bar: SeekBar) = Unit
         })
 
-        findViewById<View>(R.id.config_save).setOnClickListener {
-            prefs.edit().putString("theme_$widgetId", theme).putBoolean("artist_$widgetId", showArtist)
-                .putInt("clear_$widgetId", transparency).apply()
+        val save = findViewById<TextView>(R.id.config_save)
+        val manager = AppWidgetManager.getInstance(this)
+        val canPin = defaults && Build.VERSION.SDK_INT >= 26 &&
+            runCatching { manager.isRequestPinAppWidgetSupported }.getOrDefault(false)
+        if (defaults) {
+            save.setText(if (canPin) R.string.player_widget_add else R.string.player_widget_save_defaults)
+            findViewById<TextView>(R.id.config_description).setText(
+                if (canPin) R.string.player_widget_new else R.string.player_widget_manual,
+            )
+        }
+        save.setOnClickListener {
+            PlayerWidgetStyle(theme, showArtist, transparency).save(prefs, widgetId)
+            if (defaults) {
+                if (canPin && Build.VERSION.SDK_INT >= 26) {
+                    val provider = ComponentName(this, PlayerWidgetProvider::class.java)
+                    if (!runCatching { manager.requestPinAppWidget(provider, null, null) }.getOrDefault(false)) {
+                        Toast.makeText(this, R.string.player_widget_manual, Toast.LENGTH_LONG).show()
+                    }
+                }
+                finish()
+                return@setOnClickListener
+            }
             val app = applicationContext
             val id = widgetId
             PlayerWidgetProvider.widgetExecutor.execute {

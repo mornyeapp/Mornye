@@ -1,4 +1,5 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/services.dart' show MethodChannel;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -12,6 +13,7 @@ import 'package:mornye/screens/settings/appearance_settings_page.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/animation_utils.dart' show slidePageRoute;
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_switch.dart';
@@ -132,6 +134,53 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets(
+      'Android Appearance opens the player widget editor (mornye: $mornye)',
+      (tester) async {
+        debugDesktopPlatformOverride = false;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        SharedPreferences.setMockInitialValues({
+          kThemeStyleKey: mornye ? 'mornye' : 'material',
+        });
+        const backend = MethodChannel('com.zarz.mornye/backend');
+        final messenger = tester.binding.defaultBinaryMessenger;
+        var opens = 0;
+        messenger.setMockMethodCallHandler(backend, (call) async {
+          if (call.method != 'openPlayerWidgetSettings') return null;
+          opens++;
+          return true;
+        });
+        addTearDown(() => messenger.setMockMethodCallHandler(backend, null));
+        const page = AppearanceSettingsPage();
+        await openSettings(
+          tester,
+          await SharedPreferences.getInstance(),
+          home: mornye ? const MornyeSettingsTheme(child: page) : page,
+        );
+        final l10n = AppLocalizations.of(
+          tester.element(find.byType(AppearanceSettingsPage)),
+        );
+        final entry = SettingsSearchCatalog(l10n).appearance.singleWhere(
+          (entry) => entry.title == l10n.appearancePlayerWidget,
+        );
+        expect(entry.matches(SettingsSearchQuery('widget')), isTrue);
+        final target = find.text(entry.targetLabel);
+        await tester.scrollUntilVisible(
+          target,
+          250,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(target);
+        await tester.pumpAndSettle();
+        expect(opens, 1);
+        expect(find.text(l10n.appearancePlayerWidgetUnavailable), findsNothing);
+      },
+      variant: TargetPlatformVariant.only(TargetPlatform.android),
+    );
   }
 
   testWidgets('a Mornye computer can go pure black in the dark', (

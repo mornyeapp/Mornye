@@ -1,3 +1,5 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -9,12 +11,14 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/home_layout_page.dart';
+import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/transition_snapshot.dart';
@@ -25,6 +29,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_percent_slider.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/custom_font_setting.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
@@ -285,6 +290,26 @@ class AppearanceSettingsPage extends ConsumerWidget {
                     onChanged: ref
                         .read(settingsProvider.notifier)
                         .setDesktopSongsTable,
+                  ),
+                if (settings.usesBuiltInPlayer &&
+                    defaultTargetPlatform == TargetPlatform.android &&
+                    !isAndroidTv)
+                  SettingsItem(
+                    key: const ValueKey('player-widget-settings'),
+                    icon: Icons.widgets_outlined,
+                    title: context.l10n.appearancePlayerWidget,
+                    subtitle: context.l10n.appearancePlayerWidgetSubtitle,
+                    onTap: () async {
+                      final opened =
+                          await PlatformBridge.openPlayerWidgetSettings();
+                      if (opened || !context.mounted) return;
+                      showAppSnackBar(
+                        context,
+                        content: Text(
+                          context.l10n.appearancePlayerWidgetUnavailable,
+                        ),
+                      );
+                    },
                   ),
                 if (settings.usesBuiltInPlayer)
                   SettingsSwitchItem(

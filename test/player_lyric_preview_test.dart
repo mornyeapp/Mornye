@@ -128,6 +128,43 @@ void main() {
   });
 
   for (final mornye in [true, false]) {
+    testWidgets(
+      'the lyric arrow moves during a shorter line fade (mornye: $mornye)',
+      (tester) async {
+        final view = await pumpPreview(
+          tester,
+          metadata: await _metadata(
+            LyricsParser.parse(
+              '[00:01.00]A much longer first line\n[00:04.00]Short',
+            ),
+          ),
+          mornye: mornye,
+        );
+        final arrow = find.byIcon(
+          mornye ? CupertinoIcons.forward : Icons.chevron_right,
+        );
+        view.playback.add(_at(const Duration(seconds: 2), playing: false));
+        await tester.pumpAndSettle();
+        final before = tester.getTopLeft(arrow).dx;
+        view.playback.add(_at(const Duration(seconds: 5), playing: false));
+        await tester.pump();
+        // A size animation starts during layout, on the next frame.
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(find.text('A much longer first line'), findsOneWidget);
+        expect(find.text('Short'), findsOneWidget);
+        final during = tester.getTopLeft(arrow).dx;
+        expect(during, lessThan(before));
+        await tester.pumpAndSettle();
+        final after = tester.getTopLeft(arrow).dx;
+        expect(after, lessThan(during));
+        expect(
+          after,
+          closeTo(tester.getTopRight(find.text('Short')).dx + 4, 0.1),
+        );
+      },
+    );
+
     testWidgets('follows the sung line and opens lyrics (mornye: $mornye)', (
       tester,
     ) async {

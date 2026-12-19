@@ -12,6 +12,12 @@
     <string name="player_widget_show_artist">Show artist name</string>
     <string name="player_widget_transparency">Transparency</string>
     <string name="player_widget_save">Save widget</string>
+    <string name="player_widget_select">Choose a player widget</string>
+    <string name="player_widget_instance">Widget %1$d · %2$d × %3$d dp</string>
+    <string name="player_widget_add">Save and add widget</string>
+    <string name="player_widget_save_defaults">Save as default</string>
+    <string name="player_widget_new">Choose the look for new player widgets. Your launcher will ask before adding one.</string>
+    <string name="player_widget_manual">To add the player, touch and hold an empty space on your home screen, then choose Widgets and Mornye Player.</string>
     <string name="player_widget_customize">Choose how this widget looks on your home screen.</string>
     <string name="player_widget_style">Style</string>
     <string name="player_widget_shuffle_on">Shuffle on</string>

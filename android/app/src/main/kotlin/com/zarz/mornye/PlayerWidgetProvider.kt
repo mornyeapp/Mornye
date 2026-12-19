@@ -7,6 +7,7 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -92,6 +93,28 @@ internal fun playerWidgetBackgroundAlpha(transparency: Int): Int =
 /** The edge line appears over the first 30 percent and stays faint. */
 internal fun playerWidgetRimAlpha(transparency: Int): Int =
     52 * transparency.coerceIn(0, 30) / 30
+
+/** An unconfigured widget inherits the choices saved before the first pin. */
+internal data class PlayerWidgetStyle(val theme: String, val artist: Boolean, val transparency: Int) {
+    fun save(prefs: SharedPreferences, id: Int) {
+        prefs.edit().putString("theme_$id", theme).putBoolean("artist_$id", artist)
+            .putInt("clear_$id", transparency.coerceIn(0, 100)).apply()
+    }
+
+    companion object {
+        // A launcher never assigns this id to an actual widget.
+        const val DEFAULTS = AppWidgetManager.INVALID_APPWIDGET_ID
+
+        fun read(prefs: SharedPreferences, id: Int): PlayerWidgetStyle {
+            val key = if (prefs.contains("theme_$id")) id else DEFAULTS
+            return PlayerWidgetStyle(
+                prefs.getString("theme_$key", "artwork") ?: "artwork",
+                prefs.getBoolean("artist_$key", true),
+                prefs.getInt("clear_$key", 0).coerceIn(0, 100),
+            )
+        }
+    }
+}
 
 /** Native launcher rendering; audio remains in the app's shared Flutter engine. */
 class PlayerWidgetProvider : AppWidgetProvider() {
@@ -198,11 +221,11 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val cover = cover(context, state)
             for (id in widgets) {
                 val (width, height) = dimensions(manager, id)
+                val style = PlayerWidgetStyle.read(prefs, id)
                 val created = mutableListOf<Bitmap>()
                 val views = render(
-                    context, state, cover, prefs.getString("theme_$id", "artwork"),
-                    prefs.getBoolean("artist_$id", true), width, height,
-                    transparency = prefs.getInt("clear_$id", 0),
+                    context, state, cover, style.theme, style.artist, width, height,
+                    transparency = style.transparency,
                     ownedBitmaps = created,
                 )
                 manager.updateAppWidget(id, views)
@@ -254,7 +277,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
         }
 
         /** The width and height in dp a launcher gives widget [id] upright. */
-        private fun dimensions(manager: AppWidgetManager, id: Int): Pair<Int, Int> {
+        internal fun dimensions(manager: AppWidgetManager, id: Int): Pair<Int, Int> {
             val options = manager.getAppWidgetOptions(id)
             return options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280) to
                 options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 150)

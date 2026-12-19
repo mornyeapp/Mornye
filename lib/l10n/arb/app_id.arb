@@ -3128,6 +3128,9 @@
   "@appearanceHideStatusBarSubtitle": {
     "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
   },
+  "appearancePlayerWidget": "Sesuaikan widget pemutar",
+  "appearancePlayerWidgetSubtitle": "Atur tema, transparansi, dan tampilan nama artis di layar utama",
+  "appearancePlayerWidgetUnavailable": "Editor widget pemutar tidak dapat dibuka.",
   "appearanceDesktopSongsTable": "Lagu sebagai tabel penuh",
   "@appearanceDesktopSongsTable": {
     "description": "Toggle on a computer in the Mornye style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"

@@ -4011,6 +4011,9 @@
   "@appearanceHideStatusBarSubtitle": {
     "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
   },
+  "appearancePlayerWidget": "Customize player widget",
+  "appearancePlayerWidgetSubtitle": "Change the theme, transparency and artist name on your home screen",
+  "appearancePlayerWidgetUnavailable": "Couldn’t open the player widget editor.",
   "appearanceDesktopSongsTable": "Songs as a full table",
   "@appearanceDesktopSongsTable": {
     "description": "Toggle on a computer in the Mornye style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"
