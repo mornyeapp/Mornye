@@ -300,14 +300,17 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
           onTap: () => _copyToClipboard(context, _lyrics!),
         ),
         if (!_lyricsEmbedded && _canEditMetadataFile)
-          SettingsItem(
-            icon: Icons.save_alt,
-            title: l10n.trackEmbedLyrics,
-            showChevron: false,
-            trailing: _isEmbedding
-                ? const AppLoadingIndicator(size: 18, strokeWidth: 2)
-                : null,
-            onTap: _isEmbedding ? null : _embedLyrics,
+          SettingsDimmed(
+            enabled: !_isEmbedding,
+            child: SettingsItem(
+              icon: Icons.save_alt,
+              title: l10n.trackEmbedLyrics,
+              showChevron: false,
+              trailing: _isEmbedding
+                  ? const AppLoadingIndicator(size: 18, strokeWidth: 2)
+                  : null,
+              onTap: _isEmbedding ? null : _embedLyrics,
+            ),
           ),
       ] else if (_embeddedLyricsChecked && _fileExists)
         SettingsItem(
