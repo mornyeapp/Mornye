@@ -321,7 +321,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     // A pushed player takes its page over as the preview leaves.
     final route = _dragRoute;
     _dragRoute = null;
-    if (route?.navigator != null) route!.takePageFromPreview();
+    if (route?.navigator != null) {
+      route!.takePageFromPreview();
+    } else {
+      // A preview let go short leaves the page behind it at rest.
+      NowPlayingRoute.growth.value = 0;
+    }
     _dragController?.stop();
     if (_draggingUp.value) _draggingUp.value = false;
     if (_dragHeldMoving) {

@@ -214,9 +214,10 @@ class RadioStationTile extends ConsumerWidget {
                 ? l10n.radioRemoveFavorite
                 : l10n.radioAddFavorite,
             isSelected: favorite,
-            icon: AppIcon.adaptive(
-              favorite ? Icons.favorite : Icons.favorite_border,
-            ),
+            icon: AppIcon.adaptive(Icons.favorite_border),
+            selectedIcon: AppIcon.adaptive(Icons.favorite),
+            // The heart pops in past its size and settles back when emptied.
+            selectedSwap: GlyphSwapKind.love,
             onPressed: () => toggleRadioFavorite(context, ref, station),
           ),
       onTap: editing

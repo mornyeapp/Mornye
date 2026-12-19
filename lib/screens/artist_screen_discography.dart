@@ -569,6 +569,29 @@ class _FetchingProgressDialogState extends State<DiscographyFetchingDialog> {
       );
     }
 
+    if (materialRefreshedLayout(context)) {
+      // The app's progress prompt, as a batch download: the badge, the
+      // title and one flat bar with the count and percent.
+      return AppAlertDialog(
+        icon: const AppIcon(Icons.library_music),
+        title: Text(context.l10n.discographyFetchingTracks),
+        content: Padding(
+          padding: EdgeInsets.only(top: context.tokens.gapSm),
+          child: PromptProgress(
+            value: progress > 0 ? progress : null,
+            label: context.l10n.discographyFetchingAlbum(_current, _total),
+            semanticsLabel: context.l10n.discographyFetchingTracks,
+          ),
+        ),
+        actions: [
+          AppDialogAction(
+            onPressed: widget.onCancel,
+            child: Text(context.l10n.dialogCancel),
+          ),
+        ],
+      );
+    }
+
     return AppAlertDialog(
       backgroundColor: colorScheme.surfaceContainerHigh,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),

@@ -891,10 +891,14 @@ class _SearchCoverCell extends StatelessWidget {
           : 12,
     );
 
+    // A refreshed Material artist without a picture keeps its shape in tone.
+    final tonalArtist = isArtist && materialRefreshedLayout(context);
     final placeholder = Container(
       width: extent,
       height: extent,
-      color: colorScheme.surfaceContainerHighest,
+      color: tonalArtist
+          ? colorScheme.secondaryContainer
+          : colorScheme.surfaceContainerHighest,
       child: AppIcon(
         isArtist
             ? Icons.person
@@ -902,7 +906,9 @@ class _SearchCoverCell extends StatelessWidget {
             ? Icons.playlist_play
             : Icons.album,
         size: extent * 0.3,
-        color: colorScheme.onSurfaceVariant,
+        color: tonalArtist
+            ? colorScheme.onSecondaryContainer
+            : colorScheme.onSurfaceVariant,
       ),
     );
     // No width or height inside SizedBox.square, so the cover decodes once a

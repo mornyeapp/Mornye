@@ -76,38 +76,47 @@ void main() {
     }
   });
 
-  for (final brightness in Brightness.values) {
-    testWidgets('a provider artist keeps the artist shape and a tonal '
-        'placeholder on a phone (${brightness.name})', (tester) async {
-      await pumpSearchFixture(
-        tester,
-        size: const Size(430, 1400),
-        mornye: false,
-        brightness: brightness,
-      );
-      final scheme = Theme.of(tester.element(find.byType(HomeTab))).colorScheme;
-      final artists = find.textContaining(RegExp(r'^Found artist \d$'));
-      expect(artists, findsWidgets);
-      final shapes = find.byWidgetPredicate(
-        (widget) => widget is AppShapeClip && widget.kind == AppShapes.artist,
-      );
-      expect(
-        shapes,
-        findsNWidgets(tester.widgetList(artists).length),
-        reason: 'every artist row clips its picture to the artist shape',
-      );
-      for (var i = 0; i < tester.widgetList(shapes).length; i++) {
-        final shape = shapes.at(i);
+  for (final (form, size, desktop) in [
+    ('phone', const Size(430, 1400), false),
+    ('tablet', const Size(900, 1400), false),
+    ('computer', const Size(1280, 1000), true),
+  ]) {
+    for (final brightness in Brightness.values) {
+      testWidgets('a provider artist keeps the artist shape and a tonal '
+          'placeholder on a $form (${brightness.name})', (tester) async {
+        await pumpSearchFixture(
+          tester,
+          size: size,
+          mornye: false,
+          desktop: desktop,
+          brightness: brightness,
+        );
+        final scheme = Theme.of(
+          tester.element(find.byType(HomeTab)),
+        ).colorScheme;
+        final artists = find.textContaining(RegExp(r'^Found artist \d$'));
+        expect(artists, findsWidgets);
+        final shapes = find.byWidgetPredicate(
+          (widget) => widget is AppShapeClip && widget.kind == AppShapes.artist,
+        );
         expect(
-          find.descendant(of: shape, matching: find.byType(ClipPath)),
-          findsOneWidget,
+          shapes,
+          findsNWidgets(tester.widgetList(artists).length),
+          reason: 'every artist row clips its picture to the artist shape',
         );
-        final placeholder = tester.widget<Container>(
-          find.descendant(of: shape, matching: find.byType(Container)).first,
-        );
-        expect(placeholder.color, scheme.secondaryContainer);
-      }
-      expect(tester.takeException(), isNull);
-    });
+        for (var i = 0; i < tester.widgetList(shapes).length; i++) {
+          final shape = shapes.at(i);
+          expect(
+            find.descendant(of: shape, matching: find.byType(ClipPath)),
+            findsOneWidget,
+          );
+          final placeholder = tester.widget<Container>(
+            find.descendant(of: shape, matching: find.byType(Container)).first,
+          );
+          expect(placeholder.color, scheme.secondaryContainer);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
   }
 }
