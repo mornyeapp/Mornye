@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,18 +136,25 @@ void main() {
           continue;
         }
         await tester.pump(const Duration(milliseconds: 16));
+        final chosen = scheme.secondaryContainer;
         final mid = fill(tester)!;
         expect(mid, isNot(quiet));
-        expect(mid, isNot(scheme.onSurface));
-        // Between the two fills, never past either.
-        expect(mid.r, inInclusiveRange(quiet!.r, scheme.onSurface.r));
+        expect(mid, isNot(chosen));
+        // Between the two theme roles, never past either.
+        for (final (a, b, m) in [
+          (quiet!.r, chosen.r, mid.r),
+          (quiet.g, chosen.g, mid.g),
+          (quiet.b, chosen.b, mid.b),
+        ]) {
+          expect(m, inInclusiveRange(math.min(a, b), math.max(a, b)));
+        }
         await tester.pumpAndSettle();
-        expect(fill(tester), scheme.onSurface);
+        expect(fill(tester), chosen);
         expect(tester.binding.transientCallbackCount, 0);
         // And back.
         await tester.pumpWidget(_host(chip()));
         await tester.pump(const Duration(milliseconds: 16));
-        expect(fill(tester), isNot(scheme.onSurface));
+        expect(fill(tester), isNot(chosen));
         await tester.pumpAndSettle();
         expect(fill(tester), quiet);
         await tester.pumpWidget(const SizedBox());
@@ -199,6 +208,55 @@ void main() {
       await tester.pumpWidget(_host(chip()));
       expect(tester.getSize(find.byType(M3EChip)).height, marked.height);
       handle.dispose();
+    });
+
+    testWidgets('a phone chip takes taps 48 dp tall without laying out '
+        'larger, and two rows of a wrap split the gap', (tester) async {
+      _view(tester, _phone);
+      final taps = <int>[];
+      await tester.pumpWidget(
+        _host(
+          Align(
+            alignment: Alignment.topLeft,
+            child: Padding(
+              padding: const EdgeInsets.all(24),
+              // Narrow enough that each chip takes a row of its own.
+              child: SizedBox(
+                width: 150,
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (var i = 0; i < 2; i++)
+                      AppChoiceChip(
+                        key: ValueKey('chip $i'),
+                        label: Text('Choice $i'),
+                        selected: false,
+                        onSelected: (_) => taps.add(i),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final first = tester.getRect(find.byKey(const ValueKey('chip 0')));
+      final second = tester.getRect(find.byKey(const ValueKey('chip 1')));
+      expect(first.height, 32);
+      expect(second.top - first.bottom, 8);
+      Future<void> tapAt(double y) async {
+        await tester.tapAt(Offset(first.left + 30, y));
+        await tester.pumpAndSettle();
+      }
+
+      // In the gap each chip takes the half nearer to it; below the wrap
+      // its own bounds end the band.
+      await tapAt(first.top + 4);
+      await tapAt(first.bottom + 2);
+      await tapAt(second.top - 2);
+      await tapAt(second.bottom + 6);
+      expect(taps, [0, 0, 1]);
     });
   });
 
@@ -434,17 +492,17 @@ void main() {
       final scheme = Theme.of(
         tester.element(find.byType(Scaffold)),
       ).colorScheme;
-      expect(fill(tester, 0), scheme.onSurface);
+      expect(fill(tester, 0), scheme.primaryContainer);
       expect(fill(tester, 1), scheme.surfaceContainerHigh);
       await tester.pumpWidget(_host(grid(1)));
       await tester.pump(const Duration(milliseconds: 16));
       for (final i in [0, 1]) {
-        expect(fill(tester, i), isNot(scheme.onSurface), reason: '$i');
+        expect(fill(tester, i), isNot(scheme.primaryContainer), reason: '$i');
         expect(fill(tester, i), isNot(scheme.surfaceContainerHigh));
       }
       await tester.pumpAndSettle();
       expect(fill(tester, 0), scheme.surfaceContainerHigh);
-      expect(fill(tester, 1), scheme.onSurface);
+      expect(fill(tester, 1), scheme.primaryContainer);
       final gesture = await _hold(tester, find.text('Option 2'));
       final face = find
           .descendant(

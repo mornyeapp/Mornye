@@ -1,8 +1,12 @@
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -154,40 +158,44 @@ class AppChoiceChip extends StatelessWidget {
             // The theme's pill, as the reduced-motion chip draws it: the
             // selected container when chosen, else the low fill; no outline
             // or shadow. A change of selection eases between the two on the
-            // effects spring, and the chip gives under a press.
+            // effects spring, the chip gives under a press, and a band
+            // around it takes taps up to 48 dp without laying out larger.
             final m3e = M3ETheme.of(context);
             final scheme = m3e.colorScheme;
             final ease = AppMotion.effects(context, _still);
             return _announced(
               context,
-              PhonePressGive(
-                enabled: onSelected != null,
-                child: TweenAnimationBuilder<double>(
-                  tween: Tween(end: selected ? 1 : 0),
-                  duration: ease.duration,
-                  curve: ease.curve,
-                  builder: (context, shown, _) => M3ETheme(
-                    data: _phoneTheme(
-                      m3e,
-                      quiet: sheetFill ?? colors.surfaceContainerLow,
-                      selected: selected,
-                      shown: shown,
-                    ),
-                    child: chipWith(
-                      // An icon moves between its two colours with the
-                      // label; at rest the chip colours it itself.
-                      leadingMark == null || shown <= 0 || shown >= 1
-                          ? leadingMark
-                          : IconTheme.merge(
-                              data: IconThemeData(
-                                color: _mix(
-                                  scheme.primary,
-                                  scheme.onSecondaryContainer,
-                                  shown,
+              _TapBand(
+                minExtent: context.tokens.minTouchTarget,
+                child: PhonePressGive(
+                  enabled: onSelected != null,
+                  child: TweenAnimationBuilder<double>(
+                    tween: Tween(end: selected ? 1 : 0),
+                    duration: ease.duration,
+                    curve: ease.curve,
+                    builder: (context, shown, _) => M3ETheme(
+                      data: _phoneTheme(
+                        m3e,
+                        quiet: sheetFill ?? colors.surfaceContainerLow,
+                        selected: selected,
+                        shown: shown,
+                      ),
+                      child: chipWith(
+                        // An icon moves between its two colours with the
+                        // label; at rest the chip colours it itself.
+                        leadingMark == null || shown <= 0 || shown >= 1
+                            ? leadingMark
+                            : IconTheme.merge(
+                                data: IconThemeData(
+                                  color: _mix(
+                                    scheme.primary,
+                                    scheme.onSecondaryContainer,
+                                    shown,
+                                  ),
                                 ),
+                                child: leadingMark,
                               ),
-                              child: leadingMark,
-                            ),
+                      ),
                     ),
                   ),
                 ),
@@ -353,5 +361,102 @@ class AppChoiceChipDot extends StatelessWidget {
     );
     final message = tooltip;
     return message == null ? dot : Tooltip(message: message, child: dot);
+  }
+}
+
+/// Takes taps in a band around a chip smaller than [minExtent], without
+/// laying out larger, so a 32 dp chip in a wrap is as easy to hit as 48 dp.
+class _TapBand extends SingleChildRenderObjectWidget {
+  const _TapBand({required this.minExtent, required super.child});
+
+  final double minExtent;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderTapBand(minExtent);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderTapBand renderObject) {
+    renderObject.minExtent = minExtent;
+  }
+}
+
+class _RenderTapBand extends RenderProxyBox {
+  _RenderTapBand(this.minExtent);
+
+  double minExtent;
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (size.contains(position)) {
+      return super.hitTest(result, position: position);
+    }
+    final child = this.child;
+    final dx = math.max(0.0, (minExtent - size.width) / 2);
+    final dy = math.max(0.0, (minExtent - size.height) / 2);
+    final band = Rect.fromLTRB(-dx, -dy, size.width + dx, size.height + dy);
+    if (child == null || !band.contains(position) || !_nearest(position)) {
+      return false;
+    }
+    // The chip takes the tap at its nearest point, as if pressed there.
+    final inside = Offset(
+      position.dx.clamp(0.0, size.width - 0.01),
+      position.dy.clamp(0.0, size.height - 0.01),
+    );
+    return result.addWithRawTransform(
+      transform: MatrixUtils.forceToPoint(inside),
+      position: inside,
+      hitTest: (result, _) => child.hitTest(result, position: inside),
+    );
+  }
+
+  /// Whether no neighbour holds [position] or lies nearer to it, so two
+  /// chips a few dp apart split the space between them.
+  bool _nearest(Offset position) {
+    RenderBox own = this;
+    for (
+      var up = own.parent;
+      up is RenderProxyBox && up.size == own.size;
+      up = own.parent
+    ) {
+      own = up;
+    }
+    final parent = own.parent;
+    final ownData = own.parentData;
+    if (parent
+            is! ContainerRenderObjectMixin<
+              RenderBox,
+              ContainerBoxParentData<RenderBox>
+            > ||
+        ownData is! BoxParentData) {
+      return true;
+    }
+    final point = position + ownData.offset;
+    final ownRect = ownData.offset & own.size;
+    final ownDistance = _distance(ownRect, point);
+    for (
+      var sibling = parent.firstChild;
+      sibling != null;
+      sibling = parent.childAfter(sibling)
+    ) {
+      if (identical(sibling, own) || !sibling.hasSize) continue;
+      final data = sibling.parentData! as BoxParentData;
+      if (_distance(data.offset & sibling.size, point) <= ownDistance) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static double _distance(Rect rect, Offset point) {
+    final dx = math.max(
+      0.0,
+      math.max(rect.left - point.dx, point.dx - rect.right),
+    );
+    final dy = math.max(
+      0.0,
+      math.max(rect.top - point.dy, point.dy - rect.bottom),
+    );
+    return math.sqrt(dx * dx + dy * dy);
   }
 }
