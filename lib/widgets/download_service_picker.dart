@@ -57,8 +57,8 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      // A phone draws the shared handle its other sheets show.
-      showDragHandle: !mornye && !materialPhoneLayout(context),
+      // The refreshed Material sheet draws the shared handle.
+      showDragHandle: !mornye && !materialRefreshedLayout(context),
       // Phones float the glass above the home indicator; the desktop dialog
       // draws its own glass around the picker.
       mornyeGlass: isDesktopPlatform,
@@ -97,8 +97,8 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
 class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
   late String _selectedService;
 
-  /// The quality row a phone picked; it shows a check, then the sheet
-  /// closes. Further taps wait for that.
+  /// The quality row picked in the refreshed sheet; it shows a check, then
+  /// the sheet closes. Further taps wait for that.
   String? _pickedRow;
 
   @override
@@ -162,8 +162,8 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(context, downloadExtensions, qualityOptions);
     }
-    if (materialPhoneLayout(context)) {
-      return _buildPhone(context, downloadExtensions, qualityOptions);
+    if (materialRefreshedLayout(context)) {
+      return _buildRefreshed(context, downloadExtensions, qualityOptions);
     }
     final qualityRows = [
       for (final quality in qualityOptions)
@@ -298,10 +298,10 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
     );
   }
 
-  /// A Material phone: the song, the services as choice chips and the
-  /// qualities as one connected group. A new service changes the group as
-  /// one move; a picked quality shows a check before the sheet closes.
-  Widget _buildPhone(
+  /// The refreshed Material sheet at any size: the song, the services as
+  /// choice chips and the qualities as one connected group. A new service
+  /// changes the group as one move; a picked quality shows a check first.
+  Widget _buildRefreshed(
     BuildContext context,
     List<Extension> downloadExtensions,
     List<QualityOption> qualityOptions,
@@ -430,7 +430,7 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
                                     ),
                                     selected: _selectedService == ext.id,
                                     singleChoice: true,
-                                    icon: _phoneServiceMarks(ext),
+                                    icon: _serviceMarks(ext),
                                     onSelected: (_) => _selectService(ext),
                                   ),
                               ],
@@ -453,8 +453,9 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
     );
   }
 
-  /// A phone chip's leading marks: the health dot, then the service's icon.
-  Widget? _phoneServiceMarks(Extension extension) {
+  /// A refreshed chip's leading marks: the health dot, then the service's
+  /// icon.
+  Widget? _serviceMarks(Extension extension) {
     final iconPath = extension.iconPath;
     if (!extension.hasServiceHealth && iconPath == null) return null;
     final cache = (18 * MediaQuery.devicePixelRatioOf(context)).ceil();

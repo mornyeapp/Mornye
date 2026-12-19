@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
@@ -9,7 +10,9 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
+import 'package:mornye/widgets/song_action_sheet.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
@@ -351,6 +354,41 @@ void main() {
     },
   );
 
+  for (final (name, size, computer) in [
+    ('tablet', const Size(800, 1280), false),
+    ('computer', const Size(1280, 800), true),
+  ]) {
+    testWidgets('a Material $name shows the refreshed sheet and its keys', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = computer;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final selections = await _openPhonePicker(tester, size: size);
+      expect(find.byType(AppChoiceChip), findsNWidgets(2));
+      expect(find.byType(SongSheetHeader), findsOneWidget);
+      // The sheet keeps a readable width on a wide screen.
+      expect(
+        tester.getSize(find.byType(DownloadServicePicker)).width,
+        lessThanOrEqualTo(640),
+      );
+
+      // A focused row takes Enter as a tap.
+      Focus.of(tester.element(find.text('Full 1'))).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      await tester.pumpAndSettle();
+      expect(selections, [('f1', 'first')]);
+      expect(find.byType(DownloadServicePicker), findsNothing);
+
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(DownloadServicePicker), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a phone with reduced motion closes on the next frame', (
     tester,
   ) async {
@@ -417,8 +455,9 @@ class _TwoServices extends ExtensionNotifier {
 Future<List<(String, String)>> _openPhonePicker(
   WidgetTester tester, {
   bool reduceMotion = false,
+  Size size = const Size(393, 852),
 }) async {
-  tester.view.physicalSize = const Size(393, 852);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final selections = <(String, String)>[];

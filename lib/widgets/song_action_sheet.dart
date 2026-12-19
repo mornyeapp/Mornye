@@ -7,8 +7,8 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart' show connectedRunTitleInset;
 
-/// The song a Material phone sheet acts on: a 52dp cover, the title on up
-/// to two lines with its explicit mark, and the artist under it.
+/// The song a refreshed Material sheet acts on: a 52dp cover, the title on
+/// up to two lines with its explicit mark, and the artist under it.
 class SongSheetHeader extends StatelessWidget {
   const SongSheetHeader({
     super.key,
@@ -98,7 +98,7 @@ class SongSheetHeader extends StatelessWidget {
   }
 }
 
-/// A Material phone sheet of actions on one song: the handle, [header]
+/// A refreshed Material sheet of actions on one song: the handle, [header]
 /// held in place, then [groups] of rows, each a connected group, scrolling
 /// under it with [scrollController].
 class SongActionSheet extends StatelessWidget {
