@@ -1090,8 +1090,9 @@ class SettingsSectionHeader extends StatelessWidget {
       );
     }
     final desktop = MornyeSettingsTheme.desktopList(context);
-    // Material labels are small, bold and neutral: the page keeps its one
-    // accent for controls.
+    // Material labels are small and bold; off a computer they take the
+    // accent, as Material list subheaders.
+    final accent = !context.isMornye && !isDesktopPlatform;
     final label = Text(
       title,
       style: desktop
@@ -1101,7 +1102,9 @@ class SettingsSectionHeader extends StatelessWidget {
                     ? Theme.of(context).textTheme.bodyLarge
                     : Theme.of(context).textTheme.titleSmall)
                 ?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  color: accent
+                      ? Theme.of(context).colorScheme.primary
+                      : Theme.of(context).colorScheme.onSurfaceVariant,
                   fontWeight: context.isMornye
                       ? FontWeight.w600
                       : FontWeight.w700,
@@ -1197,14 +1200,10 @@ class SettingsChoiceChip extends StatelessWidget {
     final unselectedColor = context.isMornye
         ? Colors.transparent
         : colorScheme.surfaceContainerHigh;
-    // A phone marks the choice with the chips' neutral inverse fill.
-    final inverse = materialPhoneLayout(context);
     final foreground = !enabled
         ? colorScheme.onSurface.withValues(alpha: 0.38)
         : context.isMornye && isSelected
         ? colorScheme.primary
-        : isSelected && inverse
-        ? colorScheme.surface
         : isSelected
         ? colorScheme.onPrimaryContainer
         : colorScheme.onSurfaceVariant;
@@ -1254,8 +1253,6 @@ class SettingsChoiceChip extends StatelessWidget {
           ? colorScheme.onSurface.withValues(alpha: 0.12)
           : context.isMornye
           ? colorScheme.surfaceContainerHighest
-          : inverse
-          ? colorScheme.onSurface
           : colorScheme.primaryContainer,
       borderRadius: borderRadius,
       child: Semantics(

@@ -719,10 +719,18 @@ class _CollectionItemWidget extends StatelessWidget {
         : Container(
             width: coverSize,
             height: coverSize,
-            color: plain
+            // A phone's artist without a picture keeps its shape in tone.
+            color: plain && isArtist
+                ? colorScheme.secondaryContainer
+                : plain
                 ? colorScheme.surfaceContainerHigh
                 : colorScheme.surfaceContainerHighest,
-            child: Icon(placeholderIcon, color: colorScheme.onSurfaceVariant),
+            child: Icon(
+              placeholderIcon,
+              color: plain && isArtist
+                  ? colorScheme.onSecondaryContainer
+                  : colorScheme.onSurfaceVariant,
+            ),
           );
     final cover = Semantics(
       label:
@@ -734,9 +742,7 @@ class _CollectionItemWidget extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         onLongPress: hasCover ? onSaveCover : null,
-        child: isArtist && plain
-            ? ClipOval(child: image)
-            : isArtist
+        child: isArtist
             ? AppShapeClip(
                 kind: AppShapes.artist,
                 fallbackRadius: BorderRadius.circular(28),
@@ -1187,8 +1193,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                   const AppMotionSpec(Duration.zero, Curves.linear),
                   mornye: MornyeMotion.fast,
                 );
-                // Plain dots stay small and neutral: the page is marked by
-                // tone alone.
+                // Plain dots stay small; the page is marked by the accent.
                 final activeSize = plain ? 6.0 : 8.0;
                 return AnimatedContainer(
                   duration: dot.duration,
@@ -1199,9 +1204,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: isActive
-                        ? (plain
-                              ? widget.colorScheme.onSurface
-                              : widget.colorScheme.primary)
+                        ? widget.colorScheme.primary
                         : widget.colorScheme.onSurfaceVariant.withValues(
                             alpha: 0.3,
                           ),

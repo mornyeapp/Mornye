@@ -1365,7 +1365,7 @@ void main() {
   });
 
   for (final reduceMotion in [false, true]) {
-    testWidgets('Material phone pages are inverse pills without counts that '
+    testWidgets('Material phone pages are tonal pills without counts that '
         'follow the pager (reduce motion: $reduceMotion)', (tester) async {
       await pumpLibrary(
         tester,
@@ -1406,8 +1406,8 @@ void main() {
           )
           .style
           ?.color;
-      expect(fill(0), colors.onSurface);
-      expect(label(0), colors.surface);
+      expect(fill(0), colors.secondaryContainer);
+      expect(label(0), colors.onSecondaryContainer);
       expect(fill(1), colors.surfaceContainerLow);
       expect(label(1), colors.onSurfaceVariant);
       // A 36dp pill inside a 48dp target.
@@ -1435,7 +1435,7 @@ void main() {
       pager.jumpTo(width / 2);
       await tester.pump();
       for (final index in [0, 1]) {
-        expect(fill(index), isNot(colors.onSurface));
+        expect(fill(index), isNot(colors.secondaryContainer));
         expect(fill(index), isNot(colors.surfaceContainerLow));
       }
 
@@ -1447,7 +1447,7 @@ void main() {
         tester.element(find.byType(QueueTab)),
       );
       expect(container.read(settingsProvider).historyFilterMode, 'albums');
-      expect(fill(1), colors.onSurface);
+      expect(fill(1), colors.secondaryContainer);
       expect(fill(0), colors.surfaceContainerLow);
       expect(tester.takeException(), isNull);
     });
@@ -1735,11 +1735,12 @@ void main() {
       expect(
         artistsFills.where(
           (fill) =>
-              fill != colors.surfaceContainerLow && fill != colors.onSurface,
+              fill != colors.surfaceContainerLow &&
+              fill != colors.secondaryContainer,
         ),
         isNotEmpty,
       );
-      expect(artistsFills.last, colors.onSurface);
+      expect(artistsFills.last, colors.secondaryContainer);
       expect(onlyOn(toArtists, 0, 2), isTrue, reason: '$toArtists');
       expect(toArtists.last, 2);
       expect(faintest, lessThan(0.2));
