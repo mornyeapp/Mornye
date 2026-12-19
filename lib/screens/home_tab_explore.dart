@@ -531,7 +531,7 @@ extension _HomeTabExploreUI on _HomeTabState {
 
     final colorScheme = Theme.of(context).colorScheme;
 
-    if (materialPhoneLayout(context)) {
+    if (materialRefreshedLayout(context)) {
       // The song menu's frame: the song, then its two actions as rows.
       showAppModalBottomSheet<void>(
         context: context,

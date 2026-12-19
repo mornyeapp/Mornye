@@ -28,9 +28,11 @@ import 'package:mornye/widgets/track_card.dart';
 class StaggeredListItem extends StatelessWidget {
   static const int _maxAnimatedItems = 10;
 
-  /// A Material phone's reveal: a screenful of rows, the last of which
-  /// start together, so the whole reveal ends within half a second.
+  /// The Material reveal: a screenful of rows, the last of which start
+  /// together, so the whole reveal ends within half a second. A tablet or
+  /// a window shows more rows at once.
   static const int _phoneAnimatedItems = 12;
+  static const int _wideAnimatedItems = 24;
   static const int _phoneStaggerSteps = 5;
   static const _phoneStaggerDelay = Duration(milliseconds: 30);
   static const _staggerDelay = Duration(milliseconds: 40);
@@ -61,10 +63,15 @@ class StaggeredListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // A phone list that keeps the app's stagger gets the shorter reveal.
-    final phone = staggerDelay == null && materialPhoneLayout(context);
+    // A Material list that keeps the app's stagger gets the shorter reveal.
+    final refreshed = staggerDelay == null && materialRefreshedLayout(context);
+    final rows = !refreshed
+        ? _maxAnimatedItems
+        : materialPhoneLayout(context)
+        ? _phoneAnimatedItems
+        : _wideAnimatedItems;
     if (!animate ||
-        index >= (phone ? _phoneAnimatedItems : _maxAnimatedItems) ||
+        index >= rows ||
         context.isMornye ||
         MediaQuery.disableAnimationsOf(context)) {
       return child;
@@ -79,14 +86,15 @@ class StaggeredListItem extends StatelessWidget {
     }
     final cappedIndex = index.clamp(
       0,
-      phone ? _phoneStaggerSteps : _maxAnimatedItems - 1,
+      refreshed ? _phoneStaggerSteps : _maxAnimatedItems - 1,
     );
-    final step = staggerDelay ?? (phone ? _phoneStaggerDelay : _staggerDelay);
+    final step =
+        staggerDelay ?? (refreshed ? _phoneStaggerDelay : _staggerDelay);
     final delay = MotionPace.duration(step) * cappedIndex;
     // Expressive: each item springs up after its own delay and may
-    // overshoot slightly, while its opacity follows the effects spring. A
-    // phone's rows arrive on their own, so they rise without the overshoot.
-    final rise = phone
+    // overshoot slightly, while its opacity follows the effects spring.
+    // Material rows arrive on their own, so they rise without the overshoot.
+    final rise = refreshed
         ? AppMotion.materialPage
         : AppMotion.spatial(
             context,
@@ -1933,10 +1941,10 @@ class SkeletonCrossfade extends StatelessWidget {
       context,
       const AppMotionSpec(Duration(milliseconds: 250), Curves.linear),
     );
-    // On a Material phone the loaded screen dissolves over the loading one,
-    // which stays whole beneath it: two half-faded pages let the dark behind
-    // the route show through.
-    final phone = materialPhoneLayout(context);
+    // In the Material style the loaded screen dissolves over the loading
+    // one, which stays whole beneath it: two half-faded pages let the dark
+    // behind the route show through.
+    final phone = materialRefreshedLayout(context);
     return AnimatedSwitcher(
       duration: fade.duration,
       switchInCurve: fade.curve,

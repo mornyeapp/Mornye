@@ -1,13 +1,20 @@
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoColors, CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart' show PromptNotice;
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+import 'package:mornye/widgets/song_action_sheet.dart' show SheetGroupInset;
+import 'package:mornye/widgets/track_card.dart' show connectedRunTitleInset;
 import 'package:flutter/services.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -209,6 +216,81 @@ class _OpenOnPlatformSheetState extends State<OpenOnPlatformSheet> {
     );
   }
 
+  /// The refreshed Material sheet: a short wait instead of a sheet that
+  /// jumps tall, the shared empty row for a failure or no links, and the
+  /// links as connected rows with the sheet's notice under them.
+  Widget _buildRefreshed(
+    BuildContext context,
+    AsyncSnapshot<Map<String, String>> snapshot,
+  ) {
+    final tokens = context.tokens;
+    if (snapshot.connectionState != ConnectionState.done) {
+      return Padding(
+        padding: EdgeInsets.symmetric(vertical: tokens.gapXl),
+        child: const Center(heightFactor: 1, child: AppLoadingIndicator()),
+      );
+    }
+    final links = snapshot.data ?? const <String, String>{};
+    if (snapshot.hasError || links.isEmpty) {
+      // Scrolls so a wide screen's centred state keeps to its own height.
+      return SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: tokens.gapLg),
+        child: SheetGroupInset(
+          child: EmptyState(
+            icon: Icons.link_off_rounded,
+            title: snapshot.hasError
+                ? context.l10n.trackOpenOnLoadFailed
+                : context.l10n.trackOpenOnNoLinks,
+            action: snapshot.hasError
+                ? ExpressiveButton(
+                    key: const ValueKey('open-on-retry'),
+                    onPressed: () => setState(_loadLinks),
+                    child: Text(context.l10n.dialogRetry),
+                  )
+                : null,
+            inline: true,
+          ),
+        ),
+      );
+    }
+    final entries = links.entries.toList()
+      ..sort((a, b) => _displayName(a.key).compareTo(_displayName(b.key)));
+    return SingleChildScrollView(
+      padding: EdgeInsets.only(bottom: tokens.gapLg),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSheetOptions(
+            children: [
+              for (final entry in entries)
+                AppSheetOption(
+                  key: ValueKey('open-on-${entry.key}'),
+                  title: Text(_displayName(entry.key)),
+                  trailing: AppIcon(
+                    Icons.open_in_new,
+                    size: 18,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  onTap: () => _openLink(entry.value),
+                ),
+            ],
+          ),
+          if (_openFailed)
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                connectedRunTitleInset + tokens.gapLg,
+                tokens.gapMd,
+                connectedRunTitleInset + tokens.gapLg,
+                0,
+              ),
+              child: PromptNotice(context.l10n.announcementUnableToOpenLink),
+            ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -217,6 +299,9 @@ class _OpenOnPlatformSheetState extends State<OpenOnPlatformSheet> {
       builder: (context, snapshot) {
         if (context.isMornye && isDesktopPlatform) {
           return _buildDesktop(context, snapshot);
+        }
+        if (materialRefreshedLayout(context)) {
+          return _buildRefreshed(context, snapshot);
         }
         if (snapshot.connectionState != ConnectionState.done) {
           return const Padding(
