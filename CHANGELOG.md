@@ -11,6 +11,12 @@ first: the dialog stops at 2000 characters in versions before 5.4.5 and at
 Versions 4.9.7 to 5.4.0 have their notes on the
 [releases page](https://github.com/mornyeapp/Mornye/releases).
 
+## [5.5.6] - Unreleased
+
+### Added
+
+- **The player widget's earlier look on Android**: In the widget's settings, *Layout* now offers *Classic* beside *Detailed*. Classic draws the widget the way it looked before 5.5.5, with the cover, title and controls and without the progress line, times or the extras of the largest size. Style and Transparency still apply. Widgets you already placed keep their look until you choose Classic.
+
 ## [5.5.5] - 2026-12-19
 
 ### Added

@@ -49,8 +49,34 @@ enum PlayerMorphRole {
   topBar,
 }
 
-/// The mini player's title line: where it is and its font size, as drawn.
-typedef MiniPlayerTitle = ({Rect bounds, double fontSize});
+/// The mini player's title line: where it is, its font size, as drawn, and
+/// how far below its top its first baseline is.
+typedef MiniPlayerTitle = ({Rect bounds, double fontSize, double baseline});
+
+/// How far open the mini player's copy hands its cover and title over to
+/// the page's own: a cut, since the two use other fonts and crops.
+const playerMorphHandOver = 0.18;
+
+/// What a phone's copy of the mini player shows over a growing player: its
+/// cover and lines while [held], its buttons faded to [fading].
+class PlayerMorphCopy extends InheritedWidget {
+  const PlayerMorphCopy({
+    super.key,
+    required this.held,
+    required this.fading,
+    required super.child,
+  });
+
+  final bool held;
+  final double fading;
+
+  static PlayerMorphCopy? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PlayerMorphCopy>();
+
+  @override
+  bool updateShouldNotify(PlayerMorphCopy oldWidget) =>
+      held != oldWidget.held || fading != oldWidget.fading;
+}
 
 /// The mini player as a growing player starts from: its card, its cover's
 /// slot and corner, and its title line.
@@ -70,10 +96,15 @@ class PlayerMorphFrame {
     required this.from,
     required Set<RenderPlayerMorphPart> parts,
     this.shift = 0,
+    this.handedOver = true,
   }) : _parts = parts;
 
   /// How far open, from the mini player (0) to the open page (1).
   final double open;
+
+  /// Whether the page's cover and title show. Until then the mini player's
+  /// copy shows its own in their places.
+  final bool handedOver;
 
   /// The surface: the part of the page on screen.
   final Rect window;
@@ -139,13 +170,22 @@ class PlayerMorphFrame {
 const _coverLift = 12.0;
 
 /// How a part is drawn in one frame: moved and scaled by [transform], in
-/// its own coordinates, clipped to [clip] and faded to [opacity].
+/// its own coordinates, clipped to [clip] and faded to [opacity]. Below
+/// [split], in its own coordinates, it is faded further to [rest].
 class _Look {
-  const _Look(this.transform, {this.clip, this.opacity = 1});
+  const _Look(
+    this.transform, {
+    this.clip,
+    this.opacity = 1,
+    this.split,
+    this.rest = 1,
+  });
 
   final Matrix4 transform;
   final RRect? clip;
   final double opacity;
+  final double? split;
+  final double rest;
 }
 
 /// A part of the phone player that moves on its own while the player grows
@@ -266,6 +306,7 @@ class RenderPlayerMorphPart extends RenderProxyBox {
     _transformLayer.layer = null;
     _clipLayer.layer = null;
     _opacityLayer.layer = null;
+    _maskLayer.layer = null;
     super.dispose();
   }
 
@@ -277,9 +318,17 @@ class RenderPlayerMorphPart extends RenderProxyBox {
   final _transformLayer = LayerHandle<TransformLayer>();
   final _clipLayer = LayerHandle<ClipRRectLayer>();
   final _opacityLayer = LayerHandle<OpacityLayer>();
+  final _maskLayer = LayerHandle<ShaderMaskLayer>();
 
   /// How this part was last drawn, for hit tests and transforms.
   _Look? _look;
+
+  /// How much of this part the last frame showed, above its [_Look.split].
+  @visibleForTesting
+  double get shown => _look?.opacity ?? 1;
+
+  /// A title's first baseline in its own coordinates, read as it paints.
+  double? _baseline;
 
   /// From this part's own coordinates to the page's.
   Matrix4? _toPage(double shift) {
@@ -327,6 +376,8 @@ class RenderPlayerMorphPart extends RenderProxyBox {
               Radius.circular(clip.tlRadiusX / toPlace.getMaxScaleOnAxis()),
             ),
       opacity: look.opacity,
+      split: look.split,
+      rest: look.rest,
     );
   }
 
@@ -364,6 +415,7 @@ class RenderPlayerMorphPart extends RenderProxyBox {
         shown.shift(-place.topLeft),
         Radius.circular(radius),
       ),
+      opacity: frame.handedOver ? 1 : 0,
     );
   }
 
@@ -379,6 +431,7 @@ class RenderPlayerMorphPart extends RenderProxyBox {
             0,
           ),
           fontSize: own * 0.67,
+          baseline: (_baseline ?? own) * 0.67,
         );
     // Beside the cover while it rides the edge, then under it as it grows.
     final cover = frame._cover;
@@ -386,8 +439,15 @@ class RenderPlayerMorphPart extends RenderProxyBox {
       cover == null ? place.top - _coverLift : frame._floor(cover),
     );
     final riding = frame._riding(mini.bounds);
-    final scale = lerpDouble((mini.fontSize / own).clamp(0.2, 1.0), 1, grown)!;
-    final top = math.max(place.top, lerpDouble(riding.top, place.top, grown)!);
+    final small = (mini.fontSize / own).clamp(0.2, 1.0);
+    final scale = lerpDouble(small, 1, grown)!;
+    // Its first line sits on the mini player's baseline.
+    final baseline = _baseline;
+    final lineUp = baseline == null ? 0.0 : mini.baseline - baseline * small;
+    final top = math.max(
+      place.top,
+      lerpDouble(riding.top + lineUp, place.top, grown)!,
+    );
     final width = place.width * scale;
     final left = _textDirection == TextDirection.rtl
         ? lerpDouble(riding.right, place.right, grown)! - width
@@ -395,6 +455,11 @@ class RenderPlayerMorphPart extends RenderProxyBox {
     return _Look(
       Matrix4.translationValues(left - place.left, top - place.top, 0)
         ..scaleByDouble(scale, scale, 1, 1),
+      opacity: frame.handedOver ? 1 : 0,
+      // The lines under the first, where the copy's artist line was, come
+      // in after the copy has gone.
+      split: baseline == null ? null : baseline + own * 0.3,
+      rest: ((frame.open - playerMorphHandOver) / 0.14).clamp(0.0, 1.0),
     );
   }
 
@@ -407,14 +472,47 @@ class RenderPlayerMorphPart extends RenderProxyBox {
   @override
   void paint(PaintingContext context, Offset offset) {
     final frame = _route?.morphFrame;
+    if (frame != null && _role == PlayerMorphRole.title) {
+      _baseline = child?.getDistanceToBaseline(
+        TextBaseline.alphabetic,
+        onlyReal: true,
+      );
+    }
     final look = frame == null || child == null ? null : _lookIn(frame);
     _look = look;
     if (look == null || look.opacity <= 0) {
       _transformLayer.layer = null;
       _clipLayer.layer = null;
       _opacityLayer.layer = null;
+      _maskLayer.layer = null;
       if (look == null) super.paint(context, offset);
       return;
+    }
+
+    void masked(PaintingContext context, Offset offset) {
+      final split = look.split;
+      if (split == null || look.rest >= 1) {
+        _maskLayer.layer = null;
+        super.paint(context, offset);
+        return;
+      }
+      // Wide of the box, for any ink drawn past it.
+      final bounds = (offset & size).inflate(size.height);
+      final edge = (split + size.height) / bounds.height;
+      final layer = _maskLayer.layer ??= ShaderMaskLayer();
+      layer
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          stops: [edge, edge],
+          colors: [
+            Colors.white,
+            Colors.white.withValues(alpha: look.rest),
+          ],
+        ).createShader(Offset.zero & bounds.size)
+        ..maskRect = bounds
+        ..blendMode = BlendMode.dstIn;
+      context.pushLayer(layer, super.paint, offset, childPaintBounds: bounds);
     }
 
     void moved(PaintingContext context, Offset offset) {
@@ -422,7 +520,7 @@ class RenderPlayerMorphPart extends RenderProxyBox {
         needsCompositing,
         offset,
         look.transform,
-        super.paint,
+        masked,
         oldLayer: _transformLayer.layer,
       );
     }

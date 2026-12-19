@@ -98,7 +98,7 @@ class AppSettingsPage extends ConsumerWidget {
         child: SettingsRevealGroup(
           children: [
             SettingsPreviewRow(
-              height: 120,
+              height: 128,
               child: StartupTabPreview(
                 tab: settings.effectiveStartupTab,
                 radio: settings.showsRadioTab,

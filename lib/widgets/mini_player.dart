@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/physics.dart' show SpringSimulation, Tolerance;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -21,7 +23,8 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/player_artwork_video_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
-import 'package:mornye/routes/player_morph.dart' show playerMorphsParts;
+import 'package:mornye/routes/player_morph.dart'
+    show PlayerMorphCopy, playerMorphsParts;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
@@ -253,6 +256,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// Navigator's active-pointer cancellation mid-drag.
   OverlayEntry? _dragOverlay;
   AnimationController? _dragController;
+
+  /// On a phone, the player the preview shows before it is pushed.
+  NowPlayingRoute? _dragRoute;
   final _draggingUp = ValueNotifier<bool>(false);
   late final _coverAway = Listenable.merge([
     NowPlayingRoute.coverLanding,
@@ -262,7 +268,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
 
   /// Where a cover carried down from a Home card lands.
   late final MiniPlayerCoverSlot _handoffSlot = (
-    bounds: () => mounted ? _bounds(_artworkKey) : null,
+    bounds: () => mounted && _leaving == null ? _bounds(_artworkKey) : null,
     radius: _floatingCoverRadius,
   );
 
@@ -270,6 +276,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   final _lifted = ValueNotifier<bool>(false);
   double _dragRange = 1;
   bool _dragHeldMoving = false;
+
+  /// The song a floating card goes on showing as it leaves, once playback
+  /// is cleared, and the song it showed last.
+  MediaItem? _leaving;
+  MediaItem? _lastShown;
+  bool _builtOnce = false;
   int _dragSettleGen = 0;
 
   static const _dragTolerance = Tolerance(distance: 0.002, velocity: 0.02);
@@ -307,6 +319,10 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       ?..remove()
       ..dispose();
     _dragOverlay = null;
+    // A pushed player takes its page over as the preview leaves.
+    final route = _dragRoute;
+    _dragRoute = null;
+    if (route?.navigator != null) route!.takePageFromPreview();
     _dragController?.stop();
     if (_draggingUp.value) _draggingUp.value = false;
     if (_dragHeldMoving) {
@@ -346,7 +362,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       initialOpenProgress: initialOpenProgress,
       initialOpenVelocity: initialOpenVelocity,
       miniPlayerGeometry: () {
-        if (!mounted) return null;
+        if (!mounted || _leaving != null) return null;
         final surface = _bounds(_surfaceKey);
         final artwork = _bounds(_artworkKey);
         if (surface == null || artwork == null) return null;
@@ -362,11 +378,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               final style = widget.floating
                   ? _floatingTitleStyle(textTheme)
                   : textTheme.titleSmall;
+              final fontSize = MediaQuery.textScalerOf(
+                context,
+              ).scale(style?.fontSize ?? 16);
               return (
                 bounds: bounds,
-                fontSize: MediaQuery.textScalerOf(
-                  context,
-                ).scale(style?.fontSize ?? 16),
+                fontSize: fontSize,
+                baseline: _titleBaseline(bounds) ?? fontSize,
               );
             },
       miniPlayerHeader: mornye || isDesktopPlatform || mediaItem == null
@@ -417,6 +435,43 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     );
   }
 
+  /// How far below [bounds]' top the title's first baseline is drawn.
+  double? _titleBaseline(Rect bounds) {
+    RenderParagraph? title;
+    void visit(RenderObject node) {
+      if (title != null) return;
+      if (node is RenderParagraph) {
+        title = node;
+      } else {
+        node.visitChildren(visit);
+      }
+    }
+
+    final root = _titlesKey.currentContext?.findRenderObject();
+    if (root == null) return null;
+    visit(root);
+    final paragraph = title;
+    if (paragraph == null || !paragraph.hasSize) return null;
+    final span = paragraph.text;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: span.toPlainText(includePlaceholders: false),
+        style: span.style,
+      ),
+      textDirection: paragraph.textDirection,
+      textScaler: paragraph.textScaler,
+      maxLines: 1,
+      strutStyle: paragraph.strutStyle,
+      textHeightBehavior: paragraph.textHeightBehavior,
+      locale: paragraph.locale,
+    )..layout();
+    final baseline = painter.computeDistanceToActualBaseline(
+      TextBaseline.alphabetic,
+    );
+    painter.dispose();
+    return paragraph.localToGlobal(Offset(0, baseline)).dy - bounds.top;
+  }
+
   Widget _buildHandoverHeader(
     BuildContext context, {
     required MediaItem mediaItem,
@@ -446,62 +501,75 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               playing: false,
             )
           : null;
+      // Over a growing player the cover and lines stay whole until its own
+      // take over; the buttons fade.
+      final copy = PlayerMorphCopy.maybeOf(context);
+      Widget held(Widget child) => copy == null
+          ? child
+          : Opacity(opacity: copy.held ? 1 : 0, child: child);
+      Widget fading(Widget child) =>
+          copy == null ? child : Opacity(opacity: copy.fading, child: child);
       return Material(
         type: MaterialType.transparency,
         child: _floatingRow(
           cover: includeArtwork
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(_floatingCoverRadius),
-                  child: SizedBox.square(
-                    dimension: coverSize,
-                    child: PlayerArtwork(
-                      artUri: mediaItem.artUri?.toString(),
-                      colorScheme: colorScheme,
-                      cacheWidth: PlayerArtwork.miniCacheWidth,
-                      iconSize: 22,
-                      crossfade: null,
+              ? held(
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(_floatingCoverRadius),
+                    child: SizedBox.square(
+                      dimension: coverSize,
+                      child: PlayerArtwork(
+                        artUri: mediaItem.artUri?.toString(),
+                        colorScheme: colorScheme,
+                        cacheWidth: PlayerArtwork.miniCacheWidth,
+                        iconSize: 22,
+                        crossfade: null,
+                      ),
                     ),
                   ),
                 )
               // Leave space for the flying Hero cover.
               : SizedBox.square(dimension: coverSize),
-          titles:
-              stillTitles ??
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ExplicitTrackTitle(
-                    title: mediaItem.title,
-                    explicit:
-                        parseExplicitFlag(mediaItem.extras?['explicit']) ==
-                        true,
-                    style: _floatingTitleStyle(
-                      textTheme,
-                    ).copyWith(color: colorScheme.onSurface),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    subtitle,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: remote
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
+          titles: held(
+            stillTitles ??
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExplicitTrackTitle(
+                      title: mediaItem.title,
+                      explicit:
+                          parseExplicitFlag(mediaItem.extras?['explicit']) ==
+                          true,
+                      style: _floatingTitleStyle(
+                        textTheme,
+                      ).copyWith(color: colorScheme.onSurface),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-          buttons: _floatingButtons(
-            context,
-            colorScheme: colorScheme,
-            playing: isPlaying,
-            loading: isLoading,
-            skipBack: mediaKindOf(mediaItem).isSpoken
-                ? ref.read(settingsProvider).skipBackSeconds
-                : null,
+                    Text(
+                      subtitle,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: remote
+                            ? colorScheme.primary
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+          ),
+          buttons: fading(
+            _floatingButtons(
+              context,
+              colorScheme: colorScheme,
+              playing: isPlaying,
+              loading: isLoading,
+              skipBack: mediaKindOf(mediaItem).isSpoken
+                  ? ref.read(settingsProvider).skipBackSeconds
+                  : null,
+            ),
           ),
         ),
       );
@@ -698,6 +766,20 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           )
         : null;
     final floating = widget.floating;
+    // On a phone the preview is the player itself, growing under the finger.
+    if (floating && !mornye) {
+      final route = _createNowPlayingRoute();
+      final preview = route.dragPreview(context, controller);
+      if (preview != null) {
+        _dragRoute = route;
+        _dragOverlay = OverlayEntry(
+          builder: (_) =>
+              IgnorePointer(child: ExcludeSemantics(child: preview)),
+        );
+        overlay.insert(_dragOverlay!);
+        return;
+      }
+    }
     final entry = OverlayEntry(
       builder: (overlayContext) => IgnorePointer(
         // A stand-in for the bar and the player: neither is read out twice.
@@ -1022,6 +1104,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     if (_dragOverlay == null) return;
     final gen = ++_dragSettleGen;
     _dragController?.stop();
+    // The player's preview follows its route, which takes it away.
+    if (_dragRoute != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (gen != _dragSettleGen || !mounted) return;
       _removeDragPreview(resetMoving: false);
@@ -1042,11 +1126,21 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       final handoffVelocity = _dragOverlay != null
           ? velocity / _dragRange
           : 0.0;
+      // The player the preview showed carries on from where it was let go.
+      final route = _dragRoute
+        ?..continueFromDrag(
+          progress: progress,
+          velocity: handoffVelocity,
+          onDone: () {
+            if (mounted) _removeDragPreview(resetMoving: false);
+          },
+        );
       Navigator.of(context, rootNavigator: true).push(
-        _createNowPlayingRoute(
-          initialOpenProgress: progress,
-          initialOpenVelocity: handoffVelocity,
-        ),
+        route ??
+            _createNowPlayingRoute(
+              initialOpenProgress: progress,
+              initialOpenVelocity: handoffVelocity,
+            ),
       );
       _handOffDragPreview();
       return;
@@ -1145,7 +1239,20 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
 
   @override
   Widget build(BuildContext context) {
-    final mediaItem = ref.watch(currentMediaItemProvider).value;
+    final live = ref.watch(currentMediaItemProvider).value;
+    // A floating card rises in with the first song and sinks away with the
+    // last one.
+    final arriving = _builtOnce && _lastShown == null;
+    if (live != null) {
+      _leaving = null;
+    } else if (_lastShown != null &&
+        widget.floating &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _leaving = _lastShown;
+    }
+    _builtOnce = true;
+    _lastShown = live;
+    final mediaItem = live ?? _leaving;
     if (mediaItem == null) return const SizedBox.shrink();
 
     final isPlaying = ref.watch(playbackPlayingProvider);
@@ -1531,10 +1638,19 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       tapBounce: false,
                       builder: (context, onHighlightChanged) {
                         _pressCard = onHighlightChanged;
-                        return FloatingChromeSurface(
-                          borderRadius: BorderRadius.circular(_floatingRadius),
-                          blur: ref.watch(backdropBlurEnabledProvider),
-                          child: swipeable,
+                        return _FloatingPresence(
+                          shown: live != null,
+                          arriving: arriving,
+                          onGone: () {
+                            if (mounted) setState(() => _leaving = null);
+                          },
+                          child: FloatingChromeSurface(
+                            borderRadius: BorderRadius.circular(
+                              _floatingRadius,
+                            ),
+                            blur: ref.watch(backdropBlurEnabledProvider),
+                            child: swipeable,
+                          ),
                         );
                       },
                     ),
@@ -1633,6 +1749,127 @@ const double _floatingCoverRadius = 10;
 
 TextStyle _floatingTitleStyle(TextTheme textTheme) =>
     textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600);
+
+/// The floating card as it comes and goes: it rises into place with the
+/// first song and sinks away, still showing its last song, once playback is
+/// cleared. Only painted; its room is taken and given back at once.
+class _FloatingPresence extends StatefulWidget {
+  const _FloatingPresence({
+    required this.shown,
+    required this.arriving,
+    required this.onGone,
+    required this.child,
+  });
+
+  /// False while the card leaves.
+  final bool shown;
+
+  /// Whether the card is first built on its way in.
+  final bool arriving;
+
+  /// Called once a leaving card is out of sight.
+  final VoidCallback onGone;
+
+  final Widget child;
+
+  @override
+  State<_FloatingPresence> createState() => _FloatingPresenceState();
+}
+
+class _FloatingPresenceState extends State<_FloatingPresence>
+    with SingleTickerProviderStateMixin {
+  /// How far below its place the card comes from and goes to.
+  static const _drop = 16.0;
+  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
+
+  /// Time through the current move, which runs from the [_from] values to
+  /// the [_to] ones, so a move turned back goes on from where it stands.
+  late final _controller = AnimationController(vsync: this, value: 1);
+  Curve _curve = Curves.linear;
+  ({double rise, double opacity}) _from = (rise: 1, opacity: 1);
+  ({double rise, double opacity}) _to = (rise: 1, opacity: 1);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (widget.arriving) {
+      _from = (rise: 0, opacity: 0);
+      _move();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_FloatingPresence oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shown != oldWidget.shown) {
+      _from = _at(_controller.value);
+      _move();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// Rises on the spatial spring, solid early; leaves on the effects
+  /// spring, fading as it sinks.
+  void _move() {
+    final shown = widget.shown;
+    _to = shown ? (rise: 1, opacity: 1) : (rise: 0, opacity: 0);
+    final motion = shown
+        ? AppMotion.spatial(context, _still)
+        : AppMotion.effects(context, _still);
+    if (motion.duration == Duration.zero) {
+      _from = _to;
+      _controller.value = 1;
+      if (!shown) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !widget.shown) widget.onGone();
+        });
+      }
+      return;
+    }
+    _curve = motion.curve;
+    _controller.value = 0;
+    _controller.animateTo(1, duration: motion.duration).then((_) {
+      if (mounted && !widget.shown) widget.onGone();
+    });
+  }
+
+  ({double rise, double opacity}) _at(double time) {
+    final fade = _to.opacity > _from.opacity
+        ? (time / 0.4).clamp(0.0, 1.0)
+        : _curve.transform(time);
+    return (
+      rise: lerpDouble(_from.rise, _to.rise, _curve.transform(time))!,
+      opacity: lerpDouble(_from.opacity, _to.opacity, fade)!.clamp(0.0, 1.0),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: IgnorePointer(
+      ignoring: !widget.shown,
+      child: ExcludeSemantics(excluding: !widget.shown, child: widget.child),
+    ),
+    builder: (context, child) {
+      final now = _at(_controller.value);
+      return Opacity(
+        opacity: now.opacity,
+        child: Transform.translate(
+          offset: Offset(0, _drop * (1 - now.rise)),
+          child: child,
+        ),
+      );
+    },
+  );
+}
 
 /// The floating card's fill turning into the player's page as a drag up
 /// grows it: the page is in the cover's scheme, the card in the app's. It

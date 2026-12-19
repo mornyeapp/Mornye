@@ -8,11 +8,11 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/appearance_settings_page.dart';
-import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_appearance.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -96,21 +96,30 @@ Finder _any(Type type) => find.byType(type, skipOffstage: false);
 Finder _row(String title) => find.text(title, skipOffstage: false);
 
 void main() {
-  testWidgets('style and theme drawings follow their rows', (tester) async {
+  testWidgets('style and theme restyle the page itself, without drawings', (
+    tester,
+  ) async {
     final container = await _open(tester);
-    expect(_widget<AppStylePreview>(tester).mornye, isFalse);
-    expect(_widget<ThemeModePreview>(tester).mode, ThemeMode.system);
+    for (final row in ['Material', 'Light']) {
+      final group = find.ancestor(
+        of: row == 'Light' ? _segment(row) : find.text(row),
+        matching: find.byType(SettingsGroup),
+      );
+      expect(
+        find.descendant(of: group, matching: _any(SettingsPreviewRow)),
+        findsNothing,
+      );
+    }
     // Pure black only matters in the dark.
     expect(_row('AMOLED Dark'), findsNothing);
 
     await _tap(tester, _segment('Dark'));
-    expect(_widget<ThemeModePreview>(tester).mode, ThemeMode.dark);
+    expect(container.read(themeProvider).themeMode, ThemeMode.dark);
     await _tap(tester, find.text('AMOLED Dark'));
     expect(container.read(themeProvider).useAmoled, isTrue);
-    expect(_widget<ThemeModePreview>(tester).black, isTrue);
 
     await _tap(tester, _segment('Light'));
-    expect(_widget<ThemeModePreview>(tester).mode, ThemeMode.light);
+    expect(container.read(themeProvider).themeMode, ThemeMode.light);
     expect(_row('AMOLED Dark'), findsNothing);
     expect(tester.takeException(), isNull);
   });
@@ -133,21 +142,9 @@ void main() {
     expect(_palette, findsNothing);
   });
 
-  testWidgets('the Library drawing follows view, status bar and size', (
-    tester,
-  ) async {
+  testWidgets('the Library drawing follows History View alone', (tester) async {
     final container = await _open(tester);
-    await _show(tester, find.byType(LayoutPreview));
-    var preview = _widget<LayoutPreview>(tester);
-    expect((preview.grid, preview.statusBar, preview.size), (true, true, 1.0));
-
-    await _tap(tester, _segment('List'));
-    await _tap(tester, find.text('Hide status bar'));
-    preview = _widget<LayoutPreview>(tester);
-    expect((preview.grid, preview.statusBar), (false, false));
-
-    // The drawing takes the size while the slider moves; the app takes it
-    // when the slider is let go.
+    // The app takes the size when the slider is let go.
     final slider = find.byKey(const ValueKey('interface-size-slider'));
     await _show(tester, slider);
     final gesture = await tester.startGesture(tester.getCenter(slider));
@@ -155,16 +152,28 @@ void main() {
       await gesture.moveBy(const Offset(20, 0));
       await tester.pump();
     }
-    preview = _widget<LayoutPreview>(tester);
-    expect(preview.size, greaterThan(1));
-    expect(preview.applied, 1);
     expect(container.read(settingsProvider).interfaceScale, 1);
     await gesture.up();
     await tester.pumpAndSettle();
-    final saved = container.read(settingsProvider).interfaceScale;
-    expect(saved, greaterThan(1));
-    preview = _widget<LayoutPreview>(tester);
-    expect((preview.size, preview.applied), (saved, saved));
+    expect(container.read(settingsProvider).interfaceScale, greaterThan(1));
+
+    // Size and the status bar change this page, so their group has no
+    // drawing.
+    final layout = find.ancestor(
+      of: find.text('Interface size'),
+      matching: find.byType(SettingsGroup),
+    );
+    expect(
+      find.descendant(of: layout, matching: _any(SettingsPreviewRow)),
+      findsNothing,
+    );
+    await _tap(tester, find.text('Hide status bar'));
+    expect(container.read(settingsProvider).hideStatusBar, isTrue);
+
+    await _show(tester, find.byType(LibraryViewPreview));
+    expect(_widget<LibraryViewPreview>(tester).grid, isTrue);
+    await _tap(tester, _segment('List'));
+    expect(_widget<LibraryViewPreview>(tester).grid, isFalse);
   });
 
   testWidgets('the Home drawing follows the Home switches', (tester) async {
@@ -207,9 +216,10 @@ void main() {
       await _show(tester, find.text(title));
     }
 
-    expect(_widget<FontSamplePreview>(tester).name, AppTheme.bundledFontFamily);
+    // The page's own text shows the font, so the row has no drawing.
+    final font = container.read(themeProvider).useSystemFont;
     await _tap(tester, find.text('Use system font'));
-    expect(_widget<FontSamplePreview>(tester).name, isNull);
+    expect(container.read(themeProvider).useSystemFont, !font);
 
     expect(_widget<AnimationSpeedPreview>(tester).speed, 1);
     expect(
@@ -276,9 +286,8 @@ void main() {
     tester,
   ) async {
     await _open(tester, prefs: {kThemeStyleKey: 'mornye'});
-    expect(_any(AppStylePreview), findsNothing);
-    expect(_any(ThemeModePreview), findsNothing);
-    expect(_any(LayoutPreview), findsNothing);
+    expect(_any(SettingsPreviewRow), findsNothing);
+    expect(_any(LibraryViewPreview), findsNothing);
     expect(_any(HomePreview), findsNothing);
     expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
     await _show(tester, find.text('Use system font'));
@@ -286,8 +295,8 @@ void main() {
 
   testWidgets('a Material tablet keeps its page', (tester) async {
     await _open(tester, size: const Size(800, 1200));
-    expect(_any(AppStylePreview), findsNothing);
-    expect(_any(LayoutPreview), findsNothing);
+    expect(_any(SettingsPreviewRow), findsNothing);
+    expect(_any(LibraryViewPreview), findsNothing);
     expect(_any(HomePreview), findsNothing);
     expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
     expect(findAppIcon(Icons.play_circle_fill), findsOneWidget);

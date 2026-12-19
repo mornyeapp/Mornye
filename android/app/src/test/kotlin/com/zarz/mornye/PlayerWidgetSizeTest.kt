@@ -70,6 +70,58 @@ class PlayerWidgetSizeTest {
     }
 
     @Test
+    fun theClassicLookPicksItsThreeLayoutsAsBeforeAtTheSizesItAllowed() {
+        // 4x2 on a four column launcher keeps the wide row; on five columns
+        // and at 2x2 it was the filled cover with play.
+        assertEquals(PlayerWidgetSize.CLASSIC_WIDE, playerWidgetClassicSize(373, 204))
+        assertEquals(PlayerWidgetSize.CLASSIC_WIDE, playerWidgetClassicSize(340, 120))
+        assertEquals(PlayerWidgetSize.CLASSIC_COMPACT, playerWidgetClassicSize(300, 160))
+        assertEquals(PlayerWidgetSize.CLASSIC_COMPACT, playerWidgetClassicSize(180, 204))
+        assertEquals(PlayerWidgetSize.CLASSIC_COMPACT, playerWidgetClassicSize(120, 120))
+        assertEquals(PlayerWidgetSize.CLASSIC_COMPACT, playerWidgetClassicSize(199, 320))
+        assertEquals(PlayerWidgetSize.CLASSIC_TALL, playerWidgetClassicSize(200, 240))
+        assertEquals(PlayerWidgetSize.CLASSIC_TALL, playerWidgetClassicSize(373, 420))
+    }
+
+    @Test
+    fun theClassicLookGivesSizesSmallerThanItAllowedTheFilledCover() {
+        // One cell, one column four rows high, and one row at any width.
+        assertEquals(PlayerWidgetSize.CLASSIC_COMPACT, playerWidgetClassicSize(93, 102))
+        assertEquals(PlayerWidgetSize.CLASSIC_COMPACT, playerWidgetClassicSize(93, 420))
+        assertEquals(PlayerWidgetSize.CLASSIC_COMPACT, playerWidgetClassicSize(373, 102))
+        assertEquals(PlayerWidgetSize.CLASSIC_COMPACT, playerWidgetClassicSize(470, 40))
+        assertEquals(PlayerWidgetSize.CLASSIC_COMPACT, playerWidgetClassicSize(40, 40))
+    }
+
+    @Test
+    fun theClassicPlayButtonKeepsItsRoomAtTheSmallestSizes() {
+        assertEquals(12, playerWidgetClassicPadding(120, 120))
+        assertEquals(12, playerWidgetClassicPadding(373, 76))
+        assertEquals(10, playerWidgetClassicPadding(373, 72))
+        assertEquals(0, playerWidgetClassicPadding(52, 300))
+        assertEquals(0, playerWidgetClassicPadding(40, 40))
+    }
+
+    @Test
+    fun aWidgetKeepsTodaysLayoutsUnlessItChoseTheClassicLook() {
+        val sizes = listOf(
+            40 to 40, 93 to 102, 93 to 420, 180 to 102, 373 to 102, 180 to 204,
+            300 to 160, 373 to 204, 220 to 350, 373 to 420,
+        )
+        for ((width, height) in sizes) {
+            val today = playerWidgetSize(width, height)
+            assertEquals(today, playerWidgetLayoutSize(null, width, height))
+            assertEquals(today, playerWidgetLayoutSize("detailed", width, height))
+            assertEquals(today, playerWidgetLayoutSize("unknown", width, height))
+            assertFalse(today.name.startsWith("CLASSIC"))
+            val classic = playerWidgetLayoutSize(PLAYER_WIDGET_CLASSIC, width, height)
+            assertEquals(playerWidgetClassicSize(width, height), classic)
+            // The classic look has no progress line at any size.
+            assertFalse(playerWidgetShowsProgress(classic, height))
+        }
+    }
+
+    @Test
     fun theProgressLineMovesOnFromTheLastPosition() {
         // Playing: 10 s read at 1000, two seconds later, at normal speed.
         assertEquals(12_000L, playerWidgetPosition(10_000, 1_000, 1.0, 180_000, 3_000))

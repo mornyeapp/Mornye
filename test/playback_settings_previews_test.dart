@@ -15,8 +15,11 @@ import 'package:mornye/services/playback_output_volume.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_playback.dart';
+
+import 'support/preview_ink.dart';
 
 class _Library extends LocalLibraryNotifier {
   @override
@@ -95,6 +98,172 @@ T _one<T extends Widget>(WidgetTester tester) =>
 // A fresh page each pump, so a long part starts at its top again.
 Widget _part(PlaybackSettingsSection section) =>
     PlaybackSettingsPage(key: UniqueKey(), section: section);
+
+/// Every settled state of each drawing, with the height of its box.
+List<(String, double, List<Widget>)> _drawings() {
+  List<Widget> flags(int count, Widget Function(List<bool> on) build) => [
+    for (var mask = 0; mask < 1 << count; mask++)
+      build([for (var i = 0; i < count; i++) mask & (1 << i) != 0]),
+  ];
+  return [
+    (
+      'normalization',
+      NormalizationPreview.height,
+      [
+        const NormalizationPreview(
+          on: false,
+          album: false,
+          boost: false,
+          preamp: 0,
+        ),
+        for (final album in [false, true])
+          for (final boost in [false, true])
+            for (final preamp in [-15.0, 0.0, 6.0])
+              NormalizationPreview(
+                on: true,
+                album: album,
+                boost: boost,
+                preamp: preamp,
+              ),
+      ],
+    ),
+    (
+      'loud volume',
+      LoudVolumePreview.height,
+      [
+        for (final on in [false, true])
+          for (final level in [60, 70, 80, 90])
+            LoudVolumePreview(on: on, level: level),
+      ],
+    ),
+    (
+      'fine volume',
+      FineVolumePreview.height,
+      [
+        for (final fine in [false, true]) FineVolumePreview(fine: fine),
+      ],
+    ),
+    (
+      'spatial audio',
+      SpatialAudioPreview.height,
+      [
+        for (final on in [false, true]) SpatialAudioPreview(on: on),
+      ],
+    ),
+    (
+      'skip silence',
+      SkipSilencePreview.height,
+      [
+        for (final skipping in [false, true])
+          SkipSilencePreview(skipping: skipping),
+      ],
+    ),
+    (
+      'output path',
+      OutputPathPreview.height,
+      [
+        for (final path in OutputPath.values)
+          for (final usb in [false, true])
+            OutputPathPreview(path: path, usb: usb),
+      ],
+    ),
+    (
+      'song change',
+      SongChangePreview.height,
+      [
+        for (final mode in TransitionPreviewMode.values)
+          for (final length in [0.0, 0.27, 1.0])
+            SongChangePreview(mode: mode, blendLength: length),
+      ],
+    ),
+    (
+      'autoplay',
+      AutoplayPreview.height,
+      [
+        for (final on in [false, true])
+          for (final randomness in [0.0, 1.0])
+            AutoplayPreview(on: on, randomness: randomness),
+      ],
+    ),
+    (
+      'queue',
+      QueuePreview.height,
+      [...flags(2, (f) => QueuePreview(noDuplicates: f[0], locked: f[1]))],
+    ),
+    (
+      'headphones',
+      HeadphonesPreview.height,
+      [
+        for (final mode in ['off', 'after_disconnect', 'always'])
+          HeadphonesPreview(mode: mode),
+      ],
+    ),
+    (
+      'recents',
+      RecentsStopPreview.height,
+      [
+        for (final stops in [false, true]) RecentsStopPreview(stops: stops),
+      ],
+    ),
+    (
+      'skip buttons',
+      SkipButtonsPreview.height,
+      [
+        for (final back in [5, 60])
+          for (final forward in [5, 60])
+            for (final rewind in [false, true])
+              SkipButtonsPreview(back: back, forward: forward, rewind: rewind),
+      ],
+    ),
+    (
+      'haptics',
+      HapticsPreview.height,
+      [
+        const HapticsPreview(on: false, sensitivity: 0.5, strength: 0.5),
+        for (final sensitivity in [0.0, 0.5, 1.0])
+          for (final strength in [0.0, 1.0])
+            HapticsPreview(
+              on: true,
+              sensitivity: sensitivity,
+              strength: strength,
+            ),
+      ],
+    ),
+    (
+      'lyrics view',
+      LyricsViewPreview.height,
+      [
+        ...flags(
+          3,
+          (f) =>
+              LyricsViewPreview(compact: f[0], autoHide: f[1], artBeside: f[2]),
+        ),
+      ],
+    ),
+    (
+      'radio tab',
+      RadioTabPreview.height,
+      [
+        for (final on in [false, true]) RadioTabPreview(on: on),
+      ],
+    ),
+    (
+      'episodes',
+      EpisodesPreview.height,
+      [
+        ...flags(
+          4,
+          (f) => EpisodesPreview(
+            check: f[0],
+            notify: f[1],
+            download: f[2],
+            removePlayed: f[3],
+          ),
+        ),
+      ],
+    ),
+  ];
+}
 
 void main() {
   setUp(() {
@@ -326,5 +495,57 @@ void main() {
       for (final entry in SettingsSearchCatalog(_l10n).playback)
         entry.targetLabel,
     }, isNot(contains(_l10n.precisePlayerVolume)));
+  });
+
+  // Last: the app's fonts stay loaded for the rest of the file.
+  group('in the fonts the app ships', () {
+    setUpAll(() async {
+      for (final (family, asset) in [
+        ('MaterialIcons', 'fonts/MaterialIcons-Regular.otf'),
+        ('Google Sans Flex', 'assets/fonts/GoogleSansFlex.ttf'),
+        (
+          'packages/mornye_symbols/MornyeSymbolsRounded',
+          'packages/mornye_symbols/fonts/MornyeSymbolsRounded.ttf',
+        ),
+      ]) {
+        await (FontLoader(family)..addFont(rootBundle.load(asset))).load();
+      }
+    });
+
+    testWidgets('every drawing sits centred in a box that hugs it', (
+      tester,
+    ) async {
+      for (final width in [360.0, 412.0]) {
+        tester.view.physicalSize = Size(width, 400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        for (final (name, height, states) in _drawings()) {
+          for (final (index, drawing) in states.indexed) {
+            await tester.pumpWidget(
+              MaterialApp(
+                theme: AppTheme.light(),
+                home: Scaffold(
+                  body: ListView(
+                    children: [
+                      SettingsGroup(
+                        children: [
+                          SettingsPreviewRow(height: height, child: drawing),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+            await tester.pumpAndSettle();
+            final ink = await previewInk(
+              tester,
+              find.byType(SettingsPreviewRow),
+            );
+            expectPreviewFits(ink, reason: '$name state $index at $width');
+          }
+        }
+      }
+    });
   });
 }

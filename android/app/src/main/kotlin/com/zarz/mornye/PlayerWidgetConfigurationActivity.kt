@@ -31,11 +31,13 @@ class PlayerWidgetConfigurationActivity : Activity() {
     private var theme = "artwork"
     private var showArtist = true
     private var transparency = 0
+    private var look = "detailed"
     private var cover: Bitmap? = null
     private lateinit var state: JSONObject
     private lateinit var sheet: View
     private lateinit var preview: FrameLayout
     private val tiles = mutableListOf<Pair<String, LinearLayout>>()
+    private val segments = mutableListOf<Pair<String, TextView>>()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,6 +48,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
         theme = prefs.getString("theme_$widgetId", "artwork") ?: "artwork"
         showArtist = prefs.getBoolean("artist_$widgetId", true)
         transparency = prefs.getInt("clear_$widgetId", 0).coerceIn(0, 100)
+        look = prefs.getString("look_$widgetId", null) ?: "detailed"
         state = PlayerWidgetProvider.state(this)
         cover = PlayerWidgetProvider.cover(this, state)
 
@@ -77,6 +80,27 @@ class PlayerWidgetConfigurationActivity : Activity() {
             tiles += key to tile
         }
 
+        val looks = findViewById<LinearLayout>(R.id.config_looks)
+        listOf(
+            "detailed" to R.string.player_widget_layout_detailed,
+            PLAYER_WIDGET_CLASSIC to R.string.player_widget_layout_classic,
+        ).forEachIndexed { index, (key, label) ->
+            val segment = TextView(this).apply {
+                text = getString(label)
+                textSize = 14f
+                gravity = Gravity.CENTER
+                isClickable = true
+                isFocusable = true
+                setOnClickListener {
+                    if (look != key) { look = key; refresh() }
+                }
+            }
+            looks.addView(segment, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                if (index > 0) marginStart = dp(2)
+            })
+            segments += key to segment
+        }
+
         val artist = findViewById<Switch>(R.id.config_artist)
         artist.isChecked = showArtist
         artist.setOnCheckedChangeListener { _, checked -> showArtist = checked; refresh() }
@@ -97,7 +121,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
 
         findViewById<View>(R.id.config_save).setOnClickListener {
             prefs.edit().putString("theme_$widgetId", theme).putBoolean("artist_$widgetId", showArtist)
-                .putInt("clear_$widgetId", transparency).apply()
+                .putInt("clear_$widgetId", transparency).putString("look_$widgetId", look).apply()
             val app = applicationContext
             val id = widgetId
             PlayerWidgetProvider.widgetExecutor.execute {
@@ -126,7 +150,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
 
     private fun refresh() {
         val width = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 48
-        val views = PlayerWidgetProvider.render(this, state, cover, theme, showArtist, width, 148, transparency)
+        val views = PlayerWidgetProvider.render(this, state, cover, theme, showArtist, width, 148, transparency, look)
         preview.removeAllViews()
         preview.addView(InertFrame(this).apply { addView(views.apply(this@PlayerWidgetConfigurationActivity, this)) })
         // A see-through widget needs something behind it to be judged.
@@ -134,6 +158,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
         findViewById<TextView>(R.id.config_transparency_value).text =
             NumberFormat.getPercentInstance().format(transparency / 100.0)
         for ((key, tile) in tiles) select(tile, key == theme)
+        segments.forEachIndexed { index, (key, segment) -> selectSegment(segment, key == look, index, segments.size) }
     }
 
     /**
@@ -204,6 +229,27 @@ class PlayerWidgetConfigurationActivity : Activity() {
             typeface = Typeface.create("sans-serif-medium", if (selected) Typeface.BOLD else Typeface.NORMAL)
         }
         tile.isSelected = selected
+    }
+
+    /**
+     * A connected button group: round outer ends, small inner corners, and
+     * the chosen segment filled and fully round.
+     */
+    private fun selectSegment(segment: TextView, selected: Boolean, index: Int, count: Int) {
+        val round = dp(24).toFloat()
+        val inner = dp(8).toFloat()
+        val start = if (selected || index == 0) round else inner
+        val end = if (selected || index == count - 1) round else inner
+        val rtl = resources.configuration.layoutDirection == View.LAYOUT_DIRECTION_RTL
+        val left = if (rtl) end else start
+        val right = if (rtl) start else end
+        segment.background = GradientDrawable().apply {
+            setColor(getColor(if (selected) R.color.widgetAccent else R.color.widgetTrack))
+            cornerRadii = floatArrayOf(left, left, right, right, right, right, left, left)
+        }
+        segment.setTextColor(getColor(if (selected) R.color.widgetOnAccent else R.color.widgetTextPrimary))
+        segment.typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+        segment.isSelected = selected
     }
 
     private fun block(color: Int, width: Int, height: Int, radius: Int) = View(this).apply {

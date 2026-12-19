@@ -120,7 +120,7 @@ class MetadataSettingsPage extends ConsumerWidget {
           advancedLabels: [l10n.downloadMetadataTags],
           children: [
             SettingsPreviewRow(
-              height: 112,
+              height: MetadataTagPreview.height,
               child: MetadataTagPreview(
                 embed: embed,
                 coverDimension: settings.embeddedCoverMaxDimension,
@@ -161,7 +161,7 @@ class MetadataSettingsPage extends ConsumerWidget {
             SettingsReveal(
               visible: embed,
               child: SettingsPreviewRow(
-                height: 56,
+                height: ArtistTagPreview.height,
                 child: ArtistTagPreview(
                   first: first,
                   second: second,

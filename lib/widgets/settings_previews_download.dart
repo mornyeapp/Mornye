@@ -21,36 +21,52 @@ List<double> _lerpList(List<double> a, List<double> b, double t) => [
 /// Shrinks [child] laid out at the full width when it is taller than the
 /// preview, as a large text size can make it.
 class _FitPreview extends StatelessWidget {
-  const _FitPreview({required this.child, this.alignment = Alignment.center});
+  const _FitPreview({required this.child});
 
   final Widget child;
-  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, constraints) => FittedBox(
       fit: BoxFit.scaleDown,
-      alignment: alignment,
       child: SizedBox(width: constraints.maxWidth, child: child),
     ),
   );
 }
 
-/// A small named tag drawn in a preview, such as a file format or a service.
+// Shared sizes, so a line, a row or a tag reads the same in every drawing.
+const _line = 6.0;
+const _thinLine = 4.0;
+const _rowGap = 2.0;
+const _outer = Radius.circular(12);
+const _inner = Radius.circular(4);
+
+/// The corners of row [index] of [count] in a connected list, as the app's
+/// boxed lists round them.
+BorderRadius _rowCorners(int index, int count) => BorderRadius.vertical(
+  top: index == 0 ? _outer : _inner,
+  bottom: index == count - 1 ? _outer : _inner,
+);
+
+/// Shows [factor] of [child]'s width from its start, so a part can grow into
+/// a centred drawing and push the rest aside.
+Widget _grow(double factor, Widget child) => ClipRect(
+  child: Align(
+    alignment: AlignmentDirectional.centerStart,
+    widthFactor: factor,
+    child: child,
+  ),
+);
+
+/// A small named tag drawn in a preview, such as a file format or a value.
 class _PreviewTag extends StatelessWidget {
-  const _PreviewTag({
-    required this.title,
-    this.detail,
-    this.lit = 0,
-    this.maxWidth,
-  });
+  const _PreviewTag({required this.title, this.detail, this.lit = 0});
 
   final String title;
   final String? detail;
 
   /// 1 fills the tag with the accent container, 0 leaves it neutral.
   final double lit;
-  final double? maxWidth;
 
   @override
   Widget build(BuildContext context) {
@@ -59,10 +75,9 @@ class _PreviewTag extends StatelessWidget {
     final tokens = context.tokens;
     final detail = this.detail;
     return Container(
-      constraints: BoxConstraints(maxWidth: maxWidth ?? double.infinity),
       padding: EdgeInsets.symmetric(
         horizontal: tokens.gapMd,
-        vertical: detail == null ? tokens.gapSm - 2 : tokens.gapSm,
+        vertical: tokens.gapSm,
       ),
       decoration: BoxDecoration(
         color: Color.lerp(
@@ -102,276 +117,6 @@ class _PreviewTag extends StatelessWidget {
       ),
     );
   }
-}
-
-/// One choice of download quality: its own name and what it means in
-/// numbers, both as the app labels it.
-typedef DownloadQualityTier = ({String label, String detail});
-
-@immutable
-class _QualityValues {
-  const _QualityValues(this.ask, this.chosen);
-
-  final double ask;
-  final double chosen;
-
-  static _QualityValues lerp(_QualityValues a, _QualityValues b, double t) =>
-      _QualityValues(_lerp(a.ask, b.ask, t), _lerp(a.chosen, b.chosen, t));
-}
-
-/// The quality tiers as rising steps with the chosen one lit and named; while
-/// every download asks, they become the rows of a small rising sheet.
-class DownloadQualityPreview extends StatelessWidget {
-  const DownloadQualityPreview({
-    super.key,
-    required this.tiers,
-    required this.chosen,
-    required this.ask,
-  });
-
-  final List<DownloadQualityTier> tiers;
-
-  /// The index of the tier in use, or -1 for none.
-  final int chosen;
-  final bool ask;
-
-  @override
-  Widget build(BuildContext context) {
-    if (tiers.isEmpty) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final picked = chosen >= 0 && chosen < tiers.length ? tiers[chosen] : null;
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        final steps = _stepsWidth(tiers.length, constraints.maxWidth);
-        return SettingsPreviewMotion<_QualityValues>(
-          value: _QualityValues(ask ? 1 : 0, chosen.toDouble()),
-          lerp: _QualityValues.lerp,
-          builder: (context, values) => Stack(
-            children: [
-              Positioned.fill(
-                child: CustomPaint(
-                  painter: _QualityPainter(
-                    count: tiers.length,
-                    labels: [for (final tier in tiers) tier.label],
-                    label:
-                        theme.textTheme.labelMedium?.copyWith(
-                          color: colorScheme.onSurface,
-                        ) ??
-                        TextStyle(color: colorScheme.onSurface),
-                    ask: values.ask,
-                    chosen: values.chosen,
-                    stepsWidth: steps,
-                    step: colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-                    lit: colorScheme.primary,
-                    sheet: colorScheme.surfaceContainerHighest,
-                    line: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              if (picked != null && values.ask < 0.25)
-                Positioned(
-                  left: steps + context.tokens.gapXl,
-                  right: 0,
-                  top: 0,
-                  bottom: 0,
-                  child: Opacity(
-                    opacity: (1 - values.ask * 4).clamp(0.0, 1.0),
-                    child: _FitPreview(
-                      alignment: Alignment.centerLeft,
-                      child: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            picked.label,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleMedium?.copyWith(
-                              color: colorScheme.onSurface,
-                              fontWeight: FontWeight.w600,
-                            ),
-                          ),
-                          if (picked.detail.isNotEmpty)
-                            Text(
-                              picked.detail,
-                              maxLines: 2,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  static double _stepsWidth(int count, double width) {
-    final natural = count * 22.0 + (count - 1) * 8.0;
-    return math.min(natural, width * 0.45);
-  }
-}
-
-class _QualityPainter extends CustomPainter {
-  _QualityPainter({
-    required this.count,
-    required this.labels,
-    required this.label,
-    required this.ask,
-    required this.chosen,
-    required this.stepsWidth,
-    required this.step,
-    required this.lit,
-    required this.sheet,
-    required this.line,
-  });
-
-  final int count;
-
-  /// The tiers' names, as the sheet's rows show them.
-  final List<String> labels;
-  final TextStyle label;
-  final double ask;
-  final double chosen;
-  final double stepsWidth;
-  final Color step;
-  final Color lit;
-  final Color sheet;
-  final Color line;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final w = size.width;
-    final h = size.height;
-    // The list the sheet rises over: a few song rows.
-    if (ask > 0) {
-      final rowPaint = Paint()..color = line.withValues(alpha: 0.16 * ask);
-      for (var i = 0; i < 3; i++) {
-        final y = 4 + i * (h / 3);
-        canvas.drawRRect(
-          RRect.fromLTRBR(0, y, 16, y + 16, const Radius.circular(4)),
-          rowPaint,
-        );
-        canvas.drawRRect(
-          RRect.fromLTRBR(
-            24,
-            y + 5,
-            w * 0.42,
-            y + 11,
-            const Radius.circular(3),
-          ),
-          rowPaint,
-        );
-      }
-    }
-    final sheetWidth = math.min(w * 0.62, 220.0);
-    final sheetLeft = (w - sheetWidth) / 2;
-    final sheetTop = h * (1 - ask);
-    if (ask > 0) {
-      canvas.drawRRect(
-        RRect.fromLTRBAndCorners(
-          sheetLeft,
-          sheetTop,
-          sheetLeft + sheetWidth,
-          h + 14,
-          topLeft: const Radius.circular(14),
-          topRight: const Radius.circular(14),
-        ),
-        Paint()..color = sheet,
-      );
-      canvas.drawRRect(
-        RRect.fromLTRBR(
-          w / 2 - 12,
-          sheetTop + 6,
-          w / 2 + 12,
-          sheetTop + 9,
-          const Radius.circular(2),
-        ),
-        Paint()..color = line.withValues(alpha: 0.4),
-      );
-    }
-    final barWidth = (stepsWidth - (count - 1) * 8) / count;
-    final rowTop = 18.0;
-    final rowHeight = math.min(18.0, (h - rowTop - 4) / count);
-    for (var i = 0; i < count; i++) {
-      final stepHeight = h * (0.3 + 0.7 * (i + 1) / count);
-      final stepRect = Rect.fromLTWH(
-        i * (barWidth + 8),
-        h - stepHeight,
-        barWidth,
-        stepHeight,
-      );
-      final rowY = sheetTop + rowTop + i * rowHeight + rowHeight / 2;
-      final rowRect = Rect.fromLTWH(
-        sheetLeft + 16,
-        rowY - 3,
-        (sheetWidth - 52) * (0.5 + 0.12 * (i % 3)),
-        6,
-      );
-      final rect = Rect.lerp(stepRect, rowRect, ask)!;
-      final light = (1 - (i - chosen).abs()).clamp(0.0, 1.0) * (1 - ask);
-      // Each step lands as a row of the sheet and turns into its name.
-      final named = ((ask - 0.5) * 2).clamp(0.0, 1.0);
-      final color = Color.lerp(
-        Color.lerp(step, line.withValues(alpha: 0.55), ask),
-        lit,
-        light,
-      )!;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(rect, Radius.circular(_lerp(6, 3, ask))),
-        Paint()..color = color.withValues(alpha: color.a * (1 - named)),
-      );
-      if (named > 0 && i < labels.length) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: labels[i],
-            style: label.copyWith(
-              fontSize: math.min(label.fontSize ?? 12, rowHeight * 0.68),
-              color: label.color?.withValues(alpha: named),
-            ),
-          ),
-          maxLines: 1,
-          ellipsis: '…',
-          textDirection: TextDirection.ltr,
-        )..layout(maxWidth: math.max(0, sheetWidth - 52));
-        painter.paint(
-          canvas,
-          Offset(sheetLeft + 16, rowY - painter.height / 2),
-        );
-        painter.dispose();
-      }
-      if (ask > 0) {
-        canvas.drawCircle(
-          Offset(sheetLeft + sheetWidth - 18, rowY),
-          4.5,
-          Paint()
-            ..style = PaintingStyle.stroke
-            ..strokeWidth = 1.5
-            ..color = line.withValues(alpha: 0.55 * ask),
-        );
-      }
-    }
-  }
-
-  @override
-  bool shouldRepaint(_QualityPainter old) =>
-      old.count != count ||
-      !listEquals(old.labels, labels) ||
-      old.label != label ||
-      old.ask != ask ||
-      old.chosen != chosen ||
-      old.stepsWidth != stepsWidth ||
-      old.step != step ||
-      old.lit != lit ||
-      old.sheet != sheet ||
-      old.line != line;
 }
 
 /// A file format with its numbers, as an automatic conversion reads or
@@ -433,85 +178,72 @@ class AutoConvertPreview extends StatelessWidget {
   final AudioFormatTag source;
   final AudioFormatTag target;
 
+  /// The drawing's height: a tag with its numbers.
+  static const height = 60.0;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return SettingsPreviewMotion<double>(
       value: on ? 1 : 0,
       lerp: _lerp,
-      builder: (context, t) => LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth;
-          const arrow = 40.0;
-          final tag = math.min((width - arrow) / 2, 168.0);
-          final shown = t.clamp(0.0, 1.0);
-          // Both tags hug the arrow between them; alone, the file is centered.
-          Widget at(double left, Alignment side, Widget child) => Positioned(
-            left: left,
-            width: tag,
-            top: 0,
-            bottom: 0,
-            child: Align(
-              alignment: Alignment.lerp(Alignment.center, side, shown)!,
-              // Large text or a long detail shrinks the tag, never cuts it.
-              child: FittedBox(fit: BoxFit.scaleDown, child: child),
-            ),
-          );
-          final middle = (width - tag) / 2;
-          final arrowLeft = (width - arrow) / 2;
-          return Stack(
-            clipBehavior: Clip.none,
+      builder: (context, t) {
+        final shown = t.clamp(0.0, 1.0);
+        // The converted file grows in beside the original, so the pair stays
+        // centred; large text or a long detail shrinks it, never cuts it.
+        return FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              at(
-                _lerp(middle, math.max(0, arrowLeft - tag), t),
-                Alignment.centerRight,
-                _PreviewTag(title: source.format, detail: source.detail),
-              ),
-              Positioned(
-                left: arrowLeft,
-                width: arrow,
-                top: 0,
-                bottom: 0,
-                child: Opacity(
-                  opacity: shown,
-                  child: Center(
-                    child: AppIcon(
-                      Icons.arrow_forward_rounded,
-                      size: 20,
-                      color: colorScheme.onSurfaceVariant,
+              _PreviewTag(title: source.format, detail: source.detail),
+              _grow(
+                shown,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    SizedBox(
+                      width: 40,
+                      child: Opacity(
+                        opacity: shown,
+                        child: AppIcon(
+                          Icons.arrow_forward_rounded,
+                          size: 20,
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
                     ),
-                  ),
-                ),
-              ),
-              at(
-                _lerp(middle, arrowLeft + arrow, t),
-                Alignment.centerLeft,
-                // It shows once it has slid out from behind the original.
-                Opacity(
-                  opacity: ((shown - 0.35) / 0.65).clamp(0.0, 1.0),
-                  child: _PreviewTag(
-                    title: target.format,
-                    detail: target.detail,
-                    lit: 1,
-                  ),
+                    Opacity(
+                      opacity: ((shown - 0.35) / 0.65).clamp(0.0, 1.0),
+                      child: _PreviewTag(
+                        title: target.format,
+                        detail: target.detail,
+                        lit: 1,
+                      ),
+                    ),
+                  ],
                 ),
               ),
             ],
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 }
 
-/// Three songs in the download list, as many of them moving at once as
-/// downloads may run together; the rest wait their turn.
+/// Three songs in the Downloads list, drawn as its boxed rows: as many run at
+/// once as the setting allows, and the rest wait their turn.
 class ConcurrentDownloadsPreview extends StatelessWidget {
   const ConcurrentDownloadsPreview({super.key, required this.count});
 
   final int count;
 
   static const rows = 3;
+  static const _rowHeight = 36.0;
+
+  /// The drawing's height: three rows of the list.
+  static const height = rows * _rowHeight + (rows - 1) * _rowGap;
 
   @override
   Widget build(BuildContext context) {
@@ -523,10 +255,14 @@ class ConcurrentDownloadsPreview extends StatelessWidget {
         size: Size.infinite,
         painter: _DownloadRowsPainter(
           running: running,
-          cover: colorScheme.onSurfaceVariant.withValues(alpha: 0.35),
+          row: colorScheme.surfaceContainerHighest,
+          cover: colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
           title: colorScheme.onSurface.withValues(alpha: 0.7),
-          track: colorScheme.surfaceContainerHighest,
-          fill: colorScheme.primary,
+          detail: colorScheme.onSurfaceVariant.withValues(alpha: 0.45),
+          lit: colorScheme.primary,
+          button: colorScheme.outlineVariant,
+          glyph: colorScheme.onSurfaceVariant,
+          next: colorScheme.primaryContainer,
         ),
       ),
     );
@@ -536,80 +272,167 @@ class ConcurrentDownloadsPreview extends StatelessWidget {
 class _DownloadRowsPainter extends CustomPainter {
   _DownloadRowsPainter({
     required this.running,
+    required this.row,
     required this.cover,
     required this.title,
-    required this.track,
-    required this.fill,
+    required this.detail,
+    required this.lit,
+    required this.button,
+    required this.glyph,
+    required this.next,
   });
 
   /// Per row, 1 while it downloads and 0 while it waits.
   final List<double> running;
+  final Color row;
   final Color cover;
   final Color title;
-  final Color track;
-  final Color fill;
+  final Color detail;
+  final Color lit;
+  final Color button;
+  final Color glyph;
+  final Color next;
 
   // Where each running download has got to.
   static const _progress = [0.72, 0.46, 0.22];
+  static const _cover = 24.0;
+  static const _button = 20.0;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final rowHeight = size.height / running.length;
-    final side = math.min(18.0, rowHeight - 6);
-    for (final (index, run) in running.indexed) {
-      final top = index * rowHeight + (rowHeight - side) / 2;
-      final emphasis = 0.45 + 0.55 * run.clamp(0.0, 1.0);
+    final count = running.length;
+    final rowHeight = (size.height - (count - 1) * _rowGap) / count;
+    final inset = (rowHeight - _cover) / 2;
+    final textLeft = inset + _cover + 10;
+    final buttonX = size.width - inset - _button / 2;
+    var waitingAhead = 0.0;
+    for (final (index, value) in running.indexed) {
+      final run = value.clamp(0.0, 1.0);
+      final top = index * (rowHeight + _rowGap);
+      final rect = Rect.fromLTWH(0, top, size.width, rowHeight);
       canvas.drawRRect(
-        RRect.fromLTRBR(0, top, side, top + side, const Radius.circular(4)),
-        Paint()..color = cover.withValues(alpha: cover.a * emphasis),
+        _rowCorners(index, count).toRRect(rect),
+        Paint()..color = row,
       );
-      final left = side + 12;
-      final titleWidth = size.width * (0.34 - 0.06 * index);
+      final coverRect = Rect.fromLTWH(inset, top + inset, _cover, _cover);
       canvas.drawRRect(
-        RRect.fromLTRBR(
-          left,
-          top + 2,
-          left + titleWidth,
-          top + 7,
-          const Radius.circular(2.5),
-        ),
-        Paint()..color = title.withValues(alpha: title.a * emphasis),
+        RRect.fromRectAndRadius(coverRect, const Radius.circular(6)),
+        Paint()..color = cover,
       );
-      final barTop = top + side - 5;
-      final barRight = size.width;
-      canvas.drawRRect(
-        RRect.fromLTRBR(
-          left,
-          barTop,
-          barRight,
-          barTop + 4,
-          const Radius.circular(2),
-        ),
-        Paint()..color = track,
-      );
-      final progress = _progress[index % _progress.length] * run;
-      if (progress > 0) {
-        canvas.drawRRect(
-          RRect.fromLTRBR(
-            left,
-            barTop,
-            left + (barRight - left) * progress,
-            barTop + 4,
-            const Radius.circular(2),
-          ),
-          Paint()..color = fill,
+      if (run > 0) {
+        // The cover's progress ring, as the list draws a running download.
+        final ring = Rect.fromCircle(center: coverRect.center, radius: 7);
+        canvas.drawCircle(
+          ring.center,
+          7,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..color = glyph.withValues(alpha: 0.3 * run),
+        );
+        canvas.drawArc(
+          ring,
+          -math.pi / 2,
+          2 * math.pi * _progress[index % _progress.length],
+          false,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 2
+            ..strokeCap = StrokeCap.round
+            ..color = lit.withValues(alpha: run),
         );
       }
+      // The title and artist, with the progress line under them while it
+      // runs; the block stays centred in the row.
+      final block = _line + 4 + _thinLine + run * (4 + _thinLine);
+      var y = top + (rowHeight - block) / 2;
+      final textRight = buttonX - _button / 2 - 10 - _button - 4;
+      final textWidth = textRight - textLeft;
+      void line(double share, double height, Color color) {
+        canvas.drawRRect(
+          RRect.fromLTRBR(
+            textLeft,
+            y,
+            textLeft + textWidth * share,
+            y + height,
+            Radius.circular(height / 2),
+          ),
+          Paint()..color = color,
+        );
+      }
+
+      line(0.62 - 0.08 * index, _line, title);
+      y += _line + 4;
+      line(0.36, _thinLine, detail);
+      y += _thinLine + 4;
+      if (run > 0) line(0.2, _thinLine, lit.withValues(alpha: run));
+      // Stop while it runs, cancel while it waits.
+      final center = Offset(buttonX, rect.center.dy);
+      canvas.drawCircle(center, _button / 2, Paint()..color = button);
+      if (run > 0) {
+        canvas.drawRRect(
+          RRect.fromRectAndRadius(
+            Rect.fromCenter(center: center, width: 7 * run, height: 7 * run),
+            const Radius.circular(1),
+          ),
+          Paint()..color = glyph,
+        );
+      }
+      if (run < 1) {
+        final cross = Paint()
+          ..color = glyph.withValues(alpha: 1 - run)
+          ..strokeWidth = 1.6
+          ..strokeCap = StrokeCap.round;
+        final arm = 3.0 * (1 - run);
+        canvas.drawLine(
+          center - Offset(arm, arm),
+          center + Offset(arm, arm),
+          cross,
+        );
+        canvas.drawLine(
+          center + Offset(arm, -arm),
+          center - Offset(arm, -arm),
+          cross,
+        );
+      }
+      // A download further back in line also offers to go next.
+      final behind = (1 - run) * waitingAhead.clamp(0.0, 1.0);
+      if (behind > 0) {
+        final skip = center - const Offset(_button + 4, 0);
+        canvas.drawCircle(
+          skip,
+          _button / 2,
+          Paint()..color = next.withValues(alpha: next.a * behind),
+        );
+        final play = Paint()..color = lit.withValues(alpha: behind);
+        canvas.drawPath(
+          Path()
+            ..moveTo(skip.dx - 3.5, skip.dy - 3.5)
+            ..lineTo(skip.dx + 1.5, skip.dy)
+            ..lineTo(skip.dx - 3.5, skip.dy + 3.5)
+            ..close(),
+          play,
+        );
+        canvas.drawRect(
+          Rect.fromLTWH(skip.dx + 2, skip.dy - 3.5, 1.6, 7),
+          play,
+        );
+      }
+      waitingAhead += 1 - run;
     }
   }
 
   @override
   bool shouldRepaint(_DownloadRowsPainter old) =>
       !listEquals(old.running, running) ||
+      old.row != row ||
       old.cover != cover ||
       old.title != title ||
-      old.track != track ||
-      old.fill != fill;
+      old.detail != detail ||
+      old.lit != lit ||
+      old.button != button ||
+      old.glyph != glyph ||
+      old.next != next;
 }
 
 /// A download over Wi-Fi and one over mobile data; the second pauses while
@@ -618,6 +441,9 @@ class DownloadNetworkPreview extends StatelessWidget {
   const DownloadNetworkPreview({super.key, required this.wifiOnly});
 
   final bool wifiOnly;
+
+  /// The drawing's height: two downloads.
+  static const height = 56.0;
 
   @override
   Widget build(BuildContext context) {
@@ -658,7 +484,8 @@ class _NetworkPainter extends CustomPainter {
     const glyphSide = 20.0;
     const left = glyphSide + 16;
     for (var row = 0; row < 2; row++) {
-      final center = row * rowHeight + rowHeight / 2;
+      // Up a point, as the Wi-Fi glyph on top is shorter than the bars below.
+      final center = row * rowHeight + rowHeight / 2 - 1;
       final mobile = row == 1;
       final stopped = mobile ? paused.clamp(0.0, 1.0) : 0.0;
       final glyphColor = glyph.withValues(alpha: 1 - 0.55 * stopped);
@@ -677,14 +504,16 @@ class _NetworkPainter extends CustomPainter {
           glyphColor,
         );
       }
-      final right = size.width - 16;
+      // The stopped line makes room for its pause mark at the far end.
+      final right = size.width - 18 * stopped;
+      const half = _line / 2;
       canvas.drawRRect(
         RRect.fromLTRBR(
           left,
-          center - 3,
+          center - half,
           right,
-          center + 3,
-          const Radius.circular(3),
+          center + half,
+          const Radius.circular(half),
         ),
         Paint()..color = track,
       );
@@ -692,21 +521,20 @@ class _NetworkPainter extends CustomPainter {
       canvas.drawRRect(
         RRect.fromLTRBR(
           left,
-          center - 3,
+          center - half,
           left + (right - left) * progress,
-          center + 3,
-          const Radius.circular(3),
+          center + half,
+          const Radius.circular(half),
         ),
         Paint()
           ..color = Color.lerp(fill, glyph.withValues(alpha: 0.4), stopped)!,
       );
       if (stopped > 0) {
-        // The pause mark at the far end of the stopped download.
         final pause = Paint()
           ..color = glyph.withValues(alpha: stopped)
           ..strokeCap = StrokeCap.round
           ..strokeWidth = 2.4;
-        final x = size.width - 6;
+        final x = size.width - 4.2;
         for (final dx in [-3.0, 3.0]) {
           canvas.drawLine(
             Offset(x + dx, center - 5),
@@ -770,6 +598,9 @@ class FakeHiResPreview extends StatelessWidget {
 
   final bool on;
 
+  /// The drawing's height.
+  static const height = 56.0;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -813,18 +644,20 @@ class _SpectrumPainter extends CustomPainter {
     final bottom = size.height;
     final shown = check.clamp(0.0, 1.0);
     final barPaint = Paint()..color = Color.lerp(bar, lit, shown)!;
+    // A falling slope with some ripple, like music's spectrum; the loudest
+    // bar reaches the top.
+    double level(int i) {
+      final position = (i + 0.5) / count;
+      if (position >= _cutoff) return 0;
+      return (1 - 0.55 * position / _cutoff) *
+          (0.82 + 0.18 * math.sin(i * 1.7));
+    }
+
+    final loudest = [for (var i = 0; i < count; i++) level(i)].reduce(math.max);
     for (var i = 0; i < count; i++) {
       final x = i * (width + gap);
-      final position = (i + 0.5) / count;
-      final double height;
-      if (position < _cutoff) {
-        // A falling slope with some ripple, like music's spectrum.
-        final slope = 1 - 0.55 * position / _cutoff;
-        final ripple = 0.82 + 0.18 * math.sin(i * 1.7);
-        height = size.height * 0.92 * slope * ripple;
-      } else {
-        height = 2;
-      }
+      final value = level(i);
+      final height = value > 0 ? size.height * value / loudest : 2.0;
       canvas.drawRRect(
         RRect.fromLTRBR(
           x,
@@ -887,8 +720,8 @@ List<String> fallbackOrderNames(
     if (provider.id != chosen && allowed(provider.id)) provider.name,
 ];
 
-/// The services a download tries, in order: the chosen one, then each
-/// allowed fallback. Without [on] only the first is tried.
+/// The services a download tries, as a numbered list: the chosen one lit,
+/// then each allowed fallback, which fade without [on].
 class FallbackOrderPreview extends StatelessWidget {
   const FallbackOrderPreview({
     super.key,
@@ -900,53 +733,78 @@ class FallbackOrderPreview extends StatelessWidget {
   final List<String> names;
   final bool on;
 
-  static const _shown = 4;
+  static const _rows = 3;
+  static const _rowHeight = 28.0;
+
+  /// The drawing's height for [count] names; past three, the last row counts
+  /// the rest.
+  static double heightFor(int count) {
+    final rows = count.clamp(1, _rows);
+    return rows * _rowHeight + (rows - 1) * _rowGap;
+  }
 
   @override
   Widget build(BuildContext context) {
     if (names.isEmpty) return const SizedBox.shrink();
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final tokens = context.tokens;
-    final visible = names.take(_shown).toList();
+    final visible = names.take(_rows).toList();
     final more = names.length - visible.length;
     return SettingsPreviewMotion<double>(
       value: on ? 1 : 0,
       lerp: _lerp,
       builder: (context, t) {
         final tried = 0.28 + 0.72 * t.clamp(0.0, 1.0);
-        Widget arrow() => Opacity(
-          opacity: tried,
-          child: AppIcon(
-            Icons.arrow_forward_rounded,
-            size: 16,
-            color: colorScheme.onSurfaceVariant,
-          ),
-        );
+        // Large text shrinks the list rather than cut its rows.
         return _FitPreview(
-          alignment: Alignment.centerLeft,
-          child: Wrap(
-            spacing: tokens.gapSm - 2,
-            runSpacing: tokens.gapSm,
-            crossAxisAlignment: WrapCrossAlignment.center,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: _rowGap,
             children: [
-              for (final (index, name) in visible.indexed) ...[
-                if (index > 0) arrow(),
+              for (final (index, name) in visible.indexed)
                 Opacity(
                   opacity: index == 0 ? 1 : tried,
-                  child: _PreviewTag(
-                    title: name,
-                    lit: index == 0 ? 1 : 0,
-                    maxWidth: 156,
+                  child: Container(
+                    constraints: const BoxConstraints(minHeight: _rowHeight),
+                    padding: EdgeInsets.symmetric(horizontal: tokens.gapMd),
+                    decoration: BoxDecoration(
+                      color: index == 0
+                          ? colorScheme.primaryContainer
+                          : colorScheme.surfaceContainerHighest,
+                      borderRadius: _rowCorners(index, visible.length),
+                    ),
+                    child: Row(
+                      spacing: tokens.gapSm,
+                      children: [
+                        Text(
+                          '${index + 1}',
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                        Expanded(
+                          child: Text(
+                            name,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelLarge?.copyWith(
+                              color: colorScheme.onSurface,
+                            ),
+                          ),
+                        ),
+                        if (more > 0 && index == visible.length - 1)
+                          Text(
+                            '+$more',
+                            style: theme.textTheme.labelMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ],
-              if (more > 0) ...[
-                arrow(),
-                Opacity(
-                  opacity: tried,
-                  child: _PreviewTag(title: '+$more'),
-                ),
-              ],
             ],
           ),
         );
@@ -997,6 +855,9 @@ class MetadataTagPreview extends StatelessWidget {
   final String coverLabel;
   final List<MetadataTagLine> tags;
 
+  /// The drawing's height: the file card with three rows of tags.
+  static const height = 112.0;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -1012,7 +873,7 @@ class MetadataTagPreview extends StatelessWidget {
         const slot = 64.0;
         Widget line(double share, double height, Color color) =>
             FractionallySizedBox(
-              alignment: Alignment.centerLeft,
+              alignment: AlignmentDirectional.centerStart,
               widthFactor: share,
               child: Container(
                 height: height,
@@ -1027,87 +888,94 @@ class MetadataTagPreview extends StatelessWidget {
               ),
             );
         final cover = slot * values.cover;
-        return _FitPreview(
-          alignment: Alignment.centerLeft,
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox(
-                width: 88,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox.square(
-                      dimension: slot,
-                      child: CustomPaint(
-                        painter: _CoverSlotPainter(
-                          side: cover,
-                          filled: filled,
-                          cover: colorScheme.primary,
-                          slot: colorScheme.outlineVariant,
-                        ),
-                      ),
-                    ),
-                    SizedBox(height: tokens.gapXs),
-                    Opacity(
-                      opacity: filled,
-                      child: Text(
-                        coverLabel,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelSmall?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(width: tokens.gapSm),
-              Expanded(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SizedBox(height: tokens.gapXs),
-                    line(
-                      0.72,
-                      8,
-                      colorScheme.onSurface.withValues(alpha: 0.75),
-                    ),
-                    SizedBox(height: tokens.gapSm - 2),
-                    line(
-                      0.5,
-                      6,
-                      colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
-                    ),
-                    SizedBox(height: tokens.gapSm - 2),
-                    line(
-                      0.36,
-                      6,
-                      colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
-                    ),
-                    SizedBox(height: tokens.gapMd),
-                    Opacity(
-                      opacity: filled,
-                      child: Wrap(
-                        spacing: tokens.gapXs,
-                        runSpacing: tokens.gapXs,
-                        children: [
-                          for (final (index, tag) in tags.indexed)
-                            _TagPill(
-                              key: ValueKey(tag.key),
-                              label: tag.label,
-                              on: values.tags[index],
+        final gap = tokens.gapMd;
+        // A file card of its own size, centred; the title line marks its far
+        // edge. Large text shrinks it.
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final details = math.min(constraints.maxWidth - slot - gap, 220.0);
+            return FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: gap,
+                children: [
+                  SizedBox(
+                    width: slot,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        SizedBox.square(
+                          dimension: slot,
+                          child: CustomPaint(
+                            painter: _CoverSlotPainter(
+                              side: cover,
+                              filled: filled,
+                              cover: colorScheme.primary,
+                              slot: colorScheme.outlineVariant,
                             ),
-                        ],
-                      ),
+                          ),
+                        ),
+                        SizedBox(height: tokens.gapXs),
+                        Opacity(
+                          opacity: filled,
+                          child: Text(
+                            coverLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
-                ),
+                  ),
+                  SizedBox(
+                    width: details,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        line(
+                          1,
+                          _line,
+                          colorScheme.onSurface.withValues(alpha: 0.75),
+                        ),
+                        SizedBox(height: tokens.gapXs),
+                        line(
+                          0.66,
+                          _thinLine,
+                          colorScheme.onSurfaceVariant.withValues(alpha: 0.7),
+                        ),
+                        SizedBox(height: tokens.gapXs),
+                        line(
+                          0.45,
+                          _thinLine,
+                          colorScheme.onSurfaceVariant.withValues(alpha: 0.5),
+                        ),
+                        SizedBox(height: tokens.gapMd),
+                        // Without embedding the file carries none of them.
+                        Wrap(
+                          spacing: tokens.gapXs,
+                          runSpacing: tokens.gapXs,
+                          children: [
+                            for (final (index, tag) in tags.indexed)
+                              _TagPill(
+                                key: ValueKey(tag.key),
+                                label: tag.label,
+                                on: values.tags[index] * filled,
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -1238,6 +1106,9 @@ class ArtistTagPreview extends StatefulWidget {
   /// The written values, from [artistTagPreviewValues].
   final List<String> values;
 
+  /// The drawing's height: one line of tags.
+  static const height = 56.0;
+
   @override
   State<ArtistTagPreview> createState() => _ArtistTagPreviewState();
 }
@@ -1312,13 +1183,6 @@ class _ArtistTagPreviewState extends State<ArtistTagPreview> {
           ),
           child: Text(text, maxLines: 1, style: style),
         );
-    Widget grow(double factor, Widget child) => ClipRect(
-      child: Align(
-        alignment: Alignment.centerLeft,
-        widthFactor: factor,
-        child: child,
-      ),
-    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -1331,7 +1195,7 @@ class _ArtistTagPreviewState extends State<ArtistTagPreview> {
           padding.copyWith(right: _lerp(tokens.gapMd, 0, joined * both)),
         ),
         if (both > 0) ...[
-          grow(
+          _grow(
             joined,
             piece(
               _joiner,
@@ -1340,7 +1204,7 @@ class _ArtistTagPreviewState extends State<ArtistTagPreview> {
             ),
           ),
           SizedBox(width: tokens.gapSm * (1 - joined)),
-          grow(
+          _grow(
             both,
             Opacity(
               opacity: both,

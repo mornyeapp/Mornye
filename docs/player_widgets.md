@@ -11,7 +11,9 @@ handler. They display the current artwork, track, artist, and playback state.
   least 160 dp wide has previous, play/pause and next; a narrower one has
   play/pause alone. Open the widget's configuration to choose artwork colors,
   light, or dark, set how far the wallpaper shows through the background, and
-  toggle the artist name. Reconfiguration availability depends on the launcher.
+  toggle the artist name. Its Layout choice keeps today's sizes (Detailed) or
+  brings back the three layouts from before the progress line and the extras
+  (Classic). Reconfiguration availability depends on the launcher.
 - **iOS 17 or later:** add **Mornye Player** from the home screen widget
   gallery. Small includes play/pause; medium and large also include previous
   and next. Long-press and choose **Edit Widget** for appearance and artist name.

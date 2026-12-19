@@ -290,91 +290,6 @@ class _HomeSectionsPreview extends ConsumerWidget {
   }
 }
 
-/// Interface size on a phone: the shared slider row with one line under
-/// it. While the slider moves, [draft] carries its value to the drawing.
-class _PhoneInterfaceSize extends ConsumerStatefulWidget {
-  const _PhoneInterfaceSize({required this.draft});
-
-  final ValueNotifier<double?> draft;
-
-  @override
-  ConsumerState<_PhoneInterfaceSize> createState() =>
-      _PhoneInterfaceSizeState();
-}
-
-class _PhoneInterfaceSizeState extends ConsumerState<_PhoneInterfaceSize> {
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final tokens = context.tokens;
-    final theme = Theme.of(context);
-    final saved = ref.watch(
-      settingsProvider.select((settings) => settings.interfaceScale),
-    );
-    final value = (widget.draft.value ?? saved).clamp(
-      minInterfaceScale,
-      maxInterfaceScale,
-    );
-    final format = NumberFormat.percentPattern(l10n.localeName);
-    final label = format.format(value);
-    final quiet = theme.textTheme.bodySmall?.copyWith(
-      color: theme.colorScheme.onSurfaceVariant,
-    );
-    return SettingsSearchTarget(
-      label: l10n.appearanceInterfaceSize,
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tokens.rowPaddingH,
-          vertical: tokens.rowPaddingV,
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SliderValueHeader(
-              title: l10n.appearanceInterfaceSize,
-              value: label,
-            ),
-            AppSlider(
-              key: const ValueKey('interface-size-slider'),
-              value: value,
-              min: minInterfaceScale,
-              max: maxInterfaceScale,
-              divisions: 10,
-              label: label,
-              semanticLabel: l10n.appearanceInterfaceSize,
-              semanticFormatterCallback: format.format,
-              onChanged: (value) => setState(() => widget.draft.value = value),
-              // The app takes the size when the slider is released, so it
-              // does not move under the finger.
-              onChangeEnd: (value) {
-                ref.read(settingsProvider.notifier).setInterfaceScale(value);
-                setState(() => widget.draft.value = null);
-              },
-            ),
-            DefaultTextStyle(
-              style: quiet!,
-              child: Row(
-                children: [
-                  Expanded(child: Text(l10n.appearanceInterfaceSizeSmaller)),
-                  SizedBox(width: tokens.gapMd),
-                  Expanded(
-                    child: Text(
-                      l10n.appearanceInterfaceSizeLarger,
-                      textAlign: TextAlign.end,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            SizedBox(height: tokens.gapSm),
-            Text(l10n.appearanceInterfaceSizeShort, style: quiet),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 /// Animation speed on a phone: a cover that makes one trip at the chosen
 /// speed over the shared slider row.
 class _PhoneAnimationSpeed extends ConsumerWidget {
@@ -388,7 +303,7 @@ class _PhoneAnimationSpeed extends ConsumerWidget {
     );
     return _WithPreview(
       preview: SettingsPreviewRow(
-        height: 32,
+        height: 24,
         child: AnimationSpeedPreview(speed: speed),
       ),
       child: SettingsPercentSlider(
@@ -937,7 +852,10 @@ class _ThemeModeSelector extends StatelessWidget {
 /// Scales the whole app. The size applies when the slider is released, so
 /// the slider does not move under the pointer while it is dragged.
 class _InterfaceSizeSlider extends ConsumerWidget {
-  const _InterfaceSizeSlider();
+  const _InterfaceSizeSlider({this.short = false});
+
+  /// One short line under the slider, as phones have it.
+  final bool short;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -945,7 +863,9 @@ class _InterfaceSizeSlider extends ConsumerWidget {
     return SettingsPercentSlider(
       sliderKey: const ValueKey('interface-size-slider'),
       title: l10n.appearanceInterfaceSize,
-      description: l10n.appearanceInterfaceSizeDescription,
+      description: short
+          ? l10n.appearanceInterfaceSizeShort
+          : l10n.appearanceInterfaceSizeDescription,
       lowLabel: l10n.appearanceInterfaceSizeSmaller,
       highLabel: l10n.appearanceInterfaceSizeLarger,
       min: minInterfaceScale,

@@ -90,11 +90,9 @@ Finder _switch(String title) => find.byWidgetPredicate(
   (widget) => widget is SettingsSwitchItem && widget.title == title,
 );
 
+// A drawing draws its own box.
 T _preview<T extends Widget>(WidgetTester tester) => tester.widget<T>(
-  find.descendant(
-    of: find.byType(SettingsPreviewRow),
-    matching: find.byType(T),
-  ),
+  find.ancestor(of: find.byType(SettingsPreviewRow), matching: find.byType(T)),
 );
 
 void main() {
@@ -326,7 +324,7 @@ void main() {
     final container = await _pump(tester, const LyricsAiTranslationPage());
     final l10n = _l10n(tester);
     expect(find.byType(SettingsInfoCard), findsNothing);
-    expect(find.text(l10n.lyricsAiTranslationNotice), findsOneWidget);
+    expect(find.text(l10n.lyricsAiTranslationNoticeShort), findsOneWidget);
     expect(find.text(l10n.lyricsAiBaseUrl), findsNothing);
     LyricsTranslationPreview preview() =>
         _preview<LyricsTranslationPreview>(tester);
