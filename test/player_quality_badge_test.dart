@@ -29,6 +29,7 @@ void main() {
     required Map<String, dynamic> file,
     required String mode,
     required bool mornye,
+    bool phoneLayout = false,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final metadata = PlayerMetadataController(
@@ -69,6 +70,7 @@ void main() {
               seekPreview: preview,
               colorScheme: theme.colorScheme,
               metadata: metadata,
+              phoneLayout: phoneLayout,
             ),
           ),
         ),
@@ -201,6 +203,34 @@ void main() {
       closeTo(target.center.dy, 0.5),
     );
     expect(tester.getRect(find.text('0:00')).center.dy, target.center.dy);
+  });
+
+  testWidgets('a Material phone draws the pill as a quiet tint', (
+    tester,
+  ) async {
+    Future<Color?> fill({required bool phone}) async {
+      await pumpControls(
+        tester,
+        file: cd,
+        mode: AppSettings.libraryQualityLabelBitDepthOnly,
+        mornye: false,
+        phoneLayout: phone,
+      );
+      final plate = tester.widget<DecoratedBox>(
+        find
+            .ancestor(
+              of: find.textContaining('FLAC'),
+              matching: find.byType(DecoratedBox),
+            )
+            .first,
+      );
+      return (plate.decoration as BoxDecoration).color;
+    }
+
+    final scheme = AppTheme.dark().colorScheme;
+    expect(await fill(phone: false), scheme.surfaceContainerHigh);
+    expect(await fill(phone: true), scheme.onSurface.withValues(alpha: 0.08));
+    expect(find.textContaining('FLAC'), findsOneWidget);
   });
 
   testWidgets('Material keeps a lossless song\'s figures', (tester) async {

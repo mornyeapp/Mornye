@@ -74,6 +74,31 @@ void main() {
     }
   });
 
+  test('the volume row is off by default only on a Material phone', () {
+    final unset = AppSettings.fromJson(const {});
+    expect(unset.playerShowVolumeFor(mornye: false, phone: true), isFalse);
+    expect(unset.playerShowVolumeFor(mornye: false), isTrue);
+    expect(unset.playerShowVolumeFor(mornye: true, phone: true), isTrue);
+    expect(unset.playerShowVolume, isTrue);
+    // Every older save wrote true, so only false was ever a choice.
+    final legacyOn = AppSettings.fromJson(const {'playerShowVolume': true});
+    expect(legacyOn.playerShowVolumeFor(mornye: false, phone: true), isFalse);
+    final legacyOff = AppSettings.fromJson(const {'playerShowVolume': false});
+    expect(legacyOff.playerShowVolumeFor(mornye: true), isFalse);
+    // A choice made here holds in every style and survives a round trip.
+    for (final shown in [true, false]) {
+      final chosen = AppSettings.fromJson(
+        unset.copyWith(playerShowVolume: shown).toJson(),
+      );
+      expect(chosen.playerShowVolumeFor(mornye: false, phone: true), shown);
+      expect(chosen.playerShowVolumeFor(mornye: true), shown);
+    }
+    expect(
+      AppSettings.fromJson(const {'playerVolumeRow': 'loud'}).playerVolumeRow,
+      isEmpty,
+    );
+  });
+
   test('cover fade is medium unless a known extent is saved', () {
     expect(AppSettings.fromJson(const {}).playerCoverFade, 'medium');
     for (final value in ['short', 'medium', 'long']) {

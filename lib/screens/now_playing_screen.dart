@@ -21,6 +21,7 @@ import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/screens/lyrics_share_screen.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
@@ -114,6 +115,30 @@ const _mornyeControlsHeadroom = 6.0;
 /// indicator sits in the screen's bottom 13pt, and the label's text ends 8pt
 /// above the row's bottom, so it still clears the indicator.
 const _homeIndicatorBelowRow = 12.0;
+
+/// One row of the Material player's More menu; [value] is what it returns.
+class _MoreRow {
+  const _MoreRow(
+    this.value,
+    this.icon,
+    this.title, {
+    this.subtitle,
+    this.iconColor,
+    this.trailing,
+    this.arrow = true,
+  });
+
+  final String value;
+  final IconData icon;
+  final String title;
+  final String? subtitle;
+  final Color? iconColor;
+  final Widget? trailing;
+
+  /// Whether the larger screens' list shows a page arrow: not for a row that
+  /// acts at once.
+  final bool arrow;
+}
 
 /// AppBar wrapper that fades with the route transition (see contentOpacity
 /// in [_NowPlayingScreenState.build]).
@@ -497,6 +522,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     required bool wholeCover,
   }) {
     final mornye = context.isMornye;
+    // The desktop pane keeps the larger screens' form.
+    final materialPhone = !widget.embedded && materialPhonePlayer(context);
     final kind = mediaKindOf(mediaItem);
     final colorScheme = mornye
         ? MornyeTheme.fromContext(
@@ -597,9 +624,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     // put when a computer takes over playback. On an iPhone the row reaches
     // into the home indicator's inset rather than stacking a second empty
     // band on top of it.
+    // A phone names only a route away from itself, and keeps the row only
+    // while a computer is paired, the one route that moves the controls.
     final reservesPlayingOnRow =
         !_twoPane &&
-        screen.height >= (mornye ? _mornyePlayingOnMinScreenHeight : 640);
+        screen.height >= (mornye ? _mornyePlayingOnMinScreenHeight : 640) &&
+        (!materialPhone || ref.watch(linkPhoneClientProvider) != null);
     final playingOnColor = mornye ? Colors.white : colorScheme.primary;
     final playingOnStyle = mornye
         ? Theme.of(
@@ -782,6 +812,9 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                           ),
                         ),
                       )
+              // A phone's page needs no name: the cover and title say it.
+              : materialPhone
+              ? null
               : Text(
                   context.l10n.nowPlayingTitle,
                   // The app theme's title style carries its own colour.
@@ -802,7 +835,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           actions: mornye
               ? null
               : [
-                  LinkDevicesButton(color: overCover ? Colors.white : null),
+                  // A phone reaches the paired computer from its output
+                  // button, so its header keeps two actions.
+                  if (!materialPhone)
+                    LinkDevicesButton(color: overCover ? Colors.white : null),
                   AppIconButton(
                     tooltip: context.l10n.nowPlayingUpNext,
                     color: overCover ? Colors.white : null,
@@ -919,7 +955,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       )
                     : MaterialPlayerLayout(
                         mediaItem: mediaItem,
-                        showSourceLabel: !reservesPlayingOnRow,
+                        // A phone names it under the artist, unless a
+                        // computer plays in its place.
+                        showSourceLabel: materialPhone
+                            ? ref.watch(activeRemotePlaybackProvider) == null
+                            : !reservesPlayingOnRow,
                         metadata: _trackMetadata,
                         seekPreview: _seekPreview,
                         colorScheme: colorScheme,
@@ -1014,6 +1054,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                             ],
                           ),
                         )
+                      else if (materialPhone)
+                        _materialPhoneFooter(context, mediaItem, colorScheme)
                       else if (!mornye)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -1092,7 +1134,24 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       // button shows the device there. Short phones' lyrics
                       // keep the room an empty row would take.
                       if (!_twoPane) ...[
-                        if (!reservesPlayingOnRow) ...[
+                        if (materialPhone && !reservesPlayingOnRow) ...[
+                          // Only while the sound goes elsewhere: nothing
+                          // waits empty under the footer.
+                          LinkPlayingOnLabel(
+                            height: _playingOnRowHeight,
+                            idle: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                              ),
+                              child: PlaybackRouteLabel(
+                                color: playingOnColor,
+                                style: playingOnStyle,
+                                height: _playingOnRowHeight,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                        ] else if (!reservesPlayingOnRow) ...[
                           LinkPlayingOnLabel(
                             color: mornye ? Colors.white : null,
                           ),
@@ -1116,12 +1175,16 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                     color: playingOnColor,
                                     style: playingOnStyle,
                                     glyphSize: mornye ? 13 : 16,
-                                    idle: PlaybackSourceLabel(
-                                      item: mediaItem,
-                                      color: playingOnColor,
-                                      style: playingOnStyle,
-                                      padding: EdgeInsets.zero,
-                                    ),
+                                    // A phone names the source under the
+                                    // artist instead.
+                                    idle: materialPhone
+                                        ? null
+                                        : PlaybackSourceLabel(
+                                            item: mediaItem,
+                                            color: playingOnColor,
+                                            style: playingOnStyle,
+                                            padding: EdgeInsets.zero,
+                                          ),
                                   ),
                                 ),
                               ),
@@ -1604,6 +1667,102 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
   bool get _lyricsImmersive =>
       _currentPage == 1 && _lyricsControlsHidden && _lyricsAutoHideLayout;
 
+  /// The Material phone footer: plain buttons across the width, each filled
+  /// only while its mode is on. The output button also leads to a paired
+  /// computer, so the header needs no Devices button.
+  Widget _materialPhoneFooter(
+    BuildContext context,
+    MediaItem mediaItem,
+    ColorScheme colorScheme,
+  ) {
+    const width = PlayerPlaybackModeToolbar.segmentWidth;
+    final kind = mediaKindOf(mediaItem);
+    final l10n = context.l10n;
+    final rest = colorScheme.onSurfaceVariant;
+    final pageOpen = _showsPage(1);
+    Widget toggle({
+      required Key key,
+      required String tooltip,
+      required bool on,
+      required IconData icon,
+      required VoidCallback onPressed,
+    }) => ExpressiveIconButton(
+      key: key,
+      tooltip: tooltip,
+      selected: on,
+      width: width,
+      foregroundColor: on ? colorScheme.onPrimaryContainer : rest,
+      backgroundColor: on ? colorScheme.primaryContainer : null,
+      icon: AppIcon(icon),
+      onPressed: onPressed,
+    );
+    Widget slot(Widget child) => SizedBox(
+      width: width,
+      child: Center(child: child),
+    );
+    final sleep = Consumer(
+      builder: (context, ref, _) => toggle(
+        key: const ValueKey('player-sleep-button'),
+        tooltip: l10n.nowPlayingSleepTimer,
+        on: ref.watch(playerSleepModeProvider) != SleepTimerMode.off,
+        icon: Icons.bedtime_outlined,
+        onPressed: () => _showSleepTimerSheet(
+          context,
+          ref.read(musicPlayerControllerProvider),
+          colorScheme,
+        ),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 20),
+      child: Row(
+        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        children: [
+          // A station keeps a place among its stations and a sleep timer
+          // here; talk its sleep timer and transcript.
+          if (kind.isLive) ...[
+            slot(
+              PlayerStationFavoriteButton(mediaItem: mediaItem, color: rest),
+            ),
+            sleep,
+          ] else if (kind.isSpoken) ...[
+            sleep,
+            toggle(
+              key: const ValueKey('material-transcript-toggle'),
+              tooltip: pageOpen
+                  ? l10n.nowPlayingTabPlayer
+                  : l10n.nowPlayingTranscript,
+              on: pageOpen,
+              icon: Icons.subtitles_outlined,
+              onPressed: _toggleMaterialLyrics,
+            ),
+          ] else ...[
+            toggle(
+              key: const ValueKey('material-lyrics-toggle'),
+              tooltip: pageOpen
+                  ? l10n.nowPlayingTabPlayer
+                  : l10n.nowPlayingTabLyrics,
+              on: pageOpen,
+              icon: Icons.lyrics_outlined,
+              onPressed: _toggleMaterialLyrics,
+            ),
+            PlayerPlaybackModeButton(
+              mode: PlayerPlaybackMode.shuffle,
+              colorScheme: colorScheme,
+              width: width,
+            ),
+            PlayerPlaybackModeButton(
+              mode: PlayerPlaybackMode.repeat,
+              colorScheme: colorScheme,
+              width: width,
+            ),
+          ],
+          slot(AudioOutputButton(color: rest, linkDevices: true)),
+        ],
+      ),
+    );
+  }
+
   /// Mornye fades the controls in place; Material folds a [collapse] row
   /// away so the lyrics take its room. Mornye folds that row too once an
   /// animated cover fills the screen, and the song's bar takes its room.
@@ -1848,7 +2007,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final controller = ref.read(musicPlayerControllerProvider);
     final sleepTimerSubtitle = _sleepTimerSubtitle(context, controller);
     final settings = ref.read(settingsProvider);
-    final volumeShown = settings.playerShowVolume;
+    final groupedMenu = !widget.embedded && materialPhonePlayer(context);
+    final volumeShown = settings.playerShowVolumeFor(
+      mornye: context.isMornye,
+      phone: !widget.embedded && materialPhone(context),
+    );
     final kind = mediaKindOf(mediaItem);
     final tempoSubtitle = kind.isSpoken
         ? spokenTempoSummary(context.l10n, support: playbackTempoSupport.value)
@@ -1912,143 +2075,38 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
             subtitle: playerSubtitle(context, ref, mediaItem, listen: false),
             maxHeightFactor: 0.85,
             // The list scrolls under its fixed title on a short screen.
-            builder: (sheetContext) => SingleChildScrollView(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: SettingsGroup(
-                children: !kind.isSong
-                    ? _kindMoreActions(
-                        sheetContext,
-                        mediaItem,
-                        kind,
-                        sleepTimerSubtitle: sleepTimerSubtitle,
-                        tempoSubtitle: tempoSubtitle,
-                        volumeShown: volumeShown,
-                      )
-                    : [
-                        // Both act at once or open a sheet: no page arrow.
-                        SettingsItem(
-                          icon: loved ? Icons.favorite : Icons.favorite_border,
-                          iconColor: loved ? colorScheme.error : null,
-                          title: loved
-                              ? sheetContext.l10n.trackOptionRemoveFromLoved
-                              : sheetContext.l10n.trackOptionAddToLoved,
-                          trailing: const SizedBox.shrink(),
-                          onTap: () =>
-                              Navigator.of(sheetContext).pop('favorite'),
-                        ),
-                        SettingsItem(
-                          icon: Icons.playlist_add,
-                          title: sheetContext.l10n.collectionAddToPlaylist,
-                          trailing: const SizedBox.shrink(),
-                          onTap: () =>
-                              Navigator.of(sheetContext).pop('playlist'),
-                        ),
-                        if ((mediaItem.album ?? '').trim().isNotEmpty)
-                          SettingsItem(
-                            icon: Icons.album_outlined,
-                            title: sheetContext.l10n.homeGoToAlbum,
-                            onTap: () =>
-                                Navigator.of(sheetContext).pop('album'),
-                          ),
-                        SettingsItem(
-                          icon: Icons.info_outline,
-                          title: sheetContext.l10n.nowPlayingDetails,
-                          onTap: () =>
-                              Navigator.of(sheetContext).pop('details'),
-                        ),
-                        if (mediaItem.artUri != null)
-                          SettingsItem(
-                            icon: Icons.image_outlined,
-                            title: sheetContext.l10n.coverViewerOpen,
-                            onTap: () =>
-                                Navigator.of(sheetContext).pop('viewCover'),
-                          ),
-                        SettingsItem(
-                          icon: Icons.share_outlined,
-                          title: sheetContext.l10n.trackMetadataShare,
-                          onTap: () => Navigator.of(sheetContext).pop('share'),
-                        ),
-                        SettingsItem(
-                          icon: Icons.format_quote_outlined,
-                          title: sheetContext.l10n.lyricsShareTitle,
-                          onTap: () =>
-                              Navigator.of(sheetContext).pop('shareLyrics'),
-                        ),
-                        if (sendToDesktop != null && linkClient != null)
-                          SettingsItem(
-                            icon: linkSendToHostIcon(linkClient),
-                            title: sheetContext.l10n.linkSendToDesktop(
-                              sendToDesktop,
-                            ),
-                            // Acts at once and opens nothing: no page arrow.
-                            trailing: const SizedBox.shrink(),
-                            onTap: () =>
-                                Navigator.of(sheetContext).pop('linkSend'),
-                          ),
-                        if (saveToPhone)
-                          SettingsItem(
-                            icon: Icons.phone_android,
-                            title: sheetContext.l10n.linkSaveToPhone,
-                            trailing: const SizedBox.shrink(),
-                            onTap: () =>
-                                Navigator.of(sheetContext).pop('linkSave'),
-                          ),
-                        if (!saveToPhone && canSaveNetworkOfflineSource(source))
-                          SettingsItem(
-                            icon: Icons.download_for_offline_outlined,
-                            title: sheetContext.l10n.offlineSave,
-                            trailing: const SizedBox.shrink(),
-                            onTap: () => Navigator.of(
-                              sheetContext,
-                            ).pop('networkOffline'),
-                          ),
-                        SettingsItem(
-                          icon: Icons.bedtime_outlined,
-                          title: sheetContext.l10n.nowPlayingSleepTimer,
-                          subtitle: sleepTimerSubtitle,
-                          onTap: () =>
-                              Navigator.of(sheetContext).pop('sleepTimer'),
-                        ),
-                        SettingsItem(
-                          icon: Icons.equalizer,
-                          title: sheetContext.l10n.equalizerTitle,
-                          onTap: () =>
-                              Navigator.of(sheetContext).pop('equalizer'),
-                        ),
-                        SettingsItem(
-                          icon: Icons.speed,
-                          title: sheetContext.l10n.playbackTempoTitle,
-                          subtitle: tempoSubtitle,
-                          onTap: () => Navigator.of(sheetContext).pop('tempo'),
-                        ),
-                        SettingsItem(
-                          icon: volumeShown
-                              ? Icons.volume_off_outlined
-                              : Icons.volume_up_outlined,
-                          title: volumeShown
-                              ? sheetContext.l10n.nowPlayingHideVolume
-                              : sheetContext.l10n.nowPlayingShowVolume,
-                          trailing: const SizedBox.shrink(),
-                          onTap: () => Navigator.of(sheetContext).pop('volume'),
-                        ),
-                        SettingsItem(
-                          icon: Icons.open_in_new,
-                          title:
-                              sheetContext.l10n.nowPlayingOpenInExternalPlayer,
-                          trailing: AppIcon(
-                            Icons.open_in_new,
-                            size: 18,
-                            color: Theme.of(
-                              sheetContext,
-                            ).colorScheme.onSurfaceVariant,
-                          ),
-                          showDivider: false,
-                          onTap: () =>
-                              Navigator.of(sheetContext).pop('external'),
-                        ),
-                      ],
-              ),
-            ),
+            builder: (sheetContext) {
+              final groups = kind.isSong
+                  ? _songMoreRows(
+                      sheetContext,
+                      mediaItem,
+                      source: source,
+                      loved: loved,
+                      sendToDesktop: linkClient == null ? null : sendToDesktop,
+                      sendIcon: linkClient == null
+                          ? null
+                          : linkSendToHostIcon(linkClient),
+                      saveToPhone: saveToPhone,
+                      sleepTimerSubtitle: sleepTimerSubtitle,
+                      tempoSubtitle: tempoSubtitle,
+                      volumeShown: volumeShown,
+                    )
+                  : _kindMoreActions(
+                      sheetContext,
+                      mediaItem,
+                      kind,
+                      sleepTimerSubtitle: sleepTimerSubtitle,
+                      tempoSubtitle: tempoSubtitle,
+                      volumeShown: volumeShown,
+                    );
+              void pick(String value) => Navigator.of(sheetContext).pop(value);
+              return SingleChildScrollView(
+                padding: const EdgeInsets.only(bottom: 16),
+                child: groupedMenu
+                    ? _groupedMoreRows(groups, pick)
+                    : _flatMoreRows(groups, pick, songs: kind.isSong),
+              );
+            },
           );
     if (!mounted || !context.mounted) return;
     switch (action) {
@@ -2133,9 +2191,99 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     }
   }
 
+  /// The Material player menu of a song, in runs by kind: the song, ways to
+  /// view it, moving it between devices, playback tools, another app.
+  List<List<_MoreRow>> _songMoreRows(
+    BuildContext sheetContext,
+    MediaItem mediaItem, {
+    required String source,
+    required bool loved,
+    required String? sendToDesktop,
+    required IconData? sendIcon,
+    required bool saveToPhone,
+    required String? sleepTimerSubtitle,
+    required String? tempoSubtitle,
+    required bool volumeShown,
+  }) {
+    final l10n = sheetContext.l10n;
+    return [
+      [
+        // Both act at once or open a sheet: no page arrow.
+        _MoreRow(
+          'favorite',
+          loved ? Icons.favorite : Icons.favorite_border,
+          loved ? l10n.trackOptionRemoveFromLoved : l10n.trackOptionAddToLoved,
+          iconColor: loved ? Theme.of(sheetContext).colorScheme.error : null,
+          arrow: false,
+        ),
+        _MoreRow(
+          'playlist',
+          Icons.playlist_add,
+          l10n.collectionAddToPlaylist,
+          arrow: false,
+        ),
+        if ((mediaItem.album ?? '').trim().isNotEmpty)
+          _MoreRow('album', Icons.album_outlined, l10n.homeGoToAlbum),
+        _MoreRow('share', Icons.share_outlined, l10n.trackMetadataShare),
+      ],
+      [
+        _MoreRow('details', Icons.info_outline, l10n.nowPlayingDetails),
+        if (mediaItem.artUri != null)
+          _MoreRow('viewCover', Icons.image_outlined, l10n.coverViewerOpen),
+        _MoreRow(
+          'shareLyrics',
+          Icons.format_quote_outlined,
+          l10n.lyricsShareTitle,
+        ),
+      ],
+      [
+        // Each acts at once and opens nothing: no page arrow.
+        if ((sendToDesktop, sendIcon) case (final name?, final icon?))
+          _MoreRow(
+            'linkSend',
+            icon,
+            l10n.linkSendToDesktop(name),
+            arrow: false,
+          ),
+        if (saveToPhone)
+          _MoreRow(
+            'linkSave',
+            Icons.phone_android,
+            l10n.linkSaveToPhone,
+            arrow: false,
+          ),
+        if (!saveToPhone && canSaveNetworkOfflineSource(source))
+          _MoreRow(
+            'networkOffline',
+            Icons.download_for_offline_outlined,
+            l10n.offlineSave,
+            arrow: false,
+          ),
+      ],
+      _playbackMoreRows(
+        l10n,
+        sleepTimerSubtitle: sleepTimerSubtitle,
+        tempo: (l10n.playbackTempoTitle, tempoSubtitle),
+        volumeShown: volumeShown,
+      ),
+      [
+        _MoreRow(
+          'external',
+          Icons.open_in_new,
+          l10n.nowPlayingOpenInExternalPlayer,
+          trailing: AppIcon(
+            Icons.open_in_new,
+            size: 18,
+            color: Theme.of(sheetContext).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
+    ];
+  }
+
   /// The Material player menu of a station, episode or audiobook file: its
   /// own actions, then the playback ones that apply to it.
-  List<Widget> _kindMoreActions(
+  List<List<_MoreRow>> _kindMoreActions(
     BuildContext sheetContext,
     MediaItem mediaItem,
     MediaKind kind, {
@@ -2144,7 +2292,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     required bool volumeShown,
   }) {
     final l10n = sheetContext.l10n;
-    void pick(String value) => Navigator.of(sheetContext).pop(value);
     final saved =
         kind.isLive &&
         ref.read(
@@ -2153,69 +2300,127 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
           ),
         );
     return [
-      if (kind.isLive)
-        SettingsItem(
-          icon: saved ? Icons.favorite : Icons.favorite_border,
-          title: saved ? l10n.playerStationRemove : l10n.playerStationAdd,
-          trailing: const SizedBox.shrink(),
-          onTap: () => pick('stationFavorite'),
-        ),
-      if (kind == MediaKind.book) ...[
-        SettingsItem(
-          icon: Icons.bookmark_outline,
-          title: l10n.playerAddBookmark,
-          trailing: const SizedBox.shrink(),
-          onTap: () => pick('bookmark'),
-        ),
-        SettingsItem(
-          icon: Icons.menu_book,
-          title: l10n.playerGoToBook,
-          onTap: () => pick('book'),
-        ),
+      [
+        if (kind.isLive)
+          _MoreRow(
+            'stationFavorite',
+            saved ? Icons.favorite : Icons.favorite_border,
+            saved ? l10n.playerStationRemove : l10n.playerStationAdd,
+            arrow: false,
+          ),
+        if (kind == MediaKind.book) ...[
+          _MoreRow(
+            'bookmark',
+            Icons.bookmark_outline,
+            l10n.playerAddBookmark,
+            arrow: false,
+          ),
+          _MoreRow('book', Icons.menu_book, l10n.playerGoToBook),
+        ],
+        if (kind == MediaKind.episode) ...[
+          _MoreRow(
+            'markPlayed',
+            Icons.check_circle_outline,
+            l10n.playerMarkPlayed,
+            arrow: false,
+          ),
+          _MoreRow('show', Icons.podcasts, l10n.playerGoToShow),
+        ],
       ],
-      if (kind == MediaKind.episode) ...[
-        SettingsItem(
-          icon: Icons.check_circle_outline,
-          title: l10n.playerMarkPlayed,
-          trailing: const SizedBox.shrink(),
-          onTap: () => pick('markPlayed'),
-        ),
-        SettingsItem(
-          icon: Icons.podcasts,
-          title: l10n.playerGoToShow,
-          onTap: () => pick('show'),
-        ),
-      ],
-      SettingsItem(
-        icon: Icons.bedtime_outlined,
-        title: l10n.nowPlayingSleepTimer,
-        subtitle: sleepTimerSubtitle,
-        onTap: () => pick('sleepTimer'),
-      ),
-      SettingsItem(
-        icon: Icons.equalizer,
-        title: l10n.equalizerTitle,
-        onTap: () => pick('equalizer'),
-      ),
-      if (kind.isSpoken)
-        SettingsItem(
-          icon: Icons.speed,
-          title: l10n.playbackTempoSpeed,
-          subtitle: tempoSubtitle,
-          onTap: () => pick('tempo'),
-        ),
-      SettingsItem(
-        icon: volumeShown
-            ? Icons.volume_off_outlined
-            : Icons.volume_up_outlined,
-        title: volumeShown
-            ? l10n.nowPlayingHideVolume
-            : l10n.nowPlayingShowVolume,
-        trailing: const SizedBox.shrink(),
-        showDivider: false,
-        onTap: () => pick('volume'),
+      _playbackMoreRows(
+        l10n,
+        sleepTimerSubtitle: sleepTimerSubtitle,
+        tempo: kind.isSpoken ? (l10n.playbackTempoSpeed, tempoSubtitle) : null,
+        volumeShown: volumeShown,
       ),
     ];
+  }
+
+  /// Sleep timer, equalizer, the [tempo] row's title and value when it
+  /// applies, and the volume row's switch.
+  List<_MoreRow> _playbackMoreRows(
+    AppLocalizations l10n, {
+    required String? sleepTimerSubtitle,
+    required (String, String?)? tempo,
+    required bool volumeShown,
+  }) => [
+    _MoreRow(
+      'sleepTimer',
+      Icons.bedtime_outlined,
+      l10n.nowPlayingSleepTimer,
+      subtitle: sleepTimerSubtitle,
+    ),
+    _MoreRow('equalizer', Icons.equalizer, l10n.equalizerTitle),
+    if (tempo case (final title, final value))
+      _MoreRow('tempo', Icons.speed, title, subtitle: value),
+    _MoreRow(
+      'volume',
+      volumeShown ? Icons.volume_off_outlined : Icons.volume_up_outlined,
+      volumeShown ? l10n.nowPlayingHideVolume : l10n.nowPlayingShowVolume,
+      arrow: false,
+    ),
+  ];
+
+  /// A phone's menu: each run is its own connected group, apart from the
+  /// next.
+  Widget _groupedMoreRows(
+    List<List<_MoreRow>> groups,
+    ValueChanged<String> pick,
+  ) => Builder(
+    builder: (context) => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final (index, group)
+            in groups.where((rows) => rows.isNotEmpty).indexed) ...[
+          if (index > 0) SizedBox(height: context.tokens.gapSm),
+          AppSheetOptions(
+            children: [
+              for (final row in group)
+                AppSheetOption(
+                  key: ValueKey('player-menu-${row.value}'),
+                  leading: AppIcon(row.icon, color: row.iconColor),
+                  title: Text(row.title),
+                  subtitle: row.subtitle == null ? null : Text(row.subtitle!),
+                  trailing: row.trailing,
+                  onTap: () => pick(row.value),
+                ),
+            ],
+          ),
+        ],
+      ],
+    ),
+  );
+
+  /// The larger screens' menu: one group in the order it always had, with
+  /// Share beside Share lyrics.
+  Widget _flatMoreRows(
+    List<List<_MoreRow>> groups,
+    ValueChanged<String> pick, {
+    required bool songs,
+  }) {
+    final rows = [for (final group in groups) ...group];
+    if (songs) {
+      final share = rows.removeAt(
+        rows.indexWhere((row) => row.value == 'share'),
+      );
+      rows.insert(rows.indexWhere((row) => row.value == 'shareLyrics'), share);
+    }
+    return SettingsGroup(
+      children: [
+        for (final (index, row) in rows.indexed)
+          SettingsItem(
+            icon: row.icon,
+            iconColor: row.iconColor,
+            title: row.title,
+            subtitle: row.subtitle,
+            trailing:
+                row.trailing ?? (row.arrow ? null : const SizedBox.shrink()),
+            showDivider: index < rows.length - 1,
+            onTap: () => pick(row.value),
+          ),
+      ],
+    );
   }
 
   /// When a running sleep timer stops playback, or null without one.
@@ -2259,6 +2464,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     showPlayerQueueSheet(
       context,
       colorScheme,
+      menuHeader: !widget.embedded && materialPhonePlayer(context),
     ).whenComplete(() => _queueSheetShowing = false);
   }
 }

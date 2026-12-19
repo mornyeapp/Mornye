@@ -32,6 +32,7 @@ class ExpressivePlaybackTransport extends StatefulWidget {
     this.dense = false,
     this.fill = false,
     this.mini = false,
+    this.plainSkips = false,
     this.previousIcon,
     this.nextIcon,
   });
@@ -70,6 +71,10 @@ class ExpressivePlaybackTransport extends StatefulWidget {
   /// without previous, at a fixed size.
   final bool mini;
 
+  /// Previous and next as plain large glyphs beside the one filled play
+  /// button, centred at their resting size, as the Material phone player.
+  final bool plainSkips;
+
   @override
   State<ExpressivePlaybackTransport> createState() =>
       _ExpressivePlaybackTransportState();
@@ -82,18 +87,34 @@ class _ExpressivePlaybackTransportState
   static const _sideActionWidth = 48.0;
   static const _minTarget = 48.0;
 
+  /// A plain previous or next slot: its glyph and the air around it.
+  static const _plainSideWidth = 80.0;
+
   @override
   Widget build(BuildContext context) {
     final compact = widget.compact;
     final dense = widget.dense;
     final mini = widget.mini;
+    final plain = widget.plainSkips && !mini && !dense && !compact;
     final height = mini ? 44.0 : (dense ? 40.0 : (compact ? 56.0 : 72.0));
     final restingWidths = mini
         ? [0.0, 60.0, 44.0]
         : dense
         ? [48.0, 64.0, 48.0]
-        : (compact ? [56.0, 80.0, 56.0] : [68.0, 104.0, 68.0]);
-    final sideIconSize = mini ? 24.0 : (dense ? 20.0 : (compact ? 28.0 : 32.0));
+        : compact
+        ? [56.0, 80.0, 56.0]
+        : plain
+        ? [_plainSideWidth, 104.0, _plainSideWidth]
+        : [68.0, 104.0, 68.0];
+    final sideIconSize = mini
+        ? 24.0
+        : dense
+        ? 20.0
+        : compact
+        ? 28.0
+        : plain
+        ? 36.0
+        : 32.0;
     return LayoutBuilder(
       builder: (context, constraints) {
         final sideActions =
@@ -115,7 +136,7 @@ class _ExpressivePlaybackTransportState
             restingWidths.first * available / groupWidth,
           );
           widths = [side, math.max(_minTarget, available - 2 * side), side];
-        } else if (adapts && widget.fill) {
+        } else if (adapts && widget.fill && !plain) {
           final scale = available / groupWidth;
           widths = [for (final width in restingWidths) width * scale];
         }
@@ -147,9 +168,9 @@ class _ExpressivePlaybackTransportState
             tooltip: widget.previousTooltip,
             icon: widget.previousIcon ?? const AppIcon(Icons.skip_previous),
             iconSize: sideIconSize,
-            round: false,
-            background: scheme.secondaryContainer,
-            foreground: scheme.onSecondaryContainer,
+            round: plain,
+            background: plain ? null : scheme.secondaryContainer,
+            foreground: plain ? scheme.onSurface : scheme.onSecondaryContainer,
             onPressed: widget.onPrevious,
           ),
           _button(
@@ -167,9 +188,9 @@ class _ExpressivePlaybackTransportState
             tooltip: widget.nextTooltip,
             icon: widget.nextIcon ?? const AppIcon(Icons.skip_next),
             iconSize: sideIconSize,
-            round: false,
-            background: scheme.secondaryContainer,
-            foreground: scheme.onSecondaryContainer,
+            round: plain,
+            background: plain ? null : scheme.secondaryContainer,
+            foreground: plain ? scheme.onSurface : scheme.onSecondaryContainer,
             onPressed: widget.onNext,
           ),
         ];
@@ -232,7 +253,7 @@ class _ExpressivePlaybackTransportState
     bool? selected,
     required double iconSize,
     required bool round,
-    required Color background,
+    required Color? background,
     required Color foreground,
     required VoidCallback? onPressed,
   }) {
@@ -261,7 +282,9 @@ class _ExpressivePlaybackTransportState
             shape: round
                 ? M3EIconButtonShapeVariant.round
                 : M3EIconButtonShapeVariant.square,
-            variant: M3EIconButtonVariant.filled,
+            variant: background == null
+                ? M3EIconButtonVariant.standard
+                : M3EIconButtonVariant.filled,
             matchParentConstraints: true,
             inflateHitTarget: false,
             decoration: expressiveFill(scheme, foreground, background),

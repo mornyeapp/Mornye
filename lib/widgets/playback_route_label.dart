@@ -28,6 +28,7 @@ class PlaybackRouteLabel extends ConsumerWidget {
     this.glyphSize = 16,
     this.idle,
     this.output,
+    this.height,
   });
 
   final Color color;
@@ -36,6 +37,10 @@ class PlaybackRouteLabel extends ConsumerWidget {
   final TextStyle? style;
   final double glyphSize;
   final Widget? idle;
+
+  /// The row's height while it names a device, for a row that takes no
+  /// room otherwise.
+  final double? height;
 
   /// The Cast session; [CastOutput.instance] when null.
   final CastOutput? output;
@@ -52,7 +57,7 @@ class PlaybackRouteLabel extends ConsumerWidget {
         final casting = receiver != null && receiver.isNotEmpty;
         final name = casting ? receiver : wireless;
         if (name == null) return idle ?? const SizedBox.shrink();
-        return Row(
+        final row = Row(
           key: const ValueKey('playback-route'),
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -72,6 +77,13 @@ class PlaybackRouteLabel extends ConsumerWidget {
             ),
           ],
         );
+        return switch (height) {
+          final height? => SizedBox(
+            height: height,
+            child: Center(widthFactor: 1, child: row),
+          ),
+          null => row,
+        };
       },
     );
   }
