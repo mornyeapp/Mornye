@@ -227,14 +227,14 @@ Future<void> _pauseAndResume(
   );
   Finder rowText(int number, String value) =>
       find.descendant(of: row(number), matching: find.text(value));
-  // A Mornye phone row leaves out the album's own artist.
-  expect(rowText(1, 'Artist'), mornye ? findsNothing : findsOneWidget);
+  // A phone row leaves out the album's own artist.
+  expect(rowText(1, 'Artist'), findsNothing);
   expect(rowText(1, '3:46'), findsOneWidget);
   final settings = container.read(settingsProvider.notifier);
   settings.setAlbumTrackTime(AlbumTrackTime.padded);
   settings.setShowAlbumTrackFormat(true);
   await tester.pump();
-  expect(rowText(1, mornye ? 'FLAC' : 'Artist • FLAC'), findsOneWidget);
+  expect(rowText(1, 'FLAC'), findsOneWidget);
   expect(rowText(1, '03:46'), findsOneWidget);
   expect(rowText(2, '00:00'), findsNothing);
   Future<void> tapRow(int number, String menuLabel) async {

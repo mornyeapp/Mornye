@@ -33,8 +33,14 @@ import 'package:mornye/widgets/separated_wrap.dart';
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
-/// Corner of the sheet the list under a Material header rises as.
-const materialHeaderSheetEdge = 28.0;
+/// Material phone header: gap between the cover and the title, and the room
+/// under the actions before the list starts.
+const _materialCoverGap = 16.0;
+const _materialContentBottom = 12.0;
+
+/// The side of a Material collection cover: half the width, 200 to 240 dp.
+double materialHeaderCoverSize(double width) =>
+    (width * 0.5).clamp(200.0, 240.0);
 
 /// The side of a Mornye phone album's centered cover, 253 pt on a 390 pt
 /// screen as on the reference phone.
@@ -157,6 +163,50 @@ class AlbumDetailHeader extends StatelessWidget {
     if (length > 45) return 18;
     if (length > 30) return 21;
     return 24;
+  }
+
+  /// The Material title: the collection title role, a step smaller for long
+  /// titles so up to three lines fit.
+  TextStyle _materialTitleStyle(BuildContext context, Color color) {
+    final base = Theme.of(context).textTheme.headlineSmall ?? const TextStyle();
+    final length = title.trim().length;
+    final size = length > 45
+        ? 20.0
+        : length > 30
+        ? 22.0
+        : base.fontSize ?? 26;
+    return base.copyWith(
+      color: color,
+      fontSize: size,
+      fontWeight: FontWeight.w700,
+      height: size < (base.fontSize ?? 26) ? 1.25 : base.height,
+    );
+  }
+
+  /// Height of the Material details under the cover: title, subtitle, meta
+  /// and actions with their gaps, measured at the system text scale.
+  double _materialDetailsExtent(BuildContext context, double width) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final painter = TextPainter(
+      text: TextSpan(
+        text: title,
+        style: _materialTitleStyle(context, Colors.transparent),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: scaler,
+      maxLines: 3,
+    )..layout(maxWidth: math.max(0, width));
+    final titleExtent = painter.height;
+    painter.dispose();
+    double line(double size, double height) => scaler.scale(size) * height;
+    return (coverBuilder == null ? 0 : _materialCoverGap) +
+        titleExtent +
+        (subtitle == null ? 0 : 4 + line(16, 1.5)) +
+        (meta == null ? 0 : 6 + line(14, 1.45)) +
+        (actions == null
+            ? 0
+            : 16 + math.max(48, line(14, 1.45) + 24).toDouble()) +
+        _materialContentBottom;
   }
 
   @override
@@ -415,16 +465,33 @@ class AlbumDetailHeader extends StatelessWidget {
 
   Widget _buildAppBar(BuildContext context, ColorScheme headerScheme) {
     final tokens = context.tokens;
+    final material = !context.isMornye;
     final plainArtworkHeader = context.isMornye && coverBuilder != null;
-    // Material: the list below comes forward as a sheet over the backdrop.
-    final sheetEdge = context.isMornye ? 0.0 : materialHeaderSheetEdge;
-    final contentBottom = sheetEdge == 0 ? 40.0 : sheetEdge + 24;
-    final sheetColor = Theme.of(context).colorScheme.surface;
+    // Material: the backdrop fades into the page, and the list starts on it
+    // with no raised band.
+    final contentBottom = material ? _materialContentBottom : 40.0;
+    final pageColor = Theme.of(context).colorScheme.surface;
     // iOS does not add horizontal safe-area padding in portrait. Give toolbar
     // controls and header content an explicit inset so circular actions do not
     // sit against the glass edge on either iPhone or iPad. Android uses a
     // smaller inset for the same reason.
     final iosEdgeInset = detailHeaderEdgeInset(context);
+    // A Material header is as tall as its content: a cover of at least 200 dp
+    // and the details, so the first songs show under it. Like
+    // [expandedHeight], it leaves out the status bar, which the bar adds.
+    final width = MediaQuery.widthOf(context);
+    final materialDetails = material
+        ? _materialDetailsExtent(context, width - 2 * (20 + iosEdgeInset))
+        : 0.0;
+    final materialCover = coverBuilder == null
+        ? 0.0
+        : materialHeaderCoverSize(width);
+    final headerHeight = material
+        ? math.min(
+            expandedHeight,
+            (kToolbarHeight + materialCover + materialDetails).ceilToDouble(),
+          )
+        : expandedHeight;
     // Scrim and gradient are drawn from the palette surface instead of black,
     // so a light theme gets a light header with dark text and a dark theme
     // keeps the familiar dark treatment — both tinted by the artwork.
@@ -441,11 +508,15 @@ class AlbumDetailHeader extends StatelessWidget {
         opacity: showTitle ? 1.0 : 0.0,
         child: Text(
           appBarTitle ?? title,
-          style: TextStyle(
-            color: onHeader,
-            fontWeight: FontWeight.w600,
-            fontSize: 16,
-          ),
+          style: material
+              ? Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(color: onHeader)
+              : TextStyle(
+                  color: onHeader,
+                  fontWeight: FontWeight.w600,
+                  fontSize: 16,
+                ),
           maxLines: 1,
           overflow: TextOverflow.ellipsis,
         ),
@@ -459,22 +530,25 @@ class AlbumDetailHeader extends StatelessWidget {
       );
     }
 
-    return SliverAppBar(
-      expandedHeight: expandedHeight,
+    Widget appBar({bool docked = false}) => SliverAppBar(
+      expandedHeight: headerHeight,
       pinned: true,
       stretch: true,
-      backgroundColor: backgroundColor ?? headerScheme.surface,
+      // Material: the page colour, so no tinted hairline shows where the
+      // faded backdrop meets the list.
+      backgroundColor:
+          backgroundColor ?? (material ? pageColor : headerScheme.surface),
       surfaceTintColor: Colors.transparent,
       title: headerToolbarTitle(
         showTitleListenable,
         showTitleInAppBar,
-        toolbarTitle,
+        (showTitle) => toolbarTitle(showTitle || docked),
       ),
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           final collapseRatio =
               (constraints.maxHeight - kToolbarHeight) /
-              (expandedHeight - kToolbarHeight);
+              (headerHeight - kToolbarHeight);
           final showContent = collapseRatio > 0.3;
           // Expressive headers shrink and fade the hero content with the
           // scroll instead of hiding it at one threshold.
@@ -490,10 +564,21 @@ class AlbumDetailHeader extends StatelessWidget {
               (subtitle == null ? 0 : 28) +
               (meta == null ? 0 : 34) +
               (actions == null ? 0 : 64);
-          final coverSize = math.min(
-            (constraints.maxWidth * 0.5).clamp(150.0, 210.0),
-            math.max(96.0, expandedHeight - toolbarBottom - detailsHeight),
-          );
+          final coverSize = material
+              ? math.min(
+                  materialCover,
+                  math.max(
+                    96.0,
+                    headerHeight - kToolbarHeight - materialDetails,
+                  ),
+                )
+              : math.min(
+                  (constraints.maxWidth * 0.5).clamp(150.0, 210.0),
+                  math.max(
+                    96.0,
+                    expandedHeight - toolbarBottom - detailsHeight,
+                  ),
+                );
           final content = _AlbumHeaderBody(
             coverBuilder: coverBuilder,
             coverSize: coverSize,
@@ -504,36 +589,15 @@ class AlbumDetailHeader extends StatelessWidget {
             titlePlaceholder: titlePlaceholder,
             titleColor: onHeader,
             titleFontSize: _titleFontSize(),
+            materialTitleStyle: material
+                ? _materialTitleStyle(context, onHeader)
+                : null,
             subtitle: subtitle,
             meta: meta,
             actions: actions,
           );
 
-          // The sheet's rounded top edge covers the backdrop's end and
-          // flattens as the header docks under the toolbar.
-          final rise =
-              (constraints.maxHeight -
-                      MediaQuery.paddingOf(context).top -
-                      kToolbarHeight)
-                  .clamp(0.0, sheetEdge);
-          final sheet = Positioned(
-            left: 0,
-            right: 0,
-            bottom: 0,
-            height: rise,
-            child: IgnorePointer(
-              child: DecoratedBox(
-                key: const ValueKey('header-sheet-edge'),
-                decoration: BoxDecoration(
-                  color: sheetColor,
-                  borderRadius: BorderRadius.vertical(
-                    top: Radius.circular(rise),
-                  ),
-                ),
-              ),
-            ),
-          );
-          final bar = FlexibleSpaceBar(
+          return FlexibleSpaceBar(
             collapseMode: CollapseMode.pin,
             background: Stack(
               fit: StackFit.expand,
@@ -555,15 +619,27 @@ class AlbumDetailHeader extends StatelessWidget {
                     left: 0,
                     right: 0,
                     bottom: 0,
-                    height: expandedHeight * 0.65,
+                    height: headerHeight * 0.65,
                     child: DecoratedBox(
+                      key: const ValueKey('header-bottom-fade'),
+                      // Material ends on the page colour, so the list under
+                      // the header starts with no visible edge.
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
+                          stops: material ? const [0, 0.55, 1] : null,
                           colors: [
                             scrimColor.withValues(alpha: 0),
-                            scrimColor.withValues(alpha: 0.92),
+                            if (material)
+                              Color.lerp(
+                                scrimColor,
+                                pageColor,
+                                0.5,
+                              )!.withValues(alpha: 0.7),
+                            material
+                                ? pageColor
+                                : scrimColor.withValues(alpha: 0.92),
                           ],
                         ),
                       ),
@@ -602,11 +678,6 @@ class AlbumDetailHeader extends StatelessWidget {
             ),
             stretchModes: const [StretchMode.zoomBackground],
           );
-          // One Stack either way, so docking keeps the bar's subtree.
-          return Stack(
-            fit: StackFit.expand,
-            children: [bar, if (rise > 0) sheet],
-          );
         },
       ),
       leadingWidth: kToolbarHeight + iosEdgeInset,
@@ -616,24 +687,40 @@ class AlbumDetailHeader extends StatelessWidget {
             leading ??
             // Centered so the tight leading slot cannot stretch the circle.
             Center(
-              child: AppIconButton.filledTonal(
-                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                icon: AppIcon(
-                  context.isMornye ? Icons.chevron_left : Icons.arrow_back,
-                ),
-                style: IconButton.styleFrom(
-                  minimumSize: Size.square(tokens.minTouchTarget),
-                  backgroundColor: headerScheme.surfaceContainerHigh.withValues(
-                    alpha: 0.75,
-                  ),
-                  foregroundColor: headerScheme.onSurfaceVariant,
-                ),
-                onPressed: () => Navigator.pop(context),
-              ),
+              child: material
+                  // The same round fill as Share and More beside it.
+                  ? HeaderCircleButton(
+                      icon: Icons.arrow_back,
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      onPressed: () => Navigator.pop(context),
+                    )
+                  : AppIconButton.filledTonal(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      icon: const AppIcon(Icons.chevron_left),
+                      style: IconButton.styleFrom(
+                        minimumSize: Size.square(tokens.minTouchTarget),
+                        backgroundColor: headerScheme.surfaceContainerHigh
+                            .withValues(alpha: 0.75),
+                        foregroundColor: headerScheme.onSurfaceVariant,
+                      ),
+                      onPressed: () => Navigator.pop(context),
+                    ),
             ),
       ),
       actionsPadding: EdgeInsetsDirectional.only(end: iosEdgeInset),
       actions: appBarActions,
+    );
+    if (!material) return appBar();
+    // A header fitted to its content docks before the page's own reveal
+    // offset, so the title also follows the header's docking.
+    final dockOffset = headerHeight - kToolbarHeight - 20;
+    return SliverLayoutInfoBuilder<bool>(
+      select: (constraints) => constraints.scrollOffset > dockOffset,
+      builder: (context, docked) => appBar(docked: docked),
     );
   }
 }
@@ -651,6 +738,7 @@ class _AlbumHeaderBody extends StatefulWidget {
     required this.titlePlaceholder,
     required this.titleColor,
     required this.titleFontSize,
+    required this.materialTitleStyle,
     required this.subtitle,
     required this.meta,
     required this.actions,
@@ -665,6 +753,9 @@ class _AlbumHeaderBody extends StatefulWidget {
   final Widget? titlePlaceholder;
   final Color titleColor;
   final double titleFontSize;
+
+  /// The Material title and spacing; null keeps the Mornye ones.
+  final TextStyle? materialTitleStyle;
   final Widget? subtitle;
   final Widget? meta;
   final Widget? actions;
@@ -694,6 +785,7 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
         oldWidget.titlePlaceholder != widget.titlePlaceholder ||
         oldWidget.titleColor != widget.titleColor ||
         oldWidget.titleFontSize != widget.titleFontSize ||
+        oldWidget.materialTitleStyle != widget.materialTitleStyle ||
         oldWidget.subtitle != widget.subtitle ||
         oldWidget.meta != widget.meta ||
         oldWidget.actions != widget.actions) {
@@ -706,8 +798,10 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
     final cached = _cached;
     if (cached != null) return cached;
     final tokens = context.tokens;
-    // Material uses the expressive extra-large corner.
-    final coverRadius = context.isMornye ? tokens.radiusControl : 28.0;
+    final materialTitle = widget.materialTitleStyle;
+    final material = materialTitle != null;
+    // Material: the large quiet-card corner and a soft, low shadow.
+    final coverRadius = context.isMornye ? tokens.radiusControl : 24.0;
     final built = Column(
       crossAxisAlignment: CrossAxisAlignment.center,
       mainAxisSize: MainAxisSize.min,
@@ -723,9 +817,11 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
               boxShadow: [
                 if (widget.coverShadow)
                   BoxShadow(
-                    color: widget.shadowColor.withValues(alpha: 0.45),
-                    blurRadius: 24,
-                    offset: const Offset(0, 8),
+                    color: widget.shadowColor.withValues(
+                      alpha: material ? 0.28 : 0.45,
+                    ),
+                    blurRadius: material ? 32 : 24,
+                    offset: Offset(0, material ? 12 : 8),
                   ),
               ],
             ),
@@ -734,26 +830,31 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
               child: widget.coverBuilder!(context, widget.coverSize),
             ),
           ),
-          const SizedBox(height: 20),
+          SizedBox(height: material ? _materialCoverGap : 20),
         ],
         widget.titlePlaceholder ??
             Text(
               widget.title,
-              style: TextStyle(
-                color: widget.titleColor,
-                fontSize: widget.titleFontSize,
-                fontWeight: FontWeight.bold,
-                height: 1.2,
-              ),
+              style:
+                  materialTitle ??
+                  TextStyle(
+                    color: widget.titleColor,
+                    fontSize: widget.titleFontSize,
+                    fontWeight: FontWeight.bold,
+                    height: 1.2,
+                  ),
               textAlign: TextAlign.center,
               maxLines: 3,
               overflow: TextOverflow.ellipsis,
             ),
         if (widget.subtitle != null) ...[
-          const SizedBox(height: 6),
+          SizedBox(height: material ? 4 : 6),
           widget.subtitle!,
         ],
-        if (widget.meta != null) ...[const SizedBox(height: 12), widget.meta!],
+        if (widget.meta != null) ...[
+          SizedBox(height: material ? 6 : 12),
+          widget.meta!,
+        ],
         if (widget.actions != null) ...[
           const SizedBox(height: 16),
           // A tablet's width would stretch Play across the whole page.
@@ -1057,14 +1158,12 @@ class AlbumPlayActions extends StatelessWidget {
           ),
           child: Text(playLabel, maxLines: 1, overflow: TextOverflow.ellipsis),
         ),
+        // The same round fill as the header's other circles.
         if (showShuffle)
-          ExpressiveIconButton(
+          HeaderCircleButton(
+            icon: Icons.shuffle,
             tooltip: shuffleTooltip,
             onPressed: onShuffle,
-            icon: const AppIcon(Icons.shuffle),
-            size: tokens.minTouchTarget,
-            backgroundColor: scheme.secondaryContainer,
-            foregroundColor: scheme.onSecondaryContainer,
           ),
       ],
     );
@@ -1151,6 +1250,15 @@ class AlbumPlayActions extends StatelessWidget {
     );
   }
 }
+
+/// The line under a Material phone collection title (artist, owner, kind of
+/// mix): quiet supporting text a step under the title. Build it inside the
+/// header, where [HeaderPalette] holds the artwork's scheme.
+TextStyle? materialHeaderSubtitleStyle(BuildContext header) =>
+    Theme.of(header).textTheme.bodyLarge?.copyWith(
+      color: HeaderPalette.of(header).onSurfaceVariant,
+      fontWeight: FontWeight.w600,
+    );
 
 /// Primary action pill in a detail header (download all, play all). Reads its
 /// colours from [HeaderPalette] so it works on light and dark headers alike.
@@ -1572,21 +1680,27 @@ class HeaderMetaRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = HeaderPalette.of(context);
-    // Mornye desktop joins its details with a middle dot.
-    final dot = isDesktopPlatform && context.isMornye;
+    // Mornye desktop joins its details with a middle dot, and so does a
+    // Material phone, in its supporting text.
+    final material = !context.isMornye && !isDesktopPlatform;
+    final dot = (isDesktopPlatform && context.isMornye) || material;
     // No dot is left hanging where the details break onto a second line.
     return SeparatedWrap(
       center: !isDesktopPlatform,
-      runSpacing: 4,
+      runSpacing: material ? 0 : 4,
       separator: Padding(
         padding: EdgeInsets.symmetric(horizontal: dot ? 4 : 6),
         child: Text(
           dot ? '·' : '•',
-          style: TextStyle(
-            color: scheme.onSurfaceVariant,
-            fontSize: dot ? 13 : 12,
-            fontWeight: dot ? FontWeight.w600 : null,
-          ),
+          style: material
+              ? Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant)
+              : TextStyle(
+                  color: scheme.onSurfaceVariant,
+                  fontSize: dot ? 13 : 12,
+                  fontWeight: dot ? FontWeight.w600 : null,
+                ),
         ),
       ),
       items: items,
@@ -1624,6 +1738,15 @@ class HeaderMetaItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = HeaderPalette.of(context);
     final desktop = isDesktopPlatform;
+    // A Material phone shows its details as plain supporting text.
+    if (!context.isMornye && !desktop && label.isNotEmpty) {
+      return Text(
+        label,
+        style: Theme.of(
+          context,
+        ).textTheme.bodyMedium?.copyWith(color: scheme.onSurfaceVariant),
+      );
+    }
     // A Mornye computer sets the details in 12pt, as the reference.
     final textStyle = TextStyle(
       color: context.isMornye || desktop

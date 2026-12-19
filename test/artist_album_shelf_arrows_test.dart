@@ -155,9 +155,8 @@ void main() {
         200,
         scrollable: find.byType(Scrollable).first,
       );
-      final showAll = mornye
-          ? find.bySemanticsLabel('Show all Albums')
-          : find.text('Show all');
+      // A chevron after the heading on a phone in both styles.
+      final showAll = find.bySemanticsLabel('Show all Albums');
       expect(showAll, findsWidgets);
       await tester.ensureVisible(showAll.first);
       await tester.pump(const Duration(seconds: 1));
@@ -195,7 +194,7 @@ void main() {
       200,
       scrollable: find.byType(Scrollable).first,
     );
-    expect(find.text('Show all'), findsNothing);
+    expect(find.bySemanticsLabel('Show all Albums'), findsNothing);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });

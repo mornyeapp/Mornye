@@ -103,6 +103,46 @@ class LibraryArtistScreen extends ConsumerWidget {
   }
 }
 
+/// One view of a Material phone's Albums | Songs switch: the inverse pill
+/// while chosen, a quiet one otherwise.
+class _ViewPill extends StatelessWidget {
+  const _ViewPill({
+    required this.label,
+    required this.selected,
+    required this.onPressed,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Semantics(
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      child: TextButton(
+        onPressed: selected ? () {} : onPressed,
+        style: TextButton.styleFrom(
+          backgroundColor: selected
+              ? scheme.onSurface
+              : scheme.surfaceContainerLow,
+          foregroundColor: selected ? scheme.surface : scheme.onSurface,
+          shape: const StadiumBorder(),
+          minimumSize: const Size(64, 40),
+          padding: const EdgeInsets.symmetric(horizontal: 18),
+          tapTargetSize: MaterialTapTargetSize.padded,
+          textStyle: Theme.of(
+            context,
+          ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        child: Text(label),
+      ),
+    );
+  }
+}
+
 /// The Albums | Songs switch of a Library artist, with the link to the
 /// artist's page.
 class _ArtistToolbar extends ConsumerWidget {
@@ -115,17 +155,33 @@ class _ArtistToolbar extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final inset = 16 + wideListInset(context);
+    final labels = [l10n.searchAlbums, l10n.searchSongs];
+    void choose(int index) => ref
+        .read(settingsProvider.notifier)
+        .setLibraryArtistShowsSongs(index == 1);
     return Padding(
       padding: EdgeInsets.fromLTRB(inset, 8, inset, 8),
       child: Row(
         children: [
-          LibraryViewToggle(
-            labels: [l10n.searchAlbums, l10n.searchSongs],
-            selected: songs ? 1 : 0,
-            onChanged: (index) => ref
-                .read(settingsProvider.notifier)
-                .setLibraryArtistShowsSongs(index == 1),
-          ),
+          // A Material phone switches with the page's pills.
+          if (!context.isMornye && !isDesktopPlatform)
+            Row(
+              spacing: 8,
+              children: [
+                for (final (index, label) in labels.indexed)
+                  _ViewPill(
+                    label: label,
+                    selected: (songs ? 1 : 0) == index,
+                    onPressed: () => choose(index),
+                  ),
+              ],
+            )
+          else
+            LibraryViewToggle(
+              labels: labels,
+              selected: songs ? 1 : 0,
+              onChanged: choose,
+            ),
           Expanded(
             child: Align(
               alignment: AlignmentDirectional.centerEnd,

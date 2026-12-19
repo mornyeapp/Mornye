@@ -20,6 +20,7 @@ import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
 
+import 'support/page_back.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -124,7 +125,7 @@ void main() {
       );
       if (source == null) {
         // The catalog page keeps the resolved name with its cached songs.
-        await tester.pageBack();
+        await pageBack(tester);
         await tester.pumpAndSettle();
         await navigateToTrackAlbum(tester.element(find.text('Song')), song);
         await tester.pump();

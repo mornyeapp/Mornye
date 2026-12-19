@@ -299,7 +299,13 @@ class _CollectionSuggestionsSliverState
       );
     }
     return SliverPadding(
-      padding: EdgeInsets.fromLTRB(inset, 24, inset, 0),
+      // A Material phone leaves 32 dp between sections.
+      padding: EdgeInsets.fromLTRB(
+        inset,
+        !context.isMornye && !isDesktopPlatform ? 32 : 24,
+        inset,
+        0,
+      ),
       sliver: SliverList.list(
         children: [
           header,

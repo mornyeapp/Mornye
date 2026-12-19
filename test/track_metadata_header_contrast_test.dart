@@ -210,15 +210,16 @@ void main() {
       scheme.surface.computeLuminance() - scheme.onSurface.computeLuminance(),
       greaterThan(0.5),
     );
+    // A Material phone sets the details as quiet supporting text.
     for (final label in const ['16-bit/44.1kHz', '4:10', 'Provider-a']) {
       final text = tester.widget<Text>(
         find.descendant(of: headerMeta, matching: find.text(label)),
       );
-      expect(text.style?.color, scheme.onSurface);
+      expect(text.style?.color, scheme.onSurfaceVariant);
     }
 
     final separators = tester.widgetList<Text>(
-      find.descendant(of: headerMeta, matching: find.text('•')),
+      find.descendant(of: headerMeta, matching: find.text('·')),
     );
     expect(separators, isNotEmpty);
     expect(
