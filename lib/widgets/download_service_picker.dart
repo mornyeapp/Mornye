@@ -401,11 +401,13 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
                 children: [
                   SettingsSectionHeader(title: l10n.downloadFrom),
                   if (downloadExtensions.isEmpty)
-                    EmptyState(
-                      icon: Icons.extension_outlined,
-                      title: l10n.extensionsNoDownloadProvider,
-                      message: l10n.storeAddRepoDescription,
-                      inline: true,
+                    SheetGroupInset(
+                      child: EmptyState(
+                        icon: Icons.extension_outlined,
+                        title: l10n.extensionsNoDownloadProvider,
+                        message: l10n.storeAddRepoDescription,
+                        inline: true,
+                      ),
                     )
                   else
                     // The chips in one box, as the sheet's other choices are.

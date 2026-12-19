@@ -98,6 +98,24 @@ class SongSheetHeader extends StatelessWidget {
   }
 }
 
+/// Insets [child] as the sheet's connected groups are, for a box that is not
+/// a group, such as an inline empty state.
+class SheetGroupInset extends StatelessWidget {
+  const SheetGroupInset({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => Padding(
+      padding: EdgeInsets.symmetric(
+        horizontal: settingsHorizontalInset(context, constraints.maxWidth),
+      ),
+      child: child,
+    ),
+  );
+}
+
 /// A refreshed Material sheet of actions on one song: the handle, [header]
 /// held in place, then [groups] of rows, each a connected group, scrolling
 /// under it with [scrollController].
