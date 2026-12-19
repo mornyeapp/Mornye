@@ -1,4 +1,7 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -15,7 +18,8 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 import 'package:mornye/widgets/prompt_sheet.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialWideLayout;
 
 // Every dialog caller can reach the prompt sheet and its progress block.
 export 'package:mornye/widgets/prompt_sheet.dart';
@@ -329,6 +333,7 @@ class AppAlertDialog extends StatelessWidget {
       );
     }
     if (materialPhoneLayout(context)) return _phone(context);
+    if (materialWideLayout(context)) return _wide(context);
     if (!context.isMornye) {
       return AlertDialog(
         // M3 basic dialogs are 280 to 560dp wide; without a cap, a long
@@ -465,6 +470,93 @@ class AppAlertDialog extends StatelessWidget {
     );
   }
 
+  /// A Material prompt on a tablet or a computer: the phone prompt's badge,
+  /// title and message, with a quiet action and one filled or danger action
+  /// at the end. Enter takes the default action unless it is destructive;
+  /// Escape cancels.
+  Widget _wide(BuildContext context) {
+    final tokens = context.tokens;
+    final badge = icon == null ? null : _badge(context, icon!);
+    final title = this.title;
+    final edge = tokens.gapXl;
+    final scheme = Theme.of(context).colorScheme;
+    // The weightiest action leads; a row of bare labels gives it a fill.
+    final weights = [
+      for (final action in actions)
+        AppDialogActionStack._weight(action, scheme),
+    ];
+    var lead = -1;
+    for (var i = 0; i < actions.length; i++) {
+      if (lead < 0 || weights[i] >= weights[lead]) lead = i;
+    }
+    final dialog = AlertDialog(
+      // M3 basic dialogs are 280 to 560dp wide: a short question or a single
+      // field starts at the compact class, a long message stops at the cap.
+      constraints: BoxConstraints(
+        minWidth: AppDialogSize.compact.width,
+        maxWidth: appSheetDialogMaxWidth,
+      ),
+      backgroundColor: backgroundColor,
+      shape: shape,
+      titlePadding: EdgeInsets.fromLTRB(edge, edge, edge, 0),
+      title: title == null && badge == null
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ?badge,
+                if (badge != null && title != null)
+                  SizedBox(height: tokens.gapLg),
+                ?title,
+              ],
+            ),
+      titleTextStyle: promptTitleStyle(context),
+      contentPadding: EdgeInsets.fromLTRB(
+        edge,
+        title == null && badge == null ? edge : tokens.gapSm,
+        edge,
+        0,
+      ),
+      contentTextStyle: promptMessageStyle(context),
+      content: content,
+      actionsPadding: EdgeInsets.all(edge),
+      actions: actions.isEmpty
+          ? null
+          : [
+              for (final (i, action) in actions.indexed)
+                _WidePromptAction(
+                  child: i == lead && weights[i] < 2
+                      ? _PromptLead(
+                          child: AppDialogActionStack._leading(action),
+                        )
+                      : action,
+                ),
+            ],
+    );
+    return _PromptKeys(
+      confirm: _enterAction(scheme, lead >= 0 ? actions[lead] : null),
+      child: dialog,
+    );
+  }
+
+  /// What Enter does: the caller's default action, else the leading one,
+  /// and nothing when that action is destructive.
+  VoidCallback? _enterAction(ColorScheme scheme, Widget? lead) {
+    Widget? target = lead;
+    for (final action in actions) {
+      if (action is AppDialogAction && action.isDefault) target = action;
+    }
+    return switch (target) {
+      AppDialogAction(:final onPressed) when !target._dangerous(scheme) =>
+        onPressed,
+      ExpressiveButton(:final onPressed, :final style)
+          when style?.foregroundColor?.resolve(const {}) != scheme.error &&
+              style?.backgroundColor?.resolve(const {}) != scheme.error =>
+        onPressed,
+      _ => null,
+    };
+  }
+
   /// The caller's icon in the state badge; an icon drawn in the error colour
   /// gives the badge its failure tint.
   static Widget _badge(BuildContext context, Widget icon) {
@@ -570,6 +662,109 @@ class _PromptActionScope extends InheritedWidget {
   bool updateShouldNotify(_PromptActionScope oldWidget) => false;
 }
 
+/// Marks an action at the end of a tablet or computer prompt, which an
+/// [AppDialogAction] answers with a button of its natural width.
+class _WidePromptAction extends InheritedWidget {
+  const _WidePromptAction({required super.child});
+
+  static bool within(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_WidePromptAction>() != null;
+
+  @override
+  bool updateShouldNotify(_WidePromptAction oldWidget) => false;
+}
+
+class _ConfirmPromptIntent extends Intent {
+  const _ConfirmPromptIntent();
+}
+
+// Its own intent, as a text field answers DismissIntent itself.
+class _CancelPromptIntent extends Intent {
+  const _CancelPromptIntent();
+}
+
+/// Runs a prompt's Enter action while no field or button has focus; those
+/// keep their own Enter.
+class _ConfirmPromptAction extends Action<_ConfirmPromptIntent> {
+  _ConfirmPromptAction(this.confirm);
+
+  final VoidCallback? confirm;
+
+  @override
+  bool isEnabled(_ConfirmPromptIntent intent) {
+    if (confirm == null) return false;
+    final focused = FocusManager.instance.primaryFocus?.context;
+    if (focused == null) return true;
+    return focused.findAncestorStateOfType<EditableTextState>() == null &&
+        Actions.maybeFind<ActivateIntent>(focused) == null;
+  }
+
+  @override
+  Object? invoke(_ConfirmPromptIntent intent) {
+    confirm!();
+    return null;
+  }
+}
+
+/// Enter runs [confirm]; Escape cancels, as the prompt's quiet action
+/// would, even where a tap beside the prompt does not.
+class _PromptKeys extends StatefulWidget {
+  const _PromptKeys({required this.confirm, required this.child});
+
+  final VoidCallback? confirm;
+  final Widget child;
+
+  @override
+  State<_PromptKeys> createState() => _PromptKeysState();
+}
+
+class _PromptKeysState extends State<_PromptKeys> {
+  final _node = FocusNode(debugLabel: 'Prompt keys', skipTraversal: true);
+
+  @override
+  void initState() {
+    super.initState();
+    // The keys reach the prompt only from focus inside it. Once the first
+    // frame's autofocus has settled, and whenever a field lets go, take the
+    // focus that went back to the route.
+    FocusManager.instance.addListener(_reclaim);
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => scheduleMicrotask(_reclaim),
+    );
+  }
+
+  void _reclaim() {
+    final primary = FocusManager.instance.primaryFocus;
+    if (!mounted || primary == null || primary == _node) return;
+    if (_node.ancestors.contains(primary)) _node.requestFocus();
+  }
+
+  @override
+  void dispose() {
+    FocusManager.instance.removeListener(_reclaim);
+    _node.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Shortcuts(
+    shortcuts: const {
+      SingleActivator(LogicalKeyboardKey.enter): _ConfirmPromptIntent(),
+      SingleActivator(LogicalKeyboardKey.numpadEnter): _ConfirmPromptIntent(),
+      SingleActivator(LogicalKeyboardKey.escape): _CancelPromptIntent(),
+    },
+    child: Actions(
+      actions: {
+        _ConfirmPromptIntent: _ConfirmPromptAction(widget.confirm),
+        _CancelPromptIntent: CallbackAction<_CancelPromptIntent>(
+          onInvoke: (_) => Navigator.maybePop(context),
+        ),
+      },
+      child: Focus(focusNode: _node, child: widget.child),
+    ),
+  );
+}
+
 /// Maps a phone-style action onto a computer push button: a filled button
 /// becomes the accent one and a spinner icon its busy state.
 Widget _desktopAction(Widget action) => switch (action) {
@@ -632,19 +827,24 @@ class AppDialogAction extends StatelessWidget {
         style?.foregroundColor?.resolve(const {}) == scheme.error;
   }
 
-  /// A full-width button of a phone prompt. A destructive action keeps its
-  /// weight: an error label on the faint red tint of a failure badge, never
-  /// a saturated red fill.
-  Widget _prompt(BuildContext context) {
+  /// A button of a prompt: full width on a phone, its natural width at the
+  /// end of a wider prompt. A destructive action keeps its weight: an error
+  /// label on the faint red tint of a failure badge, never a saturated red
+  /// fill.
+  Widget _prompt(BuildContext context, {bool fullWidth = true}) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     // A bare label that leads the stack is drawn as a tonal button.
     final lead = !this.filled && !outlined && _PromptLead.within(context);
     final filled = this.filled || lead;
-    final size = WidgetStatePropertyAll(Size.fromHeight(filled ? 52 : 48));
-    final label = WidgetStatePropertyAll(
-      theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
-    );
+    final size = fullWidth
+        ? WidgetStatePropertyAll(Size.fromHeight(filled ? 52 : 48))
+        : null;
+    final label = fullWidth
+        ? WidgetStatePropertyAll(
+            theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+          )
+        : null;
     final quietOutline = outlined && !filled;
     if (_dangerous(scheme)) {
       return ExpressiveButton(
@@ -679,10 +879,12 @@ class AppDialogAction extends StatelessWidget {
       outlined: quietOutline,
       tonal: lead,
       text: !filled && !outlined,
-      style: (style ?? const ButtonStyle()).copyWith(
-        minimumSize: size,
-        textStyle: label,
-      ),
+      style: fullWidth
+          ? (style ?? const ButtonStyle()).copyWith(
+              minimumSize: size,
+              textStyle: label,
+            )
+          : style,
       child: child,
     );
   }
@@ -691,6 +893,9 @@ class AppDialogAction extends StatelessWidget {
   Widget build(BuildContext context) {
     if (!context.isMornye && _PromptActionScope.within(context)) {
       return _prompt(context);
+    }
+    if (!context.isMornye && _WidePromptAction.within(context)) {
+      return _prompt(context, fullWidth: false);
     }
     if (_DesktopAlertAction.within(context)) {
       // Order stays as passed; a destructive action is never the accent.
