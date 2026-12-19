@@ -169,42 +169,55 @@ class _ArtistAlbumCell extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
-  Widget build(BuildContext context) => MornyeZoomSource(
-    radius: _albumCoverRadius(context),
-    child: Semantics(
-      button: true,
-      label: context.l10n.a11yOpenAlbum(album.name),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SizedBox.square(
-              dimension: coverSize,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  _ArtistAlbumCover(album: album, size: coverSize),
-                  DesktopCoverHover(
-                    borderRadius: BorderRadius.circular(
-                      _albumCoverRadius(context),
-                    ),
-                  ),
-                  if (showTypeBadge && !_isMaterialPhone(context))
-                    _ArtistAlbumTypeBadge(album: album),
-                ],
+  Widget build(BuildContext context) {
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox.square(
+          dimension: coverSize,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _ArtistAlbumCover(album: album, size: coverSize),
+              DesktopCoverHover(
+                borderRadius: BorderRadius.circular(_albumCoverRadius(context)),
               ),
-            ),
-            const SizedBox(height: 8),
-            Expanded(
-              child: _ArtistAlbumCaption(album: album, showType: showTypeBadge),
-            ),
-          ],
+              if (showTypeBadge && !_isMaterialPhone(context))
+                _ArtistAlbumTypeBadge(album: album),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Expanded(
+          child: _ArtistAlbumCaption(album: album, showType: showTypeBadge),
+        ),
+      ],
+    );
+    return MornyeZoomSource(
+      radius: _albumCoverRadius(context),
+      child: Semantics(
+        button: true,
+        label: context.l10n.a11yOpenAlbum(album.name),
+        // A phone's cell gives under a press, as Home's shelf tiles do.
+        child: PhonePressable(
+          builder: (context, pressed) => pressed == null
+              ? GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: onTap,
+                  child: body,
+                )
+              : ShelfTileInk(
+                  onTap: onTap,
+                  onHighlightChanged: pressed,
+                  borderRadius: BorderRadius.circular(
+                    _albumCoverRadius(context),
+                  ),
+                  child: body,
+                ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }
 
 /// The cover of a shelf or grid tile, which saves from its own menu.
