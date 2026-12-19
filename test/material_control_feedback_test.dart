@@ -56,6 +56,11 @@ double _drawnScale(WidgetTester tester, Finder finder) {
   return tester.getRect(finder).width / box.size.width;
 }
 
+/// How many dp the drawn width of [finder] gives.
+double _give(WidgetTester tester, Finder finder) =>
+    tester.renderObject<RenderBox>(finder).size.width -
+    tester.getRect(finder).width;
+
 Future<TestGesture> _hold(WidgetTester tester, Finder finder) async {
   final gesture = await tester.startGesture(tester.getCenter(finder));
   await tester.pump(kPressTimeout);
@@ -314,6 +319,38 @@ void main() {
       await tester.pumpAndSettle();
       expect(_drawnScale(tester, box('row 1')), 1);
       expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('in a scroll view a row box gives at once, and a scroll that '
+        'takes the finger leaves it unpressed', (tester) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(
+        _host(
+          Column(children: [rows(), const SizedBox(height: 2000)]),
+          scroll: true,
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Row 1')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      // Well inside the tap delay the box already gives, gently, as a
+      // scroll may still take the finger: under a third of the full give.
+      expect(_give(tester, box('row 1')), inInclusiveRange(0.5, 2));
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(
+        _give(tester, box('row 1')),
+        closeTo(ExpressivePressable.defaultPressedGive, 0.3),
+      );
+      await gesture.moveBy(const Offset(0, -60));
+      await tester.pumpAndSettle();
+      expect(_drawnScale(tester, box('row 1')), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_drawnScale(tester, box('row 1')), 1);
     });
 
     testWidgets('a press repaints the row only: no row or page rebuilds', (
@@ -651,6 +688,15 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
       gesture = await _hold(tester, find.byKey(const ValueKey('more')));
       expect(_drawnScale(tester, face()), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      // In its scroll view the row gives at once, inside the tap delay.
+      gesture = await tester.startGesture(
+        tester.getCenter(find.text('A song')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(_give(tester, face()), inInclusiveRange(0.5, 2));
       await gesture.up();
       await tester.pumpAndSettle();
     });
