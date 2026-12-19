@@ -9,6 +9,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 
@@ -45,6 +46,7 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
   required int playing,
   bool sheet = false,
   bool phone = false,
+  bool mornye = false,
   List<MediaItem>? queue,
 }) async {
   if (phone) {
@@ -60,6 +62,7 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
   final container = ProviderContainer(
     overrides: [
       settingsProvider.overrideWith(_Settings.new),
+      initialSettingsProvider.overrideWithValue(const AppSettings()),
       musicPlayerControllerProvider.overrideWithValue(MusicPlayerController()),
       currentMediaItemProvider.overrideWithBuild(
         (ref, notifier) => current.stream,
@@ -72,7 +75,7 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
   );
   addTearDown(container.dispose);
   current.add(songs[playing]);
-  final theme = AppTheme.light();
+  final theme = mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light();
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -213,7 +216,8 @@ void main() {
   });
 
   testWidgets('the songs are one connected group of rows', (tester) async {
-    await _pump(tester, playing: 0, queue: _defaultQueue.sublist(0, 3));
+    // The playing row is a pill, so it sits away from the rows measured.
+    await _pump(tester, playing: 3, queue: _defaultQueue.sublist(0, 5));
     Finder surface(int index) =>
         find.ancestor(of: _row(index), matching: find.byType(Material)).first;
     BorderRadius corners(int index) =>
@@ -230,57 +234,60 @@ void main() {
     // Large corners close the group, small ones join the rows inside it.
     expect(corners(0).topLeft.x, greaterThan(corners(0).bottomLeft.x));
     expect(corners(1).topLeft, corners(1).bottomLeft);
-    expect(corners(2).bottomLeft.x, greaterThan(corners(2).topLeft.x));
-    expect(tester.takeException(), isNull);
+    expect(corners(4).bottomLeft.x, greaterThan(corners(4).topLeft.x));
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('on a phone the song that starts playing eases into a pill', (
-    tester,
-  ) async {
-    final (_, current) = await _pump(
+  for (final phone in [true, false]) {
+    testWidgets('on a ${phone ? 'phone' : 'larger screen'} the song that '
+        'starts playing eases into a pill', (tester) async {
+      final (_, current) = await _pump(
+        tester,
+        playing: 2,
+        phone: phone,
+        queue: _defaultQueue.sublist(0, 8),
+      );
+      Material surface(int index) => tester.widget<Material>(
+        find.ancestor(of: _row(index), matching: find.byType(Material)).first,
+      );
+      final rest = surface(5).color;
+      final playing = surface(2).color;
+      expect(surface(2).shape, isA<StadiumBorder>());
+      expect(surface(5).shape, isA<RoundedRectangleBorder>());
+      // Each row gives under the finger.
+      expect(
+        find.ancestor(of: _row(5), matching: find.byType(ExpressivePressable)),
+        findsOneWidget,
+      );
+
+      current.add(_defaultQueue[5]);
+      await tester.pump();
+      // The move starts with the next frame.
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 50));
+      // Midway the fill is between the two and the corners still moving.
+      for (final index in [2, 5]) {
+        expect(surface(index).color, isNot(anyOf(rest, playing)));
+        expect(surface(index).shape, isNot(isA<StadiumBorder>()));
+        expect(surface(index).shape, isNot(isA<RoundedRectangleBorder>()));
+      }
+
+      await tester.pumpAndSettle();
+      expect(surface(5).shape, isA<StadiumBorder>());
+      expect(surface(5).color, playing);
+      expect(surface(2).shape, isA<RoundedRectangleBorder>());
+      expect(surface(2).color, rest);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('Mornye keeps its queue rows as they were', (tester) async {
+    await _pump(
       tester,
       playing: 2,
-      phone: true,
+      mornye: true,
       queue: _defaultQueue.sublist(0, 8),
     );
-    Material surface(int index) => tester.widget<Material>(
-      find.ancestor(of: _row(index), matching: find.byType(Material)).first,
-    );
-    final rest = surface(5).color;
-    final playing = surface(2).color;
-    expect(surface(2).shape, isA<StadiumBorder>());
-    expect(surface(5).shape, isA<RoundedRectangleBorder>());
-    // Each row gives under the finger.
-    expect(
-      find.ancestor(of: _row(5), matching: find.byType(ExpressivePressable)),
-      findsOneWidget,
-    );
-
-    current.add(_defaultQueue[5]);
-    await tester.pump();
-    // The move starts with the next frame.
-    await tester.pump(const Duration(milliseconds: 16));
-    await tester.pump(const Duration(milliseconds: 50));
-    // Midway the fill is between the two and the corners still moving.
-    for (final index in [2, 5]) {
-      expect(surface(index).color, isNot(anyOf(rest, playing)));
-      expect(surface(index).shape, isNot(isA<StadiumBorder>()));
-      expect(surface(index).shape, isNot(isA<RoundedRectangleBorder>()));
-    }
-
-    await tester.pumpAndSettle();
-    expect(surface(5).shape, isA<StadiumBorder>());
-    expect(surface(5).color, playing);
-    expect(surface(2).shape, isA<RoundedRectangleBorder>());
-    expect(surface(2).color, rest);
-    expect(tester.takeException(), isNull);
-  });
-
-  testWidgets('a larger screen keeps the queue rows as they were', (
-    tester,
-  ) async {
-    await _pump(tester, playing: 2, queue: _defaultQueue.sublist(0, 8));
     expect(find.byType(ExpressivePressable), findsNothing);
     final surface = tester.widget<Material>(
       find.ancestor(of: _row(2), matching: find.byType(Material)).first,
