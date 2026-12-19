@@ -109,12 +109,14 @@ void main() {
           child: const DownloadSettingsPage(),
         ),
       );
-      final section = downloadSectionFor(l10n, label);
-      // A moved row opens its own part; the rest stay on the landing.
-      expect(
-        find.byType(SettingsCategoryRow),
-        section == null ? findsWidgets : findsNothing,
-      );
+      // A moved row opens its own part, titled as such; the rest stay on
+      // the landing.
+      final title = switch (downloadSectionFor(l10n, label)) {
+        null => l10n.settingsDownload,
+        DownloadSettingsSection.converting => l10n.downloadPartConverting,
+        DownloadSettingsSection.network => l10n.downloadPartNetworkFailures,
+      };
+      expect(find.text(title), findsWidgets);
       final found = find.text(label);
       expect(found, findsWidgets);
       final rect = tester.getRect(found.first);
@@ -127,11 +129,17 @@ void main() {
     tester,
   ) async {
     await _pump(tester, const DownloadSettingsPage());
+    await _scrollTo(
+      tester,
+      find.widgetWithText(
+        SettingsCategoryRow,
+        l10n.downloadPartNetworkFailures,
+      ),
+    );
+    expect(find.byType(SettingsCategoryRow), findsNWidgets(2));
     for (final (title, section) in [
       (l10n.downloadPartConverting, DownloadSettingsSection.converting),
-      (l10n.downloadPartNetwork, DownloadSettingsSection.network),
-      (l10n.downloadPartFallback, DownloadSettingsSection.fallback),
-      (l10n.sectionSearchSource, DownloadSettingsSection.search),
+      (l10n.downloadPartNetworkFailures, DownloadSettingsSection.network),
     ]) {
       final row = find.widgetWithText(SettingsCategoryRow, title);
       final page = find.byWidgetPredicate(
@@ -147,6 +155,37 @@ void main() {
       expect(page, findsNothing, reason: title);
       expect(row, findsOneWidget, reason: title);
     }
+  });
+
+  testWidgets('the search choices sit on the landing as their own group', (
+    tester,
+  ) async {
+    await _pump(tester, const DownloadSettingsPage());
+    final header = find.text(l10n.sectionSearchSource);
+    await _scrollTo(tester, header);
+    for (final title in [
+      l10n.optionsPrimaryProvider,
+      l10n.optionsDefaultSearchTab,
+    ]) {
+      await _scrollTo(tester, find.text(title));
+      expect(find.text(title), findsOneWidget, reason: title);
+      // Below their label and above the part rows.
+      expect(
+        tester.getTopLeft(find.text(title)).dy,
+        greaterThan(tester.getTopLeft(header).dy),
+      );
+    }
+    final parts = find.widgetWithText(
+      SettingsCategoryRow,
+      l10n.downloadPartConverting,
+    );
+    await _scrollTo(tester, parts);
+    expect(
+      tester.getTopLeft(parts).dy,
+      greaterThan(
+        tester.getTopLeft(find.text(l10n.optionsDefaultSearchTab)).dy,
+      ),
+    );
   });
 
   testWidgets('quality rows show while Ask is off and the steps follow them', (
@@ -242,6 +281,15 @@ void main() {
     }
     // The host is not Android, so the native worker stays out.
     expect(find.text(l10n.downloadNativeWorker), findsNothing);
+    // One Advanced list closes the page, after both labelled groups.
+    expect(find.text(l10n.settingsAdvanced, skipOffstage: false), findsOne);
+    await _scrollTo(tester, find.text(l10n.settingsAdvanced));
+    expect(
+      tester.getTopLeft(find.text(l10n.settingsAdvanced)).dy,
+      greaterThan(
+        tester.getTopLeft(find.text(l10n.settingsAutoExportFailed)).dy,
+      ),
+    );
     await tester.tap(find.text(l10n.settingsAdvanced));
     await tester.pumpAndSettle();
     for (final title in rare) {
@@ -255,7 +303,7 @@ void main() {
   ) async {
     final container = await _pump(
       tester,
-      const DownloadSettingsPage(section: DownloadSettingsSection.fallback),
+      const DownloadSettingsPage(section: DownloadSettingsSection.network),
       settings: const AppSettings(
         defaultService: 'example.two',
         downloadFallbackExtensionIds: ['example.three'],
@@ -264,8 +312,10 @@ void main() {
     final preview = _preview<FallbackOrderPreview>(tester);
     expect(preview.names, ['Example Two', 'Example Three']);
     expect(preview.on, isTrue);
+    await _scrollTo(tester, find.text(l10n.downloadFallbackExtensions));
     expect(find.text(l10n.downloadFallbackExtensions), findsOneWidget);
 
+    await _scrollTo(tester, find.text(l10n.optionsAutoFallback));
     await tester.tap(find.text(l10n.optionsAutoFallback));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).autoFallback, isFalse);
