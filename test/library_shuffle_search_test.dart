@@ -406,6 +406,38 @@ void main() {
     });
   }
 
+  testWidgets('a phone keeps Apply at the foot of the filters and fills '
+      'their chips', (tester) async {
+    await pumpLibrary(tester);
+    tester.view.physicalSize = const Size(393, 851);
+    await settle(tester, 10);
+    final l10n = l10nOf(tester);
+    final label = find.text(l10n.libraryFilterTitle).hitTestable();
+    await tester.tap(
+      label.evaluate().isEmpty
+          ? findByTooltip(l10n.libraryFilterTitle).hitTestable().first
+          : label.first,
+    );
+    await settle(tester, 10);
+    final apply = find.text(l10n.libraryFilterApply);
+    expect(apply, findsOneWidget);
+    // Apply sits outside the scrolling choices, in reach without scrolling.
+    expect(
+      find.ancestor(of: apply, matching: find.byType(SingleChildScrollView)),
+      findsNothing,
+    );
+    final sheet = Theme.of(tester.element(apply)).colorScheme;
+    final chips = Theme.of(
+      tester.element(find.text(l10n.libraryFilterDownloaded).last),
+    ).colorScheme;
+    expect(chips.surfaceContainerLow, sheet.surfaceContainerHighest);
+    await tester.tap(find.text(l10n.libraryFilterDownloaded).last);
+    await tester.tap(apply);
+    await settle(tester, 10);
+    expect(apply, findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('Material shows Shuffle on Songs only', (tester) async {
     await pumpLibrary(tester);
     final l10n = l10nOf(tester);

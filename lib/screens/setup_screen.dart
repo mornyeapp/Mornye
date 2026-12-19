@@ -23,6 +23,9 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_step_panel.dart';
 import 'package:mornye/widgets/extension_storage_setting.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/onboarding_page.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
@@ -795,12 +798,10 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
     if (_isDesktop && context.isMornye) {
       return _buildFrame(colorScheme, _buildDesktopPanel(colorScheme), null);
     }
-
-    final progress = (_currentStep + 1) / _totalSteps;
-    final stepMotion = AppMotion.spatial(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
+    // A Material phone gives each step one filled action at the foot.
+    if (!_isDesktop && materialPhoneLayout(context)) {
+      return _buildFrame(colorScheme, _buildMaterialPhone(colorScheme), null);
+    }
 
     final isLastStep = _currentStep >= _totalSteps - 1;
     final nextButton = materialExpressiveEnabled(context)
@@ -851,41 +852,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
               else
                 const SizedBox(width: 48),
               const Spacer(),
-              SizedBox(
-                width: 48,
-                height: 48,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    // Expressive steps fill on a spring around a wavy
-                    // ring; the fallback jumps straight to the step.
-                    TweenAnimationBuilder<double>(
-                      tween: Tween(end: progress),
-                      duration: stepMotion.duration,
-                      curve: stepMotion.curve,
-                      builder: (context, value, _) =>
-                          AppProgressIndicator.circular(
-                            wavy: false,
-                            value: value,
-                            strokeWidth: 4,
-                            trackColor: colorScheme.surfaceContainerHighest,
-                            color: colorScheme.primary,
-                            strokeCap: StrokeCap.round,
-                          ),
-                    ),
-                    Center(
-                      child: Text(
-                        '${_currentStep + 1}/$_totalSteps',
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              _buildStepRing(colorScheme),
             ],
           ),
         ),

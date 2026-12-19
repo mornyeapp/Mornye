@@ -21,6 +21,8 @@ import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_step_panel.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/onboarding_page.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/widgets/tv_navigation.dart';
 
 class TutorialScreen extends ConsumerStatefulWidget {
@@ -187,6 +189,14 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
                 ],
               ),
             ),
+          )
+        : materialPhoneLayout(context)
+        ? _buildMaterialPhoneTutorial(
+            context,
+            welcomeTips: welcomeTips,
+            libraryTips: libraryTips,
+            extensionTips: extensionTips,
+            settingsTips: settingsTips,
           )
         : _buildPhoneTutorial(
             context,
@@ -452,6 +462,196 @@ class _TutorialScreenState extends ConsumerState<TutorialScreen> {
     );
   }
 
+  /// The walkthrough on a Material phone: each page opens with the large
+  /// title on the start edge over one sample of the app, and one filled
+  /// button carries the reader on.
+  Widget _buildMaterialPhoneTutorial(
+    BuildContext context, {
+    required List<(IconData, String)> welcomeTips,
+    required List<(IconData, String)> libraryTips,
+    required List<(IconData, String)> extensionTips,
+    required List<(IconData, String)> settingsTips,
+  }) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final isLastPage = _currentPage == _totalPages - 1;
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 300), Curves.linear),
+    );
+    Widget tips(List<(IconData, String)> tips) => OnboardingRows(
+      stagger: true,
+      rows: [
+        for (final (icon, text) in tips)
+          OnboardingRowContent(icon: icon, text: text),
+      ],
+    );
+    Widget page(
+      int index, {
+      IconData? icon,
+      Widget? badge,
+      required String title,
+      required String description,
+      required Widget content,
+    }) => _MaterialTutorialPage(
+      heading: OnboardingHeading(
+        active: _currentPage == index,
+        icon: icon,
+        badge: badge,
+        title: title,
+        description: description,
+      ),
+      content: content,
+    );
+    // Shown only while it can act; the space stays so the row keeps its
+    // height.
+    Widget fadeIn(bool shown, Widget child) => AnimatedOpacity(
+      duration: fade.duration,
+      curve: fade.curve,
+      opacity: shown ? 1 : 0,
+      child: IgnorePointer(
+        ignoring: !shown,
+        child: ExcludeSemantics(excluding: !shown, child: child),
+      ),
+    );
+
+    return Scaffold(
+      backgroundColor: colorScheme.surface,
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                tokens.gapMd,
+                tokens.gapSm,
+                tokens.gapSm,
+                0,
+              ),
+              child: Row(
+                children: [
+                  fadeIn(
+                    _currentPage > 0,
+                    OnboardingBackButton(onPressed: _prevPage),
+                  ),
+                  const Spacer(),
+                  // Capped so large text cannot push the back button away.
+                  ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 200),
+                    child: fadeIn(
+                      !isLastPage,
+                      ExpressiveButton(
+                        text: true,
+                        onPressed: _skipTutorial,
+                        style: TextButton.styleFrom(
+                          foregroundColor: colorScheme.onSurfaceVariant,
+                        ),
+                        child: Text(
+                          l10n.setupSkip,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: PageView(
+                controller: _pageController,
+                onPageChanged: (page) => setState(() => _currentPage = page),
+                children: [
+                  page(
+                    0,
+                    badge: const _MaterialTutorialLogo(),
+                    title: l10n.tutorialWelcomeTitle,
+                    description: l10n.tutorialWelcomeDesc,
+                    content: tips(welcomeTips),
+                  ),
+                  page(
+                    1,
+                    icon: Icons.search_rounded,
+                    title: l10n.tutorialSearchTitle,
+                    description: l10n.tutorialSearchDesc,
+                    content: const _InteractiveSearchExample(),
+                  ),
+                  page(
+                    2,
+                    icon: Icons.download_rounded,
+                    title: l10n.tutorialDownloadTitle,
+                    description: l10n.tutorialDownloadDesc,
+                    content: const _InteractiveDownloadExample(),
+                  ),
+                  page(
+                    3,
+                    icon: Icons.library_music_rounded,
+                    title: l10n.tutorialLibraryTitle,
+                    description: l10n.tutorialLibraryDesc,
+                    content: tips(libraryTips),
+                  ),
+                  page(
+                    4,
+                    icon: Icons.extension_rounded,
+                    title: l10n.tutorialExtensionsTitle,
+                    description: l10n.tutorialExtensionsDesc,
+                    content: tips(extensionTips),
+                  ),
+                  page(
+                    5,
+                    icon: Icons.settings_rounded,
+                    title: l10n.tutorialSettingsTitle,
+                    description: l10n.tutorialSettingsDesc,
+                    content: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        tips(settingsTips),
+                        SizedBox(height: tokens.gapXl),
+                        // The closing line, plain text under the group.
+                        Padding(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: tokens.rowPaddingH,
+                          ),
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              AppIcon(
+                                Icons.check_circle_rounded,
+                                size: 24,
+                                color: colorScheme.primary,
+                              ),
+                              SizedBox(width: tokens.rowIconGap),
+                              Expanded(
+                                child: Text(
+                                  l10n.tutorialReadyMessage,
+                                  style: textTheme.bodyLarge?.copyWith(
+                                    color: colorScheme.onSurface,
+                                    fontWeight: FontWeight.w600,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: tokens.gapMd),
+            _MaterialTutorialDots(count: _totalPages, page: _currentPage),
+            OnboardingActionBar(
+              label: isLastPage ? l10n.setupGetStarted : l10n.setupNext,
+              onPressed: _nextPage,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget _desktopColumn(Widget child) => isDesktopPlatform
       ? Center(
           child: ConstrainedBox(
@@ -557,6 +757,104 @@ class _DesktopTipList extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// One Material phone page: the heading, then its sample, scrolling when
+/// large text needs the room.
+class _MaterialTutorialPage extends StatelessWidget {
+  const _MaterialTutorialPage({required this.heading, required this.content});
+
+  final Widget heading;
+  final Widget content;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return ScrollEdgeFade(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          tokens.gapLg,
+          tokens.gapLg,
+          tokens.gapLg,
+          tokens.gapXl,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [heading, const SizedBox(height: 32), content],
+        ),
+      ),
+    );
+  }
+}
+
+/// The app mark in the heading's round badge.
+class _MaterialTutorialLogo extends StatelessWidget {
+  const _MaterialTutorialLogo();
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    const size = OnboardingHeading.badgeSize;
+    return Container(
+      width: size,
+      height: size,
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: colorScheme.secondaryContainer,
+        shape: BoxShape.circle,
+      ),
+      child: Image.asset(
+        'assets/images/logo-transparent.png',
+        cacheWidth: (size * MediaQuery.devicePixelRatioOf(context))
+            .ceil()
+            .clamp(64, 512),
+        color: colorScheme.onSecondaryContainer,
+        fit: BoxFit.contain,
+      ),
+    );
+  }
+}
+
+/// Dots for the pages; the current one stretches into a pill on the fast
+/// spatial spring.
+class _MaterialTutorialDots extends StatelessWidget {
+  const _MaterialTutorialDots({required this.count, required this.page});
+
+  final int count;
+  final int page;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final motion = AppMotion.spatialFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    return Semantics(
+      label: '${page + 1} / $count',
+      child: ExcludeSemantics(
+        child: Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            for (var index = 0; index < count; index++)
+              AnimatedContainer(
+                duration: motion.duration,
+                curve: motion.curve,
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: index == page ? 24 : 8,
+                height: 8,
+                decoration: BoxDecoration(
+                  color: index == page
+                      ? colorScheme.primary
+                      : colorScheme.outlineVariant,
+                  borderRadius: BorderRadius.circular(4),
+                ),
+              ),
+          ],
+        ),
+      ),
     );
   }
 }
@@ -672,6 +970,43 @@ class _InteractiveSearchExampleState extends State<_InteractiveSearchExample> {
                         CupertinoIcons.arrow_down_circle,
                         size: 17,
                         color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  )
+                : const SizedBox.shrink(),
+          ),
+        ],
+      );
+    }
+    if (materialPhoneLayout(context)) {
+      // The Search tab's field, and a result row in its box once typed.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          AppSearchField(
+            controller: _controller,
+            hintText: context.l10n.tutorialSearchHint,
+            clearTooltip: context.l10n.dialogClear,
+            samplesBackdrop: false,
+            onClear: () => setState(() => _showResult = false),
+            onChanged: (value) {
+              setState(() => _showResult = value.isNotEmpty);
+            },
+          ),
+          _resize(
+            grow,
+            _showResult
+                ? Padding(
+                    padding: EdgeInsets.only(top: context.tokens.gapMd),
+                    child: const OnboardingRowBox(
+                      first: true,
+                      last: true,
+                      child: _MaterialDemoRow(
+                        trailing: ExcludeSemantics(
+                          child: _TonalCircle(
+                            child: AppIcon(Icons.download_rounded, size: 22),
+                          ),
+                        ),
                       ),
                     ),
                   )
@@ -880,6 +1215,61 @@ class _InteractiveDownloadExampleState
         ),
       );
     }
+    if (materialPhoneLayout(context)) {
+      // A song row in its box; the tonal circle fills a ring, then checks.
+      final glyphColor = colorScheme.onSecondaryContainer;
+      return OnboardingRowBox(
+        first: true,
+        last: true,
+        child: _MaterialDemoRow(
+          trailing: Semantics(
+            button: true,
+            label: _isCompleted
+                ? context.l10n.tutorialDownloadCompletedSemantics
+                : _isDownloading
+                ? context.l10n.tutorialDownloadInProgressSemantics
+                : context.l10n.tutorialStartDownloadSemantics,
+            child: TvTapTarget(
+              onTap: _startDownload,
+              child: SizedBox.square(
+                dimension: context.tokens.minTouchTarget,
+                child: Center(
+                  child: _TonalCircle(
+                    child: AnimatedSwitcher(
+                      duration: tint.duration,
+                      switchInCurve: tint.curve,
+                      switchOutCurve: tint.leaving,
+                      child: _isDownloading
+                          ? SizedBox.square(
+                              key: const ValueKey('progress'),
+                              dimension: 24,
+                              child: AppProgressIndicator.circular(
+                                value: _progress,
+                                wavy: false,
+                                strokeWidth: 3,
+                                trackColor: glyphColor.withValues(alpha: 0.2),
+                                color: glyphColor,
+                              ),
+                            )
+                          : ExcludeSemantics(
+                              key: ValueKey(_isCompleted),
+                              child: AppIcon(
+                                _isCompleted
+                                    ? Icons.check_rounded
+                                    : Icons.download_rounded,
+                                size: 22,
+                                color: glyphColor,
+                              ),
+                            ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
     return LayoutBuilder(
       builder: (context, constraints) {
         final cardWidth = constraints.maxWidth;
@@ -1074,6 +1464,83 @@ class _DesktopDemoRow extends StatelessWidget {
             trailing,
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// A sample song row as the Material phone lists draw one: a 52dp cover
+/// with 10dp corners, bars for the title and artist, one trailing control.
+class _MaterialDemoRow extends StatelessWidget {
+  const _MaterialDemoRow({required this.trailing});
+
+  final Widget trailing;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    Widget bar(double width, double height, Color color) => Container(
+      width: width,
+      height: height,
+      decoration: BoxDecoration(
+        color: color,
+        borderRadius: BorderRadius.circular(height / 2),
+      ),
+    );
+    return Row(
+      children: [
+        Container(
+          width: 52,
+          height: 52,
+          decoration: BoxDecoration(
+            color: colors.surfaceContainerHighest,
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: AppIcon(
+            Icons.music_note_rounded,
+            size: 24,
+            color: colors.onSurfaceVariant,
+          ),
+        ),
+        SizedBox(width: context.tokens.rowIconGap),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) => Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                bar(constraints.maxWidth * 0.7, 12, colors.onSurfaceVariant),
+                const SizedBox(height: 8),
+                bar(constraints.maxWidth * 0.4, 10, colors.outlineVariant),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(width: 8),
+        trailing,
+      ],
+    );
+  }
+}
+
+/// The tonal circle a row's single control sits in.
+class _TonalCircle extends StatelessWidget {
+  const _TonalCircle({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    return Container(
+      width: 40,
+      height: 40,
+      decoration: BoxDecoration(
+        color: colors.secondaryContainer,
+        shape: BoxShape.circle,
+      ),
+      child: IconTheme.merge(
+        data: IconThemeData(color: colors.onSecondaryContainer),
+        child: Center(child: child),
       ),
     );
   }

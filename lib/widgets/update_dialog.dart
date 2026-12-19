@@ -17,6 +17,8 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -451,6 +453,25 @@ class _UpdateDialogState extends State<UpdateDialog> {
     if (isDesktopPlatform && context.isMornye) {
       return _buildDesktopPanel(context);
     }
+    // A Material phone gives the notice the full width under the title and
+    // takes tonal for its second-level buttons.
+    final phone = materialPhoneLayout(context);
+    final notice = Text(
+      widget.forced
+          ? context.l10n.updateRequiredNotice(widget.updateInfo.releasesBehind)
+          : context.l10n.updateNewVersionReady,
+      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+        color: widget.forced ? colorScheme.error : colorScheme.onSurfaceVariant,
+      ),
+    );
+    final title = Text(
+      widget.forced
+          ? context.l10n.updateRequiredTitle
+          : context.l10n.updateAvailable,
+      style: Theme.of(
+        context,
+      ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+    );
 
     return PopScope(
       canPop: !widget.forced,
@@ -482,35 +503,20 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     ),
                     const SizedBox(width: 16),
                     Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            widget.forced
-                                ? context.l10n.updateRequiredTitle
-                                : context.l10n.updateAvailable,
-                            style: Theme.of(context).textTheme.titleLarge
-                                ?.copyWith(fontWeight: FontWeight.bold),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            widget.forced
-                                ? context.l10n.updateRequiredNotice(
-                                    widget.updateInfo.releasesBehind,
-                                  )
-                                : context.l10n.updateNewVersionReady,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: widget.forced
-                                      ? colorScheme.error
-                                      : colorScheme.onSurfaceVariant,
-                                ),
-                          ),
-                        ],
-                      ),
+                      child: phone
+                          ? title
+                          : Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                title,
+                                const SizedBox(height: 2),
+                                notice,
+                              ],
+                            ),
                     ),
                   ],
                 ),
+                if (phone) ...[const SizedBox(height: 16), notice],
                 const SizedBox(height: 20),
 
                 Container(
@@ -676,6 +682,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     width: double.infinity,
                     child: widget.forced
                         ? const SizedBox.shrink()
+                        : phone
+                        ? _tonalAction(
+                            onPressed: () => Navigator.pop(context),
+                            label: context.l10n.dialogCancel,
+                          )
                         : AppDialogAction(
                             outlined: true,
                             onPressed: () => Navigator.pop(context),
@@ -741,19 +752,27 @@ class _UpdateDialogState extends State<UpdateDialog> {
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: AppDialogAction(
-                                outlined: true,
-                                onPressed: () {
-                                  widget.onDismiss();
-                                  Navigator.pop(context);
-                                },
-                                style: OutlinedButton.styleFrom(
-                                  padding: const EdgeInsets.symmetric(
-                                    vertical: 12,
-                                  ),
-                                ),
-                                child: Text(context.l10n.updateLater),
-                              ),
+                              child: phone
+                                  ? _tonalAction(
+                                      onPressed: () {
+                                        widget.onDismiss();
+                                        Navigator.pop(context);
+                                      },
+                                      label: context.l10n.updateLater,
+                                    )
+                                  : AppDialogAction(
+                                      outlined: true,
+                                      onPressed: () {
+                                        widget.onDismiss();
+                                        Navigator.pop(context);
+                                      },
+                                      style: OutlinedButton.styleFrom(
+                                        padding: const EdgeInsets.symmetric(
+                                          vertical: 12,
+                                        ),
+                                      ),
+                                      child: Text(context.l10n.updateLater),
+                                    ),
                             ),
                           ],
                         ),
@@ -764,6 +783,20 @@ class _UpdateDialogState extends State<UpdateDialog> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _tonalAction({
+    required VoidCallback onPressed,
+    required String label,
+  }) {
+    return ExpressiveButton(
+      tonal: true,
+      onPressed: onPressed,
+      style: const ButtonStyle(
+        minimumSize: WidgetStatePropertyAll(Size.fromHeight(48)),
+      ),
+      child: Text(label),
     );
   }
 

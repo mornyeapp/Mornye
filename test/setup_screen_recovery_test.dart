@@ -6,8 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart'
-    show M3EExtendedFab;
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -15,6 +13,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/setup_screen.dart';
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/widgets/onboarding_page.dart';
 
 class _Settings extends SettingsNotifier {
   @override
@@ -204,16 +203,17 @@ void main() {
     tester,
   ) async {
     await openFolderStep(tester);
-    M3EExtendedFab fab() => tester.widget(find.byType(M3EExtendedFab));
-    expect(find.text('Get Started'), findsOneWidget);
-    expect(fab().onPressed, isNull);
+    // Until a folder is chosen, the step's one button chooses it.
+    expect(find.text('Get Started'), findsNothing);
+    expect(find.text('Select Folder'), findsOneWidget);
     await tester.tap(find.text('Select Folder'));
     await tester.pump();
     retainedSelection = _selection;
     picker.complete(_selection);
     await tester.pumpAndSettle();
     expect(find.text('Music'), findsOneWidget);
-    expect(fab().onPressed, isNotNull);
+    expect(find.text('Select Folder'), findsNothing);
+    expect(find.text('Get Started'), findsOneWidget);
   });
 
   testWidgets('normal picker return saves folder without restarting setup', (
@@ -416,6 +416,76 @@ void main() {
       await tester.pump(const Duration(milliseconds: 400));
     }
     expect(prefs.getBool('saf_migration_prompt_shown'), isTrue);
+  });
+
+  void phone(WidgetTester tester) {
+    tester.view.physicalSize = const Size(430, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
+
+  testWidgets('a phone step offers its request as the one action until done', (
+    tester,
+  ) async {
+    phone(tester);
+    audioGranted = false;
+    await prefs.setString('setup_progress_v1', '{"step":2}');
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    expect(find.byType(OnboardingActionBar), findsOneWidget);
+    expect(find.text('Next'), findsNothing);
+    await tester.tap(find.text('Grant Permission'));
+    await tester.pumpAndSettle();
+    expect(permissionRequests, 1);
+    // A refusal leaves the request in place, never Next.
+    expect(find.text('Next'), findsNothing);
+    expect(find.text('Grant Permission'), findsOneWidget);
+    expect(find.text('3/5'), findsOneWidget);
+  });
+
+  testWidgets('a phone puts Skip under Enable Notifications', (tester) async {
+    phone(tester);
+    notificationsGranted = false;
+    await prefs.setString('setup_progress_v1', '{"step":3}');
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    expect(find.text('Enable Notifications'), findsNWidgets(2));
+    await tester.tap(find.text('Skip for now'));
+    await tester.pumpAndSettle();
+    expect(find.text('Skip for now'), findsNothing);
+    expect(
+      find.text(
+        'Notifications are off. You can turn them on later in system settings.',
+      ),
+      findsOneWidget,
+    );
+    await tester.tap(find.text('Next'));
+    await tester.pumpAndSettle();
+    expect(find.text('5/5'), findsOneWidget);
+  });
+
+  testWidgets('a phone lists languages as one run with the chosen one filled', (
+    tester,
+  ) async {
+    phone(tester);
+    await prefs.setString('setup_progress_v1', '{"step":1}');
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    final rows = tester
+        .widgetList<OnboardingRowBox>(find.byType(OnboardingRowBox))
+        .toList();
+    expect(rows.first.first, isTrue);
+    expect(rows.first.selected, isTrue);
+    expect(rows.skip(1).every((row) => !row.selected && !row.first), isTrue);
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    final english = tester.widget<OnboardingRowBox>(
+      find.ancestor(
+        of: find.text('English'),
+        matching: find.byType(OnboardingRowBox),
+      ),
+    );
+    expect(english.selected, isTrue);
   });
 
   testWidgets('system back goes to the previous step', (tester) async {
