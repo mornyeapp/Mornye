@@ -31,6 +31,9 @@ import 'package:mornye/widgets/link/link_metadata_update_page.dart';
 import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_files.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 
 /// Mornye on your computer: paired computers (or shared phones) with their
 /// connection and the songs copied with them, what this phone shares with
@@ -398,19 +401,150 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  List<Widget> _keepDownloadsRows(LinkClientState state) {
     final l10n = context.l10n;
-    final state = ref.watch(linkClientControllerProvider);
-    final options = ref.watch(linkPhoneOptionsProvider);
-    final optionsNotifier = ref.read(linkPhoneOptionsProvider.notifier);
     final kept = ref.watch(linkKeptCollectionsProvider).value;
-    final hideDisconnected = ref.watch(
-      settingsProvider.select((s) => s.linkHideDisconnectedSongs),
+    return [
+      for (final server in state.servers)
+        if (!server.isPhone)
+          SettingsSwitchItem(
+            key: ValueKey('link-keep-downloads-${server.serverId}'),
+            icon: Icons.download_for_offline_outlined,
+            title: l10n.linkKeepComputerDownloads(server.name),
+            subtitle: l10n.linkKeepComputerDownloadsSubtitle,
+            value: kept?.contains(linkKeptDownloads(server.serverId)) ?? false,
+            onChanged: kept == null
+                ? null
+                : (value) => ref
+                      .read(linkKeptCollectionsProvider.notifier)
+                      .setKept(linkKeptDownloads(server.serverId), value),
+          ),
+    ];
+  }
+
+  Widget _showSongsRow({String? subtitle}) {
+    final options = ref.watch(linkPhoneOptionsProvider);
+    return SettingsSwitchItem(
+      icon: Icons.devices_other_outlined,
+      title: context.l10n.linkShowComputerSongsTitle,
+      subtitle: subtitle ?? context.l10n.linkShowComputerSongsSubtitle,
+      value: options.showComputerSongs,
+      onChanged: options.loaded
+          ? ref.read(linkPhoneOptionsProvider.notifier).setShowComputerSongs
+          : null,
     );
+  }
+
+  Widget _hideDisconnectedRow() {
+    final l10n = context.l10n;
+    final options = ref.watch(linkPhoneOptionsProvider);
+    return SettingsSwitchItem(
+      icon: Icons.visibility_off,
+      title: l10n.linkHideDisconnectedTitle,
+      subtitle: options.showComputerSongs
+          ? l10n.linkHideDisconnectedSubtitle
+          : l10n.linkHideDisconnectedNeedsSongs,
+      value: ref.watch(
+        settingsProvider.select((s) => s.linkHideDisconnectedSongs),
+      ),
+      onChanged: options.showComputerSongs
+          ? ref.read(settingsProvider.notifier).setLinkHideDisconnectedSongs
+          : null,
+    );
+  }
+
+  Widget _shareSongsRow() {
+    final options = ref.watch(linkPhoneOptionsProvider);
+    return SettingsSwitchItem(
+      icon: Icons.library_music_outlined,
+      title: context.l10n.linkShareSongsTitle,
+      subtitle: context.l10n.linkShareSongsSubtitle,
+      value: options.shareSongs,
+      onChanged: options.loaded
+          ? ref.read(linkPhoneOptionsProvider.notifier).setShareSongs
+          : null,
+    );
+  }
+
+  Widget _compressRow() {
+    final options = ref.watch(linkPhoneOptionsProvider);
+    return SettingsSwitchItem(
+      icon: Icons.compress,
+      title: context.l10n.linkCompressUploadsTitle,
+      subtitle: context.l10n.linkCompressUploadsSubtitle,
+      value: options.compressUploads,
+      onChanged: options.loaded
+          ? ref.read(linkPhoneOptionsProvider.notifier).setCompressUploads
+          : null,
+    );
+  }
+
+  // Always on, so a row to read, not a switch.
+  Widget _syncLibraryRow() => SettingsItem(
+    key: const ValueKey('link-sync-library'),
+    icon: Icons.sync,
+    showIconInMornye: true,
+    title: context.l10n.linkSyncLibraryTitle,
+    subtitle: context.l10n.linkSyncLibrarySubtitle,
+  );
+
+  Widget _syncSoundRow() {
     final soundSync = ref.watch(linkSoundSyncOptionProvider);
+    return SettingsSwitchItem(
+      icon: Icons.equalizer,
+      title: context.l10n.linkSyncSoundTitle,
+      subtitle: context.l10n.linkSyncSoundSubtitle,
+      value: soundSync.enabled,
+      onChanged: soundSync.loaded
+          ? ref.read(linkSoundSyncOptionProvider.notifier).setEnabled
+          : null,
+    );
+  }
+
+  Widget _syncProfileRow() {
     final profileSync = ref.watch(linkProfileSyncOptionProvider);
+    return SettingsSwitchItem(
+      icon: Icons.account_circle_outlined,
+      title: context.l10n.linkSyncProfileTitle,
+      subtitle: context.l10n.linkSyncProfileSubtitle,
+      value: profileSync.enabled,
+      onChanged: profileSync.loaded
+          ? ref.read(linkProfileSyncOptionProvider.notifier).setEnabled
+          : null,
+    );
+  }
+
+  Widget _syncSettingsRow() {
     final settingsSync = ref.watch(linkAppSettingsSyncOptionProvider);
+    return SettingsSwitchItem(
+      icon: Icons.tune,
+      title: context.l10n.linkSyncSettingsTitle,
+      subtitle: context.l10n.linkSyncSettingsSubtitle,
+      value: settingsSync.enabled,
+      onChanged: settingsSync.loaded
+          ? ref.read(linkAppSettingsSyncOptionProvider.notifier).setEnabled
+          : null,
+    );
+  }
+
+  Widget _followRow({bool showDivider = true}) {
+    final options = ref.watch(linkPhoneOptionsProvider);
+    return SettingsSwitchItem(
+      icon: Icons.devices_outlined,
+      title: context.l10n.linkFollowDesktopTitle,
+      subtitle: context.l10n.linkFollowDesktopSubtitle,
+      value: options.followDesktop,
+      onChanged: options.loaded
+          ? ref.read(linkPhoneOptionsProvider.notifier).setFollowDesktop
+          : null,
+      showDivider: showDivider,
+    );
+  }
+
+  /// The hosts found on the network, or a row saying none are, and on a
+  /// phone Add by address at the end.
+  List<Widget> _nearbyRows(LinkClientState state, {required bool phoneRows}) {
+    final l10n = context.l10n;
     // A shared phone finds itself on the network; leave it out.
     final ownServerId = ref.watch(
       linkDesktopHostProvider.select((host) => host.server?.serverId),
@@ -420,6 +554,183 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         if (server.serverId != ownServerId) server,
     ];
     final searching = state.discovery == LinkDiscoveryStatus.searching;
+    return [
+      for (final (i, server) in unpaired.indexed)
+        SettingsItem(
+          key: ValueKey('link-nearby-${server.serverId}'),
+          icon: server.isPhone ? Icons.phone_android : Icons.computer,
+          showIconInMornye: true,
+          title: server.name,
+          subtitle: server.host,
+          showDivider: i < unpaired.length - 1,
+          onTap: _busy ? null : () => _pairDiscovered(server),
+        ),
+      if (unpaired.isEmpty)
+        SettingsItem(
+          key: const ValueKey('link-nearby-none'),
+          icon: Icons.wifi,
+          showIconInMornye: true,
+          title: searching ? l10n.linkSearching : l10n.linkNoneFoundTitle,
+          subtitle: l10n.linkNoneFound,
+          showDivider: false,
+          trailing: searching
+              ? const SizedBox.square(
+                  dimension: 24,
+                  child: AppLoadingIndicator(size: 20),
+                )
+              : null,
+        ),
+      // A phone ends the run with it, like Pair a phone below.
+      if (phoneRows)
+        SettingsItem(
+          key: const ValueKey('link-add-manually'),
+          icon: Icons.add,
+          title: l10n.linkAddManually,
+          onTap: _busy ? null : _addManually,
+          showDivider: false,
+        ),
+    ];
+  }
+
+  /// This phone and the active device as one drawing: joined while they
+  /// are connected, with the songs each one shows from the other.
+  Widget _devicesPreview(LinkClientState state) {
+    final options = ref.watch(linkPhoneOptionsProvider);
+    final hideDisconnected = ref.watch(
+      settingsProvider.select((s) => s.linkHideDisconnectedSongs),
+    );
+    final active = state.activeServer;
+    final paired = state.servers.isNotEmpty;
+    final connected =
+        active != null && state.connection == LinkConnectionState.connected;
+    return SettingsPreviewRow(
+      height: 104,
+      child: LinkDevicesPreview(
+        paired: paired,
+        connected: connected,
+        otherIsPhone: (active ?? state.servers.firstOrNull)?.isPhone ?? false,
+        phoneGets:
+            options.showComputerSongs && (connected || !hideDisconnected),
+        otherGets: options.shareSongs,
+      ),
+    );
+  }
+
+  /// A phone's page: the drawing opens the first group, and this phone's
+  /// switches come in three groups: what it shows, shares and keeps in step.
+  List<Widget> _phoneSlivers(LinkClientState state) {
+    final l10n = context.l10n;
+    final options = ref.watch(linkPhoneOptionsProvider);
+    // Comparing reads the host's songs, so only while it is connected.
+    final metadataUpdate =
+        state.connection == LinkConnectionState.connected &&
+        ref.watch(linkPhoneClientProvider.select((client) => client != null));
+    final paired = state.servers.isNotEmpty;
+    Widget section(String title) =>
+        SliverToBoxAdapter(child: SettingsSectionHeader(title: title));
+    return [
+      if (_busy)
+        const SliverToBoxAdapter(
+          child: _LinkInset(child: AppProgressIndicator.linear()),
+        ),
+      SliverList.list(children: _notices(state)),
+      if (paired) ...[
+        section(l10n.linkPairedSection),
+        SliverToBoxAdapter(
+          child: SettingsRevealGroup(
+            advanced: [
+              for (final record in state.servers)
+                // A phone host is reached at home, not at a public name.
+                if (!record.isPhone || record.publicAddress != null)
+                  _publicAddressRow(record),
+            ],
+            children: [
+              _devicesPreview(state),
+              for (final record in state.servers)
+                KeyedSubtree(
+                  key: ValueKey('link-paired-${record.serverId}'),
+                  child: _pairedRow(state, record),
+                ),
+              SettingsReveal(
+                visible: metadataUpdate,
+                child: const LinkMetadataUpdateSettingsItem(),
+              ),
+              const LinkTransfersSettingsItem(),
+            ],
+          ),
+        ),
+        section(l10n.linkPhoneSection),
+        SliverToBoxAdapter(
+          child: SettingsRevealGroup(
+            children: [
+              _showSongsRow(subtitle: l10n.linkShowComputerSongsHint),
+              SettingsReveal(
+                visible: options.showComputerSongs,
+                label: l10n.linkHideDisconnectedTitle,
+                child: _hideDisconnectedRow(),
+              ),
+              ..._keepDownloadsRows(state),
+            ],
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: SettingsRevealGroup(
+            children: [
+              _shareSongsRow(),
+              // The one detail of sharing, so revealed rather than behind
+              // an Advanced row of its own.
+              SettingsReveal(
+                visible: options.shareSongs,
+                label: l10n.linkCompressUploadsTitle,
+                child: _compressRow(),
+              ),
+            ],
+          ),
+        ),
+        SliverToBoxAdapter(
+          child: SettingsRevealGroup(
+            advanced: [
+              _syncLibraryRow(),
+              _syncSoundRow(),
+              _syncProfileRow(),
+              _syncSettingsRow(),
+            ],
+            children: [_followRow()],
+          ),
+        ),
+      ],
+      section(l10n.linkNearbySection),
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            if (!paired) _devicesPreview(state),
+            ..._nearbyRows(state, phoneRows: true),
+          ],
+        ),
+      ),
+      const SliverToBoxAdapter(child: LinkPhoneHostSection()),
+      const SliverToBoxAdapter(child: SizedBox(height: 32)),
+    ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final state = ref.watch(linkClientControllerProvider);
+    final phoneRows = materialPhoneLayout(context);
+    if (phoneRows) {
+      return MornyeSettingsTheme(
+        child: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              AppSliverHeader.page(title: l10n.linkPageTitle),
+              ..._phoneSlivers(state),
+              const NavBarSliverSpacer(),
+            ],
+          ),
+        ),
+      );
+    }
     // Comparing reads the host's songs, so only while it is connected.
     final metadataUpdate =
         state.connection == LinkConnectionState.connected &&
@@ -428,7 +739,6 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final note = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final phoneRows = materialPhoneLayout(context);
     return MornyeSettingsTheme(
       child: Scaffold(
         body: CustomScrollView(
@@ -464,172 +774,35 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
               ...settingsSectionSlivers(
                 title: l10n.linkPhoneSection,
                 children: [
-                  for (final server in state.servers)
-                    if (!server.isPhone)
-                      SettingsSwitchItem(
-                        icon: Icons.download_for_offline_outlined,
-                        title: l10n.linkKeepComputerDownloads(server.name),
-                        subtitle: l10n.linkKeepComputerDownloadsSubtitle,
-                        value:
-                            kept?.contains(
-                              linkKeptDownloads(server.serverId),
-                            ) ??
-                            false,
-                        onChanged: kept == null
-                            ? null
-                            : (value) => ref
-                                  .read(linkKeptCollectionsProvider.notifier)
-                                  .setKept(
-                                    linkKeptDownloads(server.serverId),
-                                    value,
-                                  ),
-                      ),
-                  SettingsSwitchItem(
-                    icon: Icons.devices_other_outlined,
-                    title: l10n.linkShowComputerSongsTitle,
-                    subtitle: l10n.linkShowComputerSongsSubtitle,
-                    value: options.showComputerSongs,
-                    onChanged: options.loaded
-                        ? optionsNotifier.setShowComputerSongs
-                        : null,
-                  ),
-                  SettingsSwitchItem(
-                    icon: Icons.visibility_off,
-                    title: l10n.linkHideDisconnectedTitle,
-                    subtitle: options.showComputerSongs
-                        ? l10n.linkHideDisconnectedSubtitle
-                        : l10n.linkHideDisconnectedNeedsSongs,
-                    value: hideDisconnected,
-                    onChanged: options.showComputerSongs
-                        ? ref
-                              .read(settingsProvider.notifier)
-                              .setLinkHideDisconnectedSongs
-                        : null,
-                  ),
-                  SettingsSwitchItem(
-                    icon: Icons.library_music_outlined,
-                    title: l10n.linkShareSongsTitle,
-                    subtitle: l10n.linkShareSongsSubtitle,
-                    value: options.shareSongs,
-                    onChanged: options.loaded
-                        ? optionsNotifier.setShareSongs
-                        : null,
-                  ),
-                  SettingsSwitchItem(
-                    icon: Icons.compress,
-                    title: l10n.linkCompressUploadsTitle,
-                    subtitle: l10n.linkCompressUploadsSubtitle,
-                    value: options.compressUploads,
-                    onChanged: options.loaded
-                        ? optionsNotifier.setCompressUploads
-                        : null,
-                  ),
-                  // Always on, so a row to read, not a switch.
-                  SettingsItem(
-                    key: const ValueKey('link-sync-library'),
-                    icon: Icons.sync,
-                    showIconInMornye: true,
-                    title: l10n.linkSyncLibraryTitle,
-                    subtitle: l10n.linkSyncLibrarySubtitle,
-                  ),
-                  SettingsSwitchItem(
-                    icon: Icons.equalizer,
-                    title: l10n.linkSyncSoundTitle,
-                    subtitle: l10n.linkSyncSoundSubtitle,
-                    value: soundSync.enabled,
-                    onChanged: soundSync.loaded
-                        ? ref
-                              .read(linkSoundSyncOptionProvider.notifier)
-                              .setEnabled
-                        : null,
-                  ),
-                  SettingsSwitchItem(
-                    icon: Icons.account_circle_outlined,
-                    title: l10n.linkSyncProfileTitle,
-                    subtitle: l10n.linkSyncProfileSubtitle,
-                    value: profileSync.enabled,
-                    onChanged: profileSync.loaded
-                        ? ref
-                              .read(linkProfileSyncOptionProvider.notifier)
-                              .setEnabled
-                        : null,
-                  ),
-                  SettingsSwitchItem(
-                    icon: Icons.tune,
-                    title: l10n.linkSyncSettingsTitle,
-                    subtitle: l10n.linkSyncSettingsSubtitle,
-                    value: settingsSync.enabled,
-                    onChanged: settingsSync.loaded
-                        ? ref
-                              .read(linkAppSettingsSyncOptionProvider.notifier)
-                              .setEnabled
-                        : null,
-                  ),
-                  SettingsSwitchItem(
-                    icon: Icons.devices_outlined,
-                    title: l10n.linkFollowDesktopTitle,
-                    subtitle: l10n.linkFollowDesktopSubtitle,
-                    value: options.followDesktop,
-                    onChanged: options.loaded
-                        ? optionsNotifier.setFollowDesktop
-                        : null,
-                    showDivider: false,
-                  ),
+                  ..._keepDownloadsRows(state),
+                  _showSongsRow(),
+                  _hideDisconnectedRow(),
+                  _shareSongsRow(),
+                  _compressRow(),
+                  _syncLibraryRow(),
+                  _syncSoundRow(),
+                  _syncProfileRow(),
+                  _syncSettingsRow(),
+                  _followRow(showDivider: false),
                 ],
               ),
             ...settingsSectionSlivers(
               title: l10n.linkNearbySection,
-              children: [
-                for (final (i, server) in unpaired.indexed)
-                  SettingsItem(
-                    icon: server.isPhone ? Icons.phone_android : Icons.computer,
-                    showIconInMornye: true,
-                    title: server.name,
-                    subtitle: server.host,
-                    showDivider: i < unpaired.length - 1,
-                    onTap: _busy ? null : () => _pairDiscovered(server),
-                  ),
-                if (unpaired.isEmpty)
-                  SettingsItem(
-                    icon: Icons.wifi,
-                    showIconInMornye: true,
-                    title: searching
-                        ? l10n.linkSearching
-                        : l10n.linkNoneFoundTitle,
-                    subtitle: l10n.linkNoneFound,
-                    showDivider: false,
-                    trailing: searching
-                        ? const SizedBox.square(
-                            dimension: 24,
-                            child: AppLoadingIndicator(size: 20),
-                          )
-                        : null,
-                  ),
-                // A phone ends the run with it, like Pair a phone below.
-                if (phoneRows)
-                  SettingsItem(
-                    key: const ValueKey('link-add-manually'),
-                    icon: Icons.add,
-                    title: l10n.linkAddManually,
-                    onTap: _busy ? null : _addManually,
-                    showDivider: false,
-                  ),
-              ],
+              children: _nearbyRows(state, phoneRows: false),
             ),
-            if (!phoneRows)
-              SliverToBoxAdapter(
-                child: _LinkInset(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: AppActionButton(
-                      onPressed: _busy ? null : _addManually,
-                      icon: const Icon(Icons.add),
-                      label: Text(l10n.linkAddManually),
-                      tonal: true,
-                    ),
+            SliverToBoxAdapter(
+              child: _LinkInset(
+                child: Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: AppActionButton(
+                    onPressed: _busy ? null : _addManually,
+                    icon: const Icon(Icons.add),
+                    label: Text(l10n.linkAddManually),
+                    tonal: true,
                   ),
                 ),
               ),
+            ),
             const SliverToBoxAdapter(child: LinkPhoneHostSection()),
             const NavBarSliverSpacer(),
           ],

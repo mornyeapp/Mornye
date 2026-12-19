@@ -9226,6 +9226,10 @@
   "@backupRestoreHint": {
     "description": "Backup & Restore on a phone: one-line description of the row that picks a backup file to restore"
   },
+  "linkShowComputerSongsHint": "Turning it off keeps the connection and saved songs",
+  "@linkShowComputerSongsHint": {
+    "description": "Devices on a phone: one-line description of Show songs from paired devices"
+  },
   "settingsFilesSubtitle": "Download location, filename, folder structure",
   "@settingsFilesSubtitle": {
     "description": "Subtitle for files & folders settings"

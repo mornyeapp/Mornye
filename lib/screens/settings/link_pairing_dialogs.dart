@@ -6,11 +6,46 @@ import 'package:flutter/services.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/app_text_field.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+
+/// The theme's field is filled in the dialog's own colour with no border, so
+/// on a Material phone these fields draw the app's outlined field instead.
+InputDecoration _linkFieldDecoration(
+  BuildContext context, {
+  String? label,
+  String? hint,
+}) {
+  if (!materialPhoneLayout(context)) {
+    return InputDecoration(
+      labelText: label,
+      hintText: hint,
+      border: const OutlineInputBorder(),
+    );
+  }
+  final scheme = Theme.of(context).colorScheme;
+  final radius = BorderRadius.circular(context.tokens.radiusControl);
+  OutlineInputBorder outline(Color color, double width) => OutlineInputBorder(
+    borderRadius: radius,
+    borderSide: BorderSide(color: color, width: width),
+  );
+  return InputDecoration(
+    labelText: label,
+    hintText: hint,
+    filled: false,
+    border: outline(scheme.outline, 1),
+    enabledBorder: outline(scheme.outline, 1),
+    disabledBorder: outline(scheme.onSurface.withValues(alpha: 0.12), 1),
+    focusedBorder: outline(scheme.primary, 2),
+    errorBorder: outline(scheme.error, 1),
+    focusedErrorBorder: outline(scheme.error, 2),
+  );
+}
 
 String linkPairingErrorMessage(AppLocalizations l10n, LinkPairingError error) =>
     switch (error) {
@@ -288,9 +323,9 @@ class _LinkPinDialogState extends State<LinkPinDialog> {
               autofillHints: const [AutofillHints.oneTimeCode],
               textAlign: TextAlign.center,
               style: pinStyle,
-              decoration: InputDecoration(
-                labelText: l10n.linkPinField,
-                border: const OutlineInputBorder(),
+              decoration: _linkFieldDecoration(
+                context,
+                label: l10n.linkPinField,
               ),
               onChanged: (_) => setState(() {}),
               onSubmitted: (_) => _submit(),
@@ -412,10 +447,7 @@ class _LinkPublicUrlDialogState extends State<LinkPublicUrlDialog> {
       outlined: true,
       textInputAction: TextInputAction.done,
       onSubmitted: (_) => _submit(),
-      decoration: const InputDecoration(
-        hintText: _example,
-        border: OutlineInputBorder(),
-      ),
+      decoration: _linkFieldDecoration(context, hint: _example),
     );
   }
 
@@ -538,11 +570,7 @@ class _LinkManualAddDialogState extends State<LinkManualAddDialog> {
       outlined: true,
       textInputAction: last ? TextInputAction.done : TextInputAction.next,
       onSubmitted: last ? (_) => _submit() : null,
-      decoration: InputDecoration(
-        labelText: label,
-        hintText: hint,
-        border: const OutlineInputBorder(),
-      ),
+      decoration: _linkFieldDecoration(context, label: label, hint: hint),
     );
   }
 
