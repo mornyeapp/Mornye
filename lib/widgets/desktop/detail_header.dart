@@ -12,7 +12,10 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// Space below a desktop detail page, so its last rows clear the floating
 /// player.
@@ -95,6 +98,7 @@ List<Widget> desktopDetailHeaderSlivers(
 }) {
   final theme = Theme.of(context);
   final mornye = context.isMornye;
+  final refreshed = materialRefreshedLayout(context);
   // A Mornye info page's smaller header: the cover at this side, a smaller
   // title, and the details from the cover's top.
   final compact = mornye ? compactArtworkSize : null;
@@ -309,12 +313,20 @@ List<Widget> desktopDetailHeaderSlivers(
           pinned: true,
           automaticallyImplyLeading: false,
           toolbarHeight: _toolbarHeight,
-          // Mornye controls float over the pane.
-          backgroundColor: mornye
+          // Mornye controls float over the pane; Material frosts the page
+          // that passes under its bar.
+          backgroundColor: mornye || refreshed
               ? Colors.transparent
               : backgroundColor ?? theme.colorScheme.surface,
           surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: mornye ? 0 : null,
+          scrolledUnderElevation: mornye || refreshed ? 0 : null,
+          flexibleSpace: refreshed
+              ? FrostedBarSpace(
+                  color: backgroundColor ?? theme.colorScheme.surface,
+                  toolbarHeight: _toolbarHeight,
+                  child: const SizedBox.expand(),
+                )
+              : null,
           titleSpacing: 0,
           title: AnimatedOpacity(
             opacity: showTitle ? 1 : 0,

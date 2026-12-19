@@ -33,7 +33,8 @@ import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/mornye_bar_anchor.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialRefreshedLayout;
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
@@ -547,8 +548,8 @@ class AlbumDetailHeader extends StatelessWidget {
       );
     }
 
-    // A phone's list passes under the bar, which frosts it.
-    final phone = material && materialPhoneLayout(context);
+    // The list passes under a refreshed Material bar, which frosts it.
+    final phone = material && materialRefreshedLayout(context);
     Widget appBar({bool docked = false}) => SliverAppBar(
       expandedHeight: headerHeight,
       pinned: true,

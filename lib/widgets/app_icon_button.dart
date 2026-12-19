@@ -87,6 +87,15 @@ class AppIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A plain button in a toned row takes the row's container.
+    final tone =
+        _variant == _AppIconButtonVariant.standard &&
+            this.style == null &&
+            color == null
+        ? AppIconButtonTone.maybeOf(context)
+        : null;
+    final style = this.style ?? tone;
+    final variant = tone == null ? _variant : _AppIconButtonVariant.tonal;
     final icon = symbolIconWidget(this.icon);
     final selectedIcon = this.selectedIcon == null
         ? null
@@ -105,7 +114,7 @@ class AppIconButton extends StatelessWidget {
       );
     }
     if (!materialExpressiveEnabled(context) || _keepsMaterialLayout) {
-      return switch (_variant) {
+      return switch (variant) {
         _AppIconButtonVariant.standard => IconButton(
           icon: icon,
           selectedIcon: selectedIcon,
@@ -172,7 +181,7 @@ class AppIconButton extends StatelessWidget {
           semanticLabel: tooltip,
           onPressed: onPressed,
           isSelected: isSelected,
-          variant: switch (_variant) {
+          variant: switch (variant) {
             _AppIconButtonVariant.standard => M3EIconButtonVariant.standard,
             _AppIconButtonVariant.filled => M3EIconButtonVariant.filled,
             _AppIconButtonVariant.tonal => M3EIconButtonVariant.tonal,
@@ -191,4 +200,23 @@ class AppIconButton extends StatelessWidget {
         ? button
         : Tooltip(message: message, excludeFromSemantics: true, child: button);
   }
+}
+
+/// Gives the plain [AppIconButton]s under it [style] and a tonal container,
+/// as a bar does so its actions match its back button.
+class AppIconButtonTone extends InheritedWidget {
+  const AppIconButtonTone({
+    super.key,
+    required this.style,
+    required super.child,
+  });
+
+  final ButtonStyle style;
+
+  static ButtonStyle? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<AppIconButtonTone>()?.style;
+
+  @override
+  bool updateShouldNotify(AppIconButtonTone oldWidget) =>
+      style != oldWidget.style;
 }

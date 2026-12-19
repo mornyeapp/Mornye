@@ -14,7 +14,8 @@ import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/settings_form.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialRefreshedLayout;
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -193,6 +194,36 @@ class AppSliverHeader extends StatelessWidget {
   /// [child] on a round glass disc when [glass].
   static Widget _onBarGlass(bool glass, Widget child) =>
       glass ? _BarGlass(children: [child]) : child;
+
+  /// A refreshed Material bar's icon actions wear the back button's tonal
+  /// circle, so an enabled action never reads as a disabled grey glyph.
+  static List<Widget>? _tonalActions(
+    BuildContext context,
+    List<Widget>? actions,
+  ) {
+    if (actions == null || actions.isEmpty) return actions;
+    final scheme = Theme.of(context).colorScheme;
+    final style = ButtonStyle(
+      backgroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? scheme.onSurface.withValues(alpha: 0.1)
+            : scheme.surfaceContainerHighest,
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? scheme.onSurface.withValues(alpha: 0.38)
+            : scheme.onSurface,
+      ),
+    );
+    final data = IconButtonThemeData(style: style);
+    return [
+      for (final action in actions)
+        AppIconButtonTone(
+          style: style,
+          child: IconButtonTheme(data: data, child: action),
+        ),
+    ];
+  }
 
   /// A page's own actions on glass: one round disc or one capsule. Groups
   /// that already draw their glass are left alone.
@@ -554,9 +585,10 @@ class AppSliverHeader extends StatelessWidget {
             ),
           )
         : null;
-    // A Material phone's page passes under its bar, which frosts it.
-    final phone = materialPhoneLayout(context);
-    if (phone && !isShortWindow(screenSize)) {
+    // A refreshed Material page passes under its bar, which frosts it, on a
+    // phone, a tablet or a computer alike.
+    final refreshed = materialRefreshedLayout(context);
+    if (refreshed && !isShortWindow(screenSize)) {
       return _latchHeader(
         context,
         maxHeight: maxHeight,
@@ -574,9 +606,9 @@ class AppSliverHeader extends StatelessWidget {
       collapsedHeight: kToolbarHeight,
       floating: false,
       pinned: true,
-      backgroundColor: phone ? Colors.transparent : colorScheme.surface,
+      backgroundColor: refreshed ? Colors.transparent : colorScheme.surface,
       surfaceTintColor: Colors.transparent,
-      scrolledUnderElevation: phone ? 0 : null,
+      scrolledUnderElevation: refreshed ? 0 : null,
       automaticallyImplyLeading: false,
       leadingWidth: !showLeading
           ? null
@@ -587,7 +619,11 @@ class AppSliverHeader extends StatelessWidget {
       actionsPadding: EdgeInsetsDirectional.only(
         end: barGlass ? tokens.gapLg : edgeInset,
       ),
-      actions: barGlass ? _barActions(actions) : actions,
+      actions: barGlass
+          ? _barActions(actions)
+          : refreshed
+          ? _tonalActions(context, actions)
+          : actions,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           // SliverAppBar adds the platform's actual top safe-area inset to its
@@ -709,7 +745,7 @@ class AppSliverHeader extends StatelessWidget {
                     trailingButton(fontSize / expandedTitleSize),
                   ],
                 );
-          if (phone) return FrostedBarSpace(behind: true, child: bar);
+          if (refreshed) return FrostedBarSpace(behind: true, child: bar);
           // A tablet's bar stays on the page colour when collapsed.
           if (context.isMornye || materialPhone) return bar;
           // Collapsed desktop bars sit on a container tone, like a
@@ -786,7 +822,9 @@ class AppSliverHeader extends StatelessWidget {
           title: ExcludeSemantics(
             child: MarkTitle(
               progress: progress,
-              mark: markTitle != null,
+              // A wide window's rail or sidebar already carries the app;
+              // there the word arrives alone.
+              mark: markTitle != null && materialPhoneLayout(context),
               child: Text(
                 markTitle ?? title,
                 style: wordStyle,
@@ -799,7 +837,7 @@ class AppSliverHeader extends StatelessWidget {
             end: trailing == null ? edgeInset : trailingInset,
           ),
           actions: [
-            ...?actions,
+            ...?_tonalActions(context, actions),
             if (trailing != null)
               // A picture gives way slightly to the word.
               ScaleTransition(

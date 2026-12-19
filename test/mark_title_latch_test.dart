@@ -6,6 +6,8 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/motion/mark_title_latch.dart';
 
@@ -284,20 +286,48 @@ void main() {
     semantics.dispose();
   });
 
-  testWidgets('Mornye and tablets keep their header', (tester) async {
+  testWidgets('Mornye and TV keep their header', (tester) async {
     _phone(tester);
     await tester.pumpWidget(_app(theme: MornyeTheme.build(Brightness.dark)));
     expect(find.byType(MarkTitle), findsNothing);
     expect(find.text(_word), findsNothing);
 
     await tester.pumpWidget(const SizedBox());
-    // 1455 by 873 points: a tablet.
-    _phone(tester, size: const Size(4000, 2400));
+    debugAndroidTvOverride = true;
+    addTearDown(() => debugAndroidTvOverride = null);
+    _phone(tester, size: const Size(2640, 1485));
     await tester.pumpWidget(_app());
     expect(find.byType(MarkTitle), findsNothing);
     expect(find.text(_title), findsOneWidget);
+  });
 
-    await tester.pumpWidget(_app(mark: false));
-    expect(find.byType(MarkTitle), findsNothing);
+  testWidgets('a tablet and a computer hand over the word without the mark', (
+    tester,
+  ) async {
+    for (final desktop in [false, true]) {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      // A 1455 by 873 point tablet; a 1280 by 800 point window.
+      _phone(
+        tester,
+        size: desktop ? const Size(3520, 2200) : const Size(4000, 2400),
+      );
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(_app(controller: controller));
+      // The window's rail or sidebar carries the app; Home's row starts
+      // empty and takes its name past the latch.
+      expect(tester.widget<MarkTitle>(find.byType(MarkTitle)).mark, isFalse);
+      expect(_progress(tester), 0);
+      controller.jumpTo(200);
+      await tester.pump();
+      await _settle(tester);
+      expect(_progress(tester), 1);
+      expect(
+        find.descendant(of: find.byType(MarkTitle), matching: find.text(_word)),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }

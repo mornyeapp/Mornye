@@ -77,9 +77,9 @@ const _baseFingerprints = {
   'phone Mornye': '059dfc1b88202475ca1baf0d98c02c194bad7ba8',
   'landscape phone Material': 'b82a6e4e14883a9450fb9ef03a1a0f9d7b1c158c',
   'landscape phone Mornye': 'ff442c40551f21d319aab76a5bb314ad2f6627dd',
-  'portrait tablet Material': 'af60e67b651260a54674c45c581f6bbc64f450fe',
+  'portrait tablet Material': '77a9eec757f1ae68dd61294aae213dddaaf1a801',
   'portrait tablet Mornye': '91ea867ef9db7f0c0609ac5c0e8ea603846593f3',
-  'narrow desktop window Material': 'a27e8aed07d46729249dbb0d354a75edec910536',
+  'narrow desktop window Material': '47d79a08422993dc379ce9c224d979c3d5e52713',
   'narrow desktop window Mornye': '6a1ea9d29f5985d59aa90f7189e37b6ffb996740',
 };
 

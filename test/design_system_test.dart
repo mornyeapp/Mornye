@@ -14,6 +14,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
@@ -24,6 +25,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -555,7 +557,8 @@ void main() {
         _hostSliver(const AppSliverHeader.tabRoot(title: 'Library')),
       );
 
-      expect(find.text('Library'), findsOneWidget);
+      // The large line, and the bar's word it hands over to.
+      expect(find.text('Library'), findsAtLeastNWidgets(1));
       expect(findAppIcon(Icons.arrow_back), findsNothing);
     });
 
@@ -586,7 +589,8 @@ void main() {
 
       await tester.tap(find.text('open'));
       await tester.pumpAndSettle();
-      expect(find.text('Downloads'), findsOneWidget);
+      // The large line, and the bar's word it hands over to.
+      expect(find.text('Downloads'), findsAtLeastNWidgets(1));
 
       await tester.tap(findAppIcon(Icons.arrow_back));
       await tester.pumpAndSettle();
@@ -600,14 +604,15 @@ void main() {
         _hostSliver(const AppSliverHeader.tabRoot(title: 'Home')),
       );
 
-      final style = tester.widget<Text>(find.text('Home')).style!;
+      // The large line, before the bar's word.
+      final style = tester.widget<Text>(find.text('Home').first).style!;
       expect(style.fontSize, 34);
       expect(style.height! * style.fontSize!, closeTo(40, 0.001));
       expect(style.fontWeight, FontWeight.w700);
       expect(style.letterSpacing, -0.8);
     });
 
-    testWidgets('a collapsed Material phone header stays on the page colour', (
+    testWidgets('a collapsed Material header paints no band of its own', (
       tester,
     ) async {
       final controller = ScrollController();
@@ -629,22 +634,21 @@ void main() {
       controller.jumpTo(AppTokens.standard.headerExpandedHeight);
       await tester.pump();
 
-      final scheme = AppTheme.light().colorScheme;
+      final word = find.descendant(
+        of: find.byType(MarkTitle),
+        matching: find.text('Downloads'),
+      );
       final bands = tester.widgetList<ColoredBox>(
-        find.ancestor(
-          of: find.text('Downloads'),
-          matching: find.byType(ColoredBox),
-        ),
+        find.ancestor(of: word, matching: find.byType(ColoredBox)),
       );
-      // No tinted or raised band paints behind the collapsed title.
-      expect(
-        bands.map((band) => band.color).where((color) => color.a > 0),
-        everyElement(scheme.surface),
-      );
+      // No band paints behind the collapsed title; the page passes under
+      // it and the bar's frost treats it.
+      expect(bands.where((band) => band.color.a > 0), isEmpty);
       final bar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
-      expect(bar.backgroundColor, scheme.surface);
+      expect(bar.backgroundColor, Colors.transparent);
+      expect(find.byType(TopBarFrost), findsOneWidget);
       expect(
-        tester.widget<Text>(find.text('Downloads')).style?.fontSize,
+        tester.widget<Text>(word).style?.fontSize,
         AppTokens.standard.headerCollapsedTitleSize,
       );
     });
@@ -889,6 +893,10 @@ void main() {
     testWidgets(
       'collapsing header picture-scales during intermediate scroll frames',
       (tester) async {
+        // A TV keeps the collapsing header; refreshed Material hands its
+        // title over instead.
+        debugAndroidTvOverride = true;
+        addTearDown(() => debugAndroidTvOverride = null);
         final controller = ScrollController();
         addTearDown(controller.dispose);
         await tester.pumpWidget(
