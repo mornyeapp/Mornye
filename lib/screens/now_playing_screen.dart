@@ -1932,10 +1932,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final sleepTimerSubtitle = _sleepTimerSubtitle(context, controller);
     final settings = ref.read(settingsProvider);
     final groupedMenu = !widget.embedded && materialPhonePlayer(context);
-    final volumeShown = settings.playerShowVolumeFor(
-      mornye: context.isMornye,
-      phone: !widget.embedded && materialPhone(context),
-    );
+    final volumeShown = settings.playerShowVolume;
     final kind = mediaKindOf(mediaItem);
     final tempoSubtitle = kind.isSpoken
         ? spokenTempoSummary(context.l10n, support: playbackTempoSupport.value)

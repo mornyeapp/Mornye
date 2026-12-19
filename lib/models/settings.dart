@@ -27,16 +27,6 @@ LibraryLayout libraryLayoutFromJson(Object? value) => value is Map
 String playerCoverStyleFromJson(Object? value) =>
     value == 'default' || value == 'fullscreen' ? value as String : '';
 
-/// 'shown' or 'hidden' once chosen, else empty for the style's own
-/// ([AppSettings.playerShowVolumeFor]).
-String playerVolumeRowFromJson(Object? value) =>
-    value == 'shown' || value == 'hidden' ? value as String : '';
-
-/// The volume row choice, or the older switch's only choice: hiding it.
-/// Its `true` was the default every save wrote, so it chooses nothing.
-Object? _readPlayerVolumeRow(Map<dynamic, dynamic> json, String key) =>
-    json[key] ?? (json['playerShowVolume'] == false ? 'hidden' : null);
-
 /// How far up a full screen cover its fade reaches: 'short', 'medium' or
 /// 'long'.
 String playerCoverFadeFromJson(Object? value) =>
@@ -736,10 +726,8 @@ class AppSettings {
   final bool playerShowPronunciation;
   final bool playerShowTranslation;
 
-  /// The Now Playing volume row: 'shown' or 'hidden' once chosen in the
-  /// player menu, else empty for the default of [playerShowVolumeFor].
-  @JsonKey(readValue: _readPlayerVolumeRow, fromJson: playerVolumeRowFromJson)
-  final String playerVolumeRow;
+  /// Whether the phone Now Playing screen shows its volume slider.
+  final bool playerShowVolume;
 
   /// Whether the Now Playing screen shows the synced line being sung under
   /// the track title. Off by default; Lyrics settings turns it on.
@@ -965,7 +953,7 @@ class AppSettings {
     this.playerMode = 'internal',
     this.playerShowPronunciation = true,
     this.playerShowTranslation = true,
-    this.playerVolumeRow = '',
+    this.playerShowVolume = true,
     this.playerShowLyricSnippet = false,
     this.playerLyricSnippetTranslation = false,
   });
@@ -1000,18 +988,6 @@ class AppSettings {
       : mornye
       ? 'default'
       : 'fullscreen';
-
-  /// Whether the player shows its volume row: the choice made, else shown
-  /// in Mornye and on larger screens and hidden on a Material [phone].
-  bool playerShowVolumeFor({required bool mornye, bool phone = false}) =>
-      switch (playerVolumeRow) {
-        'shown' => true,
-        'hidden' => false,
-        _ => mornye || !phone,
-      };
-
-  /// The volume row of a player that shows it unless hidden, as Mornye's.
-  bool get playerShowVolume => playerShowVolumeFor(mornye: true);
 
   bool shouldAutoHideLyricsControls({required bool accessibleNavigation}) =>
       autoHideLyricsControls &&
@@ -1225,8 +1201,6 @@ class AppSettings {
     String? playerMode,
     bool? playerShowPronunciation,
     bool? playerShowTranslation,
-
-    /// A choice of the volume row, stored as [playerVolumeRow].
     bool? playerShowVolume,
     bool? playerShowLyricSnippet,
     bool? playerLyricSnippetTranslation,
@@ -1513,11 +1487,7 @@ class AppSettings {
           playerShowPronunciation ?? this.playerShowPronunciation,
       playerShowTranslation:
           playerShowTranslation ?? this.playerShowTranslation,
-      playerVolumeRow: switch (playerShowVolume) {
-        true => 'shown',
-        false => 'hidden',
-        null => playerVolumeRow,
-      },
+      playerShowVolume: playerShowVolume ?? this.playerShowVolume,
       playerShowLyricSnippet:
           playerShowLyricSnippet ?? this.playerShowLyricSnippet,
       playerLyricSnippetTranslation:

@@ -790,10 +790,9 @@ void main() {
       expect(playing.title, idle.title);
       expect(playing.toolbar, idle.toolbar);
       // The toolbar sits on the row in both styles. Mornye sets its title and
-      // timeline lower, where the reference phone has them; a Material phone
-      // has no volume row under its transport.
+      // timeline lower, where the reference phone has them.
       expect(915 - idle.toolbar.bottom, 36);
-      expect(idle.title.top, closeTo(mornye ? 568 : 557, 0.5));
+      expect(idle.title.top, closeTo(mornye ? 568 : 509, 0.5));
       expect(tester.takeException(), isNull);
     });
   }
@@ -7437,7 +7436,7 @@ void main() {
     }
   }
 
-  testWidgets('a Material phone shows the volume only once chosen', (
+  testWidgets('a Material phone shows the volume until its menu hides it', (
     tester,
   ) async {
     await pumpNowPlaying(
@@ -7447,17 +7446,17 @@ void main() {
     );
     mediaItems.add(item('first'));
     await settlePlayer(tester);
-    expect(find.byType(PlayerVolumeControl), findsNothing);
+    expect(find.byType(PlayerVolumeControl), findsOneWidget);
 
     await tester.tap(findAppIcon(Icons.more_vert));
     await settlePlayer(tester);
     // The menu comes in separate runs: song, view, playback, other app.
     expect(find.byType(AppSheetOptions), findsNWidgets(4));
     expect(find.byType(SettingsItem), findsNothing);
-    await tester.ensureVisible(find.text('Show volume'));
-    await tester.tap(find.text('Show volume'));
+    await tester.ensureVisible(find.text('Hide volume'));
+    await tester.tap(find.text('Hide volume'));
     await settlePlayer(tester);
-    expect(find.byType(PlayerVolumeControl), findsOneWidget);
+    expect(find.byType(PlayerVolumeControl), findsNothing);
     expect(tester.takeException(), isNull);
   });
 

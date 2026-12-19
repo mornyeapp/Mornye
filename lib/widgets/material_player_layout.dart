@@ -610,12 +610,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                 padding: EdgeInsets.only(top: compact ? 8 : 12),
                 child:
                     ref.watch(
-                      settingsProvider.select(
-                        (s) => s.playerShowVolumeFor(
-                          mornye: false,
-                          phone: materialPhone(context),
-                        ),
-                      ),
+                      settingsProvider.select((s) => s.playerShowVolume),
                     )
                     ? const PlayerVolumeControl()
                     : null,
