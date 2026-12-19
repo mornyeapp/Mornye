@@ -1374,7 +1374,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         connected: true,
         children: [
           SettingsPreviewRow(
-            height: 104,
+            height: LibraryOpenViewPreview.height,
             child: LibraryOpenViewPreview(view: _openingView),
           ),
           _defaultViewRow(),
@@ -1386,7 +1386,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         connected: true,
         children: [
           SettingsPreviewRow(
-            height: 76,
+            height: SongQualityLabelPreview.height,
             child: SongQualityLabelPreview(
               mode: settings.libraryQualityLabelMode,
             ),
@@ -1400,7 +1400,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         connected: true,
         children: [
           SettingsPreviewRow(
-            height: 76,
+            height: AlbumRowPreview.height,
             child: AlbumRowPreview(
               showFormat: settings.showAlbumTrackFormat,
               time: settings.albumTrackTime,
@@ -1416,7 +1416,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         connected: true,
         children: [
           SettingsPreviewRow(
-            height: 60,
+            height: ArtistPicturesPreview.height,
             child: ArtistPicturesPreview(on: settings.libraryArtistPictures),
           ),
           _artistPicturesRow(subtitle: context.l10n.libraryArtistPicturesShort),
@@ -1431,7 +1431,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         connected: true,
         children: [
           SettingsPreviewRow(
-            height: 112,
+            height: SongTapPreview.height,
             child: SongTapPreview(
               plays: settings.librarySongTap == AppSettings.librarySongTapPlay,
             ),
@@ -1446,7 +1446,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
           connected: true,
           children: [
             SettingsPreviewRow(
-              height: 72,
+              height: QueueSwipePreview.height,
               child: QueueSwipePreview(on: settings.swipeToQueue),
             ),
             _swipeRow(),
@@ -1466,7 +1466,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
               key: const ValueKey('mark-preview'),
               visible: on,
               child: SettingsPreviewRow(
-                height: 76,
+                height: InLibraryMarkPreview.height,
                 child: InLibraryMarkPreview(
                   on: settings.localLibraryShowDuplicates,
                 ),
