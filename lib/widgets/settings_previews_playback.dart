@@ -53,6 +53,10 @@ class _Pen {
   Color get accentFill => scheme.primaryContainer;
   Color get fill => scheme.surfaceContainerHighest;
 
+  /// The bar's selected pill and what sits on it.
+  Color get chosen => scheme.secondaryContainer;
+  Color get onChosen => scheme.onSecondaryContainer;
+
   @override
   bool operator ==(Object other) =>
       other is _Pen &&
@@ -1669,7 +1673,7 @@ void _paintRadioTab(Canvas canvas, Size size, _Mix mix, _Pen pen) {
   );
   canvas.drawRRect(
     RRect.fromRectAndRadius(pill, Radius.circular(pill.height / 2)),
-    Paint()..color = pen.strong,
+    Paint()..color = pen.chosen,
   );
   final y = bar.center.dy;
   _glyph(
@@ -1677,14 +1681,14 @@ void _paintRadioTab(Canvas canvas, Size size, _Mix mix, _Pen pen) {
     Icons.home,
     Offset(pill.left + pad + icon / 2, y),
     icon,
-    pen.ground,
+    pen.onChosen,
   );
   final labelLeft = pill.left + pad + icon + labelGap;
   _line(
     canvas,
     Offset(labelLeft, y),
     Offset(labelLeft + label, y),
-    pen.ground,
+    pen.onChosen,
     3,
   );
   final slot = (bar.right - inset - pill.right) / (2 + radio);

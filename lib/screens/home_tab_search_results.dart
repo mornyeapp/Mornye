@@ -826,7 +826,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
                   icon: const Icon(Icons.sort, size: 18),
                   style: TextButton.styleFrom(
                     foregroundColor: sorted
-                        ? colorScheme.onSurface
+                        ? colorScheme.primary
                         : colorScheme.onSurfaceVariant,
                     padding: const EdgeInsets.symmetric(horizontal: 12),
                   ),
