@@ -332,8 +332,9 @@ void main() {
         ),
       );
       final slider = find.byKey(const ValueKey('player-cover-size-slider'));
-      if (phone && style == 'fullscreen') {
-        // A phone hides the size until the card cover is chosen.
+      if (style == 'fullscreen') {
+        // Material hides the size until the card cover is chosen; a tablet
+        // used to keep it greyed out on one long page.
         await tester.pumpAndSettle();
         expect(
           find.byKey(
@@ -353,17 +354,12 @@ void main() {
       await tester.pumpAndSettle();
       final row = tester.widget<AppSlider>(slider);
       expect(row.value, 1);
-      if (style == 'default') {
-        row.onChanged!(0.5);
-        await tester.pump();
-        expect(container.read(settingsProvider).playerCoverSize, 1);
-        row.onChangeEnd!(0.5);
-        await tester.pumpAndSettle();
-        expect(container.read(settingsProvider).playerCoverSize, 0.5);
-      } else {
-        expect(row.onChanged, isNull);
-        expect(row.onChangeEnd, isNull);
-      }
+      row.onChanged!(0.5);
+      await tester.pump();
+      expect(container.read(settingsProvider).playerCoverSize, 1);
+      row.onChangeEnd!(0.5);
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).playerCoverSize, 0.5);
       final l10n = AppLocalizations.of(tester.element(slider));
       expect(
         SettingsSearchCatalog(l10n).playback.where(

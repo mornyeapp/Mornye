@@ -356,23 +356,20 @@ void main() {
     expect(find.text('240'), findsOneWidget);
   });
 
-  testWidgets('a phone states the library in a group box, with the folders\' '
-      'shares once several hold songs', (tester) async {
+  testWidgets('a phone states the library in a group box, without a bar of '
+      'unnamed folder shares', (tester) async {
     final container = await _pump(tester, const LibrarySettingsPage());
     final box = find.ancestor(
       of: find.text('120'),
       matching: find.byType(SettingsGroup),
     );
     expect(box, findsOneWidget);
-    // One folder is the whole library, so a bar would say nothing.
     expect(find.byType(StorageShareBar), findsNothing);
 
+    // The folders are listed on another page, so a bar here names nothing.
     (container.read(localLibraryProvider.notifier) as _Library).addFolder(40);
     await tester.pumpAndSettle();
-    expect(
-      tester.widget<StorageShareBar>(find.byType(StorageShareBar)).shares,
-      [0.75, 0.25],
-    );
+    expect(find.byType(StorageShareBar), findsNothing);
   });
 
   testWidgets('Mornye keeps the single Local Library page on a phone', (

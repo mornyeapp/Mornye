@@ -16,6 +16,7 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_desktop_fakes.dart';
@@ -278,7 +279,9 @@ void main() {
 
   for (final (label, mornye, size, subtitles) in [
     ('Material phone', false, const Size(400, 2400), false),
-    ('Material tablet', false, const Size(900, 2400), true),
+    // A tablet used to keep the subtitles; it now lists titles as a phone.
+    ('Material tablet', false, const Size(900, 2400), false),
+    ('Material tablet in portrait', false, const Size(800, 2400), false),
     ('Mornye phone', true, const Size(400, 2400), false),
   ]) {
     testWidgets('$label: category rows ${subtitles ? 'keep' : 'drop'} '
@@ -290,7 +293,8 @@ void main() {
         size: size,
       );
       final l10n = _l10n(tester);
-      expect(find.text(l10n.settingsAppearance), findsOneWidget);
+      // Beside the categories, the open Appearance page repeats the name.
+      expect(find.text(l10n.settingsAppearance), findsWidgets);
       expect(
         find.text(l10n.settingsAppearanceSubtitle),
         subtitles ? findsOneWidget : findsNothing,
@@ -306,15 +310,14 @@ void main() {
   testWidgets('Material phone: the profile is one quiet card', (tester) async {
     await _pump(tester, settings: const AppSettings(), asPage: true);
     final l10n = _l10n(tester);
+    // The card takes the fill of the category groups below it.
     final card = find.ancestor(
       of: find.text(l10n.profileSetUp),
       matching: find.byWidgetPredicate(
         (widget) =>
             widget is Material &&
             widget.color ==
-                Theme.of(
-                  tester.element(find.byType(SettingsTab)),
-                ).colorScheme.surfaceContainerLow,
+                settingsGroupColor(tester.element(find.byType(SettingsTab))),
       ),
     );
     expect(card, findsOneWidget);

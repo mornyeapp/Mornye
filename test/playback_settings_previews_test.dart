@@ -446,33 +446,40 @@ void main() {
     expect(episodes.download, isTrue);
   });
 
-  for (final (name, mornye, size) in [
-    ('Mornye', true, _phone),
-    ('a tablet', false, _tablet),
-  ]) {
-    testWidgets('$name keeps the pages without drawings', (tester) async {
-      await _pump(
-        tester,
-        const PlaybackSettingsPage(),
-        mornye: mornye,
-        size: size,
-      );
-      expect(find.byType(NormalizationPreview), findsNothing);
-      expect(find.byType(RecentsStopPreview), findsNothing);
-      await _show(tester, find.text(_l10n.playbackStopWhenCleared));
-      expect(find.text(_l10n.playbackStopWhenClearedDescription), findsWidgets);
-      expect(find.text(_l10n.playbackStopWhenClearedHint), findsNothing);
+  testWidgets('Mornye keeps the pages without drawings', (tester) async {
+    await _pump(tester, const PlaybackSettingsPage(), mornye: true);
+    expect(find.byType(NormalizationPreview), findsNothing);
+    expect(find.byType(RecentsStopPreview), findsNothing);
+    await _show(tester, find.text(_l10n.playbackStopWhenCleared));
+    expect(find.text(_l10n.playbackStopWhenClearedDescription), findsWidgets);
+    expect(find.text(_l10n.playbackStopWhenClearedHint), findsNothing);
 
-      await _pump(
-        tester,
-        const PodcastsSettingsPage(),
-        mornye: mornye,
-        size: size,
-      );
-      expect(find.byType(RadioTabPreview), findsNothing);
-      expect(find.byType(EpisodesPreview), findsNothing);
-    });
-  }
+    await _pump(tester, const PodcastsSettingsPage(), mornye: true);
+    expect(find.byType(RadioTabPreview), findsNothing);
+    expect(find.byType(EpisodesPreview), findsNothing);
+  });
+
+  // A tablet used to keep Playback without drawings; it now shows the
+  // phone's parts with their drawings and short hints.
+  testWidgets('a tablet shows the drawings in Playback\'s parts', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const PlaybackSettingsPage(section: PlaybackSettingsSection.sound),
+      size: _tablet,
+    );
+    expect(find.byType(NormalizationPreview), findsOneWidget);
+    await _pump(
+      tester,
+      const PlaybackSettingsPage(section: PlaybackSettingsSection.controls),
+      size: _tablet,
+    );
+    expect(find.byType(RecentsStopPreview), findsOneWidget);
+    await _show(tester, find.text(_l10n.playbackStopWhenCleared));
+    expect(find.text(_l10n.playbackStopWhenClearedHint), findsWidgets);
+    expect(find.text(_l10n.playbackStopWhenClearedDescription), findsNothing);
+  });
 
   test('a Material catalog leaves out Mornye rows and finds fine volume', () {
     Set<String> labels({bool? mornye}) => {

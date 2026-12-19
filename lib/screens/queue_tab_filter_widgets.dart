@@ -1434,7 +1434,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           ],
         ),
         child: GestureDetector(
-          onTap: onTap,
+          // A phone's cell takes the tap in its own ink.
+          onTap: materialPhoneLayout(context) ? null : onTap,
           child: materialPhoneLayout(context)
               ? _phoneAlbumCell(
                   context,
@@ -1443,6 +1444,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                   coverUrl: coverUrl,
                   completeness: completeness,
                   cover: coverWidget ?? _albumPlaceholder(colorScheme),
+                  onTap: onTap,
                 )
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
@@ -1533,11 +1535,44 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     required String? coverUrl,
     required AlbumCompleteness? completeness,
     required Widget cover,
+    required VoidCallback onTap,
   }) {
     final theme = Theme.of(context);
     final supporting = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    // It gives under a press, as Home's shelf tiles do, and its page grows
+    // out of it.
+    return MornyeZoomSource(
+      radius: materialTileCoverRadius,
+      child: ExpressivePressable.builder(
+        builder: (context, pressed) => ShelfTileInk(
+          onTap: onTap,
+          onHighlightChanged: pressed,
+          borderRadius: BorderRadius.circular(materialTileCoverRadius),
+          child: _phoneAlbumCaption(
+            theme,
+            supporting,
+            albumName: albumName,
+            artistName: artistName,
+            coverUrl: coverUrl,
+            completeness: completeness,
+            cover: cover,
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _phoneAlbumCaption(
+    ThemeData theme,
+    TextStyle? supporting, {
+    required String albumName,
+    required String artistName,
+    required String? coverUrl,
+    required AlbumCompleteness? completeness,
+    required Widget cover,
+  }) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [

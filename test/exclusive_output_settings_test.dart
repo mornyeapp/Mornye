@@ -20,19 +20,25 @@ import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
 
+/// Playback, or one of its parts as Material shows it at every size; a
+/// given [container] keeps the settings of an earlier part.
 Future<ProviderContainer> _pumpPage(
   WidgetTester tester, {
   required bool mornye,
   AppSettings settings = const AppSettings(autoMix: true),
+  PlaybackSettingsSection? section,
+  ProviderContainer? container,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(1200, 1600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
-  final container = ProviderContainer(
-    overrides: [initialSettingsProvider.overrideWithValue(settings)],
-  );
-  addTearDown(container.dispose);
+  if (container == null) {
+    container = ProviderContainer(
+      overrides: [initialSettingsProvider.overrideWithValue(settings)],
+    );
+    addTearDown(container.dispose);
+  }
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -43,7 +49,7 @@ Future<ProviderContainer> _pumpPage(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const PlaybackSettingsPage(),
+        home: PlaybackSettingsPage(key: ValueKey(section), section: section),
       ),
     ),
   );
@@ -79,8 +85,24 @@ void main() {
       'Windows offers WASAPI exclusive mode ($mornye)',
       variant: TargetPlatformVariant.only(TargetPlatform.windows),
       (tester) async {
-        final container = await _pumpPage(tester, mornye: mornye);
+        final container = await _pumpPage(
+          tester,
+          mornye: mornye,
+          section: mornye ? null : PlaybackSettingsSection.upNext,
+        );
+        // Material has the output rows in Sound and AutoMix in Up next.
+        Future<void> part(PlaybackSettingsSection section) async {
+          if (mornye) return;
+          await _pumpPage(
+            tester,
+            mornye: false,
+            section: section,
+            container: container,
+          );
+        }
+
         expect(_switch(tester, 'AutoMix').enabled, isTrue);
+        await part(PlaybackSettingsSection.sound);
         const title = 'WASAPI exclusive mode';
         await _scrollTo(tester, find.text(title), 300);
         await tester.tap(find.text(title));
@@ -100,12 +122,19 @@ void main() {
         );
 
         // AutoMix needs a second deck, which the held device refuses.
+        await part(PlaybackSettingsSection.upNext);
         await _scrollTo(tester, find.text('AutoMix'), -300);
         expect(_switch(tester, 'AutoMix').enabled, isFalse);
         expect(_switch(tester, 'AutoMix').value, isFalse);
+        // A note follows the description: a paragraph in Mornye, a line in
+        // Material.
         expect(
           _switch(tester, 'AutoMix').subtitle,
-          endsWith('\n\nOff while exclusive output is on.'),
+          endsWith(
+            mornye
+                ? '\n\nOff while exclusive output is on.'
+                : '\nOff while exclusive output is on.',
+          ),
         );
         expect(
           _switch(tester, 'Gapless playback').subtitle,
@@ -153,7 +182,11 @@ void main() {
     'Linux offers direct ALSA output with a device choice',
     variant: TargetPlatformVariant.only(TargetPlatform.linux),
     (tester) async {
-      final container = await _pumpPage(tester, mornye: false);
+      final container = await _pumpPage(
+        tester,
+        mornye: false,
+        section: PlaybackSettingsSection.sound,
+      );
       const title = 'Direct ALSA output';
       await _scrollTo(tester, find.text(title), 300);
       expect(find.text('Output device'), findsNothing);
@@ -169,7 +202,11 @@ void main() {
     'Windows offers Dolby Atmos through Windows',
     variant: TargetPlatformVariant.only(TargetPlatform.windows),
     (tester) async {
-      final container = await _pumpPage(tester, mornye: false);
+      final container = await _pumpPage(
+        tester,
+        mornye: false,
+        section: PlaybackSettingsSection.sound,
+      );
       const title = 'Dolby Atmos through Windows';
       await _scrollTo(tester, find.text(title), 300);
       expect(_switch(tester, title).value, isTrue);

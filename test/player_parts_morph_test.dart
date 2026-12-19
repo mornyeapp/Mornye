@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,6 +22,7 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/material_player_layout.dart';
 import 'package:mornye/widgets/mini_player.dart';
+import 'package:mornye/widgets/player_underlay.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -66,6 +68,8 @@ Widget _app(
   required bool square,
   Stream<MediaItem?>? songs,
   List<MediaItem> queue = const [],
+  bool underlay = false,
+  bool reduceMotion = false,
 }) => ProviderScope(
   overrides: [
     currentMediaItemProvider.overrideWithBuild(
@@ -100,22 +104,63 @@ Widget _app(
     navigatorObservers: [routes],
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
-    home: Scaffold(
-      body: Align(
-        alignment: Alignment.bottomCenter,
-        child: FloatingChrome(
-          child: const Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              SizedBox(height: FloatingChrome.gap),
-              MiniPlayer(floating: true, bottomPadding: FloatingChrome.gap),
-            ],
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+      child: child!,
+    ),
+    home: Builder(
+      builder: (context) {
+        final chrome = Align(
+          alignment: Alignment.bottomCenter,
+          child: FloatingChrome(
+            child: const Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(height: FloatingChrome.gap),
+                MiniPlayer(floating: true, bottomPadding: FloatingChrome.gap),
+              ],
+            ),
           ),
-        ),
-      ),
+        );
+        if (!underlay) return Scaffold(body: chrome);
+        return PlayerUnderlay(
+          enabled: false,
+          child: Scaffold(body: Stack(children: [const _Page(), chrome])),
+        );
+      },
     ),
   ),
 );
+
+const _pageKey = ValueKey('page-behind');
+var _pageBuilds = 0;
+
+/// The page behind the player, which counts its builds.
+class _Page extends StatelessWidget {
+  const _Page();
+
+  @override
+  Widget build(BuildContext context) {
+    _pageBuilds++;
+    return ListView(
+      key: _pageKey,
+      children: [for (var i = 0; i < 12; i++) ListTile(title: Text('Row $i'))],
+    );
+  }
+}
+
+/// How far the page behind has shrunk: its drawn width over the screen's.
+/// Under a player at rest the page is offstage, but keeps its place.
+double _pageScale(WidgetTester tester) {
+  final box = tester.renderObject<RenderBox>(
+    find.byKey(_pageKey, skipOffstage: false),
+  );
+  final rect = MatrixUtils.transformRect(
+    box.getTransformTo(null),
+    Offset.zero & box.size,
+  );
+  return rect.width / box.size.width;
+}
 
 /// How much of what [finder] paints shows: the fades above it, under the
 /// card's fill where the page still wears it.
@@ -153,6 +198,12 @@ Finder _oneTitle(WidgetTester tester, Finder copy, Finder page, double open) {
     reason: 'title at $open',
   );
   return copyShows > pageShows ? copy : page;
+}
+
+/// Waits for the mini player the first song brings in to be in place.
+Future<void> _arrive(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump(const Duration(milliseconds: 500));
 }
 
 /// The width of the player's cover as drawn.
@@ -195,7 +246,7 @@ void main() {
       addTearDown(tester.view.reset);
       final routes = _Routes();
       await tester.pumpWidget(_app(routes, square: square));
-      await tester.pump(const Duration(milliseconds: 500));
+      await _arrive(tester);
       final screen = Offset.zero & tester.view.physicalSize / 3;
 
       final page = find.byType(NowPlayingScreen);
@@ -332,7 +383,7 @@ void main() {
     addTearDown(tester.view.reset);
     final routes = _Routes();
     await tester.pumpWidget(_app(routes, square: false));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final screen = Offset.zero & tester.view.physicalSize / 3;
     final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
 
@@ -446,7 +497,7 @@ void main() {
       addTearDown(tester.view.reset);
       final routes = _Routes();
       await tester.pumpWidget(_app(routes, square: true));
-      await tester.pump(const Duration(milliseconds: 500));
+      await _arrive(tester);
       final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
       final page = find.byType(NowPlayingScreen);
 
@@ -492,7 +543,7 @@ void main() {
     addTearDown(tester.view.reset);
     final routes = _Routes();
     await tester.pumpWidget(_app(routes, square: true));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
     final bar = Offset(mini.left + 120, mini.center.dy);
     final page = find.byType(NowPlayingScreen);
@@ -534,7 +585,7 @@ void main() {
     addTearDown(tester.view.reset);
     final routes = _Routes();
     await tester.pumpWidget(_app(routes, square: false));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final screen = Offset.zero & tester.view.physicalSize / 3;
     final mini = tester.getRect(find.byType(MiniPlayer));
     await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
@@ -632,7 +683,7 @@ void main() {
     addTearDown(tester.view.reset);
     final routes = _Routes();
     await tester.pumpWidget(_app(routes, square: true));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final mini = tester.getRect(find.byType(MiniPlayer));
     await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
     await tester.pumpAndSettle();
@@ -688,7 +739,7 @@ void main() {
     addTearDown(tester.view.reset);
     final routes = _Routes();
     await tester.pumpWidget(_app(routes, square: false));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final mini = tester.getRect(find.byType(MiniPlayer));
     await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
     await tester.pumpAndSettle();
@@ -734,7 +785,7 @@ void main() {
         queue: const [_song, next],
       ),
     );
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final screen = Offset.zero & tester.view.physicalSize / 3;
     final mini = tester.getRect(find.byType(MiniPlayer));
     await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
@@ -769,5 +820,142 @@ void main() {
     await tester.pumpAndSettle();
     expect(tester.getRect(title).top, lessThan(screen.height * 0.8));
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the page behind a phone player recedes with it on every '
+      'driver, without building again', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final routes = _Routes();
+    await tester.pumpWidget(_app(routes, square: false, underlay: true));
+    await _arrive(tester);
+    final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
+    final bar = Offset(mini.left + 120, mini.center.dy);
+    expect(_pageScale(tester), 1);
+    _pageBuilds = 0;
+    var frames = 0;
+
+    // The page is 6% smaller under a full player, in step with it.
+    void inStep() {
+      final route = routes.last as NowPlayingRoute?;
+      final open = route?.morphFrame?.open;
+      // A player gone leaves the page whole, whatever it drew last.
+      if (open == null || route!.navigator == null) return;
+      frames++;
+      expect(
+        _pageScale(tester),
+        closeTo(1 - 0.06 * open.clamp(0.0, 1.0), 1e-6),
+        reason: 'at $open',
+      );
+    }
+
+    Future<void> follow(Future<void> Function() step) async {
+      for (var frame = 0; frame < 80; frame++) {
+        await step();
+        inStep();
+      }
+      await tester.pumpAndSettle();
+      inStep();
+    }
+
+    Future<void> tick() => tester.pump(const Duration(milliseconds: 16));
+
+    await tester.tapAt(bar);
+    await follow(tick);
+    final route = routes.last! as NowPlayingRoute;
+    route.navigator!.pop();
+    await follow(tick);
+    expect(_pageScale(tester), 1);
+
+    // Back, held part way and let go.
+    await tester.tapAt(bar);
+    await tester.pumpAndSettle();
+    Future<void> back(String method, [double? progress]) =>
+        tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          'flutter/backgesture',
+          const StandardMethodCodec().encodeMethodCall(
+            MethodCall(
+              method,
+              progress == null
+                  ? null
+                  : {
+                      'touchOffset': [5.0, 400.0],
+                      'progress': progress,
+                      'swipeEdge': 0,
+                    },
+            ),
+          ),
+          (_) {},
+        );
+    await back('startBackGesture', 0);
+    for (var step = 1; step <= 10; step++) {
+      await back('updateBackGestureProgress', step / 20);
+      await tick();
+      inStep();
+    }
+    await back('commitBackGesture');
+    await follow(tick);
+    expect(_pageScale(tester), 1);
+
+    // A short drag up let go settles back, the page with it.
+    final short = await tester.startGesture(bar);
+    for (var step = 0; step < 4; step++) {
+      await short.moveBy(const Offset(0, -8));
+      await tick();
+      inStep();
+    }
+    await tester.pump(const Duration(milliseconds: 300));
+    await short.up();
+    await tester.pumpAndSettle();
+    expect(NowPlayingRoute.growth.value, 0);
+    expect(_pageScale(tester), 1);
+
+    // A drag up out of the card, and a drag down on the player.
+    final up = await tester.startGesture(bar);
+    await follow(() async {
+      await up.moveBy(const Offset(0, -12));
+      await tick();
+    });
+    await up.up();
+    await follow(tick);
+    final down = await tester.startGesture(const Offset(180, 300));
+    for (var step = 0; step < 50; step++) {
+      await down.moveBy(const Offset(0, 12));
+      await tick();
+      inStep();
+    }
+    await down.up();
+    await follow(tick);
+    expect(routes.last!.isActive, isFalse);
+    expect(_pageScale(tester), 1);
+    expect(frames, greaterThan(60));
+    expect(_pageBuilds, 0);
+  });
+
+  testWidgets('reduced motion leaves the page behind the player as it is', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final routes = _Routes();
+    await tester.pumpWidget(
+      _app(routes, square: false, underlay: true, reduceMotion: true),
+    );
+    await _arrive(tester);
+    final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
+    await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(NowPlayingRoute.growth.value, 0);
+    }
+    (routes.last! as NowPlayingRoute).navigator!.pop();
+    for (var frame = 0; frame < 20; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(NowPlayingRoute.growth.value, 0);
+    }
+    await tester.pumpAndSettle();
+    expect(_pageScale(tester), 1);
   });
 }

@@ -11,28 +11,30 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/motion/selection_shift.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
-export 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+export 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialRefreshedLayout, materialWideLayout;
 
 /// How a [TrackCard] paints its container.
 enum TrackCardStyle {
   /// Filled card surface: the Library, the download queue, history, and the
-  /// song lists of a Material phone or computer.
+  /// song lists of the Material style.
   filled,
 
-  /// Transparent container: Mornye song lists, a Material tablet's lists,
-  /// and rows inside a surface that is already filled.
+  /// Transparent container: Mornye song lists and rows inside a surface
+  /// that is already filled.
   flat,
 }
 
 /// The style of a song row under a collection's header (album, playlist,
-/// mix): filled on a Material phone or computer, where a [TrackCardSegment]
-/// joins the rows as in the Library, and flat elsewhere.
+/// mix): filled in the Material style at any size, where a
+/// [TrackCardSegment] joins the rows as in the Library, and flat elsewhere.
 TrackCardStyle collectionTrackCardStyle(BuildContext context) =>
-    !context.isMornye && (isDesktopPlatform || materialPhoneLayout(context))
+    materialRefreshedLayout(context)
     ? TrackCardStyle.filled
     : TrackCardStyle.flat;
 
@@ -367,7 +369,7 @@ class TrackCard extends StatelessWidget {
     if (context.isMornye) return _buildCard(context);
     // A selected current row keeps the app's selection fill, so a
     // selection reads as one colour.
-    return _CurrentTrackArtworkTheme(
+    return CurrentTrackArtworkTheme(
       current: isCurrent && !isSelected,
       child: Builder(builder: _buildCard),
     );
@@ -514,80 +516,87 @@ class TrackCard extends StatelessWidget {
             constraints: singleLine
                 ? BoxConstraints(minHeight: tokens.minTouchTarget)
                 : null,
-            child: Row(
-              children: [
-                if (isSelectionMode) ...[
-                  Semantics(
-                    checked: isSelected,
-                    label: isSelected
-                        ? context.l10n.a11yDeselectTrack
-                        : context.l10n.a11ySelectTrack,
-                    child: AnimatedSelectionCheckbox(
-                      selected: isSelected,
-                      colorScheme: colorScheme,
-                      size: 24,
+            child: SelectionShift(
+              selecting: isSelectionMode,
+              width: 24 + tokens.gapMd,
+              child: Row(
+                children: [
+                  if (isSelectionMode) ...[
+                    Semantics(
+                      checked: isSelected,
+                      label: isSelected
+                          ? context.l10n.a11yDeselectTrack
+                          : context.l10n.a11ySelectTrack,
+                      child: AnimatedSelectionCheckbox(
+                        selected: isSelected,
+                        colorScheme: colorScheme,
+                        size: 24,
+                      ),
                     ),
+                    SizedBox(width: tokens.gapMd),
+                  ],
+                  DefaultTextStyle.merge(
+                    style: supportingStyle,
+                    child: rowLeading,
                   ),
                   SizedBox(width: tokens.gapMd),
-                ],
-                DefaultTextStyle.merge(
-                  style: supportingStyle,
-                  child: rowLeading,
-                ),
-                SizedBox(width: tokens.gapMd),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (titleBadges.isEmpty && durationLabel == null)
-                        titleText
-                      else
-                        Row(
-                          children: [
-                            Flexible(child: titleText),
-                            for (final badge in titleBadges) ...[
-                              const SizedBox(width: 6),
-                              badge,
-                            ],
-                            if (durationLabel case final label?) ...[
-                              SizedBox(width: tokens.gapSm),
-                              Text(
-                                label,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: supportingStyle.color,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (titleBadges.isEmpty && durationLabel == null)
+                          titleText
+                        else
+                          Row(
+                            children: [
+                              Flexible(child: titleText),
+                              for (final badge in titleBadges) ...[
+                                const SizedBox(width: 6),
+                                badge,
+                              ],
+                              if (durationLabel case final label?) ...[
+                                SizedBox(width: tokens.gapSm),
+                                Text(
+                                  label,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: supportingStyle.color,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
-                              ),
+                              ],
                             ],
-                          ],
-                        ),
-                      if (subtitle != null) ...[
-                        _subtitleGap,
-                        DefaultTextStyle.merge(
-                          style: supportingStyle,
-                          child: subtitle!,
-                        ),
+                          ),
+                        if (subtitle != null) ...[
+                          _subtitleGap,
+                          DefaultTextStyle.merge(
+                            style: supportingStyle,
+                            child: subtitle!,
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                if (current) ...[
-                  SizedBox(width: tokens.gapSm),
-                  NowPlayingIndicator(playing: isPlaying, color: contentColor),
+                  if (current) ...[
+                    SizedBox(width: tokens.gapSm),
+                    NowPlayingIndicator(
+                      playing: isPlaying,
+                      color: contentColor,
+                    ),
+                  ],
+                  if (trailing != null && !isSelectionMode) ...[
+                    SizedBox(width: tokens.gapSm),
+                    // Mornye rows never fill with a content colour and keep
+                    // their ambient theme.
+                    if (material)
+                      Theme(data: trailingTheme, child: trailing!)
+                    else
+                      trailing!,
+                  ],
                 ],
-                if (trailing != null && !isSelectionMode) ...[
-                  SizedBox(width: tokens.gapSm),
-                  // Mornye rows never fill with a content colour and keep
-                  // their ambient theme.
-                  if (material)
-                    Theme(data: trailingTheme, child: trailing!)
-                  else
-                    trailing!,
-                ],
-              ],
+              ),
             ),
           ),
         ],
@@ -657,18 +666,22 @@ class TrackCard extends StatelessWidget {
 /// in the tree either way, so the row's shape morph and ripple survive the
 /// switch, and it reads the player only while the row is current, so rows
 /// outside a [ProviderScope] still build.
-class _CurrentTrackArtworkTheme extends StatefulWidget {
-  const _CurrentTrackArtworkTheme({required this.current, required this.child});
+class CurrentTrackArtworkTheme extends StatefulWidget {
+  const CurrentTrackArtworkTheme({
+    super.key,
+    required this.current,
+    required this.child,
+  });
 
   final bool current;
   final Widget child;
 
   @override
-  State<_CurrentTrackArtworkTheme> createState() =>
+  State<CurrentTrackArtworkTheme> createState() =>
       _CurrentTrackArtworkThemeState();
 }
 
-class _CurrentTrackArtworkThemeState extends State<_CurrentTrackArtworkTheme> {
+class _CurrentTrackArtworkThemeState extends State<CurrentTrackArtworkTheme> {
   ProviderSubscription<String?>? _subscription;
   String? _artUri;
 
@@ -679,7 +692,7 @@ class _CurrentTrackArtworkThemeState extends State<_CurrentTrackArtworkTheme> {
   }
 
   @override
-  void didUpdateWidget(_CurrentTrackArtworkTheme oldWidget) {
+  void didUpdateWidget(CurrentTrackArtworkTheme oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.current != widget.current) _listen();
   }

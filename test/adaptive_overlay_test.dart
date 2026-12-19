@@ -100,8 +100,19 @@ void main() {
             final choiceIcons = tester
                 .widgetList<Icon>(icons('Choice'))
                 .toList();
-            expect(choiceIcons.length, selected ? 2 : 1);
-            for (var i = 0; i < choiceIcons.length; i++) {
+            // Material keeps the check's place in every choice row, hidden
+            // where it is not chosen, so a pick can ease it across.
+            expect(choiceIcons.length, selected || !mornye ? 2 : 1);
+            if (!mornye && !selected) {
+              final mark = tester.widget<AnimatedOpacity>(
+                find.descendant(
+                  of: row('Choice'),
+                  matching: find.byType(AnimatedOpacity),
+                ),
+              );
+              expect(mark.opacity, 0);
+            }
+            for (var i = 0; i < legacyIcons.length; i++) {
               expect(choiceIcons[i].icon, legacyIcons[i].icon);
               expect(choiceIcons[i].color, legacyIcons[i].color);
               expect(
@@ -204,11 +215,29 @@ void main() {
               tester.getSemantics(option(next)),
               isSemantics(isSelected: false, hasTapAction: true),
             );
+            // A phone keeps the check's place in every row, shown only in
+            // the chosen one, so a pick can ease it across.
             final checkmark = find.descendant(
-              of: find.byType(AppBottomSheet),
+              of: phone
+                  ? find.ancestor(
+                      of: option(initial),
+                      matching: find.byType(ListTile),
+                    )
+                  : find.byType(AppBottomSheet),
               matching: find.byIcon(check),
             );
             expect(checkmark, findsOneWidget);
+            if (phone) {
+              final shown = tester
+                  .widgetList<AnimatedOpacity>(
+                    find.descendant(
+                      of: find.byType(AppBottomSheet),
+                      matching: find.byType(AnimatedOpacity),
+                    ),
+                  )
+                  .where((mark) => mark.opacity > 0);
+              expect(shown, hasLength(1));
+            }
             expect(tester.widget<Icon>(checkmark).color, Colors.green);
             expect(tester.getSize(checkmark), Size.square(mornye ? 20 : 24));
             await tester.tap(option(next));

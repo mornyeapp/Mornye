@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
@@ -19,17 +20,17 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 
-/// The start inset of a Live radio heading, in line with the row titles. A
-/// Material phone sets it at the large title's 24, as Home does.
+/// The start inset of a Live radio heading, in line with the row titles. The
+/// refreshed Material look sets it at the large title's 24, as Home does.
 double radioHeadingInset(BuildContext context) =>
-    (materialPhoneLayout(context)
+    (materialRefreshedLayout(context)
         ? _phoneHeadingTextInset
         : connectedRunTitleInset) +
     radioPageInset(context);
 
-/// Where a shelf of the Radio tab's pages starts: the page margin on a
-/// Material phone, the heading's inset elsewhere.
-double radioShelfInset(BuildContext context) => materialPhoneLayout(context)
+/// Where a shelf of the Radio tab's pages starts: the page margin in the
+/// refreshed Material look, the heading's inset elsewhere.
+double radioShelfInset(BuildContext context) => materialRefreshedLayout(context)
     ? context.tokens.gapLg + radioPageInset(context)
     : radioHeadingInset(context);
 
@@ -42,27 +43,165 @@ const double _phoneSectionGap = 32;
 const double _phoneHeadingGap = 12;
 
 /// The style of a station, episode or book row: one box of a connected run
-/// on a Material phone, the collection row elsewhere.
+/// in the refreshed Material look, the collection row elsewhere.
 TrackCardStyle mediaRowStyle(BuildContext context) =>
-    materialPhoneLayout(context)
+    materialRefreshedLayout(context)
     ? TrackCardStyle.filled
     : collectionTrackCardStyle(context);
 
-/// The side of a media row's cover: 52 on a Material phone.
-double mediaRowCoverSize(BuildContext context) => materialPhoneLayout(context)
+/// The side of a media row's cover: 52 in the refreshed Material look.
+double mediaRowCoverSize(BuildContext context) =>
+    materialRefreshedLayout(context)
     ? materialRowCoverSize
     : context.tokens.coverList;
 
-/// The corners of a media row's cover: 10 on a Material phone.
+/// The corners of a media row's cover: 10 in the refreshed Material look.
 BorderRadius mediaRowCoverRadius(BuildContext context) =>
-    materialPhoneLayout(context)
+    materialRefreshedLayout(context)
     ? BorderRadius.circular(materialRowCoverRadius)
     : context.tokens.borderRadiusThumb;
 
+/// A page's search row, [row], held to a width you take in at a glance at
+/// the start of a refreshed wide pane; elsewhere as it is.
+Widget mediaSearchRowWidth(BuildContext context, Widget row) =>
+    materialWideLayout(context)
+    ? Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 600),
+          child: row,
+        ),
+      )
+    : row;
+
+/// The side a pane of [width] needs before a run of media rows splits into
+/// two columns side by side.
+const double mediaRowColumnsWidth = 840;
+
+/// How many columns of rows a refreshed Material pane of [width] holds.
+int mediaRowColumns(BuildContext context, double width) =>
+    materialWideLayout(context) && width >= mediaRowColumnsWidth ? 2 : 1;
+
+/// [count] rows of one list as connected runs: one run on a phone or a
+/// narrow pane, two runs side by side once the pane is wide. A short list
+/// fills the first column before the second, so it still reads down; an
+/// [across] list (a long or paged one) is built as it scrolls, two rows at
+/// a time.
+class MediaRowColumns extends StatelessWidget {
+  const MediaRowColumns({
+    super.key,
+    required this.count,
+    required this.itemBuilder,
+    this.itemKey,
+    this.inset = 0,
+    this.across = false,
+  });
+
+  final int count;
+  final IndexedWidgetBuilder itemBuilder;
+
+  /// Keeps each row's element with its item as the list changes.
+  final Key Function(int index)? itemKey;
+
+  /// Space on both sides of the runs, past their own margin.
+  final double inset;
+
+  /// Two columns read across, row by row, and build lazily.
+  final bool across;
+
+  /// How far a column reaches under its neighbour's margin, so the runs
+  /// stand the page margin apart, not twice it.
+  static const double _columnBleed = 8;
+
+  Widget _row(BuildContext context, int index, int at, int of) =>
+      TrackCardSegment.at(
+        key: itemKey?.call(index),
+        index: at,
+        count: of,
+        child: itemBuilder(context, index),
+      );
+
+  /// Two halves side by side, each reaching under the other's margin.
+  static Widget _halves(double width, List<Widget> halves) => Row(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    children: [
+      for (final (column, half) in halves.indexed)
+        Expanded(
+          child: OverflowBox(
+            fit: OverflowBoxFit.deferToChild,
+            alignment: column == 0
+                ? AlignmentDirectional.topStart
+                : AlignmentDirectional.topEnd,
+            minWidth: width / 2 + _columnBleed,
+            maxWidth: width / 2 + _columnBleed,
+            child: half,
+          ),
+        ),
+    ],
+  );
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+    padding: EdgeInsets.symmetric(horizontal: inset),
+    sliver: SliverLayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.crossAxisExtent;
+        if (mediaRowColumns(context, width) == 1) {
+          return SliverList.builder(
+            itemCount: count,
+            itemBuilder: (context, index) => _row(context, index, index, count),
+          );
+        }
+        if (across) {
+          // Column 0 holds the even rows, column 1 the odd ones.
+          final rows = (count + 1) ~/ 2;
+          return SliverList.builder(
+            itemCount: rows,
+            itemBuilder: (context, row) => _halves(width, [
+              for (var column = 0; column < 2; column++)
+                if (row * 2 + column < count)
+                  _row(
+                    context,
+                    row * 2 + column,
+                    row,
+                    (count - column + 1) ~/ 2,
+                  )
+                else
+                  const SizedBox.shrink(),
+            ]),
+          );
+        }
+        final perColumn = (count + 1) ~/ 2;
+        return SliverToBoxAdapter(
+          child: _halves(width, [
+            for (var column = 0; column < 2; column++)
+              Column(
+                children: [
+                  for (
+                    var index = column * perColumn;
+                    index < math.min(count, (column + 1) * perColumn);
+                    index++
+                  )
+                    _row(
+                      context,
+                      index,
+                      index - column * perColumn,
+                      math.min(perColumn, count - column * perColumn),
+                    ),
+                ],
+              ),
+          ]),
+        );
+      },
+    ),
+  );
+}
+
 /// A section heading of the Radio tab's pages and the media pages they
-/// open. A Material phone sets it as Home does: the large title's margin,
-/// 32 above and 12 to the content, and a heading that opens the whole list
-/// is a button ending in a chevron. Elsewhere it is a [RadioSectionHeading].
+/// open. The refreshed Material look sets it as Home does: the large title's
+/// margin, 32 above and 12 to the content, and a heading that opens the
+/// whole list is a button ending in a chevron. Elsewhere it is a
+/// [RadioSectionHeading].
 class MediaSectionHeading extends StatelessWidget {
   const MediaSectionHeading({
     super.key,
@@ -77,7 +216,7 @@ class MediaSectionHeading extends StatelessWidget {
   final VoidCallback? onShowAll;
   final Widget? trailing;
 
-  /// See [RadioSectionHeading.inset]; a Material phone keeps the margin.
+  /// See [RadioSectionHeading.inset]; the refreshed look keeps the margin.
   final double? inset;
 
   /// See [RadioSectionHeading.first].
@@ -85,7 +224,7 @@ class MediaSectionHeading extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (!materialPhoneLayout(context)) {
+    if (!materialRefreshedLayout(context)) {
       return RadioSectionHeading(
         title: title,
         onShowAll: this.onShowAll,
@@ -356,9 +495,9 @@ class RadioDirectoryErrorView extends StatelessWidget {
         action: retry,
       );
     }
-    // A phone says a section's failure in the shared notice, at the rows'
-    // margin, with its reason and Retry.
-    if (materialPhoneLayout(context)) {
+    // The refreshed look says a section's failure in the shared notice, at
+    // the rows' margin, with its reason and Retry.
+    if (materialRefreshedLayout(context)) {
       return Padding(
         padding: EdgeInsets.symmetric(
           horizontal: context.tokens.gapLg + radioPageInset(context),
@@ -400,8 +539,8 @@ class RadioDirectoryErrorView extends StatelessWidget {
   }
 }
 
-/// A section with nothing in it yet, on a Material phone: one boxed row with
-/// a glyph, a short title and how to fill it, in place of the rows.
+/// A section with nothing in it yet, in the refreshed Material look: one
+/// boxed row with a glyph, a short title and how to fill it.
 class MediaEmptyNote extends StatelessWidget {
   const MediaEmptyNote({
     super.key,
@@ -611,33 +750,41 @@ class RadioStationSkeleton extends StatelessWidget {
     final first = index == 0;
     final last = index == count - 1;
     return Container(
-      // The margin, fill and corners of a [TrackCardSegment] row.
-      margin: EdgeInsets.fromLTRB(
-        tokens.gapLg,
-        first ? tokens.gapXs : 1,
-        tokens.gapLg,
-        last ? tokens.gapXs : 1,
-      ),
+      // The margin, fill and corners of a [TrackCardSegment] row, of the
+      // run it sits in when it is one.
+      margin:
+          TrackCardSegment.marginOf(context) ??
+          EdgeInsets.fromLTRB(
+            tokens.gapLg,
+            first ? tokens.gapXs : 1,
+            tokens.gapLg,
+            last ? tokens.gapXs : 1,
+          ),
       padding: EdgeInsets.all(tokens.gapMd),
       decoration: BoxDecoration(
         color: fill,
-        borderRadius: connectedRowRadius(context, first: first, last: last),
+        borderRadius:
+            TrackCardSegment.radiusOf(context) ??
+            connectedRowRadius(context, first: first, last: last),
       ),
       child: row,
     );
   }
 }
 
-/// [count] loading station rows as a sliver.
-Widget radioStationSkeletonSliver(BuildContext context, {int count = 6}) =>
-    SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
-      sliver: SliverList.builder(
-        itemCount: count,
-        itemBuilder: (context, index) =>
-            RadioStationSkeleton(index: index, count: count),
-      ),
-    );
+/// [count] loading station rows as a sliver, in the columns of the rows
+/// they stand for: [across] as a long list's.
+Widget radioStationSkeletonSliver(
+  BuildContext context, {
+  int count = 6,
+  bool across = false,
+}) => MediaRowColumns(
+  inset: radioPageInset(context),
+  count: count,
+  across: across,
+  itemBuilder: (context, index) =>
+      RadioStationSkeleton(index: index, count: count),
+);
 
 /// A loading genre or country row of a Mornye computer, in the measures of
 /// its plain row: 44 pt, a 16 pt glyph, two lines and a hairline.

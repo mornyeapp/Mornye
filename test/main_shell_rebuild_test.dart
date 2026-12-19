@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/settings.dart';
@@ -34,6 +35,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
@@ -912,9 +914,11 @@ void main() {
       mornye: false,
       size: _portraitTablet,
     );
-    final bar = find.byType(ExpressiveNavigationBar);
+    // A tablet floats the phone's bar, which names every destination in a
+    // tooltip.
+    final bar = find.byType(FloatingNavigationBar);
     Finder destination(String label) =>
-        find.descendant(of: bar, matching: find.text(label));
+        find.descendant(of: bar, matching: findByTooltip(label));
     final settings = ProviderScope.containerOf(
       tester.element(find.byType(MainShell)),
     ).read(settingsProvider.notifier);
@@ -1113,226 +1117,264 @@ void main() {
     });
   }
 
-  Future<void> checkBarFills(
-    WidgetTester tester, {
-    required bool blur,
-    bool translucent = false,
-  }) async {
-    final a = ColorScheme.fromSeed(
-      seedColor: Colors.teal,
-      brightness: Brightness.dark,
-    );
-    final next = ColorScheme.fromSeed(
-      seedColor: Colors.red,
-      brightness: Brightness.dark,
-    );
-    final b = translucent
-        ? next.copyWith(surface: next.surface.withValues(alpha: 0.6))
-        : next;
-    PlayerArtworkTheme.debugPalette = _Palette({
-      '/covers/a.jpg': a,
-      '/covers/b.jpg': b,
-    });
-    addTearDown(() => PlayerArtworkTheme.debugPalette = null);
-    final items = StreamController<MediaItem?>.broadcast();
-    addTearDown(items.close);
-    // A tablet keeps the artwork-tinted bar; phones float in the app scheme.
-    await pumpShell(
-      tester,
-      desktop: false,
-      mornye: false,
-      size: _portraitTablet,
-      items: items.stream,
-      settings: AppSettings(
-        searchProvider: 'example',
-        hasSearchedBefore: true,
-        forceBackdropBlur: blur,
-      ),
-    );
-    MediaItem song(String id) => MediaItem(
-      id: id,
-      title: 'Song $id',
-      artist: 'Artist',
-      duration: const Duration(minutes: 3),
-      artUri: Uri.file('/covers/$id.jpg'),
-    );
-    items.add(song('a'));
-    await settle(tester);
-
-    final bar = find.byType(ExpressiveNavigationBar);
-    final mini = find
-        .descendant(of: find.byType(MiniPlayer), matching: find.byType(InkWell))
-        .first;
-    ColorScheme scheme() => Theme.of(tester.element(bar)).colorScheme;
-    // The fills of the navigation bar and of the mini player above it.
-    List<Color> fills() => [
-      for (final part in [bar, mini])
-        tester
-            .widget<ColoredBox>(
-              find
-                  .descendant(
-                    of: find
-                        .ancestor(
-                          of: part,
-                          matching: find.byType(PlayerArtworkSurface),
-                        )
-                        .first,
-                    matching: find.byType(ColoredBox),
+  // A tablet floats the phone's shapes too: centred at most 560 dp wide, and
+  // beside the rail over the pane alone.
+  for (final (device, size) in [
+    ('phone', null),
+    ('portrait tablet', _portraitTablet),
+    ('landscape tablet', _landscapeTablet),
+  ]) {
+    for (final blur in [false, true]) {
+      testWidgets('the floating chrome keeps the app scheme on song change '
+          '($device, blur: $blur)', (tester) async {
+        PlayerArtworkTheme.debugPalette = _Palette({
+          '/covers/a.jpg': ColorScheme.fromSeed(
+            seedColor: Colors.teal,
+            brightness: Brightness.dark,
+          ),
+        });
+        addTearDown(() => PlayerArtworkTheme.debugPalette = null);
+        final items = StreamController<MediaItem?>.broadcast();
+        addTearDown(items.close);
+        await pumpShell(
+          tester,
+          desktop: false,
+          mornye: false,
+          size: size,
+          items: items.stream,
+          settings: AppSettings(
+            searchProvider: 'example',
+            hasSearchedBefore: true,
+            forceBackdropBlur: blur,
+          ),
+        );
+        items.add(
+          MediaItem(
+            id: 'a',
+            title: 'Song a',
+            artist: 'Artist',
+            duration: const Duration(minutes: 3),
+            artUri: Uri.file('/covers/a.jpg'),
+          ),
+        );
+        await settle(tester);
+        final window = size ?? const Size(430, 932);
+        final rail = size == _landscapeTablet;
+        final app = Theme.of(
+          tester.element(find.byType(MainShell)),
+        ).colorScheme;
+        final bar = find.byType(FloatingNavigationBar);
+        final mini = find.byType(MiniPlayer);
+        expect(bar, rail ? findsNothing : findsOneWidget);
+        expect(find.byType(ExpressiveNavigationBar), findsNothing);
+        expect(
+          find.ancestor(of: mini, matching: find.byType(PlayerArtworkTheme)),
+          findsNothing,
+        );
+        for (final part in [if (!rail) bar, mini]) {
+          expect(Theme.of(tester.element(part)).colorScheme, app);
+          final surface = find.descendant(
+            of: part,
+            matching: find.byType(FloatingChromeSurface),
+          );
+          expect(surface, findsOneWidget);
+          final fill = tester
+              .widget<ColoredBox>(
+                find
+                    .descendant(of: surface, matching: find.byType(ColoredBox))
+                    .first,
+              )
+              .color;
+          expect(
+            fill,
+            blur
+                ? app.surfaceContainerHigh.withValues(
+                    alpha: FloatingChromeSurface.frostedOpacity,
                   )
-                  .first,
-            )
-            .color,
-    ];
-    expect(scheme(), a);
-    final from = fills();
-
-    items.add(song('b'));
-    // The first frame takes the new track, the next one builds with it.
-    await tester.pump();
-    await tester.pump();
-    expect(scheme(), b);
-    for (var i = 0; i < 3; i++) {
-      await tester.pump(const Duration(milliseconds: 16));
-      expect(scheme(), b);
+                : app.surfaceContainerHigh,
+          );
+        }
+        // Frosted shapes need the page behind them, so the scrim follows.
+        expect(
+          tester.widget<FloatingChrome>(find.byType(FloatingChrome)).blur,
+          blur,
+        );
+        expect(FloatingChromeSurface.frostedOpacity, lessThan(0.8));
+        // The shapes span the phone less 12 dp a side; on a tablet they are
+        // 560 dp wide, centred in the space beside the rail.
+        final card = tester.getRect(
+          find.descendant(
+            of: mini,
+            matching: find.byType(FloatingChromeSurface),
+          ),
+        );
+        final paneLeft = rail ? ExpressiveNavigationRail.width : 0.0;
+        final paneWidth = window.width - paneLeft;
+        // Messages can read where the shapes sit.
+        final frame = tester.widget<FloatingChromeFrame>(
+          find.byType(FloatingChromeFrame),
+        );
+        expect(frame.start, paneLeft);
+        expect(frame.maxWidth, size == null ? isNull : 560 + 24);
+        expect(card.height, 64);
+        expect(card.center.dx, paneLeft + paneWidth / 2);
+        if (size == null) {
+          expect(card.left, FloatingChrome.sideMargin);
+        } else {
+          expect(card.width, 560);
+        }
+        if (rail) {
+          expect(card.bottom, window.height - FloatingChrome.bottomMargin);
+          // The rail stands apart from the page by its tone alone.
+          expect(
+            find.descendant(
+              of: find.byType(MainShell),
+              matching: find.byType(VerticalDivider),
+            ),
+            findsNothing,
+          );
+        } else {
+          // Two shapes of one width with an 8 dp gap between them.
+          final stadium = tester.getRect(bar);
+          expect(stadium.height, FloatingNavigationBar.height);
+          expect(stadium.top - card.bottom, FloatingChrome.gap);
+          expect(stadium.left, card.left);
+          expect(stadium.width, card.width);
+          expect(stadium.bottom, window.height - FloatingChrome.bottomMargin);
+        }
+        expect(tester.takeException(), isNull);
+      });
     }
-    final moving = fills();
-    await settle(tester);
-    final to = fills();
-    for (var i = 0; i < 2; i++) {
-      expect(to[i], isNot(from[i]));
-      expect(moving[i], isNot(from[i]));
-      expect(moving[i], isNot(to[i]));
-    }
-    // At rest both are the dark group tint over the new cover's surface, at
-    // the bar's opacity.
-    final tinted = Color.alphaBlend(
-      Colors.white.withValues(alpha: 0.08),
-      b.surface,
-    );
-    final shared = !blur && !translucent;
-    expect(
-      find.ancestor(of: bar, matching: find.byType(PlayerArtworkSurface)),
-      findsNWidgets(shared || blur ? 1 : 2),
-    );
-    expect(
-      find.descendant(
-        of: find.byType(MiniPlayer),
-        matching: find.byType(PlayerArtworkSurface),
-      ),
-      findsNWidgets(shared ? 0 : 1),
-    );
-    expect(
-      to,
-      everyElement(shared ? tinted : tinted.withValues(alpha: tinted.a * 0.72)),
-    );
-    expect(tester.takeException(), isNull);
   }
 
-  testWidgets('the solid Material bar fades one shared fill on song change', (
-    tester,
-  ) async {
-    await checkBarFills(tester, blur: false);
-  });
-
-  testWidgets('the blurred Material bar fades its translucent fills', (
-    tester,
-  ) async {
-    await checkBarFills(tester, blur: true);
-  });
-
-  testWidgets('a translucent artwork scheme keeps both Material bar layers', (
-    tester,
-  ) async {
-    await checkBarFills(tester, blur: false, translucent: true);
-  });
-
-  for (final blur in [false, true]) {
-    testWidgets('the floating phone chrome keeps the app scheme on song '
-        'change (blur: $blur)', (tester) async {
-      PlayerArtworkTheme.debugPalette = _Palette({
-        '/covers/a.jpg': ColorScheme.fromSeed(
-          seedColor: Colors.teal,
-          brightness: Brightness.dark,
-        ),
-      });
-      addTearDown(() => PlayerArtworkTheme.debugPalette = null);
+  // A Material sheet opens over the floating chrome and dims it; a page it
+  // opens lands in the tab, and Back closes the sheet before the page.
+  for (final (device, size) in [
+    ('phone', null),
+    ('portrait tablet', _portraitTablet),
+    ('landscape tablet', _landscapeTablet),
+  ]) {
+    testWidgets('a sheet from a tab page covers the floating chrome '
+        '($device)', (tester) async {
       final items = StreamController<MediaItem?>.broadcast();
       addTearDown(items.close);
       await pumpShell(
         tester,
         desktop: false,
         mornye: false,
+        size: size,
         items: items.stream,
-        settings: AppSettings(
-          searchProvider: 'example',
-          hasSearchedBefore: true,
-          forceBackdropBlur: blur,
-        ),
       );
       items.add(
-        MediaItem(
+        const MediaItem(
           id: 'a',
           title: 'Song a',
           artist: 'Artist',
-          duration: const Duration(minutes: 3),
-          artUri: Uri.file('/covers/a.jpg'),
+          duration: Duration(minutes: 3),
         ),
       );
       await settle(tester);
-      final app = Theme.of(tester.element(find.byType(MainShell))).colorScheme;
-      final bar = find.byType(FloatingNavigationBar);
-      final mini = find.byType(MiniPlayer);
-      expect(
-        find.ancestor(of: bar, matching: find.byType(PlayerArtworkTheme)),
-        findsNothing,
+      final tab = ShellNavigationService.homeTabNavigatorKey.currentState!;
+      unawaited(
+        tab.push(MaterialPageRoute<void>(builder: (_) => _ProbePage([0]))),
       );
-      for (final part in [bar, mini]) {
-        expect(Theme.of(tester.element(part)).colorScheme, app);
-        final surface = find.descendant(
-          of: part,
-          matching: find.byType(FloatingChromeSurface),
-        );
-        expect(surface, findsOneWidget);
-        final fill = tester
-            .widget<ColoredBox>(
-              find
-                  .descendant(of: surface, matching: find.byType(ColoredBox))
-                  .first,
-            )
-            .color;
-        expect(
-          fill,
-          blur
-              ? app.surfaceContainerHigh.withValues(
-                  alpha: FloatingChromeSurface.frostedOpacity,
-                )
-              : app.surfaceContainerHigh,
-        );
+      await settle(tester);
+      final page = tester.element(find.byType(_ProbePage));
+      final card = find.descendant(
+        of: find.byType(MiniPlayer),
+        matching: find.byType(FloatingChromeSurface),
+      );
+      final chrome = [
+        card,
+        if (size != _landscapeTablet) find.byType(FloatingNavigationBar),
+      ];
+      for (final part in chrome) {
+        expect(part.hitTestable(), findsOneWidget);
       }
-      // Frosted shapes need the page behind them, so the scrim follows.
+
+      Future<void> openSheet() async {
+        unawaited(
+          showAppBottomSheet<void>(
+            context: page,
+            title: 'Sort by',
+            // As a song sheet's go-to actions do: the helper closes the
+            // sheet and opens the page in the tab.
+            builder: (sheetContext) => TextButton(
+              onPressed: () => pushViaPreferredNavigator(
+                sheetContext,
+                (_) => const Text('detail page'),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        );
+        await settle(tester);
+      }
+
+      await openSheet();
+      final sheet = find.byType(BottomSheet);
       expect(
-        tester.widget<FloatingChrome>(find.byType(FloatingChrome)).blur,
-        blur,
+        ModalRoute.of(tester.element(sheet))!.navigator,
+        same(Navigator.of(page, rootNavigator: true)),
       );
-      expect(FloatingChromeSurface.frostedOpacity, lessThan(0.8));
-      // Two shapes 12 dp from the sides with an 8 dp gap between them.
-      final card = tester.getRect(
-        find.descendant(of: mini, matching: find.byType(FloatingChromeSurface)),
+      // Its scrim lies over the card and the bar, which take no taps.
+      final scrim = find.byWidgetPredicate(
+        (widget) => widget is ModalBarrier && (widget.color?.a ?? 0) > 0,
       );
-      final stadium = tester.getRect(bar);
-      expect(stadium.height, FloatingNavigationBar.height);
-      expect(card.height, 64);
-      expect(stadium.top - card.bottom, FloatingChrome.gap);
-      expect(card.left, FloatingChrome.sideMargin);
-      expect(stadium.left, FloatingChrome.sideMargin);
-      expect(stadium.bottom, 932 - FloatingChrome.bottomMargin);
+      expect(scrim, findsOneWidget);
+      for (final part in chrome) {
+        expect(tester.getRect(scrim).contains(tester.getCenter(part)), isTrue);
+        expect(part.hitTestable(), findsNothing);
+      }
+
+      // Back closes the sheet, not the page under it.
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(sheet, findsNothing);
+      expect(find.byType(_ProbePage), findsOneWidget);
+
+      // A page the sheet opens lands in the tab, under the chrome.
+      await openSheet();
+      await tester.tap(find.text('Open'));
+      await settle(tester);
+      final detail = find.text('detail page');
+      expect(ModalRoute.of(tester.element(detail))!.navigator, same(tab));
+      for (final part in chrome) {
+        expect(part.hitTestable(), findsOneWidget);
+      }
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a Mornye sheet from a tab page stays in the tab', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: true);
+    final tab = ShellNavigationService.homeTabNavigatorKey.currentState!;
+    unawaited(
+      tab.push(MaterialPageRoute<void>(builder: (_) => _ProbePage([0]))),
+    );
+    await settle(tester);
+    unawaited(
+      showAppBottomSheet<void>(
+        context: tester.element(find.byType(_ProbePage)),
+        builder: (_) => const Text('sheet'),
+      ),
+    );
+    await settle(tester);
+    expect(
+      ModalRoute.of(tester.element(find.text('sheet')))!.navigator,
+      same(tab),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// A portrait tablet: the bar, not the rail, and Settings as a destination.
 const _portraitTablet = Size(800, 1280);
+
+/// A landscape tablet: the rail, and the mini player beside it.
+const _landscapeTablet = Size(1280, 800);
 
 /// Answers each cover's scheme at once, without decoding an image.
 class _Palette extends PlayerArtworkPalette {

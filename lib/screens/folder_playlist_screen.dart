@@ -5,6 +5,7 @@ import 'package:mornye/providers/folder_playlists_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/services/folder_playlists.dart';
 import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show wideListInset;
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/animation_utils.dart'
@@ -59,9 +60,10 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
       }
     }
 
-    // A phone sets the page as an album's: numbered rows in a column of
-    // their own and a quiet count line.
-    final phone = materialPhoneLayout(context);
+    // Material sets the page as an album's: numbered rows in a column of
+    // their own on the list's column, and a quiet count line.
+    final album = materialRefreshedLayout(context);
+    final inset = album ? wideListInset(context) : 0.0;
     final theme = Theme.of(context);
     return CollectionScaffold(
       scrollController: _scroll,
@@ -80,8 +82,11 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
       slivers: [
         if (contents.isLoading)
           SliverToBoxAdapter(
-            child: phone
-                ? const AlbumTrackListSkeleton(itemCount: 8)
+            child: album
+                ? Padding(
+                    padding: EdgeInsets.symmetric(horizontal: inset),
+                    child: const AlbumTrackListSkeleton(itemCount: 8),
+                  )
                 : const Center(child: AppLoadingIndicator()),
           )
         else if (contents.hasError)
@@ -95,7 +100,10 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
         else if (contents.value case final data?)
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              padding: EdgeInsets.symmetric(
+                horizontal: 20 + inset,
+                vertical: 12,
+              ),
               child: Text(
                 [
                   context.l10n.tracksCount(tracks.length),
@@ -104,7 +112,7 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                   if (data.ambiguous > 0)
                     context.l10n.folderPlaylistAmbiguous(data.ambiguous),
                 ].join(' · '),
-                style: phone
+                style: album
                     ? theme.textTheme.bodyMedium?.copyWith(
                         color: theme.colorScheme.onSurfaceVariant,
                       )
@@ -112,36 +120,39 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
               ),
             ),
           ),
-        SliverList.builder(
-          itemCount: tracks.length,
-          itemBuilder: (context, index) {
-            final track = tracks[index];
-            return TrackCardSegment.at(
-              index: index,
-              count: tracks.length,
-              child: TrackCard(
-                leadingWidth: phone ? 32 : null,
-                leading: phone
-                    ? SizedBox(
-                        width: 32,
-                        child: Center(
-                          child: Text(
-                            '${index + 1}',
-                            style: theme.textTheme.bodyMedium?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
-                              fontWeight: FontWeight.w500,
+        SliverPadding(
+          padding: EdgeInsets.symmetric(horizontal: inset),
+          sliver: SliverList.builder(
+            itemCount: tracks.length,
+            itemBuilder: (context, index) {
+              final track = tracks[index];
+              return TrackCardSegment.at(
+                index: index,
+                count: tracks.length,
+                child: TrackCard(
+                  leadingWidth: album ? 32 : null,
+                  leading: album
+                      ? SizedBox(
+                          width: 32,
+                          child: Center(
+                            child: Text(
+                              '${index + 1}',
+                              style: theme.textTheme.bodyMedium?.copyWith(
+                                color: theme.colorScheme.onSurfaceVariant,
+                                fontWeight: FontWeight.w500,
+                              ),
                             ),
                           ),
-                        ),
-                      )
-                    : Text('${index + 1}'),
-                title: track.title,
-                subtitle: Text(track.artist),
-                style: collectionTrackCardStyle(context),
-                onTap: () => play(index),
-              ),
-            );
-          },
+                        )
+                      : Text('${index + 1}'),
+                  title: track.title,
+                  subtitle: Text(track.artist),
+                  style: collectionTrackCardStyle(context),
+                  onTap: () => play(index),
+                ),
+              );
+            },
+          ),
         ),
       ],
     );

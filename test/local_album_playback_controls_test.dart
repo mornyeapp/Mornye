@@ -150,6 +150,17 @@ void main() {
       );
     }
   }
+
+  // A Material tablet boxes the rows and keeps the tonal circle, as a phone.
+  testWidgets(
+    'local album controls on a Material tablet',
+    (tester) => _pauseAndResume(
+      tester,
+      mornye: false,
+      tapPlays: false,
+      size: const Size(1280, 800),
+    ),
+  );
 }
 
 /// With [tapPlays] the row tap does what the row's Play button does
@@ -160,9 +171,10 @@ Future<void> _pauseAndResume(
   WidgetTester tester, {
   required bool mornye,
   required bool tapPlays,
+  Size size = const Size(430, 1200),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = const Size(430, 1200);
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final media = StreamController<MediaItem?>();

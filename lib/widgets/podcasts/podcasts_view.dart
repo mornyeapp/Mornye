@@ -201,7 +201,12 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     final searching = _query.isNotEmpty;
     final tabHeader = radioTabHeader(
       context,
-      buttons: [RadioToolbarMoreButton(groups: (_) => _menu())],
+      buttons: [
+        if (context.isMornye)
+          RadioToolbarMoreButton(groups: (_) => _menu())
+        else
+          more,
+      ],
       search: AppSearchField(
         controller: _search,
         // The whole hint does not fit the toolbar's field.
@@ -218,11 +223,11 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
       key: const PageStorageKey('podcasts'),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        ?tabHeader,
+        ...tabHeader,
         if (widget.showHeader)
           AppSliverHeader.page(title: l10n.podcastTitle, actions: [more]),
         AppRefreshIndicator.sliver(enabled: !searching),
-        if (tabHeader == null)
+        if (tabHeader.isEmpty)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsetsDirectional.fromSTEB(

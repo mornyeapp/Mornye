@@ -428,18 +428,18 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       debugAndroidAudioSettingsOverride ?? Platform.isAndroid;
   // Only Android keeps playing after the app leaves its recent apps.
   bool get recentsOption => defaultTargetPlatform == TargetPlatform.android;
-  bool get _phone => materialPhoneLayout(context);
+  bool get _phone => materialRefreshedLayout(context);
 
-  /// A row's description and its notes: a line each on a phone, where the
-  /// description is the short one, and paragraphs elsewhere.
+  /// A row's description and its notes: a line each in Material, where the
+  /// description is the short one, and paragraphs in Mornye.
   String _notes(String phone, String other, [List<String> notes = const []]) =>
       [_phone ? phone : other, ...notes].join(_phone ? '\n' : '\n\n');
 
   @override
   Widget build(BuildContext context) {
     _settings = ref.watch(settingsProvider);
-    // A phone splits the page into a short list of smaller pages.
-    if (materialPhoneLayout(context)) return _buildPhone(context);
+    // Material splits the page into a short list of smaller pages.
+    if (materialRefreshedLayout(context)) return _buildPhone(context);
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -452,7 +452,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     );
   }
 
-  /// Every part in one list, as on a tablet, a computer and in Mornye.
+  /// Every part in one list, as in Mornye and on a TV.
   List<Widget> _allSlivers() => [
     ...settingsSectionSlivers(
       title: context.l10n.sectionPlayer,
@@ -576,7 +576,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ],
   ];
 
-  /// A phone's page: the list of parts, or one part with its own title.
+  /// Material's page: the list of parts, or one part with its own title.
   Widget _buildPhone(BuildContext context) {
     final section = widget.section ?? _searchSection;
     final slivers = section == null
@@ -613,15 +613,19 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ],
   ];
 
-  /// The output rows a phone has: Android's own, or spatial audio on iOS.
+  /// The output rows a device has: Android's own, spatial audio on iOS, or a
+  /// computer's output device.
   bool get _hasOutput =>
-      androidAudio || spatialAudioPlatform == SpatialAudioPlatform.ios;
+      androidAudio ||
+      spatialAudioPlatform == SpatialAudioPlatform.ios ||
+      isDesktopPlatform;
 
   IconData _sectionIcon(PlaybackSettingsSection section) => switch (section) {
     PlaybackSettingsSection.sound => Icons.volume_up_outlined,
     PlaybackSettingsSection.upNext => Icons.queue_music_rounded,
     PlaybackSettingsSection.playerScreen => Icons.album_outlined,
-    PlaybackSettingsSection.controls => Icons.headphones_outlined,
+    PlaybackSettingsSection.controls =>
+      isDesktopPlatform ? Icons.skip_next_outlined : Icons.headphones_outlined,
   };
 
   String _sectionTitle(PlaybackSettingsSection section) {
@@ -630,7 +634,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       PlaybackSettingsSection.sound => l10n.playbackSound,
       PlaybackSettingsSection.upNext => l10n.nowPlayingUpNext,
       PlaybackSettingsSection.playerScreen => l10n.playbackPlayerScreen,
-      PlaybackSettingsSection.controls => l10n.playbackControls,
+      // A computer has no headphone or vibration rows.
+      PlaybackSettingsSection.controls =>
+        isDesktopPlatform
+            ? l10n.playbackControlsComputer
+            : l10n.playbackControls,
     };
   }
 
@@ -641,7 +649,10 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         _hasOutput ? l10n.playbackSoundHint : l10n.playbackVolumeHint,
       PlaybackSettingsSection.upNext => l10n.playbackUpNextHint,
       PlaybackSettingsSection.playerScreen => l10n.playbackPlayerScreenHint,
-      PlaybackSettingsSection.controls => l10n.playbackControlsHint,
+      PlaybackSettingsSection.controls =>
+        isDesktopPlatform
+            ? l10n.playbackControlsComputerHint
+            : l10n.playbackControlsHint,
     };
   }
 
@@ -761,7 +772,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             child: SettingsSectionHeader(title: context.l10n.nowPlayingVolume),
           ),
           ..._volumeSlivers(),
-          if (_hasOutput) ...[
+          if (isDesktopPlatform)
+            ..._otherOutputSlivers()
+          else if (_hasOutput) ...[
             SliverToBoxAdapter(
               child: SettingsSectionHeader(
                 title: context.l10n.sectionAudioOutput,
@@ -931,7 +944,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         },
       ),
     ),
-    ...settingsSectionSlivers(
+    ...settingsFigureSectionSlivers(
       title: context.l10n.sectionPlaybackQueue,
       children: [
         SettingsPreviewRow(
@@ -980,7 +993,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           ],
         ),
       ),
-      ...settingsSectionSlivers(
+      ...settingsFigureSectionSlivers(
         title: context.l10n.sectionLyrics,
         children: [
           SettingsPreviewRow(
@@ -994,7 +1007,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             ),
           ),
           _landscapeLyricsRow(),
-          _autoHideLyricsRow(),
+          if (!isDesktopPlatform) _autoHideLyricsRow(),
           _compactPlayerRow(),
         ],
       ),
@@ -1021,24 +1034,27 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   }
 
   List<Widget> _controlSlivers() => [
-    ...settingsSectionSlivers(
+    ...settingsFigureSectionSlivers(
       title: context.l10n.playbackAutomation,
       children: [
-        SettingsPreviewRow(
-          height: HeadphonesPreview.height,
-          child: HeadphonesPreview(
-            mode: settings.playerMode == 'internal'
-                ? settings.headphoneResume
-                : 'off',
+        // Mute and headphone routes come from mobile system audio.
+        if (!isDesktopPlatform) ...[
+          SettingsPreviewRow(
+            height: HeadphonesPreview.height,
+            child: HeadphonesPreview(
+              mode: settings.playerMode == 'internal'
+                  ? settings.headphoneResume
+                  : 'off',
+            ),
           ),
-        ),
-        _headphoneResumeRow(),
-        _pauseOnMuteRow(),
+          _headphoneResumeRow(),
+          _pauseOnMuteRow(),
+        ],
         _shuffleWhenEmptyRow(),
         if (recentsOption) _stopWhenClearedRow(),
       ],
     ),
-    ...settingsSectionSlivers(
+    ...settingsFigureSectionSlivers(
       title: context.l10n.settingsSpokenSection,
       children: [
         SettingsPreviewRow(
@@ -1054,28 +1070,30 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         _resumeRewindRow(),
       ],
     ),
-    SliverToBoxAdapter(
-      child: SettingsSectionHeader(title: context.l10n.playbackVibration),
-    ),
-    SliverToBoxAdapter(
-      child: SettingsRevealGroup(
-        children: [
-          SettingsPreviewRow(
-            height: HapticsPreview.height,
-            child: HapticsPreview(
-              on: settings.musicHaptics && settings.playerMode == 'internal',
-              sensitivity: settings.musicHapticsSensitivity,
-              strength: settings.musicHapticsStrength,
-            ),
-          ),
-          _hapticsRow(),
-          SettingsReveal(
-            visible: settings.musicHaptics,
-            child: _hapticsDetailRow(),
-          ),
-        ],
+    if (!isDesktopPlatform) ...[
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: context.l10n.playbackVibration),
       ),
-    ),
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            SettingsPreviewRow(
+              height: HapticsPreview.height,
+              child: HapticsPreview(
+                on: settings.musicHaptics && settings.playerMode == 'internal',
+                sensitivity: settings.musicHapticsSensitivity,
+                strength: settings.musicHapticsStrength,
+              ),
+            ),
+            _hapticsRow(),
+            SettingsReveal(
+              visible: settings.musicHaptics,
+              child: _hapticsDetailRow(),
+            ),
+          ],
+        ),
+      ),
+    ],
   ];
 
   OutputPath get _outputPath => !settings.usbBitPerfect
@@ -2133,7 +2151,7 @@ class _HeadphoneResumeChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
-    final phone = materialPhoneLayout(context);
+    final phone = materialRefreshedLayout(context);
     return SettingsSegmentedRow(
       icon: Icons.headphones_outlined,
       title: l10n.playbackOnHeadphonesConnected,
@@ -2357,7 +2375,7 @@ class _SpatialAudioItemState extends ConsumerState<_SpatialAudioItem>
           usb: usb,
           exclusiveOutput: settings.exclusiveOutput,
         );
-        final phone = materialPhoneLayout(context);
+        final phone = materialRefreshedLayout(context);
         return SettingsSwitchItem(
           icon: Icons.spatial_audio_outlined,
           title: context.l10n.spatialAudio,

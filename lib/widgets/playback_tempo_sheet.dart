@@ -15,6 +15,7 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_timeline_pill.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -705,6 +706,16 @@ class PlaybackTempoBadge extends ConsumerWidget {
         ],
       ),
     );
+    Widget badge(ValueChanged<bool>? onHighlightChanged) => Material(
+      key: const ValueKey('playback-tempo-badge'),
+      type: MaterialType.transparency,
+      child: InkWell(
+        borderRadius: radius,
+        onTap: () => showPlaybackTempoSheet(context),
+        onHighlightChanged: onHighlightChanged,
+        child: PlayerTimelinePillBox(child: pill),
+      ),
+    );
     return Padding(
       padding: const EdgeInsetsDirectional.only(start: 4),
       child: Semantics(
@@ -713,15 +724,13 @@ class PlaybackTempoBadge extends ConsumerWidget {
         child: Tooltip(
           message: label,
           excludeFromSemantics: true,
-          child: Material(
-            key: const ValueKey('playback-tempo-badge'),
-            type: MaterialType.transparency,
-            child: InkWell(
-              borderRadius: radius,
-              onTap: () => showPlaybackTempoSheet(context),
-              child: PlayerTimelinePillBox(child: pill),
-            ),
-          ),
+          // The Material pill gives under a press, as the chips beside it.
+          child: materialRefreshedLayout(context)
+              ? ExpressivePressable.builder(
+                  builder: (context, onHighlightChanged) =>
+                      badge(onHighlightChanged),
+                )
+              : badge(null),
         ),
       ),
     );

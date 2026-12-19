@@ -1,11 +1,14 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show kLongPressTimeout, kPressTimeout;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kLongPressTimeout, kPressTimeout;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 
 const _box = ValueKey('box');
@@ -186,13 +189,12 @@ void main() {
     expect(corner(tester), greaterThan(40));
   });
 
-  testWidgets('reduced motion, Mornye and a tablet keep the ink alone', (
-    tester,
-  ) async {
+  testWidgets('reduced motion and Mornye keep the ink alone', (tester) async {
     for (final (name, mornye, reduced, view) in [
       ('reduced motion', false, true, const Size(400, 800)),
+      ('reduced motion tablet', false, true, const Size(800, 1200)),
       ('Mornye', true, false, const Size(400, 800)),
-      ('tablet', false, false, const Size(800, 1200)),
+      ('Mornye tablet', true, false, const Size(800, 1200)),
     ]) {
       final taps = await pump(
         tester,
@@ -234,12 +236,12 @@ void main() {
     );
   });
 
-  testWidgets('a phone pressable gives on a phone and is the bare surface '
-      'elsewhere', (tester) async {
+  testWidgets('a phone pressable gives in the Material look at any size and '
+      'is the bare surface in Mornye', (tester) async {
     for (final (name, mornye, view, phone) in [
       ('phone', false, const Size(400, 800), true),
       ('Mornye', true, const Size(400, 800), false),
-      ('tablet', false, const Size(800, 1200), false),
+      ('tablet', false, const Size(800, 1200), true),
     ]) {
       tester.view.physicalSize = view;
       tester.view.devicePixelRatio = 1;
@@ -418,8 +420,32 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('off a phone the control is returned as it is', (tester) async {
-      await pumpTracked(tester, view: const Size(800, 1200));
+    testWidgets('a tablet and a computer give too, and a mouse click gives '
+        'at once', (tester) async {
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      for (final (name, desktop) in [('tablet', false), ('computer', true)]) {
+        debugDesktopPlatformOverride = desktop;
+        final taps = await pumpTracked(tester, view: const Size(1280, 800));
+        final mouse = await tester.startGesture(
+          tester.getCenter(find.byKey(_box)),
+          kind: PointerDeviceKind.mouse,
+        );
+        // No tap delay for a mouse: it gives from the first frames.
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(drawnScale(tester, 200), lessThan(0.995), reason: name);
+        await mouse.up();
+        await tester.pumpAndSettle();
+        expect(taps, ['tap'], reason: name);
+        expect(drawnScale(tester, 200), 1, reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('on TV the control is returned as it is', (tester) async {
+      addTearDown(() => debugAndroidTvOverride = null);
+      debugAndroidTvOverride = true;
+      await pumpTracked(tester, view: const Size(1280, 720));
       expect(find.byType(ExpressivePressable), findsNothing);
       expect(find.byType(PressTracker), findsNothing);
     });

@@ -35,6 +35,7 @@ import 'package:mornye/services/library_search.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
     show MornyeActionCapsule;
@@ -602,6 +603,34 @@ void main() {
     final song = tester.element(find.text('Song 0'));
     expect(GlassBackdropGroup.keyOf(song), isNull);
     expect(BackdropGroup.of(song), isNull);
+  });
+
+  testWidgets('a Material phone playlist page grows out of its cell', (
+    tester,
+  ) async {
+    final now = DateTime(2026);
+    await pumpLibrary(
+      tester,
+      size: const Size(390, 844),
+      dates: const [],
+      withQueueItem: false,
+      librarySection: 'playlists',
+      playlists: [
+        UserPlaylistCollection(
+          id: 'remote-playlist',
+          name: 'Example saved playlist',
+          createdAt: now,
+          updatedAt: now,
+          tracks: const [],
+        ),
+      ],
+    );
+    await tester.tap(find.text('Example saved playlist'));
+    await tester.pumpAndSettle();
+    expect(
+      ModalRoute.of(tester.element(find.byType(LibraryTracksFolderScreen))),
+      isA<MaterialCardPageRoute<void>>(),
+    );
   });
 
   for (final desktop in [false, true]) {
@@ -1771,7 +1800,9 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('a tablet scrolls to it as before', (tester) async {
+    testWidgets('a tablet switches to it without the page between', (
+      tester,
+    ) async {
       await pumpLibrary(tester);
       final l10n = l10nOf(tester);
       final pages = await pagesAfter(
@@ -1783,7 +1814,7 @@ void main() {
           ),
         ),
       );
-      expect(pages.any((page) => page > 0.5 && page < 1.5), isTrue);
+      expect(pages.any((page) => page > 0.5 && page < 1.5), isFalse);
       expect(pages.last, 2);
       expect(tester.takeException(), isNull);
     });

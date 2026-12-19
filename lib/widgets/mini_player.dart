@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:math' as math;
-import 'dart:ui' show lerpDouble;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
@@ -322,7 +321,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     // A pushed player takes its page over as the preview leaves.
     final route = _dragRoute;
     _dragRoute = null;
-    if (route?.navigator != null) route!.takePageFromPreview();
+    if (route?.navigator != null) {
+      route!.takePageFromPreview();
+    } else {
+      // A preview let go short leaves the page behind it at rest.
+      NowPlayingRoute.growth.value = 0;
+    }
     _dragController?.stop();
     if (_draggingUp.value) _draggingUp.value = false;
     if (_dragHeldMoving) {
@@ -1627,34 +1631,34 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             builder: (context, dragging, child) =>
                 Opacity(opacity: dragging ? 0 : 1, child: child),
             child: floating
-                ? Padding(
-                    padding: EdgeInsets.fromLTRB(
-                      FloatingChrome.sideMargin,
-                      0,
-                      FloatingChrome.sideMargin,
-                      widget.bottomPadding,
-                    ),
-                    // The card gives under a held press. A tap opens the
-                    // player over it at once, so it does not bounce.
-                    child: ExpressivePressable.builder(
-                      tapBounce: false,
-                      builder: (context, onHighlightChanged) {
-                        _pressCard = onHighlightChanged;
-                        return _FloatingPresence(
-                          shown: live != null,
-                          arriving: arriving,
-                          onGone: () {
-                            if (mounted) setState(() => _leaving = null);
-                          },
-                          child: FloatingChromeSurface(
+                ? _FloatingPresence(
+                    shown: live != null,
+                    arriving: arriving,
+                    onGone: () {
+                      if (mounted) setState(() => _leaving = null);
+                    },
+                    child: Padding(
+                      padding: EdgeInsets.fromLTRB(
+                        FloatingChrome.sideMargin,
+                        0,
+                        FloatingChrome.sideMargin,
+                        widget.bottomPadding,
+                      ),
+                      // The card gives under a held press. A tap opens the
+                      // player over it at once, so it does not bounce.
+                      child: ExpressivePressable.builder(
+                        tapBounce: false,
+                        builder: (context, onHighlightChanged) {
+                          _pressCard = onHighlightChanged;
+                          return FloatingChromeSurface(
                             borderRadius: BorderRadius.circular(
                               _floatingRadius,
                             ),
                             blur: ref.watch(backdropBlurEnabledProvider),
                             child: swipeable,
-                          ),
-                        );
-                      },
+                          );
+                        },
+                      ),
                     ),
                   )
                 : widget.paintMaterialSurface
@@ -1752,9 +1756,9 @@ const double _floatingCoverRadius = 10;
 TextStyle _floatingTitleStyle(TextTheme textTheme) =>
     textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600);
 
-/// The floating card as it comes and goes: it rises into place with the
-/// first song and sinks away, still showing its last song, once playback is
-/// cleared. Only painted; its room is taken and given back at once.
+/// The floating card as it comes and goes: the chrome opens room for it
+/// above the bar as it rises from behind the bar's edge, and closes it as
+/// it sinks back with its last song, on the player's grow and shrink springs.
 class _FloatingPresence extends StatefulWidget {
   const _FloatingPresence({
     required this.shown,
@@ -1780,16 +1784,13 @@ class _FloatingPresence extends StatefulWidget {
 
 class _FloatingPresenceState extends State<_FloatingPresence>
     with SingleTickerProviderStateMixin {
-  /// How far below its place the card comes from and goes to.
-  static const _drop = 16.0;
-  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
+  /// The share of its room in which the card fades: it is solid once it
+  /// has risen this far, and fades over the last of it as it sinks.
+  static const _fadeBy = 0.3;
 
-  /// Time through the current move, which runs from the [_from] values to
-  /// the [_to] ones, so a move turned back goes on from where it stands.
-  late final _controller = AnimationController(vsync: this, value: 1);
-  Curve _curve = Curves.linear;
-  ({double rise, double opacity}) _from = (rise: 1, opacity: 1);
-  ({double rise, double opacity}) _to = (rise: 1, opacity: 1);
+  /// How much of the card's room, the card and the gap under it, is open.
+  /// The room is cut at the bar's edge, so the card rides its top.
+  late final _room = AnimationController(vsync: this, value: 1);
   bool _started = false;
 
   @override
@@ -1798,7 +1799,7 @@ class _FloatingPresenceState extends State<_FloatingPresence>
     if (_started) return;
     _started = true;
     if (widget.arriving) {
-      _from = (rise: 0, opacity: 0);
+      _room.value = 0;
       _move();
     }
   }
@@ -1806,29 +1807,21 @@ class _FloatingPresenceState extends State<_FloatingPresence>
   @override
   void didUpdateWidget(_FloatingPresence oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.shown != oldWidget.shown) {
-      _from = _at(_controller.value);
-      _move();
-    }
+    if (widget.shown != oldWidget.shown) _move();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _room.dispose();
     super.dispose();
   }
 
-  /// Rises on the spatial spring, solid early; leaves on the effects
-  /// spring, fading as it sinks.
+  /// Opens as the player grows, shuts as it shrinks, from where it stands
+  /// and at its speed when it turns back.
   void _move() {
     final shown = widget.shown;
-    _to = shown ? (rise: 1, opacity: 1) : (rise: 0, opacity: 0);
-    final motion = shown
-        ? AppMotion.spatial(context, _still)
-        : AppMotion.effects(context, _still);
-    if (motion.duration == Duration.zero) {
-      _from = _to;
-      _controller.value = 1;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _room.value = shown ? 1 : 0;
       if (!shown) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (mounted && !widget.shown) widget.onGone();
@@ -1836,37 +1829,38 @@ class _FloatingPresenceState extends State<_FloatingPresence>
       }
       return;
     }
-    _curve = motion.curve;
-    _controller.value = 0;
-    _controller.animateTo(1, duration: motion.duration).then((_) {
+    final spring = SpringSimulation(
+      shown ? AppMotion.growSpring : AppMotion.shrinkSpring,
+      _room.value,
+      shown ? 1 : 0,
+      _room.velocity,
+      // Done as the player's surface is: within a fraction of a pixel.
+      tolerance: const Tolerance(distance: 0.002, velocity: 0.02),
+      snapToEnd: true,
+    );
+    _room.animateWith(spring).then((_) {
       if (mounted && !widget.shown) widget.onGone();
     });
   }
 
-  ({double rise, double opacity}) _at(double time) {
-    final fade = _to.opacity > _from.opacity
-        ? (time / 0.4).clamp(0.0, 1.0)
-        : _curve.transform(time);
-    return (
-      rise: lerpDouble(_from.rise, _to.rise, _curve.transform(time))!,
-      opacity: lerpDouble(_from.opacity, _to.opacity, fade)!.clamp(0.0, 1.0),
-    );
-  }
-
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
-    animation: _controller,
+    animation: _room,
     child: IgnorePointer(
       ignoring: !widget.shown,
       child: ExcludeSemantics(excluding: !widget.shown, child: widget.child),
     ),
     builder: (context, child) {
-      final now = _at(_controller.value);
-      return Opacity(
-        opacity: now.opacity,
-        child: Transform.translate(
-          offset: Offset(0, _drop * (1 - now.rise)),
-          child: child,
+      final room = _room.value.clamp(0.0, 1.0);
+      return ClipRect(
+        clipBehavior: room < 1 ? Clip.hardEdge : Clip.none,
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: room,
+          child: Opacity(
+            opacity: (room / _fadeBy).clamp(0.0, 1.0),
+            child: child,
+          ),
         ),
       );
     },

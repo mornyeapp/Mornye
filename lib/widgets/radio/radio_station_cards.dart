@@ -13,6 +13,8 @@ import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
+import 'package:mornye/widgets/desktop/hover_play_button.dart'
+    show DesktopCoverHover;
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
@@ -147,8 +149,8 @@ class RadioPresetTile extends ConsumerWidget {
       excludeSemantics: true,
       child: _StationMenuRegion(
         menu: menu,
-        child: materialPhoneLayout(context)
-            ? _PhonePresetSurface(
+        child: materialRefreshedLayout(context)
+            ? _PresetSurface(
                 current: current,
                 onTap: tap,
                 onLongPress: hold,
@@ -169,10 +171,10 @@ class RadioPresetTile extends ConsumerWidget {
   }
 }
 
-/// A preset on a Material phone: it gives under a press as the shelf tiles
-/// do, and eases into and out of its on-air fill.
-class _PhonePresetSurface extends StatelessWidget {
-  const _PhonePresetSurface({
+/// A preset in the refreshed Material look: it gives under a press as the
+/// shelf tiles do, and eases into and out of its on-air fill.
+class _PresetSurface extends StatelessWidget {
+  const _PresetSurface({
     required this.current,
     required this.onTap,
     required this.onLongPress,
@@ -247,13 +249,13 @@ class _PresetSkeleton extends StatelessWidget {
 }
 
 /// The side of a station card in a shelf. A Mornye computer takes the
-/// reference app's 204pt station tiles, 20 apart; a Material phone Home's
-/// 148.
+/// reference app's 204pt station tiles, 20 apart; Material Home's 148 on a
+/// phone or a tablet and 168 on a computer.
 double radioCardSize(BuildContext context) => isDesktopPlatform
     ? (context.isMornye ? 204 : 168)
     : context.isMornye
     ? 160
-    : materialPhoneLayout(context)
+    : materialRefreshedLayout(context)
     ? 148
     : 128;
 
@@ -264,7 +266,7 @@ double _cardGap(BuildContext context) => !context.isMornye
     : 16;
 
 BorderRadius _cardRadius(BuildContext context) => BorderRadius.circular(
-  materialPhoneLayout(context)
+  materialRefreshedLayout(context)
       ? materialTileCoverRadius
       : !context.isMornye
       ? context.tokens.radiusCover
@@ -402,6 +404,20 @@ class RadioStationCard extends ConsumerWidget {
                         size: size,
                         borderRadius: radius,
                       ),
+                      // A Material computer's pointer finds Play over the
+                      // cover, as on Home's shelves.
+                      if (materialWideLayout(context) && !current)
+                        DesktopCoverHover(
+                          borderRadius: radius,
+                          playTooltip: context.l10n.tooltipPlay,
+                          onPlay: () => playOrToggleRadioStation(
+                            context,
+                            ref,
+                            station,
+                            among: among,
+                            current: current,
+                          ),
+                        ),
                       if (current)
                         PositionedDirectional(
                           start: 8,
@@ -429,7 +445,7 @@ class RadioStationCard extends ConsumerWidget {
                     overflow: TextOverflow.ellipsis,
                     style: coverCaptionStyle(
                       context,
-                      materialPhoneLayout(context)
+                      materialRefreshedLayout(context)
                           // Home's phone caption.
                           ? theme.textTheme.bodyMedium?.copyWith(
                               color: current
