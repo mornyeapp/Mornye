@@ -10,6 +10,7 @@ import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 
@@ -594,7 +595,7 @@ void main() {
 
   for (final (form, width) in [('tablet', 800.0), ('computer', 1440.0)]) {
     testWidgets('a Material $form gives the yearly banner the phone\'s one '
-        'tonal fill at a card\'s width', (tester) async {
+        'tonal fill across the list, the year clear of Play', (tester) async {
       debugDesktopPlatformOverride = form == 'computer';
       addTearDown(() => debugDesktopPlatformOverride = null);
       tester.view.physicalSize = Size(width, 900);
@@ -640,9 +641,18 @@ void main() {
         findsNothing,
       );
       final rect = tester.getRect(surface);
+      // The list's column, as the rows under it.
       expect(rect.left, 16);
-      // A portrait tablet fills its list; a wide page stops at a card.
-      expect(rect.width, form == 'tablet' ? width - 32 : 600);
+      expect(rect.right, width - 16);
+      // The ghost year ends before the Play button instead of under it.
+      final year = tester.getRect(find.text('${DateTime.now().year}'));
+      final play = tester.getRect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is AppIcon && widget.icon == Icons.play_arrow_rounded,
+        ),
+      );
+      expect(year.right, lessThan(play.left - 12));
       expect(tester.widget<ExpressivePressable>(surface).onTap, isNotNull);
       expect(tester.takeException(), isNull);
     });

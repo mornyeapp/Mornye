@@ -21,8 +21,6 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
-import 'package:mornye/utils/adaptive_layout.dart'
-    show expandedLayoutBreakpoint;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/widget_capture.dart';
 import 'package:mornye/widgets/app_action_button.dart';
@@ -248,8 +246,9 @@ class _MonthlyRewindBanner extends StatelessWidget {
   }
 }
 
-/// The widest the yearly banner grows in an expanded list.
-const double _yearlyBannerMaxWidth = 600;
+/// From this width the yearly banner has room to set its ghost year before
+/// the Play button instead of under it.
+const double _yearlyBannerRoomyWidth = 600;
 
 /// The once-a-year invitation: a poster with the year set large behind the
 /// title. Material fills it with one tonal colour; Mornye and TV keep a
@@ -271,10 +270,11 @@ class _YearlyRewindBanner extends StatelessWidget {
         ? BorderRadius.circular(28)
         : context.tokens.borderRadiusCard;
     void open() => openListeningRewind(context, ListeningRewindPeriod.year);
-    final content = Stack(
+    Widget content({bool roomy = false}) => Stack(
       children: [
         PositionedDirectional(
-          end: -8,
+          // Ends 16 dp short of the Play button, which then cuts no digit.
+          end: roomy ? 20 + 48 + 16 : -8,
           bottom: -28,
           child: ExcludeSemantics(
             child: Text(
@@ -367,28 +367,18 @@ class _YearlyRewindBanner extends StatelessWidget {
       ],
     );
     if (tonal) {
-      final card = ExpressivePressable(
-        color: colors.primaryContainer,
-        shape: RoundedRectangleBorder(borderRadius: radius),
-        onTap: open,
-        child: content,
-      );
-      // An expanded list keeps it a card at its start, not a slab.
+      // Spans the list's column like the rows below it.
       return Padding(
         padding: margin ?? EdgeInsets.zero,
         child: LayoutBuilder(
-          builder: (context, constraints) =>
-              constraints.maxWidth > expandedLayoutBreakpoint
-              ? Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(
-                      maxWidth: _yearlyBannerMaxWidth,
-                    ),
-                    child: card,
-                  ),
-                )
-              : card,
+          builder: (context, constraints) => ExpressivePressable(
+            color: colors.primaryContainer,
+            shape: RoundedRectangleBorder(borderRadius: radius),
+            onTap: open,
+            child: content(
+              roomy: constraints.maxWidth >= _yearlyBannerRoomyWidth,
+            ),
+          ),
         ),
       );
     }
@@ -405,7 +395,7 @@ class _YearlyRewindBanner extends StatelessWidget {
               colors: [colors.primary, colors.tertiary],
             ),
           ),
-          child: InkWell(onTap: open, child: content),
+          child: InkWell(onTap: open, child: content()),
         ),
       ),
     );
