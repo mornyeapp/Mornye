@@ -3,14 +3,16 @@ import 'dart:math' as math;
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Turns [child] once round when [value] changes, to say a mode such as
 /// shuffle or repeat just turned on. A turn never passes edge-on, so the
 /// glyph shows on every frame.
 ///
-/// Only a Material phone turns, and not under reduced motion. Paint only;
-/// nothing ticks at rest, where the child paints as it is.
+/// Only the Material style turns, at every size but TV, and not under
+/// reduced motion. Paint only; nothing ticks at rest, where the child paints
+/// as it is.
 class TurnOnChange extends StatefulWidget {
   const TurnOnChange({
     super.key,
@@ -48,7 +50,7 @@ class _TurnOnChangeState extends State<TurnOnChange>
     if (oldWidget.value == widget.value) return;
     if (!(widget.when?.call(oldWidget.value, widget.value) ?? true)) return;
     if (MediaQuery.disableAnimationsOf(context) ||
-        !materialPhoneLayout(context)) {
+        !materialRefreshedLayout(context)) {
       _controller?.value = 0;
       return;
     }

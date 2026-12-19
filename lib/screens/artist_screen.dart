@@ -11,6 +11,8 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -979,7 +981,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                         ],
                         if (_albumsPageError != null &&
                             !_isLoadingMoreAlbums &&
-                            materialPhoneLayout(context))
+                            materialRefreshedLayout(context))
                           SliverToBoxAdapter(
                             child: Padding(
                               padding: const EdgeInsets.all(16),

@@ -3,15 +3,16 @@ import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// A line of text holding a count, such as "26 songs" or "3 selected",
 /// whose changed digits roll to their new value: up when the count grows,
 /// down when it shrinks. The words around them change in place.
 ///
-/// Only a Material phone rolls, and not under reduced motion; elsewhere,
-/// and at rest, it builds the plain [Text]. Paint only: the line takes its
-/// new size at once and the digits move inside it.
+/// Only the Material style rolls, at every size but TV, and not under
+/// reduced motion; elsewhere, and at rest, it builds the plain [Text]. Paint
+/// only: the line takes its new size at once and the digits move inside it.
 class RollingCountText extends StatefulWidget {
   const RollingCountText(
     this.data, {
@@ -107,7 +108,7 @@ class _RollingCountTextState extends State<RollingCountText>
     final changes = RollingCountText.changes(oldWidget.data, widget.data);
     if (changes == null ||
         MediaQuery.disableAnimationsOf(context) ||
-        !materialPhoneLayout(context)) {
+        !materialRefreshedLayout(context)) {
       _controller?.stop();
       _changes = null;
       return;

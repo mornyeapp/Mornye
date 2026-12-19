@@ -21,7 +21,8 @@ import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart'
     show showLinkDevicesSheet;
 import 'package:mornye/widgets/output_waves_glyph.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 enum _OutputChoice { system, cast, otherCast, disconnect, linkDevices }
 
@@ -274,8 +275,8 @@ class _AudioOutputButtonState extends State<AudioOutputButton> {
         : _output.connected
         ? const Icon(Icons.cast_connected)
         : systemOutputGlyph(context);
-    if (materialPhoneLayout(context)) {
-      // A phone eases from one output's glyph to the next.
+    if (materialRefreshedLayout(context)) {
+      // Material eases from one output's glyph to the next.
       final swap = AppMotion.effectsFast(
         context,
         const AppMotionSpec(Duration.zero, Curves.linear),

@@ -1237,9 +1237,9 @@ class SettingsSectionHeader extends StatelessWidget {
       );
     }
     final desktop = MornyeSettingsTheme.desktopList(context);
-    // Material labels are small and bold; off a computer they take the
-    // accent, as Material list subheaders.
-    final accent = !context.isMornye && !isDesktopPlatform;
+    // Material labels are small and bold and take the accent, as Material
+    // list subheaders, at every size (TV as before).
+    final accent = !context.isMornye;
     final label = Text(
       title,
       style: desktop

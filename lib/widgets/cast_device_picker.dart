@@ -14,7 +14,8 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/sheet_choice_settle.dart';
 
 /// The protocol names of [kinds] (every named kind when null) as one phrase,
@@ -140,7 +141,7 @@ class _CastDeviceListState extends State<CastDeviceList>
       // The player moves its queue to the receiver once the session reports in.
       if (identical(output, CastOutput.instance)) await initMusicPlayer();
       await output.connect(device.id);
-      // A phone shows the receiver checked before the sheet closes.
+      // Material shows the receiver checked before the sheet closes.
       if (mounted) {
         settleThen(
           () => Navigator.pop(context),
@@ -195,13 +196,13 @@ class _CastDeviceListState extends State<CastDeviceList>
         if (context.isMornye && isDesktopPlatform) {
           return _desktop(context, devices, connected: connected);
         }
-        final phone = materialPhoneLayout(context);
+        final refreshed = materialRefreshedLayout(context);
         final swap = AppMotion.effectsFast(context, _still);
-        // A phone eases between the glyph and the spinner of a receiver
+        // Material eases between the glyph and the spinner of a receiver
         // being reached.
         Widget leading(CastDevice device) {
           final live = connected && output.deviceId == device.id;
-          if (!phone) {
+          if (!refreshed) {
             return _connecting == device.id
                 ? const AppLoadingIndicator(size: 24, strokeWidth: 2.5)
                 : Icon(_icon(device.kind, live));

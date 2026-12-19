@@ -698,8 +698,8 @@ void main() {
     });
   }
 
-  testWidgets('Material section labels take the accent on a phone and stay '
-      'neutral on a computer', (tester) async {
+  testWidgets('Material section labels take the accent on a phone and a '
+      'computer alike', (tester) async {
     for (final desktop in [false, true]) {
       debugDesktopPlatformOverride = desktop;
       addTearDown(() => debugDesktopPlatformOverride = null);
@@ -712,11 +712,7 @@ void main() {
       );
       final scheme = Theme.of(tester.element(find.text('Section'))).colorScheme;
       final style = tester.widget<Text>(find.text('Section')).style!;
-      expect(
-        style.color,
-        desktop ? scheme.onSurfaceVariant : scheme.primary,
-        reason: 'desktop: $desktop',
-      );
+      expect(style.color, scheme.primary, reason: 'desktop: $desktop');
       expect(style.fontWeight, FontWeight.w700);
     }
   });

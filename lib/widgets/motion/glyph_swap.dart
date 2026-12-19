@@ -2,7 +2,8 @@ import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// How a [GlyphSwap] brings its new glyph in.
 enum GlyphSwapKind {
@@ -21,9 +22,9 @@ enum GlyphSwapKind {
 /// Swaps a glyph for another when [value] changes: the old one shrinks and
 /// fades, the new one grows in on a spring, so a tap reads as taken.
 ///
-/// Only a Material phone plays it, and not under reduced motion; elsewhere,
-/// and at rest, it builds [child] alone. Paint only, and nothing ticks at
-/// rest: the controller is made on the first swap.
+/// Only the Material style plays it, at every size but TV, and not under
+/// reduced motion; elsewhere, and at rest, it builds [child] alone. Paint
+/// only, and nothing ticks at rest: the controller is made on the first swap.
 class GlyphSwap extends StatefulWidget {
   const GlyphSwap({
     super.key,
@@ -55,7 +56,8 @@ class _GlyphSwapState extends State<GlyphSwap>
   _Swap? _swap;
 
   bool _moves(BuildContext context) =>
-      !MediaQuery.disableAnimationsOf(context) && materialPhoneLayout(context);
+      !MediaQuery.disableAnimationsOf(context) &&
+      materialRefreshedLayout(context);
 
   @override
   void didUpdateWidget(GlyphSwap oldWidget) {
