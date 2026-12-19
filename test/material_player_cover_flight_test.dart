@@ -16,8 +16,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/empty_lyrics_sidecar.dart';
 
-const _card = Rect.fromLTWH(12, 664, 376, 64);
-const _slot = Rect.fromLTWH(22, 674, 44, 44);
+// A phone on its side: held upright, the cover grows in place instead
+// (player_parts_morph_test.dart).
+const _card = Rect.fromLTWH(212, 324, 376, 64);
+const _slot = Rect.fromLTWH(222, 334, 44, 44);
 const _flight = ValueKey('player-cover-flight');
 const _morph = AppMotionSpec(Duration(milliseconds: 500), Curves.linear);
 
@@ -39,7 +41,7 @@ void main() {
     WidgetTester tester, {
     required bool playing,
   }) async {
-    tester.view.physicalSize = const Size(400, 800);
+    tester.view.physicalSize = const Size(800, 400);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     final metadata = PlayerMetadataController(

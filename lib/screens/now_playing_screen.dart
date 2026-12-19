@@ -19,6 +19,7 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/screens/equalizer_screen.dart';
 import 'package:mornye/screens/lyrics_share_screen.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -159,9 +160,12 @@ class _FadingAppBar extends StatelessWidget implements PreferredSizeWidget {
   Size get preferredSize => child.preferredSize;
 
   @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: opacity,
-    child: PlayerLyricsControlsVisibility(hidden: hidden, child: child),
+  Widget build(BuildContext context) => PlayerMorphPart(
+    role: PlayerMorphRole.topBar,
+    child: FadeTransition(
+      opacity: opacity,
+      child: PlayerLyricsControlsVisibility(hidden: hidden, child: child),
+    ),
   );
 }
 
@@ -748,10 +752,17 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     final contentFade = CurveTween(
       curve: const Interval(0.4, 1.0, curve: Curves.easeOut),
     );
+    // A phone's parts come and go on their own ([PlayerMorphPart]).
+    final morphsParts =
+        !widget.embedded &&
+        route is NowPlayingRoute &&
+        route.morphsParts(context);
     final contentOpacity = mornye
         ? route is NowPlayingRoute
               ? route.handoffContentOpacity
               : kAlwaysCompleteAnimation
+        : morphsParts
+        ? kAlwaysCompleteAnimation
         : route is NowPlayingRoute
         // Follows the surface of a player that grows out of the mini player.
         ? route.contentOpacity(contentFade)
@@ -1199,6 +1210,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                 ),
                 collapse: true,
                 roomBelow: homeIndicatorBelowRow ?? bottomInset,
+                morphs: true,
               ),
               if (homeIndicatorBelowRow != null)
                 SizedBox(height: homeIndicatorBelowRow),
@@ -1679,7 +1691,12 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     Widget child, {
     bool collapse = false,
     double roomBelow = 0,
+    bool morphs = false,
   }) {
+    // The footer rises with a phone's controls as the player opens.
+    if (morphs) {
+      child = PlayerMorphPart(role: PlayerMorphRole.band, child: child);
+    }
     if (!context.isMornye) {
       return collapse
           ? PlayerLyricsControlsCollapse(hidden: _lyricsImmersive, child: child)

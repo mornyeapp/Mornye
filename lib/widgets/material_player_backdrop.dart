@@ -6,6 +6,7 @@ import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/raster_snapshots.dart';
@@ -99,7 +100,7 @@ class MaterialPlayerBackdrop extends StatelessWidget {
             duration: motion.duration,
             curve: motion.curve,
             child: Hero(
-              tag: kNowPlayingArtworkHeroTag,
+              tag: playerCoverHeroTag(context),
               createRectTween: NowPlayingRoute.coverFlightOf(context),
               // On the route's own time, as the surface moves.
               curve: Curves.linear,
@@ -194,21 +195,25 @@ class _FadedArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
-    return Stack(
-      fit: StackFit.passthrough,
-      children: [
-        ClipRect(
-          clipper: _AboveFade(fadeStart, devicePixelRatio),
-          child: child,
-        ),
-        ExcludeSemantics(
-          child: _FadeBand(
-            fadeStart: fadeStart,
-            devicePixelRatio: devicePixelRatio,
+    // A phone's cover grows out of the mini player's in place.
+    return PlayerMorphPart(
+      role: PlayerMorphRole.cover,
+      child: Stack(
+        fit: StackFit.passthrough,
+        children: [
+          ClipRect(
+            clipper: _AboveFade(fadeStart, devicePixelRatio),
             child: child,
           ),
-        ),
-      ],
+          ExcludeSemantics(
+            child: _FadeBand(
+              fadeStart: fadeStart,
+              devicePixelRatio: devicePixelRatio,
+              child: child,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

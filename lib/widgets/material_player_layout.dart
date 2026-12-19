@@ -8,6 +8,7 @@ import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -105,7 +106,7 @@ class MaterialPlayerLayout extends StatelessWidget {
             : Center(
                 child: PlayerArtworkDragRegion(
                   child: Hero(
-                    tag: kNowPlayingArtworkHeroTag,
+                    tag: playerCoverHeroTag(context),
                     createRectTween: NowPlayingRoute.coverFlightOf(context),
                     // On the route's own time, as the surface moves.
                     curve: Curves.linear,
@@ -137,21 +138,26 @@ class MaterialPlayerLayout extends StatelessWidget {
                               : 1 + (restingScale - 1) * flight,
                           duration: motion.duration,
                           curve: motion.curve,
-                          child: TweenAnimationBuilder<double>(
-                            // The small cover of a short window keeps a
-                            // corner in proportion.
-                            tween: Tween(
-                              end: artSize < 96
-                                  ? (resting ? 16 : 12)
-                                  : (resting ? 40 : 20),
-                            ),
-                            duration: motion.duration,
-                            curve: motion.curve,
-                            builder: (context, radius, artwork) => ClipRRect(
-                              borderRadius: BorderRadius.circular(radius),
+                          // A phone's cover grows out of the mini player's
+                          // in place, under the title.
+                          child: PlayerMorphPart(
+                            role: PlayerMorphRole.cover,
+                            child: TweenAnimationBuilder<double>(
+                              // The small cover of a short window keeps a
+                              // corner in proportion.
+                              tween: Tween(
+                                end: artSize < 96
+                                    ? (resting ? 16 : 12)
+                                    : (resting ? 40 : 20),
+                              ),
+                              duration: motion.duration,
+                              curve: motion.curve,
+                              builder: (context, radius, artwork) => ClipRRect(
+                                borderRadius: BorderRadius.circular(radius),
+                                child: artwork,
+                              ),
                               child: artwork,
                             ),
-                            child: artwork,
                           ),
                         );
                       },
@@ -421,15 +427,23 @@ class MaterialPlayerLayout extends StatelessWidget {
 
   /// [child] changing size on [motion]. Reduced motion takes no time, which
   /// `AnimatedSize` cannot lay out, so the child then resizes by itself.
-  static Widget _resized(AppMotionSpec motion, Widget child) =>
-      motion.duration == Duration.zero
-      ? child
-      : AnimatedSize(
-          duration: motion.duration,
-          curve: motion.curve,
-          alignment: AlignmentDirectional.topStart,
-          child: child,
-        );
+  /// A phone's title, drawn at [fontSize], travels in from the mini player.
+  static Widget _resized(
+    AppMotionSpec motion,
+    Widget child, {
+    required double fontSize,
+  }) => PlayerMorphPart(
+    role: PlayerMorphRole.title,
+    fontSize: fontSize,
+    child: motion.duration == Duration.zero
+        ? child
+        : AnimatedSize(
+            duration: motion.duration,
+            curve: motion.curve,
+            alignment: AlignmentDirectional.topStart,
+            child: child,
+          ),
+  );
 
   /// Title/artist, seek slider, transport buttons and volume, shared by the
   /// portrait column and the landscape right pane.
@@ -457,6 +471,13 @@ class MaterialPlayerLayout extends StatelessWidget {
                 ? Theme.of(context).textTheme.bodyLarge
                 : Theme.of(context).textTheme.titleMedium)
             ?.copyWith(color: colorScheme.onSurfaceVariant);
+    final titleSize = MediaQuery.textScalerOf(context).scale(
+      (compact
+                  ? Theme.of(context).textTheme.titleLarge
+                  : Theme.of(context).textTheme.headlineSmall)
+              ?.fontSize ??
+          24,
+    );
     // A phone names the source in its Audio info sheet instead.
     final sourceLabel = showSourceLabel && !phone
         ? PlaybackSourceLabel(
@@ -539,61 +560,72 @@ class MaterialPlayerLayout extends StatelessWidget {
                     ],
                   ),
                 ),
+                fontSize: titleSize,
               ),
               if (kind.isSpoken)
-                PlayerSpokenDetails(
-                  kind: kind,
-                  color: colorScheme.onSurfaceVariant,
+                _band(
+                  PlayerSpokenDetails(
+                    kind: kind,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               // Outside the crossfade: the line keeps its row from one
               // song to the next, so a skip moves nothing around it.
               if (kind.isSong && !showLyrics && !compact)
-                PlayerLyricPreview(
-                  metadata: metadata,
-                  seekPreview: seekPreview,
-                  colorScheme: colorScheme,
-                  onTap: onOpenLyrics,
+                _band(
+                  PlayerLyricPreview(
+                    metadata: metadata,
+                    seekPreview: seekPreview,
+                    colorScheme: colorScheme,
+                    onTap: onOpenLyrics,
+                  ),
                 ),
             ],
           ),
         ),
         SizedBox(height: compact ? 12 : 24),
       ],
-      if (showControls) ...[
-        PlayerPlaybackControls(
-          key: ValueKey(mediaItem.id),
-          mediaId: mediaItem.id,
-          duration: mediaItem.duration ?? Duration.zero,
-          seekPreview: seekPreview,
-          colorScheme: colorScheme,
-          metadata: metadata,
-          compact: compact,
-          // The footer's toolbar holds shuffle and repeat.
-          showPlaybackModes: false,
-          phoneLayout: phone && !compact,
-          kind: kind,
-        ),
-        if (showVolume)
-          // The player menu can hide it; the hardware buttons still apply. The
-          // gap stays so the transport keeps its room above the footer. A
-          // phone shows it only once chosen.
-          Consumer(
-            builder: (context, ref, _) => Padding(
-              padding: EdgeInsets.only(top: compact ? 8 : 12),
-              child:
-                  ref.watch(
-                    settingsProvider.select(
-                      (s) => s.playerShowVolumeFor(
-                        mornye: false,
-                        phone: materialPhone(context),
-                      ),
-                    ),
-                  )
-                  ? const PlayerVolumeControl()
-                  : null,
-            ),
+      // They rise with a phone's surface as it opens.
+      if (showControls)
+        ...[
+          PlayerPlaybackControls(
+            key: ValueKey(mediaItem.id),
+            mediaId: mediaItem.id,
+            duration: mediaItem.duration ?? Duration.zero,
+            seekPreview: seekPreview,
+            colorScheme: colorScheme,
+            metadata: metadata,
+            compact: compact,
+            // The footer's toolbar holds shuffle and repeat.
+            showPlaybackModes: false,
+            phoneLayout: phone && !compact,
+            kind: kind,
           ),
-      ],
+          if (showVolume)
+            // The player menu can hide it; the hardware buttons still apply.
+            // The gap stays so the transport keeps its room above the
+            // footer. A phone shows it only once chosen.
+            Consumer(
+              builder: (context, ref, _) => Padding(
+                padding: EdgeInsets.only(top: compact ? 8 : 12),
+                child:
+                    ref.watch(
+                      settingsProvider.select(
+                        (s) => s.playerShowVolumeFor(
+                          mornye: false,
+                          phone: materialPhone(context),
+                        ),
+                      ),
+                    )
+                    ? const PlayerVolumeControl()
+                    : null,
+              ),
+            ),
+        ].map(_band),
     ];
   }
+
+  /// A part of the controls, which rise with a phone's surface.
+  static Widget _band(Widget child) =>
+      PlayerMorphPart(role: PlayerMorphRole.band, child: child);
 }

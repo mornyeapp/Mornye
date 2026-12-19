@@ -21,6 +21,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/player_artwork_video_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/routes/player_morph.dart' show playerMorphsParts;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
@@ -217,6 +218,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     with SingleTickerProviderStateMixin {
   final _surfaceKey = GlobalKey();
   final _artworkKey = GlobalKey();
+  final _titlesKey = GlobalKey();
 
   /// The Mornye bar's glass, which its hold menu's card lifts out of.
   final _barKey = GlobalKey();
@@ -350,6 +352,23 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         if (surface == null || artwork == null) return null;
         return (surface: surface, artwork: artwork);
       },
+      // The phone player's title comes out of this line and lands on it.
+      miniPlayerTitle: mornye
+          ? null
+          : () {
+              final bounds = mounted ? _bounds(_titlesKey) : null;
+              if (bounds == null) return null;
+              final textTheme = Theme.of(context).textTheme;
+              final style = widget.floating
+                  ? _floatingTitleStyle(textTheme)
+                  : textTheme.titleSmall;
+              return (
+                bounds: bounds,
+                fontSize: MediaQuery.textScalerOf(
+                  context,
+                ).scale(style?.fontSize ?? 16),
+              );
+            },
       miniPlayerHeader: mornye || isDesktopPlatform || mediaItem == null
           ? null
           : (routeContext) => !mounted
@@ -363,6 +382,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                     isLoading: isLoading,
                     remote: remote,
                     expressive: expressive,
+                    // No cover flies on a phone: its copy stays in the bar.
+                    includeArtwork:
+                        widget.floating && playerMorphsParts(routeContext),
                   ),
       openingCover: mornye && mediaItem != null && !_opensFullBleed(mediaItem)
           ? (routeContext) => PlayerArtwork(
@@ -413,6 +435,17 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         : playerSubtitle(context, ref, mediaItem);
     if (widget.floating) {
       final textTheme = Theme.of(context).textTheme;
+      // A phone's copy lands on the bar itself, so it draws the same lines,
+      // held still.
+      final stillTitles = playerMorphsParts(context)
+          ? _titles(
+              context,
+              mediaItem,
+              remote: remote,
+              marqueeCycles: null,
+              playing: false,
+            )
+          : null;
       return Material(
         type: MaterialType.transparency,
         child: _floatingRow(
@@ -432,32 +465,35 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                 )
               // Leave space for the flying Hero cover.
               : SizedBox.square(dimension: coverSize),
-          titles: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ExplicitTrackTitle(
-                title: mediaItem.title,
-                explicit:
-                    parseExplicitFlag(mediaItem.extras?['explicit']) == true,
-                style: _floatingTitleStyle(
-                  textTheme,
-                ).copyWith(color: colorScheme.onSurface),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+          titles:
+              stillTitles ??
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  ExplicitTrackTitle(
+                    title: mediaItem.title,
+                    explicit:
+                        parseExplicitFlag(mediaItem.extras?['explicit']) ==
+                        true,
+                    style: _floatingTitleStyle(
+                      textTheme,
+                    ).copyWith(color: colorScheme.onSurface),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Text(
+                    subtitle,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: remote
+                          ? colorScheme.primary
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ],
               ),
-              Text(
-                subtitle,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: remote
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
-                ),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
-            ],
-          ),
           buttons: _floatingButtons(
             context,
             colorScheme: colorScheme,
@@ -1182,6 +1218,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     );
     // The lines follow a sideways swipe; the cover stays.
     final titles = PlayerTrackCrossfade(
+      key: _titlesKey,
       trackKey: mediaItem.id,
       child: PlayerTrackSwipeTitles(
         current: mediaItem,
