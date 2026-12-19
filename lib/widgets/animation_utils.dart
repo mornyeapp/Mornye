@@ -427,67 +427,73 @@ class _MaterialTrackSkeleton extends StatelessWidget {
       ),
       child: ShimmerLoading(
         surface: fill,
-        child: Row(
-          children: [
-            leading,
-            SizedBox(width: tokens.gapMd),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  FractionallySizedBox(
-                    alignment: AlignmentDirectional.centerStart,
-                    widthFactor: 0.45 + (index % 3) * 0.1,
-                    child: const SkeletonBox(
-                      width: double.infinity,
-                      height: 16,
-                      borderRadius: 4,
+        // A tablet row is as tall as its loaded row's 48dp play target.
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: !plain && materialWideLayout(context) ? 48 : 0,
+          ),
+          child: Row(
+            children: [
+              leading,
+              SizedBox(width: tokens.gapMd),
+              Expanded(
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    FractionallySizedBox(
+                      alignment: AlignmentDirectional.centerStart,
+                      widthFactor: 0.45 + (index % 3) * 0.1,
+                      child: const SkeletonBox(
+                        width: double.infinity,
+                        height: 16,
+                        borderRadius: 4,
+                      ),
                     ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (plain)
-                    SkeletonBox(
-                      width: 80 + (index % 2) * 40,
-                      height: 13,
-                      borderRadius: 4,
-                    )
-                  else
-                    Row(
-                      children: [
-                        Flexible(
-                          child: SkeletonBox(
-                            width: 80 + (index % 2) * 24,
-                            height: 13,
-                            borderRadius: 4,
+                    const SizedBox(height: 8),
+                    if (plain)
+                      SkeletonBox(
+                        width: 80 + (index % 2) * 40,
+                        height: 13,
+                        borderRadius: 4,
+                      )
+                    else
+                      Row(
+                        children: [
+                          Flexible(
+                            child: SkeletonBox(
+                              width: 80 + (index % 2) * 24,
+                              height: 13,
+                              borderRadius: 4,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 8),
-                        const SkeletonBox(
-                          width: 38,
-                          height: 13,
-                          borderRadius: 6,
-                        ),
-                      ],
-                    ),
-                ],
+                          const SizedBox(width: 8),
+                          const SkeletonBox(
+                            width: 38,
+                            height: 13,
+                            borderRadius: 6,
+                          ),
+                        ],
+                      ),
+                  ],
+                ),
               ),
-            ),
-            SizedBox(width: tokens.gapSm),
-            // Preview and options icon buttons: 24dp glyphs in 48dp targets.
-            const SizedBox(
-              width: 48,
-              child: Center(
-                child: SkeletonBox(width: 24, height: 24, borderRadius: 12),
+              SizedBox(width: tokens.gapSm),
+              // Preview and options icon buttons: 24dp glyphs in 48dp targets.
+              const SizedBox(
+                width: 48,
+                child: Center(
+                  child: SkeletonBox(width: 24, height: 24, borderRadius: 12),
+                ),
               ),
-            ),
-            const SizedBox(
-              width: 48,
-              child: Center(
-                child: SkeletonBox(width: 6, height: 20, borderRadius: 3),
+              const SizedBox(
+                width: 48,
+                child: Center(
+                  child: SkeletonBox(width: 6, height: 20, borderRadius: 3),
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1145,9 +1151,13 @@ class ArtistScreenSkeleton extends StatelessWidget {
           if (showPopularSection) ...[
             title(
               110,
-              // A phone's heading sits on the page margin, as its shelves'.
+              // A touch screen's heading sits on the page margin, as its
+              // shelves'.
               EdgeInsetsDirectional.fromSTEB(
-                materialPhoneLayout(context) ? 16 : connectedRunTitleInset,
+                materialPhoneLayout(context) ||
+                        (materialWideLayout(context) && !isDesktopPlatform)
+                    ? 16
+                    : connectedRunTitleInset,
                 24,
                 16,
                 12,
@@ -1181,7 +1191,9 @@ class _MaterialPopularSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final last = index == count - 1;
     final fill = settingsGroupColor(context);
-    final ranked = !materialPhoneLayout(context);
+    // A tablet's loaded rows are a phone's, without the rank.
+    final tablet = materialWideLayout(context) && !isDesktopPlatform;
+    final ranked = !materialPhoneLayout(context) && !tablet;
     return Container(
       margin: EdgeInsets.fromLTRB(16, 0, 16, last ? 0 : 2),
       padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8),
