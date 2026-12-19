@@ -445,6 +445,33 @@ class _LibraryHeroCard extends StatelessWidget {
     );
   }
 
+  /// The big count. A Material phone rolls it to each new value, so a scan
+  /// counts up and a finished one settles on the library's size.
+  Widget _count(BuildContext context, int count) {
+    final style = TextStyle(
+      fontSize: 48,
+      fontWeight: FontWeight.bold,
+      color: Theme.of(context).colorScheme.onSurface,
+      height: 1.0,
+      letterSpacing: -2,
+    );
+    if (!materialPhoneLayout(context)) {
+      return Text(count.toString(), style: style);
+    }
+    final motion = AppMotion.surface(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: count.toDouble(), end: count.toDouble()),
+      duration: motion.duration,
+      curve: motion.curve,
+      builder: (context, value, _) => Text(
+        value.round().toString(),
+        style: style.copyWith(
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -599,16 +626,7 @@ class _LibraryHeroCard extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   alignment: AlignmentDirectional.centerStart,
-                  child: Text(
-                    displayCount.toString(),
-                    style: TextStyle(
-                      fontSize: 48,
-                      fontWeight: FontWeight.bold,
-                      color: colorScheme.onSurface,
-                      height: 1.0,
-                      letterSpacing: -2,
-                    ),
-                  ),
+                  child: _count(context, displayCount),
                 ),
                 const SizedBox(height: 4),
                 Text(

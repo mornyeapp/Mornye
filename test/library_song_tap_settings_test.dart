@@ -54,6 +54,9 @@ Future<ProviderContainer> _pumpPage(
     ],
   );
   addTearDown(container.dispose);
+  // A Material phone keeps the row in one part of the page; other layouts
+  // ignore the part and show every row.
+  final l10n = await AppLocalizations.delegate.load(const Locale('en'));
   await tester.pumpWidget(
     UncontrolledProviderScope(
       container: container,
@@ -61,7 +64,7 @@ Future<ProviderContainer> _pumpPage(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const LibrarySettingsPage(),
+        home: LibrarySettingsPage(section: librarySectionFor(l10n, target)),
       ),
     ),
   );

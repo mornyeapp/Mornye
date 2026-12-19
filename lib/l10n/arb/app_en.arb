@@ -7289,6 +7289,34 @@
   "@libraryDefaultView": {
     "description": "Setting title - which library view opens when switching to the Library tab"
   },
+  "librarySectionDisplay": "Display",
+  "@librarySectionDisplay": {
+    "description": "Local Library settings on a phone - title of the part with the view, labels, album rows and artist pictures"
+  },
+  "librarySectionDisplayHint": "Opening view, song labels, album rows and artist pictures",
+  "@librarySectionDisplayHint": {
+    "description": "Local Library settings on a phone - one line under the Display part's title"
+  },
+  "librarySectionGestures": "Tapping and swiping",
+  "@librarySectionGestures": {
+    "description": "Local Library settings on a phone - title of the part about what a tap and a swipe on a song do"
+  },
+  "librarySectionGesturesHint": "What a tap or a swipe on a song does",
+  "@librarySectionGesturesHint": {
+    "description": "Local Library settings on a phone - one line under the Tapping and swiping part's title"
+  },
+  "librarySectionTools": "Tools",
+  "@librarySectionTools": {
+    "description": "Local Library settings on a phone - title of the part with duplicates, rescans and cleanup"
+  },
+  "librarySectionToolsHint": "Duplicates, full scan, tags, artwork and cleanup",
+  "@librarySectionToolsHint": {
+    "description": "Local Library settings on a phone - one line under the Tools part's title"
+  },
+  "libraryArtistPicturesShort": "Looked up by name through your extensions, so another artist with the same name can show up",
+  "@libraryArtistPicturesShort": {
+    "description": "Local Library settings on a phone - the one-line description of Find artist pictures, keeping its warning"
+  },
   "libraryDefaultViewLastUsed": "Last used",
   "@libraryDefaultViewLastUsed": {
     "description": "Default view option - keep the last used library view"
