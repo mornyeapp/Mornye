@@ -172,11 +172,12 @@ class PodcastsSettingsPage extends ConsumerWidget {
                 SettingsSwitchItem(
                   icon: Icons.radio_outlined,
                   title: l10n.settingsRadioTab,
-                  // On a Material phone the tab takes the place of Settings.
+                  // On a Material tablet the tab takes the place of Settings.
                   subtitle:
                       shellSettingsIsTab(
                         mornye: context.isMornye,
                         showRadio: false,
+                        phone: shellPhoneLayout(MediaQuery.sizeOf(context)),
                       )
                       ? l10n.settingsRadioTabMovesSettings
                       : l10n.settingsRadioTabSubtitle,

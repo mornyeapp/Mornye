@@ -1396,6 +1396,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
                         showRadio: ref.watch(
                           settingsProvider.select((s) => s.showsRadioTab),
                         ),
+                        phone: shellPhoneLayout(MediaQuery.sizeOf(context)),
                       )))
           ? const HomeProfileButton()
           : null,

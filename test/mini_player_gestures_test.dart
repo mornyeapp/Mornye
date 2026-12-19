@@ -10,16 +10,23 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/services/link/features/link_phone_client.dart';
+import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/expressive_playback_transport.dart';
+import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/link_fakes.dart';
 import 'support/tooltip_finder.dart';
 
 class _Controller implements MusicPlayerController {
@@ -71,9 +78,10 @@ void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   for (final configuration in [
-    (name: 'Material', mornye: false, compact: false),
-    (name: 'Mornye', mornye: true, compact: false),
-    (name: 'Mornye compact', mornye: true, compact: true),
+    (name: 'Material', mornye: false, compact: false, floating: false),
+    (name: 'Material floating', mornye: false, compact: false, floating: true),
+    (name: 'Mornye', mornye: true, compact: false, floating: false),
+    (name: 'Mornye compact', mornye: true, compact: true, floating: false),
   ]) {
     Future<_Controller> pumpPlayer(
       WidgetTester tester, {
@@ -85,11 +93,13 @@ void main() {
       VoidCallback? onDismiss,
       NavigatorObserver? observer,
       MotionArtwork? motion,
+      LinkClientApi? link,
     }) async {
       final controller = _Controller(onDismiss: onDismiss);
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
+            if (link != null) linkPhoneClientProvider.overrideWithValue(link),
             if (motion != null)
               playerMotionArtworkProvider.overrideWith(
                 (ref, album) async => motion,
@@ -137,7 +147,10 @@ void main() {
                 heightFactor: 1,
                 child: SizedBox(
                   width: configuration.compact ? 260 : 360,
-                  child: MiniPlayer(compact: configuration.compact),
+                  child: MiniPlayer(
+                    compact: configuration.compact,
+                    floating: configuration.floating,
+                  ),
                 ),
               ),
             ),
@@ -393,9 +406,14 @@ void main() {
         await tester.tap(find.text('Song'));
         final route = observer.pushed.whereType<NowPlayingRoute>().single;
         final geometry = route.miniPlayerGeometry!()!;
-        // The surface without the Mornye bar's bottom padding.
-        final mini = tester.getRect(find.byType(MiniPlayer));
-        expect(geometry.surface.topLeft, mini.topLeft);
+        // The surface without the Mornye bar's bottom padding, or the
+        // floating card inside its side margins.
+        final player = tester.getRect(find.byType(MiniPlayer));
+        final mini = configuration.floating
+            ? player.deflate(FloatingChrome.sideMargin)
+            : player;
+        expect(geometry.surface.left, mini.left);
+        expect(geometry.surface.top, player.top);
         expect(geometry.surface.width, mini.width);
         // Both styles grow the player out of the bar on a phone.
         expect(
@@ -793,6 +811,44 @@ void main() {
           await tester.pumpWidget(const SizedBox.shrink());
         });
       }
+    }
+
+    if (configuration.floating) {
+      testWidgets('${configuration.name}: a card with play-pause and next '
+          'only, and no Link devices button', (tester) async {
+        final link = FakeLinkClient();
+        addTearDown(link.close);
+        await pumpPlayer(tester, playing: true, link: link);
+        final player = find.byType(MiniPlayer);
+        final buttons = find.descendant(
+          of: player,
+          matching: find.byType(AppIconButton),
+        );
+        expect(buttons, findsNWidgets(2));
+        expect(
+          find.descendant(of: player, matching: findByTooltip('Pause')),
+          findsOneWidget,
+        );
+        expect(
+          find.descendant(of: player, matching: findByTooltip('Next track')),
+          findsOneWidget,
+        );
+        expect(find.byType(ExpressivePlaybackTransport), findsNothing);
+        expect(find.byType(LinkDevicesButton), findsNothing);
+        // A 64 dp card with a straight 2 dp line along its bottom edge.
+        final card = tester.getRect(
+          find.descendant(
+            of: player,
+            matching: find.byType(FloatingChromeSurface),
+          ),
+        );
+        expect(card.height, 64);
+        final line = find.byKey(const ValueKey('mini-player-progress-line'));
+        expect(tester.getSize(line).height, 2);
+        expect(tester.getRect(line).bottom, card.bottom);
+        expect(tester.getRect(line).width, card.width);
+        expect(tester.takeException(), isNull);
+      });
     }
   }
 }

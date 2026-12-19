@@ -1,6 +1,505 @@
+import 'dart:math' as math;
+import 'dart:ui' show ImageFilter, lerpDouble;
+
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
+
+/// The fill of the phone's floating chrome: `surfaceContainerHigh`, slightly
+/// see-through over a blur of the page, opaque without the blur.
+class FloatingChromeSurface extends StatelessWidget {
+  const FloatingChromeSurface({
+    super.key,
+    required this.borderRadius,
+    required this.blur,
+    required this.child,
+  });
+
+  final BorderRadius borderRadius;
+  final bool blur;
+  final Widget child;
+
+  static final _filter = ImageFilter.blur(sigmaX: 10, sigmaY: 10);
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = Theme.of(context).colorScheme.surfaceContainerHigh;
+    final content = ColoredBox(
+      color: blur ? fill.withValues(alpha: 0.92) : fill,
+      child: child,
+    );
+    return ClipRRect(
+      borderRadius: borderRadius,
+      child: blur
+          ? BackdropFilter.grouped(filter: _filter, child: content)
+          : content,
+    );
+  }
+}
+
+/// The phone's bottom chrome: the shapes in [child] float over the page,
+/// which fades into its colour under them so they stay legible. The faded
+/// page between the shapes takes no taps.
+class FloatingChrome extends StatelessWidget {
+  const FloatingChrome({super.key, required this.child});
+
+  /// The gap under the lowest shape, above the system gesture area.
+  static const double bottomMargin = 8;
+
+  /// The side margin of every shape.
+  static const double sideMargin = 12;
+
+  /// The gap between two shapes, and above the first one.
+  static const double gap = 8;
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return MetaData(
+      behavior: HitTestBehavior.opaque,
+      child: CustomPaint(
+        painter: _ChromeScrimPainter(
+          color: Theme.of(context).colorScheme.surface,
+          // Solid from the top shape's middle down, so no page shows
+          // between the shapes.
+          fadeHeight: gap + FloatingNavigationBar.height / 2,
+        ),
+        child: BackdropGroup(
+          child: SafeArea(
+            top: false,
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: bottomMargin),
+              child: child,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Fades the page into [color] over the top [fadeHeight] of the chrome,
+/// solid from there through the gesture area.
+class _ChromeScrimPainter extends CustomPainter {
+  const _ChromeScrimPainter({required this.color, required this.fadeHeight});
+
+  final Color color;
+  final double fadeHeight;
+
+  static const _stops = [0.0, 0.25, 0.5, 0.75, 1.0];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    final fraction = (fadeHeight / size.height).clamp(0.0, 1.0);
+    final paint = Paint()
+      ..shader = LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [
+          for (final stop in _stops)
+            color.withValues(alpha: color.a * Curves.easeInOut.transform(stop)),
+          color,
+        ],
+        stops: [for (final stop in _stops) stop * fraction, 1],
+      ).createShader(rect);
+    canvas.drawRect(rect, paint);
+  }
+
+  @override
+  bool shouldRepaint(_ChromeScrimPainter oldDelegate) =>
+      color != oldDelegate.color || fadeHeight != oldDelegate.fadeHeight;
+}
+
+/// The phone's floating navigation bar: a stadium whose selected
+/// destination sits in an inverse pill with its filled icon and label. The
+/// others show their icon only; each keeps a tooltip and a semantics label.
+class FloatingNavigationBar extends StatefulWidget {
+  const FloatingNavigationBar({
+    super.key,
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onDestinationSelected,
+    required this.blur,
+  });
+
+  static const double height = 64;
+
+  final List<NavigationDestination> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onDestinationSelected;
+  final bool blur;
+
+  @override
+  State<FloatingNavigationBar> createState() => _FloatingNavigationBarState();
+}
+
+class _FloatingNavigationBarState extends State<FloatingNavigationBar>
+    with SingleTickerProviderStateMixin {
+  static const _inset = 8.0;
+  static const _pillHeight = 48.0;
+  static const _iconSize = 24.0;
+  static const _labelGap = 8.0;
+  static const _pillPadding = 16.0;
+  static const _minSlot = 48.0;
+  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
+
+  late final AnimationController _motion = AnimationController(
+    vsync: this,
+    value: 1,
+  );
+
+  /// The selection weights the move started from, one per destination.
+  late List<double> _fromWeights = _oneHot(widget.selectedIndex);
+
+  /// The pill's edges the move started from, as fractions of the row.
+  (double, double)? _fromPill;
+
+  /// The settled pill's edges, as fractions of the row.
+  (double, double)? _pill;
+  Curve _leadCurve = Curves.linear;
+  Curve _trailCurve = Curves.linear;
+  bool _movesRight = true;
+
+  // Label widths are measured once per text, style and scale.
+  List<String> _measuredLabels = const [];
+  TextStyle? _measuredStyle;
+  TextScaler? _measuredScaler;
+  TextDirection? _measuredDirection;
+  List<double> _labelWidths = const [];
+
+  List<double> _oneHot(int index) => [
+    for (var i = 0; i < widget.destinations.length; i++) i == index ? 1.0 : 0.0,
+  ];
+
+  double get _lead => _leadCurve.transform(_motion.value);
+  double get _trail => _trailCurve.transform(_motion.value);
+
+  List<double> get _weights {
+    final to = _oneHot(widget.selectedIndex);
+    if (_fromWeights.length != to.length) return to;
+    final t = _lead;
+    return [
+      for (var i = 0; i < to.length; i++)
+        lerpDouble(_fromWeights[i], to[i], t)!,
+    ];
+  }
+
+  @override
+  void didUpdateWidget(FloatingNavigationBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.destinations.length != widget.destinations.length) {
+      _motion.value = 1;
+      _fromWeights = _oneHot(widget.selectedIndex);
+      _fromPill = null;
+      return;
+    }
+    if (oldWidget.selectedIndex == widget.selectedIndex) return;
+    _fromWeights = [
+      for (var i = 0; i < oldWidget.destinations.length; i++)
+        lerpDouble(
+          _fromWeights.length == oldWidget.destinations.length
+              ? _fromWeights[i]
+              : 0,
+          i == oldWidget.selectedIndex ? 1 : 0,
+          _lead,
+        )!,
+    ];
+    _fromPill = _currentPill;
+    _movesRight = widget.selectedIndex > oldWidget.selectedIndex;
+    final lead = AppMotion.surface(context);
+    final trail = AppMotion.spatial(context, _still);
+    final total = lead.duration > trail.duration
+        ? lead.duration
+        : trail.duration;
+    if (total == Duration.zero) {
+      _motion.value = 1;
+      return;
+    }
+    double part(Duration duration) =>
+        duration.inMicroseconds / total.inMicroseconds;
+    _leadCurve = Interval(0, part(lead.duration), curve: lead.curve);
+    _trailCurve = Interval(0, part(trail.duration), curve: trail.curve);
+    _motion
+      ..duration = total
+      ..forward(from: 0);
+  }
+
+  /// The pill's edges on screen now, as fractions of the row.
+  (double, double)? get _currentPill {
+    final to = _pill;
+    final from = _fromPill;
+    if (to == null) return null;
+    if (from == null) return to;
+    final left = lerpDouble(from.$1, to.$1, _movesRight ? _trail : _lead)!;
+    final right = lerpDouble(from.$2, to.$2, _movesRight ? _lead : _trail)!;
+    return (left, right);
+  }
+
+  @override
+  void dispose() {
+    _motion.dispose();
+    super.dispose();
+  }
+
+  TextStyle _labelStyle(BuildContext context) => Theme.of(
+    context,
+  ).textTheme.labelLarge!.copyWith(fontWeight: FontWeight.w600);
+
+  List<double> _measure(BuildContext context, TextStyle style) {
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    final labels = [
+      for (final destination in widget.destinations) destination.label,
+    ];
+    if (listEquals(labels, _measuredLabels) &&
+        style == _measuredStyle &&
+        scaler == _measuredScaler &&
+        direction == _measuredDirection) {
+      return _labelWidths;
+    }
+    _measuredLabels = labels;
+    _measuredStyle = style;
+    _measuredScaler = scaler;
+    _measuredDirection = direction;
+    double measure(String label) {
+      final painter = TextPainter(
+        text: TextSpan(text: label, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width.ceilToDouble();
+      painter.dispose();
+      return width;
+    }
+
+    return _labelWidths = [for (final label in labels) measure(label)];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return FloatingChromeSurface(
+      borderRadius: BorderRadius.circular(FloatingNavigationBar.height / 2),
+      blur: widget.blur,
+      child: SizedBox(
+        height: FloatingNavigationBar.height,
+        child: LayoutBuilder(
+          builder: (context, constraints) => AnimatedBuilder(
+            animation: _motion,
+            builder: (context, _) => _buildRow(context, constraints.maxWidth),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRow(BuildContext context, double width) {
+    final scheme = Theme.of(context).colorScheme;
+    final count = widget.destinations.length;
+    final row = math.max(0.0, width - 2 * _inset);
+    if (count == 0 || row == 0) return const SizedBox.expand();
+    final style = _labelStyle(context);
+    final labels = _measure(context, style);
+    final minSlot = math.min(_minSlot, row / count);
+    final widest = row - (count - 1) * minSlot;
+    const bare = _iconSize + 2 * _pillPadding;
+    // The room each label gets in its pill; none when it would not read.
+    final room = [
+      for (final label in labels)
+        math.min(label, widest - bare - _labelGap) >= 16
+            ? math.min(label, widest - bare - _labelGap)
+            : 0.0,
+    ];
+    final pills = [
+      for (final labelRoom in room)
+        math.min(widest, bare + (labelRoom > 0 ? _labelGap + labelRoom : 0)),
+    ];
+    // A destination takes its pill's width by its weight; the others share
+    // what is left.
+    List<double> slots(List<double> weights) {
+      var taken = 0.0;
+      for (var i = 0; i < count; i++) {
+        taken += weights[i] * pills[i];
+      }
+      final rest = count > 1 ? (row - taken) / (count - 1) : 0.0;
+      return [
+        for (var i = 0; i < count; i++)
+          weights[i] * pills[i] + (1 - weights[i]) * rest,
+      ];
+    }
+
+    final selected = widget.selectedIndex.clamp(0, count - 1);
+    final settled = slots(_oneHot(selected));
+    var settledLeft = 0.0;
+    for (var i = 0; i < selected; i++) {
+      settledLeft += settled[i];
+    }
+    _pill = (settledLeft / row, (settledLeft + pills[selected]) / row);
+    final weights = _weights;
+    final widths = slots(weights);
+    final pill = _currentPill!;
+    final rtl = Directionality.of(context) == TextDirection.rtl;
+    double place(double left, double extent) =>
+        _inset + (rtl ? row - left - extent : left);
+
+    final pillLeft = pill.$1 * row;
+    final pillWidth = math.max(0.0, (pill.$2 - pill.$1) * row);
+    final children = <Widget>[
+      Positioned(
+        left: place(pillLeft, pillWidth),
+        width: pillWidth,
+        top: (FloatingNavigationBar.height - _pillHeight) / 2,
+        height: _pillHeight,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            shape: const StadiumBorder(),
+            color: scheme.onSurface,
+          ),
+        ),
+      ),
+    ];
+    var left = 0.0;
+    for (var i = 0; i < count; i++) {
+      final weight = weights[i].clamp(0.0, 1.0);
+      children.add(
+        Positioned(
+          left: place(left, widths[i]),
+          width: widths[i],
+          top: 0,
+          bottom: 0,
+          child: _FloatingDestination(
+            destination: widget.destinations[i],
+            selected: i == selected,
+            weight: weight,
+            labelRoom: room[i],
+            labelStyle: style,
+            color: Color.lerp(scheme.onSurfaceVariant, scheme.surface, weight)!,
+            onTap: () => widget.onDestinationSelected(i),
+          ),
+        ),
+      );
+      left += widths[i];
+    }
+    return Stack(children: children);
+  }
+}
+
+class _FloatingDestination extends StatelessWidget {
+  const _FloatingDestination({
+    required this.destination,
+    required this.selected,
+    required this.weight,
+    required this.labelRoom,
+    required this.labelStyle,
+    required this.color,
+    required this.onTap,
+  });
+
+  final NavigationDestination destination;
+  final bool selected;
+
+  /// How far the pill has reached this destination, 0 to 1.
+  final double weight;
+  final double labelRoom;
+  final TextStyle labelStyle;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = selected
+        ? destination.selectedIcon ?? destination.icon
+        : destination.icon;
+    final reveal = labelRoom * weight;
+    final content = Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconTheme.merge(
+          data: IconThemeData(
+            size: _FloatingNavigationBarState._iconSize,
+            color: color,
+          ),
+          child: KeyedSubtree(key: ValueKey(selected), child: icon),
+        ),
+        if (reveal > 0) ...[
+          SizedBox(width: _FloatingNavigationBarState._labelGap * weight),
+          // The label is laid out whole and uncovered as the pill arrives.
+          SizedBox(
+            width: reveal,
+            child: ClipRect(
+              child: OverflowBox(
+                alignment: AlignmentDirectional.centerStart,
+                minWidth: labelRoom,
+                maxWidth: labelRoom,
+                child: Opacity(
+                  opacity: weight,
+                  child: ExcludeSemantics(
+                    child: Text(
+                      destination.label,
+                      style: labelStyle.copyWith(color: color),
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+    return MergeSemantics(
+      child: Semantics(
+        container: true,
+        button: true,
+        selected: selected,
+        label: destination.label,
+        child: Tooltip(
+          message: destination.label,
+          excludeFromSemantics: true,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            excludeFromSemantics: true,
+            child: Padding(
+              padding: const EdgeInsets.symmetric(
+                vertical:
+                    (FloatingNavigationBar.height -
+                        _FloatingNavigationBarState._pillHeight) /
+                    2,
+              ),
+              child: Material(
+                type: MaterialType.transparency,
+                child: InkWell(
+                  onTap: onTap,
+                  customBorder: const StadiumBorder(),
+                  overlayColor: WidgetStateProperty.resolveWith(
+                    (states) => color.withValues(
+                      alpha: states.contains(WidgetState.pressed)
+                          ? 0.10
+                          : states.contains(WidgetState.hovered)
+                          ? 0.08
+                          : states.contains(WidgetState.focused)
+                          ? 0.10
+                          : 0,
+                    ),
+                  ),
+                  child: Center(child: content),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
 
 class ExpressiveNavigationBar extends StatelessWidget {
   const ExpressiveNavigationBar({
