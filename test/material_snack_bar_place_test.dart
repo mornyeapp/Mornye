@@ -1,0 +1,145 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/motion/eased_place.dart';
+
+/// A shell whose bottom chrome takes its room at once, as the floating mini
+/// player does when it comes and goes.
+Future<ValueNotifier<double>> _pumpShell(
+  WidgetTester tester, {
+  bool mornye = false,
+  Size size = const Size(393, 851),
+  bool reduceMotion = false,
+}) async {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final chrome = ValueNotifier<double>(80);
+  addTearDown(chrome.dispose);
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: reduceMotion),
+          child: AppScaffoldMessenger(child: child!),
+        ),
+        home: Scaffold(
+          extendBody: true,
+          body: Builder(
+            builder: (context) => Center(
+              child: TextButton(
+                onPressed: () =>
+                    showAppSnackBar(context, content: const Text('Saved')),
+                child: const Text('Show'),
+              ),
+            ),
+          ),
+          bottomNavigationBar: ValueListenableBuilder<double>(
+            valueListenable: chrome,
+            builder: (context, height, _) => SizedBox(height: height),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Show'));
+  await _frames(tester, 40);
+  return chrome;
+}
+
+/// Pumps [count] frames of 16 ms, as a phone draws them.
+Future<void> _frames(WidgetTester tester, int count) async {
+  for (var frame = 0; frame < count; frame++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
+double _messageBottom(WidgetTester tester) =>
+    tester.getRect(find.text('Saved')).bottom;
+
+void main() {
+  testWidgets('a Material phone message eases up as the chrome grows', (
+    tester,
+  ) async {
+    final chrome = await _pumpShell(tester);
+    final before = _messageBottom(tester);
+    chrome.value = 152;
+    await tester.pump();
+    // The chrome's fade now covers the old place, so the message starts
+    // 16 dp under its new one and rises with the arriving card.
+    expect(_messageBottom(tester), moreOrLessEquals(before - 56, epsilon: 0.5));
+    await _frames(tester, 4);
+    final midway = _messageBottom(tester);
+    expect(midway, lessThan(before - 56 - 2));
+    expect(midway, greaterThan(before - 72 + 2));
+    await _frames(tester, 40);
+    expect(_messageBottom(tester), moreOrLessEquals(before - 72));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    // Room given back: it eases all the way down instead of dropping.
+    chrome.value = 80;
+    await tester.pump();
+    expect(_messageBottom(tester), moreOrLessEquals(before - 72, epsilon: 0.5));
+    await _frames(tester, 4);
+    final falling = _messageBottom(tester);
+    expect(falling, greaterThan(before - 72 + 4));
+    expect(falling, lessThan(before - 4));
+    await _frames(tester, 40);
+    expect(_messageBottom(tester), moreOrLessEquals(before));
+  });
+
+  testWidgets('a message taps where it is drawn while it moves', (
+    tester,
+  ) async {
+    final chrome = await _pumpShell(tester);
+    final rest = tester.getCenter(find.byIcon(Icons.close));
+    chrome.value = 152;
+    await tester.pump();
+    await _frames(tester, 4);
+    // The close button, found where it is painted mid-move.
+    final drawn = tester.getCenter(find.byIcon(Icons.close));
+    expect(drawn.dy, lessThan(rest.dy - 4));
+    await tester.tapAt(drawn);
+    await _frames(tester, 40);
+    expect(find.text('Saved'), findsNothing);
+  });
+
+  testWidgets('the keyboard moves a message with it at once', (tester) async {
+    await _pumpShell(tester);
+    final before = _messageBottom(tester);
+    tester.view.viewInsets = const FakeViewPadding(bottom: 300);
+    await tester.pump();
+    final moved = _messageBottom(tester);
+    expect(moved, lessThan(before - 100));
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(_messageBottom(tester), moved);
+  });
+
+  testWidgets('reduced motion moves a message at once', (tester) async {
+    final chrome = await _pumpShell(tester, reduceMotion: true);
+    final before = _messageBottom(tester);
+    chrome.value = 152;
+    await tester.pump();
+    expect(_messageBottom(tester), moreOrLessEquals(before - 72));
+  });
+
+  for (final (label, mornye, size) in [
+    ('Mornye phone', true, const Size(393, 851)),
+    ('Material tablet', false, const Size(1000, 1300)),
+  ]) {
+    testWidgets('a $label message keeps the plain message', (tester) async {
+      final chrome = await _pumpShell(tester, mornye: mornye, size: size);
+      expect(find.byType(EasedPlace), findsNothing);
+      final before = _messageBottom(tester);
+      chrome.value = 152;
+      await tester.pump();
+      expect(_messageBottom(tester), moreOrLessEquals(before - 72));
+    });
+  }
+}
