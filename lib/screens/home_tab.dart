@@ -152,7 +152,6 @@ import 'package:mornye/widgets/album_gap_fill_sheet.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
-import 'package:mornye/widgets/motion/mark_title_intro.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cover_caption.dart';
@@ -1384,12 +1383,15 @@ class _HomeTabState extends ConsumerState<HomeTab>
   }
 
   Widget _buildHeaderSliver({required String? greeting}) {
-    final header = AppSliverHeader.tabRoot(
+    return AppSliverHeader.tabRoot(
       alignToContent: true,
       contentInset: homeContentInset(context),
       title: widget.mode == HomeTabMode.search
           ? context.l10n.mornyeSearch
           : greeting ?? context.l10n.homeTitle,
+      // A phone's Home starts with the app's mark, which turns into the
+      // tab's name in the bar once the greeting has scrolled away.
+      markTitle: greeting == null ? null : context.l10n.homeTitle,
       // Mornye on Home and on Search, so the profile keeps its place from tab
       // to tab; Material on Home while Settings has no tab. The desktop
       // sidebar's account row already opens the profile.
@@ -1407,8 +1409,6 @@ class _HomeTabState extends ConsumerState<HomeTab>
           ? const HomeProfileButton()
           : null,
     );
-    // The app's mark turns into the greeting once after a launch.
-    return greeting == null ? header : MarkTitleIntro(child: header);
   }
 
   Widget _buildHomeIntroSliver({

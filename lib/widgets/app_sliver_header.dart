@@ -12,8 +12,9 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowActive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
-import 'package:mornye/widgets/motion/mark_title_intro.dart';
+import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/app_bar_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -38,6 +39,7 @@ class AppSliverHeader extends StatelessWidget {
     this.alignToContent = false,
     this.contentInset,
     this.desktopToolbar,
+    this.markTitle,
   }) : leading = null,
        onBack = null,
        desktopBand = false,
@@ -57,6 +59,7 @@ class AppSliverHeader extends StatelessWidget {
        titleTrailing = null,
        titleTrailingWidth = null,
        desktopToolbar = null,
+       markTitle = null,
        _showLeading = true;
 
   final String title;
@@ -95,6 +98,12 @@ class AppSliverHeader extends StatelessWidget {
   /// title, which scrolls away under it.
   final Widget? desktopToolbar;
 
+  /// A Material phone's Home: the app's mark starts the top row, with
+  /// [titleTrailing] at its end, and turns into this word in the bar once
+  /// the page is scrolled; [title] is a large line under the row that
+  /// leaves with the page. Other layouts show [title] as usual.
+  final String? markTitle;
+
   final bool _showLeading;
 
   /// Left inset of the collapsed title when a leading button is present: enough
@@ -106,6 +115,9 @@ class AppSliverHeader extends StatelessWidget {
 
   /// Square slot for [titleTrailing]: a 44pt avatar in a 56pt touch target.
   static const double _titleTrailingExtent = 56;
+
+  /// [titleTrailing]'s size beside [markTitle]'s word.
+  static const double _trailingLatchedScale = 0.9;
 
   /// Air between the status bar and a Mornye tab root's large title.
   static const double _tabRootTopGap = 6;
@@ -505,6 +517,21 @@ class AppSliverHeader extends StatelessWidget {
               ),
       );
     }
+    final markTitle = this.markTitle;
+    if (markTitle != null &&
+        materialPhoneLayout(context) &&
+        !isShortWindow(screenSize)) {
+      return _markHeader(
+        context,
+        markTitle: markTitle,
+        maxHeight: maxHeight,
+        titleStyle: Theme.of(
+          context,
+        ).textTheme.titleLarge!.merge(wideTitleStyle),
+        contentMargin: contentMargin,
+        trailingInset: trailingInset,
+      );
+    }
     final header = SliverAppBar(
       expandedHeight: maxHeight,
       collapsedHeight: kToolbarHeight,
@@ -606,16 +633,11 @@ class AppSliverHeader extends StatelessWidget {
             fontWeight: FontWeight.bold,
             color: colorScheme.onSurface,
           );
-          // Home's mark turns into its greeting here after a launch, at
-          // whatever size the title is drawn.
-          final introTitle = MarkTitleIntro.decoratorOf(context);
-          Widget titleText(TextStyle style) => introTitle(
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
-            ),
+          Widget titleText(TextStyle style) => Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
           );
           // Render crisp native glyphs at both resting states and picture-scale
           // the expanded title during intermediate collapse frames so scrolling
@@ -703,6 +725,161 @@ class AppSliverHeader extends StatelessWidget {
     return barGlass && titleTrailing == null
         ? BackdropGroup(child: header)
         : header;
+  }
+
+  /// The [markTitle] header: the mark and [titleTrailing] in the pinned
+  /// row, [title] as a large line under it that leaves with the page.
+  Widget _markHeader(
+    BuildContext context, {
+    required String markTitle,
+    required double maxHeight,
+    required TextStyle titleStyle,
+    required double contentMargin,
+    required double trailingInset,
+  }) {
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final band = MediaQuery.paddingOf(context).top;
+    final wordStyle = theme.textTheme.titleLarge!.merge(
+      TextStyle(
+        fontSize: tokens.headerCollapsedTitleSize,
+        fontWeight: FontWeight.bold,
+        color: colorScheme.onSurface,
+      ),
+    );
+    final trailing = titleTrailing;
+    final trailingWidth = titleTrailingWidth ?? _titleTrailingExtent;
+    return SliverAppBar(
+      expandedHeight: maxHeight,
+      collapsedHeight: kToolbarHeight,
+      pinned: true,
+      backgroundColor: colorScheme.surface,
+      surfaceTintColor: Colors.transparent,
+      automaticallyImplyLeading: false,
+      // The large line is the page's one heading.
+      excludeHeaderSemantics: true,
+      flexibleSpace: LayoutBuilder(
+        builder: (context, constraints) {
+          final settings = context
+              .dependOnInheritedWidgetOfExactType<FlexibleSpaceBarSettings>();
+          final minExtent = settings?.minExtent ?? kToolbarHeight;
+          final maxExtent = settings?.maxExtent ?? maxHeight;
+          final currentExtent =
+              settings?.currentExtent ?? constraints.maxHeight;
+          // A long line shrinks toward the bar's size before it ellipsizes.
+          final room = constraints.maxWidth - contentMargin - tokens.gapLg;
+          final width = room > 0
+              ? _titleExtent(context, title, titleStyle).width
+              : 0.0;
+          final fontSize = width > room
+              ? math.max(
+                  tokens.headerCollapsedTitleSize,
+                  (_materialTitleSize * room / width).floorToDouble(),
+                )
+              : _materialTitleSize;
+          final style = fontSize == _materialTitleSize
+              ? titleStyle
+              : titleStyle.copyWith(
+                  fontSize: fontSize,
+                  height: _materialTitleLineHeight / fontSize,
+                );
+          // The word takes the mark's place once the line's middle has
+          // passed under the bar.
+          final shrink = maxExtent - currentExtent;
+          final latched =
+              shrink > 0 &&
+              shrink >=
+                  maxExtent -
+                      minExtent -
+                      tokens.gapLg -
+                      _titleLineHeight(context, title, style) / 2;
+          return Stack(
+            children: [
+              Positioned.fill(
+                child: ClipRect(
+                  clipper: _BelowBand(band + kToolbarHeight),
+                  child: Stack(
+                    children: [
+                      PositionedDirectional(
+                        start: contentMargin,
+                        end: tokens.gapLg,
+                        bottom: tokens.gapLg,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: style,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              Positioned(
+                top: band,
+                left: 0,
+                right: 0,
+                height: kToolbarHeight,
+                child: MarkTitleLatch(
+                  latched: latched,
+                  builder: (context, progress) => Stack(
+                    children: [
+                      PositionedDirectional(
+                        start: contentMargin,
+                        end: trailing == null
+                            ? tokens.gapLg
+                            : trailingInset + trailingWidth + tokens.gapSm,
+                        bottom: tokens.gapLg,
+                        child: Align(
+                          alignment: AlignmentDirectional.centerStart,
+                          child: ExcludeSemantics(
+                            child: MarkTitle(
+                              progress: progress,
+                              child: Text(
+                                markTitle,
+                                style: wordStyle,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (trailing != null)
+                        PositionedDirectional(
+                          end: trailingInset,
+                          top: 0,
+                          bottom: 0,
+                          width: trailingWidth,
+                          // The picture gives way slightly to the word.
+                          child: ScaleTransition(
+                            scale: progress.drive(
+                              Tween(begin: 1.0, end: _trailingLatchedScale),
+                            ),
+                            child: Align(
+                              alignment: titleTrailingWidth == null
+                                  ? Alignment.center
+                                  : AlignmentDirectional.centerEnd,
+                              child: trailing,
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+    );
   }
 }
 
