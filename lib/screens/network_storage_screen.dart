@@ -525,74 +525,101 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                       connection.protocol != NetworkProtocol.http &&
                       (!_subsonic || widget.path.isEmpty))
                     SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            AppActionButton(
-                              onPressed: _adding || added
-                                  ? null
-                                  : _addToLibrary,
-                              icon: Icon(
-                                added
-                                    ? Icons.check
-                                    : Icons.library_add_outlined,
-                              ),
-                              label: Text(
-                                added
-                                    ? (_subsonic
-                                          ? context.l10n.subsonicLibraryAdded
-                                          : context.l10n.networkLibraryAdded)
-                                    : (_subsonic
-                                          ? context.l10n.subsonicAddToLibrary
-                                          : context.l10n.networkAddToLibrary),
-                              ),
-                              tonal: true,
-                            ),
-                            const SizedBox(height: 8),
-                            Text(
-                              _subsonic
-                                  ? context.l10n.subsonicLibraryDescription
-                                  : context.l10n.networkLibraryDescription,
-                              style: Theme.of(context).textTheme.bodySmall,
-                            ),
-                            if (connection.writable) ...[
-                              const SizedBox(height: 12),
-                              AppActionButton(
-                                onPressed:
-                                    _selectingDestination ||
+                      child: materialPhoneLayout(context)
+                          ? _buildPhoneFolderActions(
+                              context,
+                              connection,
+                              added: added,
+                              isDownloadDestination: isDownloadDestination,
+                            )
+                          : Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.stretch,
+                                children: [
+                                  AppActionButton(
+                                    onPressed: _adding || added
+                                        ? null
+                                        : _addToLibrary,
+                                    icon: Icon(
+                                      added
+                                          ? Icons.check
+                                          : Icons.library_add_outlined,
+                                    ),
+                                    label: Text(
+                                      added
+                                          ? (_subsonic
+                                                ? context
+                                                      .l10n
+                                                      .subsonicLibraryAdded
+                                                : context
+                                                      .l10n
+                                                      .networkLibraryAdded)
+                                          : (_subsonic
+                                                ? context
+                                                      .l10n
+                                                      .subsonicAddToLibrary
+                                                : context
+                                                      .l10n
+                                                      .networkAddToLibrary),
+                                    ),
+                                    tonal: true,
+                                  ),
+                                  const SizedBox(height: 8),
+                                  Text(
+                                    _subsonic
+                                        ? context
+                                              .l10n
+                                              .subsonicLibraryDescription
+                                        : context
+                                              .l10n
+                                              .networkLibraryDescription,
+                                    style: Theme.of(
+                                      context,
+                                    ).textTheme.bodySmall,
+                                  ),
+                                  if (connection.writable) ...[
+                                    const SizedBox(height: 12),
+                                    AppActionButton(
+                                      onPressed:
+                                          _selectingDestination ||
+                                              isDownloadDestination
+                                          ? null
+                                          : _useForDownloads,
+                                      icon: Icon(
                                         isDownloadDestination
-                                    ? null
-                                    : _useForDownloads,
-                                icon: Icon(
-                                  isDownloadDestination
-                                      ? Icons.check
-                                      : Icons.download_outlined,
-                                ),
-                                label: Text(
-                                  isDownloadDestination
-                                      ? context.l10n.networkDownloadSelected
-                                      : context.l10n.networkUseForDownloads,
-                                ),
-                                tonal: true,
+                                            ? Icons.check
+                                            : Icons.download_outlined,
+                                      ),
+                                      label: Text(
+                                        isDownloadDestination
+                                            ? context
+                                                  .l10n
+                                                  .networkDownloadSelected
+                                            : context
+                                                  .l10n
+                                                  .networkUseForDownloads,
+                                      ),
+                                      tonal: true,
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      context.l10n.networkDownloadDescription,
+                                      style: Theme.of(
+                                        context,
+                                      ).textTheme.bodySmall,
+                                    ),
+                                    if (_selectingDestination)
+                                      const AppProgressIndicator.linear(),
+                                  ],
+                                  if (_adding)
+                                    const Padding(
+                                      padding: EdgeInsets.only(top: 8),
+                                      child: AppProgressIndicator.linear(),
+                                    ),
+                                ],
                               ),
-                              const SizedBox(height: 8),
-                              Text(
-                                context.l10n.networkDownloadDescription,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                              if (_selectingDestination)
-                                const AppProgressIndicator.linear(),
-                            ],
-                            if (_adding)
-                              const Padding(
-                                padding: EdgeInsets.only(top: 8),
-                                child: AppProgressIndicator.linear(),
-                              ),
-                          ],
-                        ),
-                      ),
+                            ),
                     ),
                   if (_failed)
                     SliverToBoxAdapter(
@@ -682,7 +709,10 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                   if (!_loading && !_failed && connection != null) ...[
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(24, 4, 24, 20),
+                        // A phone lines the place up with the section labels.
+                        padding: materialPhoneLayout(context)
+                            ? const EdgeInsets.fromLTRB(32, 12, 32, 12)
+                            : const EdgeInsets.fromLTRB(24, 4, 24, 20),
                         child: Text(
                           '${_kindLabel(connection, links)} · ${connection.root.host}'
                           '${_subsonic ? '' : '\n/${widget.path}'}',
@@ -715,6 +745,47 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                       itemCount: visible.length,
                       itemBuilder: (context, index) {
                         final entry = visible[index];
+                        final row = SettingsItem(
+                          icon: entry.directory
+                              ? Icons.folder_outlined
+                              : Icons.music_note,
+                          showIconInMornye: true,
+                          title: _entryName(entry),
+                          subtitle: entry.directory
+                              ? null
+                              : [
+                                  if (entry.song != null) entry.song!.artist,
+                                  entry.extension.toUpperCase(),
+                                ].join(' · '),
+                          showDivider: index != visible.length - 1,
+                          trailing: entry.directory
+                              ? null
+                              : _NetworkIconAction(
+                                  tooltip: context.l10n.tooltipPlay,
+                                  icon: Icons.play_arrow_rounded,
+                                  cupertinoIcon: CupertinoIcons.play_fill,
+                                  onPressed: _starting
+                                      ? null
+                                      : () => _play(entry),
+                                ),
+                          onTap: _starting
+                              ? null
+                              : () => entry.directory
+                                    ? _open(
+                                        connection,
+                                        entry.path,
+                                        _entryName(entry),
+                                      )
+                                    : _play(entry),
+                        );
+                        // A phone's folder is a connected run of boxed rows.
+                        if (materialPhoneLayout(context)) {
+                          return ConnectedGroupRow(
+                            index: index,
+                            count: visible.length,
+                            child: row,
+                          );
+                        }
                         return Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 16),
                           child: Material(
@@ -736,40 +807,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                               ),
                             ),
                             clipBehavior: Clip.antiAlias,
-                            child: SettingsItem(
-                              icon: entry.directory
-                                  ? Icons.folder_outlined
-                                  : Icons.music_note,
-                              showIconInMornye: true,
-                              title: _entryName(entry),
-                              subtitle: entry.directory
-                                  ? null
-                                  : [
-                                      if (entry.song != null)
-                                        entry.song!.artist,
-                                      entry.extension.toUpperCase(),
-                                    ].join(' · '),
-                              showDivider: index != visible.length - 1,
-                              trailing: entry.directory
-                                  ? null
-                                  : _NetworkIconAction(
-                                      tooltip: context.l10n.tooltipPlay,
-                                      icon: Icons.play_arrow_rounded,
-                                      cupertinoIcon: CupertinoIcons.play_fill,
-                                      onPressed: _starting
-                                          ? null
-                                          : () => _play(entry),
-                                    ),
-                              onTap: _starting
-                                  ? null
-                                  : () => entry.directory
-                                        ? _open(
-                                            connection,
-                                            entry.path,
-                                            _entryName(entry),
-                                          )
-                                        : _play(entry),
-                            ),
+                            child: row,
                           ),
                         );
                       },
@@ -781,6 +819,64 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
             const NavBarSliverSpacer(),
           ],
         ),
+      ),
+    );
+  }
+
+  /// A Material phone's folder actions: rows of one group, each note kept
+  /// as its row's subtitle.
+  Widget _buildPhoneFolderActions(
+    BuildContext context,
+    NetworkConnection connection, {
+    required bool added,
+    required bool isDownloadDestination,
+  }) {
+    final l10n = context.l10n;
+    // A done action shows its check in the accent.
+    final done = Theme.of(context).colorScheme.primary;
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: SettingsGroup(
+        connected: true,
+        children: [
+          SettingsItem(
+            icon: added ? Icons.check : Icons.library_add_outlined,
+            iconColor: added ? done : null,
+            title: added
+                ? (_subsonic
+                      ? l10n.subsonicLibraryAdded
+                      : l10n.networkLibraryAdded)
+                : (_subsonic
+                      ? l10n.subsonicAddToLibrary
+                      : l10n.networkAddToLibrary),
+            subtitle: _subsonic
+                ? l10n.subsonicLibraryDescription
+                : l10n.networkLibraryDescription,
+            showChevron: false,
+            showDivider: false,
+            onTap: _adding || added ? null : _addToLibrary,
+            footer: _adding ? const AppProgressIndicator.linear() : null,
+          ),
+          if (connection.writable)
+            SettingsItem(
+              icon: isDownloadDestination
+                  ? Icons.check
+                  : Icons.download_outlined,
+              iconColor: isDownloadDestination ? done : null,
+              title: isDownloadDestination
+                  ? l10n.networkDownloadSelected
+                  : l10n.networkUseForDownloads,
+              subtitle: l10n.networkDownloadDescription,
+              showChevron: false,
+              showDivider: false,
+              onTap: _selectingDestination || isDownloadDestination
+                  ? null
+                  : _useForDownloads,
+              footer: _selectingDestination
+                  ? const AppProgressIndicator.linear()
+                  : null,
+            ),
+        ],
       ),
     );
   }

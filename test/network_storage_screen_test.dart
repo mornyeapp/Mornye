@@ -279,6 +279,74 @@ void main() {
     expect(find.byType(SettingsGroup), findsWidgets);
   });
 
+  testWidgets('a Material phone lists the folder actions as rows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          localLibraryProvider.overrideWith(
+            () => _Library(LocalLibraryState(isScanning: true)),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(useMaterial3: true),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: NetworkStorageScreen(
+            service: _CoverFolder(),
+            path: 'Album',
+            connection: const NetworkConnection(
+              id: 'nas',
+              name: 'NAS',
+              protocol: NetworkProtocol.webdav,
+              address: 'https://nas.test/music/',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Both actions are rows of one group, their notes kept as subtitles.
+    expect(find.byType(AppActionButton), findsNothing);
+    final add = tester.widget<SettingsItem>(
+      find.widgetWithText(SettingsItem, 'Add folder to Library'),
+    );
+    expect(add.subtitle, contains('Scan this folder'));
+    final download = find.widgetWithText(
+      SettingsItem,
+      'Download to this folder',
+    );
+    expect(
+      tester.widget<SettingsItem>(download).subtitle,
+      contains('Keep the app open'),
+    );
+    expect(
+      find.ancestor(
+        of: find.text('Add folder to Library'),
+        matching: find.ancestor(
+          of: download,
+          matching: find.byType(SettingsGroup),
+        ),
+      ),
+      findsOneWidget,
+    );
+    // The folder's songs are a connected run of boxed rows.
+    expect(find.byType(ConnectedGroupRow), findsWidgets);
+
+    await tester.tap(find.text('Add folder to Library'));
+    await tester.pump();
+    expect(
+      find.textContaining('Try again when the scan finishes'),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a Mornye Link computer has its streaming quality edited', (
     tester,
   ) async {
