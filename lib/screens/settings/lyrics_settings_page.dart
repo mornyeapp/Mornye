@@ -29,7 +29,6 @@ import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_size_setting.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
-import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_lyrics.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
@@ -305,12 +304,9 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: 112,
-              child: LyricsViewPreview(
-                scale: ref.watch(
-                  themeProvider.select((theme) => theme.lyricsTextScale),
-                ),
+            LyricsViewPreview(
+              scale: ref.watch(
+                themeProvider.select((theme) => theme.lyricsTextScale),
               ),
             ),
             _phoneTextSizeRow(),
@@ -321,12 +317,9 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: 96,
-              child: RomanizationPreview(
-                romanize: settings.lyricsRomanize,
-                mainLine: settings.lyricsRomanizedMainLine,
-              ),
+            RomanizationPreview(
+              romanize: settings.lyricsRomanize,
+              mainLine: settings.lyricsRomanizedMainLine,
             ),
             _romanizeRow(),
             _romanizedMainLineRow(),
@@ -336,12 +329,9 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: 56,
-              child: LyricsTimingPreview(
-                offsetMs: ref.watch(lyricsOutputOffsetMsProvider),
-                maxOffsetMs: kMaxLyricsOffsetMs,
-              ),
+            LyricsTimingPreview(
+              offsetMs: ref.watch(lyricsOutputOffsetMsProvider),
+              maxOffsetMs: kMaxLyricsOffsetMs,
             ),
             _timingRow(),
           ],
@@ -358,12 +348,9 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: 112,
-              child: PlayerLyricLinePreview(
-                line: settings.playerShowLyricSnippet,
-                translation: settings.playerLyricSnippetTranslation,
-              ),
+            PlayerLyricLinePreview(
+              line: settings.playerShowLyricSnippet,
+              translation: settings.playerLyricSnippetTranslation,
             ),
             _playerLineRow(),
             SettingsReveal(
@@ -377,18 +364,15 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
         SliverToBoxAdapter(
           child: SettingsRevealGroup(
             children: [
-              SettingsPreviewRow(
-                height: 132,
-                child: LockScreenLyricsPreview(
-                  on: lockScreen,
-                  preference: settings.lockScreenLyricsPreference,
-                  keepTitle: settings.lockScreenLyricsKeepTitle,
-                  // iOS shows the line wherever Mornye is in the background.
-                  notification: android
-                      ? settings.lockScreenLyricsInNotification
-                      : null,
-                  widget: settings.lockScreenLyricsInWidget,
-                ),
+              LockScreenLyricsPreview(
+                on: lockScreen,
+                preference: settings.lockScreenLyricsPreference,
+                keepTitle: settings.lockScreenLyricsKeepTitle,
+                // iOS shows the line wherever Mornye is in the background.
+                notification: android
+                    ? settings.lockScreenLyricsInNotification
+                    : null,
+                widget: settings.lockScreenLyricsInWidget,
               ),
               _lockScreenRow(),
               SettingsReveal(
@@ -414,12 +398,9 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
           // Provider options apply only while downloads save lyrics.
           advanced: savesLyrics ? _providerOptionRows() : const [],
           children: [
-            SettingsPreviewRow(
-              height: 76,
-              child: LyricsFilesPreview(
-                embedded: savesLyrics && mode != 'external',
-                separate: savesLyrics && mode != 'embed',
-              ),
+            LyricsFilesPreview(
+              embedded: savesLyrics && mode != 'external',
+              separate: savesLyrics && mode != 'embed',
             ),
             _embedLyricsRow(),
             SettingsReveal(

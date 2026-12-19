@@ -23,7 +23,6 @@ import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_lyrics.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 
@@ -337,15 +336,11 @@ class _LyricsAiTranslationPageState
                     l10n.lyricsAiClearCache,
                   ],
                   children: [
-                    SettingsPreviewRow(
-                      height: 104,
-                      child: LyricsTranslationPreview(
-                        translated: settings.lyricsAutoTranslate,
-                        romanized:
-                            settings.lyricsRomanize &&
-                            settings.lyricsAiRomanize,
-                        synced: settings.lyricsAiWordSync,
-                      ),
+                    LyricsTranslationPreview(
+                      translated: settings.lyricsAutoTranslate,
+                      romanized:
+                          settings.lyricsRomanize && settings.lyricsAiRomanize,
+                      synced: settings.lyricsAiWordSync,
                     ),
                     autoTranslateRow,
                     targetRow,
