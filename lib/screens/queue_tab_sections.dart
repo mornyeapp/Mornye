@@ -600,18 +600,23 @@ extension _QueueTabSections on _QueueTabState {
             else if (entries.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Text(
-                      context.l10n.libraryArtistsEmpty,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                child: materialPhoneLayout(context)
+                    ? EmptyState(
+                        icon: Icons.person_outline,
+                        title: context.l10n.libraryArtistsEmptyTitle,
+                        message: context.l10n.libraryArtistsEmpty,
+                      )
+                    : Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Text(
+                            context.l10n.libraryArtistsEmpty,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(color: colorScheme.onSurfaceVariant),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
               )
             else
               SliverPadding(
@@ -706,18 +711,23 @@ extension _QueueTabSections on _QueueTabState {
             else if (entries.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
-                child: Center(
-                  child: Padding(
-                    padding: const EdgeInsets.all(32),
-                    child: Text(
-                      context.l10n.libraryGenresEmpty,
-                      textAlign: TextAlign.center,
-                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
+                child: materialPhoneLayout(context)
+                    ? EmptyState(
+                        icon: Icons.sell_outlined,
+                        title: context.l10n.libraryGenresEmptyTitle,
+                        message: context.l10n.libraryGenresEmpty,
+                      )
+                    : Center(
+                        child: Padding(
+                          padding: const EdgeInsets.all(32),
+                          child: Text(
+                            context.l10n.libraryGenresEmpty,
+                            textAlign: TextAlign.center,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(color: colorScheme.onSurfaceVariant),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ),
               )
             else
               SliverPadding(
@@ -766,6 +776,13 @@ extension _QueueTabSections on _QueueTabState {
     required String title,
     required VoidCallback onRetry,
   }) {
+    if (materialPhoneLayout(context)) {
+      return ErrorCard(
+        error: title,
+        colorScheme: Theme.of(context).colorScheme,
+        onRetry: onRetry,
+      );
+    }
     return EmptyState(
       icon: Icons.error_outline,
       title: title,

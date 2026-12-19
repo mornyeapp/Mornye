@@ -166,6 +166,8 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
                     Padding(
                       padding: EdgeInsets.fromLTRB(margin, margin, margin, 0),
                       child: ErrorCard(
+                        inline: true,
+                        icon: Icons.insert_drive_file_outlined,
                         error: message,
                         colorScheme: colorScheme,
                       ),

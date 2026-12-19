@@ -1749,6 +1749,22 @@
   "@errorRateLimitedMessage": {
     "description": "Error message - rate limit explanation"
   },
+  "errorStateTitle": "Terjadi kesalahan",
+  "errorStateDetails": "Detail",
+  "errorStateCopyDetails": "Salin detail",
+  "albumLoadFailedTitle": "Album ini tidak dapat dimuat",
+  "artistLoadFailedTitle": "Artis ini tidak dapat dimuat",
+  "artistMoreAlbumsFailed": "Album lainnya tidak dapat dimuat",
+  "libraryAlbumsLoadFailed": "Tidak dapat membaca album",
+  "libraryEmptySongsTitle": "Belum ada lagu",
+  "libraryEmptyAlbumsTitle": "Belum ada album",
+  "libraryEmptySongsMessage": "Unduh lagu atau tambahkan folder musik untuk mengisi Koleksi.",
+  "libraryArtistsEmptyTitle": "Belum ada artis",
+  "libraryGenresEmptyTitle": "Belum ada genre",
+  "libraryNoActiveDownloadsMessage": "Lagu yang Anda unduh muncul di sini sampai selesai.",
+  "listeningStatsEmptyTitle": "Belum ada yang diputar",
+  "listeningStatsRecordingOffTitle": "Perekaman nonaktif",
+  "cacheLoadFailedTitle": "Ukuran cache tidak dapat dibaca",
   "errorNoTracksFound": "Tidak ada lagu ditemukan",
   "@errorNoTracksFound": {
     "description": "Error - search returned no results"

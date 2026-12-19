@@ -348,6 +348,8 @@ class _ExtensionDetailsScreenState
                         SizedBox(height: tokens.gapLg),
                         ErrorCard(
                           key: const ValueKey('store-source-missing'),
+                          inline: true,
+                          icon: Icons.link_off,
                           error: canChangeSource
                               ? l10n.storeSourceMissing
                               : l10n.storeSourceMissingNoOther,
@@ -358,6 +360,8 @@ class _ExtensionDetailsScreenState
                         SizedBox(height: tokens.gapLg),
                         ErrorCard(
                           key: const ValueKey('store-requires-newer-app'),
+                          inline: true,
+                          icon: Icons.system_update,
                           error: l10n.storeRequiresNewerApp(
                             ext.minAppVersion ?? '',
                           ),

@@ -2506,6 +2506,70 @@
   "@errorRateLimitedMessage": {
     "description": "Error message - rate limit explanation"
   },
+  "errorStateTitle": "Something went wrong",
+  "@errorStateTitle": {
+    "description": "Title of a failure whose own message is too technical to show first"
+  },
+  "errorStateDetails": "Details",
+  "@errorStateDetails": {
+    "description": "Button that shows or hides the technical message of a failure"
+  },
+  "errorStateCopyDetails": "Copy details",
+  "@errorStateCopyDetails": {
+    "description": "Tooltip of the button that copies the technical message of a failure"
+  },
+  "albumLoadFailedTitle": "Couldn't load this album",
+  "@albumLoadFailedTitle": {
+    "description": "Title of an album page whose songs failed to load"
+  },
+  "artistLoadFailedTitle": "Couldn't load this artist",
+  "@artistLoadFailedTitle": {
+    "description": "Title of an artist page whose releases failed to load"
+  },
+  "artistMoreAlbumsFailed": "Couldn't load more albums",
+  "@artistMoreAlbumsFailed": {
+    "description": "Row under an artist's albums when the next page failed to load"
+  },
+  "libraryAlbumsLoadFailed": "Couldn't read your albums",
+  "@libraryAlbumsLoadFailed": {
+    "description": "Title when the Library albums could not be read"
+  },
+  "libraryEmptySongsTitle": "No songs yet",
+  "@libraryEmptySongsTitle": {
+    "description": "Title of the empty Library songs page on a phone"
+  },
+  "libraryEmptyAlbumsTitle": "No albums yet",
+  "@libraryEmptyAlbumsTitle": {
+    "description": "Title of the empty Library albums page on a phone"
+  },
+  "libraryEmptySongsMessage": "Download songs or add a music folder to fill your Library.",
+  "@libraryEmptySongsMessage": {
+    "description": "Message of the empty Library songs and albums pages on a phone"
+  },
+  "libraryArtistsEmptyTitle": "No artists yet",
+  "@libraryArtistsEmptyTitle": {
+    "description": "Title of the empty Library artists page on a phone"
+  },
+  "libraryGenresEmptyTitle": "No genres yet",
+  "@libraryGenresEmptyTitle": {
+    "description": "Title of the empty Library genres page on a phone"
+  },
+  "libraryNoActiveDownloadsMessage": "Songs you download show up here until they finish.",
+  "@libraryNoActiveDownloadsMessage": {
+    "description": "Message of the empty downloads page on a phone"
+  },
+  "listeningStatsEmptyTitle": "Nothing played yet",
+  "@listeningStatsEmptyTitle": {
+    "description": "Title of the listening statistics with nothing recorded"
+  },
+  "listeningStatsRecordingOffTitle": "Recording is off",
+  "@listeningStatsRecordingOffTitle": {
+    "description": "Title of the listening statistics while recording is turned off"
+  },
+  "cacheLoadFailedTitle": "Couldn't read the cache sizes",
+  "@cacheLoadFailedTitle": {
+    "description": "Title when the cache page could not measure its folders"
+  },
   "errorNoTracksFound": "No tracks found",
   "@errorNoTracksFound": {
     "description": "Error - search returned no results"

@@ -12,6 +12,7 @@ import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
@@ -212,7 +213,16 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
             child: SizedBox(width: double.infinity, child: shuffleLibrary),
           ),
         ],
-        if (queue.isEmpty)
+        if (queue.isEmpty && materialPhoneLayout(context))
+          // The shared empty state, without its badge where the sheet is low.
+          Expanded(
+            child: EmptyState(
+              icon: Icons.queue_music,
+              title: context.l10n.nowPlayingQueueEmpty,
+              action: menuHeader ? shuffleLibrary : null,
+            ),
+          )
+        else if (queue.isEmpty)
           Expanded(
             child: Center(
               child: menuHeader

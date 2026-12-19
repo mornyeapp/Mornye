@@ -32,6 +32,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -825,6 +826,15 @@ class _RepoTabState extends ConsumerState<RepoTab> {
             ref.read(repoProvider.notifier).refresh(forceRefresh: true),
       );
     }
+    if (materialPhoneLayout(context)) {
+      return ErrorCard(
+        title: context.l10n.storeLoadError,
+        error: error,
+        colorScheme: colorScheme,
+        onRetry: () =>
+            ref.read(repoProvider.notifier).refresh(forceRefresh: true),
+      );
+    }
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(32),
@@ -874,6 +884,31 @@ class _RepoTabState extends ConsumerState<RepoTab> {
             : context.l10n.storeEmptyNoExtensions,
         action: hasFilters ? context.l10n.storeClearFilters : null,
         onAction: clearFilters,
+      );
+    }
+    if (materialPhoneLayout(context)) {
+      // Filters that hide everything clear in one tap; an empty repository
+      // is changed on the Repositories page.
+      return EmptyState(
+        icon: hasFilters ? Icons.search_off : Icons.extension_off,
+        title: hasFilters
+            ? context.l10n.storeEmptyNoResults
+            : context.l10n.storeEmptyNoExtensions,
+        action: hasFilters
+            ? ExpressiveButton(
+                tonal: true,
+                onPressed: clearFilters,
+                child: Text(context.l10n.storeClearFilters),
+              )
+            : ExpressiveButton(
+                tonal: true,
+                onPressed: () => pushPage<void>(
+                  context,
+                  (context) => const RepositoriesScreen(),
+                ),
+                icon: const Icon(Icons.link),
+                child: Text(context.l10n.storeRepositoriesTitle),
+              ),
       );
     }
     return Center(

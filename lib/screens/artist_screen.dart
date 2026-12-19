@@ -852,6 +852,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                             child: Padding(
                               padding: const EdgeInsets.all(16),
                               child: ErrorCard(
+                                title: context.l10n.artistLoadFailedTitle,
                                 error: _error!,
                                 colorScheme: colorScheme,
                                 onRetry: _fetchDiscography,
@@ -974,7 +975,23 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                               ),
                             ),
                         ],
-                        if (_isLoadingMoreAlbums || _albumsPageError != null)
+                        if (_albumsPageError != null &&
+                            !_isLoadingMoreAlbums &&
+                            materialPhoneLayout(context))
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: ErrorCard(
+                                inline: true,
+                                title: context.l10n.artistMoreAlbumsFailed,
+                                error: _albumsPageError!,
+                                colorScheme: colorScheme,
+                                onRetry: _loadMoreAlbums,
+                              ),
+                            ),
+                          )
+                        else if (_isLoadingMoreAlbums ||
+                            _albumsPageError != null)
                           SliverToBoxAdapter(
                             child: Padding(
                               padding: const EdgeInsets.all(16),

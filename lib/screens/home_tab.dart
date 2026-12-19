@@ -1175,6 +1175,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
                       8,
                     ),
                     child: ErrorCard(
+                      inline: true,
                       error: context.l10n.searchFeedLoadFailed,
                       colorScheme: colorScheme,
                       onRetry: () =>
@@ -1720,6 +1721,20 @@ class _HomeTabState extends ConsumerState<HomeTab>
         actionIcon: Icons.extension_outlined,
         actionLabel: context.l10n.searchGetExtensions,
         onAction: () => pushPage<void>(context, (_) => const ExtensionsPage()),
+      );
+    }
+    if (materialPhoneLayout(context)) {
+      return EmptyState(
+        icon: Icons.extension_outlined,
+        title: context.l10n.homeEmptyTitle,
+        message: context.l10n.homeEmptySubtitle,
+        action: ExpressiveButton(
+          tonal: true,
+          onPressed: () =>
+              pushPage<void>(context, (_) => const ExtensionsPage()),
+          icon: const Icon(Icons.extension_outlined),
+          child: Text(context.l10n.searchGetExtensions),
+        ),
       );
     }
     return Column(

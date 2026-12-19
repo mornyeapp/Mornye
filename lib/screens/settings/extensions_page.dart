@@ -173,7 +173,9 @@ class _ExtensionsPageState extends ConsumerState<ExtensionsPage> {
                     padding: EdgeInsets.symmetric(
                       horizontal: 16 + wideListInset(context),
                     ),
+                    // The Install button follows, so the row offers none.
                     child: EmptyState(
+                      inline: true,
                       icon: Icons.extension_outlined,
                       title: context.l10n.extensionsNoExtensions,
                       message: context.l10n.extensionsNoExtensionsSubtitle,
