@@ -198,7 +198,7 @@ void main() {
       expect(findByTooltip('Recommended'), findsOneWidget);
       expect(
         tester.getSemantics(find.byKey(const ValueKey('chip'))),
-        containsSemantics(
+        isSemantics(
           label: 'Choice',
           hint: 'Recommended',
           hasCheckedState: true,
@@ -404,11 +404,11 @@ void main() {
       await tester.pump();
       expect(
         tester.getSemantics(find.text('Row 1')),
-        containsSemantics(label: 'Row 1', isSelected: true),
+        isSemantics(label: 'Row 1', isSelected: true),
       );
       expect(
         tester.getSemantics(find.text('Row 0')),
-        containsSemantics(label: 'Row 0', isSelected: false),
+        isSemantics(label: 'Row 0', isSelected: false),
       );
       handle.dispose();
     });
@@ -591,6 +591,83 @@ void main() {
       ).colorScheme;
       expect(fill(tester, 1), scheme.primaryContainer);
       expect(find.byType(ExpressivePressable), findsNothing);
+    });
+  });
+
+  group('showAppChoiceSheet', () {
+    Future<List<int>> open(
+      WidgetTester tester, {
+      Size size = _phone,
+      bool reduceMotion = false,
+    }) async {
+      _view(tester, size);
+      final picked = <int>[];
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppChoiceSheet<int>(
+                context: context,
+                title: 'Pick',
+                selected: 0,
+                choices: [
+                  for (var i = 0; i < 3; i++)
+                    AppChoice(i, Icons.tune, 'Choice $i'),
+                ],
+                onSelected: picked.add,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+          reduceMotion: reduceMotion,
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      return picked;
+    }
+
+    double markOpacity(WidgetTester tester, String title) => tester
+        .widget<AnimatedOpacity>(
+          find.descendant(
+            of: find.ancestor(
+              of: find.text(title),
+              matching: find.byType(ListTile),
+            ),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .opacity;
+
+    testWidgets('a phone pick moves the check, then closes one beat later '
+        'and ignores taps meanwhile', (tester) async {
+      final picked = await open(tester);
+      expect(markOpacity(tester, 'Choice 0'), 1);
+      expect(markOpacity(tester, 'Choice 1'), 0);
+      await tester.tap(find.text('Choice 1'));
+      await tester.pump(const Duration(milliseconds: 16));
+      // The check has moved and the sheet is still up.
+      expect(markOpacity(tester, 'Choice 0'), 0);
+      expect(markOpacity(tester, 'Choice 1'), 1);
+      expect(picked, isEmpty);
+      await tester.tap(find.text('Choice 2'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(picked, [1]);
+      expect(find.text('Choice 1'), findsNothing);
+    });
+
+    testWidgets('reduced motion and a tablet pick and close at once', (
+      tester,
+    ) async {
+      for (final (size, reduced) in [(_phone, true), (_tablet, false)]) {
+        final picked = await open(tester, size: size, reduceMotion: reduced);
+        await tester.tap(find.text('Choice 2'));
+        await tester.pump();
+        expect(picked, [2], reason: '$size $reduced');
+        await tester.pumpAndSettle();
+        expect(find.text('Choice 2'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 }
