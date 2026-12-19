@@ -836,6 +836,51 @@ void main() {
       });
     }
 
+    testWidgets('$style: a picked sleep length '
+        '${mornye ? 'closes the sheet at once' : 'shows its check first'}', (
+      tester,
+    ) async {
+      final player = _Player();
+      await _pump(
+        tester,
+        mornye: mornye,
+        item: _song,
+        player: player,
+        child: _opener(
+          (context) => showPlayerSleepTimerSheet(
+            context,
+            player,
+            Theme.of(context).colorScheme,
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final l10n = _l10n(tester);
+      final length = l10n.nowPlayingSleepTimerMinutes(30);
+      await tester.tap(find.text(length));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      if (mornye) {
+        expect(player.calls, ['sleep:30']);
+      } else {
+        // The check lands on the row before the sheet closes.
+        expect(player.calls, isEmpty);
+        expect(
+          find.descendant(
+            of: find.widgetWithText(SettingsItem, length),
+            matching: find.byWidgetPredicate(
+              (widget) => widget is SettingsChoiceMark && widget.selected,
+            ),
+          ),
+          findsOneWidget,
+        );
+      }
+      await tester.pumpAndSettle();
+      expect(player.calls, ['sleep:30']);
+      expect(find.text(length), findsNothing);
+    });
+
     testWidgets('$style: the sleep sheet marks a chapter stop', (tester) async {
       final player = _Player(mode: SleepTimerMode.endOfChapter);
       await _pump(

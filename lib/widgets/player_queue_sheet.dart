@@ -1,3 +1,5 @@
+import 'dart:ui' show lerpDouble;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -15,6 +17,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -163,6 +166,8 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
     final menuHeader = widget.menuHeader && !embedded;
+    // A phone's rows give under a press and ease into and out of playing.
+    final phone = materialPhoneLayout(context);
     final shuffleLibrary = ExpressiveButton(
       tonal: true,
       onPressed: () => _shuffleLibrary(context, controller),
@@ -185,10 +190,15 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                 Expanded(
                   child: Text(
                     context.l10n.nowPlayingUpNext,
-                    style: textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w600,
-                      color: colorScheme.onSurface,
-                    ),
+                    // A phone sheet's title, as every other sheet's.
+                    style: phone
+                        ? textTheme.titleLarge?.copyWith(
+                            color: colorScheme.onSurface,
+                          )
+                        : textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w600,
+                            color: colorScheme.onSurface,
+                          ),
                   ),
                 ),
                 _queueMenu(
@@ -292,6 +302,117 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                   first: i == 0,
                   last: i == queue.length - 1,
                 );
+                // [selection] runs from 0 at rest to 1 playing; only a phone
+                // row passes the values between.
+                Widget tile(double selection, {VoidCallback? onTap}) {
+                  Color mix(Color rest, Color playing) => selection == 0
+                      ? rest
+                      : selection == 1
+                      ? playing
+                      : Color.lerp(rest, playing, selection)!;
+                  final playingOverlay = ColoredBox(
+                    color: Colors.black.withValues(alpha: 0.45),
+                    child: Center(
+                      // Rows build after the sheet's build, so the playing
+                      // state is watched here.
+                      child: Consumer(
+                        builder: (context, ref, _) => NowPlayingIndicator(
+                          color: Colors.white,
+                          playing: ref.watch(playbackPlayingProvider),
+                        ),
+                      ),
+                    ),
+                  );
+                  return ListTile(
+                    key: i == 0 ? _firstRowKey : null,
+                    selected: isCurrent,
+                    contentPadding: const EdgeInsetsDirectional.only(
+                      start: 16,
+                      end: 4,
+                    ),
+                    leading: _LazyArtworkRadiusMorph(
+                      active: expressive && isCurrent,
+                      motion: artworkMotion,
+                      restingRadius: 8,
+                      activeRadius: 22,
+                      child: SizedBox.square(
+                        dimension: 44,
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            PlayerQueueArtwork(
+                              item: item,
+                              colorScheme: colorScheme,
+                              cacheWidth: 132,
+                              iconSize: 22,
+                            ),
+                            if (selection == 1)
+                              playingOverlay
+                            else if (selection > 0)
+                              Opacity(
+                                opacity: selection,
+                                child: playingOverlay,
+                              ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    title: Text(
+                      item.title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodyLarge?.copyWith(
+                        // A phone weighs its titles as the Library's rows.
+                        fontWeight: phone
+                            ? FontWeight.lerp(
+                                FontWeight.w500,
+                                FontWeight.w700,
+                                selection,
+                              )
+                            : isCurrent
+                            ? FontWeight.w600
+                            : FontWeight.normal,
+                        color: mix(
+                          colorScheme.onSurface,
+                          colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    subtitle: Text(
+                      playerQueueSubtitle(context.l10n, ref, item),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.bodySmall?.copyWith(
+                        color: mix(
+                          colorScheme.onSurfaceVariant,
+                          colorScheme.onPrimaryContainer,
+                        ),
+                      ),
+                    ),
+                    trailing: locked
+                        ? null
+                        : ReorderableDragStartListener(
+                            index: i,
+                            // 24dp glyph plus padding gives a 48dp drag target.
+                            child: Padding(
+                              padding: const EdgeInsets.all(12),
+                              child: AppIcon(
+                                Icons.drag_handle,
+                                // On a phone it takes the playing fill's
+                                // content colour, as a Library row's control.
+                                color: phone
+                                    ? mix(
+                                        colorScheme.onSurfaceVariant,
+                                        colorScheme.onPrimaryContainer,
+                                      )
+                                    : colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          ),
+                    onTap: onTap,
+                  );
+                }
+
                 return Padding(
                   key: ObjectKey(item),
                   padding: const EdgeInsets.only(bottom: _rowGap),
@@ -302,95 +423,26 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                         ? queueEntrySwipe(controller, item)
                         : null,
                     materialRadius: radius,
-                    child: Material(
-                      color: isCurrent
-                          ? colorScheme.primaryContainer
-                          : rowColor,
-                      shape: RoundedRectangleBorder(borderRadius: radius),
-                      clipBehavior: Clip.antiAlias,
-                      child: ListTile(
-                        key: i == 0 ? _firstRowKey : null,
-                        selected: isCurrent,
-                        contentPadding: const EdgeInsetsDirectional.only(
-                          start: 16,
-                          end: 4,
-                        ),
-                        leading: _LazyArtworkRadiusMorph(
-                          active: expressive && isCurrent,
-                          motion: artworkMotion,
-                          restingRadius: 8,
-                          activeRadius: 22,
-                          child: SizedBox.square(
-                            dimension: 44,
-                            child: Stack(
-                              fit: StackFit.expand,
-                              children: [
-                                PlayerQueueArtwork(
-                                  item: item,
-                                  colorScheme: colorScheme,
-                                  cacheWidth: 132,
-                                  iconSize: 22,
-                                ),
-                                if (isCurrent)
-                                  ColoredBox(
-                                    color: Colors.black.withValues(alpha: 0.45),
-                                    child: Center(
-                                      // Rows build after the sheet's build, so
-                                      // the playing state is watched here.
-                                      child: Consumer(
-                                        builder: (context, ref, _) =>
-                                            NowPlayingIndicator(
-                                              color: Colors.white,
-                                              playing: ref.watch(
-                                                playbackPlayingProvider,
-                                              ),
-                                            ),
-                                      ),
-                                    ),
-                                  ),
-                              ],
+                    child: phone
+                        ? _PhoneQueueRow(
+                            current: isCurrent,
+                            radius: radius,
+                            restColor: rowColor,
+                            playingColor: colorScheme.primaryContainer,
+                            onTap: () => controller.jumpTo(i),
+                            builder: (context, selection) => tile(selection),
+                          )
+                        : Material(
+                            color: isCurrent
+                                ? colorScheme.primaryContainer
+                                : rowColor,
+                            shape: RoundedRectangleBorder(borderRadius: radius),
+                            clipBehavior: Clip.antiAlias,
+                            child: tile(
+                              isCurrent ? 1 : 0,
+                              onTap: () => controller.jumpTo(i),
                             ),
                           ),
-                        ),
-                        title: Text(
-                          item.title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodyLarge?.copyWith(
-                            fontWeight: isCurrent
-                                ? FontWeight.w600
-                                : FontWeight.normal,
-                            color: isCurrent
-                                ? colorScheme.onPrimaryContainer
-                                : colorScheme.onSurface,
-                          ),
-                        ),
-                        subtitle: Text(
-                          playerQueueSubtitle(context.l10n, ref, item),
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall?.copyWith(
-                            color: isCurrent
-                                ? colorScheme.onPrimaryContainer
-                                : colorScheme.onSurfaceVariant,
-                          ),
-                        ),
-                        trailing: locked
-                            ? null
-                            : ReorderableDragStartListener(
-                                index: i,
-                                // 24dp glyph plus padding gives a 48dp drag target.
-                                child: Padding(
-                                  padding: const EdgeInsets.all(12),
-                                  child: AppIcon(
-                                    Icons.drag_handle,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ),
-                              ),
-                        onTap: () => controller.jumpTo(i),
-                      ),
-                    ),
                   ),
                 );
               },
@@ -559,6 +611,114 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
 }
 
 enum _QueueAction { savePlaylist, lock, autoplay, shuffleLibrary }
+
+/// A Material phone's queue row: it gives under a press, and the song that
+/// starts playing takes the fill and rounds its ends into a pill, as the
+/// Library's playing row does, while the one it leaves eases back.
+class _PhoneQueueRow extends StatefulWidget {
+  const _PhoneQueueRow({
+    required this.current,
+    required this.radius,
+    required this.restColor,
+    required this.playingColor,
+    required this.onTap,
+    required this.builder,
+  });
+
+  final bool current;
+
+  /// The row's corners in its connected run.
+  final BorderRadius radius;
+  final Color restColor;
+  final Color playingColor;
+  final VoidCallback onTap;
+
+  /// The row's content for a selection from 0 at rest to 1 playing.
+  final Widget Function(BuildContext context, double selection) builder;
+
+  @override
+  State<_PhoneQueueRow> createState() => _PhoneQueueRowState();
+}
+
+class _PhoneQueueRowState extends State<_PhoneQueueRow>
+    with SingleTickerProviderStateMixin {
+  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
+
+  /// Made on the first change, so a row that never plays has no ticker.
+  AnimationController? _move;
+  late double _from = widget.current ? 1 : 0;
+  late double _to = _from;
+  Curve _shapeCurve = Curves.linear;
+  Curve _fillCurve = Curves.linear;
+
+  double get _progress => _move?.value ?? 1;
+
+  /// The shape moves on the spatial spring, the fill on the effects spring.
+  double get _shape =>
+      lerpDouble(_from, _to, _shapeCurve.transform(_progress))!.clamp(0, 1);
+  double get _fill =>
+      lerpDouble(_from, _to, _fillCurve.transform(_progress))!.clamp(0, 1);
+
+  @override
+  void didUpdateWidget(_PhoneQueueRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.current == widget.current) return;
+    final target = widget.current ? 1.0 : 0.0;
+    final shape = AppMotion.spatial(context, _still);
+    final fill = AppMotion.effects(context, _still);
+    final total = shape.duration > fill.duration
+        ? shape.duration
+        : fill.duration;
+    // A move cut short goes on from the fill on screen.
+    _from = _fill;
+    _to = target;
+    if (total == Duration.zero) {
+      _move?.value = 1;
+      _from = target;
+      return;
+    }
+    double part(Duration duration) =>
+        duration.inMicroseconds / total.inMicroseconds;
+    _shapeCurve = Interval(0, part(shape.duration), curve: shape.curve);
+    _fillCurve = Interval(0, part(fill.duration), curve: fill.curve);
+    (_move ??= AnimationController(vsync: this))
+      ..duration = total
+      ..forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _move?.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => PhonePressable(
+    builder: (context, onHighlightChanged) => AnimatedBuilder(
+      animation: _move ?? kAlwaysCompleteAnimation,
+      builder: (context, _) {
+        final shape = _shape;
+        final fill = _fill;
+        final rest = RoundedRectangleBorder(borderRadius: widget.radius);
+        return Material(
+          color: Color.lerp(widget.restColor, widget.playingColor, fill),
+          shape: switch (shape) {
+            0.0 => rest,
+            1.0 => const StadiumBorder(),
+            _ => ShapeBorder.lerp(rest, const StadiumBorder(), shape),
+          },
+          clipBehavior: Clip.antiAlias,
+          animationDuration: Duration.zero,
+          child: InkWell(
+            onTap: widget.onTap,
+            onHighlightChanged: onHighlightChanged,
+            child: widget.builder(context, fill),
+          ),
+        );
+      },
+    ),
+  );
+}
 
 /// Morphs a queue row's artwork corner radius lazily so non-current rows avoid
 /// allocating an [AnimationController] or [Ticker].
