@@ -121,21 +121,17 @@ class AppSliverHeader extends StatelessWidget {
   static const double _materialTitleLineHeight = 40;
   static const double _materialTitleTracking = -0.8;
 
-  static final _titleLineHeightCache = <Object, double>{};
+  static final _titleExtentCache = <Object, Size>{};
 
-  /// Height of the title's line, which [titleTrailing] centers on. The title
-  /// inherits the style [FlexibleSpaceBar] gives it under Material 3.
-  static double _titleLineHeight(
-    BuildContext context,
-    String text,
-    TextStyle style,
-  ) {
+  /// Size of the title on one unbroken line. The title inherits the style
+  /// [FlexibleSpaceBar] gives it under Material 3.
+  static Size _titleExtent(BuildContext context, String text, TextStyle style) {
     final resolvedStyle = Theme.of(context).textTheme.titleLarge!.merge(style);
     final direction = Directionality.of(context);
     final scaler = MediaQuery.textScalerOf(context);
     final locale = Localizations.maybeLocaleOf(context);
     final key = (text, resolvedStyle, direction, scaler, locale);
-    final cached = _titleLineHeightCache[key];
+    final cached = _titleExtentCache[key];
     if (cached != null) return cached;
     final painter = TextPainter(
       text: TextSpan(text: text, style: resolvedStyle),
@@ -144,14 +140,21 @@ class AppSliverHeader extends StatelessWidget {
       locale: locale,
       maxLines: 1,
     )..layout();
-    final height = painter.height;
+    final extent = painter.size;
     painter.dispose();
-    if (_titleLineHeightCache.length >= 32) {
-      _titleLineHeightCache.remove(_titleLineHeightCache.keys.first);
+    if (_titleExtentCache.length >= 32) {
+      _titleExtentCache.remove(_titleExtentCache.keys.first);
     }
-    _titleLineHeightCache[key] = height;
-    return height;
+    _titleExtentCache[key] = extent;
+    return extent;
   }
+
+  /// Height of the title's line, which [titleTrailing] centers on.
+  static double _titleLineHeight(
+    BuildContext context,
+    String text,
+    TextStyle style,
+  ) => _titleExtent(context, text, style).height;
 
   /// The form's glyph buttons are 22 pt, 4 pt apart, not phone touch
   /// targets.
@@ -322,14 +325,12 @@ class AppSliverHeader extends StatelessWidget {
     // landscape headers left the large title touching it. A short window,
     // as a flip phone's cover screen, keeps the title in the toolbar.
     final materialPhone = !context.isMornye && !isDesktopPlatform;
-    final expandedTitleSize = materialPhone
+    final wideTitleSize = materialPhone
         ? _materialTitleSize
         : tokens.headerExpandedTitleSize;
-    final expandedTitleStyle = TextStyle(
-      fontSize: expandedTitleSize,
-      height: materialPhone
-          ? _materialTitleLineHeight / expandedTitleSize
-          : null,
+    final wideTitleStyle = TextStyle(
+      fontSize: wideTitleSize,
+      height: materialPhone ? _materialTitleLineHeight / wideTitleSize : null,
       fontWeight: FontWeight.bold,
       // A Mornye computer spaces the title as the reference app's (+0.4pt).
       letterSpacing: materialPhone
@@ -348,11 +349,7 @@ class AppSliverHeader extends StatelessWidget {
         !isDesktopPlatform &&
         !_showLeading &&
         (actions?.isEmpty ?? true);
-    late final lineHeight = _titleLineHeight(
-      context,
-      title,
-      expandedTitleStyle,
-    );
+    late final lineHeight = _titleLineHeight(context, title, wideTitleStyle);
     final expandedHeight = isShortWindow(screenSize)
         ? kToolbarHeight
         : titleLed
@@ -437,7 +434,7 @@ class AppSliverHeader extends StatelessWidget {
                     title,
                     style: Theme.of(
                       context,
-                    ).textTheme.titleLarge!.merge(expandedTitleStyle),
+                    ).textTheme.titleLarge!.merge(wideTitleStyle),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                   ),
@@ -581,6 +578,24 @@ class AppSliverHeader extends StatelessWidget {
                     (((_leadingClearance + edgeInset) - contentMargin) *
                         expandRatio)
               : contentMargin;
+          // A long Material phone title, as a greeting, shrinks toward the
+          // collapsed size before it ellipsizes.
+          final titleRoom = constraints.maxWidth - contentMargin - titleEnd;
+          final titleWidth = materialPhone && titleRoom > 0
+              ? _titleExtent(context, title, wideTitleStyle).width
+              : 0.0;
+          final expandedTitleSize = titleWidth > titleRoom
+              ? math.max(
+                  tokens.headerCollapsedTitleSize,
+                  (_materialTitleSize * titleRoom / titleWidth).floorToDouble(),
+                )
+              : wideTitleSize;
+          final expandedTitleStyle = expandedTitleSize == wideTitleSize
+              ? wideTitleStyle
+              : wideTitleStyle.copyWith(
+                  fontSize: expandedTitleSize,
+                  height: _materialTitleLineHeight / expandedTitleSize,
+                );
           final fontSize =
               tokens.headerCollapsedTitleSize +
               (expandedTitleSize - tokens.headerCollapsedTitleSize) *
