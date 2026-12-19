@@ -177,6 +177,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   bool? _cachedBuiltInPlayer;
   bool? _cachedShowsRadioTab;
   bool? _cachedLinkListed;
+  bool? _cachedMornye;
   List<_Group>? _cachedGroups;
   String _query = '';
   late final AppRemoteConfigService _remoteConfigService =
@@ -230,10 +231,13 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     final builtInPlayer = settings.usesBuiltInPlayer;
     // A download-focused app lists Link only once it is set up.
     final linkListed = builtInPlayer || ref.read(settingsLinkInUseProvider);
+    // Search leaves out the rows only the other style shows.
+    final mornye = context.isMornye;
     if (identical(_cachedLocalizations, l10n) &&
         _cachedBuiltInPlayer == builtInPlayer &&
         _cachedShowsRadioTab == settings.showsRadioTab &&
         _cachedLinkListed == linkListed &&
+        _cachedMornye == mornye &&
         _cachedGroups != null) {
       return _cachedGroups!;
     }
@@ -243,6 +247,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       androidAudio: Platform.isAndroid,
       builtInPlayer: builtInPlayer,
       showsRadioTab: settings.showsRadioTab,
+      mornye: mornye,
     );
     final donate = _Destination(
       id: _Page.donate,
@@ -555,6 +560,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     _cachedBuiltInPlayer = builtInPlayer;
     _cachedShowsRadioTab = settings.showsRadioTab;
     _cachedLinkListed = linkListed;
+    _cachedMornye = mornye;
     _cachedGroups = groups;
     return groups;
   }
