@@ -15,6 +15,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
@@ -398,6 +399,45 @@ void main() {
     await tester.drag(find.text('Download'), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(find.byType(AppScrollableSheet), findsNothing);
+  });
+
+  testWidgets('a phone track menu gives a long title two lines and its mark', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const long = Track(
+      id: 'example-track',
+      name: 'An example track whose title runs past one line',
+      artistName: 'Example artist',
+      albumName: 'Example album',
+      duration: 180,
+      explicit: true,
+    );
+    await tester.pumpWidget(
+      _app(
+        const TrackCollectionQuickActions(track: long),
+        _Collections(),
+        brightness: Brightness.dark,
+        mornye: false,
+      ),
+    );
+    await tester.tap(find.byType(TrackCollectionQuickActions));
+    await tester.pumpAndSettle();
+
+    final header = find.byType(SongSheetHeader);
+    expect(header, findsOneWidget);
+    final title = tester.widget<ExplicitTrackTitle>(
+      find.descendant(of: header, matching: find.byType(ExplicitTrackTitle)),
+    );
+    expect(title.explicit, isTrue);
+    expect(title.maxLines, 2);
+    expect(
+      tester.getSize(header).height,
+      greaterThanOrEqualTo(SongSheetHeader.coverSize),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   for (final brightness in Brightness.values) {

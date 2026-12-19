@@ -29,8 +29,8 @@ class ExploreFeaturedSection extends StatelessWidget {
     this.first = false,
   });
 
-  /// Material phones set the plain Search heading and a neutral kicker;
-  /// Mornye, tablets, TV (directional navigation) and desktop keep theirs.
+  /// Material phones set the plain Search heading; Mornye, tablets, TV
+  /// (directional navigation) and desktop keep theirs.
   static bool _plain(BuildContext context) =>
       !context.isMornye &&
       !isDesktopPlatform &&
@@ -143,9 +143,7 @@ class ExploreFeaturedSection extends StatelessWidget {
                                         fontSize: 12,
                                         height: 1.5,
                                         fontWeight: FontWeight.w600,
-                                        color: plain
-                                            ? colors.onSurfaceVariant
-                                            : colors.primary,
+                                        color: colors.primary,
                                       ),
                                     ),
                                   ),

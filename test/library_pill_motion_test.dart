@@ -48,8 +48,17 @@ void main() {
           .last,
     );
     final from = colors.surfaceContainerLow;
-    final to = colors.onSurface;
-    return (material.color!.r - from.r) / (to.r - from.r);
+    final to = colors.secondaryContainer;
+    final shown = material.color!;
+    // The fill's place on the line between the two, over all three channels.
+    final span = [to.r - from.r, to.g - from.g, to.b - from.b];
+    final gone = [shown.r - from.r, shown.g - from.g, shown.b - from.b];
+    var along = 0.0, length = 0.0;
+    for (var i = 0; i < 3; i++) {
+      along += gone[i] * span[i];
+      length += span[i] * span[i];
+    }
+    return along / length;
   }
 
   testWidgets('a jump between pages crossfades the fill', (tester) async {

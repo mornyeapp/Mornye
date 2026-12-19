@@ -121,8 +121,8 @@ class LibraryViewToggle extends StatelessWidget {
 }
 
 /// A Material phone's choice pill: 36dp tall inside a 48dp target, a quiet
-/// stadium at rest and the inverse pill (fill `onSurface`, label `surface`)
-/// when chosen. [selection] eases between the two, so pills bound to a
+/// stadium at rest and `secondaryContainer` with its label colour when
+/// chosen. [selection] eases between the two, so pills bound to a
 /// pager follow its swipe, and a jump between pages crossfades on the
 /// effects spring. It carries 4dp of the gap to its neighbours on each side.
 class LibraryPill extends StatefulWidget {
@@ -221,7 +221,7 @@ class _LibraryPillState extends State<LibraryPill>
             child: ExpressivePressable(
               color: Color.lerp(
                 colors.surfaceContainerLow,
-                colors.onSurface,
+                colors.secondaryContainer,
                 selection,
               ),
               shape: shape,
@@ -239,7 +239,7 @@ class _LibraryPillState extends State<LibraryPill>
                   style: theme.textTheme.labelLarge?.copyWith(
                     color: Color.lerp(
                       colors.onSurfaceVariant,
-                      colors.surface,
+                      colors.onSecondaryContainer,
                       selection,
                     ),
                   ),

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -14,8 +15,17 @@ final userProfileProvider =
     );
 
 class UserProfileNotifier extends AsyncNotifier<UserProfile> {
+  /// The profile read before the first frame. The first build takes it, so
+  /// Home greets by name from its first frame instead of a frame later.
+  static UserProfile? preloaded;
+
   @override
-  Future<UserProfile> build() => ref.watch(userProfileStoreProvider).read();
+  FutureOr<UserProfile> build() {
+    final store = ref.watch(userProfileStoreProvider);
+    final ready = preloaded;
+    preloaded = null;
+    return ready ?? store.read();
+  }
 
   Future<void> restoreFromBackup(UserProfile profile) async {
     final path = profile.photoPath;
