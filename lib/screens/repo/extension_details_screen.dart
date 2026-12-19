@@ -5,9 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/repo_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
+import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
+import 'package:mornye/screens/settings/extension_detail_page.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/expressive_button_group.dart';
+import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
     show HeaderCircleButton, HeaderFilledButton, HeaderMetaItem, HeaderMetaRow;
 import 'package:mornye/widgets/desktop/detail_header.dart'
@@ -27,7 +33,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/extension_icon_image.dart';
 
-/// Material on a phone, where headings are plain text and badges neutral.
+/// Material on a phone, where the page is set out as a Settings page.
 /// Mornye, tablets, TV (directional navigation) and desktop keep theirs.
 bool _plainDetails(BuildContext context) =>
     !context.isMornye &&
@@ -75,6 +81,16 @@ class _ExtensionDetailsScreenState
 
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(
+        context,
+        liveExtension,
+        sourceMissing: merged.sourceMissing,
+        canChangeSource: canChangeSource,
+        showRepository: showRepository,
+        isDownloading: isDownloading,
+      );
+    }
+    if (_plainDetails(context)) {
+      return _buildPhone(
         context,
         liveExtension,
         sourceMissing: merged.sourceMissing,
@@ -163,6 +179,271 @@ class _ExtensionDetailsScreenState
             ),
             _buildCapabilities(context, liveExtension, colorScheme),
 
+            const NavBarSliverSpacer(),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The page on a Material phone, set out as the installed extension's
+  /// page: the name as the page title, the icon beside its version and kind,
+  /// one strong action, the description folded to a few lines, the facts and
+  /// capabilities as connected groups, and Uninstall last as a quiet row.
+  Widget _buildPhone(
+    BuildContext context,
+    RepoExtension ext, {
+    required bool sourceMissing,
+    required bool canChangeSource,
+    required bool showRepository,
+    required bool isDownloading,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final l10n = context.l10n;
+    // The installed copy, whose own page holds its switch and settings.
+    final id = ext.id.toLowerCase();
+    final installed = ext.isInstalled
+        ? ref
+              .watch(extensionProvider)
+              .extensions
+              .where((e) => e.id.toLowerCase() == id)
+              .firstOrNull
+        : null;
+    final VoidCallback? openInstalled = installed == null
+        ? null
+        : () => pushPage<void>(
+            context,
+            (_) => ExtensionDetailPage(extensionId: installed.id),
+          );
+
+    final Widget action;
+    if (isDownloading) {
+      action = SizedBox(
+        height: tokens.minTouchTarget,
+        child: Center(child: AppLoadingIndicator(color: colorScheme.primary)),
+      );
+    } else {
+      final (icon, label, onPressed) = ext.hasUpdate
+          ? (
+              Icons.update,
+              '${l10n.storeUpdate} v${ext.version}',
+              () => _updateExtension(ext),
+            )
+          : !ext.isInstalled
+          ? (Icons.download, l10n.storeInstall, () => _installExtension(ext))
+          : openInstalled != null
+          ? (Icons.tune, l10n.extensionSettings, openInstalled)
+          : (Icons.check, l10n.storeInstalled, null);
+      action = ExpressiveButtonGroup(
+        flexible: const {0},
+        spacing: tokens.gapMd,
+        slotWidth: tokens.minTouchTarget,
+        children: [
+          HeaderFilledButton(icon: icon, label: label, onPressed: onPressed),
+          // While an update waits, the settings stay one tap away.
+          if (ext.hasUpdate && openInstalled != null)
+            HeaderCircleButton(
+              icon: Icons.tune,
+              tooltip: l10n.extensionSettings,
+              onPressed: openInstalled,
+            ),
+        ],
+      );
+    }
+
+    const iconSide = 64.0;
+    final fallback = ColoredBox(
+      color: colorScheme.surfaceContainerHigh,
+      child: Center(
+        child: Icon(
+          _getCategoryIcon(ext.category),
+          size: 30,
+          color: colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+    final quiet = theme.textTheme.bodySmall?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    final head = Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(16),
+          child: SizedBox.square(
+            dimension: iconSide,
+            child: ext.iconUrl != null && ext.iconUrl!.isNotEmpty
+                ? Image(
+                    image: ExtensionIconImage(
+                      NetworkImage(ext.iconUrl!),
+                      extent:
+                          (iconSide * MediaQuery.devicePixelRatioOf(context))
+                              .ceil(),
+                    ),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => fallback,
+                  )
+                : fallback,
+          ),
+        ),
+        SizedBox(width: tokens.gapLg),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                l10n.extensionsVersion(ext.version),
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: colorScheme.onSurface,
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(
+                [
+                  _getCategoryName(context, ext.category),
+                  if (ext.isInstalled && !ext.hasUpdate) l10n.storeInstalled,
+                ].join(' · '),
+                style: quiet,
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+
+    final capabilities = [
+      if (ext.category == 'metadata' || ext.category == 'integration')
+        (Icons.search, l10n.extensionMetadataProvider),
+      if (ext.category == 'download')
+        (Icons.download, l10n.extensionDownloadProvider),
+      if (ext.category == 'lyrics')
+        (Icons.lyrics, l10n.extensionLyricsProvider),
+      if (ext.category == 'utility')
+        (Icons.build, l10n.extensionUtilityFunctions),
+    ];
+
+    return MornyeSettingsTheme(
+      child: Scaffold(
+        body: CustomScrollView(
+          slivers: [
+            AppSliverHeader.page(title: ext.displayName),
+            SliverLayoutInfoBuilder(
+              select: (constraints) => constraints.crossAxisExtent,
+              builder: (context, width) => SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    settingsHorizontalInset(context, width),
+                    8,
+                    settingsHorizontalInset(context, width),
+                    0,
+                  ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      head,
+                      // Said before the action they bear on.
+                      if (sourceMissing) ...[
+                        SizedBox(height: tokens.gapLg),
+                        ErrorCard(
+                          key: const ValueKey('store-source-missing'),
+                          error: canChangeSource
+                              ? l10n.storeSourceMissing
+                              : l10n.storeSourceMissingNoOther,
+                          colorScheme: colorScheme,
+                        ),
+                      ],
+                      if (ext.requiresNewerApp) ...[
+                        SizedBox(height: tokens.gapLg),
+                        ErrorCard(
+                          key: const ValueKey('store-requires-newer-app'),
+                          error: l10n.storeRequiresNewerApp(
+                            ext.minAppVersion ?? '',
+                          ),
+                          colorScheme: colorScheme,
+                        ),
+                      ],
+                      SizedBox(height: tokens.gapXl),
+                      action,
+                      if (ext.description.isNotEmpty) ...[
+                        SizedBox(height: tokens.gapXl),
+                        ExtensionDescription(text: ext.description),
+                      ],
+                      if (ext.tags.isNotEmpty) ...[
+                        SizedBox(height: tokens.gapSm),
+                        Text(ext.tags.join(' · '), style: quiet),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+            ...settingsSectionSlivers(
+              title: l10n.extensionDetailsInformation,
+              connected: true,
+              children: [
+                _MetadataRow(
+                  label: l10n.extensionUpdated,
+                  value: ext.updatedAt.isNotEmpty
+                      ? _formatDate(context, ext.updatedAt)
+                      : '-',
+                  colorScheme: colorScheme,
+                ),
+                _MetadataRow(
+                  label: l10n.extensionId,
+                  value: ext.id,
+                  colorScheme: colorScheme,
+                ),
+                _MetadataRow(
+                  label: l10n.extensionMinAppVersion,
+                  value: ext.minAppVersion ?? l10n.storeAnyVersion,
+                  colorScheme: colorScheme,
+                ),
+                if (showRepository)
+                  _MetadataRow(
+                    key: const ValueKey('store-extension-repository'),
+                    label: l10n.storeExtensionRepository,
+                    value: ext.registryName.isEmpty
+                        ? ext.registryUrl
+                        : ext.registryName,
+                    colorScheme: colorScheme,
+                    onTap: canChangeSource
+                        ? () => _changeRepository(ext)
+                        : null,
+                    tapLabel: l10n.storeChangeRepoTooltip,
+                  ),
+              ],
+            ),
+            if (capabilities.isNotEmpty)
+              ...settingsSectionSlivers(
+                title: l10n.extensionCapabilities,
+                connected: true,
+                children: [
+                  for (final (icon, title) in capabilities)
+                    SettingsItem(icon: icon, title: title),
+                ],
+              ),
+            // Last and quiet: a red label on the group fill, no outline.
+            if (ext.isInstalled) ...[
+              const SliverToBoxAdapter(child: SizedBox(height: 24)),
+              SliverToBoxAdapter(
+                child: SettingsGroup(
+                  connected: true,
+                  children: [
+                    SettingsItem(
+                      icon: Icons.delete_outline,
+                      iconColor: colorScheme.error,
+                      title: l10n.extensionsUninstall,
+                      titleColor: colorScheme.error,
+                      onTap: () => _uninstallExtension(ext),
+                      showChevron: false,
+                      showDivider: false,
+                    ),
+                  ],
+                ),
+              ),
+            ],
             const NavBarSliverSpacer(),
           ],
         ),
@@ -631,16 +912,11 @@ class _ExtensionDetailsScreenState
                       color: colorScheme.surfaceContainerHighest,
                       textColor: colorScheme.onSurfaceVariant,
                     ),
-                    // Material phones keep the accent for the page's action.
                     if (ext.isInstalled)
                       _Badge(
                         label: context.l10n.storeInstalled,
-                        color: _plainDetails(context)
-                            ? colorScheme.surfaceContainerHighest
-                            : colorScheme.primaryContainer,
-                        textColor: _plainDetails(context)
-                            ? colorScheme.onSurface
-                            : colorScheme.onPrimaryContainer,
+                        color: colorScheme.primaryContainer,
+                        textColor: colorScheme.onPrimaryContainer,
                         icon: Icons.check,
                       ),
                   ],
@@ -729,23 +1005,6 @@ class _ExtensionDetailsScreenState
     IconData icon,
     ColorScheme colorScheme,
   ) {
-    // Material phones: the plain section heading, without a tinted glyph.
-    if (_plainDetails(context)) {
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
-          child: Semantics(
-            header: true,
-            child: Text(
-              title,
-              style: Theme.of(
-                context,
-              ).textTheme.titleLarge?.copyWith(color: colorScheme.onSurface),
-            ),
-          ),
-        ),
-      );
-    }
     return SliverToBoxAdapter(
       child: Padding(
         padding:
@@ -779,12 +1038,8 @@ class _ExtensionDetailsScreenState
   ) {
     return SliverToBoxAdapter(
       child: Padding(
-        // Material phones start the text where the plain heading does.
         padding:
-            EdgeInsets.symmetric(
-              horizontal: _plainDetails(context) ? 16 : 24,
-              vertical: 8,
-            ) +
+            const EdgeInsets.symmetric(horizontal: 24, vertical: 8) +
             EdgeInsets.symmetric(horizontal: wideListInset(context)),
         child: Text(
           ext.description,
@@ -1208,24 +1463,40 @@ class _MetadataRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A Material phone: a boxed Settings row, the label as its title and
+    // the value as quiet trailing text.
+    final phone = _plainDetails(context);
+    final textTheme = Theme.of(context).textTheme;
     Widget row = Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      padding: phone
+          ? EdgeInsets.symmetric(
+              horizontal: context.tokens.rowPaddingH,
+              vertical: 14,
+            )
+          : const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
           Text(
             label,
-            style: TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 14),
+            style: phone
+                ? textTheme.bodyLarge?.copyWith(color: colorScheme.onSurface)
+                : TextStyle(color: colorScheme.onSurfaceVariant, fontSize: 14),
           ),
+          if (phone) SizedBox(width: context.tokens.gapLg),
           Expanded(
             child: Text(
               value,
               textAlign: TextAlign.end,
-              style: TextStyle(
-                color: colorScheme.onSurface,
-                fontWeight: FontWeight.w500,
-                fontSize: 14,
-              ),
+              style: phone
+                  ? textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    )
+                  : TextStyle(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w500,
+                      fontSize: 14,
+                    ),
               overflow: TextOverflow.ellipsis,
             ),
           ),

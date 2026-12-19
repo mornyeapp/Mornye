@@ -1,16 +1,29 @@
 part of 'home_tab.dart';
 
-/// Whether Search draws its plain rows: Material on a phone. Mornye,
-/// tablets, TV (directional navigation) and desktop keep their own rows.
+/// Whether Search takes the Material phone layout: boxed rows in connected
+/// runs, bold headings, pills. Mornye, tablets, TV (directional navigation)
+/// and desktop keep their own rows.
 bool _plainSearchRows(BuildContext context) =>
     !context.isMornye &&
     !isDesktopPlatform &&
     MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
     MediaQuery.sizeOf(context).shortestSide < 600;
 
-/// Row cover of the plain Search rows, and its corner radius.
+/// Row cover of the Material phone Search rows, and its corner radius.
 const double _plainRowCover = 52;
 const double _plainRowCoverRadius = 10;
+
+/// Content inset of a boxed phone row whose end is a 48 dp button, and of
+/// one that ends with a chevron.
+const _boxedRowPadding = EdgeInsetsDirectional.fromSTEB(12, 8, 4, 8);
+const _boxedChevronRowPadding = EdgeInsetsDirectional.fromSTEB(12, 8, 12, 8);
+
+/// The quiet arrow of a boxed row that opens a page.
+Widget _boxedRowChevron(BuildContext context) => AppIcon(
+  Icons.chevron_right,
+  size: 20,
+  color: Theme.of(context).colorScheme.onSurfaceVariant,
+);
 
 /// Shelf cover of the plain Search feed, its corner radius and gap.
 const double _plainShelfCover = 148;
@@ -466,8 +479,8 @@ class _TrackItemWithStatus extends ConsumerWidget {
     );
   }
 
-  /// The Material phone row: drawn on the page, the preview on the cover,
-  /// quality as plain text and More as the one trailing control.
+  /// The Material phone row, boxed by its connected run: the preview on the
+  /// cover, quality as plain text and More as the one trailing control.
   Widget _buildPlain(
     BuildContext context,
     WidgetRef ref, {
@@ -528,7 +541,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
         hasLocalPlaybackCandidate: hasLocalCandidate,
       ),
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 6),
+        padding: _boxedRowPadding,
         child: Row(
           children: [
             Semantics(
@@ -734,11 +747,11 @@ class _CollectionItemWidget extends StatelessWidget {
     );
     if (plain) {
       final textTheme = Theme.of(context).textTheme;
-      // No chevron: the row opens a page of its own kind.
+      // A boxed row of its run; the quiet arrow says it opens a page.
       return InkWell(
         onTap: onTap,
         child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          padding: _boxedChevronRowPadding,
           child: Row(
             children: [
               cover,
@@ -767,6 +780,8 @@ class _CollectionItemWidget extends StatelessWidget {
                   ],
                 ),
               ),
+              const SizedBox(width: 8),
+              _boxedRowChevron(context),
             ],
           ),
         ),
@@ -1037,8 +1052,12 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
 
   @override
   Widget build(BuildContext context) {
-    final rowHeight = MediaQuery.textScalerOf(context).scale(64.0);
     final plain = _plainSearchRows(context);
+    // A phone page is one connected run: boxed rows 2 dp apart, 4 above.
+    final rowHeight = MediaQuery.textScalerOf(context).scale(plain ? 68 : 64);
+    final pageHeight = plain
+        ? widget.itemsPerPage * rowHeight + 4 + (widget.itemsPerPage - 1) * 2
+        : widget.itemsPerPage * rowHeight;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1048,7 +1067,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                   16,
                   widget.first ? 16 : _plainSectionGap,
                   16,
-                  _plainHeadingGap - 6,
+                  _plainHeadingGap - 4,
                 )
               : const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
@@ -1115,7 +1134,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
           ),
         ),
         SizedBox(
-          height: widget.itemsPerPage * rowHeight,
+          height: pageHeight,
           child: PageView.builder(
             controller: _pageController,
             itemCount: widget.totalPages,
@@ -1133,14 +1152,21 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
               return Column(
                 children: List.generate(pageItemCount, (index) {
                   final item = widget.section.items[startIndex + index];
+                  final row = Builder(
+                    builder: (itemContext) =>
+                        _buildQuickPickItem(itemContext, item),
+                  );
                   return KeyedSubtree(
                     key: ValueKey(
                       'quick-pick-${item.type}-${item.id}-${item.uri}',
                     ),
-                    child: Builder(
-                      builder: (itemContext) =>
-                          _buildQuickPickItem(itemContext, item),
-                    ),
+                    child: plain
+                        ? ConnectedGroupRow(
+                            index: index,
+                            count: pageItemCount,
+                            child: row,
+                          )
+                        : row,
                   );
                 }),
               );
@@ -1204,7 +1230,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
       ),
       child: Padding(
         padding: plain
-            ? const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 6)
+            ? _boxedRowPadding
             : const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: [

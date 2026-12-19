@@ -334,7 +334,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                       context.l10n.storeExtensionsCount(
                         filteredExtensions.length,
                       ),
-                      // Quiet supporting text over the plain rows.
+                      // Quiet supporting text over the phone's boxed rows.
                       style:
                           (_plainStoreRows(context)
                                   ? Theme.of(context).textTheme.bodySmall
@@ -384,7 +384,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
       final ext = extensions[index];
       return _ExtensionItem(
         extension: ext,
-        // Plain rows separate by space alone.
+        // Boxed phone rows separate by their 2 dp gaps alone.
         showDivider: !plain && index < extensions.length - 1,
         showRepository: showRepository,
         isDownloading: downloadingId == ext.id,
@@ -395,7 +395,8 @@ class _RepoTabState extends ConsumerState<RepoTab> {
       );
     }
 
-    if (context.isMornye || plain) {
+    // Material phones and tablets box the rows in one connected run.
+    if (context.isMornye) {
       return SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: edge - context.tokens.gapLg),
         sliver: SliverList.builder(
@@ -1158,9 +1159,7 @@ class _RepoListSkeleton extends StatelessWidget {
     final tokens = context.tokens;
     final plain = _plainStoreRows(context);
     // Placeholders keep their contrast on the Material group surface.
-    final surface = context.isMornye || plain
-        ? null
-        : settingsGroupColor(context);
+    final surface = context.isMornye ? null : settingsGroupColor(context);
     final buttonWidth = _storeButtonWidth(context);
     final rows = [
       for (var index = 0; index < _count; index++)
@@ -1230,17 +1229,18 @@ class _RepoListSkeleton extends StatelessWidget {
           ),
         ),
     ];
-    if (context.isMornye || plain) {
+    if (context.isMornye) {
       return Padding(
         padding: EdgeInsets.fromLTRB(
           edge - tokens.gapLg,
-          plain ? 8 : 12,
+          12,
           edge - tokens.gapLg,
           4,
         ),
         child: Column(mainAxisSize: MainAxisSize.min, children: rows),
       );
     }
+    // Material boxes the placeholders in a connected run, as the rows.
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: SettingsGroup(connected: true, children: rows),
@@ -1248,8 +1248,10 @@ class _RepoListSkeleton extends StatelessWidget {
   }
 }
 
-/// Whether the store draws plain rows on the page: Material on a phone.
-/// Mornye, tablets, TV (directional navigation) and desktop keep theirs.
+/// Whether the store takes the Material phone rows: one connected run of
+/// boxed rows with short version text, a compact tonal Install and a quiet
+/// Installed. Mornye, tablets, TV (directional navigation) and desktop keep
+/// theirs.
 bool _plainStoreRows(BuildContext context) =>
     !context.isMornye &&
     !isDesktopPlatform &&
@@ -1463,9 +1465,9 @@ class _ExtensionItem extends StatelessWidget {
     );
   }
 
-  /// The Material phone row: a neutral icon tile, the name with its version
-  /// as plain text, and one action, a tonal Install or Update or a quiet
-  /// Installed.
+  /// The Material phone row, boxed by its connected run: a neutral icon
+  /// tile, the name with its version as plain text, and one action, a tonal
+  /// Install or Update or a quiet Installed.
   Widget _buildPlain(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;

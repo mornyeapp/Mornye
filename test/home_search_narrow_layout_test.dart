@@ -64,13 +64,15 @@ String _paintFingerprint(WidgetTester tester) {
 /// refreshed look's neutral surfaces, bold type, pills and plain result rows.
 /// The Mornye and desktop values, stale since their last recording, were
 /// re-recorded with it; that refresh did not change what they paint.
+/// The Material phone and landscape values were re-recorded when the result
+/// rows became boxed connected runs again; the others did not change.
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': '4170369908162934d2dca6a61dd4345de8275f63',
+  'phone Material': '617a0c9ab2c8278c0ca8fe0902428af36fb5fba1',
   'phone Mornye': '059dfc1b88202475ca1baf0d98c02c194bad7ba8',
-  'landscape phone Material': '709fb4c2bbf223572c3e7605c31750ccac1c0881',
+  'landscape phone Material': '4e02068ebbb71817cd20e7534043cc6a22c33b01',
   'landscape phone Mornye': 'ff442c40551f21d319aab76a5bb314ad2f6627dd',
   'portrait tablet Material': '85a50606984c6ceead36d1887bdc47d91d2c5499',
   'portrait tablet Mornye': '91ea867ef9db7f0c0609ac5c0e8ea603846593f3',

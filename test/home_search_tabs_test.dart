@@ -420,15 +420,15 @@ void main() {
         expect(cover.width, isNot(52));
         expect(row.left, 16);
       } else {
-        // Plain rows on the page, as the Search results.
+        // Boxed rows in one connected run, as the Search results.
         expect(heading.fontSize, theme.textTheme.titleLarge!.fontSize);
         expect(heading.color, scheme.onSurface);
         expect(clear.color, scheme.onSurfaceVariant);
         expect(cover.size, const Size(52, 52));
-        expect(cover.left, 16);
-        expect(row.left, 0);
-        expect(row.right, 430);
-        // One trailing control, a plain icon at the row's end.
+        expect(cover.left, 28);
+        expect(row.left, 16);
+        expect(row.right, 414);
+        // One trailing control, a plain icon at the box's end.
         final controls = find.descendant(
           of: find
               .ancestor(
@@ -439,7 +439,7 @@ void main() {
           matching: find.byType(AppIconButton),
         );
         expect(controls, findsOneWidget);
-        expect(tester.getRect(controls).right, moreOrLessEquals(426));
+        expect(tester.getRect(controls).right, moreOrLessEquals(410));
         expect(tester.widget<AppIconButton>(controls).tooltip, 'Dismiss');
       }
       await tester.pumpWidget(const SizedBox());

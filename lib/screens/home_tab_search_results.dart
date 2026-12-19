@@ -555,11 +555,15 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
           delegate: SliverChildBuilderDelegate((context, index) {
             final isFirst = index == 0;
             final isLast = index == itemCount - 1;
-            // Material phones draw the rows straight on the page.
+            // Material phones box each row in the section's connected run.
             if (plain) {
               return StaggeredListItem(
                 index: index,
-                child: itemBuilder(index, false),
+                child: ConnectedGroupRow(
+                  index: index,
+                  count: itemCount,
+                  child: itemBuilder(index, false),
+                ),
               );
             }
             if (mornye) {
@@ -768,16 +772,16 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       );
     }
     // Material phones: the section heading style, with Sort as quiet text
-    // on the first section only. The rows below pad 6 of the 12 dp gap.
+    // on the first section only. The run below starts 4 of the 12 dp down.
     if (_plainSearchRows(context) && onShowAll == null) {
       final sorted = _searchSortOption != HomeSearchSortOption.defaultOrder;
       return SliverToBoxAdapter(
         child: Padding(
           padding: EdgeInsetsDirectional.fromSTEB(
             16,
-            showSortButton ? 8 : _plainSectionGap - 6,
+            showSortButton ? 8 : _plainSectionGap,
             4,
-            _plainHeadingGap - 6,
+            _plainHeadingGap - 4,
           ),
           child: Row(
             children: [
