@@ -186,6 +186,13 @@ void main() {
         ),
         findsOneWidget,
       );
+      // A Material phone refreshes from the header alone; Mornye keeps the
+      // summary's own Refresh button.
+      expect(
+        find.text(l10n.cacheRefreshStats),
+        mornye ? findsOneWidget : findsNothing,
+      );
+      expect(findByTooltip(l10n.cacheRefresh), findsOneWidget);
 
       // Clear all says it keeps the motion covers, which it does not clear.
       await tester.tap(find.text(l10n.cacheClearAll));

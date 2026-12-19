@@ -417,14 +417,20 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
       );
     }
     final content = Padding(padding: const EdgeInsets.all(16), child: child);
+    // A Material phone keeps the estimate on the neutral group fill.
+    final phone = materialPhoneLayout(context);
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
       child: DecoratedBox(
         decoration: BoxDecoration(
           color: mornye
               ? scheme.surfaceContainer
+              : phone
+              ? settingsGroupColor(context)
               : scheme.primaryContainer.withValues(alpha: 0.28),
-          borderRadius: BorderRadius.circular(mornye ? 28 : 18),
+          borderRadius: phone
+              ? context.tokens.borderRadiusCard
+              : BorderRadius.circular(mornye ? 28 : 18),
         ),
         child: content,
       ),
@@ -437,6 +443,10 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
     final mornye = context.isMornye;
     final form = MornyeSettingsForm.of(context);
     final overview = _overview;
+    // A Material phone's estimate sits on the neutral fill, and the header
+    // already refreshes it.
+    final phone = materialPhoneLayout(context);
+    final neutral = mornye || phone;
 
     return MornyeSettingsTheme(
       child: Scaffold(
@@ -510,7 +520,7 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                           style: Theme.of(context).textTheme.titleMedium
                               ?.copyWith(
                                 fontWeight: FontWeight.w700,
-                                color: mornye
+                                color: neutral
                                     ? colorScheme.onSurface
                                     : colorScheme.onPrimaryContainer,
                               ),
@@ -522,7 +532,7 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                           ),
                           style: Theme.of(context).textTheme.bodyLarge
                               ?.copyWith(
-                                color: mornye
+                                color: neutral
                                     ? colorScheme.onSurface
                                     : colorScheme.onPrimaryContainer,
                               ),
@@ -532,7 +542,7 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                           context.l10n.cacheSummarySubtitle,
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
-                                color: mornye
+                                color: neutral
                                     ? colorScheme.onSurfaceVariant
                                     : colorScheme.onPrimaryContainer.withValues(
                                         alpha: 0.85,
@@ -560,15 +570,16 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                                 ),
                                 label: Text(context.l10n.cacheClearAll),
                               ),
-                              AppActionButton(
-                                outlined: true,
-                                glass: false,
-                                onPressed: _isBusy || _isLoading
-                                    ? null
-                                    : _refreshOverview,
-                                icon: const AppIcon(Icons.refresh),
-                                label: Text(context.l10n.cacheRefreshStats),
-                              ),
+                              if (!phone)
+                                AppActionButton(
+                                  outlined: true,
+                                  glass: false,
+                                  onPressed: _isBusy || _isLoading
+                                      ? null
+                                      : _refreshOverview,
+                                  icon: const AppIcon(Icons.refresh),
+                                  label: Text(context.l10n.cacheRefreshStats),
+                                ),
                             ],
                           ),
                         ),
