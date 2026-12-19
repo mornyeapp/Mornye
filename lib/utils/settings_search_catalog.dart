@@ -1160,6 +1160,39 @@ class SettingsSearchCatalog {
            ],
          ),
          SettingsSearchEntry(
+           icon: Icons.audio_file_outlined,
+           title: l10n.downloadAutoConvertFormat,
+           subtitle: l10n.downloadAutoConvertOutputSubtitle,
+           keywords: const ['convert to', 'flac', 'mp3', 'opus'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.high_quality_outlined,
+           title: l10n.downloadAutoConvertMaxBitDepth,
+           keywords: const ['16-bit', '24-bit', 'flac limit'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.graphic_eq,
+           title: l10n.downloadAutoConvertMaxSampleRate,
+           keywords: const ['44.1 khz', '48 khz', 'resample'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.auto_fix_high_outlined,
+           title: l10n.downloadAutoConvertSmartDither,
+           subtitle: l10n.trackConvertDitherSmartDescription,
+           keywords: const ['dither', 'tpdf', 'noise shaping'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.waves_outlined,
+           title: l10n.trackConvertDitherSmartType,
+           keywords: const ['tpdf hp', 'high-pass dither'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.speed_outlined,
+           title: l10n.downloadAutoConvertBitrate,
+           subtitle: l10n.downloadAutoConvertBitrateSubtitle,
+           keywords: const ['bitrate', 'kbps', 'lossy quality'],
+         ),
+         SettingsSearchEntry(
            icon: Icons.wifi,
            title: l10n.settingsDownloadNetwork,
            subtitle: l10n.settingsDownloadNetworkSubtitle,
@@ -1171,12 +1204,13 @@ class SettingsSearchCatalog {
            subtitle: l10n.settingsConcurrentDownloadsSubtitle,
            keywords: const ['parallel downloads', 'simultaneous'],
          ),
-         SettingsSearchEntry(
-           icon: Icons.downloading_outlined,
-           title: l10n.downloadNativeWorker,
-           subtitle: l10n.downloadNativeWorkerSubtitle,
-           keywords: const ['background worker', 'android worker'],
-         ),
+         if (defaultTargetPlatform == TargetPlatform.android)
+           SettingsSearchEntry(
+             icon: Icons.downloading_outlined,
+             title: l10n.downloadNativeWorker,
+             subtitle: l10n.downloadNativeWorkerSubtitle,
+             keywords: const ['background worker', 'android worker'],
+           ),
          SettingsSearchEntry(
            icon: Icons.security_outlined,
            title: l10n.downloadNetworkCompatibilityMode,
