@@ -10,6 +10,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -91,6 +92,8 @@ class _ListeningStatisticsScreenState
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(context, period, summary);
     }
+    // A Material phone joins Rewind to the switch as one connected group.
+    final phone = materialPhoneLayout(context);
     return MornyeSettingsTheme(
       child: Scaffold(
         body: AppRefreshIndicator(
@@ -122,10 +125,19 @@ class _ListeningStatisticsScreenState
                                 .setListeningStatisticsEnabled(value),
                             showDivider: false,
                           ),
+                          if (phone)
+                            SettingsItem(
+                              icon: Icons.auto_awesome,
+                              title: context.l10n.listeningRewind,
+                              subtitle: context.l10n.listeningRewindDescription,
+                              showDivider: false,
+                              onTap: () => showListeningRewind(context),
+                            ),
                         ],
                       ),
                     ),
-                    const SliverToBoxAdapter(child: ListeningRewindEntry()),
+                    if (!phone)
+                      const SliverToBoxAdapter(child: ListeningRewindEntry()),
                     SliverPadding(
                       padding: const EdgeInsets.all(16),
                       sliver: SliverToBoxAdapter(
@@ -642,57 +654,86 @@ class _ListeningStatisticsScreenState
     );
   }
 
-  Widget _summarySkeleton(BuildContext context) {
+  /// The totals' card. Material phones keep it on the quiet group fill: a
+  /// figure is not an action, so it takes no accent container.
+  Widget _heroCard(BuildContext context, {required Widget child}) {
     final mornye = context.isMornye;
+    if (materialPhoneLayout(context)) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: settingsGroupColor(context),
+            borderRadius: context.tokens.borderRadiusCard,
+          ),
+          child: Padding(padding: const EdgeInsets.all(24), child: child),
+        ),
+      );
+    }
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: AppContentCard(
+        mornyeSurface: false,
+        // Material leads with the total as an emphasized hero figure.
+        color: mornye ? null : Theme.of(context).colorScheme.primaryContainer,
+        child: Padding(padding: EdgeInsets.all(mornye ? 20 : 24), child: child),
+      ),
+    );
+  }
+
+  /// The recent days' bars, in a box of their own on a Material phone.
+  Widget _activityBox(BuildContext context, List<Widget> rows) {
+    final column = Column(children: rows);
+    if (!materialPhoneLayout(context)) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: column,
+      );
+    }
+    return SettingsGroup(
+      connected: false,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+          child: column,
+        ),
+      ],
+    );
+  }
+
+  Widget _summarySkeleton(BuildContext context) {
     return ExcludeSemantics(
       child: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            child: AppContentCard(
-              mornyeSurface: false,
-              color: mornye
-                  ? null
-                  : Theme.of(context).colorScheme.primaryContainer,
-              child: Padding(
-                padding: EdgeInsets.all(mornye ? 20 : 24),
-                child: const Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SkeletonBox(width: 180, height: 44),
-                    SizedBox(height: 8),
-                    SkeletonBox(width: double.infinity, height: 20),
-                  ],
-                ),
-              ),
-            ),
-          ),
-          SettingsSectionHeader(title: context.l10n.listeningStatsActivity),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
+          _heroCard(
+            context,
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                for (var index = 0; index < 7; index++)
-                  const Padding(
-                    padding: EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        SkeletonBox(width: 68, height: 20),
-                        SizedBox(width: 8),
-                        Expanded(
-                          child: SkeletonBox(
-                            width: double.infinity,
-                            height: 12,
-                          ),
-                        ),
-                        SizedBox(width: 12),
-                        SkeletonBox(width: 24, height: 16),
-                      ],
-                    ),
-                  ),
+                SkeletonBox(width: 180, height: 44),
+                SizedBox(height: 8),
+                SkeletonBox(width: double.infinity, height: 20),
               ],
             ),
           ),
+          SettingsSectionHeader(title: context.l10n.listeningStatsActivity),
+          _activityBox(context, [
+            for (var index = 0; index < 7; index++)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    SkeletonBox(width: 68, height: 20),
+                    SizedBox(width: 8),
+                    Expanded(
+                      child: SkeletonBox(width: double.infinity, height: 12),
+                    ),
+                    SizedBox(width: 12),
+                    SkeletonBox(width: 24, height: 16),
+                  ],
+                ),
+              ),
+          ]),
           for (final artists in [true, false]) ...[
             SettingsSectionHeader(
               title: artists
@@ -757,46 +798,45 @@ class _ListeningStatisticsScreenState
     final recording = ref.watch(
       settingsProvider.select((s) => s.listeningStatisticsEnabled),
     );
+    final phone = materialPhoneLayout(context);
+    // Rows' covers follow the boxed rows of the other pages on a phone.
+    final cover = phone ? 52.0 : 48.0;
     return [
       SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: AppContentCard(
-            mornyeSurface: false,
-            // Material leads with the total as an emphasized hero figure.
-            color: mornye ? null : colors.primaryContainer,
-            child: Padding(
-              padding: EdgeInsets.all(mornye ? 20 : 24),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    context.l10n.listeningStatsMinutes(
-                      (data.milliseconds / 60000).round(),
-                    ),
-                    style: mornye
-                        ? textTheme.headlineMedium
-                        : textTheme.displaySmall?.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: colors.onPrimaryContainer,
-                          ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    context.l10n.listeningStatsTotals(
-                      data.plays,
-                      data.tracks.length,
-                      data.days.length,
-                    ),
-                    style: mornye
-                        ? null
-                        : textTheme.bodyLarge?.copyWith(
-                            color: colors.onPrimaryContainer,
-                          ),
-                  ),
-                ],
+        child: _heroCard(
+          context,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                context.l10n.listeningStatsMinutes(
+                  (data.milliseconds / 60000).round(),
+                ),
+                style: mornye
+                    ? textTheme.headlineMedium
+                    : textTheme.displaySmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        color: phone
+                            ? colors.onSurface
+                            : colors.onPrimaryContainer,
+                      ),
               ),
-            ),
+              const SizedBox(height: 8),
+              Text(
+                context.l10n.listeningStatsTotals(
+                  data.plays,
+                  data.tracks.length,
+                  data.days.length,
+                ),
+                style: mornye
+                    ? null
+                    : textTheme.bodyLarge?.copyWith(
+                        color: phone
+                            ? colors.onSurfaceVariant
+                            : colors.onPrimaryContainer,
+                      ),
+              ),
+            ],
           ),
         ),
       ),
@@ -818,45 +858,40 @@ class _ListeningStatisticsScreenState
           ),
         ),
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 24),
-            child: Column(
-              children: [
-                for (final day in recentDays)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    child: Row(
-                      children: [
-                        SizedBox(
-                          width: 68,
-                          child: Text(
-                            DateFormat.MMMd(
-                              Localizations.localeOf(context).toLanguageTag(),
-                            ).format(DateTime.parse(day.key)),
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: materialExpressiveEnabled(context)
-                              ? _ActivityBar(
-                                  fraction: day.value / peakDay,
-                                  peak: day.value == peakDay,
-                                )
-                              : AppProgressIndicator.linear(
-                                  value: day.value / peakDay,
-                                  minHeight: 8,
-                                  wavy: false,
-                                  borderRadius: BorderRadius.circular(8),
-                                ),
-                        ),
-                        const SizedBox(width: 12),
-                        Text('${(day.value / 60000).round()}'),
-                      ],
+          child: _activityBox(context, [
+            for (final day in recentDays)
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                child: Row(
+                  children: [
+                    SizedBox(
+                      width: 68,
+                      child: Text(
+                        DateFormat.MMMd(
+                          Localizations.localeOf(context).toLanguageTag(),
+                        ).format(DateTime.parse(day.key)),
+                      ),
                     ),
-                  ),
-              ],
-            ),
-          ),
+                    const SizedBox(width: 8),
+                    Expanded(
+                      child: materialExpressiveEnabled(context)
+                          ? _ActivityBar(
+                              fraction: day.value / peakDay,
+                              peak: day.value == peakDay,
+                            )
+                          : AppProgressIndicator.linear(
+                              value: day.value / peakDay,
+                              minHeight: 8,
+                              wavy: false,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                    ),
+                    const SizedBox(width: 12),
+                    Text('${(day.value / 60000).round()}'),
+                  ],
+                ),
+              ),
+          ]),
         ),
       ],
       if (topArtists.isNotEmpty)
@@ -877,7 +912,7 @@ class _ListeningStatisticsScreenState
                   child: AppShapeClip(
                     kind: AppShapes.artist,
                     child: SizedBox.square(
-                      dimension: 48,
+                      dimension: cover,
                       child: artistArtwork[artist.key] == null
                           ? ColoredBox(
                               color: colors.surfaceContainerHighest,
@@ -889,7 +924,10 @@ class _ListeningStatisticsScreenState
                               artUri: artistArtwork[artist.key],
                               colorScheme: colors,
                               cacheWidth:
-                                  (48 * MediaQuery.devicePixelRatioOf(context))
+                                  (cover *
+                                          MediaQuery.devicePixelRatioOf(
+                                            context,
+                                          ))
                                       .ceil(),
                               iconSize: 24,
                             ),
@@ -922,14 +960,14 @@ class _ListeningStatisticsScreenState
               child: ListTile(
                 leading: ExcludeSemantics(
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(8),
+                    borderRadius: BorderRadius.circular(phone ? 10 : 8),
                     child: SizedBox.square(
-                      dimension: 48,
+                      dimension: cover,
                       child: PlayerArtwork(
                         artUri: total.track.artwork,
                         colorScheme: Theme.of(context).colorScheme,
                         cacheWidth:
-                            (48 * MediaQuery.devicePixelRatioOf(context))
+                            (cover * MediaQuery.devicePixelRatioOf(context))
                                 .ceil(),
                         iconSize: 24,
                       ),

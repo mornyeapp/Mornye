@@ -8,16 +8,19 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/weekly_releases_provider.dart';
+import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/screens/listening_statistics_screen.dart';
 import 'package:mornye/screens/weekly_releases_screen.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -279,6 +282,62 @@ void main() {
     expect(find.text('Could not check new releases.'), findsOneWidget);
     expect(find.textContaining('Pull to refresh'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
+  });
+
+  testWidgets('a Material phone joins Rewind to the switch and keeps the '
+      'totals card neutral', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          listeningSummaryProvider.overrideWith(
+            (ref, period) async => ListeningSummary.fromRows([
+              {
+                'day': '2026-10-01',
+                'track_key': 'one',
+                'title': 'One',
+                'artist': 'Artist',
+                'album': 'Album',
+                'milliseconds': 120000,
+                'plays': 1,
+              },
+            ]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ListeningStatisticsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final group = find.ancestor(
+      of: find.text('Record listening'),
+      matching: find.byType(SettingsGroup),
+    );
+    expect(
+      find.descendant(of: group, matching: find.text('Rewind')),
+      findsOneWidget,
+    );
+    expect(find.byType(ListeningRewindEntry), findsNothing);
+    final primary = Theme.of(
+      tester.element(find.text('2 min')),
+    ).colorScheme.primaryContainer;
+    expect(
+      find.ancestor(
+        of: find.text('2 min'),
+        matching: find.byWidgetPredicate(
+          (widget) => widget is AppContentCard && widget.color == primary,
+        ),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   _desktopReleaseTests();
