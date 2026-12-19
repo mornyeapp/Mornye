@@ -1,6 +1,28 @@
 part of 'home_tab.dart';
 
 extension _HomeTabExploreUI on _HomeTabState {
+  /// The width a feed card takes in its shelf, its gap included. Plain
+  /// Material phone shelves use a larger cover with a wider gap.
+  double _feedCardExtent(BuildContext context) => _plainSearchRows(context)
+      ? _feedCoverSize(context) + _plainShelfGap
+      : _exploreCardSize(context);
+
+  double _feedCoverSize(BuildContext context) {
+    if (!_plainSearchRows(context)) return _exploreCoverSize(context);
+    final textScale = effectiveTextScale(context);
+    final size = _plainShelfCover * (1 + (textScale - 1) * 0.12);
+    // A landscape phone is short: one shelf must not fill the screen.
+    final heightCap = MediaQuery.heightOf(context) * 0.24;
+    return size < heightCap ? size : heightCap;
+  }
+
+  double _feedShelfHeight(BuildContext context) {
+    if (!_plainSearchRows(context)) return _exploreSectionHeight(context);
+    final scaler = MediaQuery.textScalerOf(context);
+    // The cover, a gap, the title and the artist lines.
+    return _feedCoverSize(context) + 8 + scaler.scale(20) + scaler.scale(16);
+  }
+
   List<Widget> _buildExploreSections(
     List<ExploreSection> sections,
     ColorScheme colorScheme,
@@ -12,7 +34,11 @@ extension _HomeTabExploreUI on _HomeTabState {
             final section = sections[index];
             return KeyedSubtree(
               key: ValueKey('explore-section-${section.uri}-${section.title}'),
-              child: _buildExploreSection(section, colorScheme),
+              child: _buildExploreSection(
+                section,
+                colorScheme,
+                first: index == 0,
+              ),
             );
           }
 
@@ -22,18 +48,24 @@ extension _HomeTabExploreUI on _HomeTabState {
     ];
   }
 
-  Widget _buildExploreSection(ExploreSection section, ColorScheme colorScheme) {
+  Widget _buildExploreSection(
+    ExploreSection section,
+    ColorScheme colorScheme, {
+    bool first = false,
+  }) {
     if (section.isFeatured) {
       return ExploreFeaturedSection(
         section: section,
         onItemTap: _navigateToExploreItem,
+        first: first,
       );
     }
-    final sectionHeight = _exploreSectionHeight(context);
+    final sectionHeight = _feedShelfHeight(context);
     final isTablet = _usesTabletSizes(context);
     if (section.isQuickPicks) {
-      return _buildQuickPicksSection(section, colorScheme);
+      return _buildQuickPicksSection(section, colorScheme, first: first);
     }
+    final plain = _plainSearchRows(context);
 
     // Titles and the first card line up with the centered column on tablets;
     // the carousel itself still scrolls edge to edge.
@@ -42,13 +74,22 @@ extension _HomeTabExploreUI on _HomeTabState {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(16 + inset, 20, 16 + inset, 12),
+          padding: plain
+              ? EdgeInsets.fromLTRB(
+                  16,
+                  first ? 16 : _plainSectionGap,
+                  16,
+                  _plainHeadingGap,
+                )
+              : EdgeInsets.fromLTRB(16 + inset, 20, 16 + inset, 12),
           child: Text(
             section.title,
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontSize: isTablet ? 20 : null,
-              fontWeight: FontWeight.bold,
-            ),
+            style: plain
+                ? _plainHeadingStyle(context)
+                : Theme.of(context).textTheme.titleMedium?.copyWith(
+                    fontSize: isTablet ? 20 : null,
+                    fontWeight: FontWeight.bold,
+                  ),
           ),
         ),
         SizedBox(
@@ -57,8 +98,10 @@ extension _HomeTabExploreUI on _HomeTabState {
             builder: (context, controller) => ListView.builder(
               controller: controller,
               scrollDirection: Axis.horizontal,
-              itemExtent: _exploreCardSize(context),
-              padding: EdgeInsets.symmetric(horizontal: 12 + inset),
+              itemExtent: _feedCardExtent(context),
+              padding: EdgeInsets.symmetric(
+                horizontal: plain ? 16 - _plainShelfGap / 2 : 12 + inset,
+              ),
               itemCount: section.items.length,
               itemBuilder: (context, index) {
                 final item = section.items[index];
@@ -85,28 +128,42 @@ extension _HomeTabExploreUI on _HomeTabState {
   /// circles while the home feed loads. Wrap in
   /// [ShimmerLoading] for the sweep effect.
   Widget _buildExploreSectionSkeleton({required bool isArtist}) {
-    final cardSize = _exploreCardSize(context);
-    final coverSize = _exploreCoverSize(context);
+    final plain = _plainSearchRows(context);
+    // The loading feed is an album shelf, then an artist shelf.
+    final first = !isArtist;
+    final cardSize = _feedCardExtent(context);
+    final coverSize = _feedCoverSize(context);
     final inset = homeContentInset(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(16 + inset, 20, 16 + inset, 12),
+          padding: plain
+              ? EdgeInsets.fromLTRB(
+                  16,
+                  first ? 16 : _plainSectionGap,
+                  16,
+                  _plainHeadingGap,
+                )
+              : EdgeInsets.fromLTRB(16 + inset, 20, 16 + inset, 12),
           child: const SkeletonBox(width: 140, height: 20, borderRadius: 4),
         ),
         SizedBox(
-          height: _exploreSectionHeight(context),
+          height: _feedShelfHeight(context),
           child: ListView.builder(
             scrollDirection: Axis.horizontal,
             itemExtent: cardSize,
             physics: const NeverScrollableScrollPhysics(),
-            padding: EdgeInsets.symmetric(horizontal: 12 + inset),
+            padding: EdgeInsets.symmetric(
+              horizontal: plain ? 16 - _plainShelfGap / 2 : 12 + inset,
+            ),
             itemCount: 6,
             itemBuilder: (context, index) => SizedBox(
               width: cardSize,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                padding: EdgeInsets.symmetric(
+                  horizontal: plain ? _plainShelfGap / 2 : 6,
+                ),
                 child: Column(
                   crossAxisAlignment: isArtist
                       ? CrossAxisAlignment.center
@@ -115,7 +172,11 @@ extension _HomeTabExploreUI on _HomeTabState {
                     SkeletonBox(
                       width: coverSize,
                       height: coverSize,
-                      borderRadius: isArtist ? coverSize / 2 : 10,
+                      borderRadius: isArtist
+                          ? coverSize / 2
+                          : plain
+                          ? _plainShelfCoverRadius
+                          : 10,
                     ),
                     const SizedBox(height: 8),
                     SkeletonBox(
@@ -143,8 +204,9 @@ extension _HomeTabExploreUI on _HomeTabState {
 
   Widget _buildQuickPicksSection(
     ExploreSection section,
-    ColorScheme colorScheme,
-  ) {
+    ColorScheme colorScheme, {
+    bool first = false,
+  }) {
     const itemsPerPage = 5;
     final totalPages = (section.items.length / itemsPerPage).ceil();
 
@@ -158,6 +220,7 @@ extension _HomeTabExploreUI on _HomeTabState {
         totalPages: totalPages,
         onItemTap: _navigateToExploreItem,
         onItemMenu: _showTrackBottomSheet,
+        first: first,
       ),
     );
   }
@@ -169,10 +232,17 @@ extension _HomeTabExploreUI on _HomeTabState {
   ) {
     final isArtist = item.type == 'artist';
     final isTablet = _usesTabletSizes(context);
-    final cardSize = _exploreCardSize(context);
-    final coverSize = _exploreCoverSize(context);
+    final plain = _plainSearchRows(context);
+    final cardSize = _feedCardExtent(context);
+    final coverSize = _feedCoverSize(context);
     final iconSize = cardSize * 0.3;
-    final coverRadius = BorderRadius.circular(isArtist ? coverSize / 2 : 10);
+    final coverRadius = BorderRadius.circular(
+      isArtist
+          ? coverSize / 2
+          : plain
+          ? _plainShelfCoverRadius
+          : 10,
+    );
 
     return Semantics(
       button: true,
@@ -189,7 +259,9 @@ extension _HomeTabExploreUI on _HomeTabState {
         child: SizedBox(
           width: cardSize,
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
+            padding: EdgeInsets.symmetric(
+              horizontal: plain ? _plainShelfGap / 2 : 6,
+            ),
             child: MornyeZoomSource(
               radius: 10,
               child: Column(

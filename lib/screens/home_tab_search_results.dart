@@ -541,6 +541,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     // Material result groups are grouped rows, on the settings group tier.
     final sectionColor = colorScheme.surfaceContainer;
     final mornye = context.isMornye;
+    final plain = _plainSearchRows(context);
 
     return [
       _buildResultSectionHeader(
@@ -554,6 +555,13 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
           delegate: SliverChildBuilderDelegate((context, index) {
             final isFirst = index == 0;
             final isLast = index == itemCount - 1;
+            // Material phones draw the rows straight on the page.
+            if (plain) {
+              return StaggeredListItem(
+                index: index,
+                child: itemBuilder(index, false),
+              );
+            }
             if (mornye) {
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -759,6 +767,48 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
         ),
       );
     }
+    // Material phones: the section heading style, with Sort as quiet text
+    // on the first section only. The rows below pad 6 of the 12 dp gap.
+    if (_plainSearchRows(context) && onShowAll == null) {
+      final sorted = _searchSortOption != HomeSearchSortOption.defaultOrder;
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            16,
+            showSortButton ? 8 : _plainSectionGap - 6,
+            4,
+            _plainHeadingGap - 6,
+          ),
+          child: Row(
+            children: [
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(title, style: _plainHeadingStyle(context)),
+                ),
+              ),
+              if (showSortButton)
+                ExpressiveButton(
+                  text: true,
+                  onPressed: () => _showSortOptions(colorScheme),
+                  icon: const Icon(Icons.sort, size: 18),
+                  style: TextButton.styleFrom(
+                    foregroundColor: sorted
+                        ? colorScheme.onSurface
+                        : colorScheme.onSurfaceVariant,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                  ),
+                  child: Text(
+                    sorted
+                        ? _sortOptionLabel(_searchSortOption)
+                        : context.l10n.libraryFilterSort,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
     return SliverToBoxAdapter(
       child: Padding(
         // Aligned with the clamped result list below on wide screens.
@@ -948,6 +998,8 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     ColorScheme colorScheme, {
     Widget? tools,
   }) {
+    // Material phones set the filters as label-only pills.
+    final plain = _plainSearchRows(context);
     Widget filterChip(String id, String label, {IconData? icon}) {
       void select() => _selectSearchFilter(id);
 
@@ -963,7 +1015,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
               selected: selectedFilter == id,
               onSelected: (_) => select(),
               singleChoice: true,
-              icon: icon == null ? null : Icon(icon, size: 18),
+              icon: icon == null || plain ? null : Icon(icon, size: 18),
             );
     }
 

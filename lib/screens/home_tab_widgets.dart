@@ -1,5 +1,92 @@
 part of 'home_tab.dart';
 
+/// Whether Search draws its plain rows: Material on a phone. Mornye,
+/// tablets, TV (directional navigation) and desktop keep their own rows.
+bool _plainSearchRows(BuildContext context) =>
+    !context.isMornye &&
+    !isDesktopPlatform &&
+    MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+    MediaQuery.sizeOf(context).shortestSide < 600;
+
+/// Row cover of the plain Search rows, and its corner radius.
+const double _plainRowCover = 52;
+const double _plainRowCoverRadius = 10;
+
+/// Shelf cover of the plain Search feed, its corner radius and gap.
+const double _plainShelfCover = 148;
+const double _plainShelfCoverRadius = 16;
+const double _plainShelfGap = 12;
+
+/// Space above a plain Search section heading, and below it.
+const double _plainSectionGap = 32;
+const double _plainHeadingGap = 12;
+
+/// The plain Search section heading.
+TextStyle? _plainHeadingStyle(BuildContext context) => Theme.of(context)
+    .textTheme
+    .titleLarge
+    ?.copyWith(color: Theme.of(context).colorScheme.onSurface);
+
+/// A song's quality, Dolby Atmos and In Library as one quiet line of text
+/// after the artist, in place of tinted badges.
+String? _plainTrackFacts(
+  BuildContext context,
+  Track track, {
+  required bool inLibrary,
+}) {
+  final facts = [
+    if (track.audioQuality?.isNotEmpty == true) track.audioQuality!,
+    if (track.audioModes?.contains('DOLBY_ATMOS') == true) 'Dolby Atmos',
+    if (inLibrary) context.l10n.libraryInLibrary,
+  ];
+  return facts.isEmpty ? null : facts.join(' · ');
+}
+
+/// A song cover with its preview control laid on the artwork, so the row
+/// keeps one trailing control. White over artwork, with a soft shadow.
+class _PlainPreviewCover extends StatelessWidget {
+  const _PlainPreviewCover({
+    required this.track,
+    required this.cover,
+    required this.overArtwork,
+  });
+
+  final Track track;
+  final Widget cover;
+
+  /// Artwork under the control; a placeholder keeps the page's colours.
+  final bool overArtwork;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final button = PreviewButton(track: track, size: 28);
+    return Stack(
+      alignment: Alignment.center,
+      children: [
+        cover,
+        if (!overArtwork)
+          button
+        else
+          Theme(
+            data: theme.copyWith(
+              colorScheme: theme.colorScheme.copyWith(
+                primary: Colors.white,
+                onSurfaceVariant: Colors.white,
+              ),
+            ),
+            child: IconTheme.merge(
+              data: const IconThemeData(
+                shadows: [Shadow(color: Colors.black54, blurRadius: 8)],
+              ),
+              child: button,
+            ),
+          ),
+      ],
+    );
+  }
+}
+
 class _SearchProviderDropdown extends ConsumerWidget {
   final VoidCallback? onProviderChanged;
 
@@ -234,6 +321,18 @@ class _TrackItemWithStatus extends ConsumerWidget {
 
     final hasCover = track.coverUrl?.isNotEmpty == true;
 
+    if (_plainSearchRows(context)) {
+      return _buildPlain(
+        context,
+        ref,
+        isQueued: isQueued,
+        isInHistory: isInHistory,
+        isInLocalLibrary: isInLocalLibrary,
+        thumbWidth: thumbWidth,
+        thumbHeight: thumbHeight,
+      );
+    }
+
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -367,6 +466,140 @@ class _TrackItemWithStatus extends ConsumerWidget {
     );
   }
 
+  /// The Material phone row: drawn on the page, the preview on the cover,
+  /// quality as plain text and More as the one trailing control.
+  Widget _buildPlain(
+    BuildContext context,
+    WidgetRef ref, {
+    required bool isQueued,
+    required bool isInHistory,
+    required bool isInLocalLibrary,
+    required double thumbWidth,
+    required double thumbHeight,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final hasCover = track.coverUrl?.isNotEmpty == true;
+    // Wide provider thumbnails keep their shape at the row's cover height.
+    final coverWidth = (_plainRowCover * thumbWidth / thumbHeight).clamp(
+      _plainRowCover,
+      _plainRowCover * 16 / 9,
+    );
+    final hasLocalCandidate = isInHistory || isInLocalLibrary;
+    final facts = _plainTrackFacts(context, track, inLibrary: isInLocalLibrary);
+    final supporting = theme.textTheme.bodySmall?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    final cover = ClipRRect(
+      borderRadius: BorderRadius.circular(_plainRowCoverRadius),
+      child: hasCover
+          ? CachedCoverImage(
+              imageUrl: track.coverUrl!,
+              width: coverWidth,
+              height: _plainRowCover,
+              fit: BoxFit.cover,
+            )
+          : Container(
+              width: coverWidth,
+              height: _plainRowCover,
+              color: colorScheme.surfaceContainerHigh,
+              // The preview glyph takes the middle when there is one.
+              child: track.hasPreview
+                  ? null
+                  : Icon(Icons.music_note, color: colorScheme.onSurfaceVariant),
+            ),
+    );
+
+    return InkWell(
+      onTap: () => activate(
+        context,
+        ref,
+        track,
+        isQueued: isQueued,
+        isInHistory: isInHistory,
+        isInLocalLibrary: isInLocalLibrary,
+        onDownload: onDownload,
+      ),
+      onLongPress: () => TrackCollectionQuickActions.showTrackOptionsSheet(
+        context,
+        ref,
+        track,
+        held: true,
+        hasLocalPlaybackCandidate: hasLocalCandidate,
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 6),
+        child: Row(
+          children: [
+            Semantics(
+              label:
+                  '${context.l10n.dialogDownload} '
+                  '${context.l10n.editMetadataFieldCover}: ${track.name}',
+              button: hasCover,
+              onLongPress: hasCover ? onSaveCover : null,
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                excludeFromSemantics: true,
+                onLongPress: hasCover ? onSaveCover : null,
+                child: _PlainPreviewCover(
+                  track: track,
+                  cover: cover,
+                  overArtwork: hasCover,
+                ),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExplicitTrackTitle(
+                    title: track.name,
+                    explicit: track.isExplicit,
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: colorScheme.onSurface,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  Row(
+                    children: [
+                      Flexible(
+                        flex: 3,
+                        child: ClickableArtistName(
+                          artistName: track.artistName,
+                          artistId: track.artistId,
+                          coverUrl: track.coverUrl,
+                          extensionId: track.source ?? searchExtensionId,
+                          style: supporting,
+                        ),
+                      ),
+                      if (facts != null)
+                        Flexible(
+                          flex: 2,
+                          child: Text(
+                            ' · $facts',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: supporting,
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            TrackCollectionQuickActions(
+              track: track,
+              hasLocalPlaybackCandidate: hasLocalCandidate,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   /// A tap on a search song: skip a queued song, play a copy the person
   /// already has unless duplicates or variants are allowed, otherwise
   /// download it. The desktop song table runs the same on a click.
@@ -461,17 +694,21 @@ class _CollectionItemWidget extends StatelessWidget {
     if (isArtist) placeholderIcon = Icons.person;
 
     final hasCover = item.coverUrl != null && item.coverUrl!.isNotEmpty;
+    final plain = _plainSearchRows(context);
+    final coverSize = plain ? _plainRowCover : 56.0;
     final image = hasCover
         ? CachedCoverImage(
             imageUrl: item.coverUrl!,
-            width: 56,
-            height: 56,
+            width: coverSize,
+            height: coverSize,
             fit: BoxFit.cover,
           )
         : Container(
-            width: 56,
-            height: 56,
-            color: colorScheme.surfaceContainerHighest,
+            width: coverSize,
+            height: coverSize,
+            color: plain
+                ? colorScheme.surfaceContainerHigh
+                : colorScheme.surfaceContainerHighest,
             child: Icon(placeholderIcon, color: colorScheme.onSurfaceVariant),
           );
     final cover = Semantics(
@@ -484,7 +721,9 @@ class _CollectionItemWidget extends StatelessWidget {
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
         onLongPress: hasCover ? onSaveCover : null,
-        child: isArtist
+        child: isArtist && plain
+            ? ClipOval(child: image)
+            : isArtist
             ? AppShapeClip(
                 kind: AppShapes.artist,
                 fallbackRadius: BorderRadius.circular(28),
@@ -493,6 +732,46 @@ class _CollectionItemWidget extends StatelessWidget {
             : ClipRRect(borderRadius: BorderRadius.circular(10), child: image),
       ),
     );
+    if (plain) {
+      final textTheme = Theme.of(context).textTheme;
+      // No chevron: the row opens a page of its own kind.
+      return InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+          child: Row(
+            children: [
+              cover,
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.name,
+                      style: textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w500,
+                        color: colorScheme.onSurface,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    Text(
+                      subtitleOf(context, item),
+                      style: textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -723,6 +1002,9 @@ class _QuickPicksPageView extends StatefulWidget {
   final ExploreItemTap onItemTap;
   final ExploreItemTap onItemMenu;
 
+  /// Opens the feed, where the plain heading sits closer to the field.
+  final bool first;
+
   const _QuickPicksPageView({
     required this.section,
     required this.colorScheme,
@@ -730,6 +1012,7 @@ class _QuickPicksPageView extends StatefulWidget {
     required this.totalPages,
     required this.onItemTap,
     required this.onItemMenu,
+    this.first = false,
   });
 
   @override
@@ -755,19 +1038,29 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
   @override
   Widget build(BuildContext context) {
     final rowHeight = MediaQuery.textScalerOf(context).scale(64.0);
+    final plain = _plainSearchRows(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+          padding: plain
+              ? EdgeInsets.fromLTRB(
+                  16,
+                  widget.first ? 16 : _plainSectionGap,
+                  16,
+                  _plainHeadingGap - 6,
+                )
+              : const EdgeInsets.fromLTRB(16, 16, 16, 8),
           child: Row(
             children: [
               Expanded(
                 child: Text(
                   widget.section.title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+                  style: plain
+                      ? _plainHeadingStyle(context)
+                      : Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
                 ),
               ),
               if (isDesktopPlatform && widget.totalPages > 1) ...[
@@ -868,16 +1161,21 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                   const AppMotionSpec(Duration.zero, Curves.linear),
                   mornye: MornyeMotion.fast,
                 );
+                // Plain dots stay small and neutral: the page is marked by
+                // tone alone.
+                final activeSize = plain ? 6.0 : 8.0;
                 return AnimatedContainer(
                   duration: dot.duration,
                   curve: dot.curve,
-                  width: isActive ? 8 : 6,
-                  height: isActive ? 8 : 6,
+                  width: isActive ? activeSize : 6,
+                  height: isActive ? activeSize : 6,
                   margin: const EdgeInsets.symmetric(horizontal: 3),
                   decoration: BoxDecoration(
                     shape: BoxShape.circle,
                     color: isActive
-                        ? widget.colorScheme.primary
+                        ? (plain
+                              ? widget.colorScheme.onSurface
+                              : widget.colorScheme.primary)
                         : widget.colorScheme.onSurfaceVariant.withValues(
                             alpha: 0.3,
                           ),
@@ -891,7 +1189,11 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
   }
 
   Widget _buildQuickPickItem(BuildContext itemContext, ExploreItem item) {
-    const coverSize = 48.0;
+    final plain = _plainSearchRows(itemContext);
+    final coverSize = plain ? _plainRowCover : 48.0;
+    final placeholderFill = plain
+        ? widget.colorScheme.surfaceContainerHigh
+        : widget.colorScheme.surfaceContainerHighest;
     int? previewWidth() =>
         CachedCoverImage.cacheExtentForLogicalSize(itemContext, coverSize);
     return InkWell(
@@ -901,14 +1203,18 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
         previewCacheWidth: previewWidth(),
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+        padding: plain
+            ? const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 6)
+            : const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         child: Row(
           children: [
             DownloadableCover(
               coverUrl: item.coverUrl,
               baseName: '${item.artists} - ${item.name}',
               child: ClipRRect(
-                borderRadius: BorderRadius.circular(4),
+                borderRadius: BorderRadius.circular(
+                  plain ? _plainRowCoverRadius : 4,
+                ),
                 child: item.coverUrl != null && item.coverUrl!.isNotEmpty
                     ? CachedCoverImage(
                         imageUrl: item.coverUrl!,
@@ -918,7 +1224,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                         errorWidget: (context, url, error) => Container(
                           width: coverSize,
                           height: coverSize,
-                          color: widget.colorScheme.surfaceContainerHighest,
+                          color: placeholderFill,
                           child: Icon(
                             Icons.music_note,
                             color: widget.colorScheme.onSurfaceVariant,
@@ -929,7 +1235,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                     : Container(
                         width: coverSize,
                         height: coverSize,
-                        color: widget.colorScheme.surfaceContainerHighest,
+                        color: placeholderFill,
                         child: Icon(
                           Icons.music_note,
                           color: widget.colorScheme.onSurfaceVariant,
@@ -949,9 +1255,14 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                     explicit: item.explicit == true,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: widget.colorScheme.onSurface,
-                    ),
+                    style: plain
+                        ? Theme.of(context).textTheme.bodyLarge?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            color: widget.colorScheme.onSurface,
+                          )
+                        : Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            color: widget.colorScheme.onSurface,
+                          ),
                   ),
                   if (item.artists.isNotEmpty)
                     ClickableArtistName(
