@@ -12,6 +12,7 @@ import 'package:mornye/screens/artist_screen.dart'
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
@@ -411,6 +412,37 @@ void main() {
       }
       expect(cancelled, 1);
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
+
+  for (final desktop in [true, false]) {
+    testWidgets('Material shows a discography fetch as the app\'s progress '
+        'prompt, with one bar (computer: $desktop)', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _pump(tester, mornye: false);
+      var cancelled = 0;
+      final key = GlobalKey();
+      showAppDialog<void>(
+        context: _page,
+        builder: (_) => DiscographyFetchingDialog(
+          key: key,
+          totalAlbums: 12,
+          onCancel: () => cancelled++,
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      (key.currentState! as dynamic).updateProgress(4, 12);
+      await tester.pump();
+      expect(find.text('Fetching tracks...'), findsOneWidget);
+      expect(find.byType(PromptProgress), findsOneWidget);
+      expect(find.text('Fetching 4 of 12...'), findsOneWidget);
+      expect(find.text('33%'), findsOneWidget);
+      // One bar for the progress, not a ring beside it as well.
+      expect(find.byType(AppProgressIndicator), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      expect(cancelled, 1);
+    });
   }
 
   for (final mornye in [false, true]) {

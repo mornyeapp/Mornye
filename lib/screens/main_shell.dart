@@ -144,7 +144,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _tabExitController,
   );
   late final Animation<double> _tabJumpScale = Tween<double>(
-    begin: 0.92,
+    begin: MaterialTabTransition.enterScale,
     end: 1,
   ).animate(_tabJumpScaleCurve);
   bool _hasCheckedUpdate = false;
@@ -1588,8 +1588,20 @@ class _MainShellState extends ConsumerState<MainShell>
       screenSize.width,
       MediaQuery.textScalerOf(context),
     );
+    // A tablet floats the phone's two shapes too, no wider than reads as one
+    // control; beside the rail they float over the pane alone.
+    var chromeStart = 0.0;
+    if (wide && useNavigationRail) {
+      final padding = MediaQuery.paddingOf(context);
+      final rtl = Directionality.of(context) == TextDirection.rtl;
+      chromeStart =
+          ExpressiveNavigationRail.width + (rtl ? padding.right : padding.left);
+    }
+    final chromeMaxWidth = wide
+        ? _wideChromeWidth + 2 * FloatingChrome.sideMargin
+        : null;
 
-    return Scaffold(
+    final scaffold = Scaffold(
       extendBody: true,
       // The tab view keeps one element across the rail<->bar structure
       // swap via _pageViewKey so rotation doesn't remount tab navigators.
@@ -1721,24 +1733,23 @@ class _MainShellState extends ConsumerState<MainShell>
               blur: blurEnabled,
             );
           }
-          // A tablet floats the phone's two shapes too, no wider than reads
-          // as one control; beside the rail they float over the pane alone.
-          final padding = MediaQuery.paddingOf(context);
-          final rtl = Directionality.of(context) == TextDirection.rtl;
           return _floatingChrome(
             context,
             destinations: destinations,
             maxIndex: maxIndex,
             showBar: !useNavigationRail,
             blur: blurEnabled,
-            maxWidth: _wideChromeWidth + 2 * FloatingChrome.sideMargin,
-            leading: useNavigationRail
-                ? ExpressiveNavigationRail.width +
-                      (rtl ? padding.right : padding.left)
-                : 0,
+            maxWidth: chromeMaxWidth,
+            leading: chromeStart,
           );
         },
       ),
+    );
+    // Messages read where the chrome sits from this frame.
+    return FloatingChromeFrame(
+      start: chromeStart,
+      maxWidth: chromeMaxWidth,
+      child: scaffold,
     );
   }
 

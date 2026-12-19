@@ -15,6 +15,7 @@ import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
@@ -25,6 +26,7 @@ import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/radio/radio_station_cards.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
@@ -852,6 +854,26 @@ void main() {
       expect(fill(tester), isNot(colors.secondaryContainer));
       await tester.pump(const Duration(seconds: 1));
       expect(fill(tester), colors.secondaryContainer);
+    });
+
+    testWidgets('a station\'s heart pops in when it is saved', (tester) async {
+      await _pump(tester, mornye: false, radio: _Radio(), motion: true);
+      final row = find.byType(RadioStationTile).first;
+      AppIconButton heart() => tester.widget<AppIconButton>(
+        find.descendant(of: row, matching: find.byType(AppIconButton)),
+      );
+      expect(heart().selectedSwap, GlyphSwapKind.love);
+      expect(heart().isSelected, isFalse);
+      await tester.tap(
+        find.descendant(of: row, matching: find.byType(AppIconButton)),
+      );
+      await tester.pumpAndSettle();
+      expect(heart().isSelected, isTrue);
+      final swap = tester.widget<GlyphSwap>(
+        find.descendant(of: row, matching: find.byType(GlyphSwap)),
+      );
+      expect(swap.kind, GlyphSwapKind.love);
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('a heading that opens its list gives under a press', (

@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -18,6 +20,7 @@ import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
@@ -260,6 +263,49 @@ void main() {
       expect(find.text('Opening'), findsOne);
       expect(find.byType(DesktopMediaRow), findsOne);
     });
+  });
+
+  testWidgets('a Material phone holds the chapter rows while they load, '
+      'then dissolves them in', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final reading = Completer<List<MediaChapter>>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          podcastEpisodeChaptersProvider.overrideWith(
+            (ref, episode) => reading.future,
+          ),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: PodcastEpisodeDetails(view: _view(1))),
+        ),
+      ),
+    );
+    await tester.pump();
+    // The loaded rows' heading and box, not loose bars.
+    expect(find.text('Chapters'), findsOneWidget);
+    final skeletons = find.byType(SkeletonBox);
+    expect(skeletons, findsNWidgets(6));
+    expect(
+      find.ancestor(of: skeletons.first, matching: find.byType(SettingsGroup)),
+      findsOneWidget,
+    );
+    reading.complete(const [
+      MediaChapter(title: 'Opening', start: Duration.zero),
+    ]);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    // Mid-dissolve both are there; then only the chapters stay.
+    expect(find.text('Opening'), findsOneWidget);
+    expect(find.byType(SkeletonBox), findsWidgets);
+    await tester.pumpAndSettle();
+    expect(find.byType(SkeletonBox), findsNothing);
+    expect(find.text('Chapters'), findsOneWidget);
   });
 
   testWidgets('a phone keeps its cards', (tester) async {

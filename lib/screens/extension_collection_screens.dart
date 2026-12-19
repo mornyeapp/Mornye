@@ -24,7 +24,8 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialRefreshedLayout;
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
@@ -750,10 +751,11 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
               child: const Center(child: Icon(Icons.album, size: 48)),
             ),
           );
-    // A phone dissolves the album over its loading page, as playlists and
-    // artists do; other layouts keep the switch.
-    Widget reveal(Widget page) =>
-        materialPhoneLayout(context) ? SkeletonCrossfade(child: page) : page;
+    // The Material style dissolves the album over its loading page, as
+    // playlists and artists do; Mornye and a television keep the switch.
+    Widget reveal(Widget page) => materialRefreshedLayout(context)
+        ? SkeletonCrossfade(child: page)
+        : page;
     if (_isLoading || _error != null) {
       return reveal(
         _LoadingOrErrorScaffold(

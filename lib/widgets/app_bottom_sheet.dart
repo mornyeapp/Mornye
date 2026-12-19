@@ -835,9 +835,9 @@ class AppSheetOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    // A phone keeps the check's place, so it eases in and out with a pick.
+    // Material keeps the check's place, so it eases in and out with a pick.
     final trailing = _isChoice
-        ? materialPhoneLayout(context)
+        ? materialRefreshedLayout(context)
               ? SettingsChoiceMark(selected: selected == true)
               : selected == true
               ? AppIcon(Icons.check, color: scheme.primary)
