@@ -13,8 +13,6 @@ import 'package:mornye/widgets/animation_utils.dart'
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/error_card.dart';
-import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 
