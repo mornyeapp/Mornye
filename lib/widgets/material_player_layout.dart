@@ -9,7 +9,9 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_compact_bar.dart';
@@ -24,6 +26,22 @@ import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_track_crossfade.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
+
+/// Shortest side of a window that is a phone, held either way.
+const double _phoneShortestSide = 600;
+
+/// Whether this is a phone in the Material style, held either way: its
+/// player keeps the volume row off until chosen. Tablets, computers and the
+/// Mornye style keep theirs.
+bool materialPhone(BuildContext context) =>
+    !context.isMornye &&
+    !isDesktopPlatform &&
+    MediaQuery.sizeOf(context).shortestSide < _phoneShortestSide;
+
+/// Whether the Material player takes its phone form, on a [materialPhone]
+/// held upright: plain transport and footer, a header without a title.
+bool materialPhonePlayer(BuildContext context) =>
+    materialPhone(context) && !playerLandscape(MediaQuery.sizeOf(context));
 
 class MaterialPlayerLayout extends StatelessWidget {
   const MaterialPlayerLayout({
@@ -421,6 +439,19 @@ class MaterialPlayerLayout extends StatelessWidget {
       ),
     );
     final kind = mediaKindOf(mediaItem);
+    final phone = materialPhonePlayer(context);
+    // A phone's artist line stays quiet under the bold title.
+    final subtitleStyle =
+        (phone
+                ? Theme.of(context).textTheme.bodyLarge
+                : Theme.of(context).textTheme.titleMedium)
+            ?.copyWith(color: colorScheme.onSurfaceVariant);
+    final sourceLabel = showSourceLabel
+        ? PlaybackSourceLabel(
+            item: mediaItem,
+            color: colorScheme.onSurfaceVariant,
+          )
+        : null;
     return [
       if (showMetadata) ...[
         Padding(
@@ -462,18 +493,11 @@ class MaterialPlayerLayout extends StatelessWidget {
                               maxLines: compact ? 1 : 2,
                             ),
                             SizedBox(height: compact ? 4 : 6),
-                            if (showSourceLabel)
-                              PlaybackSourceLabel(
-                                item: mediaItem,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
+                            if (!phone) ?sourceLabel,
                             if (!kind.isSong)
                               PlayerKindSubtitle(
                                 item: mediaItem,
-                                style: Theme.of(context).textTheme.titleMedium
-                                    ?.copyWith(
-                                      color: colorScheme.onSurfaceVariant,
-                                    ),
+                                style: subtitleStyle,
                                 maxLines: kind.isLive ? 2 : 1,
                               )
                             else
@@ -492,16 +516,15 @@ class MaterialPlayerLayout extends StatelessWidget {
                                   return ClickableArtistName(
                                     artistName: mediaItem.artist ?? '',
                                     artistId: track?.artistId,
-                                    style: Theme.of(context)
-                                        .textTheme
-                                        .titleMedium
-                                        ?.copyWith(
-                                          color: colorScheme.onSurfaceVariant,
-                                        ),
+                                    style: subtitleStyle,
                                     textAlign: TextAlign.start,
                                   );
                                 },
                               ),
+                            // Where a network song comes from, quietly
+                            // under the artist; the status line names only
+                            // where the sound goes.
+                            if (phone) ?sourceLabel,
                           ],
                         ),
                       ),
@@ -539,16 +562,25 @@ class MaterialPlayerLayout extends StatelessWidget {
           compact: compact,
           // The footer's toolbar holds shuffle and repeat.
           showPlaybackModes: false,
+          phoneLayout: phone && !compact,
           kind: kind,
         ),
         if (showVolume)
           // The player menu can hide it; the hardware buttons still apply. The
-          // gap stays so the transport keeps its room above the footer.
+          // gap stays so the transport keeps its room above the footer. A
+          // phone shows it only once chosen.
           Consumer(
             builder: (context, ref, _) => Padding(
               padding: EdgeInsets.only(top: compact ? 8 : 12),
               child:
-                  ref.watch(settingsProvider.select((s) => s.playerShowVolume))
+                  ref.watch(
+                    settingsProvider.select(
+                      (s) => s.playerShowVolumeFor(
+                        mornye: false,
+                        phone: materialPhone(context),
+                      ),
+                    ),
+                  )
                   ? const PlayerVolumeControl()
                   : null,
             ),

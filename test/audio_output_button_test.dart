@@ -7,11 +7,13 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/services/cast_output.dart';
+import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/output_waves_glyph.dart';
 
+import 'support/link_fakes.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -473,4 +475,46 @@ void main() {
     expect(find.byType(IconButton), findsNothing);
     expect(find.byType(UiKitView), findsNothing);
   }, variant: TargetPlatformVariant.only(TargetPlatform.linux));
+
+  for (final linkDevices in [true, false]) {
+    testWidgets('a paired computer is an output route: $linkDevices', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            linkPhoneClientProvider.overrideWithValue(FakeLinkClient()),
+          ],
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Center(child: AudioOutputButton(linkDevices: linkDevices)),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(findByTooltip('Audio Output'));
+      await tester.pumpAndSettle();
+      final row = find.byKey(const ValueKey('audio-output-link'));
+      expect(row, linkDevices ? findsOneWidget : findsNothing);
+      if (!linkDevices) return;
+      expect(
+        find.descendant(of: row, matching: find.text('Devices')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: row,
+          matching: find.text(linkDesktopName(FakeLinkClient())),
+        ),
+        findsOneWidget,
+      );
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      expect(row, findsNothing);
+      expect(find.byType(SnackBar), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

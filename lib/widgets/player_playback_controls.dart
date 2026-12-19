@@ -75,8 +75,13 @@ class PlayerPlaybackControls extends ConsumerWidget {
     this.transportTopPadding = 16,
     this.edgeAligned = false,
     this.showPlaybackModes = true,
+    this.phoneLayout = false,
     this.kind = MediaKind.song,
   });
+
+  /// The Material phone player: plain previous and next beside the one
+  /// filled play button, and pills under the timeline without a solid fill.
+  final bool phoneLayout;
 
   /// What plays. A station shows a Live mark in place of the timeline and
   /// changes station with previous and next; an episode or audiobook file
@@ -103,6 +108,10 @@ class PlayerPlaybackControls extends ConsumerWidget {
     // Mornye's desktop player keeps a compact transport, with shuffle
     // and repeat at the timeline's ends; its phone player has them in the queue.
     final desktopMornye = mornye && edgeAligned;
+    final phone = phoneLayout && !mornye;
+    // Over the artwork the pills take a veil of the text colour, not a
+    // solid fill; the tempo pill reads its fill from the scheme it is given.
+    final quietPill = colorScheme.onSurface.withValues(alpha: 0.08);
     final qualityBadges = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -111,9 +120,14 @@ class PlayerPlaybackControls extends ConsumerWidget {
             metadata: metadata,
             colorScheme: colorScheme,
             plain: desktopMornye,
+            fill: phone ? quietPill : null,
           ),
         ),
-        PlaybackTempoBadge(colorScheme: colorScheme),
+        PlaybackTempoBadge(
+          colorScheme: phone
+              ? colorScheme.copyWith(surfaceContainerHigh: quietPill)
+              : colorScheme,
+        ),
       ],
     );
     final showModes =
@@ -397,6 +411,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                 playing: isPlaying,
                 loading: isLoading,
                 compact: compact,
+                plainSkips: phone,
                 // Shuffle and repeat line up with the timeline's ends. Without
                 // them, the full-size transport spans the timeline alone.
                 fill:
@@ -426,11 +441,14 @@ class PlayerPlaybackControls extends ConsumerWidget {
                         colorScheme: colorScheme,
                       )
                     : spoken
-                    // Quieter fills than the seconds skips, like the footer's.
+                    // Quieter fills than the seconds skips, like the footer's;
+                    // plain on a phone, as its seconds skips are.
                     ? ExpressiveIconButton(
                         key: const ValueKey('spoken-previous'),
                         foregroundColor: colorScheme.onSurfaceVariant,
-                        backgroundColor: colorScheme.surfaceContainerHigh,
+                        backgroundColor: phone
+                            ? null
+                            : colorScheme.surfaceContainerHigh,
                         tooltip: previousTooltip,
                         icon: const Icon(Icons.skip_previous),
                         onPressed: controller.previous,
@@ -445,7 +463,9 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ? ExpressiveIconButton(
                         key: const ValueKey('spoken-next'),
                         foregroundColor: colorScheme.onSurfaceVariant,
-                        backgroundColor: colorScheme.surfaceContainerHigh,
+                        backgroundColor: phone
+                            ? null
+                            : colorScheme.surfaceContainerHigh,
                         tooltip: nextTooltip,
                         icon: const Icon(Icons.skip_next),
                         onPressed: controller.next,
@@ -695,6 +715,7 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
     required this.colorScheme,
     this.secondary = false,
     this.size = 48,
+    this.width,
     this.iconSize = 24,
     this.mornyeIconSize = 20,
     this.dimWhenOff = false,
@@ -707,6 +728,9 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
 
   /// Material only: the button's height and width.
   final double size;
+
+  /// Material only: wider than [size] for a pill, as in the phone footer.
+  final double? width;
   final double iconSize;
 
   /// The glyph's size in Mornye, which keeps the plain icon button.
@@ -751,6 +775,7 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
     }
     return ExpressiveIconButton(
       size: size,
+      width: width,
       iconSize: iconSize,
       selected: selected,
       tooltip: tooltip,
@@ -772,10 +797,11 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
   }
 }
 
-/// Shuffle and repeat as one connected button group in the Material phone
-/// player's footer: round outer ends, small inner corners and a hairline
-/// gap, like the Library toolbar. A selected segment fills its own shape
-/// instead of morphing, and a pressed one widens while the other yields.
+/// Shuffle and repeat as one connected button group in the Material
+/// player's footer on a tablet or a phone on its side: round outer ends,
+/// small inner corners and a hairline gap, like the Library toolbar. A
+/// selected segment fills its own shape instead of morphing, and a pressed
+/// one widens while the other yields.
 class PlayerPlaybackModeToolbar extends StatefulWidget {
   const PlayerPlaybackModeToolbar({super.key, required this.colorScheme});
 
@@ -920,10 +946,14 @@ class _QualityBadge extends ConsumerWidget {
   /// The desktop player's plain 10 pt label, with no plate behind it.
   final bool plain;
 
+  /// Material's pill fill in place of `surfaceContainerHigh`.
+  final Color? fill;
+
   const _QualityBadge({
     required this.metadata,
     required this.colorScheme,
     this.plain = false,
+    this.fill,
   });
 
   @override
@@ -973,7 +1003,7 @@ class _QualityBadge extends ConsumerWidget {
             ? null
             : mornye
             ? colorScheme.onSurface.withValues(alpha: 0.10)
-            : colorScheme.surfaceContainerHigh,
+            : fill ?? colorScheme.surfaceContainerHigh,
         borderRadius: radius,
       ),
       child: Row(

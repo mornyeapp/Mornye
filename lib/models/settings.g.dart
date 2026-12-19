@@ -341,7 +341,9 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   playerMode: json['playerMode'] as String? ?? 'internal',
   playerShowPronunciation: json['playerShowPronunciation'] as bool? ?? true,
   playerShowTranslation: json['playerShowTranslation'] as bool? ?? true,
-  playerShowVolume: json['playerShowVolume'] as bool? ?? true,
+  playerVolumeRow: _readPlayerVolumeRow(json, 'playerVolumeRow') == null
+      ? ''
+      : playerVolumeRowFromJson(_readPlayerVolumeRow(json, 'playerVolumeRow')),
   playerShowLyricSnippet: json['playerShowLyricSnippet'] as bool? ?? false,
   playerLyricSnippetTranslation:
       json['playerLyricSnippetTranslation'] as bool? ?? false,
@@ -557,7 +559,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'playerMode': instance.playerMode,
   'playerShowPronunciation': instance.playerShowPronunciation,
   'playerShowTranslation': instance.playerShowTranslation,
-  'playerShowVolume': instance.playerShowVolume,
+  'playerVolumeRow': instance.playerVolumeRow,
   'playerShowLyricSnippet': instance.playerShowLyricSnippet,
   'playerLyricSnippetTranslation': instance.playerLyricSnippetTranslation,
 };

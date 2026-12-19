@@ -6,7 +6,9 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -21,10 +23,12 @@ import 'package:mornye/widgets/queue_save_playlist.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 
+/// [menuHeader] as in [PlayerQueueSheet.menuHeader].
 Future<void> showPlayerQueueSheet(
   BuildContext context,
-  ColorScheme colorScheme,
-) => showAppModalBottomSheet<void>(
+  ColorScheme colorScheme, {
+  bool menuHeader = false,
+}) => showAppModalBottomSheet<void>(
   context: context,
   isScrollControlled: true,
   showDragHandle: true,
@@ -42,6 +46,7 @@ Future<void> showPlayerQueueSheet(
         body: PlayerQueueSheet(
           colorScheme: colorScheme,
           scrollController: scrollController,
+          menuHeader: menuHeader,
         ),
       ),
     ),
@@ -54,10 +59,17 @@ class PlayerQueueSheet extends ConsumerStatefulWidget {
     required this.colorScheme,
     required this.scrollController,
     this.embedded = false,
+    this.menuHeader = false,
   });
 
   final ColorScheme colorScheme;
   final ScrollController scrollController;
+
+  /// The Material phone header: the title and one More menu (save, lock,
+  /// autoplay, shuffle the library). Shuffle and repeat stay in the
+  /// player's footer, and the wide Shuffle library button shows only over
+  /// an empty queue.
+  final bool menuHeader;
 
   /// Shown in a panel that has its own title, such as the desktop
   /// inspector, rather than in a sheet: no title, and shuffling the library
@@ -149,92 +161,70 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
+    final menuHeader = widget.menuHeader && !embedded;
+    final shuffleLibrary = ExpressiveButton(
+      tonal: true,
+      onPressed: () => _shuffleLibrary(context, controller),
+      icon: const Icon(Icons.shuffle, size: 18),
+      child: Text(context.l10n.nowPlayingShuffleLibrary),
+    );
+    final emptyMessage = Text(
+      context.l10n.nowPlayingQueueEmpty,
+      style: textTheme.bodyMedium?.copyWith(
+        color: colorScheme.onSurfaceVariant,
+      ),
+    );
     return Column(
       children: [
-        Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(24, 4, 16, 8),
-          child: Row(
-            children: [
-              Expanded(
-                child: embedded
-                    ? const SizedBox.shrink()
-                    : Text(
-                        context.l10n.nowPlayingUpNext,
-                        style: textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                          color: colorScheme.onSurface,
-                        ),
-                      ),
-              ),
-              // Playlists, autoplay, repeat and shuffle are for songs.
-              if (songs) ...[
-                ExpressiveIconButton(
-                  tooltip: context.l10n.queueSaveAsPlaylist,
-                  icon: const Icon(Icons.playlist_add),
-                  foregroundColor: colorScheme.onSurfaceVariant,
-                  onPressed: queue.isEmpty
-                      ? null
-                      : () => saveQueueAsPlaylist(context, ref),
+        if (menuHeader)
+          Padding(
+            padding: const EdgeInsetsDirectional.fromSTEB(24, 4, 12, 8),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    context.l10n.nowPlayingUpNext,
+                    style: textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
                 ),
-                const SizedBox(width: 4),
-              ],
-              ExpressiveIconButton(
-                selected: locked,
-                tooltip: locked
-                    ? context.l10n.queueUnlock
-                    : context.l10n.queueLock,
-                icon: Icon(locked ? Icons.lock : Icons.lock_open),
-                foregroundColor: locked
-                    ? colorScheme.onSecondaryContainer
-                    : colorScheme.onSurfaceVariant,
-                backgroundColor: locked ? colorScheme.secondaryContainer : null,
-                onPressed: () =>
-                    ref.read(settingsProvider.notifier).setQueueLocked(!locked),
-              ),
-              if (songs) ...[
-                const SizedBox(width: 4),
-                PlayerPlaybackModeButton(
-                  mode: PlayerPlaybackMode.autoplay,
-                  colorScheme: colorScheme,
-                  secondary: true,
-                ),
-                const SizedBox(width: 4),
-                PlayerPlaybackModeButton(
-                  mode: PlayerPlaybackMode.repeat,
-                  colorScheme: colorScheme,
-                  secondary: true,
-                ),
-                const SizedBox(width: 4),
-                PlayerPlaybackModeButton(
-                  mode: PlayerPlaybackMode.shuffle,
-                  colorScheme: colorScheme,
-                  secondary: true,
+                _queueMenu(
+                  context,
+                  controller,
+                  songs: songs,
+                  locked: locked,
+                  hasQueue: queue.isNotEmpty,
                 ),
               ],
-            ],
-          ),
-        ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-          child: SizedBox(
-            width: double.infinity,
-            child: ExpressiveButton(
-              tonal: true,
-              onPressed: () => _shuffleLibrary(context, controller),
-              icon: const Icon(Icons.shuffle, size: 18),
-              child: Text(context.l10n.nowPlayingShuffleLibrary),
             ),
+          )
+        else ...[
+          _header(
+            context,
+            songs: songs,
+            locked: locked,
+            hasQueue: queue.isNotEmpty,
           ),
-        ),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: SizedBox(width: double.infinity, child: shuffleLibrary),
+          ),
+        ],
         if (queue.isEmpty)
           Expanded(
             child: Center(
-              child: Text(
-                context.l10n.nowPlayingQueueEmpty,
-                style: textTheme.bodyMedium?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
+              child: menuHeader
+                  ? Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        emptyMessage,
+                        SizedBox(height: context.tokens.gapLg),
+                        shuffleLibrary,
+                      ],
+                    )
+                  : emptyMessage,
             ),
           )
         else
@@ -400,6 +390,136 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
     );
   }
 
+  /// The title row with its buttons, as tablets and the desktop panel show
+  /// it.
+  Widget _header(
+    BuildContext context, {
+    required bool songs,
+    required bool locked,
+    required bool hasQueue,
+  }) {
+    final colorScheme = widget.colorScheme;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(24, 4, 16, 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: widget.embedded
+                ? const SizedBox.shrink()
+                : Text(
+                    context.l10n.nowPlayingUpNext,
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+          ),
+          // Playlists, autoplay, repeat and shuffle are for songs.
+          if (songs) ...[
+            ExpressiveIconButton(
+              tooltip: context.l10n.queueSaveAsPlaylist,
+              icon: const Icon(Icons.playlist_add),
+              foregroundColor: colorScheme.onSurfaceVariant,
+              onPressed: hasQueue
+                  ? () => saveQueueAsPlaylist(context, ref)
+                  : null,
+            ),
+            const SizedBox(width: 4),
+          ],
+          ExpressiveIconButton(
+            selected: locked,
+            tooltip: locked ? context.l10n.queueUnlock : context.l10n.queueLock,
+            icon: Icon(locked ? Icons.lock : Icons.lock_open),
+            foregroundColor: locked
+                ? colorScheme.onSecondaryContainer
+                : colorScheme.onSurfaceVariant,
+            backgroundColor: locked ? colorScheme.secondaryContainer : null,
+            onPressed: () =>
+                ref.read(settingsProvider.notifier).setQueueLocked(!locked),
+          ),
+          if (songs) ...[
+            const SizedBox(width: 4),
+            PlayerPlaybackModeButton(
+              mode: PlayerPlaybackMode.autoplay,
+              colorScheme: colorScheme,
+              secondary: true,
+            ),
+            const SizedBox(width: 4),
+            PlayerPlaybackModeButton(
+              mode: PlayerPlaybackMode.repeat,
+              colorScheme: colorScheme,
+              secondary: true,
+            ),
+            const SizedBox(width: 4),
+            PlayerPlaybackModeButton(
+              mode: PlayerPlaybackMode.shuffle,
+              colorScheme: colorScheme,
+              secondary: true,
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  /// The phone header's one More menu: the queue's own actions, the two
+  /// switches checked while on.
+  Widget _queueMenu(
+    BuildContext context,
+    MusicPlayerController controller, {
+    required bool songs,
+    required bool locked,
+    required bool hasQueue,
+  }) {
+    final l10n = context.l10n;
+    final autoplay = ref.watch(settingsProvider.select((s) => s.autoplay));
+    return AppMenuButton<_QueueAction>(
+      key: const ValueKey('queue-more'),
+      tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+      icon: AppIcon(Icons.more_vert, color: widget.colorScheme.onSurface),
+      items: [
+        // Playlists and autoplay are for songs.
+        if (songs && hasQueue)
+          AppMenuItem(
+            value: _QueueAction.savePlaylist,
+            label: l10n.queueSaveAsPlaylist,
+            leading: const Icon(Icons.playlist_add),
+          ),
+        AppMenuItem(
+          value: _QueueAction.lock,
+          label: l10n.queueLock,
+          leading: Icon(locked ? Icons.lock : Icons.lock_open),
+          selected: locked,
+        ),
+        if (songs)
+          AppMenuItem(
+            value: _QueueAction.autoplay,
+            label: l10n.queueAutoplay,
+            leading: const Icon(Icons.all_inclusive),
+            selected: autoplay,
+          ),
+        AppMenuItem(
+          value: _QueueAction.shuffleLibrary,
+          label: l10n.nowPlayingShuffleLibrary,
+          leading: const Icon(Icons.shuffle),
+        ),
+      ],
+      onSelected: (action) {
+        final settings = ref.read(settingsProvider.notifier);
+        switch (action) {
+          case _QueueAction.savePlaylist:
+            saveQueueAsPlaylist(context, ref);
+          case _QueueAction.lock:
+            settings.setQueueLocked(!locked);
+          case _QueueAction.autoplay:
+            settings.setAutoplay(!autoplay);
+          case _QueueAction.shuffleLibrary:
+            _shuffleLibrary(context, controller);
+        }
+      },
+    );
+  }
+
   Future<void> _shuffleLibrary(
     BuildContext context,
     MusicPlayerController controller,
@@ -427,6 +547,8 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
     }
   }
 }
+
+enum _QueueAction { savePlaylist, lock, autoplay, shuffleLibrary }
 
 /// Morphs a queue row's artwork corner radius lazily so non-current rows avoid
 /// allocating an [AnimationController] or [Ticker].

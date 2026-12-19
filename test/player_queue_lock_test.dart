@@ -8,6 +8,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/player_queue_dismissible.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
@@ -56,6 +57,7 @@ Future<(_Player, ProviderContainer)> _pump(
   WidgetTester tester, {
   required bool mornye,
   bool locked = false,
+  bool menuHeader = false,
 }) async {
   final player = _Player();
   final theme = mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light();
@@ -89,6 +91,7 @@ Future<(_Player, ProviderContainer)> _pump(
               : PlayerQueueSheet(
                   colorScheme: theme.colorScheme,
                   scrollController: ScrollController(),
+                  menuHeader: menuHeader,
                 ),
         ),
       ),
@@ -136,6 +139,34 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('a phone header keeps one More button that locks the queue', (
+    tester,
+  ) async {
+    final (_, container) = await _pump(tester, mornye: false, menuHeader: true);
+    final more = find.byKey(const ValueKey('queue-more'));
+    expect(more, findsOneWidget);
+    expect(find.byType(ExpressiveIconButton), findsNothing);
+    expect(findByTooltip('Lock queue'), findsNothing);
+    // The wide button waits for an empty queue.
+    expect(find.text('Shuffle library'), findsNothing);
+
+    await tester.tap(more);
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Save queue as playlist',
+      'Lock queue',
+      'Autoplay',
+      'Shuffle library',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Lock queue'));
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).queueLocked, isTrue);
+    expect(find.byType(ReorderableDragStartListener), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('only the playing copy of a song queued twice is current', (
     tester,
