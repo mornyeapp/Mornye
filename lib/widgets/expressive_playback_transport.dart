@@ -32,7 +32,6 @@ class ExpressivePlaybackTransport extends StatefulWidget {
     this.dense = false,
     this.fill = false,
     this.mini = false,
-    this.centred = false,
     this.previousIcon,
     this.nextIcon,
   });
@@ -71,10 +70,6 @@ class ExpressivePlaybackTransport extends StatefulWidget {
   /// without previous, at a fixed size.
   final bool mini;
 
-  /// Keeps the group at its resting size, centred, instead of stretching it
-  /// across the width, as the Material phone player.
-  final bool centred;
-
   @override
   State<ExpressivePlaybackTransport> createState() =>
       _ExpressivePlaybackTransportState();
@@ -87,25 +82,17 @@ class _ExpressivePlaybackTransportState
   static const _sideActionWidth = 48.0;
   static const _minTarget = 48.0;
 
-  /// A centred group's previous or next shape.
-  static const _centredSideWidth = 80.0;
-
   @override
   Widget build(BuildContext context) {
     final compact = widget.compact;
     final dense = widget.dense;
     final mini = widget.mini;
-    final centred = widget.centred && !mini && !dense && !compact;
     final height = mini ? 44.0 : (dense ? 40.0 : (compact ? 56.0 : 72.0));
     final restingWidths = mini
         ? [0.0, 60.0, 44.0]
         : dense
         ? [48.0, 64.0, 48.0]
-        : compact
-        ? [56.0, 80.0, 56.0]
-        : centred
-        ? [_centredSideWidth, 104.0, _centredSideWidth]
-        : [68.0, 104.0, 68.0];
+        : (compact ? [56.0, 80.0, 56.0] : [68.0, 104.0, 68.0]);
     final sideIconSize = mini ? 24.0 : (dense ? 20.0 : (compact ? 28.0 : 32.0));
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -128,7 +115,7 @@ class _ExpressivePlaybackTransportState
             restingWidths.first * available / groupWidth,
           );
           widths = [side, math.max(_minTarget, available - 2 * side), side];
-        } else if (adapts && widget.fill && !centred) {
+        } else if (adapts && widget.fill) {
           final scale = available / groupWidth;
           widths = [for (final width in restingWidths) width * scale];
         }

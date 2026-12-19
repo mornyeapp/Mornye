@@ -7262,7 +7262,7 @@ void main() {
   });
 
   testWidgets('a Material phone keeps its controls in tonal shapes, the '
-      'transport centred', (tester) async {
+      'transport across the content width', (tester) async {
     await pumpNowPlaying(
       tester,
       theme: AppTheme.light(),
@@ -7272,7 +7272,7 @@ void main() {
     mediaItems.add(item('first'));
     await settlePlayer(tester);
     // Previous and next sit in their tonal shapes beside the play button,
-    // at their resting size instead of across the width.
+    // stretched so the group's ends meet the footer's.
     final transport = find.descendant(
       of: find.byType(ExpressivePlaybackTransport),
       matching: find.byType(M3EIconButton),
@@ -7283,8 +7283,15 @@ void main() {
     );
     final previous = tester.getRect(transport.first);
     final next = tester.getRect(transport.last);
-    expect(previous.width, 80);
-    expect((previous.left + next.right) / 2, closeTo(206, 0.5));
+    expect(previous.left, 28);
+    expect(next.right, 412 - 28);
+    expect(
+      previous.left,
+      tester.getRect(find.byKey(const ValueKey('material-lyrics-toggle'))).left,
+    );
+    expect(next.right, tester.getRect(find.byType(AudioOutputButton)).right);
+    expect(tester.getRect(find.text('0:00')).left, previous.left);
+    expect(previous.width, greaterThan(68));
     // The footer's controls keep their containers; shuffle and repeat are
     // one connected pair, shuffle filled while on.
     expect(

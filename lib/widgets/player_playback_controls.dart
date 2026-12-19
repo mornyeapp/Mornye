@@ -79,8 +79,8 @@ class PlayerPlaybackControls extends ConsumerWidget {
     this.kind = MediaKind.song,
   });
 
-  /// The Material phone player: the transport at its resting size, centred,
-  /// and pills under the timeline without a solid fill.
+  /// The Material phone player: the transport across the content column and
+  /// pills under the timeline without a solid fill.
   final bool phoneLayout;
 
   /// What plays. A station shows a Live mark in place of the timeline and
@@ -406,13 +406,16 @@ class PlayerPlaybackControls extends ConsumerWidget {
             )
           else if (!mornye && materialExpressiveEnabled(context))
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: edgeAligned ? 0 : 16),
+              // A phone's group spans the column of the title, the times
+              // and the footer.
+              padding: EdgeInsets.symmetric(
+                horizontal: edgeAligned ? 0 : (phone ? 28 : 16),
+              ),
               child: ExpressivePlaybackTransport(
                 colorScheme: colorScheme,
                 playing: isPlaying,
                 loading: isLoading,
                 compact: compact,
-                centred: phone,
                 // Shuffle and repeat line up with the timeline's ends. Without
                 // them, the full-size transport spans the timeline alone.
                 fill:
