@@ -3,9 +3,11 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/batch_work.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -288,6 +290,25 @@ class _BatchProgressDialogState extends State<BatchProgressDialog> {
           child: Text(context.l10n.batchRunInBackground),
         ),
     ];
+
+    // A Material phone prompt: the badge, the title, the flat bar with the
+    // count and percent, and the actions stacked at the foot.
+    if (materialPhoneLayout(context)) {
+      return AppAlertDialog(
+        icon: AppIcon(widget.icon),
+        title: Text(widget.title),
+        content: Padding(
+          padding: EdgeInsets.only(top: context.tokens.gapSm),
+          child: PromptProgress(
+            value: progress,
+            label: '$current / ${widget.total}',
+            detail: detail,
+            semanticsLabel: widget.title,
+          ),
+        ),
+        actions: actions,
+      );
+    }
 
     if (context.isMornye) {
       // An alert, on a phone and a computer: the title, a thin bar, then the
