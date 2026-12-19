@@ -717,10 +717,10 @@ class SettingsChoiceMark extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final mark = AppIcon(icon, color: Theme.of(context).colorScheme.primary);
-    if (!materialPhoneLayout(context)) {
+    if (!materialRefreshedLayout(context)) {
       return selected ? mark : const SizedBox.square(dimension: 24);
     }
-    // On a phone the check grows in where it is chosen and fades where it
+    // In Material the check grows in where it is chosen and fades where it
     // leaves, together, so a pick reads as the check moving.
     final grow = AppMotion.spatialFast(context, _still);
     final fade = AppMotion.effectsFast(context, _still);
@@ -1237,8 +1237,8 @@ class SettingsSectionHeader extends StatelessWidget {
       );
     }
     final desktop = MornyeSettingsTheme.desktopList(context);
-    // Material labels are small and bold in the accent, as Material list
-    // subheaders.
+    // Material labels are small and bold and take the accent, as Material
+    // list subheaders, at every size (TV as before).
     final accent = !context.isMornye;
     final label = Text(
       title,

@@ -73,9 +73,10 @@ String _paintFingerprint(WidgetTester tester) {
 /// bar became see-through and took the page's title; the others did not.
 /// The Material phone and landscape values were re-recorded when result row
 /// boxes gained the press's ink surface, an unclipped, unpainted shape.
+/// The Material desktop value was re-recorded when a Material computer took
+/// the refreshed theme; the Mornye values did not change.
 /// The Material tablet and desktop values were re-recorded when an artist
-/// without a picture took the tonal placeholder there and the computer took
-/// the refreshed type; the others did not change.
+/// without a picture took the tonal placeholder there; the others did not.
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.

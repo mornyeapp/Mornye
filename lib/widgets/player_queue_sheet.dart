@@ -9,6 +9,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -251,206 +252,248 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
           )
         else
           Expanded(
-            child: ReorderableListView.builder(
-              scrollController: widget.scrollController,
-              // The last row's own gap is part of the 24 below the songs.
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24 - _rowGap),
-              itemCount: queue.length,
-              buildDefaultDragHandles: !locked,
-              onReorderItem: (oldIndex, newIndex) {
-                if (!locked) controller.moveQueueItem(oldIndex, newIndex);
-              },
-              proxyDecorator: (child, index, animation) => ScaledDragProxy(
-                animation: animation,
-                child: !expressive
-                    ? Material(
-                        elevation: 4,
-                        color: rowColor,
-                        borderRadius: BorderRadius.circular(12),
-                        child: child,
-                      )
-                    : AnimatedBuilder(
-                        animation: animation,
-                        child: child,
-                        builder: (context, child) {
-                          final t = _liftSpring.transform(animation.value);
-                          return Transform.scale(
-                            scale: 1 + 0.03 * t,
-                            filterQuality: t != 0 ? FilterQuality.low : null,
-                            child: Material(
-                              elevation: 6 * t.clamp(0.0, 1.0),
-                              color: rowColor,
-                              borderRadius: BorderRadius.circular(
-                                _rowRadius + 8 * t,
+            child: _withPlayingScheme(
+              context,
+              artUri:
+                  embedded &&
+                      refreshed &&
+                      currentIndex >= 0 &&
+                      currentIndex < queue.length
+                  ? queue[currentIndex].artUri?.toString()
+                  : null,
+              cover: embedded && refreshed,
+              (playing) => ReorderableListView.builder(
+                scrollController: widget.scrollController,
+                // The last row's own gap is part of the 24 below the songs.
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 24 - _rowGap),
+                itemCount: queue.length,
+                // A touch screen drags a row held anywhere. A computer drags
+                // from the row's own handle, where the list would paint a
+                // second one.
+                buildDefaultDragHandles: !locked && !_pointerPlatform(context),
+                onReorderItem: (oldIndex, newIndex) {
+                  if (!locked) controller.moveQueueItem(oldIndex, newIndex);
+                },
+                proxyDecorator: (child, index, animation) => ScaledDragProxy(
+                  animation: animation,
+                  child: !expressive
+                      ? Material(
+                          elevation: 4,
+                          color: rowColor,
+                          borderRadius: BorderRadius.circular(12),
+                          child: child,
+                        )
+                      : AnimatedBuilder(
+                          animation: animation,
+                          child: child,
+                          builder: (context, child) {
+                            final t = _liftSpring.transform(animation.value);
+                            return Transform.scale(
+                              scale: 1 + 0.03 * t,
+                              filterQuality: t != 0 ? FilterQuality.low : null,
+                              child: Material(
+                                elevation: 6 * t.clamp(0.0, 1.0),
+                                color: rowColor,
+                                borderRadius: BorderRadius.circular(
+                                  _rowRadius + 8 * t,
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: child,
+                              ),
+                            );
+                          },
+                        ),
+                ),
+                itemBuilder: (context, i) {
+                  final item = queue[i];
+                  if (i < _passedRows) {
+                    return SizedBox(
+                      key: ObjectKey(item),
+                      height: _passedRowHeight,
+                    );
+                  }
+                  final isCurrent = i == currentIndex;
+                  final radius = connectedRowRadius(
+                    context,
+                    first: i == 0,
+                    last: i == queue.length - 1,
+                  );
+                  // [selection] runs from 0 at rest to 1 playing; only a
+                  // refreshed Material row passes the values between.
+                  Widget tile(double selection, {VoidCallback? onTap}) {
+                    Color mix(Color rest, Color playing) => selection == 0
+                        ? rest
+                        : selection == 1
+                        ? playing
+                        : Color.lerp(rest, playing, selection)!;
+                    final playingOverlay = ColoredBox(
+                      color: Colors.black.withValues(alpha: 0.45),
+                      child: Center(
+                        // Rows build after the sheet's build, so the playing
+                        // state is watched here.
+                        child: Consumer(
+                          builder: (context, ref, _) => NowPlayingIndicator(
+                            color: Colors.white,
+                            playing: ref.watch(playbackPlayingProvider),
+                          ),
+                        ),
+                      ),
+                    );
+                    return ListTile(
+                      key: i == 0 ? _firstRowKey : null,
+                      selected: isCurrent,
+                      contentPadding: const EdgeInsetsDirectional.only(
+                        start: 16,
+                        end: 4,
+                      ),
+                      leading: _LazyArtworkRadiusMorph(
+                        active: expressive && isCurrent,
+                        motion: artworkMotion,
+                        restingRadius: 8,
+                        activeRadius: 22,
+                        child: SizedBox.square(
+                          dimension: 44,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              PlayerQueueArtwork(
+                                item: item,
+                                colorScheme: colorScheme,
+                                cacheWidth: 132,
+                                iconSize: 22,
+                              ),
+                              if (selection == 1)
+                                playingOverlay
+                              else if (selection > 0)
+                                Opacity(
+                                  opacity: selection,
+                                  child: playingOverlay,
+                                ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      title: Text(
+                        item.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodyLarge?.copyWith(
+                          // Titles weigh as the Library's rows.
+                          fontWeight: refreshed
+                              ? FontWeight.lerp(
+                                  FontWeight.w500,
+                                  FontWeight.w700,
+                                  selection,
+                                )
+                              : isCurrent
+                              ? FontWeight.w600
+                              : FontWeight.normal,
+                          color: mix(
+                            colorScheme.onSurface,
+                            playing.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                      subtitle: Text(
+                        playerQueueSubtitle(context.l10n, ref, item),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodySmall?.copyWith(
+                          color: mix(
+                            colorScheme.onSurfaceVariant,
+                            playing.onPrimaryContainer,
+                          ),
+                        ),
+                      ),
+                      trailing: locked
+                          ? null
+                          : ReorderableDragStartListener(
+                              index: i,
+                              // 24dp glyph plus padding gives a 48dp drag target.
+                              child: Padding(
+                                padding: const EdgeInsets.all(12),
+                                child: AppIcon(
+                                  Icons.drag_handle,
+                                  // It takes the playing fill's content
+                                  // colour, as a Library row's control.
+                                  color: refreshed
+                                      ? mix(
+                                          colorScheme.onSurfaceVariant,
+                                          playing.onPrimaryContainer,
+                                        )
+                                      : colorScheme.onSurfaceVariant,
+                                ),
+                              ),
+                            ),
+                      onTap: onTap,
+                    );
+                  }
+
+                  return Padding(
+                    key: ObjectKey(item),
+                    padding: const EdgeInsets.only(bottom: _rowGap),
+                    child: PlayerQueueDismissible(
+                      enabled: !isCurrent && !locked,
+                      onRemove: () => controller.removeQueuedItem(item),
+                      playNext: swipeToPlayNext
+                          ? queueEntrySwipe(controller, item)
+                          : null,
+                      materialRadius: radius,
+                      child: refreshed
+                          ? _RefreshedQueueRow(
+                              current: isCurrent,
+                              radius: radius,
+                              restColor: rowColor,
+                              playingColor: playing.primaryContainer,
+                              onTap: () => controller.jumpTo(i),
+                              builder: (context, selection) => tile(selection),
+                            )
+                          : Material(
+                              color: isCurrent
+                                  ? playing.primaryContainer
+                                  : rowColor,
+                              shape: RoundedRectangleBorder(
+                                borderRadius: radius,
                               ),
                               clipBehavior: Clip.antiAlias,
-                              child: child,
+                              child: tile(
+                                isCurrent ? 1 : 0,
+                                onTap: () => controller.jumpTo(i),
+                              ),
                             ),
-                          );
-                        },
-                      ),
+                    ),
+                  );
+                },
               ),
-              itemBuilder: (context, i) {
-                final item = queue[i];
-                if (i < _passedRows) {
-                  return SizedBox(
-                    key: ObjectKey(item),
-                    height: _passedRowHeight,
-                  );
-                }
-                final isCurrent = i == currentIndex;
-                final radius = connectedRowRadius(
-                  context,
-                  first: i == 0,
-                  last: i == queue.length - 1,
-                );
-                // [selection] runs from 0 at rest to 1 playing; only a
-                // refreshed Material row passes the values between.
-                Widget tile(double selection, {VoidCallback? onTap}) {
-                  Color mix(Color rest, Color playing) => selection == 0
-                      ? rest
-                      : selection == 1
-                      ? playing
-                      : Color.lerp(rest, playing, selection)!;
-                  final playingOverlay = ColoredBox(
-                    color: Colors.black.withValues(alpha: 0.45),
-                    child: Center(
-                      // Rows build after the sheet's build, so the playing
-                      // state is watched here.
-                      child: Consumer(
-                        builder: (context, ref, _) => NowPlayingIndicator(
-                          color: Colors.white,
-                          playing: ref.watch(playbackPlayingProvider),
-                        ),
-                      ),
-                    ),
-                  );
-                  return ListTile(
-                    key: i == 0 ? _firstRowKey : null,
-                    selected: isCurrent,
-                    contentPadding: const EdgeInsetsDirectional.only(
-                      start: 16,
-                      end: 4,
-                    ),
-                    leading: _LazyArtworkRadiusMorph(
-                      active: expressive && isCurrent,
-                      motion: artworkMotion,
-                      restingRadius: 8,
-                      activeRadius: 22,
-                      child: SizedBox.square(
-                        dimension: 44,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            PlayerQueueArtwork(
-                              item: item,
-                              colorScheme: colorScheme,
-                              cacheWidth: 132,
-                              iconSize: 22,
-                            ),
-                            if (selection == 1)
-                              playingOverlay
-                            else if (selection > 0)
-                              Opacity(
-                                opacity: selection,
-                                child: playingOverlay,
-                              ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    title: Text(
-                      item.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodyLarge?.copyWith(
-                        // Titles weigh as the Library's rows.
-                        fontWeight: refreshed
-                            ? FontWeight.lerp(
-                                FontWeight.w500,
-                                FontWeight.w700,
-                                selection,
-                              )
-                            : isCurrent
-                            ? FontWeight.w600
-                            : FontWeight.normal,
-                        color: mix(
-                          colorScheme.onSurface,
-                          colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    subtitle: Text(
-                      playerQueueSubtitle(context.l10n, ref, item),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.bodySmall?.copyWith(
-                        color: mix(
-                          colorScheme.onSurfaceVariant,
-                          colorScheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-                    trailing: locked
-                        ? null
-                        : ReorderableDragStartListener(
-                            index: i,
-                            // 24dp glyph plus padding gives a 48dp drag target.
-                            child: Padding(
-                              padding: const EdgeInsets.all(12),
-                              child: AppIcon(
-                                Icons.drag_handle,
-                                // It takes the playing fill's content
-                                // colour, as a Library row's control.
-                                color: refreshed
-                                    ? mix(
-                                        colorScheme.onSurfaceVariant,
-                                        colorScheme.onPrimaryContainer,
-                                      )
-                                    : colorScheme.onSurfaceVariant,
-                              ),
-                            ),
-                          ),
-                    onTap: onTap,
-                  );
-                }
-
-                return Padding(
-                  key: ObjectKey(item),
-                  padding: const EdgeInsets.only(bottom: _rowGap),
-                  child: PlayerQueueDismissible(
-                    enabled: !isCurrent && !locked,
-                    onRemove: () => controller.removeQueuedItem(item),
-                    playNext: swipeToPlayNext
-                        ? queueEntrySwipe(controller, item)
-                        : null,
-                    materialRadius: radius,
-                    child: refreshed
-                        ? _RefreshedQueueRow(
-                            current: isCurrent,
-                            radius: radius,
-                            restColor: rowColor,
-                            playingColor: colorScheme.primaryContainer,
-                            onTap: () => controller.jumpTo(i),
-                            builder: (context, selection) => tile(selection),
-                          )
-                        : Material(
-                            color: isCurrent
-                                ? colorScheme.primaryContainer
-                                : rowColor,
-                            shape: RoundedRectangleBorder(borderRadius: radius),
-                            clipBehavior: Clip.antiAlias,
-                            child: tile(
-                              isCurrent ? 1 : 0,
-                              onTap: () => controller.jumpTo(i),
-                            ),
-                          ),
-                  ),
-                );
-              },
             ),
           ),
       ],
+    );
+  }
+
+  /// Builds the songs with [playing], the scheme of the playing row. The
+  /// sheet's own scheme is the cover's already; a computer's panel in the
+  /// app scheme gives that row the cover's family from [artUri], as the
+  /// player bar beside it shows, and keeps the app's theme for the rest.
+  Widget _withPlayingScheme(
+    BuildContext context,
+    Widget Function(ColorScheme playing) build, {
+    required String? artUri,
+    required bool cover,
+  }) {
+    if (!cover) return build(widget.colorScheme);
+    final outer = Theme.of(context);
+    return PlayerArtworkTheme(
+      artUri: artUri,
+      animates: false,
+      child: Builder(
+        builder: (context) => Theme(
+          data: outer,
+          child: build(
+            artUri == null ? widget.colorScheme : Theme.of(context).colorScheme,
+          ),
+        ),
+      ),
     );
   }
 
@@ -613,6 +656,16 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
 }
 
 enum _QueueAction { savePlaylist, lock, autoplay, shuffleLibrary }
+
+/// Whether [ReorderableListView] paints its own drag handle here, as it does
+/// on a computer.
+bool _pointerPlatform(BuildContext context) =>
+    switch (Theme.of(context).platform) {
+      TargetPlatform.macOS ||
+      TargetPlatform.windows ||
+      TargetPlatform.linux => true,
+      _ => false,
+    };
 
 /// A Material queue row at any size: it gives under a press, and the song
 /// that starts playing takes the fill and rounds its ends into a pill, as

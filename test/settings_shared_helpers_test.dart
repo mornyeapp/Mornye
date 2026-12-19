@@ -698,8 +698,8 @@ void main() {
     });
   }
 
-  testWidgets('Material section labels take the accent on a phone and on a '
-      'computer', (tester) async {
+  testWidgets('Material section labels take the accent on a phone and a '
+      'computer alike', (tester) async {
     for (final desktop in [false, true]) {
       debugDesktopPlatformOverride = desktop;
       addTearDown(() => debugDesktopPlatformOverride = null);
