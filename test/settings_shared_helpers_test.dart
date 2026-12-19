@@ -713,6 +713,41 @@ void main() {
     expect(style.fontWeight, FontWeight.w700);
   });
 
+  testWidgets('a phone keeps a segmented row note small, as a row note', (
+    tester,
+  ) async {
+    Future<TextStyle?> note(Size size) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: SettingsSegmentedRow(
+              icon: Icons.tab,
+              title: 'Startup tab',
+              description: 'Opens first',
+              labels: const {'home': 'Home', 'library': 'Library'},
+              selected: 'home',
+              onChanged: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      return tester.widget<Text>(find.text('Opens first')).style;
+    }
+
+    addTearDown(tester.view.reset);
+    final phone = await note(const Size(400, 800));
+    final textTheme = Theme.of(
+      tester.element(find.text('Opens first')),
+    ).textTheme;
+    expect(phone?.fontSize, textTheme.bodySmall?.fontSize);
+    final wide = await note(const Size(1000, 800));
+    expect(wide?.fontSize, textTheme.bodyMedium?.fontSize);
+  });
+
   testWidgets('a section label can leave its side inset to the caller', (
     tester,
   ) async {

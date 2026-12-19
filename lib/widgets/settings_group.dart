@@ -1501,11 +1501,16 @@ class SettingsSegmentedRow extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           text,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: enabled
-                                ? colorScheme.onSurfaceVariant
-                                : colorScheme.outline,
-                          ),
+                          // Small on a Material phone, as a row's note.
+                          style:
+                              (materialPhoneLayout(context)
+                                      ? textTheme.bodySmall
+                                      : textTheme.bodyMedium)
+                                  ?.copyWith(
+                                    color: enabled
+                                        ? colorScheme.onSurfaceVariant
+                                        : colorScheme.outline,
+                                  ),
                         ),
                       ],
                     ],
