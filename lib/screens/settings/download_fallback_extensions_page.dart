@@ -9,8 +9,6 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews.dart';
-import 'package:mornye/widgets/settings_previews_download.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -65,7 +63,7 @@ class _DownloadFallbackExtensionsPageState
     final wideInset = desktop ? 0.0 : wideListInset(context);
     final rowSide = desktop ? MornyeSettingsTheme.desktopColumnEdge : 16.0;
     final textSide = desktop ? rowSide + context.tokens.rowPaddingH : 16.0;
-    // A phone opens on the list, led by the order the draft would try.
+    // A phone opens straight on the list, which the row leading here names.
     final phone = materialPhoneLayout(context);
 
     return MornyeSettingsTheme(
@@ -159,19 +157,7 @@ class _DownloadFallbackExtensionsPageState
                           ? const EdgeInsets.only(top: 8)
                           : EdgeInsets.zero,
                       connected: phone ? true : null,
-                      children: [
-                        if (phone)
-                          SettingsPreviewRow(
-                            height: 72,
-                            child: FallbackOrderPreview(
-                              names: _draftOrder(),
-                              on: ref.watch(
-                                settingsProvider.select((s) => s.autoFallback),
-                              ),
-                            ),
-                          ),
-                        ..._rows(),
-                      ],
+                      children: _rows(),
                     ),
                   ),
                 ),
@@ -199,19 +185,6 @@ class _DownloadFallbackExtensionsPageState
       ),
     );
   }
-
-  /// The services a download would try with the switches as they are now.
-  List<String> _draftOrder() => fallbackOrderNames(
-    [
-      for (final extension in _extensions)
-        (id: extension.id, name: extension.displayName),
-    ],
-    resolveEffectiveDownloadService(
-      ref.watch(settingsProvider.select((s) => s.defaultService)),
-      ref.watch(extensionProvider),
-    ),
-    _selectedExtensionIds.contains,
-  );
 
   List<Widget> _rows() => List.generate(_extensions.length, (index) {
     final extension = _extensions[index];

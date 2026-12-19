@@ -280,24 +280,6 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsReveal(
-              visible: options.isNotEmpty,
-              child: SettingsPreviewRow(
-                height: 88,
-                child: DownloadQualityPreview(
-                  tiers: [
-                    for (final quality in options)
-                      if (qualityOptionDisplay(context, quality)
-                          case final display)
-                        (label: display.label, detail: display.description),
-                  ],
-                  chosen: options.indexWhere(
-                    (quality) => quality.id == settings.audioQuality,
-                  ),
-                  ask: ask,
-                ),
-              ),
-            ),
             _askRow(),
             for (final quality in options)
               SettingsReveal(
@@ -353,7 +335,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
         child: SettingsRevealGroup(
           children: [
             SettingsPreviewRow(
-              height: 60,
+              height: AutoConvertPreview.height,
               child: AutoConvertPreview(
                 on: on,
                 source: autoConvertPreviewSource(),
@@ -402,7 +384,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
         child: SettingsRevealGroup(
           children: [
             SettingsPreviewRow(
-              height: 56,
+              height: FakeHiResPreview.height,
               child: FakeHiResPreview(on: settings.redownloadFakeHiRes),
             ),
             _fakeHiResRow(),
@@ -424,14 +406,14 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
         child: SettingsRevealGroup(
           children: [
             SettingsPreviewRow(
-              height: 56,
+              height: DownloadNetworkPreview.height,
               child: DownloadNetworkPreview(
                 wifiOnly: settings.downloadNetworkMode == 'wifi_only',
               ),
             ),
             _networkRow(),
             SettingsPreviewRow(
-              height: 72,
+              height: ConcurrentDownloadsPreview.height,
               child: ConcurrentDownloadsPreview(
                 count: settings.concurrentDownloads,
               ),
@@ -446,10 +428,11 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
+            // One service alone has no order to show.
             SettingsReveal(
-              visible: order.isNotEmpty,
+              visible: order.length > 1,
               child: SettingsPreviewRow(
-                height: 72,
+                height: FallbackOrderPreview.heightFor(order.length),
                 child: FallbackOrderPreview(
                   names: order,
                   on: settings.autoFallback,
