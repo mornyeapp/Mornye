@@ -673,6 +673,35 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                     ],
                   );
                 }
+                // A Material phone boxes it like the rows below it.
+                if (materialPhoneLayout(context)) {
+                  return SettingsGroup(
+                    children: [
+                      SettingsItem(
+                        icon: status.loading
+                            ? Icons.hourglass_empty
+                            : Icons.error_outline,
+                        iconColor: status.loading ? null : colorScheme.error,
+                        title: status.loading
+                            ? context.l10n.libraryLoading
+                            : context.l10n.libraryLoadFailed,
+                        trailing: status.loading
+                            ? const AppLoadingIndicator(
+                                size: 24,
+                                strokeWidth: 2,
+                              )
+                            : ExpressiveButton(
+                                text: true,
+                                onPressed: () => ref
+                                    .read(localLibraryProvider.notifier)
+                                    .reloadFromStorage(),
+                                child: Text(context.l10n.dialogRetry),
+                              ),
+                        showDivider: false,
+                      ),
+                    ],
+                  );
+                }
                 return ListTile(
                   leading: status.loading
                       ? const AppLoadingIndicator(size: 24, strokeWidth: 2)
