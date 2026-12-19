@@ -15,6 +15,7 @@ import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
+import 'package:mornye/widgets/shared_axis_page_switch.dart';
 
 /// The pages of the Radio tab, in the order its switcher lists them.
 enum RadioTabPage { stations, podcasts, audiobooks }
@@ -53,6 +54,10 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   TabController? _controller;
   bool? _mornye;
 
+  /// The refreshed Material pager, whose picked page fades in past no other
+  /// as the Library's does; null where a [TabBarView] holds the pages.
+  PageController? _pager;
+
   /// The page nearest the middle of the screen. A swipe moves the segmented
   /// control's selection as it passes halfway, before the page settles.
   final _nearest = ValueNotifier<int>(radioTabPage.value.index);
@@ -80,8 +85,15 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
     )..addListener(_followController);
     controller.animation!.addListener(_followSwipe);
     _nearest.value = controller.index;
+    final stalePager = _pager;
+    _pager = !mornye && materialRefreshedLayout(context)
+        ? PageController(initialPage: controller.index)
+        : null;
     if (stale != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => stale.dispose());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        stale.dispose();
+        stalePager?.dispose();
+      });
     }
   }
 
@@ -89,6 +101,7 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   void dispose() {
     radioTabPage.removeListener(_showRequestedPage);
     _controller?.dispose();
+    _pager?.dispose();
     _nearest.dispose();
     super.dispose();
   }
@@ -109,9 +122,49 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   void _showRequestedPage() {
     final controller = _controller;
     final index = radioTabPage.value.index;
+    final pager = _pager;
+    if (controller != null && pager != null) {
+      if (controller.index != index && !controller.indexIsChanging) {
+        // The pills crossfade the two picked.
+        controller.index = index;
+      }
+      SharedAxisPageSwitch.animateToPage(
+        pager,
+        index,
+        motion: AppMotion.spatialSlow(
+          context,
+          const AppMotionSpec(Duration(milliseconds: 300), Curves.easeOutCubic),
+        ),
+      );
+      return;
+    }
     if (controller != null && controller.index != index) {
       controller.animateTo(index);
     }
+  }
+
+  /// Moves the selection as the pages slide, as a [TabBarView] drives its
+  /// tabs, and settles it on the page they rest on.
+  bool _followPager(ScrollNotification notification) {
+    final controller = _controller;
+    final metrics = notification.metrics;
+    if (controller == null ||
+        notification.depth != 0 ||
+        metrics is! PageMetrics ||
+        controller.indexIsChanging) {
+      return false;
+    }
+    final page = metrics.page;
+    if (page == null) return false;
+    if (notification is ScrollUpdateNotification) {
+      if ((page - controller.index).abs() > 1) {
+        controller.index = page.round();
+      }
+      controller.offset = (page - controller.index).clamp(-1.0, 1.0);
+    } else if (notification is ScrollEndNotification) {
+      controller.index = page.round();
+    }
+    return false;
   }
 
   @override
@@ -132,6 +185,7 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
           PodcastsView(showHeader: false),
           AudiobooksView(showHeader: false),
         ];
+    final pager = _pager;
     // A computer's pages each lead with one toolbar: the switcher, then the
     // page's own buttons and search, as a Library section's.
     if (isDesktopPlatform) {
@@ -141,11 +195,13 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
           selected: controller.index,
           onSelected: (index) =>
               radioTabPage.value = RadioTabPage.values[index],
-          child: _DesktopPages(
-            index: controller.index,
-            pages: pages,
-            fade: !mornye,
-          ),
+          child: pager == null
+              ? _DesktopPages(index: controller.index, pages: pages)
+              // The phone's switch; a computer's pages keep their place.
+              : _pages(pager, [
+                  for (final (index, page) in pages.indexed)
+                    _AlivePage(current: index == controller.index, child: page),
+                ], physics: const NeverScrollableScrollPhysics()),
         ),
       );
     }
@@ -189,29 +245,54 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                           controller: controller,
                           isScrollable: true,
                           tabAlignment: TabAlignment.start,
+                          onTap: _pager == null
+                              ? null
+                              : (index) => radioTabPage.value =
+                                    RadioTabPage.values[index],
                           tabs: [for (final label in labels) Tab(text: label)],
                         ),
                 ),
               ),
           ],
-          body: TabBarView(
-            controller: controller,
-            // A page swapped in at once would show its loading rows for a
-            // frame on every return, so Mornye keeps the pages it has shown.
-            children: mornye
-                ? [
-                    for (final (index, page) in pages.indexed)
-                      _KeptPage(
-                        current: index == controller.index,
-                        child: page,
-                      ),
-                  ]
-                : pages,
-          ),
+          body: switch (pager) {
+            final pager? => _pages(
+              pager,
+              pages,
+              physics: const ClampingScrollPhysics(),
+            ),
+            null => TabBarView(
+              controller: controller,
+              // A page swapped in at once would show its loading rows for a
+              // frame on every return, so Mornye keeps the pages it has shown.
+              children: mornye
+                  ? [
+                      for (final (index, page) in pages.indexed)
+                        _KeptPage(
+                          current: index == controller.index,
+                          child: page,
+                        ),
+                    ]
+                  : pages,
+            ),
+          },
         ),
       ),
     );
   }
+
+  /// The refreshed Material pages: a picked pill fades through to its page,
+  /// and where [physics] allows, a swipe drags them.
+  Widget _pages(
+    PageController pager,
+    List<Widget> pages, {
+    required ScrollPhysics physics,
+  }) => NotificationListener<ScrollNotification>(
+    onNotification: _followPager,
+    child: SharedAxisPageSwitch(
+      controller: pager,
+      child: PageView(controller: pager, physics: physics, children: pages),
+    ),
+  );
 
   /// Material switches the pages with the Library's pills, whose fill
   /// follows a swipe between them.
@@ -238,59 +319,25 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   }
 }
 
-/// A computer's pages, each built at its first showing and kept with its
-/// scroll offset after. With [fade] the picked page fades in.
+/// A Mornye computer's pages, each built at its first showing and kept with
+/// its scroll offset after.
 class _DesktopPages extends StatefulWidget {
-  const _DesktopPages({
-    required this.index,
-    required this.pages,
-    this.fade = false,
-  });
+  const _DesktopPages({required this.index, required this.pages});
 
   final int index;
   final List<Widget> pages;
-  final bool fade;
 
   @override
   State<_DesktopPages> createState() => _DesktopPagesState();
 }
 
-class _DesktopPagesState extends State<_DesktopPages>
-    with SingleTickerProviderStateMixin {
+class _DesktopPagesState extends State<_DesktopPages> {
   final _shown = <int>{};
-
-  /// Made on the first switch, so a tab never switched has no ticker.
-  AnimationController? _fade;
-
-  @override
-  void didUpdateWidget(_DesktopPages oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (!widget.fade || oldWidget.index == widget.index) return;
-    final motion = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
-    if (motion.duration == Duration.zero) {
-      _fade?.value = 1;
-      return;
-    }
-    final fade = _fade ??= AnimationController(vsync: this);
-    fade
-      ..duration = motion.duration
-      ..value = 0;
-    fade.animateTo(1, curve: motion.curve);
-  }
-
-  @override
-  void dispose() {
-    _fade?.dispose();
-    super.dispose();
-  }
 
   @override
   Widget build(BuildContext context) {
     _shown.add(widget.index);
-    final pages = IndexedStack(
+    return IndexedStack(
       index: widget.index,
       children: [
         for (final (index, page) in widget.pages.indexed)
@@ -310,10 +357,33 @@ class _DesktopPagesState extends State<_DesktopPages>
           ),
       ],
     );
-    if (!widget.fade) return pages;
-    return FadeTransition(
-      opacity: _fade ?? kAlwaysCompleteAnimation,
-      child: pages,
+  }
+}
+
+/// A Material computer's page in the pager, kept with its scroll offset
+/// after its first showing.
+class _AlivePage extends StatefulWidget {
+  const _AlivePage({required this.current, required this.child});
+
+  final bool current;
+  final Widget child;
+
+  @override
+  State<_AlivePage> createState() => _AlivePageState();
+}
+
+class _AlivePageState extends State<_AlivePage>
+    with AutomaticKeepAliveClientMixin<_AlivePage> {
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    // A page out of sight runs no animation and holds no keyboard focus.
+    return TickerMode(
+      enabled: widget.current,
+      child: ExcludeFocus(excluding: !widget.current, child: widget.child),
     );
   }
 }

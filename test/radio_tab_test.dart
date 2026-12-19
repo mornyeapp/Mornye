@@ -366,6 +366,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final (label, size, computer) in [
+    ('phone pill', const Size(400, 900), false),
+    ('tablet pill', const Size(1000, 900), false),
+    ('computer pill', const Size(1200, 900), true),
+  ]) {
+    testWidgets('a picked Material $label fades to its page past no other', (
+      tester,
+    ) async {
+      if (computer) {
+        debugDesktopPlatformOverride = true;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+      }
+      final created = <String>[];
+      // From the last page back to the first, whose pill is always on screen.
+      radioTabPage.value = RadioTabPage.audiobooks;
+      await _pump(
+        tester,
+        mornye: false,
+        pages: [
+          _CountedPage('station', created),
+          _CountedPage('show', created),
+          _CountedPage('book', created),
+        ],
+      );
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(tester.element(find.byType(RadioTab)));
+      // The same pills at every size; a computer's lead the page.
+      final switcher = find.byKey(const ValueKey('radio-page-pills'));
+      expect(find.byType(TabBar), findsNothing);
+      expect(find.text('book 0'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: switcher,
+          matching: find.text(l10n.libraryLiveRadio),
+        ),
+      );
+      var faded = false;
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final fade = tester.widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byType(PageView),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        );
+        if (fade.opacity.value < 0.5) faded = true;
+      }
+      await tester.pumpAndSettle();
+      expect(faded, isTrue);
+      expect(find.text('station 0'), findsOneWidget);
+      expect(created, isNot(contains('show')));
+      expect(radioTabPage.value, RadioTabPage.stations);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a Material tablet switches with the same pills and swipes', (
     tester,
   ) async {
@@ -442,25 +502,15 @@ void main() {
     expect(button.right, greaterThan(1200 - 80));
     expect(field.center.dy, closeTo(first.center.dy, 1));
 
-    // A pill swaps the page at once, which fades in and is kept after.
+    // A page shown once is kept with its place.
     await tester.tap(find.text(l10n.libraryPodcasts));
-    await tester.pump();
-    expect(radioTabPage.value, RadioTabPage.podcasts);
-    final fade = tester.widget<FadeTransition>(
-      find
-          .ancestor(
-            of: find.text('show 0'),
-            matching: find.byType(FadeTransition),
-          )
-          .first,
-    );
-    expect(fade.opacity.value, lessThan(1));
     await tester.pumpAndSettle();
+    expect(radioTabPage.value, RadioTabPage.podcasts);
     expect(find.text('show 0'), findsOneWidget);
     expect(find.text('station 0'), findsNothing);
-    await tester.tap(find.text(l10n.libraryLiveRadio));
+    await tester.tap(find.text(l10n.libraryLiveRadio).hitTestable());
     await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.libraryPodcasts));
+    await tester.tap(find.text(l10n.libraryPodcasts).hitTestable());
     await tester.pumpAndSettle();
     expect(created, ['show']);
     // A swipe does not change the page on a computer.
