@@ -228,6 +228,11 @@ void main() {
     final rects = <Rect>[];
     var opacityWhileFlying = 1.0;
     var cardGoneWhileFlying = false;
+    var cardFoldingWhileFlying = false;
+    final cardCover = find.descendant(
+      of: find.byType(HomeTab),
+      matching: find.byType(PlayerArtwork),
+    );
     for (
       var frame = 0;
       frame < 60 && MiniPlayerHandoff.active != null;
@@ -237,16 +242,18 @@ void main() {
       if (MiniPlayerHandoff.active?.flying ?? false) {
         rects.add(MiniPlayerHandoff.active!.rect);
         opacityWhileFlying = _miniCoverOpacity(tester);
-        cardGoneWhileFlying = find
-            .text('Continue listening')
-            .evaluate()
-            .isEmpty;
+        final card = find.text('Continue listening').evaluate().isNotEmpty;
+        if (rects.length == 1) cardFoldingWhileFlying = card;
+        cardGoneWhileFlying = !card;
+        // One cover: the card's own leaves as the carried one shows.
+        expect(cardCover, findsNothing);
       }
     }
     expect(MiniPlayerHandoff.active, isNull);
     expect(rects.length, greaterThan(10));
-    // It leaves from the card's cover, while the card makes way.
+    // It leaves from the card's cover, while the card folds away.
     expect(rects.first, source);
+    expect(cardFoldingWhileFlying, isTrue);
     expect(cardGoneWhileFlying, isTrue);
     // The mini player's own cover stays out until this one lands on it.
     expect(opacityWhileFlying, 0);

@@ -100,24 +100,38 @@ class MarkTitle extends SingleChildRenderObjectWidget {
   const MarkTitle({
     super.key,
     required this.progress,
+    this.mark = true,
     required Text super.child,
   });
 
   final Animation<double> progress;
 
+  /// Whether the mark stands before the word; without it the word alone
+  /// comes into focus, on the same timing.
+  final bool mark;
+
   @override
   RenderMarkTitle createRenderObject(BuildContext context) =>
-      RenderMarkTitle(progress);
+      RenderMarkTitle(progress, mark: mark);
 
   @override
   void updateRenderObject(BuildContext context, RenderMarkTitle renderObject) {
-    renderObject.progress = progress;
+    renderObject
+      ..progress = progress
+      ..mark = mark;
   }
 }
 
 @visibleForTesting
 class RenderMarkTitle extends RenderProxyBox {
-  RenderMarkTitle(this._progress);
+  RenderMarkTitle(this._progress, {bool mark = true}) : _mark = mark;
+
+  bool _mark;
+  set mark(bool value) {
+    if (value == _mark) return;
+    _mark = value;
+    markNeedsPaint();
+  }
 
   /// The resting mark's height over the word's font size.
   static const markScale = 1.6;
@@ -202,7 +216,7 @@ class RenderMarkTitle extends RenderProxyBox {
     final scale = 1 - (1 - leavingScale) * t;
     final markLeft = rtl ? startX - width * scale : startX;
     final markTop = middle - height * scale / 2;
-    if (markAlpha > 0) {
+    if (_mark && markAlpha > 0) {
       BrandMark.paint(
         context.canvas,
         offset + Offset(markLeft, markTop),

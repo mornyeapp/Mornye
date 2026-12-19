@@ -60,11 +60,9 @@ class DynamicColorWrapper extends ConsumerWidget {
       );
     }
 
-    // Phones and tablets settle the page tone before AMOLED, which wins.
-    if (AppTheme.refreshed) {
-      lightScheme = AppTheme.refreshedScheme(lightScheme);
-      darkScheme = AppTheme.refreshedScheme(darkScheme);
-    }
+    // The page tone settles before AMOLED, which wins.
+    lightScheme = AppTheme.refreshedScheme(lightScheme);
+    darkScheme = AppTheme.refreshedScheme(darkScheme);
     if (useAmoled) {
       darkScheme = _applyAmoledColors(darkScheme);
     }
