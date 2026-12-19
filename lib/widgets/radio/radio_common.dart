@@ -15,6 +15,7 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
     show DesktopPlainRow, desktopPlainRule;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -116,23 +117,26 @@ class MediaSectionHeading extends StatelessWidget {
             padding: EdgeInsetsDirectional.only(start: pad),
             child: text,
           )
-        : InkWell(
-            onTap: onShowAll,
-            customBorder: const StadiumBorder(),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
-              child: Padding(
-                padding: EdgeInsetsDirectional.only(start: pad, end: pad / 2),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Flexible(child: text),
-                    AppIcon.adaptive(
-                      Icons.chevron_right,
-                      size: 24,
-                      color: colors.onSurfaceVariant,
-                    ),
-                  ],
+        : ExpressivePressable.builder(
+            builder: (context, pressed) => InkWell(
+              onTap: onShowAll,
+              onHighlightChanged: pressed,
+              customBorder: const StadiumBorder(),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+                child: Padding(
+                  padding: EdgeInsetsDirectional.only(start: pad, end: pad / 2),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Flexible(child: text),
+                      AppIcon.adaptive(
+                        Icons.chevron_right,
+                        size: 24,
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ),

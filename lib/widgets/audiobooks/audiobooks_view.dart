@@ -31,6 +31,7 @@ import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show
         mediaRowCoverRadius,
@@ -40,6 +41,7 @@ import 'package:mornye/widgets/radio/radio_common.dart'
         radioPageInset;
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -731,71 +733,84 @@ class _BookTile extends ConsumerWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final finished = progress?.finished ?? false;
     final started = progress?.inProgress ?? false;
+    void open() => _openBook(context, book);
+    final tile = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox.square(
+          dimension: size,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              AudiobookCover(
+                book: book,
+                size: size,
+                radius: audiobookGridRadius(context),
+              ),
+              DesktopHoverPlayButton(
+                tooltip: started
+                    ? context.l10n.audiobookResume
+                    : context.l10n.tooltipPlay,
+                onPlay: () => unawaited(playBook(ref, book)),
+              ),
+            ],
+          ),
+        ),
+        SizedBox(height: coverCaptionGap(context)),
+        Text(
+          book.title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          // A computer sets 12 pt captions, as under the shelf covers.
+          style: coverCaptionStyle(
+            context,
+            mornye
+                ? textTheme.bodyLarge?.copyWith(fontSize: 16)
+                : textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+          ),
+        ),
+        if (book.author.isNotEmpty)
+          Text(
+            book.author,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: coverCaptionStyle(
+              context,
+              (mornye ? textTheme.bodyMedium : textTheme.bodySmall)?.copyWith(
+                color: muted,
+              ),
+            ),
+          ),
+        const SizedBox(height: 6),
+        if (finished)
+          const AudiobookFinishedMark()
+        else if (started)
+          AudiobookProgressLine(fraction: progress!.fraction),
+      ],
+    );
     return Semantics(
       button: true,
       child: DesktopContextMenuRegion(
         touch: true,
         onContextMenu: (position) =>
             unawaited(_showBookMenu(context, ref, book, position)),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _openBook(context, book),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox.square(
-                dimension: size,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    AudiobookCover(
-                      book: book,
-                      size: size,
-                      radius: audiobookGridRadius(context),
-                    ),
-                    DesktopHoverPlayButton(
-                      tooltip: started
-                          ? context.l10n.audiobookResume
-                          : context.l10n.tooltipPlay,
-                      onPlay: () => unawaited(playBook(ref, book)),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(height: coverCaptionGap(context)),
-              Text(
-                book.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                // A computer sets 12 pt captions, as under the shelf covers.
-                style: coverCaptionStyle(
-                  context,
-                  mornye
-                      ? textTheme.bodyLarge?.copyWith(fontSize: 16)
-                      : textTheme.bodyMedium?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                ),
-              ),
-              if (book.author.isNotEmpty)
-                Text(
-                  book.author,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: coverCaptionStyle(
-                    context,
-                    (mornye ? textTheme.bodyMedium : textTheme.bodySmall)
-                        ?.copyWith(color: muted),
+        // A phone's tile gives under a press with ink, as the shelf tiles.
+        child: materialPhoneLayout(context)
+            ? PhonePressable(
+                builder: (_, pressed) => ShelfTileInk(
+                  onHighlightChanged: pressed,
+                  borderRadius: BorderRadius.circular(
+                    audiobookGridRadius(context),
                   ),
+                  onTap: open,
+                  child: tile,
                 ),
-              const SizedBox(height: 6),
-              if (finished)
-                const AudiobookFinishedMark()
-              else if (started)
-                AudiobookProgressLine(fraction: progress!.fraction),
-            ],
-          ),
-        ),
+              )
+            : GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: open,
+                child: tile,
+              ),
       ),
     );
   }
