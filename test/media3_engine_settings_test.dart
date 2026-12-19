@@ -39,13 +39,18 @@ Future<ProviderContainer> _pumpPage(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const PlaybackSettingsPage(),
+        // Material keeps the engine rows in Sound at every size.
+        home: PlaybackSettingsPage(
+          section: mornye ? null : PlaybackSettingsSection.sound,
+        ),
       ),
     ),
   );
   await tester.pumpAndSettle();
   return container;
 }
+
+final _l10n = lookupAppLocalizations(const Locale('en'));
 
 Finder get _switchFinder => find.byWidgetPredicate(
   (widget) => widget is SettingsSwitchItem && widget.title == _title,
@@ -82,9 +87,14 @@ void main() {
       final item = tester.widget<SettingsSwitchItem>(_switchFinder);
       expect(item.value, isFalse);
       expect(item.titleTrailing, isA<BetaBadge>());
+      // Mornye's long description, Material's short hint.
       expect(
         item.subtitle,
-        startsWith("Plays through the app's own engine instead of the phone's"),
+        startsWith(
+          mornye
+              ? "Plays through the app's own engine instead of the phone's"
+              : _l10n.newPlaybackEngineHint,
+        ),
       );
 
       await tester.tap(find.text(_title));
@@ -162,7 +172,12 @@ void main() {
       var item = tester.widget<SettingsSwitchItem>(skipSwitch());
       expect(item.value, isFalse);
       expect(item.enabled, isTrue);
-      expect(item.subtitle, startsWith('Jumps over silent parts of songs.'));
+      expect(
+        item.subtitle,
+        startsWith(
+          mornye ? 'Jumps over silent parts of songs.' : _l10n.skipSilenceHint,
+        ),
+      );
 
       await tester.tap(find.text('Skip silence'));
       await tester.pumpAndSettle();

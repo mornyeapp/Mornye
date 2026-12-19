@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/settings.dart';
@@ -34,6 +35,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
@@ -1244,6 +1246,128 @@ void main() {
       });
     }
   }
+
+  // A Material sheet opens over the floating chrome and dims it; a page it
+  // opens lands in the tab, and Back closes the sheet before the page.
+  for (final (device, size) in [
+    ('phone', null),
+    ('portrait tablet', _portraitTablet),
+    ('landscape tablet', _landscapeTablet),
+  ]) {
+    testWidgets('a sheet from a tab page covers the floating chrome '
+        '($device)', (tester) async {
+      final items = StreamController<MediaItem?>.broadcast();
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: false,
+        size: size,
+        items: items.stream,
+      );
+      items.add(
+        const MediaItem(
+          id: 'a',
+          title: 'Song a',
+          artist: 'Artist',
+          duration: Duration(minutes: 3),
+        ),
+      );
+      await settle(tester);
+      final tab = ShellNavigationService.homeTabNavigatorKey.currentState!;
+      unawaited(
+        tab.push(MaterialPageRoute<void>(builder: (_) => _ProbePage([0]))),
+      );
+      await settle(tester);
+      final page = tester.element(find.byType(_ProbePage));
+      final card = find.descendant(
+        of: find.byType(MiniPlayer),
+        matching: find.byType(FloatingChromeSurface),
+      );
+      final chrome = [
+        card,
+        if (size != _landscapeTablet) find.byType(FloatingNavigationBar),
+      ];
+      for (final part in chrome) {
+        expect(part.hitTestable(), findsOneWidget);
+      }
+
+      Future<void> openSheet() async {
+        unawaited(
+          showAppBottomSheet<void>(
+            context: page,
+            title: 'Sort by',
+            // As a song sheet's go-to actions do: the helper closes the
+            // sheet and opens the page in the tab.
+            builder: (sheetContext) => TextButton(
+              onPressed: () => pushViaPreferredNavigator(
+                sheetContext,
+                (_) => const Text('detail page'),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        );
+        await settle(tester);
+      }
+
+      await openSheet();
+      final sheet = find.byType(BottomSheet);
+      expect(
+        ModalRoute.of(tester.element(sheet))!.navigator,
+        same(Navigator.of(page, rootNavigator: true)),
+      );
+      // Its scrim lies over the card and the bar, which take no taps.
+      final scrim = find.byWidgetPredicate(
+        (widget) => widget is ModalBarrier && (widget.color?.a ?? 0) > 0,
+      );
+      expect(scrim, findsOneWidget);
+      for (final part in chrome) {
+        expect(tester.getRect(scrim).contains(tester.getCenter(part)), isTrue);
+        expect(part.hitTestable(), findsNothing);
+      }
+
+      // Back closes the sheet, not the page under it.
+      await tester.binding.handlePopRoute();
+      await settle(tester);
+      expect(sheet, findsNothing);
+      expect(find.byType(_ProbePage), findsOneWidget);
+
+      // A page the sheet opens lands in the tab, under the chrome.
+      await openSheet();
+      await tester.tap(find.text('Open'));
+      await settle(tester);
+      final detail = find.text('detail page');
+      expect(ModalRoute.of(tester.element(detail))!.navigator, same(tab));
+      for (final part in chrome) {
+        expect(part.hitTestable(), findsOneWidget);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a Mornye sheet from a tab page stays in the tab', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: true);
+    final tab = ShellNavigationService.homeTabNavigatorKey.currentState!;
+    unawaited(
+      tab.push(MaterialPageRoute<void>(builder: (_) => _ProbePage([0]))),
+    );
+    await settle(tester);
+    unawaited(
+      showAppBottomSheet<void>(
+        context: tester.element(find.byType(_ProbePage)),
+        builder: (_) => const Text('sheet'),
+      ),
+    );
+    await settle(tester);
+    expect(
+      ModalRoute.of(tester.element(find.text('sheet')))!.navigator,
+      same(tab),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
 
 /// A portrait tablet: the bar, not the rail, and Settings as a destination.

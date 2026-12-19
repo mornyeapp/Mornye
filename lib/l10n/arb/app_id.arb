@@ -12803,6 +12803,8 @@
   "playbackPlayerScreenHint": "Sampul, tampilan lirik, dan sampul animasi",
   "playbackControls": "Kontrol dan headphone",
   "playbackControlsHint": "Headphone, tombol lompat, dan getaran",
+  "playbackControlsComputer": "Kontrol",
+  "playbackControlsComputerHint": "Tombol lompat dan yang diputar saat antrean kosong",
   "playbackAccounts": "Akun terhubung",
   "playbackVibration": "Getaran",
   "listeningStatsHint": "Lihat apa dan seberapa banyak yang kamu dengarkan"

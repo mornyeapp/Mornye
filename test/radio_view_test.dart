@@ -3,7 +3,7 @@ import 'dart:async';
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
-import 'package:flutter/gestures.dart' show kPressTimeout;
+import 'package:flutter/gestures.dart' show PointerDeviceKind, kPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,6 +15,7 @@ import 'package:mornye/screens/radio/radio_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
@@ -25,6 +26,7 @@ import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/radio/radio_station_cards.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
@@ -854,6 +856,26 @@ void main() {
       expect(fill(tester), colors.secondaryContainer);
     });
 
+    testWidgets('a station\'s heart pops in when it is saved', (tester) async {
+      await _pump(tester, mornye: false, radio: _Radio(), motion: true);
+      final row = find.byType(RadioStationTile).first;
+      AppIconButton heart() => tester.widget<AppIconButton>(
+        find.descendant(of: row, matching: find.byType(AppIconButton)),
+      );
+      expect(heart().selectedSwap, GlyphSwapKind.love);
+      expect(heart().isSelected, isFalse);
+      await tester.tap(
+        find.descendant(of: row, matching: find.byType(AppIconButton)),
+      );
+      await tester.pumpAndSettle();
+      expect(heart().isSelected, isTrue);
+      final swap = tester.widget<GlyphSwap>(
+        find.descendant(of: row, matching: find.byType(GlyphSwap)),
+      );
+      expect(swap.kind, GlyphSwapKind.love);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a heading that opens its list gives under a press', (
       tester,
     ) async {
@@ -1013,6 +1035,111 @@ void main() {
         find.descendant(of: browse, matching: find.text('By genre')),
         findsOneWidget,
       );
+    });
+  });
+
+  group('Material wide', () {
+    /// The popular row of [name], under the list's heading.
+    Finder popular(String name) => find
+        .ancestor(of: find.text(name), matching: find.byType(RadioStationTile))
+        .last;
+
+    testWidgets('a tablet takes the phone look, the popular stations in two '
+        'columns', (tester) async {
+      await _pump(
+        tester,
+        mornye: false,
+        radio: _Radio(),
+        showHeader: false,
+        width: 1000,
+      );
+      final card = tester.widget<TrackCard>(
+        find.descendant(
+          of: popular('Station A'),
+          matching: find.byType(TrackCard),
+        ),
+      );
+      expect(card.style, TrackCardStyle.filled);
+      final art = tester.widget<RadioStationArtwork>(
+        find.descendant(
+          of: popular('Station A'),
+          matching: find.byType(RadioStationArtwork),
+        ),
+      );
+      expect(art.size, materialRowCoverSize);
+      // Filled down the first column, then the second.
+      final a = tester.getRect(popular('Station A'));
+      final b = tester.getRect(popular('Station B'));
+      final c = tester.getRect(popular('Station C'));
+      expect(b.top, greaterThan(a.top));
+      expect(b.left, a.left);
+      expect(c.top, a.top);
+      expect(c.left, greaterThan(a.center.dx));
+      // The runs stand the page margin apart.
+      final boxes = [
+        for (final name in ['Station A', 'Station C'])
+          tester.getRect(
+            find
+                .descendant(of: popular(name), matching: find.byType(Material))
+                .first,
+          ),
+      ];
+      expect(boxes[1].left - boxes[0].right, closeTo(16, 0.5));
+      // Phone headings, chip and shelf.
+      expect(find.text('Show all'), findsNothing);
+      expect(find.widgetWithText(ActionChip, 'Germany'), findsOneWidget);
+      expect(tester.getSize(find.byType(RadioStationCard).first).width, 148);
+      // The search row keeps a width taken in at a glance.
+      final field = tester.getRect(find.byType(AppSearchField));
+      expect(field.width, lessThan(600));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a pane under 840 keeps one column', (tester) async {
+      await _pump(
+        tester,
+        mornye: false,
+        radio: _Radio(),
+        showHeader: false,
+        width: 760,
+      );
+      final a = tester.getRect(popular('Station A'));
+      final c = tester.getRect(popular('Station C'));
+      expect(c.left, a.left);
+      expect(c.top, greaterThan(a.bottom));
+    });
+
+    testWidgets('a computer shows Play over a station\'s cover under the '
+        'pointer', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final radio = _Radio();
+      await _pump(
+        tester,
+        mornye: false,
+        radio: radio,
+        showHeader: false,
+        width: 1200,
+      );
+      expect(tester.getSize(find.byType(RadioStationCard).first).width, 168);
+      final cover = find.descendant(
+        of: popular('Station B'),
+        matching: find.byType(RadioStationArtwork),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(cover));
+      await tester.pumpAndSettle();
+      final play = find.descendant(
+        of: popular('Station B'),
+        matching: findByTooltip('Play'),
+      );
+      expect(play, findsOneWidget);
+      await tester.tap(play);
+      await tester.pumpAndSettle();
+      expect(radio.played.single.$1.id, _b.id);
+      expect(tester.takeException(), isNull);
     });
   });
 }
