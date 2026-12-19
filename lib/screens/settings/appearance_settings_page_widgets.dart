@@ -1,6 +1,12 @@
 part of 'appearance_settings_page.dart';
 
 class _ThemePreviewCard extends StatelessWidget {
+  const _ThemePreviewCard({this.inGroup = false});
+
+  /// On a phone the card is the first row of the Color group: the group's
+  /// surface is its fill, and it is as tall as the page's other drawings.
+  final bool inGroup;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -69,13 +75,17 @@ class _ThemePreviewCard extends StatelessWidget {
       );
     }
 
-    return RepaintBoundary(
+    final card = RepaintBoundary(
       child: LayoutBuilder(
         builder: (context, constraints) {
           final cardWidth = constraints.maxWidth;
-          final previewHeight = (cardWidth * 0.56).clamp(170.0, 220.0);
+          final previewHeight = inGroup
+              ? 144.0
+              : (cardWidth * 0.56).clamp(170.0, 220.0);
           final innerWidth = (cardWidth - 48).clamp(220.0, 320.0);
-          final innerHeight = (previewHeight * 0.70).clamp(120.0, 160.0);
+          final innerHeight = inGroup
+              ? 116.0
+              : (previewHeight * 0.70).clamp(120.0, 160.0);
           final innerPadding = (innerHeight * 0.11).clamp(12.0, 18.0);
           final artworkSize = (innerHeight - (innerPadding * 2)).clamp(
             80.0,
@@ -85,11 +95,13 @@ class _ThemePreviewCard extends StatelessWidget {
           return Container(
             height: previewHeight,
             width: double.infinity,
-            decoration: BoxDecoration(
-              color: colorScheme.surfaceContainerHighest,
-              borderRadius: BorderRadius.circular(28),
-            ),
-            clipBehavior: Clip.antiAlias,
+            decoration: inGroup
+                ? null
+                : BoxDecoration(
+                    color: colorScheme.surfaceContainerHighest,
+                    borderRadius: BorderRadius.circular(28),
+                  ),
+            clipBehavior: inGroup ? Clip.none : Clip.antiAlias,
             child: Stack(
               children: [
                 Positioned(
@@ -231,6 +243,165 @@ class _ThemePreviewCard extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+    // In a group it is a drawing beside rows that carry the words.
+    return inGroup ? ExcludeSemantics(child: card) : card;
+  }
+}
+
+/// A row led by the drawing of what it does, both on one surface.
+class _WithPreview extends StatelessWidget {
+  const _WithPreview({required this.preview, required this.child});
+
+  final Widget preview;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [preview, child],
+  );
+}
+
+/// Home's sections in the order and with the switches the person chose, as
+/// Home on a Material phone has them.
+class _HomeSectionsPreview extends ConsumerWidget {
+  const _HomeSectionsPreview();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final settings = ref.watch(settingsProvider);
+    final player = ref.watch(playerUiEnabledProvider);
+    return HomePreview(
+      order: [
+        for (final section in settings.homeLayout.sections)
+          if (section.availableIn(
+            mornye: false,
+            player: player,
+            radio: settings.showRadioTab,
+            ios: defaultTargetPlatform == TargetPlatform.iOS,
+          ))
+            section,
+      ],
+      shows: settings.homeShows,
+    );
+  }
+}
+
+/// Interface size on a phone: the shared slider row with one line under
+/// it. While the slider moves, [draft] carries its value to the drawing.
+class _PhoneInterfaceSize extends ConsumerStatefulWidget {
+  const _PhoneInterfaceSize({required this.draft});
+
+  final ValueNotifier<double?> draft;
+
+  @override
+  ConsumerState<_PhoneInterfaceSize> createState() =>
+      _PhoneInterfaceSizeState();
+}
+
+class _PhoneInterfaceSizeState extends ConsumerState<_PhoneInterfaceSize> {
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    final saved = ref.watch(
+      settingsProvider.select((settings) => settings.interfaceScale),
+    );
+    final value = (widget.draft.value ?? saved).clamp(
+      minInterfaceScale,
+      maxInterfaceScale,
+    );
+    final format = NumberFormat.percentPattern(l10n.localeName);
+    final label = format.format(value);
+    final quiet = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return SettingsSearchTarget(
+      label: l10n.appearanceInterfaceSize,
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.rowPaddingH,
+          vertical: tokens.rowPaddingV,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SliderValueHeader(
+              title: l10n.appearanceInterfaceSize,
+              value: label,
+            ),
+            AppSlider(
+              key: const ValueKey('interface-size-slider'),
+              value: value,
+              min: minInterfaceScale,
+              max: maxInterfaceScale,
+              divisions: 10,
+              label: label,
+              semanticLabel: l10n.appearanceInterfaceSize,
+              semanticFormatterCallback: format.format,
+              onChanged: (value) => setState(() => widget.draft.value = value),
+              // The app takes the size when the slider is released, so it
+              // does not move under the finger.
+              onChangeEnd: (value) {
+                ref.read(settingsProvider.notifier).setInterfaceScale(value);
+                setState(() => widget.draft.value = null);
+              },
+            ),
+            DefaultTextStyle(
+              style: quiet!,
+              child: Row(
+                children: [
+                  Expanded(child: Text(l10n.appearanceInterfaceSizeSmaller)),
+                  SizedBox(width: tokens.gapMd),
+                  Expanded(
+                    child: Text(
+                      l10n.appearanceInterfaceSizeLarger,
+                      textAlign: TextAlign.end,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            SizedBox(height: tokens.gapSm),
+            Text(l10n.appearanceInterfaceSizeShort, style: quiet),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Animation speed on a phone: a cover that makes one trip at the chosen
+/// speed over the shared slider row.
+class _PhoneAnimationSpeed extends ConsumerWidget {
+  const _PhoneAnimationSpeed();
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = context.l10n;
+    final speed = ref.watch(
+      settingsProvider.select((settings) => settings.animationSpeed),
+    );
+    return _WithPreview(
+      preview: SettingsPreviewRow(
+        height: 32,
+        child: AnimationSpeedPreview(speed: speed),
+      ),
+      child: SettingsPercentSlider(
+        sliderKey: const ValueKey('animation-speed-slider'),
+        title: l10n.appearanceAnimationSpeed,
+        description: l10n.appearanceAnimationSpeedShort,
+        lowLabel: l10n.appearanceAnimationSpeedSlower,
+        highLabel: l10n.appearanceAnimationSpeedFaster,
+        min: minAnimationSpeed,
+        max: maxAnimationSpeed,
+        divisions: 6,
+        saved: speed,
+        onCommitted: ref.read(settingsProvider.notifier).setAnimationSpeed,
       ),
     );
   }

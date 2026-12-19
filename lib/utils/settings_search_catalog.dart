@@ -104,6 +104,12 @@ class SettingsSearchCatalog {
          {l10n.homeContinueListening},
          [
            SettingsSearchEntry(
+             icon: Icons.palette_outlined,
+             title: l10n.appearanceStyle,
+             subtitle: 'Material, Mornye',
+             keywords: const ['style', 'look', 'design', 'tampilan', 'gaya'],
+           ),
+           SettingsSearchEntry(
              icon: Icons.rounded_corner,
              title: l10n.appearanceGlassOutlines,
              subtitle: l10n.appearanceGlassOutlinesSubtitle,
@@ -153,10 +159,29 @@ class SettingsSearchCatalog {
              ],
            ),
            SettingsSearchEntry(
+             icon: Icons.text_fields,
+             title: l10n.appearanceCustomFont,
+             subtitle: l10n.appearanceCustomFontSubtitle,
+             keywords: const ['font', 'typeface', 'ttf', 'otf', 'huruf'],
+           ),
+           SettingsSearchEntry(
              icon: Icons.animation,
              title: l10n.appearanceHeroAnimations,
              subtitle: l10n.appearanceHeroAnimationsSubtitle,
              keywords: const ['transition', 'motion'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.speed,
+             title: l10n.appearanceAnimationSpeed,
+             subtitle: l10n.appearanceAnimationSpeedDescription,
+             keywords: const [
+               'animation',
+               'motion',
+               'transition',
+               'faster',
+               'slower',
+               'animasi',
+             ],
            ),
            SettingsSearchEntry(
              icon: Icons.blur_on,
@@ -170,6 +195,19 @@ class SettingsSearchCatalog {
              subtitle: l10n.appearanceInterfaceSizeDescription,
              keywords: const ['scale', 'zoom', 'ui size', 'density', 'skala'],
            ),
+           if (!isDesktopPlatform)
+             SettingsSearchEntry(
+               icon: Icons.fullscreen,
+               title: l10n.appearanceHideStatusBar,
+               subtitle: l10n.appearanceHideStatusBarSubtitle,
+               keywords: const [
+                 'status bar',
+                 'fullscreen',
+                 'immersive',
+                 'clock',
+                 'notifications',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.play_circle_outline,
              title: l10n.homeContinueListening,

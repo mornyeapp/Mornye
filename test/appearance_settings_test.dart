@@ -134,6 +134,19 @@ void main() {
     await tester.pumpAndSettle();
   }
 
+  // A Material phone keeps type and motion behind Advanced.
+  Future<void> openAdvanced(WidgetTester tester) async {
+    final advanced = find.byKey(const ValueKey('settings-advanced'));
+    await tester.scrollUntilVisible(
+      advanced,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(advanced);
+    await tester.pumpAndSettle();
+  }
+
   testWidgets('a Mornye computer can go pure black in the dark', (
     tester,
   ) async {
@@ -756,21 +769,18 @@ void main() {
           );
         }
       }
+      if (style == AppThemeStyle.material) {
+        // App Language comes first; type and motion wait behind Advanced.
+        expect(await left('App Language'), styleRow);
+        expect(find.text('Use system font'), findsNothing);
+        await openAdvanced(tester);
+      }
       final neighbour = await left('Use system font');
       expect(styleRow, neighbour);
-      if (style == AppThemeStyle.material) {
-        // A Material phone keeps type and motion in the Theme group.
-        final group = find.ancestor(
-          of: find.text('Use system font'),
-          matching: find.byType(SettingsGroup),
-        );
-        expect(
-          find.descendant(of: group, matching: find.text('Light')),
-          findsWidgets,
-        );
-      }
       expect(await left('Custom font'), neighbour);
-      expect(await left('App Language'), neighbour);
+      if (style == AppThemeStyle.mornye) {
+        expect(await left('App Language'), neighbour);
+      }
       if (style == AppThemeStyle.mornye) {
         // History View is a row title over the same control as the theme.
         expect(await left('History View'), neighbour);
@@ -809,6 +819,7 @@ void main() {
           tester.element(page),
         ).textTheme.bodyLarge!.fontFamily;
         final setting = find.text('Use system font');
+        if (style == AppThemeStyle.material) await openAdvanced(tester);
         await tester.scrollUntilVisible(
           setting,
           200,
@@ -837,6 +848,7 @@ void main() {
           Theme.of(tester.element(page)).textTheme.bodyLarge!.fontFamily,
           systemFamily,
         );
+        if (style == AppThemeStyle.material) await openAdvanced(tester);
         await tester.scrollUntilVisible(
           setting,
           200,
