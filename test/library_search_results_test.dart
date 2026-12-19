@@ -429,6 +429,10 @@ void main() {
         'search opens metadata on a tap or its info button and plays on the '
         'other ($mornye/$local/tapPlays: $tapPlays)',
         (tester) async {
+          // A tablet, whose Material results are boxed as a phone's.
+          tester.view.physicalSize = const Size(800, 600);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
           SharedPreferences.setMockInitialValues({});
           FlutterSecureStorage.setMockInitialValues({});
           const channel = MethodChannel('com.zarz.mornye/backend');
@@ -527,7 +531,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             tester.widget<TrackCard>(find.byType(TrackCard)).style,
-            TrackCardStyle.flat,
+            mornye ? TrackCardStyle.flat : TrackCardStyle.filled,
           );
           final song = find.text('Song');
           final info = findByTooltip('Show details');
@@ -754,6 +758,10 @@ void main() {
   testWidgets('Material joins the results of each kind into a run', (
     tester,
   ) async {
+    // A tablet, whose results are boxed runs as a phone's.
+    tester.view.physicalSize = const Size(800, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
@@ -800,7 +808,7 @@ void main() {
     );
     await tester.scrollUntilVisible(last, 200, scrollable: scrollable);
     expect(tester.widget<TrackCardSegment>(last.first).first, isFalse);
-    // Albums, artists and playlists are runs of the same plain rows.
+    // Albums, artists and playlists are runs of the same boxed rows.
     for (final kind in ['albums', 'artists', 'playlists']) {
       final first = find.text('Found $kind 0');
       await tester.scrollUntilVisible(first, 200, scrollable: scrollable);
@@ -812,7 +820,7 @@ void main() {
               find.ancestor(of: first, matching: find.byType(TrackCard)),
             )
             .style,
-        TrackCardStyle.flat,
+        TrackCardStyle.filled,
       );
     }
     expect(tester.takeException(), isNull);

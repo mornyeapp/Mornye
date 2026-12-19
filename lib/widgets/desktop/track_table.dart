@@ -20,6 +20,9 @@ import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show connectedRowRadius, settingsGroupColor;
+import 'package:mornye/widgets/track_card.dart' show CurrentTrackArtworkTheme;
 
 part 'track_table_widths.dart';
 
@@ -35,6 +38,11 @@ enum TrackTableColumn {
   quality,
   duration,
 }
+
+/// How a Material table's rows sit on the page: on one group box behind
+/// the whole run, or each on its own box in a connected run, as phone
+/// lists are. [TrackTableLayout.materialRowSurface] picks one.
+enum TrackTableRowSurface { group, boxed }
 
 /// The column a [SliverTrackTable] is sorted by, and its direction.
 typedef TrackTableSort = ({TrackTableColumn column, bool ascending});
@@ -524,6 +532,18 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   Widget build(BuildContext context) {
     _updateRows();
     if (widget.albumLayout) return _buildAlbumList();
+    final table = _buildTable();
+    if (widget.libraryLayout || context.isMornye) return table;
+    // The Material group box starts with the detail header's artwork.
+    return SliverPadding(
+      padding: const EdgeInsets.symmetric(
+        horizontal: TrackTableLayout.materialMargin,
+      ),
+      sliver: table,
+    );
+  }
+
+  Widget _buildTable() {
     final preferences = widget.columnWidths;
     if (preferences == null) {
       return widget.libraryLayout
@@ -617,49 +637,73 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
               ),
             ),
           ),
-        rowList((context, index) {
-          final row = rows[index];
-          Widget rowView({
-            Key? key,
-            bool current = false,
-            bool playing = false,
-          }) => _TrackTableRowView(
-            key: key,
-            row: row,
-            columns: widget.columns,
-            widths: layout?.widths,
-            hasTrailing: hasTrailing,
-            trailingWidth: widget.trailingWidth,
-            selected: widget.selectedIds.contains(row.id),
-            current: current,
-            playing: playing,
-            onTap: () => handleDesktopRowClick(
-              row.id,
-              select: (kind) => widget.onSelect(row.id, kind, orderedIds),
-              activate: () => widget.onActivate(row.id),
-            ),
-            onContextMenu: widget.onContextMenu == null
-                ? null
-                : (position) => widget.onContextMenu!(row.id, position),
-          );
-          final rowPlayback = row.playback;
-          if (rowPlayback == null || context.isMornye) {
-            return rowView(key: ValueKey(row.id));
-          }
-          // Each row follows only its own track, so a track change
-          // rebuilds the two rows involved rather than the whole table.
-          return Consumer(
-            key: ValueKey(row.id),
-            builder: (context, ref, _) {
-              final playback = ref.watch(rowPlayback);
-              return rowView(
-                current: playback.isCurrent,
-                playing: playback.isPlaying,
-              );
-            },
-          );
-        }),
+        _rowGroup(
+          context,
+          rowList((context, index) {
+            final row = rows[index];
+            Widget rowView({
+              Key? key,
+              bool current = false,
+              bool playing = false,
+            }) => _TrackTableRowView(
+              key: key,
+              row: row,
+              first: index == 0,
+              last: index == rows.length - 1,
+              columns: widget.columns,
+              widths: layout?.widths,
+              hasTrailing: hasTrailing,
+              trailingWidth: widget.trailingWidth,
+              selected: widget.selectedIds.contains(row.id),
+              current: current,
+              playing: playing,
+              onTap: () => handleDesktopRowClick(
+                row.id,
+                select: (kind) => widget.onSelect(row.id, kind, orderedIds),
+                activate: () => widget.onActivate(row.id),
+              ),
+              onContextMenu: widget.onContextMenu == null
+                  ? null
+                  : (position) => widget.onContextMenu!(row.id, position),
+            );
+            final rowPlayback = row.playback;
+            if (rowPlayback == null || context.isMornye) {
+              return rowView(key: ValueKey(row.id));
+            }
+            // Each row follows only its own track, so a track change
+            // rebuilds the two rows involved rather than the whole table.
+            return Consumer(
+              key: ValueKey(row.id),
+              builder: (context, ref, _) {
+                final playback = ref.watch(rowPlayback);
+                return rowView(
+                  current: playback.isCurrent,
+                  playing: playback.isPlaying,
+                );
+              },
+            );
+          }),
+        ),
       ],
+    );
+  }
+
+  /// Material rows sit on one group surface, as a settings group does;
+  /// their own fills show only for hover, selection and the current track.
+  Widget _rowGroup(BuildContext context, Widget rows) {
+    if (context.isMornye ||
+        TrackTableLayout.materialRowSurface != TrackTableRowSurface.group) {
+      return rows;
+    }
+    return DecoratedSliver(
+      decoration: BoxDecoration(
+        color: settingsGroupColor(context),
+        borderRadius: BorderRadius.circular(context.tokens.radiusCard),
+      ),
+      sliver: SliverPadding(
+        padding: EdgeInsets.symmetric(vertical: context.tokens.gapXs),
+        sliver: rows,
+      ),
     );
   }
 }
@@ -770,6 +814,13 @@ class TrackTableLayout {
   static const double duration = 64;
   static const double trailing = 52;
   static const double gap = 12;
+
+  /// The side margin of a Material table's rows in its pane.
+  static const double materialMargin = 20;
+
+  /// The one switch for the Material rows' surface: the loaded rows and
+  /// their loading placeholders both follow it.
+  static const materialRowSurface = TrackTableRowSurface.group;
   static const double albumRowHeight = 46;
   // The number's ink ends 22 pt before the title, as measured.
   static const double albumNumber = 24;
@@ -1076,9 +1127,14 @@ class _TrackTableHeader extends StatelessWidget {
       color: theme.scaffoldBackgroundColor,
       child: DecoratedBox(
         decoration: BoxDecoration(
-          border: Border(
-            bottom: BorderSide(color: colorScheme.outlineVariant, width: 0.5),
-          ),
+          border: context.isMornye
+              ? Border(
+                  bottom: BorderSide(
+                    color: colorScheme.outlineVariant,
+                    width: 0.5,
+                  ),
+                )
+              : null,
         ),
         child: Padding(
           padding: EdgeInsets.symmetric(horizontal: context.tokens.gapSm),
@@ -1110,8 +1166,14 @@ class _TrackTableRowView extends StatefulWidget {
     required this.onContextMenu,
     this.current = false,
     this.playing = false,
+    this.first = false,
+    this.last = false,
     this.trailingWidth = TrackTableLayout.trailing,
   });
+
+  /// The row starts or ends the table's run, for boxed Material rows.
+  final bool first;
+  final bool last;
 
   final TrackTableRow row;
   final List<TrackTableColumn> columns;
@@ -1145,6 +1207,16 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
 
   @override
   Widget build(BuildContext context) {
+    if (context.isMornye) return _build(context);
+    // The current row takes the playing track's cover scheme, as a phone
+    // row and the player bar do; a selected row keeps the selection fill.
+    return CurrentTrackArtworkTheme(
+      current: widget.current && !widget.selected,
+      child: Builder(builder: _build),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     final row = widget.row;
     final columns = widget.columns;
     final hasTrailing = widget.hasTrailing;
@@ -1329,12 +1401,25 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
         context,
         const AppMotionSpec(Duration.zero, Curves.linear),
       );
+      final boxed =
+          TrackTableLayout.materialRowSurface == TrackTableRowSurface.boxed;
       body = _LazyFillMaterial(
         color: selected
             ? selectedFill
             : current
             ? colorScheme.primaryContainer
+            : boxed
+            ? settingsGroupColor(context)
             : colorScheme.surface.withValues(alpha: 0),
+        // A boxed row takes its place in the connected run; a row on the
+        // group box is concentric with it.
+        borderRadius: boxed
+            ? connectedRowRadius(
+                context,
+                first: widget.first,
+                last: widget.last,
+              )
+            : BorderRadius.circular(tokens.radiusCard - tokens.gapXs),
         duration: motion.duration,
         curve: motion.curve,
         child: ink,
@@ -1367,12 +1452,14 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
 class _LazyFillMaterial extends StatefulWidget {
   const _LazyFillMaterial({
     required this.color,
+    required this.borderRadius,
     required this.duration,
     required this.curve,
     required this.child,
   });
 
   final Color color;
+  final BorderRadius borderRadius;
   final Duration duration;
   final Curve curve;
   final Widget child;
@@ -1429,7 +1516,7 @@ class _LazyFillMaterialState extends State<_LazyFillMaterial>
     child: widget.child,
     builder: (context, child) => Material(
       color: _currentColor(widget.color),
-      borderRadius: BorderRadius.circular(8),
+      borderRadius: widget.borderRadius,
       clipBehavior: Clip.antiAlias,
       child: child,
     ),
