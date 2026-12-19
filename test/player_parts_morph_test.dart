@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -50,16 +52,29 @@ class _Routes extends NavigatorObserver {
       last = route;
 }
 
-Widget _app(_Routes routes, {required bool square}) => ProviderScope(
+const _song = MediaItem(
+  id: 'song',
+  title: _title,
+  artist: 'Artist Name',
+  duration: Duration(minutes: 3),
+);
+
+Widget _app(
+  _Routes routes, {
+  required bool square,
+  Stream<MediaItem?>? songs,
+  List<MediaItem> queue = const [],
+}) => ProviderScope(
   overrides: [
     currentMediaItemProvider.overrideWithBuild(
-      (ref, notifier) => Stream.value(
-        const MediaItem(
-          id: 'song',
-          title: _title,
-          artist: 'Artist Name',
-          duration: Duration(minutes: 3),
-        ),
+      (ref, notifier) => songs ?? Stream.value(_song),
+    ),
+    playQueueProvider.overrideWith((ref) => Stream.value(queue)),
+    currentQueueIndexProvider.overrideWith(
+      (ref) => queue.indexWhere(
+        (song) =>
+            song.id ==
+            ref.watch(currentMediaItemProvider.select((s) => s.value?.id)),
       ),
     ),
     playbackStateProvider.overrideWith((ref) => const Stream.empty()),
@@ -312,5 +327,65 @@ void main() {
     await tester.pumpAndSettle();
     expect(routes.last, route);
     expect(route.isActive, isFalse);
+  });
+
+  testWidgets('a song changed while the player opens steps its title inside '
+      'the growing player', (tester) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    const next = MediaItem(
+      id: 'next',
+      title: 'The Next Song Along',
+      artist: 'Artist Name',
+      duration: Duration(minutes: 3),
+    );
+    final songs = StreamController<MediaItem?>();
+    addTearDown(songs.close);
+    songs.add(_song);
+    final routes = _Routes();
+    await tester.pumpWidget(
+      _app(
+        routes,
+        square: false,
+        songs: songs.stream,
+        queue: const [_song, next],
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 500));
+    final screen = Offset.zero & tester.view.physicalSize / 3;
+    final mini = tester.getRect(find.byType(MiniPlayer));
+    await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
+    await tester.pump();
+    final route = routes.last! as NowPlayingRoute;
+    for (var frame = 0; frame < 3; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    songs.add(next);
+    await tester.pump();
+
+    final title = find.descendant(
+      of: find.byType(NowPlayingScreen),
+      matching: find.text(next.title),
+    );
+    final seen = <double>[];
+    for (var frame = 0; frame < 40; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final open = route.morphFrame?.open;
+      if (open == null) break;
+      seen.add(open);
+      // Past the mini player's copy, the new title is on the page.
+      if (open > 0.2) {
+        expect(
+          _inside(tester, title, screen),
+          greaterThan(0.6),
+          reason: 'title at $open',
+        );
+      }
+    }
+    expect(seen.any((open) => open > 0.2 && open < 0.9), isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(title).top, lessThan(screen.height * 0.8));
+    expect(tester.takeException(), isNull);
   });
 }

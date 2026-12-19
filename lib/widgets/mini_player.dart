@@ -1217,9 +1217,10 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       ),
     );
     // The lines follow a sideways swipe; the cover stays.
-    final titles = PlayerTrackCrossfade(
+    final titles = QueuedTrackCrossfade(
       key: _titlesKey,
       trackKey: mediaItem.id,
+      clip: true,
       child: PlayerTrackSwipeTitles(
         current: mediaItem,
         builder: (mediaItem) => _titles(

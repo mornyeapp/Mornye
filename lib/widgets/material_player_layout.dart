@@ -498,7 +498,7 @@ class MaterialPlayerLayout extends StatelessWidget {
               // instead of jumping when the old title leaves.
               _resized(
                 titleResize,
-                PlayerTrackCrossfade(
+                QueuedTrackCrossfade(
                   trackKey: mediaItem.id,
                   alignment: AlignmentDirectional.topStart,
                   child: Row(
