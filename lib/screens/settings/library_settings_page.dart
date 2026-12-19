@@ -50,13 +50,12 @@ import 'package:mornye/widgets/queue_swipe.dart';
 part 'library_settings_page_widgets.dart';
 
 /// A part of the Local Library page that a phone shows as a page of its own.
-enum LibrarySettingsSection { display, gestures, tools }
+enum LibrarySettingsSection { display, tools }
 
 /// The phone part holding the row a Settings search result names by
 /// [label], or null for a row on the Local Library page itself.
 LibrarySettingsSection? librarySectionFor(AppLocalizations l10n, String label) {
   const display = LibrarySettingsSection.display;
-  const gestures = LibrarySettingsSection.gestures;
   const tools = LibrarySettingsSection.tools;
   return <String, LibrarySettingsSection>{
     l10n.libraryDefaultView: display,
@@ -64,8 +63,8 @@ LibrarySettingsSection? librarySectionFor(AppLocalizations l10n, String label) {
     l10n.albumTrackFormatSetting: display,
     l10n.albumTrackDurationSetting: display,
     l10n.libraryArtistPictures: display,
-    l10n.librarySongTap: gestures,
-    l10n.swipeToQueue: gestures,
+    l10n.librarySongTap: display,
+    l10n.swipeToQueue: display,
     l10n.libraryShowDuplicateIndicator: tools,
     l10n.libraryReviewDuplicates: tools,
     l10n.libraryForceFullScan: tools,
@@ -129,7 +128,12 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     _searchResolved = true;
     final target = settingsSearchTargetOf(context);
     if (widget.section == null && target != null) {
-      _searchSection = librarySectionFor(context.l10n, target);
+      final l10n = context.l10n;
+      // With the library off, Review duplicates stands on this page.
+      final here =
+          target == l10n.libraryReviewDuplicates &&
+          !ref.read(settingsProvider).localLibraryEnabled;
+      if (!here) _searchSection = librarySectionFor(l10n, target);
     }
   }
 
@@ -1181,7 +1185,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         ),
       );
 
-  // Material phone layout: the page itself, then three parts of its own.
+  // Material phone layout: the page itself, then two parts of its own.
 
   Widget _buildPhone(BuildContext context) {
     final section = widget.section ?? _searchSection;
@@ -1196,7 +1200,6 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
           ...switch (section) {
             null => _landingSlivers(),
             LibrarySettingsSection.display => _displaySlivers(),
-            LibrarySettingsSection.gestures => _gestureSlivers(),
             LibrarySettingsSection.tools => _toolSlivers(),
           },
           const SliverToBoxAdapter(child: SizedBox(height: 32)),
@@ -1208,15 +1211,13 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
 
   IconData _sectionIcon(LibrarySettingsSection section) => switch (section) {
     LibrarySettingsSection.display => Icons.grid_view_rounded,
-    LibrarySettingsSection.gestures => Icons.touch_app_outlined,
     LibrarySettingsSection.tools => Icons.handyman_outlined,
   };
 
   String _sectionTitle(LibrarySettingsSection section) {
     final l10n = context.l10n;
     return switch (section) {
-      LibrarySettingsSection.display => l10n.librarySectionDisplay,
-      LibrarySettingsSection.gestures => l10n.librarySectionGestures,
+      LibrarySettingsSection.display => l10n.librarySectionDisplayGestures,
       LibrarySettingsSection.tools => l10n.librarySectionTools,
     };
   }
@@ -1224,11 +1225,17 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
   String _sectionHint(LibrarySettingsSection section) {
     final l10n = context.l10n;
     return switch (section) {
-      LibrarySettingsSection.display => l10n.librarySectionDisplayHint,
-      LibrarySettingsSection.gestures => l10n.librarySectionGesturesHint,
+      LibrarySettingsSection.display => l10n.librarySectionDisplayGesturesHint,
       LibrarySettingsSection.tools => l10n.librarySectionToolsHint,
     };
   }
+
+  Widget _partRow(LibrarySettingsSection section) => SettingsCategoryRow(
+    icon: _sectionIcon(section),
+    title: _sectionTitle(section),
+    description: _sectionHint(section),
+    onTap: () => _openSection(section),
+  );
 
   void _openSection(LibrarySettingsSection section) => pushPage<void>(
     context,
@@ -1283,22 +1290,27 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                   label: l10n.libraryAutoScan,
                   child: _autoScanRow(),
                 ),
+                // With the library off, Tools would hold this row alone.
+                SettingsReveal(
+                  key: const ValueKey('review-duplicates'),
+                  visible: !on,
+                  label: l10n.libraryReviewDuplicates,
+                  child: _reviewDuplicatesRow(),
+                ),
               ],
             );
           },
         ),
       ),
       SliverToBoxAdapter(
-        child: SettingsGroup(
-          connected: true,
+        child: SettingsRevealGroup(
           children: [
-            for (final section in LibrarySettingsSection.values)
-              SettingsCategoryRow(
-                icon: _sectionIcon(section),
-                title: _sectionTitle(section),
-                description: _sectionHint(section),
-                onTap: () => _openSection(section),
-              ),
+            _partRow(LibrarySettingsSection.display),
+            SettingsReveal(
+              key: const ValueKey('tools'),
+              visible: on,
+              child: _partRow(LibrarySettingsSection.tools),
+            ),
           ],
         ),
       ),
@@ -1352,7 +1364,11 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       ? settings.historyFilterMode
       : settings.defaultLibraryView;
 
+  /// How the Library looks, then what a tap and a swipe on a song do.
   List<Widget> _displaySlivers() => [
+    SliverToBoxAdapter(
+      child: SettingsSectionHeader(title: context.l10n.librarySectionDisplay),
+    ),
     SliverToBoxAdapter(
       child: SettingsGroup(
         connected: true,
@@ -1407,9 +1423,9 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         ],
       ),
     ),
-  ];
-
-  List<Widget> _gestureSlivers() => [
+    SliverToBoxAdapter(
+      child: SettingsSectionHeader(title: context.l10n.librarySectionGestures),
+    ),
     SliverToBoxAdapter(
       child: SettingsGroup(
         connected: true,
