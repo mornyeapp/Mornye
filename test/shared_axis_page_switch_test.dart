@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/shared_axis_page_switch.dart';
 
 const _motion = AppMotionSpec(Duration(milliseconds: 300), Curves.easeOut);
@@ -200,8 +201,23 @@ void main() {
     expect(built, [2]);
   });
 
-  testWidgets('a tablet scrolls to the page as before', (tester) async {
+  testWidgets('a Material tablet switches without the page between', (
+    tester,
+  ) async {
     await pump(tester, view: const Size(800, 1200));
+    go(2);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 50));
+    expect(opacity(tester), lessThan(1));
+    await tester.pumpAndSettle();
+    expect(controller.page, 2);
+    expect(built, isNot(contains(1)));
+  });
+
+  testWidgets('a TV scrolls to the page as before', (tester) async {
+    debugAndroidTvOverride = true;
+    addTearDown(() => debugAndroidTvOverride = null);
+    await pump(tester, view: const Size(960, 540));
     go(2);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 150));

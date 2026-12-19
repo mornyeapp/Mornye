@@ -9,6 +9,7 @@ import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/music_player_service.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
@@ -20,6 +21,8 @@ import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart'
     show showLinkDevicesSheet;
 import 'package:mornye/widgets/output_waves_glyph.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 enum _OutputChoice { system, cast, otherCast, disconnect, linkDevices }
 
@@ -267,11 +270,27 @@ class _AudioOutputButtonState extends State<AudioOutputButton> {
 
   /// [computer] while the paired computer plays in this phone's place.
   Widget _iconButton(BuildContext context, {bool computer = false}) {
-    final icon = computer
+    Widget icon = computer
         ? const Icon(Icons.computer)
         : _output.connected
         ? const Icon(Icons.cast_connected)
         : systemOutputGlyph(context);
+    if (materialRefreshedLayout(context)) {
+      // Material eases from one output's glyph to the next.
+      final swap = AppMotion.effectsFast(
+        context,
+        const AppMotionSpec(Duration.zero, Curves.linear),
+      );
+      icon = AnimatedSwitcher(
+        duration: swap.duration,
+        switchInCurve: swap.curve,
+        switchOutCurve: swap.leaving,
+        child: KeyedSubtree(
+          key: ValueKey((computer, _output.connected)),
+          child: symbolIconWidget(icon),
+        ),
+      );
+    }
     if (widget.backgroundColor case final background?) {
       return ExpressiveIconButton(
         tooltip: context.l10n.nowPlayingAudioOutput,

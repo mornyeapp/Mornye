@@ -28,6 +28,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
@@ -252,6 +253,55 @@ void main() {
       });
     }
   }
+
+  testWidgets('the lyrics options button eases into its open fill', (
+    tester,
+  ) async {
+    final metadata = _Lyrics(_lyrics);
+    addTearDown(metadata.dispose);
+    await tester.pumpWidget(
+      _app(
+        mornye: false,
+        overrides: [
+          initialSettingsProvider.overrideWithValue(
+            const AppSettings(lyricsAiModel: 'gpt-4.1-mini'),
+          ),
+          lyricsAiKeyStoreProvider.overrideWithValue(
+            MemoryLyricsAiKeyStore({'openai': 'sk-test-1234'}),
+          ),
+          lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+        ],
+        home: Scaffold(
+          body: Center(
+            child: LyricsOptionsButton(
+              metadata: metadata,
+              colorScheme: const ColorScheme.dark(),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final options = find.byKey(const ValueKey('lyrics-language-options'));
+    double fill() => tester
+        .widget<IconButton>(
+          find.descendant(of: options, matching: find.byType(IconButton)),
+        )
+        .style!
+        .backgroundColor!
+        .resolve({})!
+        .a;
+    expect(fill(), moreOrLessEquals(0.16, epsilon: 0.01));
+
+    await tester.tap(options);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    // Midway between the resting veil and the open fill.
+    expect(fill(), allOf(greaterThan(0.17), lessThan(0.84)));
+    await tester.pumpAndSettle();
+    expect(fill(), moreOrLessEquals(0.85, epsilon: 0.01));
+    expect(tester.takeException(), isNull);
+  });
 
   for (final mornye in [false, true]) {
     testWidgets('lyrics options honor accessible navigation opt-in ($mornye)', (
@@ -613,6 +663,13 @@ void main() {
             scrollable: find.byType(Scrollable).last,
           );
           await tester.tap(german);
+          if (!mornye) {
+            await tester.pump();
+            await tester.pump(const Duration(milliseconds: 16));
+            // The check moves to the language before the sheet closes.
+            expect(tester.widget<AppSheetOption>(german).selected, isTrue);
+            expect(requests, isEmpty);
+          }
         } else {
           // The language from settings needs no sheet.
           await tester.tap(find.text('Translate to Deutsch'));

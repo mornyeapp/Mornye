@@ -14,10 +14,12 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
     show desktopPlainRule;
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/output_waves_glyph.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 
 /// The drag handle shown at the top of every modal sheet.
@@ -452,6 +454,9 @@ class AppChoice<T> {
 
 /// A single-choice sheet: tapping a row reports its value through
 /// [onSelected], then closes the sheet. [bottomSpacing] of 0 adds no gap.
+///
+/// On a Material phone the check moves to the row picked and the sheet
+/// closes once it has, one effects beat later; taps meanwhile wait.
 Future<void> showAppChoiceSheet<T>({
   required BuildContext context,
   required String title,
@@ -464,34 +469,78 @@ Future<void> showAppChoiceSheet<T>({
   context: context,
   title: title,
   subtitle: subtitle,
-  builder: (sheetContext, controller) => SingleChildScrollView(
+  builder: (sheetContext, controller) => _AppChoiceSheetBody<T>(
     controller: controller,
+    selected: selected,
+    choices: choices,
+    onSelected: onSelected,
+    bottomSpacing: bottomSpacing,
+  ),
+);
+
+class _AppChoiceSheetBody<T> extends StatefulWidget {
+  const _AppChoiceSheetBody({
+    required this.controller,
+    required this.selected,
+    required this.choices,
+    required this.onSelected,
+    required this.bottomSpacing,
+  });
+
+  final ScrollController controller;
+  final T selected;
+  final List<AppChoice<T>> choices;
+  final ValueChanged<T> onSelected;
+  final double bottomSpacing;
+
+  @override
+  State<_AppChoiceSheetBody<T>> createState() => _AppChoiceSheetBodyState<T>();
+}
+
+class _AppChoiceSheetBodyState<T> extends State<_AppChoiceSheetBody<T>>
+    with SingleTickerProviderStateMixin, SheetChoiceSettle {
+  /// The row checked: the caller's choice, then the one picked.
+  late T _shown = widget.selected;
+
+  void _choose(T value) => settleThen(() {
+    widget.onSelected(value);
+    Navigator.pop(context);
+  }, show: () => _shown = value);
+
+  @override
+  void didUpdateWidget(_AppChoiceSheetBody<T> oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.selected != oldWidget.selected && !choiceSettling) {
+      _shown = widget.selected;
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => SingleChildScrollView(
+    controller: widget.controller,
     child: Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         AppSheetOptions(
           children: [
-            for (final choice in choices)
+            for (final choice in widget.choices)
               AppSheetOption.choice(
                 leading: AppIcon(choice.icon),
                 title: Text(choice.title),
                 subtitle: choice.subtitle == null
                     ? null
                     : Text(choice.subtitle!),
-                selected: choice.value == selected,
-                onTap: () {
-                  onSelected(choice.value);
-                  Navigator.pop(sheetContext);
-                },
+                selected: choice.value == _shown,
+                onTap: () => _choose(choice.value),
               ),
           ],
         ),
-        if (bottomSpacing > 0) SizedBox(height: bottomSpacing),
+        if (widget.bottomSpacing > 0) SizedBox(height: widget.bottomSpacing),
       ],
     ),
-  ),
-);
+  );
+}
 
 /// Adaptive surface for sheets which already supply their own header/layout.
 ///
@@ -786,13 +835,20 @@ class AppSheetOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // A phone keeps the check's place, so it eases in and out with a pick.
     final trailing = _isChoice
-        ? selected == true
+        ? materialPhoneLayout(context)
+              ? SettingsChoiceMark(selected: selected == true)
+              : selected == true
               ? AppIcon(Icons.check, color: scheme.primary)
               : null
         : this.trailing;
     if (!context.isMornye) {
-      return ListTile(
+      // On a phone the option's box, or the option alone, gives under a
+      // press, as a settings row does.
+      final live = enabled && onTap != null;
+      final boxPress = settingsRowPress(context);
+      final tile = ListTile(
         title: this.title,
         subtitle: subtitle,
         leading: leading == null ? null : symbolIconWidget(leading!),
@@ -810,6 +866,14 @@ class AppSheetOption extends StatelessWidget {
         selected: selected ?? false,
         selectedColor: scheme.onSurface,
       );
+      if (boxPress != null) {
+        return PressTracker(
+          enabled: live,
+          onHighlightChanged: boxPress,
+          child: tile,
+        );
+      }
+      return PhonePressGive(enabled: live, child: tile);
     }
     // Annotated on the title so it merges into the option's button node.
     final title = selected == null

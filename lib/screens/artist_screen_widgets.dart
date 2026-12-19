@@ -540,33 +540,44 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 // as on the collection headers.
                 if (!isSelectionMode) ...[
                   const SizedBox(height: 16),
-                  Row(
-                    spacing: 8,
-                    children: [
-                      if (hasDiscography)
-                        Expanded(
-                          child: HeaderFilledButton(
-                            icon: Icons.download_rounded,
-                            label: context.l10n.discographyDownload,
-                            onPressed: () => _showDiscographyOptions(
-                              context,
-                              colorScheme,
-                              albums,
+                  // A wide screen keeps the row at a collection header's
+                  // Play row width instead of stretching the action.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: materialWideLayout(context)
+                          ? 460
+                          : double.infinity,
+                    ),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        if (hasDiscography)
+                          Expanded(
+                            child: HeaderFilledButton(
+                              icon: Icons.download_rounded,
+                              label: context.l10n.discographyDownload,
+                              onPressed: () => _showDiscographyOptions(
+                                context,
+                                colorScheme,
+                                albums,
+                              ),
                             ),
                           ),
+                        HeaderCircleButton(
+                          icon: isFavoriteArtist
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          selected: isFavoriteArtist,
+                          iconColor: isFavoriteArtist
+                              ? headerScheme.error
+                              : null,
+                          tooltip: isFavoriteArtist
+                              ? context.l10n.artistOptionRemoveFromFavorites
+                              : context.l10n.artistOptionAddToFavorites,
+                          onPressed: () => _toggleFavoriteArtist(context),
                         ),
-                      HeaderCircleButton(
-                        icon: isFavoriteArtist
-                            ? Icons.favorite
-                            : Icons.favorite_border,
-                        selected: isFavoriteArtist,
-                        iconColor: isFavoriteArtist ? headerScheme.error : null,
-                        tooltip: isFavoriteArtist
-                            ? context.l10n.artistOptionRemoveFromFavorites
-                            : context.l10n.artistOptionAddToFavorites,
-                        onPressed: () => _toggleFavoriteArtist(context),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ],
@@ -795,19 +806,19 @@ extension _ArtistScreenSections on _ArtistScreenState {
     final history = _historySnapshot.historyFor(tracks);
     const tracksPerPage = 5;
     final pageCount = (tracks.length / tracksPerPage).ceil();
-    // A Material phone or computer joins a page's rows into one connected
-    // list, 2dp apart; a tablet lists plain rows, as Mornye does.
-    final phone = materialPhoneLayout(context);
-    final joined = !context.isMornye && (isDesktopPlatform || phone);
+    // The Material style joins a page's rows into one connected list, 2dp
+    // apart; Mornye lists plain rows.
+    final joined = materialRefreshedLayout(context);
     final rowGap = joined ? 2.0 : 0.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          // A phone's heading sits on the page margin, as its shelves'.
+          // A touch screen's heading sits on the page margin, as its
+          // shelves'.
           padding: EdgeInsetsDirectional.fromSTEB(
-            joined && !phone ? connectedRunTitleInset : 16,
+            joined && isDesktopPlatform ? connectedRunTitleInset : 16,
             24,
             16,
             12,
@@ -890,12 +901,9 @@ extension _ArtistScreenSections on _ArtistScreenState {
     bool first = false,
     bool last = false,
   }) {
-    // A filled row of a connected list on a Material phone or computer;
-    // Mornye and Material tablet rows are plain.
-    final joined =
-        !context.isMornye &&
-        (isDesktopPlatform || materialPhoneLayout(context)) &&
-        !compact;
+    // A filled row of a connected list in the Material style; Mornye rows
+    // are plain.
+    final joined = materialRefreshedLayout(context) && !compact;
     final materialPhone = !context.isMornye && !isDesktopPlatform;
     return Consumer(
       builder: (context, ref, child) {
@@ -1494,112 +1502,145 @@ extension _ArtistScreenSections on _ArtistScreenState {
       context,
       const AppMotionSpec(Duration(milliseconds: 200), Curves.linear),
     );
+    void onTap() {
+      final kind = isDesktopPlatform
+          ? desktopClickKind()
+          : DesktopClick.replace;
+      if (isDesktopPlatform &&
+          (isSelectionMode || kind != DesktopClick.replace)) {
+        applyDesktopClick(
+          album.id,
+          kind == DesktopClick.replace ? DesktopClick.toggle : kind,
+          kind == DesktopClick.extend
+              ? sectionAlbums.map((album) => album.id).toList()
+              : const [],
+        );
+      } else if (isSelectionMode) {
+        toggleSelection(album.id);
+      } else {
+        _navigateToAlbum(album);
+      }
+    }
+
+    void onLongPress() {
+      if (!isSelectionMode) {
+        enterSelectionMode(album.id);
+      }
+    }
+
+    final tile = _buildAlbumCardTile(
+      context,
+      album,
+      colorScheme,
+      isSelected: isSelected,
+      tileSize: tileSize,
+      sectionHeight: sectionHeight,
+      showTypeBadge: showTypeBadge,
+      selectionTint: selectionTint,
+    );
+
     return Semantics(
       button: true,
       selected: isSelectionMode && isSelected,
       label: showsSelectionBar
           ? context.l10n.a11ySelectAlbum(album.name)
           : context.l10n.a11yOpenAlbum(album.name),
-      child: GestureDetector(
-        onTap: () {
-          final kind = isDesktopPlatform
-              ? desktopClickKind()
-              : DesktopClick.replace;
-          if (isDesktopPlatform &&
-              (isSelectionMode || kind != DesktopClick.replace)) {
-            applyDesktopClick(
-              album.id,
-              kind == DesktopClick.replace ? DesktopClick.toggle : kind,
-              kind == DesktopClick.extend
-                  ? sectionAlbums.map((album) => album.id).toList()
-                  : const [],
-            );
-          } else if (isSelectionMode) {
-            toggleSelection(album.id);
-          } else {
-            _navigateToAlbum(album);
-          }
-        },
-        onLongPress: () {
-          if (!isSelectionMode) {
-            enterSelectionMode(album.id);
-          }
-        },
-        child: Container(
-          width: tileSize,
-          height: sectionHeight,
-          margin: EdgeInsets.symmetric(
-            horizontal: _isMaterialPhone(context) ? _materialShelfGap / 2 : 4,
-          ),
-          child: MornyeZoomSource(
-            radius: _albumCoverRadius(context),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                SizedBox.square(
-                  dimension: tileSize,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _ArtistAlbumCover(
-                        album: album,
-                        size: tileSize,
-                        enabled: !isSelectionMode,
-                      ),
-                      DesktopCoverHover(
-                        borderRadius: BorderRadius.circular(
-                          _albumCoverRadius(context),
-                        ),
-                      ),
-                      if (isSelected || showsSelectionBar)
-                        Positioned.fill(
-                          child: AnimatedContainer(
-                            duration: selectionTint.duration,
-                            curve: selectionTint.curve,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(
-                                _albumCoverRadius(context),
-                              ),
-                              color: isSelected
-                                  ? colorScheme.primary.withValues(alpha: 0.3)
-                                  : Colors.black.withValues(alpha: 0.1),
-                              border: isSelected
-                                  ? Border.all(
-                                      color: colorScheme.primary,
-                                      width: 3,
-                                    )
-                                  : null,
-                            ),
-                          ),
-                        ),
-                      if (showsSelectionBar)
-                        PositionedDirectional(
-                          top: 8,
-                          end: 8,
-                          child: AnimatedSelectionCheckbox(
-                            selected: isSelected,
-                            colorScheme: colorScheme,
-                            size: 28,
-                            unselectedColor: colorScheme.surface.withValues(
-                              alpha: 0.9,
-                            ),
-                          ),
-                        ),
-                      if (showTypeBadge && !_isMaterialPhone(context))
-                        _ArtistAlbumTypeBadge(album: album),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Expanded(
-                  child: _ArtistAlbumCaption(
+      // A phone's tile gives under a press, as Home's shelf tiles do.
+      child: PhonePressable(
+        builder: (context, pressed) => pressed == null
+            ? GestureDetector(
+                onTap: onTap,
+                onLongPress: onLongPress,
+                child: tile,
+              )
+            : ShelfTileInk(
+                onTap: onTap,
+                onLongPress: onLongPress,
+                onHighlightChanged: pressed,
+                borderRadius: BorderRadius.circular(_albumCoverRadius(context)),
+                child: tile,
+              ),
+      ),
+    );
+  }
+
+  Widget _buildAlbumCardTile(
+    BuildContext context,
+    ArtistAlbum album,
+    ColorScheme colorScheme, {
+    required bool isSelected,
+    required double tileSize,
+    required double sectionHeight,
+    required bool showTypeBadge,
+    required AppMotionSpec selectionTint,
+  }) {
+    return Container(
+      width: tileSize,
+      height: sectionHeight,
+      margin: EdgeInsets.symmetric(
+        horizontal: _isMaterialPhone(context) ? _materialShelfGap / 2 : 4,
+      ),
+      child: MornyeZoomSource(
+        radius: _albumCoverRadius(context),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox.square(
+              dimension: tileSize,
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _ArtistAlbumCover(
                     album: album,
-                    showType: showTypeBadge,
+                    size: tileSize,
+                    enabled: !isSelectionMode,
                   ),
-                ),
-              ],
+                  DesktopCoverHover(
+                    borderRadius: BorderRadius.circular(
+                      _albumCoverRadius(context),
+                    ),
+                  ),
+                  if (isSelected || showsSelectionBar)
+                    Positioned.fill(
+                      child: AnimatedContainer(
+                        duration: selectionTint.duration,
+                        curve: selectionTint.curve,
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(
+                            _albumCoverRadius(context),
+                          ),
+                          color: isSelected
+                              ? colorScheme.primary.withValues(alpha: 0.3)
+                              : Colors.black.withValues(alpha: 0.1),
+                          border: isSelected
+                              ? Border.all(color: colorScheme.primary, width: 3)
+                              : null,
+                        ),
+                      ),
+                    ),
+                  if (showsSelectionBar)
+                    PositionedDirectional(
+                      top: 8,
+                      end: 8,
+                      child: AnimatedSelectionCheckbox(
+                        selected: isSelected,
+                        colorScheme: colorScheme,
+                        size: 28,
+                        unselectedColor: colorScheme.surface.withValues(
+                          alpha: 0.9,
+                        ),
+                      ),
+                    ),
+                  if (showTypeBadge && !_isMaterialPhone(context))
+                    _ArtistAlbumTypeBadge(album: album),
+                ],
+              ),
             ),
-          ),
+            const SizedBox(height: 8),
+            Expanded(
+              child: _ArtistAlbumCaption(album: album, showType: showTypeBadge),
+            ),
+          ],
         ),
       ),
     );

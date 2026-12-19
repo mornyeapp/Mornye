@@ -531,6 +531,54 @@ extension _HomeTabExploreUI on _HomeTabState {
 
     final colorScheme = Theme.of(context).colorScheme;
 
+    if (materialRefreshedLayout(context)) {
+      // The song menu's frame: the song, then its two actions as rows.
+      showAppModalBottomSheet<void>(
+        context: context,
+        useRootNavigator: true,
+        builder: (context) => SongActionSheet(
+          header: SongSheetHeader(
+            title: item.name,
+            explicit: item.explicit == true,
+            coverUrl: item.coverUrl,
+            wrapCover: (cover) => DownloadableCover(
+              coverUrl: item.coverUrl,
+              baseName: '${item.artists} - ${item.name}',
+              child: cover,
+            ),
+            artist: ClickableArtistName(
+              artistName: item.artists,
+              coverUrl: item.coverUrl,
+              extensionId: item.providerId,
+            ),
+          ),
+          groups: [
+            [
+              SettingsItem(
+                icon: Icons.download_outlined,
+                title: context.l10n.downloadTitle,
+                showChevron: false,
+                onTap: () {
+                  Navigator.pop(context);
+                  _handleExploreTrackPrimaryAction(item);
+                },
+              ),
+              SettingsItem(
+                icon: Icons.album_outlined,
+                title: context.l10n.homeGoToAlbum,
+                showChevron: false,
+                onTap: () {
+                  Navigator.pop(context);
+                  openAlbum();
+                },
+              ),
+            ],
+          ],
+        ),
+      );
+      return;
+    }
+
     showAppModalBottomSheet<void>(
       context: context,
       useRootNavigator: true,

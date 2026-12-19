@@ -34,7 +34,7 @@ import 'package:mornye/widgets/mornye_bar_anchor.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialPhoneLayout, materialRefreshedLayout;
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
@@ -549,18 +549,18 @@ class AlbumDetailHeader extends StatelessWidget {
     }
 
     // The list passes under a refreshed Material bar, which frosts it.
-    final phone = material && materialRefreshedLayout(context);
+    final seeThrough = material && materialRefreshedLayout(context);
     Widget appBar({bool docked = false}) => SliverAppBar(
       expandedHeight: headerHeight,
       pinned: true,
       stretch: true,
       // Material: the page colour, so no tinted hairline shows where the
       // faded backdrop meets the list.
-      backgroundColor: phone
+      backgroundColor: seeThrough
           ? Colors.transparent
           : backgroundColor ?? (material ? pageColor : headerScheme.surface),
       surfaceTintColor: Colors.transparent,
-      scrolledUnderElevation: phone ? 0 : null,
+      scrolledUnderElevation: seeThrough ? 0 : null,
       title: headerToolbarTitle(
         showTitleListenable,
         showTitleInAppBar,
@@ -620,7 +620,7 @@ class AlbumDetailHeader extends StatelessWidget {
           );
 
           // The bar's own fade takes the backdrop away as it docks, so the
-          // list shows under a phone's bar.
+          // list shows under the bar.
           final space = FlexibleSpaceBar(
             collapseMode: CollapseMode.pin,
             background: Stack(
@@ -702,7 +702,7 @@ class AlbumDetailHeader extends StatelessWidget {
             ),
             stretchModes: const [StretchMode.zoomBackground],
           );
-          if (!phone) return space;
+          if (!seeThrough) return space;
           return FrostedBarSpace(
             color: backgroundColor ?? pageColor,
             child: space,
@@ -754,7 +754,7 @@ class AlbumDetailHeader extends StatelessWidget {
   }
 }
 
-/// Holds a Material phone page's entrance at its start until its header can
+/// Holds a Material page's entrance at its start until its header can
 /// show whole: the cover (at [detailHeaderCoverCacheWidth]), its blurred
 /// backdrop (at [metadataBackdropCacheExtent]) and the colours from it.
 /// Otherwise the page slides in empty and they pop in together a moment
@@ -783,7 +783,7 @@ class _CoverEntranceHoldState extends State<_CoverEntranceHold> {
     if (_checked) return;
     _checked = true;
     final source = widget.source;
-    if (source == null || !materialPhoneLayout(context)) return;
+    if (source == null || !materialRefreshedLayout(context)) return;
     if (isHttpCoverUrl(source) || coverFilePath(source) == null) return;
     final Object? route = ModalRoute.of(context);
     if (route is! SteadyStartRoute) return;
@@ -1634,8 +1634,8 @@ class HeaderCircleButton extends ConsumerWidget {
       onPressed: onPressed,
       icon: selected == null
           ? glyph
-          // A phone's heart grows past its size as it fills.
-          : materialPhoneLayout(context)
+          // A Material heart grows past its size as it fills.
+          : materialRefreshedLayout(context)
           ? GlyphSwap(
               value: selected,
               kind: selected! ? GlyphSwapKind.love : GlyphSwapKind.settle,

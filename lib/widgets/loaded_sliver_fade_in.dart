@@ -1,7 +1,8 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// How far into its fade loaded content starts, so the frame that drops the
 /// skeleton already shows the content: one frame at 60 Hz.
@@ -15,7 +16,7 @@ const loadedFadeFirstFrame = Duration(milliseconds: 16);
 /// on the effects spring of the app's style.
 /// Content already there on the first build, later rebuilds and scrolling
 /// never fade, and nothing staggers. Reduced motion and a false [enabled]
-/// cut. Hit testing does not wait for the fade. On a Material phone the
+/// cut. Hit testing does not wait for the fade. In the Material style the
 /// skeleton stays painted under the content until the fade ends.
 class LoadedSliverFadeIn extends StatefulWidget {
   const LoadedSliverFadeIn({
@@ -44,7 +45,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     ..addStatusListener(_settled);
   late Animation<double> _opacity = _controller;
 
-  /// A Material phone's skeleton, kept under the content while it fades in.
+  /// A Material skeleton, kept under the content while it fades in.
   Widget? _skeleton;
   late Animation<double> _skeletonOpacity = _controller;
   static const _skeletonKey = ValueKey('skeleton');
@@ -70,7 +71,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     final motion = AppMotion.effects(context, LoadedSliverFadeIn._fallback);
     _controller.duration = motion.duration;
     _opacity = _controller.drive(CurveTween(curve: motion.curve));
-    if (materialPhoneLayout(context)) {
+    if (materialRefreshedLayout(context)) {
       // The rows fade in over their skeleton, which leaves as 1 - c * c, so
       // the run fills both draw dim by at most 15% instead of blinking out.
       _skeleton = oldWidget.sliver;
@@ -92,7 +93,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
 
   @override
   Widget build(BuildContext context) {
-    if (!materialPhoneLayout(context)) {
+    if (!materialRefreshedLayout(context)) {
       return SliverFadeTransition(opacity: _opacity, sliver: widget.sliver);
     }
     // Keyed, so the skeleton keeps its shimmer when it moves under the

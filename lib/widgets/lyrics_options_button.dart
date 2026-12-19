@@ -13,6 +13,7 @@ import 'package:mornye/services/lyrics_ai_client.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/lyrics_translation_languages.dart';
 import 'package:mornye/services/network_storage_service.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/logger.dart';
@@ -30,6 +31,7 @@ import 'package:mornye/widgets/lyrics_options_activity.dart';
 import 'package:mornye/widgets/lyrics_size_setting.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
+import 'package:mornye/widgets/sheet_choice_settle.dart';
 
 final _log = AppLogger('LyricsOptions');
 
@@ -66,11 +68,46 @@ Future<String?> showLyricsLanguagePicker(
   context: context,
   title: title,
   subtitle: subtitle,
-  builder: (sheetContext, controller) {
+  builder: (sheetContext, controller) => _LyricsLanguageList(
+    controller: controller,
+    selected: selected,
+    appDefaultLabel: appDefaultLabel,
+  ),
+);
+
+/// The language rows. In the Material style the check moves to the row
+/// picked before the sheet closes.
+class _LyricsLanguageList extends StatefulWidget {
+  const _LyricsLanguageList({
+    required this.controller,
+    required this.selected,
+    required this.appDefaultLabel,
+  });
+
+  final ScrollController controller;
+  final String selected;
+  final String? appDefaultLabel;
+
+  @override
+  State<_LyricsLanguageList> createState() => _LyricsLanguageListState();
+}
+
+class _LyricsLanguageListState extends State<_LyricsLanguageList>
+    with SingleTickerProviderStateMixin, SheetChoiceSettle {
+  late String _selected = widget.selected;
+
+  void _choose(String code) => settleThen(
+    () => Navigator.pop(context, code),
+    show: () => _selected = code,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final appDefaultLabel = widget.appDefaultLabel;
     final offset = appDefaultLabel == null ? 0 : 1;
     final count = lyricsTranslationLanguages.length + offset;
     return ListView.builder(
-      controller: controller,
+      controller: widget.controller,
       padding: const EdgeInsets.only(bottom: 16),
       itemCount: count,
       itemBuilder: (context, index) {
@@ -83,8 +120,8 @@ Future<String?> showLyricsLanguagePicker(
           child: language == null
               ? AppSheetOption.choice(
                   title: Text(appDefaultLabel!),
-                  selected: selected.isEmpty,
-                  onTap: () => Navigator.pop(sheetContext, ''),
+                  selected: _selected.isEmpty,
+                  onTap: () => _choose(''),
                 )
               : AppSheetOption.choice(
                   key: ValueKey('lyrics-language-${language.code}'),
@@ -92,14 +129,14 @@ Future<String?> showLyricsLanguagePicker(
                   subtitle: language.nativeName == language.englishName
                       ? null
                       : Text(language.englishName),
-                  selected: language.code == selected,
-                  onTap: () => Navigator.pop(sheetContext, language.code),
+                  selected: language.code == _selected,
+                  onTap: () => _choose(language.code),
                 ),
         );
       },
     );
-  },
-);
+  }
+}
 
 /// The player's lyrics menu: pronunciation and translation toggles, AI
 /// translation once a provider is set up, and the timing of synced lyrics.
@@ -288,11 +325,10 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     if (!language && !timing) {
       return canEdit ? _editButton(context) : null;
     }
-    final colorScheme = widget.colorScheme;
-    final foreground = _open ? colorScheme.surface : colorScheme.onSurface;
     final percent = ((job?.progress ?? 0) * 100).round();
-    return Builder(
-      builder: (buttonContext) => AppIconButton.filledTonal(
+    return _openTint(
+      context,
+      (buttonContext, foreground, background) => AppIconButton.filledTonal(
         // Without language choices the menu holds timing (and editing), so
         // a language glyph would mislead.
         key: ValueKey(language ? 'lyrics-language-options' : 'lyrics-options'),
@@ -317,9 +353,7 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
             : const AppIcon.adaptive(Icons.tune_rounded),
         style: IconButton.styleFrom(
           foregroundColor: foreground,
-          backgroundColor: colorScheme.onSurface.withValues(
-            alpha: _open ? 0.85 : 0.16,
-          ),
+          backgroundColor: background,
         ),
         onPressed: () => _showMenu(
           buttonContext,
@@ -338,20 +372,50 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
   }
 
   /// The button alone when editing is the only option, as for plain lyrics.
-  Widget _editButton(BuildContext context) {
-    final colorScheme = widget.colorScheme;
-    final foreground = _open ? colorScheme.surface : colorScheme.onSurface;
-    return AppIconButton.filledTonal(
+  Widget _editButton(BuildContext context) => _openTint(
+    context,
+    (context, foreground, background) => AppIconButton.filledTonal(
       key: const ValueKey('lyrics-edit'),
       tooltip: context.l10n.lyricsEditTitle,
       icon: const AppIcon.adaptive(Icons.edit_note),
       style: IconButton.styleFrom(
         foregroundColor: foreground,
-        backgroundColor: colorScheme.onSurface.withValues(
-          alpha: _open ? 0.85 : 0.16,
-        ),
+        backgroundColor: background,
       ),
       onPressed: _edit,
+    ),
+  );
+
+  /// The button's glyph and fill: a light veil at rest, nearly solid while
+  /// its menu or editor is open. Material eases between the two.
+  Widget _openTint(
+    BuildContext context,
+    Widget Function(BuildContext context, Color foreground, Color background)
+    builder,
+  ) {
+    final colorScheme = widget.colorScheme;
+    if (!materialRefreshedLayout(context)) {
+      return Builder(
+        builder: (context) => builder(
+          context,
+          _open ? colorScheme.surface : colorScheme.onSurface,
+          colorScheme.onSurface.withValues(alpha: _open ? 0.85 : 0.16),
+        ),
+      );
+    }
+    final motion = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: _open ? 1 : 0),
+      duration: motion.duration,
+      curve: motion.curve,
+      builder: (context, open, _) => builder(
+        context,
+        Color.lerp(colorScheme.onSurface, colorScheme.surface, open)!,
+        colorScheme.onSurface.withValues(alpha: 0.16 + 0.69 * open),
+      ),
     );
   }
 

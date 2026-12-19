@@ -820,12 +820,12 @@ class AppSliverHeader extends StatelessWidget {
           centerTitle: false,
           titleSpacing: leading == null ? contentMargin : 0,
           title: ExcludeSemantics(
-            child: MarkTitle(
+            child: _WordWhileLatching(
               progress: progress,
               // A wide window's rail or sidebar already carries the app;
               // there the word arrives alone.
               mark: markTitle != null && materialPhoneLayout(context),
-              child: Text(
+              word: Text(
                 markTitle ?? title,
                 style: wordStyle,
                 maxLines: 1,
@@ -930,6 +930,63 @@ class AppSliverHeader extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The bar's [MarkTitle]. Without the mark nothing is painted at rest, so the
+/// word leaves the tree there and the large line is the page's one title.
+class _WordWhileLatching extends StatefulWidget {
+  const _WordWhileLatching({
+    required this.progress,
+    required this.mark,
+    required this.word,
+  });
+
+  final Animation<double> progress;
+  final bool mark;
+  final Text word;
+
+  @override
+  State<_WordWhileLatching> createState() => _WordWhileLatchingState();
+}
+
+class _WordWhileLatchingState extends State<_WordWhileLatching> {
+  late bool _moved = widget.progress.value > 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.progress.addListener(_follow);
+  }
+
+  @override
+  void didUpdateWidget(_WordWhileLatching oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.progress, oldWidget.progress)) return;
+    oldWidget.progress.removeListener(_follow);
+    widget.progress.addListener(_follow);
+    _moved = widget.progress.value > 0;
+  }
+
+  @override
+  void dispose() {
+    widget.progress.removeListener(_follow);
+    super.dispose();
+  }
+
+  void _follow() {
+    final moved = widget.progress.value > 0;
+    if (moved != _moved) setState(() => _moved = moved);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.mark && !_moved) return const SizedBox.shrink();
+    return MarkTitle(
+      progress: widget.progress,
+      mark: widget.mark,
+      child: widget.word,
     );
   }
 }

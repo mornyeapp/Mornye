@@ -129,19 +129,21 @@ void main() {
     final controller = ScrollController();
     addTearDown(controller.dispose);
     await tester.pumpWidget(_app(mark: false, controller: controller));
-    final latch = tester.widget<MarkTitle>(find.byType(MarkTitle));
-    expect(latch.mark, isFalse);
-    expect(
-      find.descendant(of: find.byType(MarkTitle), matching: find.text(_title)),
-      findsOneWidget,
-    );
-    expect(_progress(tester), 0);
+    // Nothing shows in the row at rest, so the large line is the one title.
+    expect(find.byType(MarkTitle), findsNothing);
+    expect(find.text(_title), findsOneWidget);
     expect(_largeShown(tester), 1);
 
     controller.jumpTo(70);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
     await tester.pump(const Duration(milliseconds: 32));
+    final latch = tester.widget<MarkTitle>(find.byType(MarkTitle));
+    expect(latch.mark, isFalse);
+    expect(
+      find.descendant(of: find.byType(MarkTitle), matching: find.text(_title)),
+      findsOneWidget,
+    );
     expect(_progress(tester), inExclusiveRange(0, 1));
     await _settle(tester);
     expect(_progress(tester), 1);
@@ -154,6 +156,13 @@ void main() {
           .map((node) => node.label),
       [_title],
     );
+
+    // Back at rest, the row's word leaves again.
+    controller.jumpTo(0);
+    await tester.pump();
+    await _settle(tester);
+    expect(find.byType(MarkTitle), findsNothing);
+    expect(find.text(_title), findsOneWidget);
     semantics.dispose();
   });
 
@@ -317,11 +326,12 @@ void main() {
       await tester.pumpWidget(_app(controller: controller));
       // The window's rail or sidebar carries the app; Home's row starts
       // empty and takes its name past the latch.
-      expect(tester.widget<MarkTitle>(find.byType(MarkTitle)).mark, isFalse);
-      expect(_progress(tester), 0);
+      expect(find.byType(MarkTitle), findsNothing);
+      expect(find.text(_word), findsNothing);
       controller.jumpTo(200);
       await tester.pump();
       await _settle(tester);
+      expect(tester.widget<MarkTitle>(find.byType(MarkTitle)).mark, isFalse);
       expect(_progress(tester), 1);
       expect(
         find.descendant(of: find.byType(MarkTitle), matching: find.text(_word)),

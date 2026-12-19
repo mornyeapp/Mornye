@@ -20,6 +20,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/song_action_sheet.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -30,6 +31,9 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_collection_action_policy.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
+
+export 'package:mornye/widgets/song_action_sheet.dart'
+    show SongActionSheet, SongSheetHeader;
 
 class TrackCollectionQuickActions extends ConsumerWidget {
   final Track track;
@@ -558,13 +562,21 @@ class _TrackOptionsSheet extends ConsumerWidget {
         ),
       ],
     ];
-    return SafeArea(
-      top: false,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          const AppSheetHandle(),
-          Padding(
+    // The refreshed sheet shows the song as its other song sheets do: two
+    // lines of title with the explicit mark.
+    final header = materialRefreshedLayout(context)
+        ? SongSheetHeader(
+            title: track.name,
+            explicit: track.explicit == true,
+            coverUrl: track.coverUrl,
+            artist: ClickableArtistName(
+              artistName: track.artistName,
+              artistId: track.artistId,
+              coverUrl: track.coverUrl,
+              extensionId: track.source,
+            ),
+          )
+        : Padding(
             padding: const EdgeInsets.fromLTRB(
               connectedRunTitleInset,
               8,
@@ -614,24 +626,11 @@ class _TrackOptionsSheet extends ConsumerWidget {
                 ),
               ],
             ),
-          ),
-          Flexible(
-            child: SingleChildScrollView(
-              controller: scrollController,
-              padding: EdgeInsets.only(bottom: context.tokens.gapLg),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final (index, rows) in groups.indexed) ...[
-                    if (index > 0) SizedBox(height: context.tokens.gapSm),
-                    SettingsGroup(connected: true, children: rows),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        ],
-      ),
+          );
+    return SongActionSheet(
+      header: header,
+      groups: groups,
+      scrollController: scrollController,
     );
   }
 

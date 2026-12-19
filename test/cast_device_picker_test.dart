@@ -11,6 +11,7 @@ import 'package:mornye/services/cast_output.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/cast_device_picker.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 
@@ -160,6 +161,19 @@ void main() {
       expect(find.byKey(const ValueKey('cast-stop')), findsNothing);
 
       await tester.tap(find.text('Kitchen'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      if (!mornye) {
+        // A phone shows the receiver checked before the sheet closes.
+        expect(
+          tester
+              .widget<AppSheetOption>(
+                find.widgetWithText(AppSheetOption, 'Kitchen'),
+              )
+              .selected,
+          isTrue,
+        );
+      }
       await tester.pumpAndSettle();
       expect(lastCall('connect'), {'deviceId': 'dlna:uuid-1'});
       expect(output.connected, isTrue);

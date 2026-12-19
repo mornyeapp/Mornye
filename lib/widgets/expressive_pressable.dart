@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Builds a surface that keeps its own ink: pass [onHighlightChanged] to
 /// its `InkWell`.
@@ -13,11 +18,12 @@ typedef ExpressivePressBuilder =
       ValueChanged<bool> onHighlightChanged,
     );
 
-/// A Material phone surface that gives a little under a press and springs
-/// back, and with [pressedShape] tightens its corners as a pressed button.
+/// A Material surface that gives a little under a press and springs back,
+/// and with [pressedShape] tightens its corners as a pressed button. On a
+/// phone, tablet or computer alike; a mouse click gives too.
 ///
 /// Nothing ticks at rest, and the press only repaints the surface. Reduced
-/// motion, Mornye, computers, tablets and TV keep the ink alone.
+/// motion, Mornye and TV keep the ink alone.
 class ExpressivePressable extends StatefulWidget {
   const ExpressivePressable({
     super.key,
@@ -28,8 +34,11 @@ class ExpressivePressable extends StatefulWidget {
     this.shape = const RoundedRectangleBorder(),
     this.pressedShape,
     this.pressedScale = defaultPressedScale,
+    this.pressedGive,
     this.tapBounce = true,
-  }) : builder = null;
+  }) : builder = null,
+       _tracks = false,
+       enabled = true;
 
   /// For a surface that builds its own `InkWell`: [builder] hands it the
   /// press, and the surface gives under it without a change of shape.
@@ -37,16 +46,42 @@ class ExpressivePressable extends StatefulWidget {
     super.key,
     required ExpressivePressBuilder this.builder,
     this.pressedScale = defaultPressedScale,
+    this.pressedGive,
     this.tapBounce = true,
   }) : child = null,
        onTap = null,
        onLongPress = null,
        color = null,
        shape = const RoundedRectangleBorder(),
-       pressedShape = null;
+       pressedShape = null,
+       _tracks = false,
+       enabled = true;
+
+  /// For a control whose ink is out of reach, such as a package button:
+  /// the press is read from the finger on [child], which keeps its taps.
+  const ExpressivePressable.tracking({
+    super.key,
+    required Widget this.child,
+    this.enabled = true,
+    this.pressedScale = defaultPressedScale,
+    this.pressedGive = defaultPressedGive,
+    this.tapBounce = true,
+  }) : builder = null,
+       onTap = null,
+       onLongPress = null,
+       color = null,
+       shape = const RoundedRectangleBorder(),
+       pressedShape = null,
+       _tracks = true;
 
   /// How far a pressed surface gives.
   static const defaultPressedScale = 0.97;
+
+  /// How far, in dp, a pressed control's longer side gives in all.
+  static const defaultPressedGive = 6.0;
+
+  /// The deepest a [pressedGive] goes, for the smallest controls.
+  static const smallestGiveScale = 0.9;
 
   final Widget? child;
   final ExpressivePressBuilder? builder;
@@ -66,18 +101,29 @@ class ExpressivePressable extends StatefulWidget {
   /// The scale under a press; 1 keeps the size.
   final double pressedScale;
 
+  /// When set, the surface's longer side gives this many dp under a press,
+  /// whatever its size (no deeper than [smallestGiveScale]), in place of
+  /// [pressedScale]: a wide row and a small chip then give alike.
+  final double? pressedGive;
+
   /// Whether a tap too quick to show still gives a little. Off for a
   /// surface that something opening out of it covers at once.
   final bool tapBounce;
+
+  /// For [ExpressivePressable.tracking]: false lets a disabled control stay.
+  final bool enabled;
+
+  final bool _tracks;
 
   @override
   State<ExpressivePressable> createState() => _ExpressivePressableState();
 }
 
-/// [ExpressivePressable.builder] on a Material phone. Elsewhere [builder]'s
-/// surface is built as it is, with no press, so its tree does not change.
+/// [ExpressivePressable.builder] in the refreshed Material look, on a phone,
+/// tablet or computer. In Mornye and on TV [builder]'s surface is built as
+/// it is, with no press, so its tree does not change.
 class PhonePressable extends StatelessWidget {
-  const PhonePressable({super.key, required this.builder});
+  const PhonePressable({super.key, required this.builder, this.pressedGive});
 
   final Widget Function(
     BuildContext context,
@@ -85,10 +131,146 @@ class PhonePressable extends StatelessWidget {
   )
   builder;
 
+  /// See [ExpressivePressable.pressedGive]; null keeps the default scale.
+  final double? pressedGive;
+
   @override
-  Widget build(BuildContext context) => materialPhoneLayout(context)
-      ? ExpressivePressable.builder(builder: builder)
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
+      ? ExpressivePressable.builder(pressedGive: pressedGive, builder: builder)
       : builder(context, null);
+}
+
+/// [ExpressivePressable.tracking] in the refreshed Material look, for a
+/// control that keeps its own ink. In Mornye and on TV [child] is returned
+/// as it is.
+class PhonePressGive extends StatelessWidget {
+  const PhonePressGive({
+    super.key,
+    required this.child,
+    this.enabled = true,
+    this.pressedGive = ExpressivePressable.defaultPressedGive,
+  });
+
+  final Widget child;
+
+  /// False for a disabled control, which does not give.
+  final bool enabled;
+  final double pressedGive;
+
+  @override
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
+      ? ExpressivePressable.tracking(
+          enabled: enabled,
+          pressedGive: pressedGive,
+          child: child,
+        )
+      : child;
+}
+
+/// Reports a finger held on [child] the way an `InkWell` reports its
+/// highlight, without taking part in the gesture arena: on after the tap
+/// delay, on and off at once for a quick tap, off once the finger leaves to
+/// scroll or lifts.
+class PressTracker extends StatefulWidget {
+  const PressTracker({
+    super.key,
+    required this.onHighlightChanged,
+    this.enabled = true,
+    required this.child,
+  });
+
+  final ValueChanged<bool>? onHighlightChanged;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  State<PressTracker> createState() => _PressTrackerState();
+}
+
+class _PressTrackerState extends State<PressTracker> {
+  int? _pointer;
+  Offset _origin = Offset.zero;
+  double _slop = kTouchSlop;
+  Timer? _delay;
+  bool _held = false;
+
+  void _report(bool pressed) => widget.onHighlightChanged?.call(pressed);
+
+  void _down(PointerDownEvent event) {
+    if (_pointer != null ||
+        !widget.enabled ||
+        widget.onHighlightChanged == null ||
+        (event.kind == PointerDeviceKind.mouse &&
+            event.buttons != kPrimaryButton)) {
+      return;
+    }
+    _pointer = event.pointer;
+    _origin = event.position;
+    _slop = computeHitSlop(
+      event.kind,
+      MediaQuery.maybeGestureSettingsOf(context),
+    );
+    // A mouse cannot mean a scroll, so its click presses at once.
+    if (event.kind == PointerDeviceKind.mouse) {
+      _held = true;
+      _report(true);
+      return;
+    }
+    _delay = Timer(kPressTimeout, () {
+      _delay = null;
+      _held = true;
+      _report(true);
+    });
+  }
+
+  void _move(PointerMoveEvent event) {
+    if (event.pointer != _pointer) return;
+    if ((event.position - _origin).distance > _slop) _end(tapped: false);
+  }
+
+  void _up(PointerUpEvent event) {
+    if (event.pointer == _pointer) _end(tapped: true);
+  }
+
+  void _cancel(PointerCancelEvent event) {
+    if (event.pointer == _pointer) _end(tapped: false);
+  }
+
+  void _end({required bool tapped}) {
+    final waiting = _delay?.isActive ?? false;
+    _delay?.cancel();
+    _delay = null;
+    _pointer = null;
+    if (waiting && tapped) {
+      // A tap quicker than the delay still shows as one.
+      _report(true);
+      _report(false);
+    } else if (_held) {
+      _report(false);
+    }
+    _held = false;
+  }
+
+  @override
+  void didUpdateWidget(PressTracker oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled && _pointer != null) _end(tapped: false);
+  }
+
+  @override
+  void dispose() {
+    _delay?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Listener(
+    onPointerDown: _down,
+    onPointerMove: _move,
+    onPointerUp: _up,
+    onPointerCancel: _cancel,
+    child: widget.child,
+  );
 }
 
 class _ExpressivePressableState extends State<ExpressivePressable>
@@ -107,7 +289,8 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   final _press = ProxyAnimation(kAlwaysDismissedAnimation);
 
   bool _moves(BuildContext context) =>
-      !MediaQuery.disableAnimationsOf(context) && materialPhoneLayout(context);
+      !MediaQuery.disableAnimationsOf(context) &&
+      materialRefreshedLayout(context);
 
   @override
   void didChangeDependencies() {
@@ -187,7 +370,13 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     final builder = widget.builder;
     final pressedShape = widget.pressedShape;
     final Widget surface;
-    if (builder != null) {
+    if (widget._tracks) {
+      surface = PressTracker(
+        enabled: widget.enabled,
+        onHighlightChanged: _onHighlightChanged,
+        child: widget.child!,
+      );
+    } else if (builder != null) {
       // Its ink paints here, inside the scale, in the text style around it.
       surface = Material(
         type: MaterialType.transparency,
@@ -214,6 +403,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
       child: _PressScale(
         press: _press,
         pressedScale: widget.pressedScale,
+        pressedGive: widget.pressedGive,
         child: surface,
       ),
     );
@@ -225,15 +415,17 @@ class _PressScale extends SingleChildRenderObjectWidget {
   const _PressScale({
     required this.press,
     required this.pressedScale,
+    required this.pressedGive,
     super.child,
   });
 
   final Animation<double> press;
   final double pressedScale;
+  final double? pressedGive;
 
   @override
   _RenderPressScale createRenderObject(BuildContext context) =>
-      _RenderPressScale(press, pressedScale);
+      _RenderPressScale(press, pressedScale, pressedGive);
 
   @override
   void updateRenderObject(
@@ -242,12 +434,13 @@ class _PressScale extends SingleChildRenderObjectWidget {
   ) {
     renderObject
       ..press = press
-      ..pressedScale = pressedScale;
+      ..pressedScale = pressedScale
+      ..pressedGive = pressedGive;
   }
 }
 
 class _RenderPressScale extends RenderProxyBox {
-  _RenderPressScale(this._press, this._pressedScale);
+  _RenderPressScale(this._press, this._pressedScale, this._pressedGive);
 
   Animation<double> _press;
   set press(Animation<double> value) {
@@ -267,7 +460,28 @@ class _RenderPressScale extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  double get _scale => 1 - (1 - _pressedScale) * _press.value;
+  double? _pressedGive;
+  set pressedGive(double? value) {
+    if (value == _pressedGive) return;
+    _pressedGive = value;
+    markNeedsPaint();
+  }
+
+  /// The scale at a full press: [_pressedGive] dp off the longer side.
+  double get _fullScale {
+    final give = _pressedGive;
+    if (give == null) return _pressedScale;
+    final longest = math.max(size.longestSide, 1.0);
+    return (1 - give / longest).clamp(
+      ExpressivePressable.smallestGiveScale,
+      1.0,
+    );
+  }
+
+  double get _scale {
+    final press = _press.value;
+    return press == 0 ? 1 : 1 - (1 - _fullScale) * press;
+  }
 
   Matrix4 _transform(double scale) {
     final centre = size.center(Offset.zero);
