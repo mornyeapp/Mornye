@@ -207,7 +207,7 @@ void main() {
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: const PlaybackSettingsPage(
-              section: PlaybackSettingsSection.songChanges,
+              section: PlaybackSettingsSection.upNext,
             ),
           ),
         ),

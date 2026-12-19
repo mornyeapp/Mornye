@@ -309,7 +309,7 @@ void main() {
             localizationsDelegates: appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: const PlaybackSettingsPage(
-              section: PlaybackSettingsSection.volume,
+              section: PlaybackSettingsSection.sound,
             ),
           ),
         ),

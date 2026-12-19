@@ -92,8 +92,9 @@ Future<void> _tap(WidgetTester tester, String text) async {
 T _one<T extends Widget>(WidgetTester tester) =>
     tester.widget<T>(find.byType(T, skipOffstage: false));
 
+// A fresh page each pump, so a long part starts at its top again.
 Widget _part(PlaybackSettingsSection section) =>
-    PlaybackSettingsPage(section: section);
+    PlaybackSettingsPage(key: UniqueKey(), section: section);
 
 void main() {
   setUp(() {
@@ -114,7 +115,7 @@ void main() {
   testWidgets('precise volume shows its steps inside its Advanced row', (
     tester,
   ) async {
-    await _pump(tester, _part(PlaybackSettingsSection.volume));
+    await _pump(tester, _part(PlaybackSettingsSection.sound));
     expect(find.byType(FineVolumePreview), findsNothing);
     await _tap(tester, _l10n.settingsAdvanced);
     expect(_one<FineVolumePreview>(tester).fine, isFalse);
@@ -125,10 +126,10 @@ void main() {
     expect(_one<FineVolumePreview>(tester).fine, isTrue);
   });
 
-  testWidgets('Volume draws leveling and the loud limit from the settings', (
+  testWidgets('Sound draws leveling and the loud limit from the settings', (
     tester,
   ) async {
-    await _pump(tester, _part(PlaybackSettingsSection.volume));
+    await _pump(tester, _part(PlaybackSettingsSection.sound));
     expect(_one<NormalizationPreview>(tester).on, isFalse);
     expect(find.text(_l10n.playbackNormalizationHint), findsOneWidget);
     expect(find.text(_l10n.libraryPlaybackNormalizationSubtitle), findsNothing);
@@ -146,7 +147,7 @@ void main() {
   testWidgets('bit-perfect output draws leveling off', (tester) async {
     await _pump(
       tester,
-      _part(PlaybackSettingsSection.volume),
+      _part(PlaybackSettingsSection.sound),
       settings: const AppSettings(
         playbackNormalization: true,
         usbBitPerfect: true,
@@ -160,7 +161,7 @@ void main() {
   ) async {
     await _pump(
       tester,
-      _part(PlaybackSettingsSection.songChanges),
+      _part(PlaybackSettingsSection.upNext),
       settings: const AppSettings(autoMix: true, autoMixDuration: 60),
     );
     var preview = _one<SongChangePreview>(tester);
@@ -170,7 +171,7 @@ void main() {
 
     await _pump(
       tester,
-      _part(PlaybackSettingsSection.songChanges),
+      _part(PlaybackSettingsSection.upNext),
       settings: const AppSettings(autoMix: true, usbBitPerfect: true),
     );
     preview = _one<SongChangePreview>(tester);
@@ -191,6 +192,7 @@ void main() {
     // Personalization below the revealed slider kept its place and value.
     expect(find.text(_l10n.autoplayPersonalizationHint), findsOneWidget);
 
+    await _show(tester, find.byType(QueuePreview));
     expect(_one<QueuePreview>(tester).noDuplicates, isFalse);
     await _tap(tester, _l10n.queueNoDuplicates);
     expect(_one<QueuePreview>(tester).noDuplicates, isTrue);
@@ -233,7 +235,8 @@ void main() {
   });
 
   testWidgets('Audio output draws the path sound takes', (tester) async {
-    await _pump(tester, _part(PlaybackSettingsSection.output));
+    await _pump(tester, _part(PlaybackSettingsSection.sound));
+    await _show(tester, find.byType(OutputPathPreview));
     expect(_one<SpatialAudioPreview>(tester).on, isTrue);
     expect(_one<SkipSilencePreview>(tester).skipping, isFalse);
     expect(_one<OutputPathPreview>(tester).path, OutputPath.mixed);
@@ -242,9 +245,10 @@ void main() {
 
     await _pump(
       tester,
-      _part(PlaybackSettingsSection.output),
+      _part(PlaybackSettingsSection.sound),
       settings: const AppSettings(usbBitPerfect: true, usbDirect: true),
     );
+    await _show(tester, find.byType(OutputPathPreview));
     final path = _one<OutputPathPreview>(tester);
     expect((path.path, path.usb), (OutputPath.direct, true));
     await _show(tester, find.text(_l10n.usbHardwareVolume));
@@ -252,9 +256,10 @@ void main() {
 
     await _pump(
       tester,
-      _part(PlaybackSettingsSection.output),
+      _part(PlaybackSettingsSection.sound),
       settings: const AppSettings(usbBitPerfect: true),
     );
+    await _show(tester, find.byType(OutputPathPreview));
     expect(_one<OutputPathPreview>(tester).path, OutputPath.untouched);
   });
 

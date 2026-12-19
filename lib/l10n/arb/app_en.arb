@@ -11747,6 +11747,14 @@
   "@gaplessPlayback": {
     "description": "Playback settings switch that starts the next song the moment one ends"
   },
+  "playbackSound": "Sound",
+  "@playbackSound": {
+    "description": "Title of the phone settings page for volume, loudness and audio output"
+  },
+  "playbackSoundHint": "Loudness, hearing protection and audio output",
+  "@playbackSoundHint": {
+    "description": "One plain line under Sound on the phone Playback page"
+  },
   "gaplessPlaybackHint": "No silence between songs",
   "@gaplessPlaybackHint": {
     "description": "One-line subtitle of the Gapless playback switch on a phone"
@@ -16958,17 +16966,13 @@
   },
   "playbackVolumeHint": "Even out loudness and protect your hearing",
   "@playbackVolumeHint": {
-    "description": "One plain line under Volume on the phone Playback page"
+    "description": "One plain line under Sound on the phone Playback page when the phone has no audio output options"
   },
   "playbackSongChanges": "Between songs",
   "@playbackSongChanges": {
-    "description": "Title of the phone settings page for gapless playback and AutoMix"
+    "description": "Heading over gapless playback and AutoMix on the phone Up next page"
   },
-  "playbackSongChangesHint": "Gapless playback and AutoMix",
-  "@playbackSongChangesHint": {
-    "description": "One plain line under Between songs on the phone Playback page"
-  },
-  "playbackUpNextHint": "Autoplay and how the queue behaves",
+  "playbackUpNextHint": "Gapless, AutoMix, Autoplay and the queue",
   "@playbackUpNextHint": {
     "description": "One plain line under Up next on the phone Playback page"
   },
@@ -16990,15 +16994,7 @@
   },
   "playbackAccounts": "Connected accounts",
   "@playbackAccounts": {
-    "description": "Title of the phone settings page for Last.fm, Libre.fm, ListenBrainz and Discord"
-  },
-  "playbackAccountsHint": "Share what you play with other services",
-  "@playbackAccountsHint": {
-    "description": "One plain line under Connected accounts on the phone Playback page"
-  },
-  "playbackOutputHint": "Spatial audio, skipping silence and USB DACs",
-  "@playbackOutputHint": {
-    "description": "One plain line under Audio output on the phone Playback page"
+    "description": "Heading over Discord, Last.fm, Libre.fm and ListenBrainz on the phone Playback page"
   },
   "playbackVibration": "Vibration",
   "@playbackVibration": {
