@@ -92,6 +92,13 @@ class MaterialTabTransition extends StatelessWidget {
   final Animation<double> scale;
   final Widget child;
 
+  /// Where an arriving destination's [scale] starts.
+  static const double enterScale = 0.92;
+
+  /// How far an arriving page's edges travel in all at most: a large
+  /// phone's, so a wide pane grows by as many dp, not by its width.
+  static const double _enterReach = 36;
+
   // Keep the zero-alpha paint and semantics cut-off of FadeTransition.
   static final _visible = CurveTween(curve: const Threshold(0.5 / 255));
 
@@ -103,10 +110,22 @@ class MaterialTabTransition extends StatelessWidget {
       opacity: direct ? opacity.drive(_visible) : opacity,
       child: CustomPaint(
         foregroundPainter: direct ? _TabFadePainter(opacity, background) : null,
-        child: PictureScaleTransition(
-          scale: scale,
-          filterQuality: direct ? null : FilterQuality.low,
-          child: child,
+        child: LayoutBuilder(
+          builder: (context, constraints) {
+            final travel = constraints.maxWidth * (1 - enterScale);
+            // The same way in, over at most [_enterReach].
+            final reach =
+                travel.isFinite && travel > _enterReach && !isAndroidTv
+                ? _enterReach / travel
+                : 1.0;
+            return PictureScaleTransition(
+              scale: reach == 1
+                  ? scale
+                  : scale.drive(Tween<double>(begin: 1 - reach, end: 1)),
+              filterQuality: direct ? null : FilterQuality.low,
+              child: child,
+            );
+          },
         ),
       ),
     );

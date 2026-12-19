@@ -449,17 +449,27 @@ void main() {
       expect(find.byType(AppLoadingIndicator), findsNothing);
     });
 
-    testWidgets('a tablet and Mornye row keep their old tree', (tester) async {
+    testWidgets('a tablet row box gives too; a Mornye row keeps its old '
+        'tree', (tester) async {
       for (final (name, size, theme) in [
         ('tablet', _tablet, AppTheme.dark()),
         ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
       ]) {
         _view(tester, size);
         await tester.pumpWidget(_host(rows(), theme: theme));
-        expect(find.byType(ExpressivePressable), findsNothing, reason: name);
+        expect(
+          find.byType(ExpressivePressable),
+          name == 'tablet' ? findsWidgets : findsNothing,
+          reason: name,
+        );
         expect(find.byType(AnimatedSwitcher), findsNothing, reason: name);
         await tester.pumpWidget(_host(rows(chosen: 0), theme: theme));
-        expect(find.byType(AnimatedOpacity), findsNothing, reason: name);
+        // A tablet's check keeps its place and eases, as a phone's does.
+        expect(
+          find.byType(AnimatedOpacity),
+          name == 'tablet' ? findsWidgets : findsNothing,
+          reason: name,
+        );
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -645,14 +655,20 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('a tablet and Mornye row keep their old tree', (tester) async {
+    testWidgets('a tablet row gives too; a Mornye row keeps its old tree', (
+      tester,
+    ) async {
       for (final (name, size, theme) in [
         ('tablet', _tablet, AppTheme.dark()),
         ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
       ]) {
         _view(tester, size);
         await tester.pumpWidget(_host(card(onTap: () {}), theme: theme));
-        expect(find.byType(ExpressivePressable), findsNothing, reason: name);
+        expect(
+          find.byType(ExpressivePressable),
+          name == 'tablet' ? findsOneWidget : findsNothing,
+          reason: name,
+        );
         await tester.pumpWidget(const SizedBox());
       }
     });
@@ -753,31 +769,32 @@ void main() {
         )
         .opacity;
 
-    testWidgets('a phone pick moves the check, then closes one beat later '
-        'and ignores taps meanwhile', (tester) async {
-      final picked = await open(tester);
-      expect(markOpacity(tester, 'Choice 0'), 1);
-      expect(markOpacity(tester, 'Choice 1'), 0);
-      await tester.tap(find.text('Choice 1'));
-      await tester.pump(const Duration(milliseconds: 16));
-      // The check has moved and the sheet is still up.
-      expect(markOpacity(tester, 'Choice 0'), 0);
-      expect(markOpacity(tester, 'Choice 1'), 1);
-      expect(picked, isEmpty);
-      await tester.tap(find.text('Choice 2'), warnIfMissed: false);
-      await tester.pumpAndSettle();
-      expect(picked, [1]);
-      expect(find.text('Choice 1'), findsNothing);
+    testWidgets('a phone or tablet pick moves the check, then closes one '
+        'beat later and ignores taps meanwhile', (tester) async {
+      for (final size in [_phone, _tablet]) {
+        final picked = await open(tester, size: size);
+        expect(markOpacity(tester, 'Choice 0'), 1, reason: '$size');
+        expect(markOpacity(tester, 'Choice 1'), 0, reason: '$size');
+        await tester.tap(find.text('Choice 1'));
+        await tester.pump(const Duration(milliseconds: 16));
+        // The check has moved and the sheet is still up.
+        expect(markOpacity(tester, 'Choice 0'), 0, reason: '$size');
+        expect(markOpacity(tester, 'Choice 1'), 1, reason: '$size');
+        expect(picked, isEmpty, reason: '$size');
+        await tester.tap(find.text('Choice 2'), warnIfMissed: false);
+        await tester.pumpAndSettle();
+        expect(picked, [1], reason: '$size');
+        expect(find.text('Choice 1'), findsNothing, reason: '$size');
+        await tester.pumpWidget(const SizedBox());
+      }
     });
 
-    testWidgets('reduced motion and a tablet pick and close at once', (
-      tester,
-    ) async {
-      for (final (size, reduced) in [(_phone, true), (_tablet, false)]) {
-        final picked = await open(tester, size: size, reduceMotion: reduced);
+    testWidgets('reduced motion picks and closes at once', (tester) async {
+      for (final size in [_phone, _tablet]) {
+        final picked = await open(tester, size: size, reduceMotion: true);
         await tester.tap(find.text('Choice 2'));
         await tester.pump();
-        expect(picked, [2], reason: '$size $reduced');
+        expect(picked, [2], reason: '$size');
         await tester.pumpAndSettle();
         expect(find.text('Choice 2'), findsNothing);
         await tester.pumpWidget(const SizedBox());

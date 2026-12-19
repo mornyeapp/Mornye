@@ -591,9 +591,12 @@ Future<T?> showAppModalBottomSheet<T>({
     isScrollControlled: isScrollControlled,
     isDismissible: isDismissible,
     enableDrag: enableDrag,
-    // From a page sheet, a sheet covers the whole screen, not the page sheet.
+    // From a page sheet, a sheet covers the whole screen, not the page sheet;
+    // in the refreshed Material style it covers the floating chrome too.
     useRootNavigator:
-        useRootNavigator || MornyePageSheetScope.maybeOf(context) != null,
+        useRootNavigator ||
+        MornyePageSheetScope.maybeOf(context) != null ||
+        materialRefreshedLayout(context),
     useSafeArea: useSafeArea,
     showDragHandle: showDragHandle,
     constraints: constraints,
@@ -835,9 +838,9 @@ class AppSheetOption extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
-    // A phone keeps the check's place, so it eases in and out with a pick.
+    // Material keeps the check's place, so it eases in and out with a pick.
     final trailing = _isChoice
-        ? materialPhoneLayout(context)
+        ? materialRefreshedLayout(context)
               ? SettingsChoiceMark(selected: selected == true)
               : selected == true
               ? AppIcon(Icons.check, color: scheme.primary)

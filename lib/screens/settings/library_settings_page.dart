@@ -605,15 +605,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
   Widget _hero() => Consumer(
     builder: (context, ref, _) {
       final libraryState = ref.watch(localLibraryProvider);
-      final folderCounts = [
-        for (final source in libraryState.sources)
-          if (source.enabled && source.trackCount > 0) source.trackCount,
-      ];
-      final folderTotal = folderCounts.fold<int>(0, (sum, c) => sum + c);
       return _LibraryHeroCard(
-        folderShares: folderCounts.length > 1
-            ? [for (final count in folderCounts) count / folderTotal]
-            : const [],
         itemCount: libraryState.totalCount,
         excludedDownloadedCount: libraryState.excludedDownloadedCount,
         isScanning: libraryState.isScanning,

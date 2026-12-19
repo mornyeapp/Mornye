@@ -1537,15 +1537,24 @@ class _HomeTabState extends ConsumerState<HomeTab>
 
   Widget _buildHomeSectionsSliver(AppMotionSpec sectionMotion) {
     final lazyShelves = _showsHome && context.isMornye && !isDesktopPlatform;
+    Widget home({bool expanded = false}) => _HomeSections(
+      // Mornye's sections add 8 to reach its page margin.
+      inset:
+          (context.isMornye ? mornyePageMargin() - 8 : 16) +
+          homeContentInset(context),
+      sliverMotion: lazyShelves ? sectionMotion : null,
+      expanded: expanded,
+    );
+    // A Material tablet's top follows its pane's width.
     final sections = !_showsHome
         ? const SizedBox.shrink()
-        : _HomeSections(
-            // Mornye's sections add 8 to reach its page margin.
-            inset:
-                (context.isMornye ? mornyePageMargin() - 8 : 16) +
-                homeContentInset(context),
-            sliverMotion: lazyShelves ? sectionMotion : null,
-          );
+        : _homeMaterialWide(context) && !isDesktopPlatform
+        ? LayoutBuilder(
+            builder: (context, constraints) => home(
+              expanded: constraints.maxWidth >= expandedLayoutBreakpoint,
+            ),
+          )
+        : home();
     if (lazyShelves) return sections;
     return SliverToBoxAdapter(child: _resizeSection(sectionMotion, sections));
   }

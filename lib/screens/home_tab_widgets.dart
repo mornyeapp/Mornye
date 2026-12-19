@@ -709,6 +709,8 @@ class _CollectionItemWidget extends StatelessWidget {
     final hasCover = item.coverUrl != null && item.coverUrl!.isNotEmpty;
     final plain = _plainSearchRows(context);
     final coverSize = plain ? _plainRowCover : 56.0;
+    // A refreshed Material artist without a picture keeps its shape in tone.
+    final tonalArtist = isArtist && materialRefreshedLayout(context);
     final image = hasCover
         ? CachedCoverImage(
             imageUrl: item.coverUrl!,
@@ -719,15 +721,14 @@ class _CollectionItemWidget extends StatelessWidget {
         : Container(
             width: coverSize,
             height: coverSize,
-            // A phone's artist without a picture keeps its shape in tone.
-            color: plain && isArtist
+            color: tonalArtist
                 ? colorScheme.secondaryContainer
                 : plain
                 ? colorScheme.surfaceContainerHigh
                 : colorScheme.surfaceContainerHighest,
             child: Icon(
               placeholderIcon,
-              color: plain && isArtist
+              color: tonalArtist
                   ? colorScheme.onSecondaryContainer
                   : colorScheme.onSurfaceVariant,
             ),

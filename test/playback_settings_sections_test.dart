@@ -8,10 +8,13 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/exclusive_output_labels.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/discord_presence_settings.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews_playback.dart';
 
 import 'support/page_back.dart';
 
@@ -236,11 +239,59 @@ void main() {
     expect(find.text(l10n.settingsAdvanced), findsNothing);
   });
 
-  testWidgets('a tablet keeps the single Playback page', (tester) async {
+  // A tablet used to keep one long page; it now lists the phone's parts.
+  testWidgets('a tablet lists the same parts as a phone', (tester) async {
     await _pump(tester, const PlaybackSettingsPage());
     tester.view.physicalSize = const Size(1200, 1600);
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsCategoryRow), findsNothing);
-    expect(find.text(l10n.libraryPlaybackNormalization), findsOneWidget);
+    expect(find.byType(SettingsCategoryRow), findsNWidgets(7));
+    expect(find.text(l10n.playbackControls), findsOneWidget);
+    expect(find.text(l10n.libraryPlaybackNormalization), findsNothing);
+  });
+
+  group('on a computer', () {
+    setUp(() {
+      debugAndroidAudioSettingsOverride = false;
+      debugDesktopPlatformOverride = true;
+    });
+    tearDown(() => debugDesktopPlatformOverride = null);
+
+    Future<void> show(
+      WidgetTester tester, [
+      PlaybackSettingsSection? section,
+    ]) async {
+      await _pump(tester, PlaybackSettingsPage(section: section));
+      tester.view.physicalSize = const Size(1000, 4000);
+      await tester.pumpAndSettle();
+    }
+
+    testWidgets('Controls names only what a computer has', (tester) async {
+      await show(tester);
+      expect(find.text(l10n.playbackControlsComputer), findsOneWidget);
+      expect(find.text(l10n.playbackControlsComputerHint), findsOneWidget);
+      expect(find.text(l10n.playbackControls), findsNothing);
+
+      await show(tester, PlaybackSettingsSection.controls);
+      expect(find.text(l10n.playbackShuffleWhenEmpty), findsOneWidget);
+      expect(find.text(l10n.playbackPauseOnMute), findsNothing);
+      expect(find.text(l10n.playbackVibration), findsNothing);
+      expect(find.byType(HeadphonesPreview), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Sound keeps the output device rows', (tester) async {
+      await show(tester, PlaybackSettingsSection.sound);
+      expect(find.text(l10n.sectionAudioOutput), findsOneWidget);
+      expect(find.text(exclusiveOutputLabels(l10n).title), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('the player screen leaves out the touch-only lyrics row', (
+      tester,
+    ) async {
+      await show(tester, PlaybackSettingsSection.playerScreen);
+      expect(find.text(l10n.compactPlayer), findsOneWidget);
+      expect(find.text(l10n.autoHideLyricsControls), findsNothing);
+    });
   });
 }

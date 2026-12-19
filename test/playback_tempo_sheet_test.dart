@@ -15,6 +15,7 @@ import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
+import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
@@ -403,8 +404,12 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      // Material's landing has it as a category row at every size.
       final row = find.byWidgetPredicate(
-        (widget) => widget is SettingsItem && widget.title == 'Speed and pitch',
+        (widget) =>
+            (widget is SettingsItem && widget.title == 'Speed and pitch') ||
+            (widget is SettingsCategoryRow &&
+                widget.title == 'Speed and pitch'),
       );
       await tester.scrollUntilVisible(
         row,
@@ -412,7 +417,12 @@ void main() {
         scrollable: find.byType(Scrollable).first,
       );
       await tester.pumpAndSettle();
-      expect(tester.widget<SettingsItem>(row).subtitle, '1.25x, +2 semitones');
+      final summary = switch (tester.widget(row)) {
+        final SettingsItem item => item.subtitle,
+        final SettingsCategoryRow item => item.description,
+        _ => null,
+      };
+      expect(summary, '1.25x, +2 semitones');
       await tester.tap(row);
       await tester.pumpAndSettle();
       expect(find.byKey(_speedSlider), findsOneWidget);

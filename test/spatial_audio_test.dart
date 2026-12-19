@@ -53,6 +53,8 @@ Map<String, Object?> _android({
   },
 };
 
+/// Playback in Mornye; Material's Sound part, where it keeps the output
+/// rows at every size.
 Future<ProviderContainer> _pumpPage(
   WidgetTester tester, {
   required bool mornye,
@@ -76,13 +78,22 @@ Future<ProviderContainer> _pumpPage(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const PlaybackSettingsPage(),
+        home: PlaybackSettingsPage(
+          section: mornye ? null : PlaybackSettingsSection.sound,
+        ),
       ),
     ),
   );
   await tester.pumpAndSettle();
   return container;
 }
+
+/// The row's description and its notes: Mornye's long description in
+/// paragraphs, Material's short hint a line each.
+String _subtitle(bool mornye, List<String> notes) => [
+  mornye ? _l10n.spatialAudioDescription : _l10n.spatialAudioHint,
+  ...notes,
+].join(mornye ? '\n\n' : '\n');
 
 Finder get _row => find.byWidgetPredicate(
   (widget) => widget is SettingsSwitchItem && widget.title == _title,
@@ -344,7 +355,7 @@ void main() {
       );
       var item = await _scrollToRow(tester);
       expect(item.value, isTrue);
-      expect(item.subtitle, startsWith(_l10n.spatialAudioDescription));
+      expect(item.subtitle, startsWith(_subtitle(mornye, const [])));
       expect(
         item.subtitle,
         endsWith('Stereo music is spatialized, with head tracking available.'),
@@ -364,7 +375,7 @@ void main() {
       expect(container.read(settingsProvider).spatialAudio, isFalse);
       item = tester.widget<SettingsSwitchItem>(_row);
       expect(item.value, isFalse);
-      expect(item.subtitle, _l10n.spatialAudioDescription);
+      expect(item.subtitle, _subtitle(mornye, const []));
       expect(tester.takeException(), isNull);
     });
   }
@@ -383,11 +394,10 @@ void main() {
     expect(item.enabled, isTrue);
     expect(
       item.subtitle,
-      [
-        _l10n.spatialAudioDescription,
+      _subtitle(false, [
         _l10n.spatialAudioNextSong,
         'Spatial audio is off in system settings.',
-      ].join('\n\n'),
+      ]),
     );
   });
 
