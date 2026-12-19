@@ -1,0 +1,472 @@
+import 'package:flutter/gestures.dart' show kPressTimeout;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/settings_group.dart';
+
+import 'support/tooltip_finder.dart';
+
+const _phone = Size(400, 800);
+const _tablet = Size(900, 1200);
+
+Widget _host(
+  Widget child, {
+  ThemeData? theme,
+  bool reduceMotion = false,
+  bool scroll = false,
+}) => ProviderScope(
+  child: MaterialApp(
+    theme: theme ?? AppTheme.dark(),
+    localizationsDelegates: AppLocalizations.localizationsDelegates,
+    supportedLocales: AppLocalizations.supportedLocales,
+    builder: (context, child) => MediaQuery(
+      data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+      child: child!,
+    ),
+    home: Scaffold(
+      body: scroll
+          ? ListView(children: [child])
+          : Center(child: SizedBox(width: 360, child: child)),
+    ),
+  ),
+);
+
+void _view(WidgetTester tester, Size size) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
+
+/// The drawn width of [finder] over its laid out width.
+double _drawnScale(WidgetTester tester, Finder finder) {
+  final box = tester.renderObject<RenderBox>(finder);
+  return tester.getRect(finder).width / box.size.width;
+}
+
+Future<TestGesture> _hold(WidgetTester tester, Finder finder) async {
+  final gesture = await tester.startGesture(tester.getCenter(finder));
+  await tester.pump(kPressTimeout);
+  await tester.pump(const Duration(milliseconds: 300));
+  return gesture;
+}
+
+void main() {
+  group('AppChoiceChip', () {
+    Widget chip({
+      bool selected = false,
+      ValueChanged<bool>? onSelected,
+      Widget? leading,
+      bool recommended = false,
+    }) => Center(
+      child: AppChoiceChip(
+        key: const ValueKey('chip'),
+        label: const Text('Choice'),
+        selected: selected,
+        onSelected: onSelected ?? (_) {},
+        leading: leading,
+        recommended: recommended,
+      ),
+    );
+
+    Color? fill(WidgetTester tester) => tester
+        .widget<Material>(
+          find
+              .descendant(
+                of: find.byType(M3EChip),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color;
+
+    testWidgets('a phone chip gives under a press and nothing ticks at rest', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      var taps = 0;
+      await tester.pumpWidget(_host(chip(onSelected: (_) => taps++)));
+      expect(tester.binding.transientCallbackCount, 0);
+      final face = find.byType(M3EChip);
+      final gesture = await _hold(tester, face);
+      final drawn = tester.getRect(face).width;
+      final laid = tester.renderObject<RenderBox>(face).size.width;
+      expect(
+        laid - drawn,
+        closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+      );
+      expect(taps, 0);
+      // Lifting there taps the chip, and it springs back.
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      expect(_drawnScale(tester, face), 1);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('a new selection eases from the old fill to the new on the '
+        'effects spring, and snaps with reduced motion', (tester) async {
+      _view(tester, _phone);
+      for (final reduced in [false, true]) {
+        await tester.pumpWidget(
+          _host(chip(), reduceMotion: reduced),
+          duration: Duration.zero,
+        );
+        final scheme = Theme.of(
+          tester.element(find.byType(Scaffold)),
+        ).colorScheme;
+        final quiet = reduced ? null : scheme.surfaceContainerLow;
+        if (!reduced) expect(fill(tester), quiet);
+        await tester.pumpWidget(
+          _host(chip(selected: true), reduceMotion: reduced),
+        );
+        if (reduced) {
+          // The framework chip, with no ease or press of ours.
+          expect(find.byType(M3EChip), findsNothing);
+          expect(find.byType(PressTracker), findsNothing);
+          await tester.pumpWidget(const SizedBox());
+          continue;
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+        final mid = fill(tester)!;
+        expect(mid, isNot(quiet));
+        expect(mid, isNot(scheme.onSurface));
+        // Between the two fills, never past either.
+        expect(mid.r, inInclusiveRange(quiet!.r, scheme.onSurface.r));
+        await tester.pumpAndSettle();
+        expect(fill(tester), scheme.onSurface);
+        expect(tester.binding.transientCallbackCount, 0);
+        // And back.
+        await tester.pumpWidget(_host(chip()));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(fill(tester), isNot(scheme.onSurface));
+        await tester.pumpAndSettle();
+        expect(fill(tester), quiet);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a tablet and Mornye chip keep their old tree', (tester) async {
+      for (final (name, size, theme) in [
+        ('tablet', _tablet, AppTheme.dark()),
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
+      ]) {
+        _view(tester, size);
+        await tester.pumpWidget(_host(chip(), theme: theme));
+        expect(find.byType(ExpressivePressable), findsNothing, reason: name);
+        expect(find.byType(PressTracker), findsNothing, reason: name);
+        expect(
+          find.byType(TweenAnimationBuilder<double>),
+          findsNothing,
+          reason: name,
+        );
+        await tester.pumpWidget(_host(chip(selected: true), theme: theme));
+        expect(find.byType(PressTracker), findsNothing, reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a leading picture or dot and a recommended mark show and '
+        'are heard', (tester) async {
+      _view(tester, _phone);
+      final handle = tester.ensureSemantics();
+      await tester.pumpWidget(
+        _host(
+          chip(
+            leading: const AppChoiceChipDot(color: Color(0xFF00AA00)),
+            recommended: true,
+          ),
+        ),
+      );
+      expect(find.byType(AppChoiceChipDot), findsOneWidget);
+      expect(findByTooltip('Recommended'), findsOneWidget);
+      expect(
+        tester.getSemantics(find.byKey(const ValueKey('chip'))),
+        containsSemantics(
+          label: 'Choice',
+          hint: 'Recommended',
+          hasCheckedState: true,
+        ),
+      );
+      // The mark adds no height to the chip.
+      final marked = tester.getSize(find.byType(M3EChip));
+      await tester.pumpWidget(_host(chip()));
+      expect(tester.getSize(find.byType(M3EChip)).height, marked.height);
+      handle.dispose();
+    });
+  });
+
+  group('SettingsGroup rows', () {
+    Widget rows({int count = 3, int? chosen, bool busy = false}) =>
+        SettingsGroup(
+          children: [
+            for (var i = 0; i < count; i++)
+              chosen == null
+                  ? SettingsItem(
+                      key: ValueKey('row $i'),
+                      icon: Icons.tune,
+                      title: 'Row $i',
+                      subtitle: 'A description',
+                      busy: busy && i == 0,
+                      onTap: () {},
+                    )
+                  : SettingsItem.choice(
+                      key: ValueKey('row $i'),
+                      title: 'Row $i',
+                      selected: chosen == i,
+                      onTap: () {},
+                    ),
+          ],
+        );
+
+    /// The connected box around the row with [key].
+    Finder box(String key) => find
+        .ancestor(
+          of: find.byKey(ValueKey(key)),
+          matching: find.byType(Material),
+        )
+        .first;
+
+    testWidgets('a phone row box gives under a press and only that box', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(_host(rows()));
+      expect(tester.binding.transientCallbackCount, 0);
+      final gesture = await _hold(tester, find.text('Row 1'));
+      final laid = tester.renderObject<RenderBox>(box('row 1')).size.width;
+      final drawn = tester.getRect(box('row 1')).width;
+      expect(
+        laid - drawn,
+        closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+      );
+      expect(_drawnScale(tester, box('row 0')), 1);
+      expect(_drawnScale(tester, box('row 2')), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_drawnScale(tester, box('row 1')), 1);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('a press repaints the row only: no row or page rebuilds', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      final builds = <int, int>{};
+      var pageBuilds = 0;
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) {
+              pageBuilds++;
+              return SettingsGroup(
+                children: [
+                  for (var i = 0; i < 40; i++)
+                    SettingsItem(
+                      title: 'Row $i',
+                      onTap: () {},
+                      trailing: Builder(
+                        builder: (context) {
+                          builds[i] = (builds[i] ?? 0) + 1;
+                          return const SizedBox.square(dimension: 24);
+                        },
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+          scroll: true,
+        ),
+      );
+      final before = Map.of(builds);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Row 3')),
+      );
+      for (var i = 0; i < 30; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(pageBuilds, 1);
+      expect(builds, before);
+    });
+
+    testWidgets('a choice check grows into the row picked and fades from the '
+        'last, inside its 24 dp slot', (tester) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(_host(rows(chosen: 0)));
+      double opacityOf(int row) => tester
+          .widget<AnimatedOpacity>(
+            find.descendant(
+              of: find.byKey(ValueKey('row $row')),
+              matching: find.byType(AnimatedOpacity),
+            ),
+          )
+          .opacity;
+      expect(opacityOf(0), 1);
+      expect(opacityOf(1), 0);
+      final slot = tester.getSize(
+        find.descendant(
+          of: find.byKey(const ValueKey('row 1')),
+          matching: find.byType(SettingsChoiceMark),
+        ),
+      );
+      expect(slot, const Size.square(24));
+      final height = tester.getSize(find.byKey(const ValueKey('row 0'))).height;
+      await tester.pumpWidget(_host(rows(chosen: 1)));
+      await tester.pump(const Duration(milliseconds: 30));
+      // Still growing, and drawn inside its slot.
+      final check = find.descendant(
+        of: find.byKey(const ValueKey('row 1')),
+        matching: find.byType(AnimatedScale),
+      );
+      final growing = tester.getRect(
+        find.byWidget(tester.widget<AnimatedScale>(check).child!),
+      );
+      expect(growing.width, lessThan(24));
+      expect(opacityOf(1), 1);
+      await tester.pumpAndSettle();
+      expect(opacityOf(0), 0);
+      expect(opacityOf(1), 1);
+      expect(
+        tester.getSize(find.byKey(const ValueKey('row 0'))).height,
+        height,
+      );
+      expect(tester.binding.transientCallbackCount, 0);
+      // Chosen is heard as before.
+      final handle = tester.ensureSemantics();
+      await tester.pump();
+      expect(
+        tester.getSemantics(find.text('Row 1')),
+        containsSemantics(label: 'Row 1', isSelected: true),
+      );
+      expect(
+        tester.getSemantics(find.text('Row 0')),
+        containsSemantics(label: 'Row 0', isSelected: false),
+      );
+      handle.dispose();
+    });
+
+    testWidgets('a busy row shows a spinner in its arrow\'s place, keeps its '
+        'size and waits with taps', (tester) async {
+      _view(tester, _phone);
+      var taps = 0;
+      Widget row(bool busy) => SettingsGroup(
+        children: [
+          SettingsItem(
+            key: const ValueKey('row'),
+            icon: Icons.download,
+            title: 'Start',
+            subtitle: 'Starts at once',
+            busy: busy,
+            onTap: () => taps++,
+          ),
+        ],
+      );
+      await tester.pumpWidget(_host(row(false)));
+      final rest = tester.getSize(find.byKey(const ValueKey('row')));
+      await tester.pumpWidget(_host(row(true)));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(find.byType(AppLoadingIndicator), findsOneWidget);
+      expect(tester.getSize(find.byKey(const ValueKey('row'))), rest);
+      await tester.tap(find.text('Start'));
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(taps, 0);
+      await tester.pumpWidget(_host(row(false)));
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text('Start'));
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      expect(find.byType(AppLoadingIndicator), findsNothing);
+    });
+
+    testWidgets('a tablet and Mornye row keep their old tree', (tester) async {
+      for (final (name, size, theme) in [
+        ('tablet', _tablet, AppTheme.dark()),
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
+      ]) {
+        _view(tester, size);
+        await tester.pumpWidget(_host(rows(), theme: theme));
+        expect(find.byType(ExpressivePressable), findsNothing, reason: name);
+        expect(find.byType(AnimatedSwitcher), findsNothing, reason: name);
+        await tester.pumpWidget(_host(rows(chosen: 0), theme: theme));
+        expect(find.byType(AnimatedOpacity), findsNothing, reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
+  group('SettingsChoiceChip', () {
+    Widget grid(int chosen) => SettingsChoiceGrid(
+      children: [
+        for (var i = 0; i < 3; i++)
+          SettingsChoiceChip(
+            key: ValueKey('chip $i'),
+            label: 'Option $i',
+            isSelected: chosen == i,
+            onTap: () {},
+          ),
+      ],
+    );
+
+    Color? fill(WidgetTester tester, int i) => tester
+        .widget<Material>(
+          find
+              .descendant(
+                of: find.byKey(ValueKey('chip $i')),
+                matching: find.byType(Material),
+              )
+              .last,
+        )
+        .color;
+
+    testWidgets('a phone choice moves: the old fill fades as the new one '
+        'comes, and a press gives', (tester) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(_host(grid(0)));
+      final scheme = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme;
+      expect(fill(tester, 0), scheme.onSurface);
+      expect(fill(tester, 1), scheme.surfaceContainerHigh);
+      await tester.pumpWidget(_host(grid(1)));
+      await tester.pump(const Duration(milliseconds: 16));
+      for (final i in [0, 1]) {
+        expect(fill(tester, i), isNot(scheme.onSurface), reason: '$i');
+        expect(fill(tester, i), isNot(scheme.surfaceContainerHigh));
+      }
+      await tester.pumpAndSettle();
+      expect(fill(tester, 0), scheme.surfaceContainerHigh);
+      expect(fill(tester, 1), scheme.onSurface);
+      final gesture = await _hold(tester, find.text('Option 2'));
+      final face = find
+          .descendant(
+            of: find.byKey(const ValueKey('chip 2')),
+            matching: find.byType(Material),
+          )
+          .last;
+      expect(_drawnScale(tester, face), lessThan(1));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_drawnScale(tester, face), 1);
+    });
+
+    testWidgets('a tablet choice changes at once, as before', (tester) async {
+      _view(tester, _tablet);
+      await tester.pumpWidget(_host(grid(0)));
+      await tester.pumpWidget(_host(grid(1)));
+      final scheme = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme;
+      expect(fill(tester, 1), scheme.primaryContainer);
+      expect(find.byType(ExpressivePressable), findsNothing);
+    });
+  });
+}

@@ -11,6 +11,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopScopeCapsule;
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -306,6 +307,37 @@ class _ConnectedRowsScope extends InheritedWidget {
   bool updateShouldNotify(_ConnectedRowsScope oldWidget) => false;
 }
 
+/// The press of the connected row box around [context], for a custom row's
+/// `InkWell.onHighlightChanged`: on a Material phone the box gives under the
+/// finger. Null outside such a box.
+ValueChanged<bool>? settingsRowPress(BuildContext context) =>
+    context.getInheritedWidgetOfExactType<_RowPressScope>()?.onPress;
+
+class _RowPressScope extends InheritedWidget {
+  const _RowPressScope({required this.onPress, required super.child});
+
+  final ValueChanged<bool> onPress;
+
+  @override
+  bool updateShouldNotify(_RowPressScope oldWidget) => false;
+}
+
+/// A connected row's box, which gives under a press on a Material phone.
+/// Elsewhere [child] is returned as it is.
+class _PressableRowBox extends StatelessWidget {
+  const _PressableRowBox({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => PhonePressable(
+    pressedGive: ExpressivePressable.defaultPressedGive,
+    builder: (context, onPress) => onPress == null
+        ? child
+        : _RowPressScope(onPress: onPress, child: child),
+  );
+}
+
 /// The group's divider and ink shape for a row at its edge.
 class _GroupRowScope extends InheritedWidget {
   const _GroupRowScope({
@@ -451,17 +483,19 @@ class SettingsGroup extends StatelessWidget {
             children: [
               for (final (index, row) in children.indexed) ...[
                 if (index > 0) const SizedBox(height: 2),
-                Material(
-                  color: cardColor,
-                  clipBehavior: Clip.antiAlias,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: connectedRowRadius(
-                      context,
-                      first: index == 0,
-                      last: index == last,
+                _PressableRowBox(
+                  child: Material(
+                    color: cardColor,
+                    clipBehavior: Clip.antiAlias,
+                    shape: RoundedRectangleBorder(
+                      borderRadius: connectedRowRadius(
+                        context,
+                        first: index == 0,
+                        last: index == last,
+                      ),
                     ),
+                    child: row,
                   ),
-                  child: row,
                 ),
               ],
             ],
@@ -545,17 +579,19 @@ class ConnectedGroupRow extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.fromLTRB(16, index == 0 ? 4 : 2, 16, 0),
       child: _ConnectedRowsScope(
-        child: Material(
-          color: settingsGroupColor(context),
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: connectedRowRadius(
-              context,
-              first: index == 0,
-              last: index == count - 1,
+        child: _PressableRowBox(
+          child: Material(
+            color: settingsGroupColor(context),
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: connectedRowRadius(
+                context,
+                first: index == 0,
+                last: index == count - 1,
+              ),
             ),
+            child: child,
           ),
-          child: child,
         ),
       ),
     );
@@ -630,7 +666,7 @@ class SliverSettingsGroup extends StatelessWidget {
           ? row
           : Padding(
               padding: EdgeInsets.only(top: first ? 0 : 2),
-              child: _ConnectedRowsScope(child: row),
+              child: _ConnectedRowsScope(child: _PressableRowBox(child: row)),
             );
     },
   );
@@ -648,10 +684,33 @@ class SettingsChoiceMark extends StatelessWidget {
   final bool selected;
   final IconData icon;
 
+  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
+
   @override
-  Widget build(BuildContext context) => selected
-      ? AppIcon(icon, color: Theme.of(context).colorScheme.primary)
-      : const SizedBox.square(dimension: 24);
+  Widget build(BuildContext context) {
+    final mark = AppIcon(icon, color: Theme.of(context).colorScheme.primary);
+    if (!materialPhoneLayout(context)) {
+      return selected ? mark : const SizedBox.square(dimension: 24);
+    }
+    // On a phone the check grows in where it is chosen and fades where it
+    // leaves, together, so a pick reads as the check moving.
+    final grow = AppMotion.spatialFast(context, _still);
+    final fade = AppMotion.effectsFast(context, _still);
+    return SizedBox.square(
+      dimension: 24,
+      child: AnimatedOpacity(
+        opacity: selected ? 1 : 0,
+        duration: fade.duration,
+        curve: fade.curve,
+        child: AnimatedScale(
+          scale: selected ? 1 : 0.6,
+          duration: grow.duration,
+          curve: grow.curve,
+          child: mark,
+        ),
+      ),
+    );
+  }
 }
 
 /// Greys out a settings row whose action cannot run now. In the desktop
@@ -715,6 +774,13 @@ class SettingsItem extends StatelessWidget {
   /// that act at once (copy, add, toggle) pass false.
   final bool showChevron;
 
+  /// Shows that the row's work has started: a small spinner takes the place
+  /// of the arrow or [trailing] without changing the row's size, and taps
+  /// wait until it is done.
+  final bool busy;
+
+  final bool _choice;
+
   const SettingsItem({
     super.key,
     this.icon,
@@ -730,7 +796,33 @@ class SettingsItem extends StatelessWidget {
     this.showDivider = true,
     this.selected,
     this.showChevron = true,
-  });
+    this.busy = false,
+  }) : _choice = false;
+
+  /// One option of a short list of rows: a check at the end marks the
+  /// [selected] one, heard as chosen, and a tap picks it. On a Material
+  /// phone the check grows into the row picked and fades from the last.
+  const SettingsItem.choice({
+    super.key,
+    this.icon,
+    this.iconColor,
+    this.showIconInMornye = false,
+    required this.title,
+    this.titleTrailing,
+    this.subtitle,
+    this.footer,
+    required bool this.selected,
+    this.onTap,
+    this.showDivider = true,
+    this.busy = false,
+  }) : titleColor = null,
+       trailing = null,
+       showChevron = false,
+       _choice = true;
+
+  /// [trailing], or the check of a [SettingsItem.choice].
+  Widget? get _trailing =>
+      _choice ? SettingsChoiceMark(selected: selected ?? false) : trailing;
 
   /// The desktop Mornye Settings form's row for this item: a radio button
   /// for a choice, a push button for a page or action, else text.
@@ -749,8 +841,10 @@ class SettingsItem extends StatelessWidget {
     };
     // A running action, which sits in a SettingsDimmed, keeps its button
     // disabled with a small spinner beside its title.
-    if (trailing is AppLoadingIndicator &&
-        context.getInheritedWidgetOfExactType<_SettingsDimmedScope>() != null) {
+    if (busy ||
+        trailing is AppLoadingIndicator &&
+            context.getInheritedWidgetOfExactType<_SettingsDimmedScope>() !=
+                null) {
       return SettingsFormButtonRow(
         title: title,
         titleColor: titleColor,
@@ -801,6 +895,50 @@ class SettingsItem extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final showIcon = icon != null && (!context.isMornye || showIconInMornye);
     final calmPhone = materialPhoneLayout(context);
+    final trailing = _trailing;
+    final chevronSize = calmPhone ? 20.0 : context.tokens.rowChevronSize;
+    final chevron = onTap != null && showChevron
+        ? AppIcon(
+            context.isMornye ? CupertinoIcons.forward : Icons.chevron_right,
+            // A quieter arrow on a Material phone.
+            size: chevronSize,
+            color: colorScheme.onSurfaceVariant,
+          )
+        : null;
+    // While busy a spinner holds the place of the arrow or the trailing
+    // control, which keeps its size unseen.
+    Widget? end = trailing ?? chevron;
+    if (busy) {
+      final spinner = AppLoadingIndicator(
+        size: chevronSize,
+        color: colorScheme.onSurfaceVariant,
+      );
+      end = end == null
+          ? spinner
+          : Stack(
+              alignment: Alignment.center,
+              children: [
+                Visibility.maintain(visible: false, child: end),
+                spinner,
+              ],
+            );
+    }
+    if (calmPhone && (busy || trailing != null || chevron != null)) {
+      // On a phone the end of the row eases between its states.
+      final fade = AppMotion.effectsFast(
+        context,
+        const AppMotionSpec(Duration.zero, Curves.linear),
+      );
+      end = AnimatedSwitcher(
+        duration: fade.duration,
+        switchInCurve: fade.curve,
+        switchOutCurve: fade.leaving,
+        child: KeyedSubtree(
+          key: ValueKey(busy),
+          child: end ?? const SizedBox(),
+        ),
+      );
+    }
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -809,7 +947,8 @@ class SettingsItem extends StatelessWidget {
           selected: selected,
           inMutuallyExclusiveGroup: selected != null,
           child: InkWell(
-            onTap: onTap,
+            onTap: busy ? null : onTap,
+            onHighlightChanged: settingsRowPress(context),
             borderRadius: context
                 .dependOnInheritedWidgetOfExactType<_GroupRowScope>()
                 ?.inkRadius,
@@ -883,20 +1022,7 @@ class SettingsItem extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (trailing != null) ...[
-                      const SizedBox(width: 8),
-                      trailing!,
-                    ] else if (onTap != null && showChevron) ...[
-                      const SizedBox(width: 8),
-                      AppIcon(
-                        context.isMornye
-                            ? CupertinoIcons.forward
-                            : Icons.chevron_right,
-                        // A quieter arrow on a Material phone.
-                        size: calmPhone ? 20 : context.tokens.rowChevronSize,
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ],
+                    if (end != null) ...[const SizedBox(width: 8), end],
                   ],
                 ),
               ),
@@ -973,6 +1099,7 @@ class SettingsSwitchItem extends StatelessWidget {
             opacity: isDisabled ? 0.5 : 1.0,
             child: InkWell(
               onTap: isDisabled ? null : () => onChanged!(!value),
+              onHighlightChanged: settingsRowPress(context),
               splashColor: colorScheme.primary.withValues(alpha: 0.12),
               highlightColor: context.isMornye
                   ? MornyeTheme.controlFill(context)
@@ -1199,7 +1326,7 @@ class SettingsChoiceChip extends StatelessWidget {
         : colorScheme.surfaceContainerHigh;
     // A phone marks the choice with the chips' neutral inverse fill.
     final inverse = materialPhoneLayout(context);
-    final foreground = !enabled
+    Color foregroundFor(bool isSelected) => !enabled
         ? colorScheme.onSurface.withValues(alpha: 0.38)
         : context.isMornye && isSelected
         ? colorScheme.primary
@@ -1208,78 +1335,118 @@ class SettingsChoiceChip extends StatelessWidget {
         : isSelected
         ? colorScheme.onPrimaryContainer
         : colorScheme.onSurfaceVariant;
+    Color fillFor(bool isSelected) => !isSelected
+        ? unselectedColor
+        : !enabled
+        ? colorScheme.onSurface.withValues(alpha: 0.12)
+        : context.isMornye
+        ? colorScheme.surfaceContainerHighest
+        : inverse
+        ? colorScheme.onSurface
+        : colorScheme.primaryContainer;
 
-    final labelText = Text(
-      label,
-      textAlign: TextAlign.center,
-      maxLines: 2,
-      overflow: TextOverflow.ellipsis,
-      style: theme.textTheme.bodyMedium?.copyWith(
-        fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
-        // Like an iOS segment, the filled chip marks the choice; accent text
-        // on Mornye's grey fill falls below readable contrast.
-        color: enabled && context.isMornye && isSelected
-            ? colorScheme.onSurface
-            : foreground,
-      ),
-    );
-
-    final Widget content;
-    if (icon == null) {
-      content = Center(child: labelText);
-    } else if (layout == SettingsChipLayout.column) {
-      content = Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          AppIcon.adaptive(icon!, color: foreground),
-          SizedBox(height: tokens.gapXs + 2),
-          labelText,
-        ],
+    Widget chipWith(
+      Color fill,
+      Color foreground,
+      ValueChanged<bool>? onHighlightChanged,
+    ) {
+      final labelText = Text(
+        label,
+        textAlign: TextAlign.center,
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+        style: theme.textTheme.bodyMedium?.copyWith(
+          fontWeight: isSelected ? FontWeight.w600 : FontWeight.normal,
+          // Like an iOS segment, the filled chip marks the choice; accent text
+          // on Mornye's grey fill falls below readable contrast.
+          color: enabled && context.isMornye && isSelected
+              ? colorScheme.onSurface
+              : foreground,
+        ),
       );
-    } else {
-      content = Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          AppIcon.adaptive(icon!, size: 18, color: foreground),
-          SizedBox(width: tokens.gapSm),
-          Flexible(child: labelText),
-        ],
-      );
-    }
 
-    final chip = Material(
-      color: !isSelected
-          ? unselectedColor
-          : !enabled
-          ? colorScheme.onSurface.withValues(alpha: 0.12)
-          : context.isMornye
-          ? colorScheme.surfaceContainerHighest
-          : inverse
-          ? colorScheme.onSurface
-          : colorScheme.primaryContainer,
-      borderRadius: borderRadius,
-      child: Semantics(
-        button: true,
-        enabled: enabled,
-        selected: isSelected,
-        inMutuallyExclusiveGroup: true,
-        child: InkWell(
-          onTap: enabled ? onTap : null,
-          borderRadius: borderRadius,
-          child: ConstrainedBox(
-            // Keeps every chip a comfortable tap target regardless of layout.
-            constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                vertical: tokens.gapMd,
-                horizontal: tokens.gapMd,
+      final Widget content;
+      if (icon == null) {
+        content = Center(child: labelText);
+      } else if (layout == SettingsChipLayout.column) {
+        content = Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            AppIcon.adaptive(icon!, color: foreground),
+            SizedBox(height: tokens.gapXs + 2),
+            labelText,
+          ],
+        );
+      } else {
+        content = Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            AppIcon.adaptive(icon!, size: 18, color: foreground),
+            SizedBox(width: tokens.gapSm),
+            Flexible(child: labelText),
+          ],
+        );
+      }
+
+      return Material(
+        color: fill,
+        borderRadius: borderRadius,
+        child: Semantics(
+          button: true,
+          enabled: enabled,
+          selected: isSelected,
+          inMutuallyExclusiveGroup: true,
+          child: InkWell(
+            onTap: enabled ? onTap : null,
+            onHighlightChanged: onHighlightChanged,
+            borderRadius: borderRadius,
+            child: ConstrainedBox(
+              // Keeps every chip a comfortable tap target regardless of layout.
+              constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+              child: Padding(
+                padding: EdgeInsets.symmetric(
+                  vertical: tokens.gapMd,
+                  horizontal: tokens.gapMd,
+                ),
+                child: content,
               ),
-              child: content,
             ),
           ),
         ),
-      ),
-    );
+      );
+    }
+
+    final Widget chip;
+    if (inverse) {
+      // A phone chip gives under a press, and its fill and label ease to a
+      // new choice on the effects spring.
+      final ease = AppMotion.effects(
+        context,
+        const AppMotionSpec(Duration.zero, Curves.linear),
+      );
+      chip = PhonePressable(
+        pressedGive: ExpressivePressable.defaultPressedGive,
+        builder: (context, onHighlightChanged) => TweenAnimationBuilder<double>(
+          tween: Tween(end: isSelected ? 1 : 0),
+          duration: ease.duration,
+          curve: ease.curve,
+          builder: (context, shown, _) {
+            Color mix(Color Function(bool) role) => shown <= 0
+                ? role(false)
+                : shown >= 1
+                ? role(true)
+                : Color.lerp(role(false), role(true), shown)!;
+            return chipWith(
+              mix(fillFor),
+              mix(foregroundFor),
+              onHighlightChanged,
+            );
+          },
+        ),
+      );
+    } else {
+      chip = chipWith(fillFor(isSelected), foregroundFor(isSelected), null);
+    }
 
     return expand ? Expanded(child: chip) : chip;
   }
