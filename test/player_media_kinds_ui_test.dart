@@ -486,8 +486,25 @@ void main() {
       expect(find.text(l10n.playerChapterNumber(3)), findsOneWidget);
       expect(find.text('2:00'), findsOneWidget);
       await tester.tap(find.text(l10n.playerChapterNumber(3)));
-      await tester.pumpAndSettle();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
       expect(player.calls, ['chapter:2']);
+      if (!mornye) {
+        // The check moves to the chapter tapped before the sheet closes.
+        expect(find.text(l10n.playerChapters), findsOneWidget);
+        expect(
+          tester
+              .widget<SettingsChoiceMark>(
+                find.descendant(
+                  of: find.byKey(const ValueKey('player-chapter-2')),
+                  matching: find.byType(SettingsChoiceMark),
+                ),
+              )
+              .selected,
+          isTrue,
+        );
+      }
+      await tester.pumpAndSettle();
       expect(find.text(l10n.playerChapters), findsNothing);
     });
 
