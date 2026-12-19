@@ -5,6 +5,8 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 
 Future<void> _openSheet(
   WidgetTester tester,
@@ -105,6 +107,29 @@ void main() {
     expect(find.byType(EditMetadataSheet), findsNothing);
     expect(saved.single['title'], 'Edited song');
     expect(results, [true]);
+  });
+
+  testWidgets('a Material phone saves from a wide button at the bottom', (
+    tester,
+  ) async {
+    await _openSheet(tester, [], []);
+    final save = find.widgetWithText(ExpressiveButton, 'Save');
+    // One Save only: the header no longer carries its own.
+    expect(save, findsOneWidget);
+    expect(find.text('Save'), findsOneWidget);
+    final box = tester.getRect(save);
+    expect(box.width, greaterThan(430 - 2 * 24));
+    expect(box.bottom, greaterThan(932 - 96));
+    expect(box.top, greaterThan(tester.getRect(_titleField).bottom));
+    // The section is a quiet label over the fields, with no card around.
+    expect(
+      find.ancestor(
+        of: find.text('Metadata'),
+        matching: find.byType(AppContentCard),
+      ),
+      findsNothing,
+    );
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('Find metadata with no field chosen says to choose one', (

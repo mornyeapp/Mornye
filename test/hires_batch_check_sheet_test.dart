@@ -15,6 +15,7 @@ import 'package:mornye/widgets/hires_batch_check_sheet.dart';
 import 'package:mornye/widgets/hires_report_content.dart';
 import 'package:mornye/widgets/hires_report_view.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart' show ConnectedGroupRow;
 
 UnifiedLibraryItem _song(String name, {String extension = 'flac'}) =>
     UnifiedLibraryItem(
@@ -103,6 +104,8 @@ void main() {
     expect(find.text('Reading the whole file'), findsOneWidget);
     expect(find.text('Waiting'), findsNWidgets(2));
     expect(pending.keys, ['/music/First.flac']);
+    // A phone boxes the songs as one connected run.
+    expect(find.byType(ConnectedGroupRow), findsNWidgets(3));
 
     pending['/music/First.flac']!.complete(_result());
     await tester.pump();
@@ -145,6 +148,14 @@ void main() {
     await tester.tap(find.text('Second'));
     await tester.pump();
     expect(find.textContaining('frame pattern of MP3:'), findsOneWidget);
+    // The report opens inside its song's box.
+    expect(
+      find.ancestor(
+        of: find.textContaining('frame pattern of MP3:'),
+        matching: find.byType(ConnectedGroupRow),
+      ),
+      findsOneWidget,
+    );
   });
 
   testWidgets('two or more songs share a chart, a color per song', (

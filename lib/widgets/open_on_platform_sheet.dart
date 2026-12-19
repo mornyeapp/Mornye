@@ -8,6 +8,7 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:flutter/services.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -31,7 +32,10 @@ class OpenOnPlatformSheet extends StatefulWidget {
     return showAppBottomSheet<void>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: colorScheme.surfaceContainerHigh,
+      // A phone keeps the sheet's own colour, on which its rows show.
+      backgroundColor: materialPhoneLayout(context)
+          ? null
+          : colorScheme.surfaceContainerHigh,
       title: context.l10n.trackOpenOn,
       maxHeightFactor: 0.7,
       builder: (_) => OpenOnPlatformSheet(spotifyId: spotifyId, isrc: isrc),

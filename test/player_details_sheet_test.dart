@@ -151,6 +151,41 @@ void main() {
     );
   });
 
+  testWidgets('a Material phone groups the facts under quiet labels', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1080, 2340)
+      ..devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await open(
+      tester,
+      mornye: false,
+      item: _item.copyWith(
+        extras: {
+          ..._item.extras!,
+          'format': 'flac',
+          'sample_rate': 96000,
+          'bit_depth': 24,
+        },
+      ),
+    );
+    expect(find.text('Metadata'), findsOneWidget);
+    expect(find.text('Audio'), findsOneWidget);
+    // No release facts, so no empty Release group.
+    expect(find.text('Release'), findsNothing);
+    expect(
+      tester.getTopLeft(find.text('Metadata')).dy,
+      lessThan(tester.getTopLeft(find.text('An album')).dy),
+    );
+    expect(
+      tester.getTopLeft(find.text('Audio')).dy,
+      greaterThan(tester.getTopLeft(find.text('An album')).dy),
+    );
+    expect(find.text('An album'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final desktop in [false, true]) {
     testWidgets('the Mornye ${desktop ? 'dialog' : 'sheet'} ends at its '
         'last row', (tester) async {

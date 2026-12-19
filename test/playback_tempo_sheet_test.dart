@@ -411,6 +411,19 @@ void main() {
     });
   }
 
+  testWidgets('a Material phone keeps the sheet colour behind the groups', (
+    tester,
+  ) async {
+    await _openSheet(tester, mornye: false);
+    final sheet = find.byType(BottomSheet);
+    // The groups' own colour as the sheet colour would hide them.
+    expect(
+      tester.widget<BottomSheet>(sheet).backgroundColor,
+      Theme.of(tester.element(sheet)).colorScheme.surfaceContainerLow,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('settings search finds Speed and pitch', (tester) async {
     final l10n = lookupAppLocalizations(const Locale('en'));
     for (final query in ['speed', 'pitch', 'tempo', 'semitone']) {
