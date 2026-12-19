@@ -217,6 +217,10 @@ void main() {
     await deck.setVolume(0.8);
     expect(native.last('setVolume')['volume'] as double, closeTo(0.4, 1e-9));
 
+    playbackOutputVolume.value = 0.51;
+    await _settle();
+    expect(native.last('setVolume')['volume'] as double, closeTo(0.408, 1e-9));
+
     playbackOutputVolume.value = 1;
     await _settle();
     expect(native.last('setVolume')['volume'] as double, closeTo(0.8, 1e-9));
@@ -404,6 +408,7 @@ void main() {
     final methods = native.methods;
     expect(methods.indexOf('setEqualizer'), lessThan(methods.indexOf('play')));
     expect(native.last('setEqualizer')['configuration'], settings.toNative());
+    expect(equalizerApplied(deck.playerId), isTrue);
     expect(playbackEqualizerError.value, isNull);
 
     native.replies['setEqualizer'] = (_) async =>
@@ -411,6 +416,7 @@ void main() {
     playbackEqualizer.value = const EqualizerSettings(enabled: true, preamp: 3);
     await Future<void>.delayed(const Duration(milliseconds: 80));
     expect(playbackEqualizerError.value, contains('Needs Android 9'));
+    expect(equalizerApplied(deck.playerId), isFalse);
 
     await deck.dispose();
     expect(playbackEqualizerError.value, isNull);
@@ -624,6 +630,7 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 80));
       expect(playbackEqualizerError.value, isNull);
       expect(volume(), 1);
+      expect(deck.maximumAppliedGain, 1);
     });
   });
 

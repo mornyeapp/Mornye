@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
@@ -20,6 +21,7 @@ import 'package:mornye/services/artist_snapshot_store.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
@@ -57,6 +59,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
   final VoidCallback onRetry;
   final bool collectionHeader;
   final String? coverUrl;
+  final Widget? albumPreview;
 
   const _LoadingOrErrorScaffold({
     required this.title,
@@ -66,12 +69,16 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
     required this.onRetry,
     this.collectionHeader = false,
     this.coverUrl,
+    this.albumPreview,
   });
 
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
-      if (context.isMornye && collectionHeader && !isDesktopPlatform) {
+      if (context.isMornye &&
+          collectionHeader &&
+          !isDesktopPlatform &&
+          albumPreview == null) {
         return MornyeArtistSurface(
           imageSource: coverUrl,
           neutralActions: true,
@@ -103,30 +110,55 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
           ),
         );
       }
-      // Desktop shows its compact header in both styles.
-      if ((isDesktopPlatform || !context.isMornye) && collectionHeader) {
-        // The real header with the title and cover already known; only the
-        // rows that wait for the tracks are skeletons.
+      if (collectionHeader) {
+        // Keep any known title and cover while the rest of the album loads.
         final cover = coverUrl;
         final hasCover = cover != null && cover.isNotEmpty;
         final colors = Theme.of(context).colorScheme;
-        return Scaffold(
+        Widget subtitle = CollectionHeaderSkeletonRows.subtitle(context);
+        Widget meta = CollectionHeaderSkeletonRows.meta();
+        if (albumPreview != null && !isDesktopPlatform) {
+          // The Material cover sits above a bottom-aligned column. Reserve
+          // the artist line and the same minimum height as the album meta
+          // so replacing the two shorter bars does not lift the cover.
+          final fontSize = MediaQuery.textScalerOf(
+            context,
+          ).scale(context.tokens.headerSubtitleSize);
+          final lineHeight =
+              Theme.of(context).textTheme.bodyMedium?.height ?? 1.4;
+          subtitle = SizedBox(
+            height: (fontSize * lineHeight).roundToDouble(),
+            child: Center(child: subtitle),
+          );
+          meta = SizedBox(height: 20, child: Center(child: meta));
+        }
+        final page = Scaffold(
           body: CustomScrollView(
             physics: const NeverScrollableScrollPhysics(),
             slivers: [
               AlbumDetailHeader(
                 title: title,
+                titlePlaceholder: title.isEmpty
+                    ? CollectionHeaderSkeletonRows.title(context)
+                    : null,
                 expandedHeight: collectionHeaderExpandedHeight(context),
                 showTitleInAppBar: false,
                 paletteSource: hasCover ? cover : null,
                 blurAndScrimBackground: hasCover,
-                background: hasCover
-                    ? CachedCoverImage(imageUrl: cover, fit: BoxFit.cover)
-                    : ColoredBox(color: colors.surfaceContainerHighest),
-                // A flat placeholder until the picture is there, like the
-                // rows below; the cover's shadow comes with the loaded page.
+                background:
+                    albumPreview ??
+                    (hasCover
+                        ? CachedCoverImage(imageUrl: cover, fit: BoxFit.cover)
+                        : ColoredBox(color: colors.surfaceContainerHighest)),
+                // The cover's shadow comes with the loaded page.
                 coverShadow: false,
                 coverBuilder: (context, size) {
+                  if (albumPreview != null) {
+                    return SizedBox.square(
+                      dimension: size,
+                      child: albumPreview,
+                    );
+                  }
                   final bone = SkeletonBox(
                     width: size,
                     height: size,
@@ -143,14 +175,22 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
                     errorWidget: (_, _, _) => bone,
                   );
                 },
-                subtitle: CollectionHeaderSkeletonRows.subtitle(context),
-                meta: CollectionHeaderSkeletonRows.meta(),
+                subtitle: subtitle,
+                meta: meta,
                 actions: CollectionHeaderSkeletonRows.actions(context),
               ),
               SliverToBoxAdapter(child: loadingBody),
             ],
           ),
         );
+        if (context.isMornye && !isDesktopPlatform) {
+          return MornyeArtistSurface(
+            imageSource: cover,
+            neutralActions: true,
+            child: page,
+          );
+        }
+        return page;
       }
       return Scaffold(
         appBar: AppBar(
@@ -461,6 +501,10 @@ class ExtensionAlbumScreen extends ConsumerStatefulWidget {
   final String albumId;
   final String albumName;
   final String? coverUrl;
+
+  /// Physical width of the image already displayed by the opening card.
+  final int? previewCacheWidth;
+
   final String? initialAlbumType;
   final int? initialTotalTracks;
 
@@ -470,6 +514,7 @@ class ExtensionAlbumScreen extends ConsumerStatefulWidget {
     required this.albumId,
     required this.albumName,
     this.coverUrl,
+    this.previewCacheWidth,
     this.initialAlbumType,
     this.initialTotalTracks,
   });
@@ -547,8 +592,13 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       final artistId = (albumInfo['artist_id'] ?? albumInfo['artistId'])
           ?.toString();
       final albumName =
-          normalizeOptionalString(albumInfo['name']?.toString()) ??
-          widget.albumName;
+          resolveCatalogAlbumName(
+            albumId: widget.albumId,
+            initialName: widget.albumName,
+            albumInfo: albumInfo,
+            tracks: trackList,
+          ) ??
+          context.l10n.trackAlbum;
       final albumCover =
           normalizeCoverReference(
             (albumInfo['cover_url'] ?? albumInfo['images'])?.toString(),
@@ -630,16 +680,36 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
 
   @override
   Widget build(BuildContext context) {
+    // Keep the same artwork while waiting for metadata and then for
+    // the full-size image, which can have a different URL and cache key.
+    final cover = normalizeStoredCoverReference(widget.coverUrl);
+    final width = cover == null
+        ? null
+        : widget.previewCacheWidth ?? detailHeaderCoverCacheWidth(context);
+    final preview = cover == null
+        ? null
+        : LocalOrNetworkCoverImage(
+            url: cover,
+            networkCacheWidth: width,
+            localCacheWidth: width,
+            placeholder: (context) => ColoredBox(
+              color: Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: const Center(child: Icon(Icons.album, size: 48)),
+            ),
+          );
     if (_isLoading || _error != null) {
       return _LoadingOrErrorScaffold(
-        title: widget.albumName,
+        title:
+            normalizeOptionalString(widget.albumName) ??
+            (_isLoading ? '' : context.l10n.trackAlbum),
         collectionHeader: true,
-        coverUrl: widget.coverUrl,
+        coverUrl: cover,
+        albumPreview: preview,
         isLoading: _isLoading,
         error: _error,
-        loadingBody: const AlbumTrackListSkeleton(
+        loadingBody: AlbumTrackListSkeleton(
           itemCount: 10,
-          showCoverHeader: true,
+          showCoverHeader: preview == null,
         ),
         onRetry: _fetchTracks,
       );
@@ -650,6 +720,7 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
       albumName: _albumName ?? widget.albumName,
       description: _description,
       coverUrl: _albumCover ?? widget.coverUrl,
+      coverPreview: preview,
       headerVideoUrl: _headerVideoUrl,
       headerImageUrl: _headerImageUrl,
       audioTraits: _audioTraits,

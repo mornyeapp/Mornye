@@ -31,6 +31,7 @@ const LibraryBrowseRequest _everyIncompleteAlbum = (
   sort: 'a-z',
   limit: 100000,
   completeness: incompleteAlbumFilter,
+  source: null,
 );
 
 final albumGapFinderProvider = Provider<AlbumGapFinder>(

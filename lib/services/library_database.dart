@@ -155,6 +155,8 @@ class LibraryDatabase {
     required String query,
     required LibrarySearchKind kind,
     required bool includeLocal,
+    String? source,
+    String? sourceId,
     int limit = 40,
     int offset = 0,
     bool typosOnly = false,
@@ -177,6 +179,8 @@ class LibraryDatabase {
             query: query,
             kind: kind,
             includeLocal: includeLocal,
+            source: source,
+            sourceId: sourceId,
             limit: limit,
             offset: offset,
             typosOnly: typosOnly,
@@ -511,6 +515,19 @@ class LibraryDatabase {
     QueueLibraryDbQuery request,
   ) => _queueRead(
     (store) => store.trackPage(request),
+    includeLocal: request.includeLocal,
+    sizes: request,
+    rebuild: isAlbumCompletenessFilter(request.metadata),
+  );
+
+  /// Reads the playable rows in Songs order, without paging limits.
+  /// A shadow snapshot retry may decode the same row again.
+  Future<List<T>> readPlaybackTracks<T extends Object>(
+    QueueLibraryDbQuery request,
+    T Function(Map<String, Object?> row) decode, {
+    bool Function()? isCancelled,
+  }) => _queueRead(
+    (store) => store.playbackTracks(request, decode, isCancelled: isCancelled),
     includeLocal: request.includeLocal,
     sizes: request,
     rebuild: isAlbumCompletenessFilter(request.metadata),

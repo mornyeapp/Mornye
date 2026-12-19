@@ -10,6 +10,7 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 
 const _channel = MethodChannel('com.zarz.mornye/backend');
 
@@ -18,6 +19,7 @@ Future<void> _pumpPlaylist(
   required String playlistId,
   required bool mornye,
   required Future<Object?> Function() metadata,
+  String? coverUrl,
 }) async {
   SharedPreferences.setMockInitialValues({});
   await tester.binding.setSurfaceSize(const Size(800, 1600));
@@ -44,6 +46,7 @@ Future<void> _pumpPlaylist(
           // The bridge shares a request in flight by id across cases.
           playlistId: playlistId,
           playlistName: 'Example Playlist',
+          coverUrl: coverUrl,
           metadataProviderId: 'example-provider',
           tracks: const [],
         ),
@@ -115,6 +118,33 @@ void main() {
       expect(find.text('0 tracks'), findsNothing);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
+    });
+
+    testWidgets('the header cover opens the cover viewer (mornye: $mornye)', (
+      tester,
+    ) async {
+      final pending = Completer<Object?>();
+      await _pumpPlaylist(
+        tester,
+        playlistId: 'cover-$mornye',
+        mornye: mornye,
+        coverUrl: 'https://example.com/playlist-cover.jpg',
+        metadata: () => pending.future,
+      );
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.tap(find.byType(CoverViewerTap).first);
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump(const Duration(seconds: 1));
+      expect(find.byType(CoverViewer), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.byType(CoverViewer), findsNothing);
+      pending.complete(null);
+      await tester.pumpWidget(const SizedBox());
+      // The header's colour read of the cover gives up after 5 seconds.
+      await tester.pump(const Duration(seconds: 6));
     });
   }
 }

@@ -1,0 +1,281 @@
+import 'dart:io';
+
+import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/services/full_size_cover.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
+
+import 'support/tooltip_finder.dart';
+
+const _cover = ValueKey('cover');
+
+/// A page whose cover opens the viewer, as a collection header's does.
+Future<void> _pumpPage(WidgetTester tester, {required bool mornye}) async {
+  SharedPreferences.setMockInitialValues({});
+  tester.view.physicalSize = const Size(420, 900);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      child: MaterialApp(
+        theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),
+        locale: const Locale('en'),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Center(
+            child: CoverViewerTap(
+              cover: '/no/such/folder/cover.jpg',
+              title: 'Album',
+              artist: 'Artist',
+              child: Container(
+                key: _cover,
+                width: 200,
+                height: 200,
+                color: Colors.teal,
+              ),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+Future<void> _open(WidgetTester tester) async {
+  await tester.tap(find.byKey(_cover));
+  // The page's cover is decoded first, for at most a quarter second.
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.pumpAndSettle();
+}
+
+AppLocalizations _l10n(WidgetTester tester) =>
+    AppLocalizations.of(tester.element(find.byType(Scaffold).first));
+
+void main() {
+  for (final mornye in [false, true]) {
+    final style = mornye ? 'Mornye' : 'Material';
+
+    testWidgets('$style: a cover opens the viewer with Save and Share', (
+      tester,
+    ) async {
+      await _pumpPage(tester, mornye: mornye);
+      final l10n = _l10n(tester);
+      await _open(tester);
+      expect(find.byType(CoverViewer), findsOneWidget);
+      expect(findByTooltip(l10n.coverViewerSave), findsOneWidget);
+      expect(findByTooltip(l10n.trackMetadataShare), findsOneWidget);
+      expect(find.byType(InteractiveViewer), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: Save says why a missing picture was not saved', (
+      tester,
+    ) async {
+      await _pumpPage(tester, mornye: mornye);
+      final l10n = _l10n(tester);
+      await _open(tester);
+      await tester.tap(findByTooltip(l10n.coverViewerSave));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(
+        find.descendant(
+          of: find.byType(CoverViewer),
+          matching: find.textContaining('Failed'),
+        ),
+        findsOneWidget,
+      );
+      await tester.pump(const Duration(seconds: 5));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('$style: the close button closes the viewer', (tester) async {
+      await _pumpPage(tester, mornye: mornye);
+      await _open(tester);
+      await tester.tap(findByTooltip('Close'));
+      await tester.pumpAndSettle();
+      expect(find.byType(CoverViewer), findsNothing);
+    });
+
+    testWidgets('$style: Escape closes the viewer', (tester) async {
+      await _pumpPage(tester, mornye: mornye);
+      await _open(tester);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoverViewer), findsNothing);
+    });
+
+    testWidgets('$style: a swipe down closes it on a phone', (tester) async {
+      await _pumpPage(tester, mornye: mornye);
+      await _open(tester);
+      // A short drag springs back.
+      await tester.timedDrag(
+        find.byType(InteractiveViewer),
+        const Offset(0, 60),
+        const Duration(milliseconds: 600),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(CoverViewer), findsOneWidget);
+      await tester.drag(find.byType(InteractiveViewer), const Offset(0, 300));
+      await tester.pumpAndSettle();
+      expect(find.byType(CoverViewer), findsNothing);
+    });
+
+    testWidgets('$style: a computer closes on a click beside the picture', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _pumpPage(tester, mornye: mornye);
+      await _open(tester);
+      // On the picture a click does nothing. A click waits out a double
+      // click.
+      await tester.tapAt(const Offset(210, 450));
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoverViewer), findsOneWidget);
+      await tester.tapAt(const Offset(20, 880));
+      await tester.pump(kDoubleTapTimeout);
+      await tester.pumpAndSettle();
+      expect(find.byType(CoverViewer), findsNothing);
+    });
+
+    testWidgets('$style: a double tap zooms in and back out', (tester) async {
+      await _pumpPage(tester, mornye: mornye);
+      await _open(tester);
+      final viewer = find.byType(InteractiveViewer);
+      double scale() => tester
+          .widget<InteractiveViewer>(viewer)
+          .transformationController!
+          .value
+          .getMaxScaleOnAxis();
+      Future<void> doubleTap() async {
+        await tester.tapAt(const Offset(210, 450));
+        await tester.pump(const Duration(milliseconds: 50));
+        await tester.tapAt(const Offset(210, 450));
+        await tester.pumpAndSettle();
+      }
+
+      await doubleTap();
+      expect(scale(), closeTo(2.5, 0.01));
+      // Zoomed, a drag pans instead of closing.
+      await tester.drag(viewer, const Offset(0, 300));
+      await tester.pumpAndSettle();
+      expect(find.byType(CoverViewer), findsOneWidget);
+      await doubleTap();
+      expect(scale(), closeTo(1, 0.01));
+    });
+  }
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+      reduced
+          ? 'reduced motion fades the viewer in without a flight'
+          : 'the picture flies out of the tapped cover',
+      (tester) async {
+        await _pumpPage(tester, mornye: false);
+        if (reduced) {
+          tester.platformDispatcher.accessibilityFeaturesTestValue =
+              const FakeAccessibilityFeatures(disableAnimations: true);
+          addTearDown(
+            tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
+          );
+          await tester.pump();
+        }
+        await tester.tap(find.byKey(_cover));
+        await tester.pump(const Duration(milliseconds: 300));
+        for (var frame = 0; frame < 4; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final flight = tester.widget<Transform>(
+          find.ancestor(
+            of: find.byType(InteractiveViewer),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is Transform && widget.child is GestureDetector,
+            ),
+          ),
+        );
+        expect(flight.transform.isIdentity(), reduced);
+        await tester.pumpAndSettle();
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        expect(find.byType(CoverViewer), findsNothing);
+      },
+    );
+  }
+
+  group('resolveFullSizeCover', () {
+    late Directory album;
+
+    setUp(() {
+      album = Directory.systemTemp.createTempSync('cover_viewer_');
+    });
+    tearDown(() => album.deleteSync(recursive: true));
+
+    test('a web cover asks for its largest known size', () async {
+      expect(
+        await resolveFullSizeCover(
+          cover: 'https://i.scdn.co/image/ab67616d00001e02abcdef',
+        ),
+        'https://i.scdn.co/image/ab67616d0000b273abcdef',
+      );
+      expect(
+        await resolveFullSizeCover(cover: 'https://example.com/a.jpg'),
+        'https://example.com/a.jpg',
+      );
+    });
+
+    test('the picture inside a song wins over the page cover', () async {
+      final song = File('${album.path}/01.flac')..writeAsStringSync('x');
+      expect(
+        await resolveFullSizeCover(
+          cover: 'https://example.com/a.jpg',
+          songFile: song.path,
+          readEmbedded: (_) async => '/cache/embedded.jpg',
+        ),
+        '/cache/embedded.jpg',
+      );
+    });
+
+    test('a song without a picture takes the folder image', () async {
+      final disc = Directory('${album.path}/CD 2')..createSync();
+      final song = File('${disc.path}/01.flac')..writeAsStringSync('x');
+      File('${album.path}/back.jpg').writeAsStringSync('x');
+      File('${album.path}/Folder.PNG').writeAsStringSync('x');
+      File('${album.path}/cover.webp').writeAsStringSync('x');
+      File('${album.path}/._cover.jpg').writeAsStringSync('x');
+      expect(
+        await resolveFullSizeCover(
+          cover: '/thumbnails/small.jpg',
+          songFile: song.path,
+          readEmbedded: (_) async => null,
+        ),
+        '${album.path}/cover.webp',
+      );
+    });
+
+    test('without a picture anywhere the page cover stays', () async {
+      final song = File('${album.path}/01.flac')..writeAsStringSync('x');
+      expect(
+        await resolveFullSizeCover(
+          cover: '/thumbnails/small.jpg',
+          songFile: song.path,
+          readEmbedded: (_) async => null,
+        ),
+        '/thumbnails/small.jpg',
+      );
+    });
+  });
+}

@@ -5,6 +5,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/providers/smart_playlist_provider.dart';
+import 'package:mornye/screens/smart_playlist_editor_screen.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/playlist_sources.dart';
 import 'package:mornye/theme/mornye_icons.dart';
@@ -25,10 +27,10 @@ import 'package:mornye/widgets/playlist_picker_sheet.dart';
 
 final _log = AppLogger('CreatePlaylist');
 
-enum _PlaylistSource { empty, folder, file }
+enum _PlaylistSource { empty, smart, folder, file }
 
-/// Creates a playlist that starts empty, holds one Library folder, or
-/// imports an M3U or CSV file matched to local files.
+/// Creates a playlist that starts empty, follows rules, holds one Library
+/// folder, or imports an M3U or CSV file matched to local files.
 Future<void> showCreatePlaylistSheet(
   BuildContext context,
   WidgetRef ref,
@@ -41,6 +43,14 @@ Future<void> showCreatePlaylistSheet(
       l10n.playlistCreateEmpty,
       l10n.playlistCreateEmptySubtitle,
     ),
+    // Offered once the Library can run rules.
+    if (ref.read(smartPlaylistBackendProvider) != null)
+      (
+        _PlaylistSource.smart,
+        Icons.auto_awesome_outlined,
+        l10n.smartPlaylistCreate,
+        l10n.smartPlaylistCreateSubtitle,
+      ),
     (
       _PlaylistSource.folder,
       Icons.folder_outlined,
@@ -87,6 +97,8 @@ Future<void> showCreatePlaylistSheet(
   switch (source) {
     case _PlaylistSource.empty:
       await _createEmpty(context, ref);
+    case _PlaylistSource.smart:
+      await openSmartPlaylistEditor(context);
     case _PlaylistSource.folder:
       await _createFromFolder(context, ref);
     case _PlaylistSource.file:
@@ -145,14 +157,12 @@ Future<void> _createFromFolder(BuildContext context, WidgetRef ref) async {
   final result = await _guardCreate(context, () async {
     final tracks = await libraryFolderTreeTracks(folder, library);
     final id = await notifier.createPlaylist(name);
-    return notifier.addTracksToPlaylist(id, tracks);
+    return notifier.linkPlaylistFolder(id, folder, tracks);
   });
   if (result == null || !context.mounted) return;
   showAppSnackBar(
     context,
-    content: Text(
-      context.l10n.playlistCreatedWithTracks(name, result.addedCount),
-    ),
+    content: Text(context.l10n.playlistCreatedWithTracks(name, result)),
   );
 }
 

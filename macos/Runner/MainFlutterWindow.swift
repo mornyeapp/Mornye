@@ -1,4 +1,6 @@
 import Cocoa
+import Carbon.HIToolbox
+import CoreAudio
 import FlutterMacOS
 import QuartzCore
 
@@ -12,6 +14,52 @@ class MainFlutterWindow: NSWindow {
   private static let windowControlsInset: CGFloat = 20
 
   private var windowChannel: FlutterMethodChannel?
+  private var hotKeys: [UInt32: EventHotKeyRef] = [:]
+  private var hotKeyHandler: EventHandlerRef?
+
+  deinit {
+    for key in hotKeys.values { UnregisterEventHotKey(key) }
+    if let hotKeyHandler { RemoveEventHandler(hotKeyHandler) }
+  }
+
+  private func setHotKey(_ arguments: Any?) -> Bool {
+    guard let args = arguments as? [String: Int], let number = args["id"],
+      let id = UInt32(exactly: number), let code = args["code"],
+      let mask = args["modifiers"] else { return false }
+    if let old = hotKeys.removeValue(forKey: id) { UnregisterEventHotKey(old) }
+    if code < 0 { return true }
+    let target = GetApplicationEventTarget()
+    if hotKeyHandler == nil {
+      var spec = EventTypeSpec(eventClass: OSType(kEventClassKeyboard),
+        eventKind: UInt32(kEventHotKeyPressed))
+      let status = InstallEventHandler(target, { _, event, data in
+        guard let data, let event else { return OSStatus(eventNotHandledErr) }
+        var key = EventHotKeyID()
+        guard GetEventParameter(event, EventParamName(kEventParamDirectObject),
+          EventParamType(typeEventHotKeyID), nil, MemoryLayout<EventHotKeyID>.size,
+          nil, &key) == noErr, key.signature == 0x4D4F524E else {
+          return OSStatus(eventNotHandledErr)
+        }
+        let window = Unmanaged<MainFlutterWindow>.fromOpaque(data).takeUnretainedValue()
+        if window.hotKeys[key.id] != nil {
+          window.windowChannel?.invokeMethod("hotKey", arguments: Int(key.id))
+        }
+        return noErr
+      }, 1, &spec, Unmanaged.passUnretained(self).toOpaque(), &hotKeyHandler)
+      guard status == noErr else { return false }
+    }
+    var modifiers = 0
+    if mask & 1 != 0 { modifiers |= optionKey }
+    if mask & 2 != 0 { modifiers |= controlKey }
+    if mask & 4 != 0 { modifiers |= shiftKey }
+    if mask & 8 != 0 { modifiers |= cmdKey }
+    var ref: EventHotKeyRef?
+    let key = EventHotKeyID(signature: 0x4D4F524E, id: id)
+    guard RegisterEventHotKey(UInt32(code), UInt32(modifiers), key, target, 0, &ref) == noErr,
+      let ref else { return false }
+    hotKeys[id] = ref
+    return true
+  }
   private var borderless = false
   private var windowedStyle: NSWindow.StyleMask?
   private var fullScreenReturnMode = "windowed"
@@ -25,6 +73,24 @@ class MainFlutterWindow: NSWindow {
   override var canBecomeKey: Bool { true }
   override var canBecomeMain: Bool { true }
 
+  private static func outputDeviceName() -> String? {
+    var address = AudioObjectPropertyAddress(
+      mSelector: kAudioHardwarePropertyDefaultOutputDevice,
+      mScope: kAudioObjectPropertyScopeGlobal,
+      mElement: kAudioObjectPropertyElementMain
+    )
+    var device = AudioDeviceID(0)
+    var size = UInt32(MemoryLayout.size(ofValue: device))
+    guard AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
+      0, nil, &size, &device) == noErr, device != kAudioObjectUnknown else { return nil }
+    address.mSelector = kAudioObjectPropertyName
+    var name: Unmanaged<CFString>?
+    size = UInt32(MemoryLayout.size(ofValue: name))
+    guard AudioObjectGetPropertyData(device, &address, 0, nil, &size, &name) == noErr
+      else { return nil }
+    return name?.takeRetainedValue() as String?
+  }
+
   /// The full window's frame and minimum size while the mini player shows.
   private var miniPlayerRestore: (frame: NSRect, minSize: NSSize)?
 
@@ -32,7 +98,7 @@ class MainFlutterWindow: NSWindow {
   private static let miniPlayerOriginKey = "MornyeMiniPlayerTopLeft"
 
   override func awakeFromNib() {
-    let flutterViewController = FlutterViewController()
+    let flutterViewController = MornyeFlutterViewController()
     self.contentViewController = flutterViewController
     self.setContentSize(NSSize(width: 1280, height: 800))
     self.contentMinSize = NSSize(width: 800, height: 600)
@@ -45,6 +111,17 @@ class MainFlutterWindow: NSWindow {
     self.titleVisibility = .hidden
 
     RegisterGeneratedPlugins(registry: flutterViewController)
+    FlutterMethodChannel(
+      name: "com.zarz.mornye/audio_route",
+      binaryMessenger: flutterViewController.engine.binaryMessenger
+    ).setMethodCallHandler { call, reply in
+      guard call.method == "read" else { return reply(FlutterMethodNotImplemented) }
+      var route: [String: Any] = ["platform": "macos"]
+      if let name = Self.outputDeviceName() {
+        route["device"] = ["type": "other", "name": name]
+      }
+      reply(route)
+    }
     registerWindowChannel(flutterViewController.engine.binaryMessenger)
     (NSApp.delegate as? AppDelegate)?.installAudioOpenChannel(flutterViewController.engine.binaryMessenger)
 
@@ -247,6 +324,8 @@ class MainFlutterWindow: NSWindow {
         return
       }
       switch call.method {
+      case "setHotKey":
+        result(self.setHotKey(call.arguments))
       case "startDrag":
         if let event = self.currentEvent ?? NSApp.currentEvent {
           self.performDrag(with: event)

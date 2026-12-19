@@ -21,26 +21,37 @@ Future<T?> showAppDialog<T>({
   bool barrierDismissible = true,
   bool useRootNavigator = true,
 }) {
-  if (context.isMornye) {
-    final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
-    final themes = InheritedTheme.capture(from: context, to: navigator.context);
-    return navigator.push<T>(
-      _MornyeDialogRoute<T>(
-        context: context,
-        builder: (context) => themes.wrap(Builder(builder: builder)),
-        barrierDismissible: barrierDismissible,
-      ),
-    );
-  }
   final navigator = Navigator.of(context, rootNavigator: useRootNavigator);
-  final themes = InheritedTheme.capture(from: context, to: navigator.context);
   return navigator.push<T>(
-    _MaterialDialogRoute<T>(
+    appDialogRoute<T>(
       context: context,
-      builder: (context) =>
-          themes.wrap(SafeArea(child: Builder(builder: builder))),
+      navigator: navigator,
+      builder: builder,
       barrierDismissible: barrierDismissible,
     ),
+  );
+}
+
+/// Keep the route for work that may finish after another screen has opened.
+Route<T> appDialogRoute<T>({
+  required BuildContext context,
+  required NavigatorState navigator,
+  required WidgetBuilder builder,
+  required bool barrierDismissible,
+}) {
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
+  if (context.isMornye) {
+    return _MornyeDialogRoute<T>(
+      context: context,
+      builder: (context) => themes.wrap(Builder(builder: builder)),
+      barrierDismissible: barrierDismissible,
+    );
+  }
+  return _MaterialDialogRoute<T>(
+    context: context,
+    builder: (context) =>
+        themes.wrap(SafeArea(child: Builder(builder: builder))),
+    barrierDismissible: barrierDismissible,
   );
 }
 

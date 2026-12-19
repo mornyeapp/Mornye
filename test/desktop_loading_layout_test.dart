@@ -230,41 +230,51 @@ void main() {
       });
     }
 
-    testWidgets('collection loading keeps one desktop header, Mornye=$mornye', (
-      tester,
-    ) async {
-      final pending = _PendingMetadata();
-      RustFfiBackend.debugShared = RustFfiBackend(
-        openTransport: () => pending,
-        loadConfig: () async => const DesktopBackendConfig(
-          appSupportDir: '/support',
-          documentsDir: '/documents',
-          tempDir: '/tmp',
-        ),
+    for (final title in ['Album', '']) {
+      testWidgets(
+        'collection loading keeps one desktop header, Mornye=$mornye, title="$title"',
+        (tester) async {
+          final pending = _PendingMetadata();
+          RustFfiBackend.debugShared = RustFfiBackend(
+            openTransport: () => pending,
+            loadConfig: () async => const DesktopBackendConfig(
+              appSupportDir: '/support',
+              documentsDir: '/documents',
+              tempDir: '/tmp',
+            ),
+          );
+          await PlatformBridge.clearTrackCache();
+          await mount(
+            tester,
+            mornye: mornye,
+            width: 900,
+            child: ExtensionAlbumScreen(
+              extensionId: 'example-metadata',
+              albumId: 'loading-$mornye-$title',
+              albumName: title,
+            ),
+          );
+          expect(pending.metadataId, isNotNull);
+          expect(
+            find.text('Album'),
+            title.isEmpty ? findsNothing : findsWidgets,
+          );
+          expect(
+            find.byKey(const ValueKey('collection-title-skeleton')),
+            title.isEmpty ? findsOneWidget : findsNothing,
+          );
+          expect(
+            find.byKey(const ValueKey('track-table-skeleton-row-0')),
+            findsOneWidget,
+          );
+          expect(tester.takeException(), isNull);
+          await tester.pumpWidget(const SizedBox.shrink());
+          pending.complete();
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+        },
       );
-      await PlatformBridge.clearTrackCache();
-      await mount(
-        tester,
-        mornye: mornye,
-        width: 900,
-        child: ExtensionAlbumScreen(
-          extensionId: 'example-metadata',
-          albumId: 'loading-$mornye',
-          albumName: 'Album',
-        ),
-      );
-      expect(pending.metadataId, isNotNull);
-      expect(find.text('Album'), findsWidgets);
-      expect(
-        find.byKey(const ValueKey('track-table-skeleton-row-0')),
-        findsOneWidget,
-      );
-      expect(tester.takeException(), isNull);
-      await tester.pumpWidget(const SizedBox.shrink());
-      pending.complete();
-      await tester.pump();
-      await tester.pump(const Duration(seconds: 1));
-    });
+    }
 
     testWidgets('a collection that fails says so, Mornye=$mornye', (
       tester,

@@ -38,9 +38,17 @@ static INSTRUMENTAL: LazyLock<Regex> = LazyLock::new(|| {
     Regex::new(r"(?i)(?:^|[\t\n\f\r \[(\-])(?:instrumental|inst\.?)(?:[\t\n\f\r \])]|$)").unwrap()
 });
 
+// Legacy lyrics matching ignores letters and numbers added after Unicode 15.0.
+static AFTER_UNICODE_15: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"\P{Age:15.0}").unwrap());
+
 fn normalized(value: &str, artist: bool) -> String {
     use GeneralCategory::*;
     let lower = lowercase(value.trim());
+    let lower = if lower.is_ascii() {
+        Cow::Borrowed(lower.as_str())
+    } else {
+        AFTER_UNICODE_15.replace_all(&lower, "")
+    };
     let mut output = String::with_capacity(lower.len());
     let characters: Box<dyn Iterator<Item = char>> = if artist {
         Box::new(lower.nfd())
@@ -205,6 +213,12 @@ pub fn clock_duration(value: &str) -> f64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lyrics_keep_unicode_15_matching_after_table_updates() {
+        assert_eq!(normalize_title("A\u{1c89}B\u{2ebf0} 東京"), "ab 東京");
+        assert_eq!(normalize_loose_artist("Beyoncé\u{1c89}"), "beyonce");
+    }
 
     #[test]
     fn simplify_and_primary_artist_keep_go_order_and_offsets() {

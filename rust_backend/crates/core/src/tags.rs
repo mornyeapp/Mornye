@@ -21,8 +21,8 @@ pub use separators::format_metadata_tag_value;
 use serde::Serialize;
 use std::io::{self, BufReader, Read, Seek, SeekFrom};
 pub use write::{
-    embed_flac_metadata, rewrite_ac4_config, rewrite_ac4_metadata, rewrite_audio_tags,
-    rewrite_flac_tags_if_changed, rewrite_m4a_freeform,
+    embed_flac_download, embed_flac_metadata, rewrite_ac4_config, rewrite_ac4_metadata,
+    rewrite_audio_tags, rewrite_flac_tags_if_changed, rewrite_m4a_freeform,
 };
 
 // Readers must accept the tag blocks our native writers can produce.
@@ -476,6 +476,8 @@ mod tests {
         let audio = track(b"soun", b"mp4a", 2, 119_055);
         let video = track(b"vide", b"avc1", 2, 0);
         let poster = track(b"vide", b"avc1", 1, 0);
+        let empty = track(b"vide", b"avc1", 0, 0);
+        let vp9 = track(b"vide", b"vp09", 1, 0);
         let picture = track(b"vide", b"jpeg", 1, 0);
         for (path, hint, allow_poster) in [
             ("recording.mp4", "", false),
@@ -494,6 +496,23 @@ mod tests {
                     119,
                 ),
                 ([poster.clone(), audio.clone()].concat(), !allow_poster, 119),
+                ([audio.clone(), empty.clone()].concat(), !allow_poster, 119),
+                ([vp9.clone(), audio.clone()].concat(), !allow_poster, 119),
+                (
+                    [audio.clone(), track(b"vide", b"av01", 1, 0)].concat(),
+                    !allow_poster,
+                    119,
+                ),
+                (
+                    [audio.clone(), track(b"vide", b"vp09", 2, 0)].concat(),
+                    true,
+                    119,
+                ),
+                (
+                    [audio.clone(), empty.clone(), atom(b"mvex", &[])].concat(),
+                    true,
+                    119,
+                ),
                 (
                     [audio.clone(), track(b"vide", b"avc3", 1, 0)].concat(),
                     !allow_poster,
@@ -512,6 +531,8 @@ mod tests {
                 (video.clone(), true, 0),
                 (picture.clone(), true, 0),
                 (poster.clone(), true, 0),
+                (vp9.clone(), true, 0),
+                (empty.clone(), true, 0),
             ] {
                 let bytes = [
                     atom(b"ftyp", b"isom\0\0\0\0"),

@@ -19,6 +19,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/providers/repo_provider.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/screens/home_tab.dart';
@@ -81,6 +82,7 @@ void main() {
     WidgetTester tester, {
     required bool desktop,
     required bool mornye,
+    bool lowEnd = false,
     Stream<MediaItem?>? items,
     ValueNotifier<bool>? style,
     AppSettings settings = const AppSettings(
@@ -106,6 +108,7 @@ void main() {
       ProviderScope(
         overrides: [
           initialSettingsProvider.overrideWithValue(settings),
+          lowEndDeviceProvider.overrideWithValue(lowEnd),
           settingsProvider.overrideWith(_Settings.new),
           extensionProvider.overrideWith(_Extensions.new),
           exploreProvider.overrideWith(_Explore.new),
@@ -297,6 +300,8 @@ void main() {
         final probeBuilds = await pushProbeInLibrary(tester);
         final builds = probeBuilds.single;
         List<Widget> pages() => [
+          for (final key in const ['tab-home', 'tab-library'])
+            tester.widget(find.byKey(ValueKey(key), skipOffstage: false).last),
           ...tester.widgetList(find.byType(HomeTab, skipOffstage: false)),
           tester.widget(find.byType(_ProbePage, skipOffstage: false)),
         ];
@@ -328,6 +333,18 @@ void main() {
           final before = shellAndPages(tester);
           expect(find.text('3'), findsNothing);
 
+          var barBuilds = 0;
+          final saved = debugOnRebuildDirtyWidget;
+          debugOnRebuildDirtyWidget = (element, builtOnce) {
+            saved?.call(element, builtOnce);
+            final widget = element.widget;
+            if (widget is DesktopShellLayout ||
+                widget is MornyeBottomBar ||
+                widget is ExpressiveNavigationBar) {
+              barBuilds++;
+            }
+          };
+          addTearDown(() => debugOnRebuildDirtyWidget = saved);
           setCount(3);
           await settle(tester);
           expect(find.text('3'), findsWidgets);
@@ -337,6 +354,7 @@ void main() {
           expect(find.text('3'), findsNothing);
           expect(find.text('2'), findsWidgets);
 
+          expect(barBuilds, 0);
           expect(probeBuilds.single, builds);
           expectSameInstances(before, shellAndPages(tester));
           expect(tester.takeException(), isNull);
@@ -584,6 +602,179 @@ void main() {
     });
   }
 
+  testWidgets(
+    'rapid Mornye tab returns keep the player and badges live on a low-end phone',
+    (tester) async {
+      final items = StreamController<MediaItem?>.broadcast();
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: true,
+        lowEnd: true,
+        items: items.stream,
+      );
+      final builds = await pushProbeInLibrary(tester);
+      final before = shellAndPages(tester);
+      final initialBuilds = builds.single;
+      Iterable<SnapshotWidget> pictures() => tester
+          .widgetList<SnapshotWidget>(
+            find.byType(SnapshotWidget, skipOffstage: false),
+          )
+          .where((widget) => widget.controller.allowSnapshotting);
+      for (var i = 0; i < 6; i++) {
+        ShellNavigationService.requestTab(
+          i.isEven ? ShellTab.library : ShellTab.home,
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(pictures(), hasLength(1));
+        items.add(
+          MediaItem(id: 'track-$i', title: 'Playing $i', artist: 'Artist'),
+        );
+        queue.setQueued(i + 1);
+        if (i == 2) {
+          tester.binding.handleMemoryPressure();
+          expect(pictures(), isEmpty);
+        }
+        await tester.pump(const Duration(milliseconds: 16));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await settle(tester);
+      expect(pictures(), isEmpty);
+      // Search preloads a second HomeTab. Check the selected navigator.
+      expect(
+        ShellNavigationService.activeTabNavigator(),
+        same(ShellNavigationService.homeTabNavigatorKey.currentState),
+      );
+      expect(find.text('6'), findsWidgets);
+      expect(
+        find.descendant(
+          of: find.byType(MiniPlayer),
+          matching: find.text('Playing 5'),
+        ),
+        findsWidgets,
+      );
+      expect(builds.single, initialBuilds);
+      expectSameInstances(before, shellAndPages(tester));
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a low-end phone skips bar blur until it is requested', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: true, lowEnd: true);
+    final bar = find.byType(MornyeBottomBar);
+    final filters = find.descendant(
+      of: bar,
+      matching: find.byType(BackdropFilter),
+    );
+    expect(bar, findsOneWidget);
+    expect(filters, findsNothing);
+    final settings = ProviderScope.containerOf(
+      tester.element(bar),
+    ).read(settingsProvider.notifier);
+    settings.setForceBackdropBlur(true);
+    await settle(tester);
+    expect(filters, findsWidgets);
+    settings.setForceBackdropBlur(false);
+    await settle(tester);
+    expect(filters, findsNothing);
+  });
+
+  final clippedShell = find.byWidgetPredicate(
+    (widget) =>
+        widget is ClipRect && widget.clipper is MornyeSheetBackdropClipper,
+  );
+
+  testWidgets('the Settings sheet clips only the shell it covers as it moves', (
+    tester,
+  ) async {
+    await pumpShell(tester, desktop: false, mornye: true);
+    tester.view.padding = const FakeViewPadding(top: 44);
+    await tester.pump();
+    final home = ShellNavigationService.activeTabNavigator();
+    expect(home, isNotNull);
+    expect(clippedShell, findsNothing);
+    ShellNavigationService.requestTab(ShellTab.settings);
+    await tester.pump();
+    final clip = tester.widget<ClipRect>(clippedShell);
+    final size = tester.getSize(clippedShell);
+    Rect visibleArea() => clip.clipper!.getClip(size);
+    expect(visibleArea(), Offset.zero & size);
+    for (var i = 0; i < 9; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    final opening = visibleArea();
+    expect(opening.height, inExclusiveRange(size.height / 4, size.height));
+    await settle(tester);
+    await settle(tester);
+    expect(clip.clipBehavior, Clip.hardEdge);
+    final visible = visibleArea();
+    final sheet = find
+        .ancestor(
+          of: find.byType(MornyePageSheetHeader),
+          matching: find.byType(ClipRSuperellipse),
+        )
+        .last;
+    final corners = tester.widget<ClipRSuperellipse>(sheet).borderRadius;
+    final radius = corners.resolve(TextDirection.ltr).topLeft.y;
+    expect(visible.width, size.width);
+    expect(
+      visible.bottom,
+      greaterThanOrEqualTo(tester.getTopLeft(sheet).dy + radius),
+    );
+    expect(visible.bottom, lessThan(size.height / 4));
+
+    final list = find
+        .descendant(
+          of: find.byType(SettingsTab),
+          matching: find.byType(CustomScrollView),
+        )
+        .first;
+    final drag = await tester.startGesture(tester.getCenter(list));
+    await drag.moveBy(const Offset(0, 25));
+    await drag.moveBy(const Offset(0, 60));
+    await tester.pump();
+    expect(visibleArea().height, greaterThan(visible.height));
+    expect(
+      visibleArea().bottom,
+      closeTo(tester.getTopLeft(sheet).dy + radius, 0.01),
+    );
+    await tester.pump(const Duration(milliseconds: 150));
+    await drag.up();
+    await settle(tester);
+    await settle(tester);
+    expect(clippedShell, findsOneWidget);
+    expect(visibleArea(), visible);
+
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(clippedShell, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(visibleArea().height, greaterThan(visible.height));
+    await settle(tester);
+    expect(clippedShell, findsNothing);
+    expect(find.byType(SettingsTab), findsNothing);
+    expect(ShellNavigationService.activeTabNavigator(), same(home));
+  });
+
+  testWidgets('a Settings sheet with reduced motion restores the whole shell', (
+    tester,
+  ) async {
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    await pumpShell(tester, desktop: false, mornye: true);
+    ShellNavigationService.requestTab(ShellTab.settings);
+    await tester.pump();
+    expect(clippedShell, findsOneWidget);
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(clippedShell, findsNothing);
+  });
+
   testWidgets('the Radio tab takes the place of Settings on a Material phone '
       'and gives it back', (tester) async {
     await pumpShell(tester, desktop: false, mornye: false);
@@ -782,16 +973,22 @@ void main() {
     });
   }
 
-  testWidgets('a song change swaps the Material bar scheme at once and fades '
-      'only its fills', (tester) async {
+  Future<void> checkBarFills(
+    WidgetTester tester, {
+    required bool blur,
+    bool translucent = false,
+  }) async {
     final a = ColorScheme.fromSeed(
       seedColor: Colors.teal,
       brightness: Brightness.dark,
     );
-    final b = ColorScheme.fromSeed(
+    final next = ColorScheme.fromSeed(
       seedColor: Colors.red,
       brightness: Brightness.dark,
     );
+    final b = translucent
+        ? next.copyWith(surface: next.surface.withValues(alpha: 0.6))
+        : next;
     PlayerArtworkTheme.debugPalette = _Palette({
       '/covers/a.jpg': a,
       '/covers/b.jpg': b,
@@ -799,7 +996,17 @@ void main() {
     addTearDown(() => PlayerArtworkTheme.debugPalette = null);
     final items = StreamController<MediaItem?>.broadcast();
     addTearDown(items.close);
-    await pumpShell(tester, desktop: false, mornye: false, items: items.stream);
+    await pumpShell(
+      tester,
+      desktop: false,
+      mornye: false,
+      items: items.stream,
+      settings: AppSettings(
+        searchProvider: 'example',
+        hasSearchedBefore: true,
+        forceBackdropBlur: blur,
+      ),
+    );
     MediaItem song(String id) => MediaItem(
       id: id,
       title: 'Song $id',
@@ -860,8 +1067,41 @@ void main() {
       Colors.white.withValues(alpha: 0.08),
       b.surface,
     );
-    expect(to, everyElement(tinted.withValues(alpha: tinted.a * 0.72)));
+    final shared = !blur && !translucent;
+    expect(
+      find.ancestor(of: bar, matching: find.byType(PlayerArtworkSurface)),
+      findsNWidgets(shared || blur ? 1 : 2),
+    );
+    expect(
+      find.descendant(
+        of: find.byType(MiniPlayer),
+        matching: find.byType(PlayerArtworkSurface),
+      ),
+      findsNWidgets(shared ? 0 : 1),
+    );
+    expect(
+      to,
+      everyElement(shared ? tinted : tinted.withValues(alpha: tinted.a * 0.72)),
+    );
     expect(tester.takeException(), isNull);
+  }
+
+  testWidgets('the solid Material bar fades one shared fill on song change', (
+    tester,
+  ) async {
+    await checkBarFills(tester, blur: false);
+  });
+
+  testWidgets('the blurred Material bar fades its translucent fills', (
+    tester,
+  ) async {
+    await checkBarFills(tester, blur: true);
+  });
+
+  testWidgets('a translucent artwork scheme keeps both Material bar layers', (
+    tester,
+  ) async {
+    await checkBarFills(tester, blur: false, translucent: true);
   });
 }
 

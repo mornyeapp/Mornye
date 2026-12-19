@@ -207,7 +207,7 @@ internal fun NativeDownloadFinalizer.resolveLyricsLrc(context: Context, input: N
                 trackName,
                 artistName,
                 "",
-                lyricsDurationMs(input),
+                requestedDurationMs(input),
             )
         }
         if (fetched.isNotEmpty()) {
@@ -220,7 +220,7 @@ internal fun NativeDownloadFinalizer.resolveLyricsLrc(context: Context, input: N
     }
 }
 
-internal fun NativeDownloadFinalizer.lyricsDurationMs(input: NativeDownloadFinalizer.FinalizeInput): Long {
+internal fun NativeDownloadFinalizer.requestedDurationMs(input: NativeDownloadFinalizer.FinalizeInput): Long {
     val requestDuration = input.request.optLong("duration_ms", 0L)
     val trackDuration = trackInt(input, "duration", 0).toLong()
     return NativeFinalizationPolicy.durationMilliseconds(requestDuration, trackDuration)
@@ -238,6 +238,10 @@ internal fun nativeMetadataEditHandled(response: String): Boolean {
 
 internal fun NativeDownloadFinalizer.embedBasicMetadata(context: Context, path: String, input: NativeDownloadFinalizer.FinalizeInput, format: String) {
     if (!input.request.optBoolean("embed_metadata", false)) return
+    val excluded = input.request.optJSONArray("excluded_download_tags")
+    val tags = NativeFinalizationPolicy.DownloadTagSelection(
+        List(excluded?.length() ?: 0) { excluded?.optString(it).orEmpty() },
+    )
     val title = resultString(input, "title").ifBlank {
         trackString(input, "name", requestString(input, "track_name"))
     }
@@ -324,6 +328,7 @@ internal fun NativeDownloadFinalizer.embedBasicMetadata(context: Context, path: 
                 fields.put("lyrics", lyrics)
                 fields.put("unsyncedlyrics", lyrics)
             }
+            for (key in tags.excluded) fields.put(key, "")
             val response = createCoreBackend(context).editFileMetadata(path, fields.toString())
             nativeMetadataEditHandled(response)
         } catch (e: Exception) {
@@ -377,8 +382,7 @@ internal fun NativeDownloadFinalizer.embedBasicMetadata(context: Context, path: 
             metadataPairs.add("METADATA_BLOCK_PICTURE" to it)
         }
     }
-    val metadataArgs = metadataPairs
-        .filter { it.second.isNotBlank() && it.second != "0" }
+    val metadataArgs = tags.ffmpegFields(metadataPairs)
         .joinToString(" ") { "-metadata ${it.first}=${q(it.second)}" }
     if (metadataArgs.isBlank() && coverFile == null) return
     val mp3Flags = if (format == "mp3") "-id3v2_version 3 " else ""

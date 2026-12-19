@@ -165,6 +165,14 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
       connected: true,
       children: [
         SettingsSwitchItem(
+          icon: Icons.album_outlined,
+          title: l10n.autoMixAlbumsStraight,
+          subtitle: l10n.autoMixAlbumsStraightDescription,
+          value: settings.autoMixAlbumsStraight,
+          enabled: enabled,
+          onChanged: notifier.setAutoMixAlbumsStraight,
+        ),
+        SettingsSwitchItem(
           icon: Icons.timer_outlined,
           title: l10n.autoMixAutomaticDuration,
           value: settings.autoMixDuration == 0,

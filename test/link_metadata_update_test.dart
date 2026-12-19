@@ -313,6 +313,39 @@ void main() {
   });
 
   group('collector', () {
+    test(
+      'lyrics compare is opt-in and keeps word timing without clearing missing lyrics',
+      () async {
+        const raw = '[00:04.00]<00:04.10>First line\n[00:08.00]Second';
+        final requests = <String>[];
+        final collector = LinkMetadataCollector(
+          server: _server,
+          copies: () async => [
+            for (final id in ['1', '2', '3']) _copy(id, origin: _origin(id)),
+          ],
+          computerSongs: () =>
+              Stream.fromIterable([_song('1'), _song('2'), _song('3')]),
+          exists: (_) async => true,
+          readComputerLyrics: (id) async {
+            requests.add(id);
+            return id == '2' ? '' : raw;
+          },
+          readPhoneLyrics: (path) async =>
+              path.endsWith('3.flac') ? raw : 'Old',
+        );
+        expect(await collector.collect(), isEmpty);
+        expect(requests, isEmpty);
+        final item = (await collector.collect(includeLyrics: true)).single;
+        expect(item.copy.id, '1');
+        expect(item.differences.single.field, LinkMetadataField.lyrics);
+        expect(linkMetadataTags(item.copy, item.differences), {'lyrics': raw});
+        expect(
+          linkMetadataApplied(item.copy, item.differences).hasLyrics,
+          isTrue,
+        );
+      },
+    );
+
     test('matches copies to the host songs they came from', () async {
       final checked = <String>[];
       final collector = LinkMetadataCollector(

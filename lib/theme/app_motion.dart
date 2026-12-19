@@ -133,10 +133,10 @@ class SteadyStartTicks implements TickerProvider {
   /// after them are the device's pace, and waiting for each would drag.
   static const int _first = 3;
 
-  static Duration get _frame {
-    final views = WidgetsBinding.instance.platformDispatcher.views;
-    final rate = views.isEmpty ? 0.0 : views.first.display.refreshRate;
-    return Duration(microseconds: (1e6 / (rate > 0 ? rate : 60)).round());
+  @visibleForTesting
+  static Duration frameForRate(double? rate) {
+    final hz = rate != null && rate.isFinite && rate > 0 ? rate : 60;
+    return Duration(microseconds: (1e6 / hz).round());
   }
 
   @override
@@ -153,7 +153,6 @@ class SteadyStartTicks implements TickerProvider {
         frames = 0;
         moved = false;
       }
-      final frame = _frame;
       final step = elapsed - last;
       last = elapsed;
       if (!moved && elapsed < holdLimit && (held?.call() ?? false)) {
@@ -163,7 +162,13 @@ class SteadyStartTicks implements TickerProvider {
         return;
       }
       if (step > Duration.zero) frames++;
-      if (frames <= _first && step > frame * _late) leftOut += step - frame;
+      if (frames <= _first && step > Duration.zero) {
+        // On Wayland a view can refer to a display that is no longer
+        // registered. FlutterView.display asserts or throws in that case.
+        final displays = WidgetsBinding.instance.platformDispatcher.displays;
+        final frame = frameForRate(displays.firstOrNull?.refreshRate);
+        if (step > frame * _late) leftOut += step - frame;
+      }
       moved = moved || elapsed > leftOut;
       onTick(elapsed - leftOut);
     });
@@ -174,6 +179,9 @@ class SteadyStartTicks implements TickerProvider {
 /// [SteadyStartTicks].
 mixin SteadyStartRoute<T> on TransitionRoute<T> {
   int _holds = 0;
+
+  /// The real transition, even during the offstage layout used by Hero.
+  Animation<double>? get entranceAnimation => controller?.view;
 
   /// Keeps the entrance at its start until [ready] completes, for a page
   /// that needs a moment before it can show whole. Bounded by

@@ -26,13 +26,14 @@ import '../test/support/library_native_fixture.dart';
 import '../test/support/library_paging_fixture.dart';
 import 'performance_probe.dart';
 
-const _browse = (
+const LibraryBrowseRequest _browse = (
   artists: false,
   artist: null,
   search: '',
   sort: 'a-z',
   limit: 40,
   completeness: null,
+  source: null,
 );
 
 class _Settings extends SettingsNotifier {

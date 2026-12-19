@@ -205,6 +205,15 @@ impl Volume {
         if min >= max || min > -40 * 256 {
             return Err("USB volume cannot provide startup attenuation".into());
         }
+        let step = i32::from(ranges[0][0].step);
+        let step_db = (step > 0
+            && (i32::from(max) - i32::from(min)) % step == 0
+            && ranges.iter().all(|r| {
+                r.len() == 1
+                    && i32::from(r[0].step) == step
+                    && (i32::from(min) - i32::from(r[0].min)) % step == 0
+            }))
+        .then_some(f64::from(step) / 256.0);
         let mut volume = Self {
             feature,
             ranges,
@@ -213,6 +222,7 @@ impl Volume {
                 min_db: min as f64 / 256.0,
                 max_db: max as f64 / 256.0,
                 current_db: current as f64 / 256.0,
+                step_db,
                 restore_limit_db: restore_limit as f64 / 256.0,
             },
         };
@@ -415,6 +425,7 @@ mod tests {
         let mut volume = Volume::open(&control, feature(&raw, 0, 1, 2).unwrap()).unwrap();
         assert_eq!(volume.snapshot().current_db, -40.0);
         assert_eq!(volume.set(&control, -23.1).unwrap().current_db, -23.5);
+        assert_eq!(volume.snapshot().step_db, Some(0.5));
         assert!(volume.set(&control, f64::NAN).is_err());
         assert!(volume.set(&control, 2.0).is_err());
     }

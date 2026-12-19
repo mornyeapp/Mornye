@@ -57,6 +57,15 @@ class _FailingSettingsSyncNotifier extends SettingsNotifier {
   }
 }
 
+class _PriorityExtensionNotifier extends ExtensionNotifier {
+  Future<void> loadInitialPriority() async {
+    await refreshExtensions();
+    await loadProviderPriority();
+    await loadMetadataProviderPriority();
+    state = state.copyWith(isInitialized: true);
+  }
+}
+
 class _DelayedExtensionNotifier extends ExtensionNotifier {
   final _started = Completer<void>();
   final _ready = Completer<void>();
@@ -423,6 +432,94 @@ void main() {
       await first;
       expect(initializations, 1);
       expect(container.read(repoProvider).isInitialized, isTrue);
+    },
+  );
+
+  test(
+    'download and metadata priorities recover after all providers were disabled',
+    () async {
+      const saved = ['example-b', 'example-a'];
+      SharedPreferences.setMockInitialValues({
+        'provider_priority': jsonEncode(saved),
+        'metadata_provider_priority': jsonEncode(saved),
+      });
+      final notifier = _PriorityExtensionNotifier();
+      final container = ProviderContainer(
+        overrides: [extensionProvider.overrideWith(() => notifier)],
+      );
+      addTearDown(container.dispose);
+      final enabled = {'example-a': true, 'example-b': true};
+      final priorities = <List<String>>[];
+      final metadata = <List<String>>[];
+      messenger.setMockMethodCallHandler(backend, (call) async {
+        switch (call.method) {
+          case 'getInstalledExtensions':
+            return jsonEncode([
+              for (final entry in enabled.entries)
+                {
+                  'id': entry.key,
+                  'enabled': entry.value,
+                  'has_download_provider': true,
+                  'has_metadata_provider': true,
+                  'search_behavior': {
+                    'enabled': true,
+                    'primary': entry.key == 'example-c',
+                  },
+                },
+            ]);
+          case 'setProviderPriority':
+          case 'setMetadataProviderPriority':
+            final args = call.arguments as Map;
+            final target = call.method == 'setProviderPriority'
+                ? priorities
+                : metadata;
+            target.add(
+              (jsonDecode(args['priority'] as String) as List).cast<String>(),
+            );
+          case 'setExtensionEnabled':
+            final args = call.arguments as Map;
+            enabled[args['extension_id'] as String] = args['enabled'] as bool;
+        }
+        return null;
+      });
+
+      await container.read(settingsProvider.notifier).ensureLoaded();
+      container.read(extensionProvider);
+      await notifier.loadInitialPriority();
+      expect(priorities, [saved]);
+      expect(metadata, [saved]);
+      expect(container.read(settingsProvider).searchProvider, isNull);
+      container.read(settingsProvider.notifier).setSearchProvider('example-a');
+      await notifier.refreshExtensions();
+      expect(container.read(settingsProvider).searchProvider, 'example-a');
+      for (final id in saved) {
+        await notifier.setExtensionEnabled(id, false);
+      }
+      expect(priorities.last, isEmpty);
+      expect(metadata.last, isEmpty);
+      expect(container.read(settingsProvider).searchProvider, isNull);
+      await notifier.setExtensionEnabled('example-b', true);
+      expect(priorities.last, ['example-b']);
+      expect(metadata.last, ['example-b']);
+
+      enabled['example-c'] = true;
+      await notifier.refreshExtensions();
+      const updated = ['example-b', 'example-c'];
+      expect(priorities.last, updated);
+      expect(notifier.state.providerPriority, updated);
+      expect(metadata.last, updated);
+      expect(notifier.state.metadataProviderPriority, updated);
+      expect(container.read(settingsProvider).searchProvider, isNull);
+      expect(
+        resolveSearchExtension(notifier.state.extensions)?.id,
+        'example-c',
+      );
+      final prefs = await SharedPreferences.getInstance();
+      expect(jsonDecode(prefs.getString('provider_priority')!), updated);
+      expect(
+        jsonDecode(prefs.getString('metadata_provider_priority')!),
+        updated,
+      );
     },
   );
 

@@ -6,7 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
-import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
@@ -17,6 +17,7 @@ import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
+import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/file_access.dart';
@@ -306,26 +307,11 @@ LinkTransferEntry linkOutgoingEntry(LinkOutgoingSong song) => LinkTransferEntry(
   coverPath: song.coverPath,
 );
 
-/// [song], received as the file at [path], as the saver names it.
-LocalLibraryItem linkReceivedItem(LinkPhoneSong song, String path) =>
-    LocalLibraryItem(
-      id: song.fileId,
-      trackName: song.title,
-      artistName: song.artist,
-      albumName: song.album ?? '',
-      albumArtist: song.albumArtist,
-      filePath: path,
-      scannedAt: DateTime.fromMillisecondsSinceEpoch(0),
-      format: _suffixOf(path, song.suffix),
-    );
-
-/// The download history record of [song], stored as [stored] from the file
-/// at [path].
+/// The tags for naming and recording [song], received at [path].
 DownloadHistoryItem linkReceivedHistory(
   LinkPhoneSong song, {
   required String id,
   required String path,
-  required LinkOfflineStored stored,
   required DateTime downloadedAt,
 }) {
   final durationMs = song.durationMs;
@@ -336,8 +322,7 @@ DownloadHistoryItem linkReceivedHistory(
     albumName: song.album ?? '',
     albumArtist: song.albumArtist,
     coverUrl: song.coverUrl,
-    filePath: stored.filePath,
-    storageMode: stored.storageMode,
+    filePath: path,
     service: LinkOfflineSaver.service,
     downloadedAt: downloadedAt,
     isrc: song.isrc,
@@ -388,8 +373,8 @@ class LinkDesktopDownloadFolder implements LinkOfflineDestination {
 /// Where the desktop keeps the songs it receives: its download folder and
 /// download history.
 abstract interface class LinkTransferDownloads {
-  /// The download folder as the settings choose it now.
-  LinkOfflineDestination destination();
+  /// Copies the received file according to the receiver's Files settings.
+  Future<LinkOfflineStored> store(DownloadHistoryItem item);
 
   /// Adds the history record of a received song.
   Future<void> record(DownloadHistoryItem item);
@@ -404,13 +389,26 @@ class _AppTransferDownloads implements LinkTransferDownloads {
   final Ref _ref;
 
   @override
-  LinkOfflineDestination destination() {
+  Future<LinkOfflineStored> store(DownloadHistoryItem item) async {
     final settings = _ref.read(settingsProvider);
+    final target = await _ref
+        .read(downloadQueueProvider.notifier)
+        .incomingFileTarget(
+          item,
+          settings,
+          extension: '.${_suffixOf(item.filePath, item.format)}',
+        );
     // A phone host saves where its own downloads go, storage access tree
     // and iOS bookmark included.
-    return isDesktopPlatform
+    final destination = isDesktopPlatform
         ? LinkDesktopDownloadFolder(settings)
         : LinkDownloadFolderDestination(settings);
+    return destination.store(
+      File(item.filePath),
+      relativeDir: target.relativeDir,
+      fileName: target.fileName,
+      mimeType: networkContentType(target.fileName),
+    );
   }
 
   @override

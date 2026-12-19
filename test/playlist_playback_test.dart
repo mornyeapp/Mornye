@@ -12,6 +12,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/collection_suggestions_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -20,6 +21,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_tracks_folder_screen.dart';
+import 'package:mornye/services/collection_suggestions.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -210,7 +212,7 @@ class _LocalCollections extends _Collections {
                 source: 'local',
                 duration: 180,
               ),
-              addedAt: DateTime(2026),
+              addedAt: DateTime(2026).add(Duration(seconds: i)),
             ),
         ],
       ),
@@ -787,11 +789,19 @@ void main() {
       tester.view.physicalSize = const Size(400, 850);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
+      final requests = <CollectionSuggestionsRequest>[];
       await tester.pumpWidget(
         ProviderScope(
           overrides: [
             settingsProvider.overrideWith(_Settings.new),
             libraryCollectionsProvider.overrideWith(_LocalCollections.new),
+            collectionSuggestionsProvider.overrideWith((_, request) async {
+              requests.add(request);
+              return CollectionSuggestions(
+                tracks: [_tracks.first],
+                related: true,
+              );
+            }),
             localLibraryProvider.overrideWith(_Library.new),
             downloadHistoryProvider.overrideWith(_History.new),
             downloadHistoryVisibleBatchExistsProvider.overrideWith(
@@ -820,12 +830,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('620 tracks'), findsOneWidget);
       expect(find.text('Local song 0'), findsOneWidget);
+      expect(requests, isEmpty);
       await tester.scrollUntilVisible(
         find.text('Local song 619'),
         1000,
         maxScrolls: 100,
       );
       expect(find.text('Local song 619'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(requests.single.tracks.first.name, 'Local song 619');
+      await tester.scrollUntilVisible(find.text('First'), 200);
+      expect(find.text('First'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
 

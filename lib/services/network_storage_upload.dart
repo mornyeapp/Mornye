@@ -53,6 +53,26 @@ extension NetworkStorageUpload on NetworkStorageService {
     }
   }
 
+  Future<void> _moveWebDavFile(
+    NetworkConnection connection,
+    String from,
+    String to,
+  ) {
+    final target = networkTarget(connection, to);
+    // IIS rejects raw apostrophes and commas in Destination. Query encoding
+    // escapes both and turns spaces into +, which paths need written as %20.
+    final path = target.pathSegments
+        .map(Uri.encodeQueryComponent)
+        .join('/')
+        .replaceAll('+', '%20');
+    return _uploadCommand(
+      connection,
+      'MOVE',
+      from,
+      headers: {'Destination': '${target.origin}/$path', 'Overwrite': 'F'},
+    );
+  }
+
   Future<List<NetworkEntry>> _makeUploadFolder(
     NetworkConnection c,
     String path,
@@ -321,15 +341,7 @@ extension NetworkStorageUpload on NetworkStorageService {
           );
         }
         checkpoint();
-        await _uploadCommand(
-          c,
-          'MOVE',
-          temporary,
-          headers: {
-            'Destination': networkTarget(c, path).toString(),
-            'Overwrite': 'F',
-          },
-        );
+        await _moveWebDavFile(c, temporary, path);
       } catch (_) {
         try {
           await _uploadCommand(

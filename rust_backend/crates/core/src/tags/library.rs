@@ -212,6 +212,9 @@ fn read(
             // staged filename or cache directory used by a SAF fallback.
             apply_tags(&mut result, AudioMetadata::default(), format, path, hint)?;
         }
+        if format == "adts" || (format == "mp3" && quality.total_samples == 0) {
+            result["duration_estimated"] = true.into();
+        }
         for (key, value) in [
             ("bitDepth", quality.bit_depth),
             ("sampleRate", quality.sample_rate),

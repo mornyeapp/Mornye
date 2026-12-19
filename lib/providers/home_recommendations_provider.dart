@@ -82,20 +82,8 @@ final homeRecommendationSeedsProvider =
     );
 
 Track? _libraryTrack(Map<String, dynamic> row) {
-  final json = Map<String, dynamic>.from(row['item'] as Map);
-  return switch (row['source']) {
-    'local' => _seed(
-      UnifiedLibraryItem.fromLocalLibrary(
-        LocalLibraryItem.fromJson(json),
-      ).toTrack(),
-    ),
-    'downloaded' => _seed(
-      UnifiedLibraryItem.fromDownloadHistory(
-        DownloadHistoryItem.fromJson(json),
-      ).toTrack(),
-    ),
-    _ => null,
-  };
+  final item = UnifiedLibraryItem.fromQueueRow(row);
+  return item == null ? null : _seed(item.toTrack());
 }
 
 /// A file's own ID may be its path, which no extension has a use for.

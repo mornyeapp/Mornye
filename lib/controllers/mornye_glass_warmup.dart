@@ -1,5 +1,6 @@
 import 'dart:ui' as ui;
 
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -9,6 +10,7 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/mornye_motion_glass.dart';
 import 'package:mornye/utils/logger.dart';
 
 /// Prepares the actual backdrop pipeline, not just the fragment asset. The
@@ -46,7 +48,15 @@ class MornyeGlassWarmup {
           _pending = null;
           return;
         }
-        await _rasterize(view);
+        final motionGlass =
+            usesMornyePhoneGlassSettings ||
+            defaultTargetPlatform == TargetPlatform.android;
+        if (motionGlass) {
+          await MornyeMotionGlass.prepare().catchError((Object error) {
+            _log.w('Motion glass preparation failed: $error');
+          });
+        }
+        await _rasterize(view, motionGlass: motionGlass);
         _ready = true;
       },
       Priority.idle,
@@ -55,7 +65,10 @@ class MornyeGlassWarmup {
   }
 }
 
-Future<void> _rasterize(ui.FlutterView view) async {
+Future<void> _rasterize(
+  ui.FlutterView view, {
+  required bool motionGlass,
+}) async {
   const size = Size(240, 180);
   final accessibility = view.platformDispatcher.accessibilityFeatures;
   final boundary = RenderRepaintBoundary();
@@ -92,22 +105,36 @@ Future<void> _rasterize(ui.FlutterView view) async {
             ),
             child: Theme(
               data: MornyeTheme.build(Brightness.dark),
-              child: const Stack(
+              child: Stack(
                 fit: StackFit.expand,
                 children: [
-                  DecoratedBox(
+                  const DecoratedBox(
                     decoration: BoxDecoration(
                       gradient: LinearGradient(
                         colors: [Color(0xff76534b), Color(0xff385763)],
                       ),
                     ),
                   ),
-                  Padding(
+                  const Padding(
                     padding: EdgeInsets.all(12),
                     child: MornyeGlassPanel.overlay(
                       child: Center(child: Text('Download')),
                     ),
                   ),
+                  if (motionGlass)
+                    const Positioned(
+                      left: 60,
+                      right: 60,
+                      bottom: 24,
+                      height: 48,
+                      child: MornyeMovingGlass(
+                        moving: true,
+                        child: MornyeGlass.navigation(
+                          blurEnabled: true,
+                          child: SizedBox.expand(),
+                        ),
+                      ),
+                    ),
                 ],
               ),
             ),

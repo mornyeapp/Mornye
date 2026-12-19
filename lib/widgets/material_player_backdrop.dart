@@ -492,56 +492,75 @@ class _BlurredCoverState extends State<_BlurredCover>
     ),
   );
 
-  static Widget _image(ui.Image? image) => RawImage(
-    image: image,
-    fit: BoxFit.fill,
-    filterQuality: FilterQuality.low,
-  );
+  static const _tint = 0.72;
+  static const _artOpacity = AlwaysStoppedAnimation<double>(1 - _tint);
+
+  static Widget _image(ui.Image? image, {Animation<double>? opacity}) =>
+      RawImage(
+        image: image,
+        opacity: opacity,
+        fit: BoxFit.fill,
+        filterQuality: FilterQuality.low,
+      );
 
   @override
   Widget build(BuildContext context) {
     _motion = playerTrackChangeMotion(context);
     final surface = widget.colorScheme.surface;
     final art = _art?.image;
-    final Widget blurred;
+    final opaque = PlayerArtworkSurface.staysOpaque(context, surface);
+    Widget tinted(Widget layer) => Stack(
+      fit: StackFit.expand,
+      children: [
+        PlayerArtworkSurface(surface: surface),
+        layer,
+        PlayerArtworkSurface(surface: surface, opacity: _tint),
+      ],
+    );
     if (art == null) {
       if (coverImageProvider(widget.artUri, cacheWidth: _artWidth) == null) {
-        // Track has no artwork: skip live full-screen Gaussian blur over a
-        // flat placeholder icon.
-        blurred = PlayerArtworkSurface(surface: surface);
-      } else {
-        // Blur live briefly while the cover decodes.
-        blurred = _liveCover();
+        final background = PlayerArtworkSurface(surface: surface);
+        return opaque ? background : tinted(background);
       }
-    } else {
-      final dpr = MediaQuery.devicePixelRatioOf(context);
-      blurred = LayoutBuilder(
-        builder: (context, constraints) {
-          final size = constraints.biggest;
-          final inputs = (art, dpr);
-          final drawn = _blurSize;
-          final stale =
-              inputs != _blurInputs ||
-              drawn == null ||
-              !_stretches(drawn, size);
-          if (stale && !RasterSnapshots.ready) {
-            // Drawn once the surface shows the app (_snapshotsChanged).
-            if (_blur == null) return _liveCover();
-          } else if (stale) {
-            _resizeSettle?.cancel();
-            _blur?.dispose();
-            _blur = _render(art, size, dpr);
-            _blurInputs = inputs;
-            _blurSize = size;
-          } else {
-            _resizeSettle?.cancel();
-            if (size != drawn) {
-              _resizeSettle = Timer(_resizeSettleDelay, _settleResize);
-            }
+      return tinted(_liveCover());
+    }
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final size = constraints.biggest;
+        final inputs = (art, dpr);
+        final drawn = _blurSize;
+        final stale =
+            inputs != _blurInputs || drawn == null || !_stretches(drawn, size);
+        if (stale && !RasterSnapshots.ready) {
+          // Drawn once the surface shows the app (_snapshotsChanged).
+          if (_blur == null) return tinted(_liveCover());
+        } else if (stale) {
+          _resizeSettle?.cancel();
+          _blur?.dispose();
+          _blur = _render(art, size, dpr);
+          _blurInputs = inputs;
+          _blurSize = size;
+        } else {
+          _resizeSettle?.cancel();
+          if (size != drawn) {
+            _resizeSettle = Timer(_resizeSettleDelay, _settleResize);
           }
-          final outgoing = _outgoing;
-          if (outgoing == null) return _image(_blur);
-          return Stack(
+        }
+        final outgoing = _outgoing;
+        // The opaque surface and the tint are the same color. Drawing the
+        // blur at the remaining opacity gives the same blend, including at
+        // transparent edges, without painting over the whole screen again.
+        if (outgoing == null && opaque) {
+          return PlayerArtworkSurface(
+            surface: surface,
+            child: _image(_blur, opacity: _artOpacity),
+          );
+        }
+        // While two covers mix, tint the result once, after the crossfade.
+        if (outgoing == null) return tinted(_image(_blur));
+        return tinted(
+          Stack(
             fit: StackFit.expand,
             children: [
               _image(outgoing),
@@ -550,17 +569,9 @@ class _BlurredCoverState extends State<_BlurredCover>
                 child: _image(_blur),
               ),
             ],
-          );
-        },
-      );
-    }
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        PlayerArtworkSurface(surface: surface),
-        blurred,
-        PlayerArtworkSurface(surface: surface, opacity: 0.72),
-      ],
+          ),
+        );
+      },
     );
   }
 }

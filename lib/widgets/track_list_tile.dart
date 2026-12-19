@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -20,7 +21,7 @@ import 'package:mornye/widgets/track_collection_quick_actions.dart';
 /// ...) and choose whether the artist name links to the artist screen.
 class TrackListTile extends ConsumerWidget {
   final Track track;
-  final bool isInHistory;
+  final ProviderListenable<bool> history;
   final void Function({bool forceQualityPicker}) onDownload;
   final Widget leading;
   final bool clickableArtist;
@@ -49,7 +50,7 @@ class TrackListTile extends ConsumerWidget {
   const TrackListTile({
     super.key,
     required this.track,
-    required this.isInHistory,
+    required this.history,
     required this.onDownload,
     required this.leading,
     this.clickableArtist = false,
@@ -68,6 +69,7 @@ class TrackListTile extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
+    final isInHistory = ref.watch(history);
     final playback = ref.watch(
       catalogTrackPlaybackUiProvider(catalogTrackKey(track)),
     );
@@ -94,6 +96,7 @@ class TrackListTile extends ConsumerWidget {
             ),
           )
         : false;
+    final hasLocalPlaybackCandidate = isInHistory || isInLocalLibrary;
     final badges = [
       ...buildQualityBadges(
         audioQuality: showQualityBadges ? track.audioQuality : null,
@@ -101,7 +104,7 @@ class TrackListTile extends ConsumerWidget {
         colorScheme: colorScheme,
         explicit: track.isExplicit,
       ),
-      if (isInLocalLibrary || isInHistory) const InLibraryBadge(),
+      if (hasLocalPlaybackCandidate) const InLibraryBadge(),
     ];
     final omitArtist = albumRowOmitsArtist(
       context,
@@ -143,7 +146,7 @@ class TrackListTile extends ConsumerWidget {
           PreviewButton(track: track),
           TrackCollectionQuickActions(
             track: track,
-            hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
+            hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
           ),
         ],
       ),
@@ -153,7 +156,7 @@ class TrackListTile extends ConsumerWidget {
               context,
               ref,
               isQueued: isQueued,
-              isInLocalLibrary: isInLocalLibrary,
+              hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
             ),
       onLongPress:
           onEnterSelectionMode ??
@@ -164,7 +167,7 @@ class TrackListTile extends ConsumerWidget {
                   ref,
                   track,
                   held: true,
-                  hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
+                  hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
                 )),
     );
   }
@@ -173,12 +176,12 @@ class TrackListTile extends ConsumerWidget {
     BuildContext context,
     WidgetRef ref, {
     required bool isQueued,
-    required bool isInLocalLibrary,
+    required bool hasLocalPlaybackCandidate,
   }) async {
     if (isQueued) return;
 
     final settings = ref.read(settingsProvider);
-    if (settings.allowQualityVariants && (isInHistory || isInLocalLibrary)) {
+    if (settings.allowQualityVariants && hasLocalPlaybackCandidate) {
       onDownload(forceQualityPicker: true);
       return;
     }

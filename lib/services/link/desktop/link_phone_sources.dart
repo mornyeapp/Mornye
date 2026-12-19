@@ -264,10 +264,17 @@ class LinkPhoneSources
 
   /// What the player opens for the phone song [name]: its received file,
   /// else its stream while on its way, else the song asked of [devices].
+  /// A smaller copy received before stands for it only while the phone
+  /// still sends copies, or while no phone is there to ask.
   Future<String> _play(String name, List<String> Function() devices) async {
     final fileId = name.substring(0, name.indexOf('.'));
     final received = (await linkReceivedFiles(_receivedDir()))[fileId];
-    if (received != null) return received;
+    final held = received != null && isLinkUploadCopy(received, name)
+        ? p.basename(received)
+        : null;
+    if (received != null && (held == null || devices().isEmpty)) {
+      return received;
+    }
     final sending = _sending[name];
     if (sending != null) {
       final arrival = await _arriving()?.expect(
@@ -279,20 +286,25 @@ class LinkPhoneSources
     }
     // A block body: an arrow would hand whenComplete the removed future
     // itself to wait for.
-    return _requests[name] ??= _request(devices(), name).whenComplete(() {
-      _requests.remove(name);
-    });
+    return _requests[name] ??= _request(devices(), name, held: held)
+        .whenComplete(() {
+          _requests.remove(name);
+        });
   }
 
-  /// Asks the phones [devices] in turn for [name] and waits for one to
-  /// start.
-  Future<String> _request(List<String> devices, String name) async {
+  /// Asks the phones [devices] in turn for [name], or to keep its copy
+  /// [held], and waits for one to start.
+  Future<String> _request(
+    List<String> devices,
+    String name, {
+    String? held,
+  }) async {
     if (devices.isEmpty) {
       throw const LinkException('unavailable', 'The phone is not connected');
     }
     for (var i = 0; ; i++) {
       try {
-        final sending = await _ask(devices[i], name);
+        final sending = await _ask(devices[i], name, held: held);
         // A file that plays only once whole (an MP4 with its index at the
         // end).
         if (!sending.streamable) {
@@ -322,10 +334,18 @@ class LinkPhoneSources
     if (sending == null && !_asks.containsKey(name)) {
       final fileId = name.substring(0, name.indexOf('.'));
       final received = (await linkReceivedFiles(_receivedDir()))[fileId];
-      if (received != null) return received;
+      if (received != null && !isLinkUploadCopy(received, name)) {
+        return received;
+      }
       sending = _sending[name];
     }
     sending ??= await _ask(deviceId, name);
+    // A smaller copy sent for a play is no song to keep: asked again after,
+    // and a transfer's own request never gets one.
+    if (isLinkUploadCopy(sending.file, name)) {
+      await sending.arrival.done.then<void>((_) {}, onError: (Object _) {});
+      sending = await _ask(deviceId, name);
+    }
     final arrival = sending.arrival;
     if (onProgress != null) {
       final file = sending.file;
@@ -348,17 +368,17 @@ class LinkPhoneSources
 
   /// Asks the phone [deviceId] for [name] and waits for it to start
   /// sending; callers asking meanwhile share the request.
-  Future<_Sending> _ask(String deviceId, String name) {
+  Future<_Sending> _ask(String deviceId, String name, {String? held}) {
     // A block body: an arrow would hand whenComplete the removed future
     // itself to wait for.
-    return _asks[name] ??= _askPhone(deviceId, name).whenComplete(() {
+    return _asks[name] ??= _askPhone(deviceId, name, held).whenComplete(() {
       _asks.remove(name);
     });
   }
 
   /// Sends `files.request` for [name] to [deviceId] and waits for its
   /// answer.
-  Future<_Sending> _askPhone(String deviceId, String name) async {
+  Future<_Sending> _askPhone(String deviceId, String name, String? held) async {
     final answer = Completer<Map<String, dynamic>>();
     // A disconnect can fail it before the send returns.
     answer.future.ignore();
@@ -368,6 +388,7 @@ class LinkPhoneSources
       final delivered = await _send({
         'type': LinkMessageTypes.filesRequest,
         'name': name,
+        'held': ?held,
       }, deviceId);
       if (delivered == 0) {
         throw const LinkException('unavailable', 'The phone is not connected');
@@ -379,14 +400,18 @@ class LinkPhoneSources
           'The phone did not send the song',
         ),
       );
-      return await _arrive(name, message);
+      return await _arrive(name, message, held: held);
     } finally {
       if (identical(_answers[name], entry)) _answers.remove(name);
     }
   }
 
   /// Expects the song the phone started to send, or fails as it answered.
-  Future<_Sending> _arrive(String name, Map<String, dynamic> message) async {
+  Future<_Sending> _arrive(
+    String name,
+    Map<String, dynamic> message, {
+    String? held,
+  }) async {
     if (message['type'] == LinkMessageTypes.filesFailed) {
       final reason = message['reason'];
       throw LinkException(
@@ -397,6 +422,18 @@ class LinkPhoneSources
       );
     }
     final file = message['file'];
+    if (message['held'] == true) {
+      final path = p.join(_receivedDir(), held ?? '');
+      if (held == null || file != held || !await File(path).exists()) {
+        throw const LinkException('invalid', 'The phone sent another file');
+      }
+      return (
+        file: held,
+        size: 0,
+        streamable: true,
+        arrival: (path: path, url: path, done: Future<void>.value()),
+      );
+    }
     final size = message['size'];
     final fileId = name.substring(0, name.indexOf('.'));
     if (file is! String || size is! int || !file.startsWith('$fileId.')) {

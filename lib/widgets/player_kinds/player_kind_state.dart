@@ -12,7 +12,8 @@ import 'package:mornye/services/music_player_service.dart';
 
 export 'package:mornye/services/media_chapters.dart' show MediaChapter;
 export 'package:mornye/services/media_kind.dart';
-export 'package:mornye/services/music_player_service.dart' show SleepTimerMode;
+export 'package:mornye/services/music_player_service.dart'
+    show SleepTimerMode, SongTempo;
 
 /// The kind of the item the player screens show.
 final playerMediaKindProvider = Provider<MediaKind>(
@@ -62,6 +63,20 @@ final playerChapterIndexProvider = Provider<int>((ref) {
 /// the app's speed.
 final playerCollectionSpeedProvider = Provider<double?>(
   (ref) => _handlerValue(ref, (handler) => handler.collectionSpeed, null),
+);
+
+/// The speed and pitch kept for the playing song, or null when it plays at
+/// the app's.
+final playerSongTempoProvider = Provider<SongTempo?>(
+  (ref) => _handlerValue(ref, (handler) => handler.songTempo, null),
+);
+
+/// The speed, Keep pitch and pitch the playing song plays at: its own, else
+/// the app's settings.
+final playerSongEffectiveTempoProvider = Provider<SongTempo>(
+  (ref) =>
+      ref.watch(playerSongTempoProvider) ??
+      ref.watch(settingsProvider.select(SongTempo.of)),
 );
 
 /// The speed a spoken item plays at: its show's or book's, else the app's.

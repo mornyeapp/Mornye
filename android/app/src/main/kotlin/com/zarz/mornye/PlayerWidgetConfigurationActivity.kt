@@ -1,12 +1,15 @@
 package com.zarz.mornye
 
 import android.app.Activity
+import android.app.WallpaperManager
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.view.Gravity
 import android.view.MotionEvent
@@ -15,8 +18,11 @@ import android.view.WindowInsets
 import android.view.animation.PathInterpolator
 import android.widget.FrameLayout
 import android.widget.LinearLayout
+import android.widget.SeekBar
 import android.widget.Switch
 import android.widget.TextView
+import androidx.core.graphics.ColorUtils
+import java.text.NumberFormat
 import org.json.JSONObject
 
 /** Bottom sheet that styles one player widget, previewing the real widget live. */
@@ -24,6 +30,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
     private var widgetId = AppWidgetManager.INVALID_APPWIDGET_ID
     private var theme = "artwork"
     private var showArtist = true
+    private var transparency = 0
     private var cover: Bitmap? = null
     private lateinit var state: JSONObject
     private lateinit var sheet: View
@@ -38,6 +45,7 @@ class PlayerWidgetConfigurationActivity : Activity() {
         val prefs = PlayerWidgetProvider.preferences(this)
         theme = prefs.getString("theme_$widgetId", "artwork") ?: "artwork"
         showArtist = prefs.getBoolean("artist_$widgetId", true)
+        transparency = prefs.getInt("clear_$widgetId", 0).coerceIn(0, 100)
         state = PlayerWidgetProvider.state(this)
         cover = PlayerWidgetProvider.cover(this, state)
 
@@ -74,8 +82,22 @@ class PlayerWidgetConfigurationActivity : Activity() {
         artist.setOnCheckedChangeListener { _, checked -> showArtist = checked; refresh() }
         findViewById<View>(R.id.config_artist_row).setOnClickListener { artist.toggle() }
 
+        // One step of the bar is five percent.
+        val clear = findViewById<SeekBar>(R.id.config_transparency)
+        clear.progress = transparency / 5
+        clear.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(bar: SeekBar, progress: Int, fromUser: Boolean) {
+                if (transparency == progress * 5) return
+                transparency = progress * 5
+                refresh()
+            }
+            override fun onStartTrackingTouch(bar: SeekBar) = Unit
+            override fun onStopTrackingTouch(bar: SeekBar) = Unit
+        })
+
         findViewById<View>(R.id.config_save).setOnClickListener {
-            prefs.edit().putString("theme_$widgetId", theme).putBoolean("artist_$widgetId", showArtist).apply()
+            prefs.edit().putString("theme_$widgetId", theme).putBoolean("artist_$widgetId", showArtist)
+                .putInt("clear_$widgetId", transparency).apply()
             val app = applicationContext
             val id = widgetId
             PlayerWidgetProvider.widgetExecutor.execute {
@@ -104,10 +126,32 @@ class PlayerWidgetConfigurationActivity : Activity() {
 
     private fun refresh() {
         val width = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 48
-        val views = PlayerWidgetProvider.render(this, state, cover, theme, showArtist, width, 148)
+        val views = PlayerWidgetProvider.render(this, state, cover, theme, showArtist, width, 148, transparency)
         preview.removeAllViews()
         preview.addView(InertFrame(this).apply { addView(views.apply(this@PlayerWidgetConfigurationActivity, this)) })
+        // A see-through widget needs something behind it to be judged.
+        preview.background = if (transparency > 0) wallpaperStandIn else null
+        findViewById<TextView>(R.id.config_transparency_value).text =
+            NumberFormat.getPercentInstance().format(transparency / 100.0)
         for ((key, tile) in tiles) select(tile, key == theme)
+    }
+
+    /**
+     * The wallpaper cannot be read without a storage permission, its main
+     * colors can: a wash of them stands in for it behind the preview.
+     */
+    private val wallpaperStandIn by lazy {
+        val colors = if (Build.VERSION.SDK_INT >= 27) {
+            runCatching { WallpaperManager.getInstance(this).getWallpaperColors(WallpaperManager.FLAG_SYSTEM) }.getOrNull()
+        } else null
+        val first = colors?.primaryColor?.toArgb() ?: 0xff6f7f95.toInt()
+        val second = (colors?.secondaryColor ?: colors?.tertiaryColor)?.toArgb()
+            ?: ColorUtils.blendARGB(first, if (ColorUtils.calculateLuminance(first) > 0.5) Color.BLACK else Color.WHITE, 0.3f)
+        GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(first, second)).apply {
+            cornerRadius = if (Build.VERSION.SDK_INT >= 31) {
+                resources.getDimension(android.R.dimen.system_app_widget_background_radius)
+            } else dp(28).toFloat()
+        }
     }
 
     /** A swatch drawn from the theme's real palette, with its label below. */

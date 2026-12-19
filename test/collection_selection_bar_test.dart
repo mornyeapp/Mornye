@@ -73,6 +73,8 @@ void main() {
         ],
       );
       addTearDown(container.dispose);
+      final padding = ValueNotifier<double>(0);
+      addTearDown(padding.dispose);
       await tester.pumpWidget(
         UncontrolledProviderScope(
           container: container,
@@ -80,6 +82,16 @@ void main() {
             theme: AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => ValueListenableBuilder<double>(
+              valueListenable: padding,
+              child: child,
+              builder: (context, value, child) => MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(padding: EdgeInsets.only(bottom: value)),
+                child: child!,
+              ),
+            ),
             home: album
                 ? AlbumScreen(
                     albumId: 'example-album',
@@ -99,6 +111,14 @@ void main() {
 
       SelectionBottomBar bar() =>
           tester.widget<SelectionBottomBar>(find.byType(SelectionBottomBar));
+      Future<void> moveBar(double value) async {
+        final first = find.byType(TrackListTile).first;
+        final track = tester.widget<TrackListTile>(first);
+        padding.value = value;
+        await tester.pumpAndSettle();
+        expect(tester.widget<TrackListTile>(first), same(track));
+      }
+
       List<bool> selected() => [
         for (final tile in tester.widgetList<TrackListTile>(
           find.byType(TrackListTile),
@@ -107,6 +127,8 @@ void main() {
       ];
       expect(bar().selectedCount, 1);
       expect(bar().allSelected, isFalse);
+      await moveBar(36);
+      expect(bar().bottomPadding, 36);
       bar().onToggleSelectAll();
       await tester.pumpAndSettle();
       expect(bar().selectedCount, 4);
@@ -115,6 +137,8 @@ void main() {
       bar().onToggleSelectAll();
       await tester.pumpAndSettle();
       expect(selected(), [false, false, false, false]);
+      await moveBar(0);
+      expect(find.byType(SelectionBottomBar), findsNothing);
       expect(
         tester
             .widgetList<TrackListTile>(find.byType(TrackListTile))

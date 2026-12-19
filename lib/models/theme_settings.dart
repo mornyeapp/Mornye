@@ -33,6 +33,7 @@ int normalizeLyricsOffsetMs(num? value) => value != null && value.isFinite
     : 0;
 const String kMornyeGlassClarityKey = 'mornye_glass_clarity';
 const String kMornyeGlassOutlinesKey = 'mornye_glass_outlines';
+const String kMornyeFullLiquidGlassKey = 'mornye_full_liquid_glass';
 const double kDefaultMornyeGlassClarity = 0.75;
 
 double normalizeMornyeGlassClarity(num? value) =>
@@ -78,6 +79,7 @@ class ThemeSettings {
   final int lyricsOffsetMs;
   final double mornyeGlassClarity;
   final bool mornyeGlassOutlines;
+  final bool mornyeFullLiquidGlass;
 
   const ThemeSettings({
     this.themeMode = ThemeMode.system,
@@ -94,6 +96,7 @@ class ThemeSettings {
     this.lyricsOffsetMs = 0,
     this.mornyeGlassClarity = kDefaultMornyeGlassClarity,
     this.mornyeGlassOutlines = true,
+    this.mornyeFullLiquidGlass = false,
   });
 
   Color get seedColor => Color(seedColorValue);
@@ -113,6 +116,7 @@ class ThemeSettings {
     int? lyricsOffsetMs,
     double? mornyeGlassClarity,
     bool? mornyeGlassOutlines,
+    bool? mornyeFullLiquidGlass,
   }) {
     return ThemeSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -135,6 +139,8 @@ class ThemeSettings {
         mornyeGlassClarity ?? this.mornyeGlassClarity,
       ),
       mornyeGlassOutlines: mornyeGlassOutlines ?? this.mornyeGlassOutlines,
+      mornyeFullLiquidGlass:
+          mornyeFullLiquidGlass ?? this.mornyeFullLiquidGlass,
     );
   }
 
@@ -153,6 +159,7 @@ class ThemeSettings {
     kLyricsOffsetKey: lyricsOffsetMs,
     kMornyeGlassClarityKey: mornyeGlassClarity,
     kMornyeGlassOutlinesKey: mornyeGlassOutlines,
+    kMornyeFullLiquidGlassKey: mornyeFullLiquidGlass,
   };
 
   factory ThemeSettings.fromJson(Map<String, dynamic> json) {
@@ -175,6 +182,7 @@ class ThemeSettings {
         json[kMornyeGlassClarityKey] as num?,
       ),
       mornyeGlassOutlines: json[kMornyeGlassOutlinesKey] as bool? ?? true,
+      mornyeFullLiquidGlass: json[kMornyeFullLiquidGlassKey] as bool? ?? false,
     );
   }
 
@@ -195,7 +203,8 @@ class ThemeSettings {
         other.lyricsBlur == lyricsBlur &&
         other.lyricsOffsetMs == lyricsOffsetMs &&
         other.mornyeGlassClarity == mornyeGlassClarity &&
-        other.mornyeGlassOutlines == mornyeGlassOutlines;
+        other.mornyeGlassOutlines == mornyeGlassOutlines &&
+        other.mornyeFullLiquidGlass == mornyeFullLiquidGlass;
   }
 
   @override
@@ -213,7 +222,8 @@ class ThemeSettings {
       lyricsBlur.hashCode ^
       lyricsOffsetMs.hashCode ^
       mornyeGlassClarity.hashCode ^
-      mornyeGlassOutlines.hashCode;
+      mornyeGlassOutlines.hashCode ^
+      mornyeFullLiquidGlass.hashCode;
 }
 
 ThemeMode themeModeFromString(String? value) {

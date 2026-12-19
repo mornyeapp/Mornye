@@ -15,6 +15,7 @@ import 'package:mornye/services/link/link_protocol.dart'
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/network_certificate.dart';
 import 'package:mornye/services/network_smb_client.dart';
+import 'package:mornye/services/network_stream_quality.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/secure_storage_options.dart';
 import 'package:mornye/services/source_deletion_events.dart';
@@ -31,6 +32,8 @@ typedef _SmbListingInput = ({
   List<({String name, bool directory, int size, int modifiedTime})> files,
   String path,
 });
+
+typedef _NetworkRoute = ({String id, String path, int kbps});
 
 /// A file under a connection opened for one read: the status and headers a
 /// proxy answers with and the `bytes` of a GET. Read `bytes` or call
@@ -107,8 +110,44 @@ class NetworkConnection {
     this.subsonicAuth = SubsonicAuth.saltedToken,
     this.apiKey = '',
     this.smbEncrypt = false,
+    this.streamWifiKbps = 0,
+    this.streamMobileKbps = 0,
   });
   final String id, name, address, username, password, domain;
+
+  /// Subsonic only: the most a song streams at, in kb/s, on Wi-Fi and on
+  /// mobile data (network_stream_quality.dart); 0 plays it as stored.
+  final int streamWifiKbps, streamMobileKbps;
+
+  int streamKbps({required bool mobile}) => protocol == NetworkProtocol.subsonic
+      ? (mobile ? streamMobileKbps : streamWifiKbps)
+      : 0;
+
+  NetworkConnection copyWith({
+    String? address,
+    String? name,
+    String? apiKey,
+    String? Function()? trustedCertificateSha256,
+    int? streamWifiKbps,
+    int? streamMobileKbps,
+  }) => NetworkConnection(
+    id: id,
+    name: name ?? this.name,
+    protocol: protocol,
+    address: address ?? this.address,
+    username: username,
+    password: password,
+    domain: domain,
+    trustedCertificateSha256: trustedCertificateSha256 != null
+        ? trustedCertificateSha256()
+        : this.trustedCertificateSha256,
+    subsonicAuth: subsonicAuth,
+    apiKey: apiKey ?? this.apiKey,
+    smbEncrypt: smbEncrypt,
+    streamWifiKbps: streamWifiKbps ?? this.streamWifiKbps,
+    streamMobileKbps: streamMobileKbps ?? this.streamMobileKbps,
+  );
+
   final NetworkProtocol protocol;
 
   /// SMB only: require SMB3 encryption for the session.
@@ -131,6 +170,8 @@ class NetworkConnection {
     if (protocol == NetworkProtocol.subsonic) ...{
       'subsonicAuth': subsonicAuth.name,
       'apiKey': apiKey,
+      if (streamWifiKbps > 0) 'streamWifiKbps': streamWifiKbps,
+      if (streamMobileKbps > 0) 'streamMobileKbps': streamMobileKbps,
     },
     if (trustedCertificateSha256 != null)
       'trustedCertificateSha256': trustedCertificateSha256,
@@ -150,7 +191,12 @@ class NetworkConnection {
         ),
         apiKey: json['apiKey'] as String? ?? '',
         smbEncrypt: json['smbEncrypt'] as bool? ?? false,
+        streamWifiKbps: _kbps(json['streamWifiKbps']),
+        streamMobileKbps: _kbps(json['streamMobileKbps']),
       );
+
+  static int _kbps(Object? value) =>
+      value is int && networkStreamBitrates.contains(value) ? value : 0;
 
   void validate() {
     if (!RegExp(r'^[a-z0-9_-]+$').hasMatch(id) ||
@@ -337,7 +383,9 @@ class NetworkStorageService {
     Future<void> Function(String)? write,
     Future<void> Function(Uri)? ensureAccess,
     NetworkSmbSessions? smbSessions,
-  }) : _read = read ?? (() => _storage.read(key: _key)),
+    Future<bool> Function()? mobileData,
+  }) : _mobileData = mobileData ?? onMobileData,
+       _read = read ?? (() => _storage.read(key: _key)),
        _write = write ?? ((value) => _storage.write(key: _key, value: value)),
        _ensureAccess = ensureAccess ?? LocalNetworkAccess.instance.ensureAccess,
        _smbSessions = smbSessions ?? NetworkSmbSessions(idle: timeout);
@@ -351,6 +399,9 @@ class NetworkStorageService {
   final Future<void> Function(String) _write;
   final Future<void> Function(Uri) _ensureAccess;
   final NetworkSmbSessions _smbSessions;
+
+  /// Whether the device is on mobile data now, for the stream quality.
+  final Future<bool> Function() _mobileData;
 
   /// Owners stop scans before removing the connection finishes.
   final connectionRemovals = SourceDeletionEvents();
@@ -400,7 +451,9 @@ class NetworkStorageService {
   List<NetworkConnection>? _connections;
   Future<HttpServer>? _server;
   Future<void> _mutation = Future.value();
-  final _routes = <String, ({String id, String path})>{};
+  // A library scan can issue hundreds of URLs before the player seeks again.
+  final _routes = <String, _NetworkRoute>{};
+  final _playbackRoutes = <String, _NetworkRoute>{};
   final _readClients =
       <
         ({
@@ -411,6 +464,7 @@ class NetworkStorageService {
           SubsonicAuth auth,
           String apiKey,
           String? certificate,
+          bool playback,
         }),
         HttpClient
       >{};
@@ -465,6 +519,7 @@ class NetworkStorageService {
     await _write(jsonEncode(next.map((c) => c.toJson()).toList()));
     _connections = List.unmodifiable(next);
     _routes.removeWhere((_, route) => route.id == id);
+    _playbackRoutes.removeWhere((_, route) => route.id == id);
     _closeReadClients(id, force: true);
     await connectionRemovals.publish(id);
   });
@@ -565,6 +620,47 @@ class NetworkStorageService {
     await _ensureAccess(target);
     await _checkReachable(c.id, target);
     return c;
+  }
+
+  /// For local processing, stream the original NAS file straight to the
+  /// caller. Other sources keep their existing playback proxy or owner.
+  Future<Stream<List<int>>?> readNasFile(String source) async {
+    final (:host, :path) = _sourceParts(source);
+    if (virtualFor(host) != null) return null;
+    final c = await connection(host);
+    if (c.protocol != NetworkProtocol.smb &&
+        c.protocol != NetworkProtocol.webdav) {
+      return null;
+    }
+    return _nasBytes(host, path);
+  }
+
+  Stream<List<int>> _nasBytes(String host, String path) async* {
+    final c = await _readyConnection(host, path);
+    _NetworkRead? read;
+    try {
+      read = await _openRead(c, path);
+      if (read.status != HttpStatus.ok) {
+        await read.discard();
+        throw HttpException('Audio server returned ${read.status}');
+      }
+      final length = int.tryParse(
+        read.headers[HttpHeaders.contentLengthHeader] ?? '',
+      );
+      var received = 0;
+      await for (final chunk in read.bytes) {
+        received += chunk.length;
+        yield chunk;
+      }
+      if (length != null && received != length) {
+        throw const HttpException('Incomplete network audio file');
+      }
+    } on HttpException catch (error) {
+      // Keep authenticated request URLs inside the storage service.
+      throw HttpException(error.message);
+    } finally {
+      await read?.close();
+    }
   }
 
   /// Saves the cover image at the `network://` [source] to [output], read
@@ -679,7 +775,10 @@ class NetworkStorageService {
     }
   }
 
-  Future<String> resolve(String source) async {
+  /// A loopback URL for [source]. The player gets its own SMB or WebDAV
+  /// connections and the selected Subsonic quality. Other reads get the
+  /// original file.
+  Future<String> resolve(String source, {bool playback = false}) async {
     final (:host, :path) = _sourceParts(source);
     if (virtualFor(host) case final virtual?) {
       return virtual.resolve(host, path);
@@ -704,16 +803,25 @@ class NetworkStorageService {
     }
     final name = _networkFileName(c, path);
     final dot = name.lastIndexOf('.');
-    final suffix = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+    var suffix = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+    // A Subsonic song streams at the quality of the network it starts on;
+    // its route keeps it, so a seek asks the same copy.
+    var kbps = 0;
+    if (playback &&
+        c.protocol == NetworkProtocol.subsonic &&
+        (c.streamWifiKbps > 0 || c.streamMobileKbps > 0) &&
+        path.startsWith('subsonic/song/')) {
+      kbps = c.streamKbps(mobile: await _mobileData());
+      suffix = networkStreamSuffix(kbps: kbps, suffix: suffix);
+    }
     // AVPlayer needs a file-type hint even when a NAS serves generic bytes.
     // Keep names and credentials private behind the unguessable route.
     final token = RegExp(r'^[a-z0-9]{1,10}$').hasMatch(suffix)
         ? '${newId()}.$suffix'
         : newId();
-    while (_routes.length >= 256) {
-      _routes.remove(_routes.keys.first);
-    }
-    _routes[token] = (id: host, path: path);
+    final routes = playback ? _playbackRoutes : _routes;
+    if (routes.length >= 256) routes.remove(routes.keys.first);
+    routes[token] = (id: host, path: path, kbps: kbps);
     return 'http://127.0.0.1:${server.port}/$token';
   }
 
@@ -779,6 +887,7 @@ class NetworkStorageService {
     NetworkConnection c,
     Uri target, {
     bool shared = false,
+    bool playback = false,
   }) async {
     await _ensureAccess(target);
     var expired = false;
@@ -791,6 +900,7 @@ class NetworkStorageService {
             domain: c.domain,
             encrypt: c.smbEncrypt,
             timeout: timeout,
+            playback: playback,
           )
         : _smbSessions.connect(
             target,
@@ -821,8 +931,11 @@ class NetworkStorageService {
     ..idleTimeout = timeout
     ..autoUncompress = false;
 
-  HttpClient _readClient(NetworkConnection connection) {
-    // Pool only read requests with the same credentials and certificate pin.
+  HttpClient _readClient(
+    NetworkConnection connection, {
+    bool playback = false,
+  }) {
+    // A player seek must not queue behind a full set of WebDAV tag reads.
     // Uploads retain their own scoped client and cancellation lifecycle.
     final key = (
       id: connection.id,
@@ -832,9 +945,11 @@ class NetworkStorageService {
       auth: connection.subsonicAuth,
       apiKey: connection.apiKey,
       certificate: connection.trustedCertificateSha256,
+      playback: playback && connection.protocol == NetworkProtocol.webdav,
     );
     final client =
-        _readClients.remove(key) ?? (_client()..maxConnectionsPerHost = 6);
+        _readClients.remove(key) ??
+        (_client()..maxConnectionsPerHost = key.playback ? 2 : 6);
     while (_readClients.length >= 8) {
       _readClients.remove(_readClients.keys.first)!.close();
     }
@@ -1387,26 +1502,27 @@ class NetworkStorageService {
     String path, {
     String method = 'GET',
     String? range,
+    int kbps = 0,
+    bool playback = false,
   }) async {
     final target = c.protocol == NetworkProtocol.subsonic
-        ? _subsonicMediaTarget(c, path)
+        ? _subsonicMediaTarget(c, path, kbps: kbps)
         : networkTarget(c, path);
     if (c.protocol == NetworkProtocol.smb) {
-      final smb = await _smb(c, target, shared: true);
+      final smb = await _smb(c, target, shared: true, playback: playback);
       try {
-        final file = await smb.stat().timeout(timeout);
-        if (!file.isFile) {
-          throw const HttpException('File unavailable');
-        }
+        final size = await smb
+            .readSize(head: method == 'HEAD')
+            .timeout(timeout);
         final ({int start, int end}) part;
         try {
-          part = networkByteRange(range, file.size);
+          part = networkByteRange(range, size);
         } on FormatException {
           return (
             status: HttpStatus.requestedRangeNotSatisfiable,
             headers: {
               if (method == 'GET') HttpHeaders.contentLengthHeader: '0',
-              HttpHeaders.contentRangeHeader: 'bytes */${file.size}',
+              HttpHeaders.contentRangeHeader: 'bytes */$size',
             },
             bytes: const Stream<List<int>>.empty(),
             discard: () async {},
@@ -1423,9 +1539,9 @@ class NetworkStorageService {
             HttpHeaders.contentLengthHeader: '${part.end - part.start + 1}',
             if (range != null)
               HttpHeaders.contentRangeHeader:
-                  'bytes ${part.start}-${part.end}/${file.size}',
+                  'bytes ${part.start}-${part.end}/$size',
           },
-          bytes: file.size > 0
+          bytes: size > 0 && method == 'GET'
               ? smb.read(part.start, part.end + 1).timeout(timeout)
               : const Stream<List<int>>.empty(),
           discard: () async {},
@@ -1440,7 +1556,7 @@ class NetworkStorageService {
     }
     final subsonic = c.protocol == NetworkProtocol.subsonic;
     final response = await _request(
-      _readClient(c),
+      _readClient(c, playback: playback),
       c,
       subsonic ? 'GET' : method,
       target,
@@ -1488,7 +1604,9 @@ class NetworkStorageService {
     _NetworkRead? read;
     var consumed = false;
     try {
-      final route = _routes[request.uri.path.replaceFirst('/', '')];
+      final token = request.uri.path.replaceFirst('/', '');
+      final playback = _playbackRoutes[token];
+      final route = playback ?? _routes[token];
       if (route == null || !['GET', 'HEAD'].contains(request.method)) {
         request.response.statusCode = HttpStatus.notFound;
         return;
@@ -1500,6 +1618,8 @@ class NetworkStorageService {
         route.path,
         method: request.method,
         range: range,
+        kbps: route.kbps,
+        playback: playback != null,
       );
       request.response.statusCode = read.status >= 300 && read.status < 400
           ? HttpStatus.badGateway
@@ -1549,7 +1669,9 @@ class NetworkStorageService {
               HttpHeaders.contentLengthHeader,
               '${part.end - part.start + 1}',
             );
-          bytes = networkByteWindow(bytes, part.start, part.end);
+          if (part.start != 0 || part.end + 1 != length) {
+            bytes = networkByteWindow(bytes, part.start, part.end);
+          }
         }
       }
       consumed = true;
@@ -1641,6 +1763,7 @@ class NetworkStorageService {
     final server = _server;
     _server = null;
     _routes.clear();
+    _playbackRoutes.clear();
     for (final client in _readClients.values) {
       client.close(force: true);
     }

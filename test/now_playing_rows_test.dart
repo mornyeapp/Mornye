@@ -564,6 +564,59 @@ void main() {
       expect(rowClip(tester).clipBehavior, Clip.none);
     });
 
+    testWidgets('changing songs keeps the cover and ink mounted', (
+      tester,
+    ) async {
+      final current = ValueNotifier(false);
+      addTearDown(current.dispose);
+      const cover = SizedBox.square(key: ValueKey('cover'), dimension: 56);
+      await tester.pumpWidget(
+        _app(
+          ValueListenableBuilder<bool>(
+            valueListenable: current,
+            builder: (context, value, _) => TrackCard(
+              leading: cover,
+              leadingArtwork: true,
+              title: 'Song',
+              isCurrent: value,
+              onTap: () {},
+            ),
+          ),
+        ),
+      );
+      await tester.pump();
+      final artwork = find.byWidget(cover);
+      final ink = find.descendant(
+        of: find.byType(AppContentCard),
+        matching: find.byType(InkWell),
+      );
+      final initialCover = tester.element(artwork);
+      final initialInk = tester.element(ink);
+      void checkRow() {
+        expect(tester.element(artwork), same(initialCover));
+        expect(tester.element(ink), same(initialInk));
+      }
+
+      // Reverse twice while both the clip and fill are still changing.
+      for (final active in [true, false, true]) {
+        current.value = active;
+        await tester.pump();
+        final inkDuringFade = tester.widget(ink);
+        await tester.pump(const Duration(milliseconds: 32));
+        checkRow();
+        expect(tester.widget(ink), same(inkDuringFade));
+      }
+      await _pumpFor(tester, _settle);
+      checkRow();
+      expect(rowClip(tester).clipBehavior, Clip.antiAlias);
+
+      current.value = false;
+      await _pumpFor(tester, _settle);
+      checkRow();
+      expect(rowClip(tester).clipBehavior, Clip.none);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    });
+
     testWidgets('a flat row fades its fill in without passing through dark', (
       tester,
     ) async {

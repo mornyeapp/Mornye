@@ -3,6 +3,8 @@ import 'dart:collection';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride;
 import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -149,7 +151,7 @@ List<DesktopDestination> _destinations() => [
       icon: Icons.circle_outlined,
       selectedIcon: Icons.circle,
       label: tab.name,
-      badgeCount: tab == ShellTab.library ? 2 : 0,
+      watchCount: tab == ShellTab.library ? (_) => 2 : null,
     ),
 ];
 
@@ -2039,6 +2041,86 @@ void main() {
       if (control) await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
       await tester.pump();
     }
+
+    testWidgets(
+      'custom and global controls share the player and reject conflicts',
+      (tester) async {
+        debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+        const channel = MethodChannel('com.zarz.mornye/window');
+        final codes = <int>[];
+        final messenger = tester.binding.defaultBinaryMessenger;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method != 'setHotKey') return null;
+          final args = call.arguments as Map;
+          final code = args['code'] as int;
+          codes.add(code);
+          return code != 66; // Simulate a Windows F8 registration conflict.
+        });
+        final prefs = await SharedPreferences.getInstance();
+        addTearDown(() async {
+          debugDefaultTargetPlatformOverride = null;
+          messenger.setMockMethodCallHandler(channel, null);
+          await prefs.clear();
+          desktopBindings.restore(prefs);
+        });
+        await pumpApp(tester);
+        const f6 = SingleActivator(LogicalKeyboardKey.f6);
+        const f7 = SingleActivator(LogicalKeyboardKey.f7);
+        expect(
+          await desktopBindings.assign(DesktopCommand.shuffle, f6),
+          isNull,
+        );
+        expect(
+          await desktopBindings.assign(DesktopCommand.repeat, f6),
+          ShortcutProblem.duplicate,
+        );
+        expect(
+          await desktopBindings.assign(
+            DesktopCommand.repeat,
+            const SingleActivator(LogicalKeyboardKey.keyA),
+            global: true,
+            physical: PhysicalKeyboardKey.keyA,
+          ),
+          ShortcutProblem.reserved,
+        );
+        expect(
+          await desktopBindings.assign(
+            DesktopCommand.repeat,
+            f7,
+            global: true,
+            physical: PhysicalKeyboardKey.f7,
+          ),
+          isNull,
+        );
+        expect(
+          await desktopBindings.assign(
+            DesktopCommand.repeat,
+            const SingleActivator(LogicalKeyboardKey.f8),
+            global: true,
+            physical: PhysicalKeyboardKey.f8,
+          ),
+          ShortcutProblem.unavailable,
+        );
+        expect(codes, [65, 66, 65]);
+        await tester.pumpAndSettle();
+        await press(tester, LogicalKeyboardKey.f6);
+        await press(tester, LogicalKeyboardKey.f7);
+        expect(controller.calls, ['shuffle true']);
+        onDesktopHotKey!(DesktopCommand.repeat.index);
+        expect(controller.calls, ['shuffle true', 'repeat all']);
+        await desktopBindings.activate(false);
+        onDesktopHotKey!(DesktopCommand.repeat.index);
+        expect(controller.calls, hasLength(2));
+        expect(codes.last, -1);
+        desktopBindings.restore(prefs);
+        expect(
+          desktopBindings.globalKey(DesktopCommand.repeat)?.trigger,
+          LogicalKeyboardKey.f7,
+        );
+        await tester.pumpWidget(const SizedBox());
+        debugDefaultTargetPlatformOverride = null;
+      },
+    );
 
     testWidgets('control playback and volume', (tester) async {
       await pumpApp(tester, playing: true);

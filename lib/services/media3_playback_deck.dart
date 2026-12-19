@@ -411,6 +411,7 @@ class Media3PlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   /// The raise last sent, and the one the equalizer stage carries.
   double _boostAsked = 0;
   double _boostDb = 0;
+  double get maximumAppliedGain => math.pow(10, _boostDb / 20).toDouble();
   bool _boostRefused = false;
 
   Future<void> _setBoost(double db) async {
@@ -682,6 +683,7 @@ class Media3PlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       }).timeout(const Duration(seconds: 3));
       if (_disposed) return;
       _equalizerSent = true;
+      reportAppliedEqualizer(playerId, settings);
       reportEqualizerError(playerId, null);
       await _setBoost(boosted.boostDb);
     } catch (error) {
@@ -702,6 +704,7 @@ class Media3PlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   Future<void> dispose() async {
     if (_disposed) return;
     playbackEqualizer.removeListener(_equalizerChanged);
+    reportAppliedEqualizer(playerId, null);
     playbackOutputVolume.removeListener(_outputVolumeChanged);
     playbackSkipSilence.removeListener(_skipSilenceChanged);
     playbackSpatialAudio.removeListener(_spatialAudioChanged);

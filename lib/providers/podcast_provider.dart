@@ -1,9 +1,13 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart'
+    show MissingPluginException, PlatformException;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/extension_link_resolver.dart';
+import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/notification_service.dart';
@@ -347,6 +351,16 @@ class PodcastsNotifier extends Notifier<PodcastsState> {
     return show;
   }
 
+  /// A shared episode can be newer than a subscription's last refresh.
+  /// Reuse its RSS entry so it can be downloaded without fetching the feed twice.
+  Future<void> _includeLinkedEpisode(PodcastEpisode episode) async {
+    final show = await _database.show(episode.showId);
+    if (show == null || await _database.episode(episode.id) != null) return;
+    await _database.saveFeed(show, [episode], markNew: false);
+    _changed();
+    await reload();
+  }
+
   /// Stops following [showId] and deletes its downloads and progress.
   Future<void> unfollow(String showId) async {
     await _repository.unsubscribe(showId);
@@ -578,10 +592,86 @@ final podcastEpisodeListProvider = FutureProvider.autoDispose
           : List.unmodifiable(kept.reversed);
     });
 
+/// The requested show or episode can only be opened on its public page.
+class PodcastShowWithoutFeed extends PodcastFeedException {
+  const PodcastShowWithoutFeed(
+    this.title,
+    this.page, {
+    this.episodeMissing = false,
+  }) : super(PodcastFeedError.notAFeed);
+  final String title;
+  final Uri page;
+  final bool episodeMissing;
+}
+
 /// A show that is not followed, fetched without saving it.
 final podcastPreviewProvider = FutureProvider.autoDispose
     .family<PodcastFeed, String>(
-      (ref, feedUrl) => ref.watch(podcastRepositoryProvider).preview(feedUrl),
+      (ref, input) async {
+        final repository = ref.watch(podcastRepositoryProvider);
+        Map<String, dynamic>? result;
+        try {
+          if (await PlatformBridge.findURLHandler(input) != null) {
+            result = await PlatformBridge.handleURLWithExtension(input);
+          }
+        } on MissingPluginException {
+          return repository.preview(input);
+        } on PlatformException catch (extensionError) {
+          // A music handler may claim a URL that already serves a working feed.
+          try {
+            return await repository.preview(input);
+          } on PodcastFeedException catch (feedError) {
+            if (feedError.kind == PodcastFeedError.notAFeed) {
+              throw extensionError;
+            }
+            rethrow;
+          }
+        }
+        final url = ExtensionLinkResolver.podcastUrl(result);
+        if (url != null && result?['type'] == 'podcast_website') {
+          final title = result?['name'] as String?;
+          throw PodcastShowWithoutFeed(
+            title == null || title.isEmpty ? url : title,
+            Uri.parse(url),
+          );
+        }
+        if (url == null || result?['type'] != 'podcast_episode') {
+          return repository.preview(url ?? input);
+        }
+        final title = result!['name'] as String;
+        final page =
+            ExtensionLinkResolver.webUrl(result['episode_url']) ??
+            ExtensionLinkResolver.webUrl(input);
+        final date = result['episode_date'];
+        final published = date is String ? DateTime.tryParse(date) : null;
+        // A newly shared episode may be newer than the cached preview.
+        PodcastFeed? linked;
+        try {
+          final feed = await repository.preview(url, useCache: false);
+          linked = feed.forEpisode(title, published: published);
+        } on PodcastFeedException catch (error) {
+          if (page == null ||
+              (error.kind != PodcastFeedError.noEpisodes &&
+                  error.kind != PodcastFeedError.notAFeed)) {
+            rethrow;
+          }
+        }
+        if (linked == null) {
+          if (page == null) {
+            throw const PodcastFeedException(PodcastFeedError.notAFeed);
+          }
+          throw PodcastShowWithoutFeed(title, page, episodeMissing: true);
+        }
+        if (ref.mounted) {
+          await ref
+              .read(podcastsProvider.notifier)
+              ._includeLinkedEpisode(linked.linkedEpisode!);
+        }
+        return linked;
+      },
+      retry: (count, error) => error is PodcastShowWithoutFeed
+          ? null
+          : ProviderContainer.defaultRetry(count, error),
     );
 
 Future<List<PodcastEpisodeView>> _views(
@@ -780,6 +870,17 @@ class PodcastActions {
       for (var i = 0; i < entries.length; i++)
         if (exists[i]) entries[i].key: entries[i].value,
     };
+  }
+
+  /// The downloaded file of the episode [id] on disk, even while the player
+  /// still streams it from before the download.
+  Future<String?> downloadedPath(String id) async {
+    final record = await _repository.database.episode(id);
+    if (record == null) return null;
+    final paths = await _existingDownloadedPaths(record.episode.showId, [
+      record.episode,
+    ]);
+    return paths[id];
   }
 
   /// Plays [episode] of [show]; with [queue], plays on through it in its

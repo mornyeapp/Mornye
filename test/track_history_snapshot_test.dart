@@ -1,7 +1,9 @@
 import 'dart:collection';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/download_history_provider.dart';
 
 class _CountingTracks extends ListBase<Track> {
   final List<Track> values;
@@ -23,6 +25,36 @@ class _CountingTracks extends ListBase<Track> {
 }
 
 void main() {
+  test('lazy rows keep their batch and order after filtering', () {
+    final tracks = [
+      for (final id in ['a', 'b'])
+        Track(
+          id: id,
+          name: id,
+          artistName: 'Artist',
+          albumName: 'Album',
+          duration: 1,
+        ),
+    ];
+    final snapshot = TrackHistorySnapshot();
+    final both = snapshot.historyFor(tracks);
+    final saved = snapshot.lookupKeys.last;
+    final filtered = snapshot.historyFor([tracks.last]);
+    var batches = 0;
+    final container = ProviderContainer.test(
+      overrides: [
+        downloadHistoryVisibleBatchExistsProvider.overrideWith((ref, request) {
+          batches++;
+          return {saved};
+        }),
+      ],
+    );
+    expect(container.read(filtered(0)), isTrue);
+    expect(container.read(both(0)), isFalse);
+    expect(container.read(both(1)), isTrue);
+    expect(batches, 2);
+  });
+
   test('retains lookups without scanning an unchanged 4000-track snapshot', () {
     final tracks = _CountingTracks(
       List.generate(

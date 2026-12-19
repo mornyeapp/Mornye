@@ -96,22 +96,22 @@ class CachedCoverImage extends StatelessWidget {
     var autoMemCacheWidth =
         memCacheWidth ??
         (memCacheHeight == null
-            ? _cacheExtentForLogicalSize(context, width)
+            ? cacheExtentForLogicalSize(context, width)
             : null);
     // ResizeImage stretches the decoded bitmap when both axes are supplied.
     // Keep one decode axis so BoxFit can crop the original proportions.
     var autoMemCacheHeight = autoMemCacheWidth == null
-        ? memCacheHeight ?? _cacheExtentForLogicalSize(context, height)
+        ? memCacheHeight ?? cacheExtentForLogicalSize(context, height)
         : null;
     if (autoMemCacheWidth == null && autoMemCacheHeight == null) {
       // Infer one axis to preserve the source aspect ratio and respect any
       // explicit decode override used by large artwork/header consumers.
-      autoMemCacheWidth = _cacheExtentForLogicalSize(
+      autoMemCacheWidth = cacheExtentForLogicalSize(
         context,
         constraints.maxWidth,
       );
       if (autoMemCacheWidth == null) {
-        autoMemCacheHeight = _cacheExtentForLogicalSize(
+        autoMemCacheHeight = cacheExtentForLogicalSize(
           context,
           constraints.maxHeight,
         );
@@ -148,7 +148,8 @@ class CachedCoverImage extends StatelessWidget {
     return image;
   }
 
-  static int? _cacheExtentForLogicalSize(BuildContext context, double? size) {
+  /// A detail page can use the card's exact decode as its preview.
+  static int? cacheExtentForLogicalSize(BuildContext context, double? size) {
     if (size == null || !size.isFinite || size <= 0) return null;
     final dpr = MediaQuery.devicePixelRatioOf(
       context,
@@ -172,6 +173,10 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
   final BoxFit fit;
   final BorderRadius? borderRadius;
   final int? localCacheWidth;
+
+  /// A known local crop height, in pixels. With a width, fits the original
+  /// aspect ratio to both bounds at decode time.
+  final int? localCacheHeight;
   final int? networkCacheWidth;
   final Duration? fadeInDuration;
   final Duration fadeOutDuration;
@@ -193,6 +198,7 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
     this.fit = BoxFit.cover,
     this.borderRadius,
     this.localCacheWidth,
+    this.localCacheHeight,
     this.networkCacheWidth,
     this.fadeInDuration,
     this.fadeOutDuration = Duration.zero,
@@ -217,6 +223,7 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
         height: height,
         fit: fit,
         localCacheWidth: localCacheWidth ?? networkCacheWidth,
+        localCacheHeight: localCacheHeight,
         fadeInDuration: fadeInDuration ?? Duration.zero,
         placeholder: placeholder,
       ),
@@ -249,7 +256,7 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
       );
     }
     final file = File(path);
-    if (localCacheWidth != null) {
+    if (localCacheWidth != null || localCacheHeight != null) {
       return _buildLocalImage(context, file, const BoxConstraints());
     }
     return _decodeLayout(
@@ -267,17 +274,21 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
     BoxConstraints constraints,
   ) {
     final ImageProvider provider;
-    if (localCacheWidth != null) {
+    if (localCacheWidth != null && localCacheHeight == null) {
       provider = ResizeImage(FileImage(file), width: localCacheWidth);
     } else {
-      final decodeWidth = _localDecodeExtent(
-        context,
-        constraints.constrainWidth(width ?? double.infinity),
-      );
-      final decodeHeight = _localDecodeExtent(
-        context,
-        constraints.constrainHeight(height ?? double.infinity),
-      );
+      final decodeWidth =
+          localCacheWidth ??
+          _localDecodeExtent(
+            context,
+            constraints.constrainWidth(width ?? double.infinity),
+          );
+      final decodeHeight =
+          localCacheHeight ??
+          _localDecodeExtent(
+            context,
+            constraints.constrainHeight(height ?? double.infinity),
+          );
       provider = decodeWidth == null && decodeHeight == null
           ? FileImage(file)
           : _FittedLocalFileImage(

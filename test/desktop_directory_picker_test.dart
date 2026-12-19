@@ -3,9 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/utils/desktop_folders.dart';
 
 class _Picker extends FilePickerPlatform {
-  _Picker(this.result);
+  _Picker(this.result, {this.rejectInitialDirectory = false});
 
   final String? result;
+  final bool rejectInitialDirectory;
+  final startingFolders = <String?>[];
 
   @override
   Future<String?> getDirectoryPath({
@@ -15,14 +17,25 @@ class _Picker extends FilePickerPlatform {
     WindowsOptions windowsOptions = const WindowsOptions(),
     LinuxOptions linuxOptions = const LinuxOptions(),
     WebOptions webOptions = const WebOptions(),
-  }) async => result;
+  }) async {
+    startingFolders.add(initialDirectory);
+    if (rejectInitialDirectory && initialDirectory != null) {
+      throw StateError('The shell could not open its starting folder');
+    }
+    return result;
+  }
 }
 
 void main() {
-  void usePicker(String? result) {
+  _Picker usePicker(String? result, {bool rejectInitialDirectory = false}) {
     final original = FilePickerPlatform.instance;
-    FilePickerPlatform.instance = _Picker(result);
+    final picker = _Picker(
+      result,
+      rejectInitialDirectory: rejectInitialDirectory,
+    );
+    FilePickerPlatform.instance = picker;
     addTearDown(() => FilePickerPlatform.instance = original);
+    return picker;
   }
 
   test('returns the picked folder as the same plain path', () async {
@@ -36,7 +49,14 @@ void main() {
   });
 
   test('a cancelled picker returns null', () async {
-    usePicker(null);
-    expect(await pickDesktopDirectoryPath(), isNull);
+    final picker = usePicker(null);
+    expect(await pickDesktopDirectoryPath(initialDirectory: 'Music'), isNull);
+    expect(picker.startingFolders, ['Music']);
+  });
+
+  test('reopens the picker if the shell rejects its starting folder', () async {
+    final picker = usePicker(null, rejectInitialDirectory: true);
+    expect(await pickDesktopDirectoryPath(initialDirectory: 'Music'), isNull);
+    expect(picker.startingFolders, ['Music', null]);
   });
 }

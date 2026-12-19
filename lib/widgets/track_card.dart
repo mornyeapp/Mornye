@@ -118,7 +118,7 @@ class TrackCardSegment extends InheritedWidget {
 /// The one track row in the app.
 ///
 /// Screens provide [leading], [subtitle], [trailing], and an optional
-/// [background] layer for download progress.
+/// [background] layer. Download progress lives in the cover and subtitle.
 class TrackCard extends StatelessWidget {
   const TrackCard({
     super.key,
@@ -170,8 +170,7 @@ class TrackCard extends StatelessWidget {
   /// fill's content colour, so build its colours inside it.
   final Widget? trailing;
 
-  /// Painted behind the content, clipped to the card. Used for the queue's
-  /// progress fill.
+  /// Painted behind the content, clipped to the card.
   final Widget? background;
 
   final TrackCardStyle style;
@@ -211,6 +210,68 @@ class TrackCard extends StatelessWidget {
   /// where the menu has none. Selection mode turns it off.
   final QueueSwipeActions? queueSwipe;
 
+  static EdgeInsets _filledMargin(BuildContext context, AppTokens tokens) =>
+      TrackCardSegment.marginOf(context) ??
+      EdgeInsets.symmetric(horizontal: tokens.gapLg, vertical: tokens.gapXs);
+
+  static const _subtitleGap = SizedBox(height: 2);
+
+  static Text _title(
+    String title,
+    TextTheme theme, {
+    bool current = false,
+    Color? color,
+  }) => Text(
+    title,
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    style: theme.bodyLarge?.copyWith(
+      fontWeight: current ? FontWeight.w700 : FontWeight.w500,
+      color: color,
+    ),
+  );
+
+  /// Measures a filled Library row that will be discarded during layout.
+  /// Keep the actual text and its available width, without mounting a card,
+  /// artwork, controls or a player subscription for every skipped song.
+  static Widget measureLibraryRow({
+    required String title,
+    required Widget subtitle,
+  }) => Builder(
+    builder: (context) {
+      final tokens = context.tokens;
+      final margin = _filledMargin(context, tokens);
+      final cover = tokens.coverList;
+      final button = tokens.minTouchTarget;
+      final padding = tokens.gapMd;
+      final divider = context.isMornye
+          ? DividerTheme.of(context).space ?? 16
+          : 0.0;
+      return Padding(
+        padding: EdgeInsets.fromLTRB(
+          margin.left + padding + cover + tokens.gapMd,
+          margin.top + padding,
+          margin.right + padding + button + tokens.gapSm,
+          margin.bottom + padding + divider,
+        ),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: cover > button ? cover : button,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _title(title, Theme.of(context).textTheme),
+              _subtitleGap,
+              subtitle,
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
   @override
   Widget build(BuildContext context) {
     if (context.isMornye) return _buildCard(context);
@@ -232,19 +293,14 @@ class TrackCard extends StatelessWidget {
     final borderRadius =
         (filled ? TrackCardSegment.radiusOf(context) : null) ??
         tokens.borderRadiusCover;
-    final segmentMargin = filled ? TrackCardSegment.marginOf(context) : null;
     // The two styles carry their own outer margin so no call site has to
     // repeat it: flat rows sit tight inside a collection list, filled cards
     // get the Material list margin.
     final cardMargin =
         margin ??
-        segmentMargin ??
-        (style == TrackCardStyle.flat
-            ? EdgeInsets.symmetric(horizontal: tokens.gapSm, vertical: 2)
-            : EdgeInsets.symmetric(
-                horizontal: tokens.gapLg,
-                vertical: tokens.gapXs,
-              ));
+        (filled
+            ? _filledMargin(context, tokens)
+            : EdgeInsets.symmetric(horizontal: tokens.gapSm, vertical: 2));
     // A Mornye row of one line is as tall as its trailing control.
     final singleLine = !material && subtitle == null;
     final flatInset = singleLine ? 0.0 : tokens.gapMd;
@@ -335,6 +391,14 @@ class TrackCard extends StatelessWidget {
           )
         : leading;
 
+    final titleText = _title(
+      title,
+      theme.textTheme,
+      current: current,
+      // The accent is Mornye's only sign of the current track.
+      color: isCurrent && !material ? colorScheme.primary : contentColor,
+    );
+
     final card = AppContentCard(
       elevation: 0,
       mornyeSurface: false,
@@ -353,9 +417,9 @@ class TrackCard extends StatelessWidget {
             const Positioned.fill(child: QueueSwipeSemantics()),
           Container(
             padding: contentPadding,
-            constraints: BoxConstraints(
-              minHeight: singleLine ? tokens.minTouchTarget : 0,
-            ),
+            constraints: singleLine
+                ? BoxConstraints(minHeight: tokens.minTouchTarget)
+                : null,
             child: Row(
               children: [
                 if (isSelectionMode) ...[
@@ -382,45 +446,32 @@ class TrackCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyLarge?.copyWith(
-                                fontWeight: current
-                                    ? FontWeight.w700
-                                    : FontWeight.w500,
-                                // The accent as status: Mornye's only sign
-                                // of the current track.
-                                color: isCurrent && !material
-                                    ? colorScheme.primary
-                                    : contentColor,
+                      if (titleBadges.isEmpty && durationLabel == null)
+                        titleText
+                      else
+                        Row(
+                          children: [
+                            Flexible(child: titleText),
+                            for (final badge in titleBadges) ...[
+                              const SizedBox(width: 6),
+                              badge,
+                            ],
+                            if (durationLabel case final label?) ...[
+                              SizedBox(width: tokens.gapSm),
+                              Text(
+                                label,
+                                style: theme.textTheme.bodySmall?.copyWith(
+                                  color: supportingStyle.color,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
                               ),
-                            ),
-                          ),
-                          for (final badge in titleBadges) ...[
-                            const SizedBox(width: 6),
-                            badge,
+                            ],
                           ],
-                          if (durationLabel case final label?) ...[
-                            SizedBox(width: tokens.gapSm),
-                            Text(
-                              label,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: supportingStyle.color,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
+                        ),
                       if (subtitle != null) ...[
-                        const SizedBox(height: 2),
+                        _subtitleGap,
                         DefaultTextStyle.merge(
                           style: supportingStyle,
                           child: subtitle!,
@@ -574,24 +625,34 @@ class _CurrentTrackArtworkThemeState extends State<_CurrentTrackArtworkTheme> {
 /// outside its silhouette.
 class _InsetShapeClipper extends CustomClipper<Path> {
   const _InsetShapeClipper({
-    required this.shape,
+    required this.from,
+    required this.to,
+    required this.progress,
     required this.inset,
     required this.textDirection,
-  });
+  }) : super(reclip: progress);
 
-  final ShapeBorder shape;
+  final ShapeBorder from;
+  final ShapeBorder to;
+  final Animation<double>? progress;
   final EdgeInsets inset;
   final TextDirection textDirection;
 
   @override
-  Path getClip(Size size) => shape.getOuterPath(
-    inset.deflateRect(Offset.zero & size),
-    textDirection: textDirection,
-  );
+  Path getClip(Size size) {
+    final t = progress?.value ?? 1.0;
+    final shape = t == 1 ? to : ShapeBorder.lerp(from, to, t)!;
+    return shape.getOuterPath(
+      inset.deflateRect(Offset.zero & size),
+      textDirection: textDirection,
+    );
+  }
 
   @override
   bool shouldReclip(_InsetShapeClipper oldClipper) =>
-      shape != oldClipper.shape ||
+      progress != oldClipper.progress ||
+      from != oldClipper.from ||
+      to != oldClipper.to ||
       inset != oldClipper.inset ||
       textDirection != oldClipper.textDirection;
 }
@@ -825,39 +886,31 @@ class _LazyShapeMorph extends StatefulWidget {
 class _LazyShapeMorphState extends State<_LazyShapeMorph>
     with TickerProviderStateMixin {
   AnimationController? _controller;
-  late double _resting = widget.active ? 1.0 : 0.0;
 
   @override
   void didUpdateWidget(_LazyShapeMorph oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.active == widget.active) return;
-    final target = widget.active ? 1.0 : 0.0;
     if (widget.motion.duration == Duration.zero) {
       _disposeController();
-      _resting = target;
       return;
     }
+    if (oldWidget.active == widget.active) return;
     final controller = _controller ??= AnimationController(
       vsync: this,
-      value: _resting,
+      value: oldWidget.active ? 1 : 0,
     )..addStatusListener(_onStatus);
     controller.animateTo(
-      target,
+      widget.active ? 1 : 0,
       duration: widget.motion.duration,
       curve: widget.motion.curve,
     );
   }
 
   void _onStatus(AnimationStatus status) {
-    if (status == AnimationStatus.dismissed && !widget.active) {
-      _resting = 0.0;
-      _disposeController();
-      if (mounted) setState(() {});
-    } else if (status == AnimationStatus.completed && widget.active) {
-      _resting = 1.0;
-      _disposeController();
-      if (mounted) setState(() {});
-    }
+    // animateTo completes in both directions, even when targeting zero.
+    if (status != AnimationStatus.completed) return;
+    _disposeController();
+    if (mounted) setState(() {});
   }
 
   void _disposeController() {
@@ -875,30 +928,23 @@ class _LazyShapeMorphState extends State<_LazyShapeMorph>
     super.dispose();
   }
 
-  Widget _clip(double progress) {
-    if (progress <= 0) {
+  @override
+  Widget build(BuildContext context) {
+    // Keep the same ClipPath above the row and its artwork throughout the
+    // move. Its clipper follows the spring without rebuilding the children.
+    if (_controller == null && !widget.active) {
       return ClipPath(clipBehavior: Clip.none, child: widget.child);
     }
     return ClipPath(
       clipper: _InsetShapeClipper(
-        shape: progress >= 1
-            ? widget.to
-            : ShapeBorder.lerp(widget.from, widget.to, progress)!,
+        from: widget.from,
+        to: widget.to,
+        progress: _controller,
         inset: widget.inset,
         textDirection: widget.textDirection,
       ),
       clipBehavior: Clip.antiAlias,
       child: widget.child,
-    );
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final controller = _controller;
-    if (controller == null) return _clip(_resting);
-    return AnimatedBuilder(
-      animation: controller,
-      builder: (context, _) => _clip(controller.value.clamp(0.0, 1.0)),
     );
   }
 }

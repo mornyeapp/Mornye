@@ -53,23 +53,28 @@ class MornyePageSheetScope extends InheritedWidget {
 Future<T?> showMornyePageSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
+  ValueChanged<Animation<double>>? onSlide,
 }) {
   final navigator = Navigator.of(context, rootNavigator: true);
-  return navigator.push(
-    _PageSheetRoute<T>(
-      builder: builder,
-      barrierColor: CupertinoDynamicColor.resolve(
-        kCupertinoModalBarrierColor,
-        context,
-      ),
-      barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
-      reducedMotion: MediaQuery.disableAnimationsOf(context),
-      capturedThemes: InheritedTheme.capture(
-        from: context,
-        to: navigator.context,
-      ),
+  final route = _PageSheetRoute<T>(
+    builder: builder,
+    barrierColor: CupertinoDynamicColor.resolve(
+      kCupertinoModalBarrierColor,
+      context,
+    ),
+    barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+    reducedMotion: MediaQuery.disableAnimationsOf(context),
+    capturedThemes: InheritedTheme.capture(
+      from: context,
+      to: navigator.context,
     ),
   );
+  final popped = navigator.push(route);
+  if (onSlide == null) return popped;
+  // Keep the backdrop attached through the exit. The pop result alone
+  // arrives when the sheet is still covering most of the shell.
+  onSlide(route._slide);
+  return route.reducedMotion ? popped : route.completed;
 }
 
 class _PageSheetRoute<T> extends PopupRoute<T>
@@ -129,6 +134,17 @@ class _PageSheetRoute<T> extends PopupRoute<T>
   }
 
   double get _height => subtreeContext?.size?.height ?? 0;
+
+  late final _slide = animation!.drive(
+    Animatable<double>.fromCallback(
+      (value) => 1 - (_followsFinger ? value : _eased.value),
+    ),
+  );
+
+  @override
+  Rect Function(Size) barrierTintBounds(BuildContext context) {
+    return MornyeSheetBackdropClipper(context, _slide).getClip;
+  }
 
   /// Moves the sheet down by [delta] pixels and returns what is left over
   /// once it is fully open again, for the list to scroll.
@@ -286,7 +302,7 @@ class _PageSheetRoute<T> extends PopupRoute<T>
   ) => AnimatedBuilder(
     animation: animation,
     builder: (context, child) => FractionalTranslation(
-      translation: Offset(0, 1 - (_followsFinger ? animation : _eased).value),
+      translation: Offset(0, _slide.value),
       child: child,
     ),
     child: child,
@@ -323,6 +339,33 @@ class _PageSheetBackGesture with WidgetsBindingObserver {
 
   @override
   void handleCancelBackGesture() => route._cancelBackGesture();
+}
+
+/// The opaque sheet hides the shell below its rounded corners. Keep the
+/// visible strip live, including video, without drawing the hidden glass bar.
+class MornyeSheetBackdropClipper extends CustomClipper<Rect> {
+  MornyeSheetBackdropClipper(BuildContext context, this._slide)
+    : _height =
+          MediaQuery.paddingOf(context).top +
+          _PageSheetState._topGap +
+          _PageSheetState._radius,
+      super(reclip: _slide);
+
+  final double _height;
+  final Animation<double> _slide;
+
+  @override
+  Rect getClip(Size size) {
+    final offset = _slide.value;
+    // An overshooting spring can briefly uncover the bottom edge too.
+    if (offset < 0) return Offset.zero & size;
+    final height = _height + offset * size.height;
+    return Rect.fromLTWH(0, 0, size.width, math.min(size.height, height));
+  }
+
+  @override
+  bool shouldReclip(MornyeSheetBackdropClipper oldClipper) =>
+      oldClipper._height != _height || oldClipper._slide != _slide;
 }
 
 class _PageSheet extends StatefulWidget {

@@ -27,6 +27,8 @@ function getArtist(id) {
         headerLogo: "https://example.invalid/logo.png", albumsNext: "artist-page-2", albums: []};
 }
 function handleUrl(url) {
+    if (url.includes("/episode/")) return {type: "podcast_episode", name: "Field notes",
+        id: "https://example.invalid/feed", episode_url: url, episode_date: "2026-12-16"};
     if (url.includes("/album/")) return {type: "album", album: collection("1"), tracks: collection("1").tracks};
     return {type: "artist", artist: getArtist("artist-1")};
 }
@@ -200,6 +202,18 @@ fn concert_details_preserve_generic_actions_and_set_list() {
         "https://example.invalid/list.jpg"
     );
     assert_eq!(detail["attribution"], "Example Events");
+}
+
+#[test]
+fn podcast_episode_link_preserves_the_feed_and_episode_identity() {
+    let (_root, backend) = fixture();
+    let page = "https://example.invalid/episode/1";
+    let linked: Value = serde_json::from_str(&backend.handle_url_json(page).unwrap()).unwrap();
+    assert_eq!(linked["type"], "podcast_episode");
+    assert_eq!(linked["id"], "https://example.invalid/feed");
+    assert_eq!(linked["name"], "Field notes");
+    assert_eq!(linked["episode_date"], "2026-12-16");
+    assert_eq!(linked["episode_url"], page);
 }
 
 #[test]

@@ -24,6 +24,7 @@ class TrackState {
   final String? albumDescription;
   final String? playlistName;
   final String? playlistId;
+  final String? podcastUrl;
   final String? artistId;
   final String? artistName;
   final String? coverUrl;
@@ -50,6 +51,7 @@ class TrackState {
     this.albumDescription,
     this.playlistName,
     this.playlistId,
+    this.podcastUrl,
     this.artistId,
     this.artistName,
     this.coverUrl,
@@ -68,7 +70,8 @@ class TrackState {
     this.searchSource,
   });
 
-  bool get hasContent => tracks.isNotEmpty || artistAlbums != null;
+  bool get hasContent =>
+      tracks.isNotEmpty || artistAlbums != null || podcastUrl != null;
 
   TrackState copyWith({
     List<Track>? tracks,
@@ -107,6 +110,7 @@ class TrackState {
       albumDescription: albumDescription ?? this.albumDescription,
       playlistName: playlistName ?? this.playlistName,
       playlistId: playlistId ?? this.playlistId,
+      podcastUrl: podcastUrl,
       artistId: artistId ?? this.artistId,
       artistName: artistName ?? this.artistName,
       coverUrl: coverUrl ?? this.coverUrl,
@@ -231,6 +235,16 @@ class TrackNotifier extends Notifier<TrackState> {
         final type = result['type'] as String?;
         final extensionId = result['extension_id'] as String?;
 
+        final podcastUrl = ExtensionLinkResolver.podcastUrl(result);
+        if (podcastUrl != null &&
+            ref.read(settingsProvider).usesBuiltInPlayer) {
+          state = TrackState(
+            // Keep the original page for the episode selector or website.
+            podcastUrl: type == 'podcast' ? podcastUrl : url,
+            searchExtensionId: extensionId,
+          );
+          return;
+        }
         if (type == 'track' && result['track'] != null) {
           final trackData = result['track'] as Map<String, dynamic>;
           final track = Track.fromBackendMap(trackData, source: extensionId);
@@ -357,34 +371,11 @@ class TrackNotifier extends Notifier<TrackState> {
     final settings = ref.read(settingsProvider);
     final extensionState = ref.read(extensionProvider);
 
-    String? resolvedProvider;
-    final explicitProvider = settings.searchProvider?.trim();
-    if (explicitProvider != null && explicitProvider.isNotEmpty) {
-      resolvedProvider = explicitProvider;
-    } else {
-      resolvedProvider = defaultSearchExtension(extensionState.extensions)?.id;
-    }
-
-    if (resolvedProvider != null &&
-        resolvedProvider.isNotEmpty &&
-        !extensionState.extensions.any(
-          (ext) => ext.enabled && ext.id == resolvedProvider,
-        ) &&
-        settings.searchProvider?.trim() == resolvedProvider) {
-      ref.read(settingsProvider.notifier).setSearchProvider(null);
-      resolvedProvider = defaultSearchExtension(extensionState.extensions)?.id;
-    }
-
-    final isEnabledExtensionProvider =
-        resolvedProvider != null &&
-        resolvedProvider.isNotEmpty &&
-        extensionState.extensions.any(
-          (ext) => ext.enabled && ext.id == resolvedProvider,
-        );
-
-    if (resolvedProvider != null &&
-        resolvedProvider.isNotEmpty &&
-        isEnabledExtensionProvider) {
+    final resolvedProvider = resolveSearchExtension(
+      extensionState.extensions,
+      settings.searchProvider,
+    )?.id;
+    if (resolvedProvider != null && resolvedProvider.isNotEmpty) {
       final resolvedFilter = requestFilter ?? 'track';
       Map<String, dynamic>? options;
       options = {'filter': resolvedFilter};

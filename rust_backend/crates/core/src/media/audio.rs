@@ -112,7 +112,8 @@ pub(crate) fn mp3_quality(
         frames = be32(&xing[46..50]);
     }
     if frames > 0 && quality.sample_rate > 0 {
-        quality.duration = frames * samples_per_frame / quality.sample_rate;
+        quality.total_samples = frames * samples_per_frame;
+        quality.duration = quality.total_samples / quality.sample_rate;
         if quality.duration > 0 {
             // Only the frames count: tags before and after them can hold covers.
             let audio = if bytes > 0 {

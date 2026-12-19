@@ -207,16 +207,23 @@ extension _TrackMetadataHeader on _TrackMetadataScreenState {
       blurAndScrimBackground: artworkSource != null,
       // The header rounds the cover outside the Hero, so the flight rounds
       // it itself.
-      coverBuilder: (context, coverSize) => Hero(
-        tag: _coverHeroTag,
-        transitionOnUserGestures: heroFollowsBackSwipe(context),
-        flightShuttleBuilder: _coverFlight,
-        child: SizedBox.square(
-          dimension: coverSize,
-          child: artworkImage(
-            cacheWidth: coverCacheWidth,
-            iconSize: 48,
-            landing: true,
+      coverBuilder: (context, coverSize) => CoverViewerTap(
+        cover: artworkSource,
+        songFile: _fileExists ? cleanFilePath : null,
+        title: trackName,
+        artist: artistName,
+        enabled: artworkSource != null,
+        child: Hero(
+          tag: _coverHeroTag,
+          transitionOnUserGestures: heroFollowsBackSwipe(context),
+          flightShuttleBuilder: _coverFlight,
+          child: SizedBox.square(
+            dimension: coverSize,
+            child: artworkImage(
+              cacheWidth: coverCacheWidth,
+              iconSize: 48,
+              landing: true,
+            ),
           ),
         ),
       ),

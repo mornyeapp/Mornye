@@ -14,6 +14,7 @@ import 'package:mornye/screens/playlist_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/in_library_badge.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
@@ -103,7 +104,7 @@ void main() {
           container,
           TrackListTile(
             track: _track,
-            isInHistory: false,
+            history: Provider((_) => false),
             onDownload: ({bool forceQualityPicker = false}) {},
             leading: const Text('1'),
           ),
@@ -203,13 +204,15 @@ void main() {
     );
 
     for (final album in [false, true]) {
-      testWidgets('Love All isolates the $album page in Mornye=$mornye', (
-        tester,
-      ) async {
+      Future<ProviderContainer> pumpPage(
+        WidgetTester tester,
+        _Collections collections, {
+        List<Track> tracks = const [_track],
+        Provider<bool>? downloaded,
+      }) async {
         tester.view.physicalSize = const Size(430, 1000);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
-        final collections = _Collections();
         final container = ProviderContainer(
           overrides: [
             settingsProvider.overrideWith(FixedSettingsNotifier.new),
@@ -222,7 +225,10 @@ void main() {
               const DownloadQueueLookup.empty(),
             ),
             downloadHistoryVisibleBatchExistsProvider.overrideWith(
-              (ref, request) => const <String>{},
+              (ref, request) => {
+                if (downloaded != null && ref.watch(downloaded))
+                  request.lookupKeys.first,
+              },
             ),
           ],
         );
@@ -231,19 +237,63 @@ void main() {
           _app(
             container,
             album
-                ? const AlbumScreen(
+                ? AlbumScreen(
                     albumId: 'example-album',
                     albumName: 'Example album',
-                    tracks: [_track],
+                    tracks: tracks,
                   )
-                : const PlaylistScreen(
+                : PlaylistScreen(
                     playlistName: 'Example playlist',
-                    tracks: [_track],
+                    tracks: tracks,
                   ),
             mornye: mornye,
           ),
         );
         await tester.pumpAndSettle();
+        return container;
+      }
+
+      final page = album ? 'album' : 'playlist';
+      testWidgets('history updates one $page row in Mornye=$mornye', (
+        tester,
+      ) async {
+        var downloaded = false;
+        final snapshot = Provider<bool>((ref) => downloaded);
+        final container = await pumpPage(
+          tester,
+          _Collections(),
+          tracks: [
+            _track,
+            _track.copyWith(id: 'other', name: 'Other'),
+          ],
+          downloaded: snapshot,
+        );
+        expect(find.byType(TrackListTile), findsNWidgets(2));
+        expect(find.byType(InLibraryBadge), findsNothing);
+        var pages = 0;
+        final rebuilt = <String>[];
+        final previous = debugOnRebuildDirtyWidget;
+        debugOnRebuildDirtyWidget = (element, builtOnce) {
+          previous?.call(element, builtOnce);
+          final widget = element.widget;
+          if (widget is AlbumScreen || widget is PlaylistScreen) pages++;
+          if (widget is TrackListTile) rebuilt.add(widget.track.id);
+        };
+        addTearDown(() => debugOnRebuildDirtyWidget = previous);
+        downloaded = true;
+        container.invalidate(snapshot);
+        await tester.pumpAndSettle();
+        expect(pages, 0);
+        expect(rebuilt, [_track.id]);
+        expect(find.byType(InLibraryBadge), findsOneWidget);
+        await tester.pumpWidget(const SizedBox());
+      });
+
+      testWidgets('Love All isolates the $page page in Mornye=$mornye', (
+        tester,
+      ) async {
+        final collections = _Collections();
+        await pumpPage(tester, collections);
         var pageBuilds = 0;
         var actionBuilds = 0;
         final previous = debugOnRebuildDirtyWidget;

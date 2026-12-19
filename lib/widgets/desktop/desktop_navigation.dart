@@ -23,6 +23,7 @@ import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
 
@@ -45,7 +46,7 @@ class DesktopSidebarLink {
     required this.id,
     required this.icon,
     required this.label,
-    this.badgeCount = 0,
+    this.watchCount,
   });
 
   /// Identifies the link to [DesktopShellLayout.onOpenLibraryLink] and
@@ -53,7 +54,7 @@ class DesktopSidebarLink {
   final String id;
   final IconData icon;
   final String label;
-  final int badgeCount;
+  final int Function(WidgetRef)? watchCount;
 
   /// The link id of the user playlist [id].
   static String playlistId(String id) => 'playlist:$id';
@@ -87,14 +88,21 @@ class DesktopDestination {
     required this.icon,
     required this.selectedIcon,
     required this.label,
-    this.badgeCount = 0,
+    this.watchCount,
   });
 
   final ShellTab tab;
   final IconData icon;
   final IconData selectedIcon;
   final String label;
-  final int badgeCount;
+  final int Function(WidgetRef)? watchCount;
+
+  Widget _railIcon({required bool selected}) {
+    final child = AppIcon(selected ? selectedIcon : icon);
+    final watch = watchCount;
+    if (watch == null) return child;
+    return NavigationBadge(watchCount: watch, animate: false, child: child);
+  }
 }
 
 /// The desktop shell: navigation on the leading edge, the content pane and
@@ -879,16 +887,8 @@ class DesktopNavigationRail extends StatelessWidget {
         destinations: [
           for (final destination in destinations)
             NavigationRailDestination(
-              icon: Badge(
-                isLabelVisible: destination.badgeCount > 0,
-                label: Text('${destination.badgeCount}'),
-                child: AppIcon(destination.icon),
-              ),
-              selectedIcon: Badge(
-                isLabelVisible: destination.badgeCount > 0,
-                label: Text('${destination.badgeCount}'),
-                child: AppIcon(destination.selectedIcon),
-              ),
+              icon: destination._railIcon(selected: false),
+              selectedIcon: destination._railIcon(selected: true),
               label: Text(destination.label),
             ),
         ],
@@ -1446,13 +1446,7 @@ class _RailDestinationState extends State<_RailDestination> {
             color: _foreground(Theme.of(context).colorScheme),
             size: 24,
           ),
-          child: Badge(
-            isLabelVisible: destination.badgeCount > 0,
-            label: Text('${destination.badgeCount}'),
-            child: AppIcon(
-              widget.selected ? destination.selectedIcon : destination.icon,
-            ),
-          ),
+          child: destination._railIcon(selected: widget.selected),
         ),
       ),
     );
@@ -1603,7 +1597,7 @@ class DesktopSidebar extends ConsumerWidget {
         key: search ? const ValueKey('desktop-sidebar-search') : null,
         icon: destination.icon,
         label: destination.label,
-        badgeCount: destination.badgeCount,
+        watchCount: destination.watchCount,
         selected: destination.tab == selected,
         onTap: search
             ? ShellNavigationService.requestSearch
@@ -1636,7 +1630,7 @@ class DesktopSidebar extends ConsumerWidget {
         Widget linkRow(DesktopSidebarLink link) => _SidebarRow(
           icon: link.icon,
           label: link.label,
-          badgeCount: link.badgeCount,
+          watchCount: link.watchCount,
           selected: link.id == current,
           onTap: () => openLink!(link.id),
         );
@@ -2066,14 +2060,14 @@ class _SidebarSectionHeader extends StatelessWidget {
 /// One source-list row: a 32pt row inset 6pt from the
 /// panel, an 18pt accent icon and a 13pt label, and an optional count. The
 /// selected row gets a rounded translucent fill and a semibold label.
-class _SidebarRow extends StatelessWidget {
+class _SidebarRow extends ConsumerWidget {
   const _SidebarRow({
     super.key,
     required this.icon,
     required this.label,
     required this.selected,
     required this.onTap,
-    this.badgeCount = 0,
+    this.watchCount,
   });
 
   /// Row height at the default text size; larger text grows the row.
@@ -2096,13 +2090,14 @@ class _SidebarRow extends StatelessWidget {
   final String label;
   final bool selected;
   final VoidCallback onTap;
-  final int badgeCount;
+  final int Function(WidgetRef)? watchCount;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final borderRadius = BorderRadius.circular(radius);
+    final badgeCount = watchCount?.call(ref) ?? 0;
     final badge = badgeCount > 0 ? '$badgeCount' : null;
     // The row names itself, so it has no tooltip, as in the reference app.
     return Semantics(

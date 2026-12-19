@@ -17,6 +17,7 @@ mod tests;
 mod xml;
 
 pub use covers::embeds_picture;
+pub(crate) use media::clean_transcode_cache;
 
 use crate::catalog::Catalog;
 use crate::types::{HttpResponse, Shared, SubsonicRequest, param, respond};
@@ -135,6 +136,20 @@ pub fn error_response(
     )
 }
 
+/// The OpenSubsonic extensions answered; `transcodeOffset` (`stream` with
+/// `timeOffset`) only when ffmpeg can transcode.
+fn extensions(shared: &Shared) -> Payload {
+    let mut extensions = vec![
+        json!({ "name": "apiKeyAuthentication", "versions": [1] }),
+        json!({ "name": "formPost", "versions": [1] }),
+        json!({ "name": "songLyrics", "versions": [1] }),
+    ];
+    if cfg!(feature = "transcode") && shared.config.ffmpeg_path.is_some() {
+        extensions.push(json!({ "name": "transcodeOffset", "versions": [1] }));
+    }
+    payload("openSubsonicExtensions", Value::from(extensions))
+}
+
 async fn dispatch(
     shared: &Shared,
     catalog: &Catalog,
@@ -143,14 +158,7 @@ async fn dispatch(
     match request.method.as_str() {
         "ping" => Ok(Payload::new()),
         "getLicense" => Ok(payload("license", json!({ "valid": true }))),
-        "getOpenSubsonicExtensions" => Ok(payload(
-            "openSubsonicExtensions",
-            json!([
-                { "name": "apiKeyAuthentication", "versions": [1] },
-                { "name": "formPost", "versions": [1] },
-                { "name": "songLyrics", "versions": [1] },
-            ]),
-        )),
+        "getOpenSubsonicExtensions" => Ok(extensions(shared)),
         "getMusicFolders" => Ok(payload(
             "musicFolders",
             json!({ "musicFolder": [{ "id": 1, "name": "Music" }] }),

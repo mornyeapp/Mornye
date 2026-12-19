@@ -208,7 +208,7 @@ void main() {
                     items: items,
                     isFeatured: true,
                   ),
-                  onItemTap: (item, _) => opened = item,
+                  onItemTap: (item, _, {previewCacheWidth}) => opened = item,
                 ),
               ),
             ),

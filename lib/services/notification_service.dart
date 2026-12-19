@@ -46,30 +46,36 @@ class NotificationService {
   int _linkTransferSequence = 0;
   int _networkEditSequence = 0;
 
-  // Kinds whose progress the Android foreground-service notification shows,
-  // replacing the plugin's progress notification so only one is visible.
+  // Kinds whose progress is displayed by the system task itself.
   final Set<String> _serviceNotificationKinds = {};
 
   /// Keeps user-started work running when the screen turns off (Android
   /// foreground service, iOS background task). Pair with [endBackgroundWork].
-  Future<void> beginBackgroundWork(String kind, {required String title}) async {
+  Future<void> beginBackgroundWork(
+    String kind, {
+    required String title,
+    VoidCallback? onCancel,
+  }) async {
     if (!Platform.isAndroid && !Platform.isIOS) return;
     try {
       final started = await PlatformBridge.startBackgroundWork(
         kind,
         title: title,
+        onCancel: onCancel,
       );
-      if (started && Platform.isAndroid) _serviceNotificationKinds.add(kind);
+      if (started && (Platform.isAndroid || onCancel != null)) {
+        _serviceNotificationKinds.add(kind);
+      }
     } catch (e) {
       debugPrint('Background work $kind could not start: $e');
     }
   }
 
-  Future<void> endBackgroundWork(String kind) async {
+  Future<void> endBackgroundWork(String kind, {bool success = true}) async {
     if (!Platform.isAndroid && !Platform.isIOS) return;
     _serviceNotificationKinds.remove(kind);
     try {
-      await PlatformBridge.stopBackgroundWork(kind);
+      await PlatformBridge.stopBackgroundWork(kind, success: success);
     } catch (e) {
       debugPrint('Background work $kind could not stop: $e');
     }
@@ -131,13 +137,12 @@ class NotificationService {
   }) async {
     if (!_serviceNotificationKinds.contains(kind)) return false;
     try {
-      await PlatformBridge.updateBackgroundWork(
+      return await PlatformBridge.updateBackgroundWork(
         kind,
         title: title,
         text: body,
         progress: progress,
       );
-      return true;
     } catch (e) {
       debugPrint('Background work $kind notification failed: $e');
       return false;
@@ -148,6 +153,7 @@ class NotificationService {
   static const int updateDownloadId = 2;
   static const int libraryScanId = 3;
   static const int verificationRequiredId = 4;
+  static const String batchChannelId = 'library_actions';
   static const String channelId = 'download_progress';
   static const String channelName = 'Download Progress';
   static const String channelDescription = 'Shows download progress for tracks';
@@ -344,6 +350,7 @@ class NotificationService {
   /// Otherwise builds a dismissible alert.
   NotificationDetails _details({
     bool library = false,
+    bool batch = false,
     int? progress,
     bool playSound = false,
     bool presentBadge = false,
@@ -352,17 +359,23 @@ class NotificationService {
     assert(!library || !playSound);
     final inProgress = progress != null;
     assert(!inProgress || !playSound);
-    final androidChannelId = library
+    final androidChannelId = batch
+        ? batchChannelId
+        : library
         ? libraryChannelId
         : playSound
         ? alertChannelId
         : channelId;
-    final androidChannelName = library
+    final androidChannelName = batch
+        ? 'Library actions'
+        : library
         ? libraryChannelName
         : playSound
         ? alertChannelName
         : channelName;
-    final androidChannelDescription = library
+    final androidChannelDescription = batch
+        ? 'Progress and results for groups of songs'
+        : library
         ? libraryChannelDescription
         : playSound
         ? alertChannelDescription
@@ -397,6 +410,55 @@ class NotificationService {
         presentSound: presentSound,
       ),
     );
+  }
+
+  /// The active foreground service owns the progress bar. If Android
+  /// declines it, replace a local notification with the same run's result.
+  Future<void> showBatchProgress({
+    required String kind,
+    required int id,
+    required String title,
+    required String body,
+    required int progress,
+  }) async {
+    if (!_showsProgressNotifications) return;
+    if (await _showInBackgroundWork(
+      kind,
+      title: title,
+      body: body,
+      progress: progress,
+    )) {
+      return;
+    }
+    // Darwin would post a new banner for each song.
+    if (Platform.isIOS) return;
+    if (!_isInitialized) await initialize();
+    await _showSafely(
+      id: id,
+      title: title,
+      body: body,
+      details: _details(batch: true, progress: progress),
+    );
+  }
+
+  Future<void> showBatchResult({
+    required int id,
+    required String title,
+    required String body,
+  }) async {
+    if (!_isInitialized) await initialize();
+    try {
+      await _showSafely(
+        id: id,
+        title: title,
+        body: body,
+        details: _details(batch: true),
+      );
+    } catch (_) {
+      // Never leave an ongoing fallback notification stuck at the last song.
+      if (Platform.isAndroid) await _notifications.cancel(id: id);
+      rethrow;
+    }
   }
 
   Future<void> showDownloadProgress({

@@ -30,6 +30,8 @@ pub struct DownloadRequest {
     pub filename_format: String,
     pub quality: String,
     pub embed_metadata: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub excluded_download_tags: Option<std::collections::BTreeSet<String>>,
     pub artist_tag_mode: String,
     pub metadata_separators: Option<std::collections::BTreeMap<String, String>>,
     pub embed_lyrics: bool,
@@ -58,6 +60,9 @@ pub struct DownloadRequest {
     pub lyrics_mode: String,
     pub use_extensions: bool,
     pub use_fallback: bool,
+    /// Providers already tried before a platform finalizer rejected the audio.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub duration_retry_exclude: Option<std::collections::BTreeSet<String>>,
     pub requires_container_conversion: bool,
     pub allow_quality_variant: bool,
     pub quality_variant: String,
@@ -75,6 +80,7 @@ crate::json::lenient_deserialize!(DownloadRequest {
     "output_fd" => output_fd, "output_ext" => output_ext, "filename_format" => filename_format,
     "quality" => quality, "embed_metadata" => embed_metadata, "artist_tag_mode" => artist_tag_mode,
     "metadata_separators" => metadata_separators,
+    "excluded_download_tags" => excluded_download_tags,
     "embed_lyrics" => embed_lyrics, "embed_replaygain" => embed_replaygain,
     "post_processing_enabled" => post_processing_enabled, "track_number" => track_number,
     "playlist_position" => playlist_position, "disc_number" => disc_number,
@@ -84,12 +90,19 @@ crate::json::lenient_deserialize!(DownloadRequest {
     "explicit" => explicit, "album_type" => album_type, "upc" => upc, "tidal_id" => tidal_id,
     "qobuz_id" => qobuz_id, "deezer_id" => deezer_id, "lyrics_mode" => lyrics_mode,
     "use_extensions" => use_extensions, "use_fallback" => use_fallback,
+    "duration_retry_exclude" => duration_retry_exclude,
     "requires_container_conversion" => requires_container_conversion,
     "allow_quality_variant" => allow_quality_variant, "quality_variant" => quality_variant,
     "songlink_region" => songlink_region, "network_concurrency_limit" => network_concurrency_limit,
 });
 
 impl DownloadRequest {
+    pub fn excludes_tag(&self, field: &str) -> bool {
+        self.excluded_download_tags
+            .as_ref()
+            .is_some_and(|tags| tags.contains(field))
+    }
+
     pub fn parse(raw: &str) -> Result<Self, serde_json::Error> {
         serde_json::from_str(&crate::text::json_surrogates(raw))
     }

@@ -141,18 +141,18 @@ void main() {
     const off = AppSettings.homeFeedProviderOff;
 
     test('Auto uses the first available extension', () {
-      expect(pickTopPicksExtension(['a', 'b'], null), 'a');
-      expect(pickTopPicksExtension(['a', 'b'], ''), 'a');
-      expect(pickTopPicksExtension(const [], null), isNull);
+      expect(resolveHomeFeedId(['a', 'b'], null), 'a');
+      expect(resolveHomeFeedId(['a', 'b'], ''), 'a');
+      expect(resolveHomeFeedId(const [], null), isNull);
     });
 
     test('Off does not fall back to an installed extension', () {
-      expect(pickTopPicksExtension(['a', 'b'], off), isNull);
+      expect(resolveHomeFeedId(['a', 'b'], off), isNull);
     });
 
     test('a chosen feed is kept while its extension is there', () {
-      expect(pickTopPicksExtension(['a', 'b'], 'b'), 'b');
-      expect(pickTopPicksExtension(['b', 'c'], 'a'), isNull);
+      expect(resolveHomeFeedId(['a', 'b'], 'b'), 'b');
+      expect(resolveHomeFeedId(['b', 'c'], 'a'), isNull);
     });
   });
 

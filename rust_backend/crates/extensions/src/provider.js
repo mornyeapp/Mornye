@@ -251,6 +251,10 @@
     function url(value) {
         const result = fields(value, [["type","s"],["id","s"],["name","s"],["cover_url","s","coverUrl"],
             ["header_image","s","headerImage"],["header_video","s","headerVideo"]], ["type"]);
+        if (result.type === "podcast_episode") {
+            object.assign(result, fields(value, [["episode_url","s","episodeUrl"],
+                ["episode_date","s","episodeDate"]], []));
+        }
         value = object(value);
         for (const [name, parse] of [["track",track],["tracks",v => array(v,track)],["album",album],["artist",artist]]) {
             const field = first(value, [name]);

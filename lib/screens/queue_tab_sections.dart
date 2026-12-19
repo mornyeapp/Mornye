@@ -45,6 +45,9 @@ extension _QueueTabSections on _QueueTabState {
   Iterable<String> get _availableLibrarySortModes {
     final mode =
         widget.librarySection ?? ref.read(settingsProvider).historyFilterMode;
+    if (isDesktopPlatform && (mode == 'all' || mode == 'singles')) {
+      return [...librarySortModes, ...librarySongColumnSortModes];
+    }
     return mode == 'playlists'
         ? librarySortModes.where(
             (sort) => !sort.startsWith('size-') && !sort.startsWith('year-'),
@@ -54,6 +57,13 @@ extension _QueueTabSections on _QueueTabState {
 
   String _sortLabel(BuildContext context, String mode) {
     final l10n = context.l10n;
+    if (librarySongColumnSortModes.contains(mode)) {
+      final sort = _songTableSorts[mode]!;
+      final label = trackTableColumnLabel(context, sort.column);
+      return sort.ascending
+          ? l10n.desktopTableSortedAscending(label)
+          : l10n.desktopTableSortedDescending(label);
+    }
     return switch (mode) {
       'oldest' => l10n.libraryFilterSortOldest,
       'size-desc' => l10n.libraryFilterSortSizeLargest,
@@ -179,7 +189,8 @@ extension _QueueTabSections on _QueueTabState {
   Widget _buildSectionedTrackSlivers({
     required BuildContext context,
     required List<UnifiedLibraryItem> items,
-    required Widget Function(int index) rowBuilder,
+    required PinnedRowLayout? rowLayout,
+    required IndexedWidgetBuilder rowBuilder,
     required int leadCount,
     required Widget Function(int index) leadBuilder,
   }) {
@@ -188,13 +199,14 @@ extension _QueueTabSections on _QueueTabState {
       padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
       sliver: _LibrarySectionList(
         sections: sections,
+        rowLayout: rowLayout,
         leadCount: leadCount,
         leadBuilder: leadBuilder,
-        rowBuilder: (index, section) => TrackCardSegment.at(
+        rowBuilder: (context, index, section) => TrackCardSegment.at(
           key: ValueKey(items[index].id),
           index: index - section.start,
           count: section.length,
-          child: rowBuilder(index),
+          child: rowBuilder(context, index),
         ),
       ),
     );
@@ -242,6 +254,8 @@ extension _QueueTabSections on _QueueTabState {
                 'release-newest' ||
                 'release-oldest' => Icons.event_outlined,
                 'genre-asc' || 'genre-desc' => Icons.category_outlined,
+                'quality-asc' || 'quality-desc' => Icons.high_quality_outlined,
+                'favorite-asc' || 'favorite-desc' => Icons.star_border,
                 'size-desc' || 'size-asc' => Icons.storage_outlined,
                 _ => Icons.schedule,
               },
@@ -446,16 +460,17 @@ extension _QueueTabSections on _QueueTabState {
   /// Artists across downloaded and scanned music, alphabetically under
   /// pinned letter headers. Tapping one opens that artist's albums.
   Widget _buildArtistsPage(BuildContext context, ColorScheme colorScheme) {
-    const request = (
-      artists: true,
-      artist: null,
-      search: '',
-      sort: 'a-z',
-      limit: 80,
-      completeness: null,
-    );
     return Consumer(
       builder: (context, ref, _) {
+        final request = (
+          artists: true,
+          artist: null,
+          search: '',
+          sort: 'a-z',
+          limit: 80,
+          completeness: null,
+          source: ref.watch(librarySourceProvider),
+        );
         final state = ref.watch(libraryBrowseProvider(request));
         final entries = state.value?.entries ?? const <LibraryBrowseEntry>[];
         final cached = _artistSectionsCache;
@@ -468,8 +483,15 @@ extension _QueueTabSections on _QueueTabState {
         }
         void openArtist(String artist) =>
             pushPage<void>(context, (_) => LibraryArtistScreen(artist: artist));
+        final noteInset = 16 + wideListInset(context);
         final content = CustomScrollView(
           slivers: [
+            // This page has no Filters button to show a chosen source.
+            SliverToBoxAdapter(
+              child: LibrarySourceNote(
+                padding: EdgeInsets.fromLTRB(noteInset, 4, noteInset - 8, 0),
+              ),
+            ),
             if (state.isLoading && entries.isEmpty)
               const SliverFillRemaining(
                 hasScrollBody: false,
@@ -512,7 +534,7 @@ extension _QueueTabSections on _QueueTabState {
                   slivers: [
                     _LibrarySectionList(
                       sections: sections,
-                      rowBuilder: (index, section) {
+                      rowBuilder: (_, index, section) {
                         final entry = entries[index];
                         return _BrowseRow(
                           key: ValueKey('artist_${entry.key}'),
@@ -545,9 +567,7 @@ extension _QueueTabSections on _QueueTabState {
             }
             return false;
           },
-          child: LibraryFastScroller(
-            topPadding: MediaQuery.paddingOf(context).top + kToolbarHeight,
-            bottomPadding: context.navBarBottomInset,
+          child: _libraryPageScroller(
             // Artist totals are unknown; the thumb spans the loaded rows.
             labelAt: (fraction) => entries.isEmpty
                 ? null
@@ -618,7 +638,7 @@ extension _QueueTabSections on _QueueTabState {
                 ),
                 sliver: _LibrarySectionList(
                   sections: sections,
-                  rowBuilder: (index, section) {
+                  rowBuilder: (_, index, section) {
                     final entry = entries[index];
                     return _BrowseRow(
                       key: ValueKey('genre_${entry.key}'),
@@ -637,9 +657,7 @@ extension _QueueTabSections on _QueueTabState {
             const NavBarSliverSpacer(),
           ],
         );
-        return LibraryFastScroller(
-          topPadding: MediaQuery.paddingOf(context).top + kToolbarHeight,
-          bottomPadding: context.navBarBottomInset,
+        return _libraryPageScroller(
           labelAt: (fraction) => entries.isEmpty
               ? null
               : _sectionInitial(
@@ -690,12 +708,19 @@ class _LibrarySectionList extends StatelessWidget {
   const _LibrarySectionList({
     required this.sections,
     required this.rowBuilder,
+    this.rowLayout,
     this.leadCount = 0,
     this.leadBuilder,
   });
 
   final List<_LibrarySection> sections;
-  final Widget Function(int index, _LibrarySection section) rowBuilder;
+  final PinnedRowLayout? rowLayout;
+  final Widget Function(
+    BuildContext context,
+    int index,
+    _LibrarySection section,
+  )
+  rowBuilder;
   final int leadCount;
   final Widget Function(int index)? leadBuilder;
 
@@ -711,6 +736,7 @@ class _LibrarySectionList extends StatelessWidget {
     }
     return PinnedSectionSliverList(
       headerIndexes: headers,
+      rowLayout: rowLayout,
       delegate: SliverChildBuilderDelegate((context, index) {
         if (index < leadCount) return leadBuilder!(index);
         var low = 0;
@@ -730,7 +756,7 @@ class _LibrarySectionList extends StatelessWidget {
           return _LibrarySectionHeader(label: section.label);
         }
         final row = offset - (hasHeader ? 1 : 0);
-        return rowBuilder(section.start + row, section);
+        return rowBuilder(context, section.start + row, section);
       }, childCount: count),
     );
   }

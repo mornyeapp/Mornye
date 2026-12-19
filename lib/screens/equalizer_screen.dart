@@ -20,6 +20,7 @@ import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
@@ -834,8 +835,9 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
               ),
             ),
           ],
-          SliverToBoxAdapter(
-            child: SizedBox(height: 40 + MediaQuery.paddingOf(context).bottom),
+          const SliverPadding(
+            padding: EdgeInsets.only(bottom: 40),
+            sliver: NavBarSliverSpacer(),
           ),
         ],
       ),

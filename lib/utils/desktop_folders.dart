@@ -59,7 +59,9 @@ Future<String?> resolveDesktopMusicDirectory({
     case 'windows':
       try {
         final known = await (windowsMusicFolder ?? _windowsKnownMusicFolder)();
-        if (known != null && known.isNotEmpty) return known;
+        if (known != null && known.isNotEmpty) {
+          return p.windows.normalize(known);
+        }
       } catch (_) {
         // Fall back to the profile folder below.
       }
@@ -84,7 +86,22 @@ Future<String?> resolveDesktopDefaultOutputDirectory({
   if (music == null) return null;
   final os = operatingSystem ?? Platform.operatingSystem;
   final context = os == 'windows' ? p.windows : p.posix;
-  return context.join(music, desktopOutputFolderName);
+  return context.normalize(context.join(music, desktopOutputFolderName));
+}
+
+/// A late album name can replace the last component of the download path.
+/// Scope that operation to siblings inside the selected folder.
+String desktopAlbumDownloadScope(
+  String selected,
+  String output, {
+  p.Context? context,
+}) {
+  final paths = context ?? p.context;
+  if (!paths.isAbsolute(selected) || !paths.isWithin(selected, output)) {
+    return output;
+  }
+  final parent = paths.dirname(output);
+  return paths.equals(parent, paths.dirname(parent)) ? output : parent;
 }
 
 /// Starts the native picker in an existing folder without creating the output.
@@ -95,7 +112,7 @@ Future<String?> resolveDesktopPickerInitialDirectory(String? preferred) async {
       : preferred;
   if (path == null || path.isEmpty || !p.isAbsolute(path)) return null;
 
-  var directory = Directory(path);
+  var directory = Directory(p.normalize(path));
   while (true) {
     try {
       if (await directory.exists()) return directory.path;
@@ -114,10 +131,18 @@ Future<String?> pickDesktopDirectoryPath({
   String? dialogTitle,
   String? initialDirectory,
 }) async {
-  final uri = await FilePicker.pickDirectory(
-    dialogTitle: dialogTitle,
-    initialDirectory: initialDirectory,
-  );
+  Uri? uri;
+  try {
+    uri = await FilePicker.pickDirectory(
+      dialogTitle: dialogTitle,
+      initialDirectory: initialDirectory,
+    );
+  } catch (_) {
+    if (initialDirectory == null) rethrow;
+    // An unavailable share or a path the shell cannot parse fails before
+    // the dialog opens. Let the system choose its own starting folder.
+    uri = await FilePicker.pickDirectory(dialogTitle: dialogTitle);
+  }
   if (uri == null || !uri.isScheme('file')) return null;
   return p.normalize(uri.toFilePath(windows: Platform.isWindows));
 }

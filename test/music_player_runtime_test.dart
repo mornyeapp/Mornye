@@ -68,6 +68,7 @@ import 'package:sqflite_common_ffi/sqflite_ffi.dart'
 import 'support/fixed_settings.dart';
 import 'support/animated_cover.dart';
 import 'support/link_fakes.dart';
+import 'support/playback_library_rows.dart';
 import 'support/virtual_time.dart';
 
 /// A NAS download of a three-byte song, held until [release] completes.
@@ -632,24 +633,11 @@ class _Recorder extends ListeningRecorder {
   }
 }
 
-/// Serves Library songs by offset, as the queue query does for rows that
-/// have no seek cursor.
-class _QueueLibrary implements LibraryDatabase {
-  _QueueLibrary(this.rows);
-
-  final List<Map<String, dynamic>> rows;
-  final requests = <QueueLibraryDbQuery>[];
+class _QueueLibrary with PlaybackLibraryRows {
+  _QueueLibrary(this.songs);
 
   @override
-  Future<QueueLibraryDbPage> getQueueTrackPageResult(
-    QueueLibraryDbQuery request,
-  ) async {
-    requests.add(request);
-    return QueueLibraryDbPage(
-      rows: rows.skip(request.offset).take(request.limit).toList(),
-      nextCursor: null,
-    );
-  }
+  final List<Map<String, dynamic>> songs;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -657,7 +645,7 @@ class _QueueLibrary implements LibraryDatabase {
 
 /// One scanned album and the songs a search finds, as a media browser such
 /// as Android Auto reads them.
-class _BrowsedLibrary implements LibraryDatabase {
+class _BrowsedLibrary with PlaybackLibraryRows {
   static Map<String, dynamic> song(String id, int number) => {
     'id': id,
     'trackName': 'Song $id',
@@ -671,15 +659,9 @@ class _BrowsedLibrary implements LibraryDatabase {
   final album = [song('c', 3), song('a', 1), song('b', 2)];
 
   @override
-  Future<QueueLibraryDbPage> getQueueTrackPageResult(
-    QueueLibraryDbQuery request,
-  ) async => QueueLibraryDbPage(
-    rows: [
-      if (request.offset == 0)
-        for (final row in album) {'source': 'local', 'item': row},
-    ],
-    nextCursor: null,
-  );
+  List<Map<String, dynamic>> get songs => [
+    for (final row in album) {'source': 'local', 'item': row},
+  ];
 
   @override
   Future<QueueLibraryDbPage> getQueueAlbumPageResult(
@@ -706,6 +688,8 @@ class _BrowsedLibrary implements LibraryDatabase {
     required String query,
     required LibrarySearchKind kind,
     required bool includeLocal,
+    String? source,
+    String? sourceId,
     int limit = 40,
     int offset = 0,
     bool typosOnly = false,
@@ -889,6 +873,200 @@ const _track = PlayableMedia(
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+
+  test(
+    'Library search queue starts on demand if Next interrupts preparation',
+    () async {
+      final preparing = Completer<void>();
+      final release = Completer<void>();
+      final decks = <_Deck>[];
+      final handler = await _runtime(
+        isAndroid: true,
+        decks: decks,
+        recoverMovedDownload: (source, _, _) async {
+          if (source == _track.source) {
+            preparing.complete();
+            await release.future;
+          }
+          return null;
+        },
+      ).initialize();
+      const next = PlayableMedia(
+        id: 'next',
+        source: '/two.flac',
+        title: 'Next',
+        artist: 'Artist',
+      );
+      var reads = 0;
+      final playing = handler.playWithQueue(_track, (_) async {
+        reads++;
+        return (items: [_track, next], index: 0);
+      });
+      await preparing.future;
+      expect(reads, 0);
+      final skip = handler.skipToNext();
+      await _settle();
+      expect(reads, 1);
+      release.complete();
+      await Future.wait([playing, skip]);
+      expect(decks.first.sources, [next.source]);
+      expect(handler.mediaItem.value?.id, next.id);
+      expect(reads, 1);
+    },
+  );
+
+  group('Library search queue', () {
+    PlayableMedia song(String id) =>
+        PlayableMedia(id: id, source: '/$id.flac', title: id, artist: 'Artist');
+
+    final songs = [
+      for (final id in ['a', 'b', 'c', 'd']) song(id),
+    ];
+    late Completer<void> ready;
+    late Future<void> cancelled;
+    late _CastDeck deck;
+    late MusicPlayerHandler handler;
+
+    setUp(() async {
+      SharedPreferences.setMockInitialValues({});
+      ready = Completer<void>();
+      deck = _CastDeck();
+      var first = true;
+      handler = await _runtime(
+        createDeck: (_) {
+          if (!first) return _Deck();
+          first = false;
+          return deck;
+        },
+      ).initialize();
+      await handler.playWithQueue(songs[1], (signal) async {
+        cancelled = signal;
+        await ready.future;
+        return (items: songs, index: 1);
+      });
+    });
+
+    test(
+      'starts before the list and keeps the source, pause and seek',
+      () async {
+        expect(deck.sources, ['/b.flac']);
+        expect(deck.state, PlaybackDeckState.playing);
+        final current = handler.queue.value.single;
+        await handler.pause();
+        await handler.seek(const Duration(seconds: 12));
+        ready.complete();
+        await _settle();
+
+        expect(handler.queue.value.map((item) => item.id), [
+          'a',
+          'b',
+          'c',
+          'd',
+        ]);
+        expect(handler.queue.value[1], same(current));
+        expect(handler.playbackState.value.queueIndex, 1);
+        expect(handler.playbackState.value.playing, isFalse);
+        expect(
+          handler.playbackState.value.position,
+          const Duration(seconds: 12),
+        );
+        expect(deck.sources, ['/b.flac']);
+      },
+    );
+
+    for (final next in [true, false]) {
+      test(
+        'an early ${next ? 'Next' : 'Previous'} waits for its neighbour',
+        () async {
+          final skip = next ? handler.skipToNext() : handler.skipToPrevious();
+          await _settle();
+          expect(deck.sources, ['/b.flac']);
+          ready.complete();
+          await skip;
+          expect(deck.sources, ['/b.flac', next ? '/c.flac' : '/a.flac']);
+        },
+      );
+    }
+
+    test('finishing the song before the list advances once', () async {
+      deck.complete();
+      await _settle();
+      ready.complete();
+      await _settle();
+      expect(deck.sources, ['/b.flac', '/c.flac']);
+    });
+
+    test('Play next survives the list arriving', () async {
+      final added = handler.enqueue(song('next'), playNext: true);
+      ready.complete();
+      await added;
+      expect(handler.queue.value.map((item) => item.id), [
+        'a',
+        'b',
+        'next',
+        'c',
+        'd',
+      ]);
+      await handler.skipToNext();
+      expect(deck.sources, ['/b.flac', '/next.flac']);
+    });
+
+    test(
+      'shuffle keeps the first song and restores the original order',
+      () async {
+        await handler.setShuffleMode(AudioServiceShuffleMode.all);
+        ready.complete();
+        await _settle();
+        expect(handler.queue.value.first.id, 'b');
+        expect(handler.queue.value.length, 4);
+        expect(handler.playbackState.value.queueIndex, 0);
+        await handler.setShuffleMode(AudioServiceShuffleMode.none);
+        expect(handler.queue.value.map((item) => item.id), [
+          'a',
+          'b',
+          'c',
+          'd',
+        ]);
+        expect(handler.playbackState.value.queueIndex, 1);
+        expect(deck.sources, ['/b.flac']);
+      },
+    );
+
+    test(
+      'a new selection cancels an early skip and ignores a late list',
+      () async {
+        final skip = handler.skipToNext();
+        await handler.setQueueAndPlay([song('x'), song('y')]);
+        await skip;
+        await cancelled;
+        ready.complete();
+        await _settle();
+        expect(deck.sources, ['/b.flac', '/x.flac']);
+        expect(handler.queue.value.map((item) => item.id), ['x', 'y']);
+      },
+    );
+
+    test('Stop does not wait for or restore a late list', () async {
+      await handler.stop(keepResume: false);
+      await cancelled;
+      final stopped = handler.queue.value;
+      ready.complete();
+      await _settle();
+      expect(handler.queue.value, same(stopped));
+      expect(handler.playbackState.value.queueIndex, isNull);
+      expect(handler.mediaItem.value, isNull);
+      expect(deck.sources, ['/b.flac']);
+    });
+
+    test('a failed load leaves the song playing and releases edits', () async {
+      final added = handler.enqueue(song('new'));
+      ready.completeError(StateError('list unavailable'));
+      await added;
+      expect(handler.queue.value.map((item) => item.id), ['b', 'new']);
+      expect(deck.state, PlaybackDeckState.playing);
+      expect(deck.sources, ['/b.flac']);
+    });
+  });
 
   test('exclusive gapless advances metadata on one continuous deck', () async {
     final deck = _QueuedDeck();
@@ -1514,6 +1692,15 @@ void main() {
     expect(handler.androidPlaybackInfo.value, isA<LocalAndroidPlaybackInfo>());
     await handler.androidAdjustRemoteVolume(AndroidVolumeDirection.lower);
     expect(levels, hasLength(6));
+    usbHardwareVolume.value = UsbVolumeState({
+      ...dac,
+      'stepDb': 4,
+      'currentDb': -40.0,
+    });
+    expect(info().maxVolume, 20);
+    expect(info().volume, 10);
+    await handler.androidSetRemoteVolume(11);
+    expect(levels.last, -36.0);
   });
 
   test('a receiver without a volume level gets no remote volume', () async {
@@ -1703,6 +1890,81 @@ void main() {
       expect(decks.single.sources, ['/proc/self/fd/8']);
       expect(handler.mediaItem.value?.extras?['source'], moved);
       expect(handler.playbackState.value.errorMessage, isNull);
+    },
+  );
+
+  test(
+    'online lyrics leave direct SAF playback and its gapless repeat intact',
+    () async {
+      SharedPreferences.setMockInitialValues({});
+      const source = 'content://music/document/playing.flac';
+      const lyrics = '[00:01.00]Found online';
+      final edits = <String>[];
+      final deck = _QueuedDeck();
+      const channel = MethodChannel('com.zarz.mornye/backend');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'editFileMetadata') {
+          final args = Map<String, dynamic>.from(call.arguments as Map);
+          final tags =
+              jsonDecode(args['metadata_json'] as String)
+                  as Map<String, dynamic>;
+          expect(tags['lyrics'], lyrics);
+          edits.add(args['file_path'] as String);
+          return {'success': true, 'method': 'native'};
+        }
+        return null;
+      });
+      addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+      final player = await _runtime(
+        isAndroid: true,
+        settings: const AppSettings(gaplessPlayback: true, autoMix: false),
+        createDeck: (_) => deck,
+        openPlaybackLease: (_) async => const ContentUriPlaybackLease(
+          path: '/proc/self/fd/7',
+          token: 'lease',
+        ),
+      ).initialize();
+      final song = PlayableMedia.fromJson({
+        ..._track.toJson(),
+        'id': 'document',
+        'source': source,
+      })!;
+      await player.setQueueAndPlay([song, song, _track]);
+      final metadata = PlayerMetadataController(
+        fetchOnlineLyrics: (_) async => lyrics,
+        parseLyrics: (raw) async => LyricsParser.parse(raw),
+      );
+      addTearDown(metadata.dispose);
+      await metadata.load(player.mediaItem.value);
+      await metadata.searchOnline();
+      expect(metadata.rawLyrics, lyrics);
+      expect(metadata.onlineLyricsSaveFailed, isFalse);
+      expect(player.playbackState.value.queueIndex, 0);
+      expect(deck.state, PlaybackDeckState.playing);
+      expect(edits, isEmpty);
+      await metadata.load(null);
+      await metadata.load(player.mediaItem.value);
+      await _settle();
+      expect(metadata.rawLyrics, lyrics);
+      await player.pause();
+      await player.play();
+      expect(edits, isEmpty);
+
+      deck.positionEvents.add(const Duration(seconds: 45));
+      for (var i = 0; i < 30 && deck.nextSource == null; i++) {
+        await _settle();
+      }
+      expect(deck.nextSource, '/proc/self/fd/7');
+      deck.advance();
+      await _settle();
+      expect(player.playbackState.value.queueIndex, 1);
+      expect(edits, isEmpty);
+      await player.skipToQueueItem(2);
+      await _settle();
+      expect(player.playbackState.value.queueIndex, 2);
+      expect(edits, [source]);
     },
   );
 
@@ -2876,6 +3138,48 @@ void main() {
     },
   );
 
+  test(
+    'unavailable NAS tracks skip once per queue pass and stay queued',
+    () async {
+      const first = PlayableMedia(
+        id: 'nas-a',
+        source: 'network://nas/a.flac',
+        title: 'A',
+        artist: '',
+      );
+      const second = PlayableMedia(
+        id: 'nas-b',
+        source: 'network://nas/b.flac',
+        title: 'B',
+        artist: '',
+      );
+      final requests = <String>[];
+      final handler = await _runtime(
+        resolveNetworkSource: (source) async {
+          requests.add(source);
+          throw const SocketException('Offline');
+        },
+      ).initialize();
+      await handler.setQueueAndPlay([first, _track]);
+      await handler.playbackState
+          .firstWhere(
+            (s) =>
+                s.queueIndex == 1 &&
+                s.processingState == AudioProcessingState.ready,
+          )
+          .timeout(const Duration(seconds: 5));
+      expect(handler.queue.value.map((m) => m.id), [first.id, _track.id]);
+      requests.clear();
+      await handler.setRepeatMode(AudioServiceRepeatMode.all);
+      await handler.setQueueAndPlay([first, second]);
+      await handler.playbackState
+          .firstWhere((s) => s.processingState == AudioProcessingState.error)
+          .timeout(const Duration(seconds: 5));
+      expect(requests, [first.source, second.source]);
+      expect(handler.queue.value, hasLength(2));
+    },
+  );
+
   group('prefetched network copies', () {
     const source = 'network://nas/Album/song.flac';
     const song = PlayableMedia(
@@ -2883,6 +3187,32 @@ void main() {
       source: source,
       title: 'NAS song',
       artist: 'Artist',
+    );
+
+    test(
+      'a NAS stream that fails after opening advances to the local song',
+      () async {
+        final deck = _CastDeck();
+        final handler = await _runtime(
+          createDeck: (_) => deck,
+          resolveNetworkSource: (_) async => 'http://127.0.0.1:1/song.flac',
+          readNetworkMetadata: (_) async => {},
+        ).initialize();
+        await handler.setQueueAndPlay([song, _track]);
+        deck.states.addError(
+          const SocketException('NAS disconnected'),
+          StackTrace.current,
+        );
+        await handler.playbackState
+            .firstWhere(
+              (s) =>
+                  s.queueIndex == 1 &&
+                  s.processingState == AudioProcessingState.ready,
+            )
+            .timeout(const Duration(seconds: 5));
+        expect(handler.queue.value.map((m) => m.id), [song.id, _track.id]);
+        expect(deck.sources.last, _track.source);
+      },
     );
 
     Future<NetworkPlaybackCache> networkCache({Future<void>? release}) async {
@@ -4932,7 +5262,7 @@ void main() {
           if (i.isOdd) 'scannedAt': added,
         },
       };
-      // More than one page of 1,000 songs.
+      // A full queue reaches beyond the browser's display limit.
       final library = _QueueLibrary([for (var i = 0; i < 1001; i++) row(i)]);
       final runtime = _runtime(
         settings: const AppSettings(
@@ -4948,8 +5278,7 @@ void main() {
       final controller = container.read(musicPlayerControllerProvider);
 
       expect(await controller.shuffleLibrary(), isTrue);
-      expect(library.requests.map((request) => request.offset), [0, 1000]);
-      expect(library.requests.every((request) => request.includeLocal), true);
+      expect(library.playbackRequests.single.includeLocal, isTrue);
       final handler = runtime.handler!;
       final libraryOrder = [
         for (var i = 0; i < 1001; i++)
@@ -5063,6 +5392,10 @@ void main() {
 
   test('play with nothing queued shuffles the Library', () async {
     final runtime = _runtime(
+      settings: const AppSettings(
+        pauseOnMute: false,
+        localLibraryEnabled: true,
+      ),
       libraryDatabase: _BrowsedLibrary(),
       historyDatabase: _NoHistory(),
     );
@@ -5097,6 +5430,7 @@ void main() {
     final runtime = _runtime(
       settings: const AppSettings(
         pauseOnMute: false,
+        localLibraryEnabled: true,
         shuffleLibraryWhenEmpty: false,
       ),
       libraryDatabase: _BrowsedLibrary(),
@@ -5117,6 +5451,7 @@ void main() {
       final runtime = _runtime(
         settings: const AppSettings(
           pauseOnMute: false,
+          localLibraryEnabled: true,
           shuffleLibraryWhenEmpty: false,
         ),
         libraryDatabase: _BrowsedLibrary(),
@@ -5574,6 +5909,35 @@ void main() {
         await covers.dispose();
         await directory.delete(recursive: true);
       });
+    });
+
+    test('a shared cover follows repeated songs through shuffle', () async {
+      final handler = await _runtime(
+        coverStore: covers,
+        resolveNetworkSource: resolve,
+        readNetworkMetadata: (_) async => {},
+      ).initialize();
+      await covers.file(cover);
+      await handler.setQueueAndPlay([song, _track, song, song]);
+      await handler.setShuffleMode(AudioServiceShuffleMode.all);
+      final unrelated = handler.queue.value.singleWhere(
+        (row) => row.id == _track.id,
+      );
+      final file = File(p.join(directory.path, 'new.jpg'));
+      await file.writeAsBytes([0xff, 0xd8, 0xff, 7]);
+      final path = await covers.adopt(cover, file.path);
+      expect(path, isNotNull);
+      await until(() => handler.queue.value.first.artUri?.toFilePath() == path);
+      expect(handler.mediaItem.value?.artUri?.toFilePath(), path);
+      await handler.setShuffleMode(AudioServiceShuffleMode.none);
+      final queue = handler.queue.value;
+      expect(queue[1], same(unrelated));
+      for (final index in [0, 2, 3]) {
+        expect(queue[index].artUri?.toFilePath(), path);
+      }
+      expect(queue[2], isNot(same(queue[3])));
+      handler.removeQueuedItem(queue[2]);
+      expect(handler.queue.value.last, same(queue[3]));
     });
 
     test(
@@ -6338,6 +6702,24 @@ void main() {
       },
     );
   });
+
+  test(
+    'a local file replaces a stale catalog duration after preparation',
+    () async {
+      final handler = await _runtime().initialize();
+      await handler.setQueueAndPlay([
+        const PlayableMedia(
+          id: 'one',
+          source: '/one.flac',
+          title: 'One',
+          artist: 'Artist',
+          duration: Duration(seconds: 98),
+        ),
+      ]);
+      await _settle();
+      expect(handler.mediaItem.value?.duration, const Duration(seconds: 60));
+    },
+  );
 
   test('a duration the song already has publishes nothing again', () async {
     final deck = _DurationDeck();

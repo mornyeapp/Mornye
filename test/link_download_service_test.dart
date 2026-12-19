@@ -81,4 +81,63 @@ void main() {
       isEmpty,
     );
   });
+
+  test('Link and local downloads share the same ranked fallback', () {
+    final ranked = extensions.copyWith(
+      providerPriority: ['example.off', 'example.backup', 'example.backup'],
+    );
+    expect(ranked.downloadProviders().map((p) => p.id), [
+      'example.backup',
+      'example.store',
+      'example.mirror',
+    ]);
+    expect(
+      resolveEffectiveDownloadService('missing', ranked),
+      'example.backup',
+    );
+    expect(
+      linkDownloadServiceFor(
+        'example.catalog',
+        defaultService: 'missing',
+        extensions: ranked,
+      ),
+      'example.backup',
+    );
+    expect(
+      resolveEffectiveDownloadService('example.store', ranked),
+      'example.store',
+    );
+  });
+
+  test('queued downloads only switch to allowed active providers', () {
+    final ranked = extensions.copyWith(providerPriority: ['example.backup']);
+    String? queued(String id, bool automatic, List<String>? allowed) =>
+        ranked.queuedDownloadService(
+          id,
+          autoFallback: automatic,
+          fallbackIds: allowed,
+        );
+    expect(queued('example.store', true, []), 'example.store');
+    expect(queued('example.off', false, null), isNull);
+    expect(queued('example.off', true, []), isNull);
+    expect(queued('example.off', true, ['example.catalog']), isNull);
+    expect(queued('example.off', true, ['example.store']), 'example.store');
+    expect(queued('example.off', true, null), 'example.backup');
+  });
+
+  test('metadata uses its own priority when a catalog is missing', () {
+    final ranked = ExtensionState(
+      extensions: [
+        ...extensions.extensions,
+        _extension('example.more', metadata: true),
+      ],
+      providerPriority: const ['example.store'],
+      metadataProviderPriority: const ['missing', 'example.more'],
+    );
+    expect(resolveEffectiveMetadataProvider('missing', ranked), 'example.more');
+    expect(
+      resolveEffectiveMetadataProvider('example.catalog', ranked),
+      'example.catalog',
+    );
+  });
 }

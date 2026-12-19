@@ -493,9 +493,9 @@ class AppStateDatabase {
     required String repeatMode,
   }) async {
     // Bytes cross the platform channel as one copy; SQLite reads them as
-    // text in the database encoding, which only UTF-8 matches.
+    // text in the database encoding. Bind a string unless UTF-8 is confirmed.
     final utf8Text = _utf8Databases[db] ??=
-        (await db.rawQuery('PRAGMA encoding')).single.values.single == 'UTF-8';
+        await sqliteTextEncoding(db) == 'UTF-8';
     await db.rawInsert(
       'INSERT OR REPLACE INTO $_playbackSessionTable '
       '(id, media_json, current_index, position_ms, shuffle, repeat_mode, '

@@ -10,6 +10,8 @@ import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
 
+int _libraryCount(WidgetRef ref) => 7;
+
 void _maskCullingTests() {
   for (final direction in TextDirection.values) {
     testWidgets(
@@ -36,15 +38,20 @@ void _maskCullingTests() {
                         maskItemForeground: false,
                         padding: EdgeInsets.zero,
                         onChanged: (_) {},
-                        itemBuilder: (_, _, _) => const Center(
-                          child: MornyeSelectionForeground(
-                            child: SizedBox(
-                              width: 16,
-                              height: 40,
-                              child: ColoredBox(color: Colors.white),
+                        itemBuilder: (_, index, _) {
+                          const item = Center(
+                            child: MornyeSelectionForeground(
+                              child: SizedBox(
+                                width: 16,
+                                height: 40,
+                                child: ColoredBox(color: Colors.white),
+                              ),
                             ),
-                          ),
-                        ),
+                          );
+                          return index == 4
+                              ? Transform.scale(scale: 0.8, child: item)
+                              : item;
+                        },
                       );
                     },
                   ),
@@ -318,7 +325,7 @@ void main() {
                             NavigationDestination(
                               icon: MornyeNavigationIcon(
                                 icon: Icons.music_note,
-                                badgeCount: 7,
+                                watchCount: _libraryCount,
                               ),
                               label: 'Library',
                             ),
@@ -348,6 +355,19 @@ void main() {
       await tester.tap(find.text('Home'));
       await tester.pumpAndSettle();
       expect(changes, [0]);
+      // Home and Search use one mask each. Library keeps the badge
+      // outside its moving tint even when the pill straddles two tabs.
+      final masks = find.byType(MornyeSelectionForeground);
+      expect(masks, findsNWidgets(4));
+      expect(find.ancestor(of: find.text('7'), matching: masks), findsNothing);
+      expect(
+        tester.element(
+          find.ancestor(of: find.byIcon(Icons.home), matching: masks),
+        ),
+        same(
+          tester.element(find.ancestor(of: find.text('Home'), matching: masks)),
+        ),
+      );
       final home = tester.getCenter(find.text('Home'));
       final library = tester.getCenter(find.text('Library'));
       final slots = find.descendant(

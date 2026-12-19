@@ -20,13 +20,14 @@ import '../test/support/fixed_settings.dart';
 import '../test/support/library_paging_fixture.dart';
 import 'performance_probe.dart';
 
-const _request = (
+const LibraryBrowseRequest _request = (
   artists: false,
   artist: null,
   search: '',
   sort: 'a-z',
   limit: 40,
   completeness: null,
+  source: null,
 );
 
 class _History extends DownloadHistoryNotifier {
@@ -56,6 +57,7 @@ class _PrefixBrowse extends LibraryBrowseNotifier {
         sort: request.sort,
         limit: _limit,
         completeness: request.completeness,
+        source: request.source,
       ),
       offset: 0,
       cursor: null,
@@ -294,6 +296,7 @@ void main() {
           sort: 'a-z',
           limit: 1000,
           completeness: null,
+          source: null,
         ),
         offset: 0,
         cursor: null,

@@ -859,9 +859,9 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     DownloadItem item,
     AppSettings settings,
   ) async {
-    if (!_hasActiveDownloadProvider(item.service)) {
-      return null;
-    }
+    final service = _availableQueuedService(item.service);
+    if (service == null) return null;
+    if (service != item.service) item = item.copyWith(service: service);
 
     var quality = item.qualityOverride ?? state.audioQuality;
     if (quality == 'DEFAULT') quality = state.audioQuality;
@@ -1524,6 +1524,32 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
       filePath: filePath,
     );
 
+    // A restored worker result can still need conversion and finalization here.
+    final audio = await resolveDownloadCompletionAudio(
+      result: result,
+      filePath: filePath,
+      fileName: result.fileName ?? context.safFileName,
+      quality: actualQuality,
+      readMetadata: PlatformBridge.readFileMetadata,
+      debug: _log.d,
+    );
+    if (!result.alreadyExists) {
+      try {
+        checkDownloadDuration(item.track.duration, audio.metadata);
+      } on DownloadDurationMismatch catch (error) {
+        _purgeAlbumRgEntry(trackToDownload);
+        _recordFailedDownload(
+          item.id,
+          error: error.toString(),
+          errorType: DownloadErrorType.notFound,
+          service: result.service,
+        );
+        return;
+      }
+    }
+    final duration = measuredAudioDuration(audio.metadata);
+    if (duration != null) result['actual_duration'] = duration;
+
     if (item.preserveQualityVariant) {
       final variantOutcome = await _finalizeQualityVariantFilename(
         item: item,
@@ -1533,6 +1559,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
         downloadTreeUri: context.downloadTreeUri,
         safRelativeDir: context.safRelativeDir,
         fileName: result['file_name'] as String? ?? context.safFileName,
+        metadata: audio.metadata,
         collisionOnly: context.qualityVariantCollisionOnly,
       );
       filePath = variantOutcome.filePath;
@@ -1613,6 +1640,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
     final lyricsAvailability = await _resolveFinalLyricsAvailability(
       filePath: completedFilePath,
       externalLrcWritten: externalLrcWritten,
+      probedMetadata: audio.metadata,
     );
     await persistBeforePublishingDownloadCompletion(
       persist: () async {

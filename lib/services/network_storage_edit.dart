@@ -25,15 +25,7 @@ extension NetworkStorageEdit on NetworkStorageService {
     String to,
   ) async {
     if (connection.protocol == NetworkProtocol.webdav) {
-      await _uploadCommand(
-        connection,
-        'MOVE',
-        from,
-        headers: {
-          'Destination': networkTarget(connection, to).toString(),
-          'Overwrite': 'F',
-        },
-      );
+      await _moveWebDavFile(connection, from, to);
       return;
     }
     final smb = await _smb(connection, networkTarget(connection, from));

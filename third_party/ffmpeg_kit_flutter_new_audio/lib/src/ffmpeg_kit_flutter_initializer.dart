@@ -23,7 +23,7 @@ import 'package:ffmpeg_kit_flutter_platform_interface/ffmpeg_kit_flutter_platfor
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
-import '../arch_detect.dart';
+import '../abstract_session.dart';
 import '../ffmpeg_kit_config.dart';
 import '../ffmpeg_session.dart';
 import '../ffmpeg_session_complete_callback.dart';
@@ -34,7 +34,6 @@ import '../log_callback.dart';
 import '../log_redirection_strategy.dart';
 import '../media_information_session.dart';
 import '../media_information_session_complete_callback.dart';
-import '../packages.dart';
 import '../session.dart';
 import '../statistics.dart';
 import '../statistics_callback.dart';
@@ -48,14 +47,19 @@ class FFmpegKitInitializer {
 
   static FFmpegKitInitializer _instance = new FFmpegKitInitializer();
 
-  static bool _initialized = false;
+  static Future<void>? _setup;
 
   static Future<bool> initialize() async {
-    if (!_initialized) {
-      _initialized = true;
-      await _instance._initialize();
+    final setup = _setup ??= _instance._initialize();
+    try {
+      await setup;
+    } catch (_) {
+      if (identical(_setup, setup)) {
+        _setup = null;
+      }
+      rethrow;
     }
-    return _initialized;
+    return true;
   }
 
   void _onEvent(dynamic event) {
@@ -231,8 +235,26 @@ class FFmpegKitInitializer {
 
   void _processCompleteCallbackEvent(Map<dynamic, dynamic> event) {
     final int sessionId = event["sessionId"];
+    final AbstractSession? started =
+        FFmpegKitFactory.removeActiveSession(sessionId);
+    // Android, iOS and macOS send the whole session; Linux and Windows send
+    // its id, so it's looked up, which fails once the history has dropped it.
+    final Future<Session?> found = event.containsKey("createTime")
+        ? Future<Session?>.value(FFmpegKitFactory.mapToSession(event))
+        : FFmpegKitConfig.getSession(sessionId).catchError((Object _) => null);
 
-    FFmpegKitConfig.getSession(sessionId).then((Session? session) {
+    found.then((Session? current) {
+      if (started != null && current != null) {
+        started.setStartTime(current.getStartTime());
+        if (started is MediaInformationSession &&
+            current is MediaInformationSession) {
+          started.setMediaInformation(current.getMediaInformation());
+        }
+      }
+      // Android, iOS and macOS release the native session once the object
+      // made at its creation is collected, so the callbacks must get that
+      // object, which the app may keep, rather than [current].
+      final Session? session = started ?? current;
       if (session != null) {
         if (session.isFFmpeg()) {
           final ffmpegSession = session as FFmpegSession;
@@ -316,7 +338,27 @@ class FFmpegKitInitializer {
           }
         }
       }
-    });
+    }).whenComplete(() => _releaseCallbacks(sessionId));
+  }
+
+  // Log and statistics events sent before the completion can arrive after it,
+  // so their callbacks stay until the native side holds no more messages for
+  // the session.
+  Future<void> _releaseCallbacks(int sessionId) async {
+    FFmpegKitFactory.removeCompleteCallbacks(sessionId);
+    final deadline = DateTime.now().add(
+      const Duration(
+        milliseconds:
+            AbstractSession.defaultTimeoutForAsynchronousMessagesInTransmit,
+      ),
+    );
+    try {
+      while ((await FFmpegKitConfig.messagesInTransmit(sessionId) ?? 0) > 0 &&
+          DateTime.now().isBefore(deadline)) {
+        await Future<void>.delayed(const Duration(milliseconds: 100));
+      }
+    } catch (_) {}
+    FFmpegKitFactory.removeLogAndStatisticsCallbacks(sessionId);
   }
 
   Future<int?> _getLogLevel() async {
@@ -332,22 +374,33 @@ class FFmpegKitInitializer {
     }
   }
 
+  bool _listeningToEvents = false;
+
+  // Runs again after a failure, so it listens to the event channel only once.
+  // It must not call the public methods: they await initialize(), which waits
+  // for this setup to finish.
   Future<void> _initialize() async {
     debugPrint("Loading ffmpeg-kit-flutter.");
 
-    _eventChannel.receiveBroadcastStream().listen(_onEvent, onError: _onError);
+    if (!_listeningToEvents) {
+      _eventChannel
+          .receiveBroadcastStream()
+          .listen(_onEvent, onError: _onError);
+      _listeningToEvents = true;
+    }
 
     final logLevel = await _getLogLevel();
     if (logLevel != null) {
-      FFmpegKitConfig.setLogLevel(logLevel);
+      FFmpegKitFactory.setLogLevel(logLevel);
     }
 
     final version = FFmpegKitFactory.getVersion();
-    final platform = await FFmpegKitConfig.getPlatform();
-    final arch = await ArchDetect.getArch();
-    final packageName = await Packages.getPackageName();
-    await FFmpegKitConfig.enableRedirection();
-    final isLTSPostfix = (await FFmpegKitConfig.isLTSBuild()) ? "-lts" : "";
+    final platform = await _platform.ffmpegKitConfigGetPlatform();
+    final arch = await _platform.archDetectGetArch();
+    final packageName = await _platform.getPackageName();
+    await _platform.ffmpegKitConfigEnableRedirection();
+    final isLTS = await _platform.ffmpegKitConfigIsLTSBuild();
+    final isLTSPostfix = isLTS == true ? "-lts" : "";
 
     final fullVersion = "$platform-$packageName-$arch-$version$isLTSPostfix";
     print("Loaded ffmpeg-kit-flutter-$fullVersion.");

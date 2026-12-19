@@ -52,6 +52,24 @@ double desktopWindowControlsWidthFor(BuildContext context) =>
 
 const _windowChannel = MethodChannel('com.zarz.mornye/window');
 
+void Function(int)? onDesktopHotKey;
+
+/// A negative scan code removes just this registration.
+Future<bool> setDesktopHotKey(int id, int code, int modifiers) async {
+  try {
+    return await _windowChannel.invokeMethod<bool>('setHotKey', {
+          'id': id,
+          'code': code,
+          'modifiers': modifiers,
+        }) ??
+        false;
+  } on PlatformException {
+    return false;
+  } on MissingPluginException {
+    return false;
+  }
+}
+
 enum DesktopWindowMode { windowed, fullscreen, borderless }
 
 final desktopWindowMode = ValueNotifier(DesktopWindowMode.windowed);
@@ -84,7 +102,9 @@ void listenDesktopWindowFullScreen() {
   if (!isDesktopPlatform) return;
   final revision = _windowModeRevision;
   _windowChannel.setMethodCallHandler((call) async {
-    if (call.method == 'windowModeChanged') {
+    if (call.method == 'hotKey' && call.arguments is int) {
+      onDesktopHotKey?.call(call.arguments as int);
+    } else if (call.method == 'windowModeChanged') {
       final mode = _parseWindowMode(call.arguments);
       if (mode != null) _receiveWindowMode(mode);
     } else if (call.method == 'fullScreenChanged') {

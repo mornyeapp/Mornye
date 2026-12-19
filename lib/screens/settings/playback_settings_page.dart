@@ -20,12 +20,15 @@ import 'package:mornye/services/alsa_output_devices.dart';
 import 'package:mornye/services/autoplay_ranker.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/services/playback_output_volume.dart';
 import 'package:mornye/services/music_player_service.dart'
     show resetAutoplayLearning;
 import 'package:mornye/services/song_analysis.dart';
 import 'package:mornye/services/spatial_audio.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/track_artwork_folder.dart';
+import 'package:mornye/services/windows_media_playback_deck.dart'
+    show windowsDolbySupport;
 import 'package:mornye/utils/desktop_folders.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/services/suggestion_outcomes.dart';
@@ -204,6 +207,19 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     WidgetsBinding.instance.addObserver(this);
     _refreshOutputStatus();
     unawaited(_songAnalysis.refreshProgress());
+    if (defaultTargetPlatform == TargetPlatform.windows) {
+      unawaited(_readDolbyLoudnessSupport());
+    }
+  }
+
+  /// Windows: Mornye sets the Dolby loudness of at least one format, so the
+  /// choice does something on this PC.
+  bool _dolbyLoudnessSupported = false;
+
+  Future<void> _readDolbyLoudnessSupport() async {
+    final support = await windowsDolbySupport();
+    if (!mounted || support?.loudness != true) return;
+    setState(() => _dolbyLoudnessSupported = true);
   }
 
   @override
@@ -304,6 +320,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     final accessibleNavigation = MediaQuery.accessibleNavigationOf(context);
     final autoMixActive =
         settings.autoMix && !(isDesktopPlatform && settings.exclusiveOutput);
+    // With AutoMix on, gapless joins only an album's songs played straight.
+    final gaplessApplies = !autoMixActive || settings.autoMixAlbumsStraight;
     // Linux opens a chosen ALSA device; the other desktops use the default.
     final linuxDevice =
         settings.exclusiveOutput &&
@@ -412,6 +430,41 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                         .setPlaybackNormalizationBoost(value),
                   ),
                 ],
+                if (fineVolumeAvailable)
+                  FutureBuilder<void>(
+                    future: FinePlayerVolume.instance.restore(),
+                    builder: (context, snapshot) =>
+                        ValueListenableBuilder<int?>(
+                          valueListenable: FinePlayerVolume.instance,
+                          builder: (context, percent, _) => SettingsSwitchItem(
+                            icon: Icons.tune_rounded,
+                            title: context.l10n.precisePlayerVolume,
+                            subtitle: context.l10n.precisePlayerVolumeHint,
+                            enabled:
+                                snapshot.connectionState ==
+                                ConnectionState.done,
+                            value: percent != null,
+                            onChanged: (enabled) async {
+                              if (!enabled &&
+                                  (percent ?? 100) < 100 &&
+                                  !await showAppConfirmDialog(
+                                    context,
+                                    title: context.l10n.confirmLoudVolumeTitle,
+                                    message:
+                                        context.l10n.precisePlayerVolumeReset,
+                                    confirmLabel:
+                                        context.l10n.confirmLoudVolumeContinue,
+                                    cancelIsDefault: true,
+                                  )) {
+                                return;
+                              }
+                              await FinePlayerVolume.instance.setPercent(
+                                enabled ? 100 : null,
+                              );
+                            },
+                          ),
+                        ),
+                  ),
                 SettingsSwitchItem(
                   icon: Icons.volume_up_outlined,
                   title: context.l10n.confirmLoudVolume,
@@ -451,13 +504,15 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                     context.l10n.gaplessPlaybackDescription,
                     if (settings.usbBitPerfect)
                       context.l10n.playbackOffWhileBitPerfect
+                    else if (autoMixActive && settings.autoMixAlbumsStraight)
+                      context.l10n.gaplessPlaybackAutoMixAlbums
                     else if (autoMixActive)
                       context.l10n.skipSilenceAutoMix,
                   ].join('\n\n'),
-                  value: settings.gaplessPlayback && !autoMixActive,
+                  value: settings.gaplessPlayback && gaplessApplies,
                   enabled:
                       settings.playerMode == 'internal' &&
-                      !autoMixActive &&
+                      gaplessApplies &&
                       !settings.usbBitPerfect,
                   onChanged: (value) => ref
                       .read(settingsProvider.notifier)
@@ -958,6 +1013,17 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 children: [
                   if (defaultTargetPlatform == TargetPlatform.windows)
                     const WindowsDolbySettingItem(),
+                  if (defaultTargetPlatform == TargetPlatform.windows &&
+                      settings.windowsDolbyEngine &&
+                      _dolbyLoudnessSupported)
+                    _WindowsDolbyLoudnessChoice(
+                      loudness: settings.windowsDolbyLoudness,
+                      normalized: settings.playbackNormalization,
+                      enabled: true,
+                      onChanged: (value) => ref
+                          .read(settingsProvider.notifier)
+                          .setWindowsDolbyLoudness(value),
+                    ),
                   ValueListenableBuilder<ExclusiveOutputStatus>(
                     valueListenable: playbackExclusiveStatus,
                     builder: (context, status, _) {
@@ -1160,7 +1226,13 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                                 volume == null
                                     ? context.l10n.usbBitPerfectPending
                                     : volume.available
-                                    ? '${volume.currentDb.toStringAsFixed(1)} dB'
+                                    ? [
+                                        '${volume.currentDb} dB',
+                                        if (volume.stepDb case final step?)
+                                          context.l10n.usbVolumeResolution(
+                                            step.toString(),
+                                          ),
+                                      ].join(' · ')
                                     : context.l10n.usbVolumeUnavailable,
                               ),
                               if (volume?.available == true)
@@ -1294,6 +1366,51 @@ class _HeadphoneResumeChoice extends StatelessWidget {
         'always': l10n.playbackHeadphonesAlways,
       },
       selected: mode,
+      enabled: enabled,
+      onChanged: onChanged,
+    );
+  }
+}
+
+/// Windows: how loud Dolby songs play, like most music or at Dolby's home
+/// theater level.
+class _WindowsDolbyLoudnessChoice extends StatelessWidget {
+  const _WindowsDolbyLoudnessChoice({
+    required this.loudness,
+    required this.normalized,
+    required this.enabled,
+    required this.onChanged,
+  });
+
+  final String loudness;
+
+  /// Volume normalization is on, which levels Dolby songs too.
+  final bool normalized;
+  final bool enabled;
+  final ValueChanged<String> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final homeTheater = loudness == 'homeTheater';
+    var description = homeTheater
+        ? l10n.windowsDolbyLoudnessHomeTheaterDescription
+        : l10n.windowsDolbyLoudnessMatchDescription;
+    if (normalized) {
+      final note = homeTheater
+          ? l10n.windowsDolbyLoudnessNormalizedHomeTheater
+          : l10n.windowsDolbyLoudnessNormalized;
+      description = '$description $note';
+    }
+    return SettingsSegmentedRow(
+      icon: Icons.graphic_eq,
+      title: l10n.windowsDolbyLoudness,
+      description: description,
+      labels: {
+        'match': l10n.windowsDolbyLoudnessMatch,
+        'homeTheater': l10n.windowsDolbyLoudnessHomeTheater,
+      },
+      selected: homeTheater ? 'homeTheater' : 'match',
       enabled: enabled,
       onChanged: onChanged,
     );

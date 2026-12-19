@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Elapsed time, the progress line and the song's length. -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:id="@+id/player_widget_progress_row" android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:orientation="horizontal" android:visibility="gone">
+    <TextView android:id="@+id/player_widget_elapsed" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:includeFontPadding="false"
+        android:textColor="@color/widgetTextSecondary" android:textSize="11sp" />
+    <ProgressBar android:id="@+id/player_widget_progress" style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="0dp" android:layout_height="4dp" android:layout_marginStart="8dp" android:layout_marginEnd="8dp"
+        android:layout_weight="1" android:max="1000" android:maxHeight="4dp" android:minHeight="4dp"
+        android:progressDrawable="@drawable/widget_player_progress" android:importantForAccessibility="no" />
+    <TextView android:id="@+id/player_widget_duration" android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:fontFamily="sans-serif-medium" android:fontFeatureSettings="tnum" android:includeFontPadding="false"
+        android:textColor="@color/widgetTextSecondary" android:textSize="11sp" />
+</LinearLayout>

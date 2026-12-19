@@ -56,37 +56,27 @@ extension _QueueTabNavigation on _QueueTabState {
     UnifiedLibraryItem item,
     List<UnifiedLibraryItem> libraryItems,
   ) async {
-    var played = item;
-    var listed = libraryItems;
-    if (_searchQuery.isNotEmpty) {
-      final mode =
-          widget.librarySection ?? ref.read(settingsProvider).historyFilterMode;
-      // A list that cannot be read leaves the matches to play.
-      final placed = await placeInLibrarySongList(
-        ref,
-        item,
-        _songListFor(mode == 'singles' ? 'singles' : 'all', _sortMode),
-      ).catchError((Object _) => null);
-      if (!mounted) return;
-      if (placed != null) {
-        played = placed.item;
-        listed = placed.songs;
-      }
-    }
-    final playableItems = listed.where(_playsHere).toList();
-    if (playableItems.isEmpty) return;
-
-    var start = playableItems.indexWhere((u) => u.id == played.id);
-    if (start < 0) start = 0;
-
     try {
-      await ref
-          .read(playbackProvider.notifier)
-          .playMediaQueue(
-            playableItems.map(_toPlayableMedia),
-            startIndex: start,
-            externalPath: item.filePath,
-          );
+      final player = ref.read(playbackProvider.notifier);
+      if (_searchQuery.isNotEmpty) {
+        final mode =
+            widget.librarySection ??
+            ref.read(settingsProvider).historyFilterMode;
+        await player.playLibrarySong(
+          item,
+          list: _songListFor(mode == 'singles' ? 'singles' : 'all', _sortMode),
+          fallback: libraryItems,
+        );
+        return;
+      }
+      final playable = _playableSongs(libraryItems);
+      if (playable.isEmpty) return;
+      final start = playable.indexWhere((u) => u.id == item.id);
+      await player.playMediaQueue(
+        playable.map(playableFromLibrary),
+        startIndex: start < 0 ? 0 : start,
+        externalPath: item.filePath,
+      );
     } catch (e) {
       if (mounted) showCannotOpenFileSnackBar(context, e);
     }
@@ -100,17 +90,20 @@ extension _QueueTabNavigation on _QueueTabState {
     List<UnifiedLibraryItem> loaded, {
     required bool complete,
   }) async {
-    var songs = loaded;
+    List<LibraryPlaybackSong>? songs;
     if (!complete &&
         _searchQuery.isEmpty &&
         ref.read(settingsProvider).playerMode == 'internal') {
       // A list that cannot be read leaves the loaded songs to play.
-      songs = await ref
-          .read(librarySongListProvider(_songListFor('all', _sortMode)).future)
-          .catchError((Object _) => loaded);
+      songs = await readLibrarySongList(
+        ProviderScope.containerOf(context, listen: false),
+        _songListFor('all', _sortMode),
+      ).catchError((Object _) => null);
       if (!mounted) return;
     }
-    final playable = songs.where(_playsHere).toList(growable: false);
+    final playable =
+        songs?.map((song) => song.media) ??
+        _playableSongs(loaded).map(playableFromLibrary);
     if (playable.isEmpty) return;
     final start = Random().nextInt(playable.length);
     try {
@@ -118,9 +111,9 @@ extension _QueueTabNavigation on _QueueTabState {
       await ref
           .read(playbackProvider.notifier)
           .playMediaQueue(
-            playable.map(_toPlayableMedia),
+            playable,
             startIndex: start,
-            externalPath: playable[start].filePath,
+            externalPath: playable.elementAt(start).source,
           );
     } catch (e) {
       if (mounted) showCannotOpenFileSnackBar(context, e);
@@ -129,35 +122,14 @@ extension _QueueTabNavigation on _QueueTabState {
 
   /// A song with a file; a CUE track only in the built-in player, as another
   /// app would play the sheet's whole audio file.
-  bool _playsHere(UnifiedLibraryItem item) =>
-      item.filePath.trim().isNotEmpty &&
-      (ref.read(settingsProvider).playerMode == 'internal' ||
-          !isCueVirtualPath(item.filePath));
-
-  PlayableMedia _toPlayableMedia(UnifiedLibraryItem item) {
-    final history = item.historyItem;
-    if (history != null) return playableFromHistory(history);
-    final local = item.localItem;
-    if (local != null) return playableFromLocal(local);
-
-    final cover = item.coverUrl ?? item.localCoverPath ?? '';
-    String? art;
-    if (cover.isNotEmpty) {
-      art =
-          (cover.startsWith('http') ||
-              cover.startsWith('content://') ||
-              cover.startsWith('file://'))
-          ? cover
-          : Uri.file(cover).toString();
-    }
-    return PlayableMedia(
-      id: item.id,
-      source: item.filePath,
-      title: item.trackName,
-      artist: item.artistName,
-      album: item.albumName,
-      artUri: art,
-    );
+  List<UnifiedLibraryItem> _playableSongs(List<UnifiedLibraryItem> songs) {
+    final internal = ref.read(settingsProvider).playerMode == 'internal';
+    return [
+      for (final song in songs)
+        if (song.filePath.trim().isNotEmpty &&
+            (internal || !isCueVirtualPath(song.filePath)))
+          song,
+    ];
   }
 
   Future<void> _navigateToMetadataScreen(DownloadItem item) async {

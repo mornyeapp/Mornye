@@ -121,6 +121,9 @@ jobs:
       - name: Test the release notes script
         run: python3 -m unittest discover -s scripts -p 'test_release_notes.py'
 
+      - name: Test APK signer checks and published fingerprint
+        run: python3 -m unittest discover -s scripts -p 'test_apk_signing.py'
+
   flutter:
     name: Flutter analyze & test
     runs-on: ubuntu-latest
@@ -266,7 +269,7 @@ jobs:
             test -f build/ios/iphoneos/Runner.app/Frameworks/discord_partner_sdk.framework/discord_partner_sdk
             test -f build/ios/iphoneos/Runner.app/Frameworks/mornye_discord.framework/Discord-License-Notices.txt
           fi
-          # Flutter 3.50.1 strips Runner's static Rust symbols; read them from its dSYM.
+          # Flutter strips Runner's static Rust symbols; read them from its dSYM.
           python3 scripts/check_backend_ios.py build/ios/iphoneos/Runner.app \
             --dsym build/ios/Release-iphoneos/Runner.app.dSYM \
             --backend rust --archs arm64 --platform ios --release
@@ -302,7 +305,7 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@3f5f9adaf7d9fecd50b5935e54106014257a94e6 # v6.4.0
         with:
-          gradle-version: "9.8.2"
+          gradle-version: "9.9.4"
           # Cache public dependencies, not transforms of the decrypted SDK.
           gradle-home-cache-includes: |
             caches/modules-2

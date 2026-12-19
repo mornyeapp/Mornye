@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoColors;
 import 'package:flutter/services.dart';
@@ -18,7 +20,11 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 
 late BuildContext _page;
 
-Future<void> _pump(WidgetTester tester, {bool mornye = true}) async {
+Future<void> _pump(
+  WidgetTester tester, {
+  bool mornye = true,
+  Widget body = const SizedBox.expand(),
+}) async {
   tester.view.physicalSize = const Size(1200, 800);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -32,7 +38,7 @@ Future<void> _pump(WidgetTester tester, {bool mornye = true}) async {
         home: Builder(
           builder: (context) {
             _page = context;
-            return const Scaffold(body: SizedBox.expand());
+            return Scaffold(body: body);
           },
         ),
       ),
@@ -275,18 +281,88 @@ void main() {
     expect(outcomes.first, outcomes.last);
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
+  for (final mornye in [false, true]) {
+    testWidgets('batch progress can be minimized and reopened ($mornye)', (
+      tester,
+    ) async {
+      await _pump(tester, mornye: mornye, body: const MinimizedBatchList());
+      final advance = Completer<void>();
+      final release = Completer<void>();
+      final done = BatchProgressDialog.run(
+        context: _page,
+        title: 'Converting',
+        total: 2,
+        canMinimize: true,
+        action: (work) async {
+          work.update(current: 1, detail: 'First');
+          await advance.future;
+          work.update(current: 2, detail: 'Second');
+          await release.future;
+          return work.cancelled;
+        },
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      await tester.tap(find.text('Run in Background'));
+      advance.complete();
+      await tester.pumpAndSettle();
+      expect(find.byType(BatchProgressDialog), findsNothing);
+      // The Library row: its count and current item share one line.
+      expect(find.text('2 / 2 · Second'), findsOneWidget);
+      await tester.tap(find.text('Converting'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 450));
+      expect(find.byType(BatchProgressDialog), findsOneWidget);
+      expect(find.text('2 / 2'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      release.complete();
+      expect(await done, isTrue);
+      await tester.pumpAndSettle();
+      expect(find.text('Converting'), findsNothing);
+    });
+  }
+
+  testWidgets(
+    'batch progress finishes under another dialog without popping it',
+    (tester) async {
+      await _pump(tester);
+      final release = Completer<void>();
+      final done = BatchProgressDialog.run(
+        context: _page,
+        title: 'Converting',
+        total: 2,
+        action: (_) => release.future,
+      );
+      await tester.pump();
+      final other = _open(tester);
+      await tester.pump();
+      release.complete();
+      await done;
+      await tester.pumpAndSettle();
+      expect(find.byType(BatchProgressDialog), findsNothing);
+      expect(find.text('Remove example'), findsOneWidget);
+      Navigator.of(_page).pop();
+      await tester.pumpAndSettle();
+      await other();
+    },
+  );
+
   testWidgets('batch progress is a panel with a bar and a Cancel button', (
     tester,
   ) async {
     await _pump(tester);
     var cancelled = 0;
-    BatchProgressDialog.show(
+    final release = Completer<void>();
+    final finished = BatchProgressDialog.run(
       context: _page,
       title: 'Converting',
       total: 4,
       onCancel: () => cancelled++,
+      action: (work) {
+        work.update(current: 1, detail: 'Example.flac');
+        return release.future;
+      },
     );
-    BatchProgressDialog.update(current: 1, detail: 'Example.flac');
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 400));
     expect(find.byType(DesktopAlertPanel), findsOneWidget);
@@ -294,7 +370,8 @@ void main() {
     expect(find.text('Example.flac'), findsOneWidget);
     await tester.tap(_push('Cancel'));
     expect(cancelled, 1);
-    BatchProgressDialog.dismiss(_page);
+    release.complete();
+    await finished;
     await tester.pumpAndSettle();
   }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 

@@ -11,6 +11,7 @@ import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart' show PageScalePolicy;
 
 const _sheet = Key('player-sheet');
 const _surface = ValueKey('player-surface');
@@ -433,7 +434,10 @@ void main() {
     const surface = _surface;
     const minimize = _surface;
 
-    Future<GlobalKey<NavigatorState>> pumpApp(WidgetTester tester) async {
+    Future<GlobalKey<NavigatorState>> pumpApp(
+      WidgetTester tester, {
+      bool lowEnd = false,
+    }) async {
       tester.view.physicalSize = const Size(400, 800);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
@@ -442,6 +446,8 @@ void main() {
         MaterialApp(
           navigatorKey: navigator,
           theme: AppTheme.light(),
+          builder: (context, child) =>
+              PageScalePolicy(lowEnd: lowEnd, child: child!),
           home: const SizedBox(),
         ),
       );
@@ -482,10 +488,12 @@ void main() {
       (_) {},
     );
 
-    testWidgets('a surface narrower than the screen grows as a picture', (
+    final devices = ValueVariant<bool>({false, true});
+    testWidgets('a narrow player follows the scale policy both ways', (
       tester,
     ) async {
-      final navigator = await pumpApp(tester);
+      final lowEnd = devices.currentValue!;
+      final navigator = await pumpApp(tester, lowEnd: lowEnd);
       navigator.currentState!.push(
         _TestPlayerRoute(
           miniPlayerGeometry: () => (
@@ -498,13 +506,18 @@ void main() {
       await tester.pump();
       await tester.pump();
       await frames(tester, 6);
-      // The page is scaled to the surface's width: not as text at a new
-      // size on every frame.
       final transform = find
           .descendant(of: find.byKey(surface), matching: find.byType(Transform))
           .first;
-      final scaled = tester.widget<Transform>(transform);
-      expect(scaled.filterQuality, FilterQuality.low);
+      void checkScale() {
+        final scaled = tester.widget<Transform>(transform);
+        final width = tester.getSize(find.byKey(surface)).width;
+        expect(width, inExclusiveRange(320, 400));
+        expect(scaled.transform.entry(0, 0), closeTo(width / 400, 0.001));
+        expect(scaled.filterQuality, lowEnd ? null : FilterQuality.low);
+      }
+
+      checkScale();
       // Its fade is outside the scaled picture, not a second pass inside it.
       expect(
         find.descendant(of: transform, matching: find.byType(Opacity)),
@@ -519,7 +532,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(_morphing(tester), isFalse);
-    });
+      navigator.currentState!.pop();
+      await tester.pump();
+      await frames(tester, 4);
+      checkScale();
+      await tester.pumpAndSettle();
+    }, variant: devices);
 
     testWidgets('the player grows out of the mini player and shrinks back', (
       tester,
@@ -531,6 +549,10 @@ void main() {
       await tester.pump();
       await tester.pump();
       expect(tester.getRect(find.byKey(surface)), mini);
+      expect(
+        tester.widget<ClipRRect>(find.byKey(surface)).clipBehavior,
+        Clip.hardEdge,
+      );
       // The player's own content comes in behind the growing surface.
       final content = player.contentOpacity(
         CurveTween(curve: const Interval(0.4, 1)),
@@ -1925,7 +1947,19 @@ void main() {
         expect(startTop, lessThan(500));
         await tester.pump(const Duration(milliseconds: 50));
         final movedTop = tester.getRect(find.byKey(_surface)).top;
+        var furthestTop = movedTop;
+        for (var frame = 0; frame < 28; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          final top = tester.getRect(find.byKey(_surface)).top;
+          if (top < furthestTop) furthestTop = top;
+        }
+        expect(
+          furthestTop,
+          lessThan(-1),
+          reason: 'The Material spring passes its resting edge.',
+        );
         await tester.pumpAndSettle();
+        expect(tester.getRect(find.byKey(_surface)).top, 0);
         return movedTop;
       }
 

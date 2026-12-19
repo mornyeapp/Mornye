@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -47,20 +48,27 @@ final weeklyReleasesProvider = FutureProvider.autoDispose
       );
       final extensions = ref.watch(
         extensionProvider.select(
-          (s) => (isInitialized: s.isInitialized, extensions: s.extensions),
+          (s) => (
+            isInitialized: s.isInitialized,
+            extensions: s.extensions,
+            priority: s.metadataProviderPriority,
+          ),
         ),
-      );
-      final preferred = ref.watch(
-        settingsProvider.select((s) => s.searchProvider),
       );
       if (!collections.isLoaded || !extensions.isInitialized) {
         return const WeeklyReleaseFeed([]);
       }
-      final providers = extensions.extensions
-          .where(
-            (extension) => extension.enabled && extension.hasMetadataProvider,
-          )
-          .toList(growable: false);
+      final state = ref.read(extensionProvider);
+      final providers = {
+        for (final provider in state.metadataProviders()) provider.id: provider,
+      };
+      final candidates = metadataLookupOrder(
+        extensionState: state,
+        allMetadataProviders: providers.keys.toList(),
+        searchProvider: ref.watch(
+          settingsProvider.select((s) => s.searchProvider),
+        ),
+      ).where(providers.containsKey);
       var cancelled = false;
       ref.onDispose(() => cancelled = true);
       final service = WeeklyReleaseService(
@@ -68,36 +76,39 @@ final weeklyReleasesProvider = FutureProvider.autoDispose
         loadArtist: (artist) async {
           if (cancelled) throw StateError('Weekly releases request cancelled');
           final directProvider = artist.providerId;
-          if (directProvider != null &&
-              providers.any((p) => p.id == directProvider)) {
-            return (
-              providerId: directProvider,
-              metadata: await PlatformBridge.getProviderMetadata(
+          if (directProvider != null && providers.containsKey(directProvider)) {
+            try {
+              final metadata = await PlatformBridge.getProviderMetadata(
                 directProvider,
                 'artist',
                 stripPrefixedResourceId(artist.artistId),
-              ),
-            );
+              );
+              if (metadata.isNotEmpty) {
+                return (providerId: directProvider, metadata: metadata);
+              }
+            } catch (_) {
+              // Only the original catalog can interpret this artist ID.
+            }
           }
           // Older favorites may not have a provider ID. Resolve them by an
           // exact artist name in a search-capable metadata extension.
-          final candidates = providers.where((p) => p.hasCustomSearch).toList()
-            ..sort(
-              (a, b) => a.id == preferred
-                  ? -1
-                  : b.id == preferred
-                  ? 1
-                  : 0,
-            );
-          for (final provider in candidates) {
+          for (final providerId in candidates) {
+            if (providerId == directProvider) continue;
             if (cancelled) {
               throw StateError('Weekly releases request cancelled');
             }
             try {
               final matches = await PlatformBridge.customSearchWithExtension(
-                provider.id,
+                providerId,
                 artist.name,
-                options: {'filter': 'artist', 'limit': 10},
+                options: {
+                  'filter':
+                      providers[providerId]?.searchBehavior?.filterIdForKind(
+                        'artist',
+                      ) ??
+                      'artist',
+                  'limit': 10,
+                },
               );
               if (cancelled) {
                 throw StateError('Weekly releases request cancelled');
@@ -109,14 +120,14 @@ final weeklyReleasesProvider = FutureProvider.autoDispose
                 }
                 final id = match['id']?.toString() ?? '';
                 if (id.isEmpty) continue;
-                return (
-                  providerId: provider.id,
-                  metadata: await PlatformBridge.getProviderMetadata(
-                    provider.id,
-                    'artist',
-                    stripPrefixedResourceId(id),
-                  ),
+                final metadata = await PlatformBridge.getProviderMetadata(
+                  providerId,
+                  'artist',
+                  stripPrefixedResourceId(id),
                 );
+                if (metadata.isNotEmpty) {
+                  return (providerId: providerId, metadata: metadata);
+                }
               }
             } catch (_) {
               // Try the next installed metadata provider.

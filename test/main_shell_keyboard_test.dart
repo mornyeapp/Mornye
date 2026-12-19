@@ -238,6 +238,12 @@ void main() {
   }
 
   void scrollHome(WidgetTester tester, {required double pixels}) {
+    // Search also uses HomeTab and can already be mounted behind Home.
+    final home = tester.element(
+      find.byWidgetPredicate(
+        (w) => w is HomeTab && w.mode == HomeTabMode.browse,
+      ),
+    );
     ScrollUpdateNotification(
       metrics: FixedScrollMetrics(
         minScrollExtent: 0,
@@ -247,10 +253,10 @@ void main() {
         axisDirection: AxisDirection.down,
         devicePixelRatio: 1,
       ),
-      context: tester.element(find.byType(HomeTab).first),
+      context: home,
       scrollDelta: 40,
       dragDetails: DragUpdateDetails(globalPosition: Offset.zero),
-    ).dispatch(tester.element(find.byType(HomeTab).first));
+    ).dispatch(home);
   }
 
   testWidgets('keyboard frames do not re-run the shell side effects', (

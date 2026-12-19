@@ -1,3 +1,4 @@
+import 'package:mornye/utils/artist_utils.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
 final _spaces = RegExp(r'[\s\u0085]+');
@@ -14,6 +15,23 @@ String libraryArtistKey(String? value) =>
 String libraryAlbumArtistKey(String? albumArtist, String? artist) {
   final key = libraryArtistKey(albumArtist);
   return key.isEmpty ? libraryArtistKey(artist) : key;
+}
+
+/// One entry per artist credited by either tag. Keep the spelling from the
+/// album when a track repeats the same name, including case variants.
+Map<String, String> libraryArtistCredits(String? albumArtist, String? artist) {
+  final credits = <String, String>{};
+  void add(String label) {
+    for (final name in splitArtistNames(label)) {
+      credits.putIfAbsent(name.toLowerCase(), () => name);
+    }
+  }
+
+  final album = libraryArtistName(albumArtist);
+  final track = libraryArtistName(artist);
+  if (album.isNotEmpty) add(album);
+  if (track.isNotEmpty && track != album) add(track);
+  return credits;
 }
 
 /// Preserve the original search terms and index the artist spellings used

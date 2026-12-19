@@ -268,6 +268,31 @@ void main() {
     expect(exists('Artist/Album/Song.lrc'), isTrue);
   });
 
+  test('a refused duplicate check preserves the audio and lyrics', () async {
+    final (:leftovers, queue: _) = setUpLeftovers();
+    final song = file('Album/Track.flac');
+    file('Album/Track.lrc');
+    expect(await leftovers.deleteDuplicate(song, () async => false), isFalse);
+    expect(exists('Album/Track.flac'), isTrue);
+    expect(exists('Album/Track.lrc'), isTrue);
+    expect(await leftovers.deleteDuplicate(song, () async => true), isTrue);
+    expect(exists('Album/Track.flac'), isFalse);
+    expect(exists('Album/Track.lrc'), isFalse);
+  });
+
+  test('a missing server cannot authorize duplicate cleanup', () async {
+    final (:leftovers, queue: _) = setUpLeftovers(
+      orphanedNetworkSong: (_) async => true,
+    );
+    expect(
+      await leftovers.deleteDuplicate(
+        'network://gone/song.flac',
+        () async => true,
+      ),
+      isFalse,
+    );
+  });
+
   test('a song of a removed network server counts as gone', () async {
     final deleted = <String?>[];
     final (:leftovers, queue: _) = setUpLeftovers(

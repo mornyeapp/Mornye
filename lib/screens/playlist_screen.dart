@@ -30,6 +30,7 @@ import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -101,11 +102,10 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         _tracks[index],
   ];
 
-  Widget _buildSelectionBottomBar(
+  CollectionSelectionBarBuilder _selectionBarBuilder(
     BuildContext context,
     ColorScheme colorScheme,
     List<String> ids,
-    double bottomPadding,
   ) {
     final selectedCount = selectedIds.length;
     final download = SelectionActionButton(
@@ -114,7 +114,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       onPressed: selectedCount == 0 ? null : _downloadSelected,
       colorScheme: colorScheme,
     );
-    return buildSelectionBar(
+    return (bottomPadding) => buildSelectionBar(
       ids: ids,
       bottomPadding: bottomPadding,
       // A Mornye computer keeps the capsule at its own width.
@@ -166,12 +166,12 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
 
     final playlistId = widget.playlistId;
     if (playlistId != null) {
-      final providerId = _metadataProviderId(playlistId);
+      final providerId = resolvePreferredMetadataProviderId(
+        widget.metadataProviderId,
+        playlistId,
+      );
       if (providerId != null && providerId.isNotEmpty) {
-        return resolveEffectiveDownloadService(
-          providerId,
-          ref.read(extensionProvider),
-        );
+        return providerId;
       }
     }
 
@@ -181,14 +181,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
     }
 
     final trackId = _tracks.firstOrNull?.id ?? '';
-    final trackProviderId = legacyProviderIdFromResourceId(trackId);
-    if (trackProviderId != null) {
-      return resolveEffectiveDownloadService(
-        trackProviderId,
-        ref.read(extensionProvider),
-      );
-    }
-    return null;
+    return legacyProviderIdFromResourceId(trackId);
   }
 
   @override
@@ -278,10 +271,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
 
   Widget _buildPage(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    final bottomPadding = isSelectionMode
-        ? MediaQuery.paddingOf(context).bottom
-        : 0.0;
-
     _selection.update(_tracks);
     final ids = _selection.ids;
     slideSelectIds = ids;
@@ -301,12 +290,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         scrollController: scrollController,
         isSelectionMode: isSelectionMode,
         onExitSelectionMode: exitSelectionMode,
-        selectionBar: _buildSelectionBottomBar(
-          context,
-          colorScheme,
-          ids,
-          bottomPadding,
-        ),
+        selectionBarBuilder: isSelectionMode
+            ? _selectionBarBuilder(context, colorScheme, ids)
+            : null,
         appBar: _buildAppBar(context, colorScheme),
         slivers: [
           // The desktop table fades in once over its skeleton's place;
@@ -316,13 +302,22 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
             enabled: isDesktopPlatform,
             sliver: _buildTrackList(context, colorScheme),
           ),
-          _buildPlaylistFooter(context, colorScheme),
-          if (!_isLoading && _tracks.isNotEmpty && !isSelectionMode)
-            CollectionSuggestionsSliver(
-              collectionKey:
-                  'playlist:${widget.metadataProviderId}:'
-                  '${widget.playlistId ?? widget.playlistName}',
-              tracks: _tracks,
+          if (!_isLoading && _tracks.isNotEmpty)
+            CollectionEndSliver(
+              key: ValueKey((
+                widget.metadataProviderId,
+                widget.playlistId ?? widget.playlistName,
+              )),
+              builder: (context) => [
+                _buildPlaylistFooter(context, colorScheme),
+                if (!isSelectionMode)
+                  CollectionSuggestionsSliver(
+                    collectionKey:
+                        'playlist:${widget.metadataProviderId}:'
+                        '${widget.playlistId ?? widget.playlistName}',
+                    tracks: _tracks,
+                  ),
+              ],
             ),
         ],
       ),
@@ -376,21 +371,32 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       showTitleListenable: showTitleNotifier,
       background: hasMotion
           ? MotionHeaderBanner(videoUrl: motionUrl, fallback: coverImage)
+          // A Mornye phone shows the cover across the top instead.
+          : context.isMornye && !isDesktopPlatform
+          ? CoverViewerTap(
+              cover: highResCoverUrl(_coverUrl) ?? _coverUrl,
+              title: _playlistName,
+              child: coverImage,
+            )
           : coverImage,
       paletteSource: _coverUrl,
       blurAndScrimBackground: !hasMotion && _coverUrl != null,
       coverBuilder: hasMotion
           ? null
           : (context, coverSize) => _coverUrl != null
-                ? DownloadableCover(
-                    coverUrl: highResCoverUrl(_coverUrl) ?? _coverUrl,
-                    baseName: _playlistName,
-                    child: CachedCoverImage(
-                      imageUrl: highResCoverUrl(_coverUrl) ?? _coverUrl!,
-                      fit: BoxFit.cover,
-                      memCacheWidth: cacheWidth,
-                      placeholder: (_, _) => playlistPlaceholder(),
-                      errorWidget: (_, _, _) => playlistPlaceholder(size: 48),
+                ? CoverViewerTap(
+                    cover: highResCoverUrl(_coverUrl) ?? _coverUrl,
+                    title: _playlistName,
+                    child: DownloadableCover(
+                      coverUrl: highResCoverUrl(_coverUrl) ?? _coverUrl,
+                      baseName: _playlistName,
+                      child: CachedCoverImage(
+                        imageUrl: highResCoverUrl(_coverUrl) ?? _coverUrl!,
+                        fit: BoxFit.cover,
+                        memCacheWidth: cacheWidth,
+                        placeholder: (_, _) => playlistPlaceholder(),
+                        errorWidget: (_, _, _) => playlistPlaceholder(size: 48),
+                      ),
                     ),
                   )
                 : playlistPlaceholder(size: 48),
@@ -587,17 +593,17 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       );
     }
 
-    _historySnapshot.update(_tracks);
+    final tracks = _tracks;
     final ids = _selection.ids;
-    final historyKeys = _historySnapshot.lookupKeys;
-    final existingHistoryKeys = ref.watch(
-      downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
-    );
     if (isDesktopPlatform) {
+      _historySnapshot.update(tracks);
+      final existingHistoryKeys = ref.watch(
+        downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
+      );
       final inHistory = [
-        for (final key in historyKeys) existingHistoryKeys.contains(key),
+        for (final key in _historySnapshot.lookupKeys)
+          existingHistoryKeys.contains(key),
       ];
-      final tracks = _tracks;
       void activate(int index) => TrackListTile.activate(
         context,
         ref,
@@ -624,28 +630,28 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         showAlbum: true,
       );
     }
+    final history = _historySnapshot.historyFor(tracks);
     return SliverPadding(
       padding: EdgeInsets.symmetric(
         horizontal: wideListInset(context),
       ).copyWith(top: collectionRunTopGap(context)),
       sliver: SliverList(
         delegate: SliverChildBuilderDelegate((context, index) {
-          final track = _tracks[index];
+          final track = tracks[index];
           final selectionId = ids[index];
-          final isInHistory = existingHistoryKeys.contains(historyKeys[index]);
           // Material joins the rows into one connected list.
           return TrackCardSegment.at(
             key: ValueKey(selectionId),
             index: index,
-            count: _tracks.length,
+            count: tracks.length,
             child: slideSelectRow(
               selectionId,
               StaggeredListItem(
                 index: index,
                 child: TrackListTile(
                   track: track,
-                  isInHistory: isInHistory,
-                  queue: _tracks,
+                  history: history(index),
+                  queue: tracks,
                   queueIndex: index,
                   isSelectionMode: isSelectionMode,
                   isSelected: selectedIds.contains(selectionId),
@@ -691,7 +697,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
               ),
             ),
           );
-        }, childCount: _tracks.length),
+        }, childCount: tracks.length),
       ),
     );
   }
@@ -721,7 +727,6 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       artistNameForPicker: _playlistName,
       recommendedService: _recommendedDownloadService(),
       playlistName: _playlistName,
-      resolveDefaultService: false,
     );
   }
 }

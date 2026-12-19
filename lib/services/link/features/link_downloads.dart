@@ -93,6 +93,15 @@ List<LinkDesktopDownload>? linkApplyDownloadDelta(
   return ordered.length == byId.length ? ordered : null;
 }
 
+/// [track]'s JSON without the fields it does not know. Mornye-Python reads
+/// the shared keys (`id`, `isrc`, `genre`, `composer`, `copyright`, `upc`)
+/// as strings and refuses the whole request as "Malformed track" when one
+/// is null, so an unknown value is left out instead of sent as null.
+Map<String, dynamic> linkDownloadTrackJson(Track track) => {
+  for (final entry in track.toJson().entries)
+    if (entry.value != null) entry.key: entry.value,
+};
+
 /// The `POST downloads` body that queues [tracks] on the desktop.
 Map<String, dynamic> linkDownloadTracksBody(
   List<Track> tracks, {
@@ -100,7 +109,7 @@ Map<String, dynamic> linkDownloadTracksBody(
   String? quality,
   String? playlistName,
 }) => {
-  'tracks': [for (final track in tracks) track.toJson()],
+  'tracks': [for (final track in tracks) linkDownloadTrackJson(track)],
   if (service != null && service.isNotEmpty) 'service': service,
   if (quality != null && quality.isNotEmpty) 'quality': quality,
   if (playlistName != null && playlistName.isNotEmpty)

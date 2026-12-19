@@ -11,6 +11,14 @@ pub(super) struct Priorities {
     fallback: Option<Vec<String>>,
 }
 
+impl Priorities {
+    fn allows_fallback(&self, id: &str) -> bool {
+        self.fallback
+            .as_ref()
+            .is_none_or(|ids| ids.iter().any(|entry| entry == id))
+    }
+}
+
 impl ExtensionManager {
     pub(crate) fn metadata_revision(&self) -> u64 {
         self.metadata_revision.load(Ordering::Acquire)
@@ -108,15 +116,36 @@ impl ExtensionManager {
         Ok(json!({"download":priorities.download,"metadata":priorities.metadata,"fallback":priorities.fallback}).to_string())
     }
 
+    pub(crate) fn download_provider_order(
+        &self,
+        selected: &str,
+        use_fallback: bool,
+    ) -> Result<Vec<String>, ManagerError> {
+        if !use_fallback && !selected.is_empty() {
+            return Ok(vec![selected.to_owned()]);
+        }
+        // The saved order can lag installation or activation. Keep unranked
+        // providers in the manager's stable order after the ranked providers.
+        let mut providers = self.provider_ids("download_provider")?;
+        let priorities = self.priorities.lock().expect("provider priority lock");
+        providers.retain(|id| id == selected || priorities.allows_fallback(id));
+        providers.sort_by_key(|id| {
+            let rank = priorities.download.iter().position(|entry| entry == id);
+            (id != selected, rank.unwrap_or(usize::MAX))
+        });
+        if !use_fallback {
+            providers.truncate(1);
+        }
+        Ok(providers)
+    }
+
     pub fn fallback_allowed(&self, id: &str) -> Result<bool, ManagerError> {
         self.check()?;
         Ok(self
             .priorities
             .lock()
             .expect("provider priority lock")
-            .fallback
-            .as_ref()
-            .is_none_or(|ids| ids.iter().any(|entry| entry == id)))
+            .allows_fallback(id))
     }
 
     pub fn find_url_handler(&self, url: &str) -> Result<Option<String>, ManagerError> {

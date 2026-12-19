@@ -13,6 +13,8 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/system_volume_provider.dart';
+import 'package:mornye/providers/transcript_provider.dart';
+import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -23,9 +25,11 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_artwork.dart';
+import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 
 import 'support/app_icon_finder.dart';
+import 'support/tooltip_finder.dart';
 
 const _track = MediaItem(
   id: 'track',
@@ -62,6 +66,64 @@ void main() {
   });
 
   for (final mornye in [false, true]) {
+    testWidgets(
+      'desktop opens bilingual transcripts without chapters ($mornye)',
+      (tester) async {
+        tester.view.physicalSize = const Size(1520, 1000);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final episode = _track.copyWith(
+          extras: const {'kind': 'episode', 'source': '/episode.mp3'},
+        );
+        await tester.pumpWidget(
+          ProviderScope(
+            overrides: [
+              currentMediaItemProvider.overrideWithBuild(
+                (ref, notifier) => Stream.value(episode),
+              ),
+              playbackStateProvider.overrideWith(
+                (ref) => Stream.value(PlaybackState()),
+              ),
+              playQueueProvider.overrideWith((ref) => Stream.value([episode])),
+              systemVolumeProvider.overrideWith((ref) => Stream.value(0.5)),
+              transcriptProvider.overrideWith(
+                (ref, item) async => LyricsParser.parse('[00:01.00]The train'),
+              ),
+              translatedTranscriptProvider.overrideWith(
+                (ref, request) async =>
+                    const LyricsTranslationResult(['Kereta']),
+              ),
+              speechModelInstalledProvider.overrideWith((ref) async => false),
+            ],
+            child: MaterialApp(
+              theme: mornye
+                  ? MornyeTheme.build(Brightness.dark)
+                  : AppTheme.dark(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              home: const Scaffold(body: DesktopNowPlaying()),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(find.byType(PlayerTranscript), findsNothing);
+        await tester.tap(findByTooltip('Transcript').first);
+        await tester.pumpAndSettle();
+        SyncedLyricsView reader() =>
+            tester.widget(find.byType(SyncedLyricsView));
+        expect(reader().lyrics.lines.single.text, 'The train');
+        expect(reader().lyrics.lines.single.translation, 'Kereta');
+        expect(reader().showTranslation, isTrue);
+        // The translation toggle sits in the menu, as in the lyrics menu.
+        await tester.tap(find.byKey(const ValueKey('transcript-options')));
+        await tester.pumpAndSettle();
+        expect(find.text('Chapters'), findsNothing);
+        await tester.tap(find.text('Hide Translation').last);
+        await tester.pumpAndSettle();
+        expect(reader().showTranslation, isFalse);
+      },
+    );
+
     testWidgets(
       '${mornye ? 'Mornye' : 'Material'} hidden lyrics stop word sweep frames',
       (tester) async {

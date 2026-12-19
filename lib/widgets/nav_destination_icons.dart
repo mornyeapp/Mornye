@@ -1,5 +1,32 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/animation_utils.dart';
+
+/// A count update leaves the destination icon and the rest of the bar intact.
+class NavigationBadge extends ConsumerWidget {
+  const NavigationBadge({
+    super.key,
+    required this.watchCount,
+    required this.child,
+    this.animate = true,
+  });
+
+  final int Function(WidgetRef) watchCount;
+  final Widget child;
+  final bool animate;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final count = watchCount(ref);
+    final badge = Badge(
+      isLabelVisible: count > 0,
+      label: Text('$count'),
+      child: child,
+    );
+    return animate ? AnimatedBadge(count: count, child: badge) : badge;
+  }
+}
 
 /// Plays a selected destination's icon in once: on the fast expressive
 /// spatial spring in Material, which overshoots by itself, and on the fast

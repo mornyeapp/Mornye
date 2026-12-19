@@ -321,6 +321,8 @@ void FlutterWindow::OpenAudioFiles(const std::vector<std::string>& paths) {
 }
 
 void FlutterWindow::OnDestroy() {
+  for (int id : hot_keys_) UnregisterHotKey(GetHandle(), id);
+  hot_keys_.clear();
   dolby_media_players_ = nullptr;
   taskbar_controls_ = nullptr;
   taskbar_channel_ = nullptr;
@@ -337,6 +339,12 @@ LRESULT
 FlutterWindow::MessageHandler(HWND hwnd, UINT const message,
                               WPARAM const wparam,
                               LPARAM const lparam) noexcept {
+  if (message == WM_HOTKEY && window_channel_ &&
+      hot_keys_.count(static_cast<int>(wparam))) {
+    window_channel_->InvokeMethod("hotKey", std::make_unique<flutter::EncodableValue>(
+        static_cast<int>(wparam)));
+    return 0;
+  }
   if (message == WM_TIMER && wparam == kStartupRedrawTimer) {
     if (flutter_controller_) flutter_controller_->ForceRedraw();
     if (--startup_redraws_left_ <= 0) KillTimer(hwnd, kStartupRedrawTimer);
@@ -460,7 +468,20 @@ void FlutterWindow::HandleWindowCall(
     const flutter::MethodCall<flutter::EncodableValue>& call,
     std::unique_ptr<flutter::MethodResult<flutter::EncodableValue>> result) {
   const std::string& method = call.method_name();
-  if (method == "openMiniPlayer") {
+  if (method == "setHotKey") {
+    const int id = static_cast<int>(NumberArgument(call.arguments(), "id", -1));
+    const int scan = static_cast<int>(NumberArgument(call.arguments(), "code", -1));
+    const UINT modifiers =
+        static_cast<UINT>(NumberArgument(call.arguments(), "modifiers", 0));
+    bool ok = id >= 0 && id < 0xC000;
+    if (ok && hot_keys_.erase(id)) UnregisterHotKey(GetHandle(), id);
+    if (ok && scan >= 0) {
+      const UINT vk = MapVirtualKeyW(static_cast<UINT>(scan), MAPVK_VSC_TO_VK_EX);
+      ok = vk != 0 && RegisterHotKey(GetHandle(), id, modifiers | MOD_NOREPEAT, vk);
+      if (ok) hot_keys_.insert(id);
+    }
+    result->Success(flutter::EncodableValue(ok));
+  } else if (method == "openMiniPlayer") {
     const double width = NumberArgument(call.arguments(), "width", 360);
     const double height = NumberArgument(call.arguments(), "height", 140);
     result->Success(flutter::EncodableValue(OpenMiniPlayer(width, height)));

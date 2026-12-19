@@ -63,6 +63,7 @@ class AppTheme {
         isDesktopPlatform ? AppTokens.desktop : AppTokens.standard,
       ],
       fontFamily: family,
+      fontFamilyFallback: _fontFallback(family),
       textTheme: textTheme,
       primaryTextTheme: textTheme,
     );
@@ -116,10 +117,17 @@ class AppTheme {
         isDesktopPlatform ? AppTokens.desktop : AppTokens.standard,
       ],
       fontFamily: family,
+      fontFamilyFallback: _fontFallback(family),
       textTheme: textTheme,
       primaryTextTheme: textTheme,
     );
   }
+
+  /// Google Sans Flex has no stars, music notes, arrows or check marks, so a
+  /// missing symbol takes Inter's, which is bundled and matches it, before the
+  /// system font that would clash. Imported and system fonts keep their own.
+  static List<String>? _fontFallback(String? family) =>
+      family == bundledFontFamily ? const ['Inter'] : null;
 
   // Display, headline and title roles are the Expressive brand roles, so they
   // take Google Sans Flex's rounded terminals. Body and label roles carry long

@@ -363,21 +363,22 @@ void main() {
     await tester.pump();
     await _waitForCover(tester, _cached);
     // Two copies of the cover share the box: one above the fade, one in it.
+    final width = PlayerArtwork.transitionCacheWidth(
+      tester.element(find.byType(MaterialPlayerBackdrop)),
+    );
     final artwork = find
         .byWidgetPredicate(
-          (widget) => widget is PlayerArtwork && widget.cacheWidth == 160,
+          (widget) => widget is PlayerArtwork && widget.cacheWidth == width,
         )
         .first;
     await _waitForCover(
       tester,
-      find
-          .descendant(
-            of: artwork,
-            matching: find.byWidgetPredicate(
-              (widget) => widget is RawImage && widget.image != null,
-            ),
-          )
-          .first,
+      find.descendant(
+        of: artwork,
+        matching: find.byWidgetPredicate(
+          (widget) => widget is RawImage && widget.image != null,
+        ),
+      ),
     );
 
     Future<List<int>> fadePixel() async {
@@ -426,9 +427,7 @@ void main() {
     expect(_blur(tester), same(first));
     expect(first.debugDisposed, isFalse);
 
-    // A new surface colour, as each frame of the artwork scheme moving to
-    // the next track's colours brings, keeps the image: the surface and
-    // the tint are layers of their own.
+    // The surface can follow the next track without redrawing the blur.
     await tester.pumpWidget(
       _backdrop(scheme: _scheme.copyWith(surface: Colors.black)),
     );
@@ -438,7 +437,11 @@ void main() {
         .widgetList<ColoredBox>(find.byType(ColoredBox))
         .map((box) => box.color);
     expect(surfaces, contains(Colors.black));
-    expect(surfaces, contains(Colors.black.withValues(alpha: 0.72)));
+    expect(surfaces, isNot(contains(Colors.black.withValues(alpha: 0.72))));
+    expect(
+      tester.widget<RawImage>(_cached).opacity!.value,
+      closeTo(0.28, 1e-6),
+    );
 
     // A new size draws a new image and releases the old one.
     tester.view.physicalSize = const Size(800, 400);
@@ -455,6 +458,45 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     expect(landscape.debugDisposed, isTrue);
   });
+
+  for (final surface in [Colors.black, Colors.white, const Color(0x805283b0)]) {
+    testWidgets('the cached cover matches the two surface layers on $surface', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(160, 320);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _backdrop(
+          scheme: _scheme.copyWith(surface: surface),
+          cover: _translucent,
+        ),
+      );
+      await _waitForCover(tester, _cached);
+      final actual = await _capture(tester, 1);
+      final blur = _blur(tester).clone();
+      addTearDown(blur.dispose);
+      await tester.pumpWidget(
+        _app(
+          Stack(
+            fit: StackFit.expand,
+            children: [
+              ColoredBox(color: surface),
+              RawImage(
+                image: blur,
+                fit: BoxFit.fill,
+                filterQuality: FilterQuality.low,
+              ),
+              ColoredBox(color: surface.withValues(alpha: surface.a * 0.72)),
+            ],
+          ),
+        ),
+      );
+      final reference = await _capture(tester, 1);
+      expect(_difference(actual, reference).max, lessThanOrEqualTo(2));
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('a window resize stretches the blur and draws it once settled', (
     tester,
@@ -656,6 +698,13 @@ void main() {
     }
     final layers = tester.widgetList<RawImage>(_cached).toList();
     expect(layers, hasLength(2));
+    expect(layers.map((image) => image.opacity), everyElement(isNull));
+    expect(
+      tester
+          .widgetList<ColoredBox>(find.byType(ColoredBox))
+          .map((box) => box.color),
+      contains(_scheme.surface.withValues(alpha: 0.72)),
+    );
     expect(layers.first.image, same(first));
     final next = layers.last.image!;
     final fade = tester.widget<FadeTransition>(
@@ -674,6 +723,10 @@ void main() {
 
     await tester.pumpAndSettle();
     expect(_blur(tester), same(next));
+    expect(
+      tester.widget<RawImage>(_cached).opacity!.value,
+      closeTo(0.28, 1e-6),
+    );
     expect(first.debugDisposed, isTrue);
     expect(tester.takeException(), isNull);
   });

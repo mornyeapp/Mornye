@@ -114,8 +114,7 @@ class _LibraryTypoQuery {
   Future<List<LibrarySearchHit>> page(
     DatabaseExecutor db,
     String select,
-    List<Object?> args,
-    LibrarySearchKind kind, {
+    List<Object?> args, {
     required int limit,
     required int offset,
     bool Function()? isCancelled,
@@ -124,13 +123,10 @@ class _LibraryTypoQuery {
     final capacity = limit + offset;
     final nearer = <LibrarySearchHit>[];
     final farther = <LibrarySearchHit>[];
-    final songFields = kind == LibrarySearchKind.songs
-        ? ', album_artist, album'
-        : '';
     // SQLite supplies the tie-break order. Keep only the requested prefix
     // for each score, even if a short query has many candidate songs.
     final cursor = await db.rawQueryCursor(
-      '''SELECT id, title, artist, source, cover, sample_path, track_count $songFields
+      '''SELECT id, title, artist, source, cover, sample_path, track_count, album_artist, album
          FROM ($select) ORDER BY title_key, artist, source, id''',
       args,
       bufferSize: 128,
@@ -139,14 +135,13 @@ class _LibraryTypoQuery {
       while (await cursor.moveNext()) {
         if (isCancelled?.call() == true) return [];
         final row = cursor.current;
-        final text = kind == LibrarySearchKind.artists
-            ? row['id'] as String
-            : "${row['title'] ?? ''} ${row['artist'] ?? ''} ${row['album_artist'] ?? ''}";
+        final text =
+            "${row['title'] ?? ''} ${row['artist'] ?? ''} ${row['album_artist'] ?? ''}";
         final edits = _score(text, row['album'] as String?);
         if (edits == null) continue;
         final bucket = edits <= 1 ? nearer : farther;
         if (bucket.length < capacity) {
-          bucket.add(LibrarySearchHit.fromRow(kind, row));
+          bucket.add(LibrarySearchHit.fromRow(LibrarySearchKind.songs, row));
         }
         if (nearer.length == capacity) break;
       }

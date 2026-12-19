@@ -539,7 +539,10 @@ extension _HistoryStartupMaintenance on DownloadHistoryNotifier {
         storedQuality: fallbackQuality,
       );
       final composer = normalizeOptionalString(result['composer']?.toString());
-      final duration = readPositiveInt(result['duration']);
+      final duration =
+          result['duration_estimated'] == true && (item.duration ?? 0) > 0
+          ? null
+          : readPositiveInt(result['duration']);
       final trackNumber = readPositiveInt(result['track_number']);
       final totalTracks = readPositiveInt(result['total_tracks']);
       final discNumber = readPositiveInt(result['disc_number']);

@@ -6,7 +6,6 @@ import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/album_completeness.dart';
-import 'package:mornye/services/library_queue_store.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/library_paging_fixture.dart';
@@ -28,16 +27,14 @@ class _Local extends LocalLibraryNotifier {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   late SqliteProcessDatabase db;
-  late LibraryQueueStore store;
-  setUp(() async {
-    db = await SqliteProcessDatabase.open();
-    store = await createLibraryPagingFixture(db);
-  });
+  setUp(() async => db = await SqliteProcessDatabase.open());
   tearDown(() => db.close());
 
   test(
     'index refresh restores retained albums with bounded larger reads',
     () async {
+      // A download and a scan of each album share one row: 1000 albums.
+      final store = await createLibraryPagingFixture(db, albumsPerSource: 1000);
       const request = (
         artists: false,
         sort: 'a-z',
@@ -45,6 +42,7 @@ void main() {
         artist: null,
         completeness: null,
         limit: 40,
+        source: null,
       );
       final reads = <LibraryBrowsePageRequest>[];
       var returned = 0;
@@ -70,13 +68,17 @@ void main() {
       container.listen(provider, (_, _) {});
       await container.read(provider.future);
       final notifier = container.read(provider.notifier);
-      while (container.read(provider).requireValue.entries.length < 1000) {
+      while (container.read(provider).requireValue.hasMore) {
         await notifier.loadMore();
       }
-      await db.rawUpdate('UPDATE library SET album_name=? WHERE album_key=?', [
-        'Fresh album',
-        'album 0000|artist 0000',
-      ]);
+      expect(container.read(provider).requireValue.entries, hasLength(1000));
+      // The album is renamed in both sources, which share one row.
+      for (final table in ['library', 'history_db.history']) {
+        await db.rawUpdate('UPDATE $table SET album_name=? WHERE album_key=?', [
+          'Fresh album',
+          'album 0000|artist 0000',
+        ]);
+      }
       reads.clear();
       returned = 0;
       (container.read(downloadHistoryProvider.notifier) as _History).revise();
@@ -89,6 +91,7 @@ void main() {
           artist: null,
           completeness: null,
           limit: 2000,
+          source: null,
         ),
         offset: 0,
         cursor: null,
@@ -125,8 +128,9 @@ void main() {
   );
 
   test(
-    '1000 albums preserve source ties, dedup, filters and order on paging',
+    'albums in both sources keep one row, dedup, filters and order on paging',
     () async {
+      final store = await createLibraryPagingFixture(db);
       for (final scenario in [
         (
           artists: false,
@@ -185,6 +189,7 @@ void main() {
           artist: scenario.artist,
           completeness: scenario.completeness,
           limit: 40,
+          source: null,
         );
         final reads = <LibraryBrowsePageRequest>[];
         var returned = 0;
@@ -223,6 +228,7 @@ void main() {
               artist: request.artist,
               completeness: request.completeness,
               limit: 2000,
+              source: null,
             ),
             offset: 0,
             cursor: null,
@@ -239,10 +245,9 @@ void main() {
             reason: 'every row is transferred once',
           );
           expect(reads.every((page) => page.browse.limit == 40), true);
+          // An album and an artist count both sources' two songs.
           expect(
-            actual.every(
-              (entry) => entry.trackCount == (request.artists ? 4 : 2),
-            ),
+            actual.every((entry) => entry.trackCount == 4),
             true,
             reason: 'mirrors and unavailable source must not increase counts',
           );
@@ -250,7 +255,7 @@ void main() {
               request.search.isEmpty &&
               request.artist == null &&
               request.completeness == null) {
-            expect(actual, hasLength(1000));
+            expect(actual, hasLength(500));
             expect(reads.skip(1).every((page) => page.cursor != null), true);
           }
           reads.clear();

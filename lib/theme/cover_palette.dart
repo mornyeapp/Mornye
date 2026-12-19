@@ -11,6 +11,7 @@ import 'package:material_color_utilities/quantize/quantizer_celebi.dart';
 import 'package:material_color_utilities/score/score.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 
 Future<List<List<int>>> _quantizePaletteInIsolate(Uint8List bytes) async {
@@ -346,6 +347,21 @@ class CoverPalette {
     required bool premultiplied,
   }) {
     final result = Completer<(Uint8List?, Uint8List?)>();
+    // A decode can finish after Android has hidden the surface. Release the
+    // image and resolve it again on return, without caching a failed colour.
+    bool deferIfHidden() {
+      if (RasterSnapshots.ready) return false;
+      void resume() {
+        if (!RasterSnapshots.ready) return;
+        RasterSnapshots.readiness.removeListener(resume);
+        result.complete(_readSample(sample, premultiplied: premultiplied));
+      }
+
+      RasterSnapshots.readiness.addListener(resume);
+      return true;
+    }
+
+    if (deferIfHidden()) return result.future;
     final stream = sample.resolve(
       const ImageConfiguration(size: Size(112, 112)),
     );
@@ -356,6 +372,7 @@ class CoverPalette {
         loadFailureTimeout.cancel();
         stream.removeListener(listener);
         try {
+          if (deferIfHidden()) return;
           final source = info.image;
           Uint8List? straight;
           try {
@@ -369,6 +386,7 @@ class CoverPalette {
           } catch (_) {
             // The scheme does not depend on the source colour.
           }
+          if (straight == null && deferIfHidden()) return;
           if (!premultiplied) {
             result.complete((null, straight));
             return;
@@ -551,12 +569,16 @@ class CoverPaletteBuilder extends StatefulWidget {
   const CoverPaletteBuilder({
     super.key,
     required this.imageSource,
+    this.previewSource,
     required this.builder,
   });
 
   /// A cover string in any form [coverImageSource] reads. Null disables
   /// palette extraction.
   final String? imageSource;
+
+  /// Reuse an already visible preview's scheme without starting another decode.
+  final String? previewSource;
 
   final Widget Function(BuildContext context, ColorScheme scheme) builder;
 
@@ -664,7 +686,17 @@ class _CoverPaletteBuilderState extends State<CoverPaletteBuilder> {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = _scheme ?? Theme.of(context).colorScheme;
+    final preview = widget.previewSource;
+    final scheme =
+        _scheme ??
+        (preview == null
+            ? null
+            : CoverPalette.peek(
+                preview,
+                Theme.of(context).brightness,
+                neutralGrayscale: !context.isMornye,
+              )) ??
+        Theme.of(context).colorScheme;
     return HeaderPalette(
       scheme: scheme,
       child: widget.builder(context, scheme),

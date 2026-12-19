@@ -1,9 +1,12 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/track_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import 'support/fixed_settings.dart';
 
 void main() {
   final messenger =
@@ -47,6 +50,59 @@ void main() {
       expect(calls, 1);
     });
   }
+
+  test('a podcast URL handler opens its public page in one lookup', () async {
+    const page = 'https://example.invalid/show/1';
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'findURLHandler') return 'example.metadata';
+      if (call.method == 'handleURLWithExtension') {
+        calls++;
+        return {'type': 'podcast', 'id': page};
+      }
+      return null;
+    });
+    final container = ProviderContainer(
+      overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+    );
+    addTearDown(container.dispose);
+    await container.read(trackProvider.notifier).fetchFromUrl(page);
+    final state = container.read(trackProvider);
+    expect(state.error, isNull);
+    expect(state.podcastUrl, page);
+    expect(state.tracks, isEmpty);
+    expect(calls, 1);
+  });
+
+  test('a podcast episode retains its link and caches the selector', () async {
+    const page = 'https://example.invalid/episode/1';
+    var calls = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'findURLHandler') return 'example.metadata';
+      if (call.method == 'handleURLWithExtension') {
+        calls++;
+        return {
+          'type': 'podcast_episode',
+          'id': 'https://example.invalid/feed',
+          'name': 'Field notes',
+          'episode_url': page,
+        };
+      }
+      return null;
+    });
+    final container = ProviderContainer(
+      overrides: [settingsProvider.overrideWith(FixedSettingsNotifier.new)],
+    );
+    addTearDown(container.dispose);
+    await container.read(trackProvider.notifier).fetchFromUrl(page);
+    final state = container.read(trackProvider);
+    expect(state.error, isNull);
+    expect(state.podcastUrl, page);
+    expect(state.tracks, isEmpty);
+    final cached = await PlatformBridge.handleURLWithExtension(page);
+    expect(cached?['name'], 'Field notes');
+    expect(calls, 1);
+  });
 
   test('failed URL lookups can be retried without a cached error', () async {
     var calls = 0;

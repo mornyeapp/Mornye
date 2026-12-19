@@ -15,6 +15,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
 
 class _Settings extends SettingsNotifier {
   _Settings(this._forceBlur);
@@ -45,6 +46,7 @@ void main() {
     double glassClarity = kDefaultMornyeGlassClarity,
     bool dense = false,
     Color? chromeSurface,
+    bool settle = true,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
@@ -131,7 +133,7 @@ void main() {
       ),
     );
     await tester.tap(find.text('Open'));
-    await tester.pumpAndSettle();
+    if (settle) await tester.pumpAndSettle();
   }
 
   Future<List<Color>> samplePixels(
@@ -504,6 +506,57 @@ void main() {
     expect(menu, findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  for (final brightness in Brightness.values) {
+    testWidgets('Android menu keeps its actions through motion ($brightness)', (
+      tester,
+    ) async {
+      MornyeGlass.debugShaderFilterSupport = true;
+      addTearDown(() => MornyeGlass.debugShaderFilterSupport = null);
+      await openMenu(
+        tester,
+        anchor: const Rect.fromLTWH(330, 144, 44, 44),
+        brightness: brightness,
+        forceBlur: true,
+        onResult: (_) {},
+        settle: false,
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 64));
+      final share = find.text('Share');
+      final action = tester.element(share);
+      final opacity = tester.widgetList<Opacity>(
+        find.ancestor(of: share, matching: find.byType(Opacity)),
+      );
+      expect(opacity.map((widget) => widget.opacity), contains(0));
+
+      void expectMovingGlass() {
+        final light = brightness == Brightness.light;
+        expect(
+          find.byType(BackdropFilter),
+          light ? findsOneWidget : findsNothing,
+        );
+        expect(
+          find.byType(MornyeLiquidBackdrop),
+          light ? findsNothing : findsOneWidget,
+        );
+      }
+
+      await tester.pump(const Duration(milliseconds: 46));
+      expectMovingGlass();
+      await tester.pumpAndSettle();
+      expect(tester.element(share), same(action));
+      expect(find.byType(MornyeLiquidBackdrop), findsOneWidget);
+
+      await tester.tapAt(const Offset(8, 800));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(tester.element(share), same(action));
+      expectMovingGlass();
+      await tester.pumpAndSettle();
+      expect(find.byType(MornyeContextMenu), findsNothing);
+    });
+  }
 
   testWidgets(
     'large text in landscape keeps shortcuts and last action usable',

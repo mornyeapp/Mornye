@@ -100,6 +100,7 @@ void main() {
       );
       final url = await restored.resolve(
         NetworkStorageService.source('fixture', 'A B.flac'),
+        playback: true,
       );
       final client = HttpClient();
       addTearDown(() => client.close(force: true));

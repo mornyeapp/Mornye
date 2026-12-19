@@ -5,7 +5,16 @@ import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/string_utils.dart';
 
-enum LibraryItemSource { downloaded, local }
+enum LibraryItemSource {
+  downloaded,
+  local;
+
+  /// Scanned and downloaded rows can share the same database ID.
+  String qualifyId(String id) => switch (this) {
+    downloaded => 'dl_$id',
+    local => 'local_$id',
+  };
+}
 
 /// A library track backed by either a download-history record or a
 /// local-library scan record, unified for shared list and batch handling.
@@ -41,7 +50,7 @@ class UnifiedLibraryItem {
 
   factory UnifiedLibraryItem.fromDownloadHistory(DownloadHistoryItem item) {
     return UnifiedLibraryItem(
-      id: 'dl_${item.id}',
+      id: LibraryItemSource.downloaded.qualifyId(item.id),
       trackName: item.trackName,
       artistName: item.artistName,
       albumName: item.albumName,
@@ -63,7 +72,7 @@ class UnifiedLibraryItem {
 
   factory UnifiedLibraryItem.fromLocalLibrary(LocalLibraryItem item) {
     return UnifiedLibraryItem(
-      id: 'local_${item.id}',
+      id: LibraryItemSource.local.qualifyId(item.id),
       trackName: item.trackName,
       artistName: item.artistName,
       albumName: item.albumName,
@@ -82,6 +91,21 @@ class UnifiedLibraryItem {
       source: LibraryItemSource.local,
       localItem: item,
     );
+  }
+
+  /// Queue pages already contain typed JSON maps. Read them in place so
+  /// paging through the Library does not copy every track's metadata.
+  static UnifiedLibraryItem? fromQueueRow(Map<String, dynamic> row) {
+    final json = row['item'] as Map<String, dynamic>;
+    return switch (row['source']) {
+      'local' => UnifiedLibraryItem.fromLocalLibrary(
+        LocalLibraryItem.fromJson(json),
+      ),
+      'downloaded' => UnifiedLibraryItem.fromDownloadHistory(
+        DownloadHistoryItem.fromJson(json),
+      ),
+      _ => null,
+    };
   }
 
   String? qualityForMode(String mode) {

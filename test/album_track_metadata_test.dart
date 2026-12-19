@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -5,8 +6,10 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/screens/album_screen.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -40,6 +43,99 @@ void main() {
     await PlatformBridge.clearTrackCache();
     backendMessenger.setMockMethodCallHandler(backendChannel, null);
   });
+
+  for (final (source, songOnly) in [
+    ('example-metadata', false),
+    ('example-metadata', true),
+    (null, false),
+  ]) {
+    testWidgets('Go to Album waits for a missing title '
+        '(source: $source, song only: $songOnly)', (tester) async {
+      tester.view.physicalSize = const Size(390, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final metadata = Completer<String>();
+      final lookup = source == null
+          ? 'handleURLWithExtension'
+          : 'getProviderMetadata';
+      backendMessenger.setMockMethodCallHandler(
+        backendChannel,
+        (call) async => call.method == lookup ? metadata.future : null,
+      );
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(body: Text('Song')),
+          ),
+        ),
+      );
+      final id = 'record-$source-$songOnly';
+      final container = ProviderScope.containerOf(
+        tester.element(find.text('Song')),
+      );
+      final song = Track(
+        id: 'song',
+        name: 'Example Song',
+        artistName: 'Example Artist',
+        albumId: id,
+        albumName: '',
+        duration: 140,
+        source: source,
+      );
+      await navigateToTrackAlbum(tester.element(find.text('Song')), song);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      final skeleton = find.byKey(const ValueKey('collection-title-skeleton'));
+      expect(find.text('Album'), findsNothing);
+      expect(skeleton, findsOneWidget);
+      expect(container.read(recentAccessProvider).items, isEmpty);
+      metadata.complete(
+        jsonEncode({
+          if (!songOnly)
+            (source == null ? 'album' : 'album_info'): {
+              'name': 'Resolved Title',
+            },
+          'tracks': [
+            if (songOnly)
+              {
+                'id': 'other',
+                'name': 'Bonus',
+                'album_id': 'other',
+                'album_name': 'Another edition',
+              },
+            {
+              'id': 'song',
+              'name': 'Example Song',
+              'artists': 'Example Artist',
+              if (songOnly) 'album_id': id,
+              if (songOnly) 'album_name': 'Resolved Title',
+            },
+          ],
+        }),
+      );
+      await tester.pumpAndSettle();
+      expect(skeleton, findsNothing);
+      expect(find.text('Resolved Title'), findsWidgets);
+      expect(
+        container.read(recentAccessProvider).items.single.name,
+        'Resolved Title',
+      );
+      if (source == null) {
+        // The catalog page keeps the resolved name with its cached songs.
+        await tester.pageBack();
+        await tester.pumpAndSettle();
+        await navigateToTrackAlbum(tester.element(find.text('Song')), song);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(skeleton, findsNothing);
+        expect(find.text('Resolved Title'), findsWidgets);
+        await tester.pumpAndSettle();
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final nested in [true, false]) {
     for (final fetchedName in ['Actual Album Title', '  ']) {

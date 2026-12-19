@@ -459,6 +459,24 @@ abstract final class FFmpegMetadata {
     if (coverPath != null && coverPath.trim().isNotEmpty) {
       fields['cover_path'] = coverPath;
     }
+    return _writeNativeFields(path, fields);
+  }
+
+  /// FFmpeg writes a FLAC comment as DESCRIPTION. Use the native writer to
+  /// give tag editors an actual COMMENT before the source can be removed.
+  static Future<bool> writeFlacComment(
+    String path,
+    Map<String, String> metadata,
+  ) async {
+    final comment = metadata['COMMENT'] ?? metadata['comment'];
+    if (comment == null || comment.isEmpty) return true;
+    return _writeNativeFields(path, {'comment': comment});
+  }
+
+  static Future<bool> _writeNativeFields(
+    String path,
+    Map<String, String> fields,
+  ) async {
     if (fields.isEmpty) return true;
     try {
       final result = await PlatformBridge.editFileMetadata(path, fields);

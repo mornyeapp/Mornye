@@ -4,7 +4,6 @@ import 'dart:math' show min;
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/profile_overview_provider.dart'
@@ -47,7 +46,6 @@ import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
-import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
@@ -102,7 +100,6 @@ class _Destination {
     required this.pageBuilder,
     this.keywords = const [],
     this.searchEntries = const [],
-    this.showDonationProgress = false,
     this.beta = false,
   });
 
@@ -112,7 +109,6 @@ class _Destination {
   final String title;
   final String subtitle;
   final Widget Function() pageBuilder;
-  final bool showDonationProgress;
 
   /// Marks the entry with a Beta tag in the phone list. The desktop category
   /// column is too narrow for it, so those pages show the tag themselves.
@@ -146,8 +142,10 @@ class _Group {
 Future<void> showSettingsSheet(
   BuildContext context, {
   AppRemoteConfigService? remoteConfigService,
+  ValueChanged<Animation<double>>? onSlide,
 }) => showMornyePageSheet<void>(
   context: context,
+  onSlide: onSlide,
   builder: (_) => Scaffold(
     body: SettingsTab(asPage: true, remoteConfigService: remoteConfigService),
   ),
@@ -172,18 +170,15 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   bool? _cachedLinkListed;
   List<_Group>? _cachedGroups;
   String _query = '';
-  bool _hasRequestedDonationGoal = false;
-  MonthlyDonationGoal? _monthlyGoal;
-  String? _activeDonationJson;
   late final AppRemoteConfigService _remoteConfigService =
       widget.remoteConfigService ?? AppRemoteConfigService();
 
   /// Desktop list-detail: the selected category ([_profileSelection] for the
   /// profile), the setting a search result points at, and the detail pane's
   /// navigator. Each selection gets a fresh navigator, so the pages pushed
-  /// for the previous category close. Opens on the first page after the
-  /// donation card: Appearance, or Download with an external player.
-  int _selected = 1;
+  /// for the previous category close. Opens on the first page: Appearance,
+  /// or Download with an external player.
+  int _selected = 0;
   String? _selectedTarget;
   var _detailNavigatorKey = GlobalKey<NavigatorState>();
   static const int _profileSelection = -1;
@@ -208,35 +203,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         navigator: () => _detailNavigatorKey.currentState,
       );
     }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_hasRequestedDonationGoal) return;
-    _hasRequestedDonationGoal = true;
-    unawaited(_loadDonationGoal());
-  }
-
-  Future<void> _loadDonationGoal({bool refresh = true}) async {
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final cached = await _remoteConfigService.readCachedConfig();
-    if (!mounted) return;
-    if (cached != null) _applyDonationGoal(cached);
-    if (!refresh) return;
-    final refreshed = await _remoteConfigService.fetchConfigSnapshot(
-      locale: locale,
-    );
-    if (!mounted || refreshed == null) return;
-    _applyDonationGoal(refreshed);
-  }
-
-  void _applyDonationGoal(RemoteConfigSnapshot snapshot) {
-    if (_activeDonationJson == snapshot.rawJson) return;
-    setState(() {
-      _activeDonationJson = snapshot.rawJson;
-      _monthlyGoal = snapshot.config.donate.monthlyGoal;
-    });
   }
 
   @override
@@ -277,7 +243,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       subtitle: l10n.settingsDonateSubtitle,
       keywords: const ['support', 'ko-fi', 'sponsor'],
       pageBuilder: () => DonatePage(remoteConfigService: _remoteConfigService),
-      showDonationProgress: true,
     );
     final appearance = _Destination(
       id: _Page.appearance,
@@ -513,8 +478,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       destinations: [library, networkStorage, ?link, ?linkDesktop],
     );
     final groups = [
-      // On its own at the top, so its progress reads as the app's status.
-      _Group(destinations: [donate]),
       if (builtInPlayer) ...[
         _Group(destinations: [appearance, playback, lyrics, spoken]),
         sources,
@@ -526,7 +489,8 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         _Group(destinations: [appearance, playback]),
       ],
       _Group(destinations: [app, ?keyboard, cache, backup]),
-      _Group(destinations: [logs, about]),
+      // Support sits with the pages about the app, after the settings.
+      _Group(destinations: [logs, donate, about]),
     ];
     // The list changes with the player choice; the open category stays open.
     final previous = _cachedGroups;
@@ -603,10 +567,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     ).push(slidePageRoute<void>(page: MornyeSettingsTheme(child: destination)));
     if (!mounted) return;
 
-    if (page is DonatePage) {
-      unawaited(_loadDonationGoal(refresh: false));
-    }
-
     // A route's focus scope remembers its previously focused child. Keep the
     // search field out of that restoration cycle while the child page is open,
     // then re-enable it without requesting focus when Settings becomes active.
@@ -637,7 +597,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
         onTap: _choosePlayer,
       );
     }
-    final goal = _monthlyGoal;
     return SettingsItem(
       icon: destination.icon,
       iconColor: _iconColorFor(destination),
@@ -645,9 +604,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       title: destination.title,
       titleTrailing: destination.beta ? const BetaBadge() : null,
       subtitle: context.isMornye ? null : destination.subtitle,
-      footer: destination.showDonationProgress && goal?.isVisible == true
-          ? _DonationGoalProgress(goal: goal!)
-          : null,
       showDivider: showDivider,
       onTap: () => _navigateTo(context, destination.pageBuilder()),
     );
@@ -879,7 +835,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     final query = SettingsSearchQuery(_query);
     final groups = _groups(context);
     final destinations = [for (final group in groups) ...group.destinations];
-    final goal = _monthlyGoal;
 
     Widget categoryRow(
       _Destination destination, {
@@ -897,9 +852,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           selected: index == _selected,
         ),
         title: destination.title,
-        footer: destination.showDonationProgress && goal?.isVisible == true
-            ? _DonationGoalProgress(goal: goal!)
-            : null,
         selected: index == _selected,
         onTap: () => _select(index),
       );
@@ -1051,19 +1003,28 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
 
     final List<Widget> body;
     if (query.isEmpty) {
-      body = [
-        for (final group in groups)
-          SliverToBoxAdapter(
-            child: SettingsGroup(
-              margin: margin,
-              children: [
-                for (var i = 0; i < group.destinations.length; i++)
-                  _itemFor(
-                    group.destinations[i],
-                    showDivider: i != group.destinations.length - 1,
-                  ),
-              ],
+      Widget card(_Group group) => SettingsGroup(
+        margin: margin,
+        children: [
+          for (var i = 0; i < group.destinations.length; i++)
+            _itemFor(
+              group.destinations[i],
+              showDivider: i != group.destinations.length - 1,
             ),
+        ],
+      );
+
+      // Material's taller rows leave whole groups beyond the viewport.
+      // The shorter Mornye rows often fit in the viewport and its cache.
+      // Building those cards up front keeps the sheet's opening frame light.
+      body = [
+        if (context.isMornye)
+          for (final group in groups) SliverToBoxAdapter(child: card(group))
+        else
+          SliverList.builder(
+            itemCount: groups.length,
+            addSemanticIndexes: false,
+            itemBuilder: (_, index) => card(groups[index]),
           ),
       ];
     } else {
@@ -1192,46 +1153,6 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   }
 }
 
-class _DonationGoalProgress extends StatelessWidget {
-  const _DonationGoalProgress({required this.goal});
-
-  final MonthlyDonationGoal goal;
-
-  @override
-  Widget build(BuildContext context) {
-    final locale = Localizations.localeOf(context).toLanguageTag();
-    final percentage =
-        '${NumberFormat('0.#', locale).format(goal.progressPercent)}%';
-    return Row(
-      children: [
-        Expanded(
-          child: AppProgressIndicator.linear(
-            wavy: false,
-            value: goal.progressRatio,
-            minHeight: 4,
-            borderRadius: BorderRadius.circular(2),
-            semanticsLabel: goal.title,
-            semanticsValue: goal.showPercentage ? percentage : null,
-          ),
-        ),
-        if (goal.showPercentage) ...[
-          const SizedBox(width: 8),
-          // The progress bar already reads the percentage as its value.
-          ExcludeSemantics(
-            child: Text(
-              percentage,
-              style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.primary,
-                fontWeight: FontWeight.w600,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
 /// A category in the desktop settings list. Material lays each group out as
 /// an expressive connected list, like the settings pages beside it, and
 /// marks the selected row with a fully rounded `secondaryContainer` tile;
@@ -1244,7 +1165,6 @@ class _CategoryRow extends StatelessWidget {
     required this.selected,
     required this.onTap,
     this.subtitle,
-    this.footer,
     this.first = true,
     this.last = true,
   });
@@ -1252,9 +1172,6 @@ class _CategoryRow extends StatelessWidget {
   final Widget leading;
   final String title;
   final String? subtitle;
-
-  /// Shown under the title, as the donation goal's progress is on phones.
-  final Widget? footer;
   final bool selected;
   final VoidCallback? onTap;
 
@@ -1365,10 +1282,6 @@ class _CategoryRow extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                             ),
-                          if (footer != null) ...[
-                            const SizedBox(height: 6),
-                            footer!,
-                          ],
                         ],
                       ),
                     ),

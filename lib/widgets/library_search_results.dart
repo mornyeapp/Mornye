@@ -18,7 +18,6 @@ import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/local_track_redownload_service.dart';
-import 'package:mornye/services/playable_media.dart' show PlayableMedia;
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -34,6 +33,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -55,10 +55,15 @@ class LibrarySearchResults extends ConsumerStatefulWidget {
     required this.onOpenArtist,
     this.shelves = false,
     this.songList,
+    this.source,
   });
 
   final String query;
   final ValueChanged<String> onOpenArtist;
+
+  /// The part of the Library searched, a `LibrarySource` value: the
+  /// Library's own search follows the source its lists show.
+  final String? source;
 
   /// The Library list a played song continues into, from the song on, as a
   /// tap in that list plays. Without it a song plays on its own.
@@ -79,8 +84,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   static const _overviewPageLimit = 20;
 
   LibrarySearchKind? _kind;
-  bool _lyricsSearch = false;
   int _pages = 1;
+  int _playRequest = 0;
 
   // Long-pressed songs, keyed by UnifiedLibraryItem.id in selection order.
   // Only resolved records are kept, so every bar action sees real files.
@@ -93,14 +98,14 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   bool _menuSelection = false;
   List<LibrarySearchHit> _visibleSongs = const [];
   Widget? _chips;
-  (LibrarySearchKind?, bool, bool)? _chipsFor;
+  LibrarySearchKind? _chipsFor;
 
   bool get _selecting => _selected.isNotEmpty;
 
   @override
   void didUpdateWidget(covariant LibrarySearchResults oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.query != widget.query) {
+    if (oldWidget.query != widget.query || oldWidget.source != widget.source) {
       _pages = 1;
       // A selection belongs to the results it was made in.
       _selected.clear();
@@ -170,6 +175,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     _exitSelection();
     ref.invalidate(librarySearchProvider);
     ref.invalidate(libraryTypoSearchProvider);
+    ref.invalidate(libraryLyricsSearchProvider);
   }
 
   void _hideSelectionBar() {
@@ -340,30 +346,15 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
   /// The filter chips, made again only when the chosen filter changes: each
   /// kind's results arrive on their own and rebuild the slivers around them.
   Widget _kindChips() {
-    final showKinds = !widget.shelves || _kind != null;
-    final shown = (_kind, _lyricsSearch, showKinds);
-    if (_chips == null || shown != _chipsFor) {
-      _chipsFor = shown;
-      _chips = _LibrarySearchChips(
-        kind: _kind,
-        lyrics: _lyricsSearch,
-        showKinds: showKinds,
-        onSelect: _select,
-        onSelectLyrics: _selectLyrics,
-      );
+    if (_chips == null || _kind != _chipsFor) {
+      _chipsFor = _kind;
+      _chips = _LibrarySearchChips(kind: _kind, onSelect: _select);
     }
     return _chips!;
   }
 
   void _select(LibrarySearchKind? kind) => setState(() {
-    _lyricsSearch = false;
     _kind = kind;
-    _pages = 1;
-  });
-
-  void _selectLyrics() => setState(() {
-    _lyricsSearch = true;
-    _kind = LibrarySearchKind.songs;
     _pages = 1;
   });
 
@@ -372,10 +363,12 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     try {
       switch (hit.kind) {
         case LibrarySearchKind.songs:
+          final request = play ? ++_playRequest : null;
           final item = await ref.read(
             librarySearchTrackProvider((source: hit.source, id: hit.id)).future,
           );
           if (!mounted || item == null) return;
+          if (play && request != _playRequest) return;
           if (!play) {
             await prepareTrackDetailsCover(
               context,
@@ -392,7 +385,9 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
             );
             return;
           }
-          await _play(item);
+          await ref
+              .read(playbackProvider.notifier)
+              .playLibrarySong(item, list: widget.songList);
         case LibrarySearchKind.artists:
           widget.onOpenArtist(hit.title);
         case LibrarySearchKind.playlists:
@@ -405,16 +400,18 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           );
         case LibrarySearchKind.albums:
           if (hit.source == 'local') {
-            final rows = await LibraryDatabase.instance
-                .getQueueLocalAlbumTracksByKey(hit.id);
-            if (!mounted) return;
             await pushPage<void>(
               context,
               (_) => LocalAlbumScreen(
                 albumName: hit.title,
                 artistName: hit.artist,
                 coverPath: hit.cover,
-                tracks: rows.map(LocalLibraryItem.fromJson).toList(),
+                loadTracks: () async => [
+                  for (final row
+                      in await LibraryDatabase.instance
+                          .getQueueLocalAlbumTracksByKey(hit.id))
+                    LocalLibraryItem.fromJson(row),
+                ],
               ),
             );
           } else {
@@ -432,41 +429,6 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       if (!mounted) return;
       showCannotOpenFileSnackBar(context, error);
     }
-  }
-
-  /// Plays [item] within [LibrarySearchResults.songList] when the Library
-  /// places it there, so playback runs on into the songs after it.
-  Future<void> _play(UnifiedLibraryItem item) async {
-    PlayableMedia media(UnifiedLibraryItem song) => song.localItem != null
-        ? playableFromLocal(song.localItem!)
-        : playableFromHistory(song.historyItem!);
-    final songList = widget.songList;
-    // A list that cannot be read leaves the song to play on its own.
-    final placed = songList == null
-        ? null
-        : await placeInLibrarySongList(
-            ref,
-            item,
-            songList,
-          ).catchError((Object _) => null);
-    if (!mounted) return;
-    final songs = placed == null
-        ? [item]
-        : placed.songs
-              .where(
-                (song) =>
-                    identical(song, placed.item) ||
-                    song.filePath.trim().isNotEmpty,
-              )
-              .toList(growable: false);
-    final start = placed == null ? 0 : songs.indexOf(placed.item);
-    await ref
-        .read(playbackProvider.notifier)
-        .playMediaQueue(
-          songs.map(media),
-          startIndex: start,
-          externalPath: media(item).source,
-        );
   }
 
   Widget _row(LibrarySearchHit hit) {
@@ -1011,69 +973,21 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       return taken;
     }
 
-    final slivers = <Widget>[SliverToBoxAdapter(child: _kindChips())];
+    final slivers = <Widget>[
+      if (!widget.shelves || _kind != null)
+        SliverToBoxAdapter(child: _kindChips()),
+      // A search inside one source says so; playlists are searched whole.
+      if (widget.source != null)
+        const SliverToBoxAdapter(
+          child: LibrarySourceNote(
+            padding: EdgeInsets.symmetric(horizontal: 20),
+          ),
+        ),
+    ];
     var hasResults = false;
     var loading = false;
     var failed = false;
-    if (_lyricsSearch) {
-      // The checked count updates in its own Consumer, not the results.
-      final (indexFailed, complete, readFailed) = ref.watch(
-        libraryLyricsIndexProvider.select(
-          (progress) => (
-            progress.hasError,
-            progress.value?.complete == true,
-            (progress.value?.failed ?? 0) > 0,
-          ),
-        ),
-      );
-      loading = !indexFailed && !complete;
-      failed = indexFailed || readFailed;
-      slivers.add(
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(context.l10n.libraryLyricsSearchDescription),
-                if (loading)
-                  Consumer(
-                    builder: (context, ref, _) => Text(
-                      context.l10n.libraryLyricsIndexing(
-                        ref.watch(
-                          libraryLyricsIndexProvider.select(
-                            (progress) => progress.value?.checked ?? 0,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                if (failed) Text(context.l10n.libraryLyricsSearchIncomplete),
-                if (!loading)
-                  ExpressiveButton(
-                    text: true,
-                    icon: const Icon(Icons.refresh),
-                    onPressed: () async {
-                      try {
-                        final store = await ref.read(
-                          libraryLyricsSearchStoreProvider.future,
-                        );
-                        await store.clear();
-                        if (mounted) ref.invalidate(libraryLyricsIndexProvider);
-                      } catch (_) {
-                        if (mounted) {
-                          ref.invalidate(libraryLyricsSearchStoreProvider);
-                        }
-                      }
-                    },
-                    child: Text(context.l10n.libraryLyricsRefresh),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      );
-    }
+    var searchedLyrics = false;
     final visibleSongs = <LibrarySearchHit>[];
     final kinds = _kind != null
         ? [_kind!]
@@ -1088,7 +1002,6 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     // An exact hit in any visible section wins. Use page zero to keep that
     // decision stable when the user asks for more songs or artists.
     final useTypos =
-        !_lyricsSearch &&
         kinds.any((kind) => kind.supportsTypos) &&
         LibrarySearchQuery(widget.query).allowsTypos &&
         kinds.every((kind) {
@@ -1098,6 +1011,7 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
               kind: kind,
               limit: (_kind == null ? _overviewPageLimit : 40) + 1,
               offset: 0,
+              source: widget.source,
             )),
           );
           return !first.isLoading &&
@@ -1114,6 +1028,14 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
       final grid = cover && _kind != null;
       final gridHits = <LibrarySearchHit>[];
       var more = false;
+      final combinedSongs = kind == LibrarySearchKind.songs
+          ? _songMatches(ref, typos: useTypos)
+          : null;
+      if (combinedSongs != null) {
+        loading |= combinedSongs.loading;
+        failed |= combinedSongs.failed;
+        searchedLyrics = combinedSongs.searchedLyrics;
+      }
       for (var page = 0; page < (_kind == null ? 1 : _pages); page++) {
         final pageSize = _kind != null
             ? 40
@@ -1130,15 +1052,19 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           kind: kind,
           limit: (_kind != null ? pageSize : _overviewPageLimit) + 1,
           offset: page * pageSize,
+          source: widget.source,
         );
-        final result = ref.watch(
-          _lyricsSearch
-              ? libraryLyricsSearchProvider(request)
-              : metadataProvider(request),
-        );
-        loading |= result.isLoading;
-        failed |= result.hasError;
-        final hits = result.value ?? const <LibrarySearchHit>[];
+        final result = combinedSongs == null
+            ? ref.watch(metadataProvider(request))
+            : null;
+        loading |= result?.isLoading ?? false;
+        failed |= result?.hasError ?? false;
+        final hits = combinedSongs == null
+            ? result?.value ?? const <LibrarySearchHit>[]
+            : combinedSongs.hits
+                  .skip(page * pageSize)
+                  .take(pageSize + 1)
+                  .toList();
         if (kind == LibrarySearchKind.songs) {
           visibleSongs.addAll(hits.take(pageSize));
         }
@@ -1209,7 +1135,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           }
           more = _kind != null && page == _pages - 1 && hits.length > pageSize;
         }
-        if (result.hasError) {
+        if ((result?.hasError ?? false) ||
+            (page == 0 && (combinedSongs?.failed ?? false))) {
           slivers.add(
             SliverToBoxAdapter(
               child: Center(
@@ -1219,9 +1146,10 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
                     text: true,
                     icon: const Icon(Icons.refresh),
                     onPressed: () {
-                      if (_lyricsSearch) {
+                      if (combinedSongs != null) {
                         ref.invalidate(libraryLyricsIndexProvider);
-                        ref.invalidate(libraryLyricsSearchProvider(request));
+                        ref.invalidate(libraryLyricsSearchProvider);
+                        ref.invalidate(metadataProvider);
                       } else {
                         ref.invalidate(metadataProvider(request));
                       }
@@ -1250,6 +1178,65 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           ),
         );
       }
+    }
+    if (searchedLyrics) {
+      final (indexing, incomplete) = ref.watch(
+        libraryLyricsIndexProvider.select(
+          (state) => (
+            !state.hasError && state.value?.complete != true,
+            state.hasError || (state.value?.failed ?? 0) > 0,
+          ),
+        ),
+      );
+      if (indexing) {
+        slivers.add(
+          SliverToBoxAdapter(
+            child: Center(
+              child: Consumer(
+                builder: (context, ref, _) => Text(
+                  context.l10n.libraryLyricsIndexing(
+                    ref.watch(
+                      libraryLyricsIndexProvider.select(
+                        (p) => p.value?.checked ?? 0,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+      } else if (incomplete || (!hasResults && !loading)) {
+        slivers.add(
+          SliverToBoxAdapter(
+            child: Column(
+              children: [
+                if (incomplete)
+                  Text(context.l10n.libraryLyricsSearchIncomplete),
+                ExpressiveButton(
+                  text: true,
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () async {
+                    try {
+                      final store = await ref.read(
+                        libraryLyricsSearchStoreProvider.future,
+                      );
+                      await store.clear();
+                      if (mounted) ref.invalidate(libraryLyricsIndexProvider);
+                    } catch (_) {
+                      if (mounted) {
+                        ref.invalidate(libraryLyricsSearchStoreProvider);
+                      }
+                    }
+                  },
+                  child: Text(context.l10n.libraryLyricsRefresh),
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+      loading |= indexing && !hasResults;
     }
     if (loading) {
       slivers.add(
@@ -1283,6 +1270,68 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
     }
     return slivers;
   }
+
+  /// Fill the visible song pages in order, reading another page only when
+  /// needed. Both lookups use the same source and record identity.
+  ({
+    List<LibrarySearchHit> hits,
+    bool loading,
+    bool failed,
+    bool searchedLyrics,
+  })
+  _songMatches(WidgetRef ref, {required bool typos}) {
+    final pageSize = _kind == null ? _overviewPageLimit : 40;
+    var loadingMetadata = false;
+    var loadingLyrics = false;
+    var failed = false;
+    var searchedLyrics = false;
+    Iterable<LibrarySearchHit> pages({required bool lyrics}) sync* {
+      if (lyrics) {
+        if (LibrarySearchQuery(widget.query).terms.isEmpty) return;
+        searchedLyrics = true;
+      }
+      for (var offset = 0; ; offset += pageSize + 1) {
+        final request = (
+          query: widget.query,
+          kind: LibrarySearchKind.songs,
+          limit: pageSize + 1,
+          offset: offset,
+          source: widget.source,
+        );
+        final result = ref.watch(
+          lyrics
+              ? libraryLyricsSearchProvider(request)
+              : (typos ? libraryTypoSearchProvider : librarySearchProvider)(
+                  request,
+                ),
+        );
+        if (lyrics) {
+          loadingLyrics |= result.isLoading;
+        } else {
+          loadingMetadata |= result.isLoading;
+        }
+        failed |= result.hasError;
+        final hits = result.value ?? const <LibrarySearchHit>[];
+        yield* hits;
+        if (hits.length < request.limit) return;
+      }
+    }
+
+    // Literal metadata leads, then saved lyrics. If metadata only matched
+    // through typo correction, literal lyrics take precedence.
+    final seen = <(String, String)>{};
+    final hits = pages(lyrics: typos)
+        .followedBy(pages(lyrics: !typos))
+        .where((hit) => seen.add((hit.source, hit.id)))
+        .take(pageSize * _pages + 1)
+        .toList();
+    return (
+      hits: hits,
+      loading: loadingMetadata || (hits.isEmpty && loadingLyrics),
+      failed: failed,
+      searchedLyrics: searchedLyrics,
+    );
+  }
 }
 
 String _kindLabel(BuildContext context, LibrarySearchKind kind) =>
@@ -1293,22 +1342,11 @@ String _kindLabel(BuildContext context, LibrarySearchKind kind) =>
       LibrarySearchKind.playlists => context.l10n.searchPlaylists,
     };
 
-/// The row of search filters: every kind unless [showKinds] is false, then
-/// Lyrics.
 class _LibrarySearchChips extends StatelessWidget {
-  const _LibrarySearchChips({
-    required this.kind,
-    required this.lyrics,
-    required this.showKinds,
-    required this.onSelect,
-    required this.onSelectLyrics,
-  });
+  const _LibrarySearchChips({required this.kind, required this.onSelect});
 
   final LibrarySearchKind? kind;
-  final bool lyrics;
-  final bool showKinds;
   final ValueChanged<LibrarySearchKind?> onSelect;
-  final VoidCallback onSelectLyrics;
 
   @override
   Widget build(BuildContext context) => SingleChildScrollView(
@@ -1317,24 +1355,17 @@ class _LibrarySearchChips extends StatelessWidget {
     child: Row(
       spacing: 8,
       children: [
-        if (showKinds)
-          for (final kind in [null, ...LibrarySearchKind.values])
-            AppChoiceChip(
-              label: Text(
-                kind == null
-                    ? context.l10n.historyFilterAll
-                    : _kindLabel(context, kind),
-              ),
-              selected: !lyrics && this.kind == kind,
-              singleChoice: true,
-              onSelected: (_) => onSelect(kind),
+        for (final kind in [null, ...LibrarySearchKind.values])
+          AppChoiceChip(
+            label: Text(
+              kind == null
+                  ? context.l10n.historyFilterAll
+                  : _kindLabel(context, kind),
             ),
-        AppChoiceChip(
-          label: Text(context.l10n.trackLyrics),
-          selected: lyrics,
-          singleChoice: true,
-          onSelected: (_) => onSelectLyrics(),
-        ),
+            selected: this.kind == kind,
+            singleChoice: true,
+            onSelected: (_) => onSelect(kind),
+          ),
       ],
     ),
   );

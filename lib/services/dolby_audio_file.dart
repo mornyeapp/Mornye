@@ -152,6 +152,15 @@ enum DolbyCodec {
   ac4,
 }
 
+/// Whether [location] has an extension Dolby audio comes in: raw E-AC-3 or
+/// AC-4, MP4 or Matroska. Only [dolbyCodecOf] tells for sure.
+bool mayHoldDolbyAudio(String location) {
+  final extension = fileExtension(location);
+  return _rawDolbyExtensions.contains(extension) ||
+      mp4AudioContainerExtensions.contains(extension) ||
+      _matroskaExtensions.contains(extension);
+}
+
 /// The Dolby format a raw Dolby file's extension names (`.ec3`, `.eac3`,
 /// `.ac4`), null for any other.
 DolbyCodec? dolbyCodecOfExtension(String location) =>

@@ -38,7 +38,9 @@ List<String>? _tryDecodeStringListPreference(String rawJson, String key) {
 /// reconciliation when extensions are installed, removed, or toggled.
 extension ExtensionNotifierProviderPriority on ExtensionNotifier {
   Future<void> _reconcileDownloadProviderPriority() async {
-    if (state.providerPriority.isEmpty) {
+    // Startup refreshes extensions before loading the saved order. After that,
+    // an empty list can simply mean the last provider was disabled.
+    if (!state.isInitialized && state.providerPriority.isEmpty) {
       return;
     }
 
@@ -55,7 +57,7 @@ extension ExtensionNotifierProviderPriority on ExtensionNotifier {
   }
 
   Future<void> _reconcileMetadataProviderPriority() async {
-    if (state.metadataProviderPriority.isEmpty) {
+    if (!state.isInitialized && state.metadataProviderPriority.isEmpty) {
       return;
     }
 
@@ -76,17 +78,6 @@ extension ExtensionNotifierProviderPriority on ExtensionNotifier {
     );
   }
 
-  String? _firstEnabledExtensionDownloadProviderId() {
-    return state.extensions
-        .where((ext) => ext.enabled && ext.hasDownloadProvider)
-        .map((ext) => ext.id)
-        .firstOrNull;
-  }
-
-  String? _firstEnabledSearchProviderId() {
-    return defaultSearchExtension(state.extensions)?.id;
-  }
-
   String? _replacedBuiltInProviderFor(
     String providerId,
     bool Function(Extension ext) hasCapability,
@@ -104,9 +95,6 @@ extension ExtensionNotifierProviderPriority on ExtensionNotifier {
         .map((ext) => ext.id)
         .firstOrNull;
   }
-
-  String? replacedBuiltInDownloadProviderFor(String providerId) =>
-      _replacedBuiltInProviderFor(providerId, (ext) => ext.hasDownloadProvider);
 
   String? replacedBuiltInSearchProviderFor(String providerId) =>
       _replacedBuiltInProviderFor(providerId, (ext) => ext.hasCustomSearch);
@@ -131,100 +119,29 @@ extension ExtensionNotifierProviderPriority on ExtensionNotifier {
         false;
   }
 
-  Future<void> _reconcileDefaultDownloadService() async {
-    final settings = ref.read(settingsProvider);
-    final preferredExtensionId = _firstEnabledExtensionDownloadProviderId();
-    final currentService = settings.defaultService.trim();
-
-    if (currentService.isEmpty) {
-      if (preferredExtensionId != null) {
-        ref
-            .read(settingsProvider.notifier)
-            .setDefaultService(preferredExtensionId);
-        _log.d(
-          'Adopted first enabled download extension as default service: $preferredExtensionId',
-        );
-      }
-      return;
-    }
-
-    final replacementExtensionId = replacedBuiltInDownloadProviderFor(
-      currentService,
-    );
-    if (replacementExtensionId != null) {
-      ref
-          .read(settingsProvider.notifier)
-          .setDefaultService(replacementExtensionId);
-      _log.d(
-        'Migrated retired built-in service $currentService to $replacementExtensionId',
-      );
-      return;
-    }
-
-    final currentExtension = state.extensions
-        .where((ext) => ext.id == currentService)
-        .firstOrNull;
-    final isMissingOrInvalidExtension =
-        currentExtension == null ||
-        !currentExtension.enabled ||
-        !currentExtension.hasDownloadProvider;
-    if (isMissingOrInvalidExtension) {
-      final fallbackService = preferredExtensionId ?? '';
-      ref.read(settingsProvider.notifier).setDefaultService(fallbackService);
-      _log.d(
-        fallbackService.isEmpty
-            ? 'Cleared default service because $currentService is no longer available'
-            : 'Reset default service to $fallbackService because $currentService is no longer available',
-      );
+  void _reconcileDefaultDownloadService() {
+    final current = ref.read(settingsProvider).defaultService;
+    final resolved = resolveEffectiveDownloadService(current, state);
+    if (current != resolved) {
+      ref.read(settingsProvider.notifier).setDefaultService(resolved);
     }
   }
 
   void _reconcileSearchProvider() {
     final settings = ref.read(settingsProvider);
     final currentSearchProvider = settings.searchProvider?.trim() ?? '';
-    final preferredSearchProvider = _firstEnabledSearchProviderId() ?? '';
-
-    if (currentSearchProvider.isEmpty) {
-      if (preferredSearchProvider.isNotEmpty) {
-        ref
-            .read(settingsProvider.notifier)
-            .setSearchProvider(preferredSearchProvider);
-        _log.d(
-          'Adopted first enabled search provider as default: $preferredSearchProvider',
-        );
-      }
+    if (currentSearchProvider.isEmpty ||
+        resolveSearchExtension(state.extensions, currentSearchProvider)?.id ==
+            currentSearchProvider) {
       return;
     }
 
     final replacementExtensionId = replacedBuiltInSearchProviderFor(
       currentSearchProvider,
     );
-    if (replacementExtensionId != null) {
-      ref
-          .read(settingsProvider.notifier)
-          .setSearchProvider(replacementExtensionId);
-      _log.d(
-        'Migrated retired built-in search provider $currentSearchProvider to $replacementExtensionId',
-      );
-      return;
-    }
-
-    final hasMatchingExtension = state.extensions.any(
-      (ext) =>
-          ext.enabled && ext.hasCustomSearch && ext.id == currentSearchProvider,
-    );
-    if (!hasMatchingExtension) {
-      ref
-          .read(settingsProvider.notifier)
-          .setSearchProvider(
-            preferredSearchProvider.isNotEmpty ? preferredSearchProvider : null,
-          );
-      _log.d(
-        preferredSearchProvider.isNotEmpty
-            ? 'Reset stale search provider $currentSearchProvider to $preferredSearchProvider'
-            : 'Cleared stale search provider because $currentSearchProvider is no longer available',
-      );
-    }
+    ref
+        .read(settingsProvider.notifier)
+        .setSearchProvider(replacementExtensionId);
   }
 
   Future<Map<String, dynamic>> getExtensionSettings(String extensionId) async {
@@ -348,25 +265,9 @@ extension ExtensionNotifierProviderPriority on ExtensionNotifier {
     }
   }
 
-  List<String> _sanitizeDownloadProviderPriority(List<String> input) {
-    final allowed = getAllDownloadProviders().toSet();
-    final preferredOrder = getAllDownloadProviders();
-    final result = <String>[];
-
-    for (final provider in input) {
-      if (allowed.contains(provider) && !result.contains(provider)) {
-        result.add(provider);
-      }
-    }
-
-    for (final provider in preferredOrder) {
-      if (!result.contains(provider)) {
-        result.add(provider);
-      }
-    }
-
-    return result;
-  }
+  List<String> _sanitizeDownloadProviderPriority(List<String> input) => [
+    for (final ext in state.downloadProviders(input)) ext.id,
+  ];
 
   Future<void> loadMetadataProviderPriority() async {
     try {
@@ -431,30 +332,11 @@ extension ExtensionNotifierProviderPriority on ExtensionNotifier {
       ? _distinctProviderIds(raw.whereType<String>())
       : const <String>[];
 
-  List<String> getAllDownloadProviders() {
-    return _distinctProviderIds(
-      state.extensions
-          .where((ext) => ext.enabled && ext.hasDownloadProvider)
-          .map((ext) => ext.id),
-    );
-  }
+  List<String> getAllDownloadProviders() =>
+      _sanitizeDownloadProviderPriority(state.providerPriority);
 
-  List<String> getAllMetadataProviders() {
-    final metadataExtensions = state.extensions
-        .where((ext) => ext.enabled && ext.hasMetadataProvider)
-        .toList();
-    final primarySearchMetadataExtensions = metadataExtensions
-        .where((ext) => ext.searchBehavior?.primary == true)
-        .map((ext) => ext.id);
-    final otherMetadataExtensions = metadataExtensions
-        .where((ext) => ext.searchBehavior?.primary != true)
-        .map((ext) => ext.id);
-
-    return _distinctProviderIds([
-      ...primarySearchMetadataExtensions,
-      ...otherMetadataExtensions,
-    ]);
-  }
+  List<String> getAllMetadataProviders() =>
+      _sanitizeMetadataProviderPriority(state.metadataProviderPriority);
 
   List<String> _distinctProviderIds(Iterable<String> ids) {
     final seen = <String>{};
@@ -480,27 +362,7 @@ extension ExtensionNotifierProviderPriority on ExtensionNotifier {
     return result;
   }
 
-  List<String> _sanitizeMetadataProviderPriority(List<String> input) {
-    final allowed = getAllMetadataProviders().toSet();
-    final preferredOrder = getAllMetadataProviders();
-    final result = <String>[];
-
-    for (final provider in input) {
-      if (allowed.contains(provider) && !result.contains(provider)) {
-        result.add(provider);
-      }
-    }
-
-    if (result.isEmpty && preferredOrder.isNotEmpty) {
-      return List<String>.from(preferredOrder);
-    }
-
-    for (final provider in preferredOrder) {
-      if (!result.contains(provider)) {
-        result.add(provider);
-      }
-    }
-
-    return result;
-  }
+  List<String> _sanitizeMetadataProviderPriority(List<String> input) => [
+    for (final ext in state.metadataProviders(input)) ext.id,
+  ];
 }

@@ -10,6 +10,7 @@ import 'package:mornye/services/link/features/link_phone_files.dart';
 import 'package:mornye/services/link/features/link_phone_library.dart';
 import 'package:mornye/services/link/features/link_phone_library_sync.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
+import 'package:mornye/services/link/features/link_upload_transcode.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -745,6 +746,98 @@ void main() {
       handler.dispose();
     });
 
+    group('smaller copies', () {
+      late _CopyTranscoder transcoder;
+      var compress = true;
+
+      setUp(() {
+        transcoder = _CopyTranscoder(dir);
+        compress = true;
+      });
+
+      LinkPhoneFiles files() =>
+          LinkPhoneFiles(transcoder: transcoder, compress: () => compress);
+
+      String copyOf(String name) =>
+          '${name.split('.').first}.$linkUploadCopyExtension';
+
+      test('the desktop keeps its copy while copies are on', () async {
+        final client = FakeLinkClient();
+        final handler = requests(
+          client,
+          FakeLibraryRows([linkLocalRow(song)]),
+          files: files(),
+        );
+        addTearDown(handler.dispose);
+        final name = nameOf(song, 64);
+        client.push({
+          'type': LinkMessageTypes.filesRequest,
+          'name': name,
+          'held': copyOf(name),
+        });
+        await until(() => client.sent.isNotEmpty);
+        expect(client.sent.single, {
+          'type': LinkMessageTypes.filesSending,
+          'name': name,
+          'file': copyOf(name),
+          'held': true,
+        });
+        expect(client.uploads, isEmpty);
+        expect(transcoder.converted, 0);
+      });
+
+      test('the song itself goes once copies are off', () async {
+        compress = false;
+        final client = FakeLinkClient();
+        final handler = requests(
+          client,
+          FakeLibraryRows([linkLocalRow(song)]),
+          files: files(),
+        );
+        addTearDown(handler.dispose);
+        final name = nameOf(song, 64);
+        client.push({
+          'type': LinkMessageTypes.filesRequest,
+          'name': name,
+          'held': copyOf(name),
+        });
+        await until(() => client.uploads.isNotEmpty);
+        expect(client.uploads.single.name, name);
+        expect(
+          said(client, LinkMessageTypes.filesSending).single['file'],
+          name,
+        );
+      });
+
+      test('a transfer gets the song itself while copies are on', () async {
+        final client = FakeLinkClient();
+        addTearDown(client.close);
+        final rows = FakeLibraryRows([linkLocalRow(song)]);
+        final library = rows.library();
+        final catalog = await library.catalog();
+        final handler = LinkPhoneFileRequests(
+          client: client,
+          library: library,
+          files: files(),
+          offered: catalog.fileNamed,
+        )..start();
+        addTearDown(handler.dispose);
+        final name = nameOf(song, 64);
+        client.push({'type': LinkMessageTypes.filesRequest, 'name': name});
+        await until(() => client.uploads.isNotEmpty);
+        expect(client.uploads.single.name, name);
+        expect(transcoder.converted, 0);
+
+        // A play of a song it does not offer still gets the copy.
+        handler.dispose();
+        final played = requests(client, rows, files: files());
+        addTearDown(played.dispose);
+        client.push({'type': LinkMessageTypes.filesRequest, 'name': name});
+        await until(() => client.uploads.length == 2);
+        expect(client.uploads.last.name, copyOf(name));
+      });
+    });
+
     test('name a content URI copy by its own format', () async {
       final copy = '${dir.path}/copy.m4a';
       File(copy).writeAsBytesSync(const [0, 0, 0, 8, 0x6D, 0x6F, 0x6F, 0x76]);
@@ -961,4 +1054,19 @@ void main() {
       expect(rows.queries.last.includeLocal, isFalse);
     });
   });
+}
+
+/// Makes a smaller copy of any song, counting the conversions.
+class _CopyTranscoder implements LinkUploadTranscoder {
+  _CopyTranscoder(this.dir);
+
+  final Directory dir;
+  int converted = 0;
+
+  @override
+  Future<LinkUploadCopy?> convert(File source, String extension) async {
+    final copy = File('${dir.path}/copy_${converted++}.mp4');
+    await copy.writeAsBytes(const [1, 2]);
+    return (file: copy, extension: linkUploadCopyExtension);
+  }
 }

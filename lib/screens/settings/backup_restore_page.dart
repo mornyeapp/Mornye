@@ -1,83 +1,84 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
+import 'package:intl/intl.dart' show DateFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/file_export.dart';
 import 'package:mornye/l10n/l10n.dart';
-import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
-import 'package:mornye/providers/audiobook_provider.dart';
+import 'package:mornye/providers/app_backup_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
-import 'package:mornye/providers/podcast_provider.dart';
-import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
+import 'package:mornye/services/auto_backup.dart';
 import 'package:mornye/services/backup_service.dart';
-import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/learning_backup.dart';
+import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_folders.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/file_access.dart' show isContentUri;
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 
-/// Reads a provider, as `WidgetRef.read` and `ProviderContainer.read` do.
-typedef BackupProviderReader = T Function<T>(ProviderListenable<T> provider);
+/// A folder chosen for automatic backups: a path or storage tree, the name
+/// it is shown by, and on iOS its access bookmark.
+typedef AutoBackupPickedFolder = ({
+  String folder,
+  String label,
+  String bookmark,
+});
 
-/// The live radio lists, followed shows and audiobook folders for a backup,
-/// each under its own key of the backup's data.
-@visibleForTesting
-Future<
-  ({
-    Map<String, dynamic> radio,
-    Map<String, dynamic> podcasts,
-    Map<String, dynamic> audiobooks,
-  })
->
-exportListeningBackup(BackupProviderReader read) async {
-  final books = jsonDecode(
-    await read(audiobooksProvider.notifier).exportJson(),
-  );
-  return (
-    radio: await read(radioProvider.notifier).exportJson(),
-    podcasts: Map<String, dynamic>.from(
-      await read(podcastsProvider.notifier).exportJson(),
-    ),
-    audiobooks: books is Map
-        ? Map<String, dynamic>.from(books)
-        : <String, dynamic>{},
-  );
-}
-
-/// Puts back what [exportListeningBackup] saved; a backup without a part
-/// leaves that part as it is. Returns whether anything was restored.
-@visibleForTesting
-Future<bool> restoreListeningBackup(
-  BackupProviderReader read,
-  BackupBundle bundle,
-) async {
-  var restored = false;
-  if (bundle.radio.isNotEmpty) {
-    await read(radioProvider.notifier).restoreFromBackup(bundle.radio);
-    restored = true;
-  }
-  if (bundle.podcasts.isNotEmpty) {
-    await read(podcastsProvider.notifier).restoreFromBackup(bundle.podcasts);
-    restored = true;
-  }
-  if (bundle.audiobooks.isNotEmpty) {
-    await read(
-      audiobooksProvider.notifier,
-    ).restoreFromBackup(bundle.audiobooks);
-    restored = true;
-  }
-  return restored;
-}
+/// Asks for the automatic backup folder: a path on a computer, a storage
+/// tree on Android, a Files folder with a kept grant on iOS. Null when the
+/// person cancels.
+final autoBackupFolderPickerProvider =
+    Provider<
+      Future<AutoBackupPickedFolder?> Function(String title, String current)
+    >(
+      (ref) => (title, current) async {
+        if (isDesktopPlatform) {
+          final path = await pickDesktopDirectoryPath(
+            dialogTitle: title,
+            initialDirectory: await resolveDesktopPickerInitialDirectory(
+              isContentUri(current) ? null : current,
+            ),
+          );
+          if (path == null || path.isEmpty) return null;
+          return (folder: path, label: path, bookmark: '');
+        }
+        if (Platform.isIOS) {
+          final picked = await PlatformBridge.pickIosDirectory();
+          if (picked == null) return null;
+          return (
+            folder: picked.path,
+            label: picked.path
+                .split('/')
+                .lastWhere(
+                  (part) => part.isNotEmpty,
+                  orElse: () => picked.path,
+                ),
+            bookmark: picked.bookmark,
+          );
+        }
+        final result = await PlatformBridge.pickSafTree();
+        final tree = result?['tree_uri'] as String? ?? '';
+        if (tree.isEmpty) return null;
+        final name = result?['display_name'] as String? ?? '';
+        return (folder: tree, label: name.isEmpty ? tree : name, bookmark: '');
+      },
+    );
 
 class BackupRestorePage extends ConsumerStatefulWidget {
   const BackupRestorePage({super.key});
@@ -114,41 +115,17 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     final l10n = context.l10n;
     final messenger = ScaffoldMessenger.of(context);
     try {
-      final settings = _includeSettings
-          ? ref.read(settingsProvider).toJson()
-          : null;
-      String? collectionsJson;
-      var covers = <String, Map<String, String>>{};
-      if (_includeCollections) {
-        final notifier = ref.read(libraryCollectionsProvider.notifier);
-        collectionsJson = await notifier.exportCollectionsJson();
-        covers = await notifier.exportPlaylistCoverFiles();
-      }
-      final extensions = _includeExtensions
-          ? await ref
-                .read(extensionProvider.notifier)
-                .exportBackup(includeSecrets: _includeSecrets)
-          : <String, dynamic>{};
-      final listening = _includeListening
-          ? await exportListeningBackup(ref.read)
-          : null;
-
-      final file = await BackupService.writeBackupArchive(
-        settings: settings,
-        profile: _includeSettings
-            ? await ref.read(userProfileProvider.future)
-            : null,
-        includeHistory: _includeHistory,
-        loadHistoryPage: (limit, offset) =>
-            HistoryDatabase.instance.getAll(limit: limit, offset: offset),
-        collections: const {},
-        collectionsJson: collectionsJson,
-        playlistCoverFiles: covers,
-        extensions: extensions,
-        radio: listening?.radio ?? const {},
-        podcasts: listening?.podcasts ?? const {},
-        audiobooks: listening?.audiobooks ?? const {},
-        writeLearning: _includeLearning ? writeLearningBackup : null,
+      final file = await writeAppBackup(
+        ref.read,
+        BackupSelection(
+          settings: _includeSettings,
+          history: _includeHistory,
+          collections: _includeCollections,
+          extensions: _includeExtensions,
+          secrets: _includeSecrets,
+          listening: _includeListening,
+          learning: _includeLearning,
+        ),
       );
 
       if (!mounted) return;
@@ -219,7 +196,13 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       return;
     }
     final confirmed = await _confirmRestore(bundle);
-    if (!confirmed || !mounted) {
+    // A backup with downloads asks how to treat the current ones.
+    final historyMode = !confirmed || !mounted
+        ? null
+        : bundle.hasHistory
+        ? await _chooseHistoryMode()
+        : HistoryRestoreMode.merge;
+    if (historyMode == null || !mounted) {
       await bundle.cleanup();
       return;
     }
@@ -244,7 +227,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         await ref
             .read(downloadHistoryProvider.notifier)
             .restoreFromBackupOperation(
-              () => BackupService.restoreHistory(bundle!),
+              () => BackupService.restoreHistory(bundle!, mode: historyMode),
             );
         replacedAny = true;
       }
@@ -300,6 +283,40 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
       await bundle.cleanup();
       if (mounted) setState(() => _isImporting = false);
     }
+  }
+
+  /// Merge, the first row and marked as the default, or Replace; null when
+  /// the sheet is dismissed.
+  Future<HistoryRestoreMode?> _chooseHistoryMode() {
+    final l10n = context.l10n;
+    return showAppBottomSheet<HistoryRestoreMode>(
+      context: context,
+      title: l10n.backupHistoryModeTitle,
+      builder: (sheetContext) => Padding(
+        padding: const EdgeInsets.only(bottom: 16),
+        child: SettingsGroup(
+          children: [
+            SettingsItem(
+              key: const ValueKey('backup-history-merge'),
+              title: l10n.backupHistoryMerge,
+              subtitle: l10n.backupHistoryMergeDescription,
+              trailing: const SettingsChoiceMark(selected: true),
+              onTap: () =>
+                  Navigator.pop(sheetContext, HistoryRestoreMode.merge),
+            ),
+            SettingsItem(
+              key: const ValueKey('backup-history-replace'),
+              title: l10n.backupHistoryReplace,
+              subtitle: l10n.backupHistoryReplaceDescription,
+              trailing: const SettingsChoiceMark(selected: false),
+              showDivider: false,
+              onTap: () =>
+                  Navigator.pop(sheetContext, HistoryRestoreMode.replace),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 
   Future<bool> _confirmRestore(BackupBundle bundle) {
@@ -389,9 +406,79 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     );
   }
 
+  /// Asks for the automatic backup folder; true once one is saved.
+  Future<bool> _pickAutoBackupFolder() async {
+    final l10n = context.l10n;
+    AutoBackupPickedFolder? picked;
+    try {
+      picked = await ref.read(autoBackupFolderPickerProvider)(
+        l10n.backupAutoFolder,
+        ref.read(settingsProvider).autoBackupFolder,
+      );
+    } catch (error) {
+      if (mounted) {
+        showAppSnackBar(
+          context,
+          content: Text(
+            l10n.snackbarFolderPickerFailed(context.friendlyError(error)),
+          ),
+        );
+      }
+      return false;
+    }
+    if (picked == null || !mounted) return false;
+    ref
+        .read(settingsProvider.notifier)
+        .setAutoBackupFolder(
+          picked.folder,
+          label: picked.label,
+          bookmark: picked.bookmark,
+        );
+    _checkAutoBackup();
+    return true;
+  }
+
+  /// Turning on without a folder asks for one first.
+  Future<void> _setAutoBackup(bool enabled) async {
+    if (enabled &&
+        ref.read(settingsProvider).autoBackupFolder.isEmpty &&
+        !await _pickAutoBackupFolder()) {
+      return;
+    }
+    if (!mounted) return;
+    ref.read(settingsProvider.notifier).setAutoBackupEnabled(enabled);
+    _checkAutoBackup();
+  }
+
+  /// A backup newly due after a change is saved right away.
+  void _checkAutoBackup() =>
+      unawaited(ref.read(autoBackupRunnerProvider).check());
+
+  String _autoBackupStatusText(AutoBackupStatus status) {
+    final l10n = context.l10n;
+    if (status.running) return l10n.backupAutoRunning;
+    final format = DateFormat.yMMMd(
+      Localizations.localeOf(context).toLanguageTag(),
+    ).add_jm();
+    final last = status.lastSuccess == null
+        ? null
+        : format.format(status.lastSuccess!);
+    final error = switch (status.error) {
+      null => null,
+      AutoBackupStatus.folderUnavailable => l10n.backupAutoFolderUnavailable,
+      final reason => l10n.backupAutoFailed(context.friendlyError(reason)),
+    };
+    if (error == null) return last ?? l10n.backupAutoNever;
+    return last == null
+        ? error
+        : '$error\n${l10n.backupAutoPreviousSuccess(last)}';
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final settings = ref.watch(settingsProvider);
+    final autoBackup = ref.watch(autoBackupStatusProvider);
 
     return MornyeSettingsTheme(
       child: Scaffold(
@@ -516,6 +603,61 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
                       : null,
                   showDivider: false,
                 ),
+              ],
+            ),
+            ...settingsSectionSlivers(
+              title: l10n.backupAutoSectionTitle,
+              children: [
+                SettingsSwitchItem(
+                  key: const ValueKey('backup-auto'),
+                  icon: Icons.schedule,
+                  title: l10n.backupAuto,
+                  subtitle: l10n.backupAutoDescription,
+                  value: settings.autoBackupEnabled,
+                  onChanged: _setAutoBackup,
+                  showDivider: settings.autoBackupEnabled,
+                ),
+                if (settings.autoBackupEnabled) ...[
+                  SettingsItem(
+                    icon: Icons.folder_outlined,
+                    title: l10n.backupAutoFolder,
+                    subtitle: settings.autoBackupFolderLabel.isNotEmpty
+                        ? settings.autoBackupFolderLabel
+                        : settings.autoBackupFolder.isNotEmpty
+                        ? settings.autoBackupFolder
+                        : l10n.backupAutoFolderNotChosen,
+                    onTap: _pickAutoBackupFolder,
+                  ),
+                  SettingsSegmentedRow(
+                    icon: Icons.update,
+                    title: l10n.backupAutoFrequency,
+                    description: l10n.backupAutoFrequencyDescription,
+                    labels: {
+                      autoBackupDaily: l10n.backupAutoDaily,
+                      autoBackupWeekly: l10n.backupAutoWeekly,
+                    },
+                    selected: settings.autoBackupFrequency,
+                    onChanged: (frequency) {
+                      ref
+                          .read(settingsProvider.notifier)
+                          .setAutoBackupFrequency(frequency);
+                      _checkAutoBackup();
+                    },
+                    showDivider: true,
+                  ),
+                  SettingsItem(
+                    key: const ValueKey('backup-auto-status'),
+                    icon: autoBackup.error == null
+                        ? Icons.history
+                        : Icons.error_outline,
+                    title: l10n.backupAutoStatus,
+                    subtitle: _autoBackupStatusText(autoBackup),
+                    trailing: autoBackup.running
+                        ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+                        : null,
+                    showDivider: false,
+                  ),
+                ],
               ],
             ),
             const NavBarSliverSpacer(),

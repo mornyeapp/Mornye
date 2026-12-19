@@ -321,6 +321,30 @@ void main() {
   });
 
   group('scrolling', () {
+    testWidgets('only a row swiped sideways needs a spring controller', (
+      tester,
+    ) async {
+      await pumpList(tester);
+      final springs = find.descendant(
+        of: find.byType(QueueSwipe),
+        matching: find.byWidgetPredicate((widget) {
+          if (widget is! AnimatedBuilder) return false;
+          final animation = widget.animation;
+          return animation is AnimationController &&
+              animation.upperBound == double.infinity;
+        }),
+      );
+      expect(find.byType(QueueSwipe), findsWidgets);
+      expect(springs, findsNothing);
+      await slowDrag(tester, song(4), const Offset(0, -120));
+      expect(springs, findsNothing);
+      final row = tester.element(song(4));
+      await slowDrag(tester, song(4), const Offset(60, 0));
+      expect(springs, findsOneWidget);
+      expect(tester.element(song(4)), same(row));
+      expect(queued, isEmpty);
+    });
+
     testWidgets('a vertical drag scrolls the list', (tester) async {
       await pumpList(tester);
       final before = tester.getTopLeft(song(3)).dy;

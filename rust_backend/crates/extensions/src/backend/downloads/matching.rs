@@ -15,25 +15,30 @@ pub(super) fn probe_result(
     check: &Check<'_>,
 ) -> Result<&'static str, String> {
     let path = text(result, "file_path").to_owned();
+    // Only the file probe can supply a measured duration, never the extension.
+    result["actual_duration"] = Value::Null;
     let file = files
         .resolve_legacy(&path)?
         .open(OpenOptions::new().read(true));
     let mut container = "";
     if let Ok(mut file) = file {
         // Provider labels may disagree with the bytes, which decide the
-        // published suffix. Quality is probed only for FLAC/MP4. Missing
-        // album folders may use tags from any supported container,
-        // including undecoded audio.
+        // published suffix. Probe duration before the planner commits a file.
         container = mornye_core::tags::sniff_container(&mut file).unwrap_or_default();
         let quality = matches!(container, "flac" | "m4a");
         if !container.is_empty() {
             result["actual_container"] = container.into();
         }
         let album = album_pending && text(result, "album").trim().is_empty();
-        if (quality || album)
-            && file.seek(SeekFrom::Start(0)).is_ok()
+        if file.seek(SeekFrom::Start(0)).is_ok()
             && let Ok(metadata) = mornye_core::tags::read_file_metadata(&mut file, &path, "", check)
         {
+            if metadata["isVideo"] != true
+                && metadata["duration_estimated"] != true
+                && metadata["duration"].as_i64().is_some_and(|value| value > 0)
+            {
+                result["actual_duration"] = metadata["duration"].clone();
+            }
             if quality {
                 for key in ["bit_depth", "sample_rate", "audio_codec"] {
                     result[key] = metadata[key].clone();

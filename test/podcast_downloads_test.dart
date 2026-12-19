@@ -121,7 +121,15 @@ void main() {
         final path = request.uri.path;
         final gate = gates[path];
         if (gate != null) await gate.future;
-        if (path.startsWith('/missing')) {
+        if (path.startsWith('/redirect/')) {
+          final remaining = int.parse(request.uri.pathSegments.last);
+          await response.redirect(
+            Uri.parse(
+              remaining == 1 ? '/one.mp3' : '/redirect/${remaining - 1}',
+            ),
+          );
+          return;
+        } else if (path.startsWith('/missing')) {
           response.statusCode = 404;
         } else if (path.startsWith('/page')) {
           response.headers.contentType = ContentType.html;
@@ -189,6 +197,19 @@ void main() {
     await podcastDb.close();
     await progressDb.close();
     if (await root.exists()) await root.delete(recursive: true);
+  });
+
+  test('downloads an enclosure through six redirects', () async {
+    final one = episode('a', '/redirect/6');
+    await database.saveFeed(show, [one], markNew: false);
+    final downloads = make();
+    await downloads.enqueue(one);
+    expect(
+      (await _settled(downloads, one.id)).phase,
+      PodcastDownloadPhase.done,
+    );
+    expect(requests, hasLength(7));
+    expect(await (await downloads.fileFor(one)).readAsBytes(), _audio);
   });
 
   test('downloads to the show folder through a part file', () async {

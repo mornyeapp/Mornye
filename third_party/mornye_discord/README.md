@@ -81,7 +81,14 @@ controls its own fallback presentation. SDK failures cannot interrupt music
 playback. Presence depends on
 Discord's activity privacy settings, connectivity and mobile background limits.
 
-On Android the SDK binds to the Discord app through the activity it was given,
+On Android, Social SDK 1.10 posts synchronous Discord RPC calls to the main
+looper. The host's `DiscordRpcActivity` wraps only the Discord service binding
+and runs the handshake, frames and disconnect in order on one worker. A full
+queue or a 20-second timeout retires the session and drops late replies. An
+in-flight Binder call can still occupy that worker until it returns. Lite
+builds use the normal Flutter activity without the vendor SDK.
+
+The SDK binds to the Discord app through the activity it was given,
 and Android releases that connection when the activity is destroyed, while the
 plugin lives on with the shared Flutter engine. The plugin therefore creates a
 new client for each new activity and has the service send the current song
@@ -96,3 +103,6 @@ the account linked and is repeated every 30 seconds.
 After staging the SDK, run `flutter test integration_test/discord_sdk_test.dart
 -d <device-id>` on an iOS simulator or Android device to test native startup,
 shutdown and restart without linking an account or publishing any activity.
+To test a stalled Discord service on Android without a Discord account, run
+`./gradlew :app:connectedDebugAndroidTest -Pandroid.testInstrumentationRunnerArguments.class=com.zarz.mornye.DiscordRpcBindingTest`
+from `android/` with the SDK staged.

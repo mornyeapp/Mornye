@@ -12,7 +12,8 @@ class ShareIntentService {
   ShareIntentService._internal();
 
   static final RegExp _spotifyUriPattern = RegExp(
-    r'spotify:(track|album|playlist|artist):[a-zA-Z0-9]+',
+    r'spotify:(?:(?:track|album|playlist|artist):[a-zA-Z0-9]+|'
+    r'(?:show|episode):[a-zA-Z0-9]{22}\b)',
   );
   static final RegExp _genericHttpUrlPattern = RegExp(
     "https?://[^\\s<>\\\"']+",

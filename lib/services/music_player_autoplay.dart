@@ -536,6 +536,7 @@ class _MusicAutoplay {
 
   bool get enabled =>
       handler._settings.autoplay &&
+      handler._pendingQueue == null &&
       handler._repeatMode == AudioServiceRepeatMode.none;
 
   int get manualInsertIndex {

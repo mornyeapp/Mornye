@@ -36,6 +36,13 @@ class LocalNetworkAccess {
     await (_pending ??= _request().whenComplete(() => _pending = null));
   }
 
+  /// Whether [target] can be reached without asking: access is allowed, or
+  /// the target is not on the local network. Never shows a prompt.
+  Future<bool> hasAccess(Uri target) async {
+    if (await isGranted()) return true;
+    return !await _isLocalTarget(target);
+  }
+
   /// For settings that open LAN access before any target is known, such as
   /// extension requests to a local media server.
   Future<void> ensureGranted() async {

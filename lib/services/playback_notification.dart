@@ -28,6 +28,10 @@ class PlaybackNotification {
 
   String get favoriteActionLabel => loved ? unfavoriteLabel : favoriteLabel;
 
+  /// Whether [item] is the song this presentation knows to be loved.
+  bool isLoved(MediaItem? item) =>
+      loved && item?.id == mediaId && item?.extras?['source'] == source;
+
   PlaybackNotification withFavorite(MediaItem item, bool loved) =>
       PlaybackNotification(
         mornye: mornye,
@@ -53,7 +57,7 @@ class PlaybackNotification {
     required MediaItem? item,
     bool shuffle = false,
   }) {
-    final current = item?.id == mediaId && item?.extras?['source'] == source;
+    final starred = isLoved(item);
     final playPause = playing ? MediaControl.pause : MediaControl.play;
     final kind = mediaKindOf(item);
     if (!kind.isSong) {
@@ -67,10 +71,10 @@ class PlaybackNotification {
     return [
       MediaControl.custom(
         name: favoriteAction,
-        androidIcon: current && loved
+        androidIcon: starred
             ? 'drawable/ic_notification_star_filled'
             : 'drawable/ic_notification_star',
-        label: current && loved ? unfavoriteLabel : favoriteLabel,
+        label: starred ? unfavoriteLabel : favoriteLabel,
       ),
       mornye
           ? MediaControl.skipToPrevious.copyWith(

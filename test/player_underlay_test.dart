@@ -1,6 +1,8 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 
@@ -31,6 +33,43 @@ void main() {
     expect(picture(tester).allowSnapshotting, isFalse);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'a player picture follows the surface and releases on memory pressure',
+    (tester) async {
+      const surface = MethodChannel('com.zarz.mornye/surface');
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(surface, (_) async => true);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      addTearDown(() {
+        messenger.setMockMethodCallHandler(surface, null);
+        RasterSnapshots.debugReset();
+      });
+      await RasterSnapshots.start();
+      await tester.pumpWidget(
+        const PlayerUnderlay(child: ColoredBox(color: Colors.blue)),
+      );
+      NowPlayingRoute.moving.value = true;
+      await tester.pump();
+      final controller = picture(tester);
+      expect(controller.allowSnapshotting, isTrue);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      expect(controller.allowSnapshotting, isFalse);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      expect(controller.allowSnapshotting, isTrue);
+      tester.binding.handleMemoryPressure();
+      expect(controller.allowSnapshotting, isFalse);
+      MotionHeaderBanner.activeVideoCount.value = 1;
+      MotionHeaderBanner.activeVideoCount.value = 0;
+      expect(controller.allowSnapshotting, isFalse);
+      NowPlayingRoute.moving.value = false;
+      NowPlayingRoute.moving.value = true;
+      expect(controller.allowSnapshotting, isTrue);
+      await tester.pumpWidget(const SizedBox());
+      tester.binding.handleMemoryPressure();
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('a cover that starts or ends its landing takes a new picture', (
     tester,

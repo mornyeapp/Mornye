@@ -213,6 +213,8 @@ impl Link {
     async fn open(device: &Device) -> io::Result<Self> {
         let stream = TcpStream::connect(SocketAddr::new(device.host, device.port)).await?;
         stream.set_nodelay(true)?;
+        // rustls deprecates ring for lacking post-quantum key exchange; still our provider.
+        #[allow(deprecated)]
         let provider = Arc::new(rustls::crypto::ring::default_provider());
         let config = rustls::ClientConfig::builder_with_provider(Arc::clone(&provider))
             .with_safe_default_protocol_versions()

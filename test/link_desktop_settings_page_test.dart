@@ -45,10 +45,14 @@ void main() {
     bool mornye = false,
     bool enabled = true,
     bool pushed = false,
+    bool? trustNetwork,
+    List<String>? trustedSubnets,
   }) async {
     SharedPreferences.setMockInitialValues({
       linkDesktopEnabledKey: enabled,
       linkDesktopNameKey: 'Studio',
+      linkDesktopTrustNetworkKey: ?trustNetwork,
+      linkDesktopTrustedSubnetsKey: ?trustedSubnets,
     });
     tester.view.physicalSize = const Size(1200, 2400);
     tester.view.devicePixelRatio = 1;
@@ -308,6 +312,72 @@ void main() {
     await tester.tap(toggle);
     await tester.pump();
     expect(container.read(settingsProvider).linkHideDisconnectedSongs, isFalse);
+  });
+
+  testWidgets('Trust this network is saved and sent to the server', (
+    tester,
+  ) async {
+    await pumpPage(tester);
+    final toggle = find.byKey(const ValueKey('link-trust-network'));
+    expect(toggle, findsOneWidget);
+    expect(find.text('Trust this network'), findsOneWidget);
+    // Off by default, and the server is told so when it starts.
+    expect(backend.trustNetwork, isFalse);
+    final container = ProviderScope.containerOf(tester.element(toggle));
+    expect(container.read(linkDesktopHostProvider).trustNetwork, isFalse);
+
+    // Turning it on remembers the network the computer is on now.
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await settle(tester);
+    expect(container.read(linkDesktopHostProvider).trustNetwork, isTrue);
+    expect(backend.trustNetwork, isTrue);
+    expect(backend.trustedSubnets, ['192.168.1.0/24']);
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.getBool(linkDesktopTrustNetworkKey), isTrue);
+    expect(prefs.getStringList(linkDesktopTrustedSubnetsKey), [
+      '192.168.1.0/24',
+    ]);
+
+    await tester.tap(toggle);
+    await settle(tester);
+    expect(backend.trustNetwork, isFalse);
+    expect(backend.trustedSubnets, isEmpty);
+    expect(prefs.getBool(linkDesktopTrustNetworkKey), isFalse);
+    expect(prefs.getStringList(linkDesktopTrustedSubnetsKey), isNull);
+
+    // On again on another network, the new one replaces the old.
+    backend.hostSubnets = const ['10.0.0.0/24'];
+    await tester.tap(toggle);
+    await settle(tester);
+    expect(prefs.getStringList(linkDesktopTrustedSubnetsKey), ['10.0.0.0/24']);
+  });
+
+  testWidgets('a saved Trust this network applies when the server starts', (
+    tester,
+  ) async {
+    backend.hostSubnets = const ['10.0.0.0/24'];
+    await pumpPage(
+      tester,
+      trustNetwork: true,
+      trustedSubnets: const ['192.168.1.0/24'],
+    );
+    expect(backend.trustNetwork, isTrue);
+    // The remembered network, not the one the computer is on now.
+    expect(backend.trustedSubnets, ['192.168.1.0/24']);
+    final toggle = find.byKey(const ValueKey('link-trust-network'));
+    final container = ProviderScope.containerOf(tester.element(toggle));
+    expect(container.read(linkDesktopHostProvider).trustNetwork, isTrue);
+  });
+
+  testWidgets('Trust this network without a remembered network stays off', (
+    tester,
+  ) async {
+    await pumpPage(tester, trustNetwork: true);
+    expect(backend.trustNetwork, isFalse);
+    final toggle = find.byKey(const ValueKey('link-trust-network'));
+    final container = ProviderScope.containerOf(tester.element(toggle));
+    expect(container.read(linkDesktopHostProvider).trustNetwork, isFalse);
   });
 
   for (final mornye in [false, true]) {

@@ -385,21 +385,25 @@ Future<void> navigateToAlbum(
   String? albumId,
   String? artistName,
   String? coverUrl,
+  int? previewCacheWidth,
   String? extensionId,
 }) async {
-  if (albumName.trim().isEmpty) {
+  // A song can supply just the ID. Let the album page resolve its title.
+  final hasAlbumId = albumId != null && !_isUnknownResourceId(albumId);
+  if (!hasAlbumId && albumName.trim().isEmpty) {
     _showUnavailable(context, context.l10n.trackAlbum);
     return;
   }
   // Taken before the lookup, so an album card still zooms open after it.
   final card = takeTappedCard();
 
-  if (albumId != null && albumId.isNotEmpty && !_isUnknownResourceId(albumId)) {
+  if (hasAlbumId) {
     _pushAlbumScreen(
       context,
       albumId: albumId,
       albumName: albumName,
       coverUrl: coverUrl,
+      previewCacheWidth: previewCacheWidth,
       extensionId: extensionId,
       card: card,
     );
@@ -453,6 +457,9 @@ Future<void> navigateToAlbum(
       albumId: resolvedId,
       albumName: resolvedName,
       coverUrl: resolvedImage ?? coverUrl,
+      previewCacheWidth: resolvedImage == null || resolvedImage == coverUrl
+          ? previewCacheWidth
+          : null,
       extensionId: resolvedProviderId,
       card: card,
     );
@@ -468,14 +475,14 @@ Future<void> navigateToAlbum(
 /// they do not include album identity. This keeps collection actions generic:
 /// any metadata extension can supply the missing track fields through search.
 Future<void> navigateToTrackAlbum(BuildContext context, Track track) async {
-  final albumName = track.albumName.trim();
+  final albumName = normalizeOptionalString(track.albumName) ?? '';
   final albumId = track.albumId?.trim();
   final hasAlbumId = albumId != null && !_isUnknownResourceId(albumId);
 
   if (albumName.isNotEmpty || hasAlbumId) {
     await navigateToAlbum(
       context,
-      albumName: albumName.isNotEmpty ? albumName : context.l10n.trackAlbum,
+      albumName: albumName,
       albumId: hasAlbumId ? albumId : null,
       artistName: _preferredAlbumArtist(track),
       coverUrl: _albumCover(track),
@@ -517,7 +524,8 @@ Future<void> navigateToTrackAlbum(BuildContext context, Track track) async {
       searchResult?.providerId,
     );
     final resolvedTrack = Track.fromBackendMap(bestMatch, source: providerId);
-    final resolvedAlbumName = resolvedTrack.albumName.trim();
+    final resolvedAlbumName =
+        normalizeOptionalString(resolvedTrack.albumName) ?? '';
     final resolvedAlbumId = resolvedTrack.albumId?.trim();
     final hasResolvedAlbumId =
         resolvedAlbumId != null && !_isUnknownResourceId(resolvedAlbumId);
@@ -528,9 +536,7 @@ Future<void> navigateToTrackAlbum(BuildContext context, Track track) async {
 
     await navigateToAlbum(
       context,
-      albumName: resolvedAlbumName.isNotEmpty
-          ? resolvedAlbumName
-          : context.l10n.trackAlbum,
+      albumName: resolvedAlbumName,
       albumId: hasResolvedAlbumId ? resolvedAlbumId : null,
       artistName: _preferredAlbumArtist(resolvedTrack),
       coverUrl: resolvedTrack.coverUrl ?? _albumCover(track),
@@ -587,6 +593,7 @@ void _pushAlbumScreen(
   required String albumId,
   required String albumName,
   String? coverUrl,
+  int? previewCacheWidth,
   String? extensionId,
   TappedCard? card,
 }) {
@@ -601,6 +608,7 @@ void _pushAlbumScreen(
             albumId: albumId,
             albumName: albumName,
             coverUrl: coverUrl,
+            previewCacheWidth: previewCacheWidth,
           )
         : AlbumScreen(
             albumId: albumId,

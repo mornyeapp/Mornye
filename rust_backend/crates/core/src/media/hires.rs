@@ -29,7 +29,7 @@ mod evidence;
 pub(crate) mod fft;
 mod inspect;
 mod replacement;
-pub use inspect::{Inspection, inspect_file};
+pub use inspect::{Inspection, inspect_file, verify_flac_audio};
 pub use replacement::replacement_preserves_audio;
 #[cfg(test)]
 mod reference;

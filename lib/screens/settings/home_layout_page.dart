@@ -81,26 +81,35 @@ class HomeLayoutPage extends ConsumerWidget {
     final l10n = context.l10n;
     final theme = Theme.of(context);
     final mornye = context.isMornye;
-    final settings = ref.watch(settingsProvider);
+    // Visibility belongs to each row. Only the order and available sections
+    // change the list itself.
+    final (order, radio) = ref.watch(
+      settingsProvider.select((s) => (s.homeLayout.order, s.showRadioTab)),
+    );
     final player = ref.watch(playerUiEnabledProvider);
     bool available(HomeSection section) => section.availableIn(
       mornye: mornye,
       player: player,
-      radio: settings.showRadioTab,
+      radio: radio,
       desktop: isDesktopPlatform,
       ios: defaultTargetPlatform == TargetPlatform.iOS,
     );
-    final sections = settings.homeLayout.sections.where(available).toList();
+    final ordered = HomeLayout(order: order).sections;
+    final sections = ordered.where(available).toList();
     final side = wideListInset(context);
     final form = MornyeSettingsForm.of(context);
+    // The reorderable list asks for its rows again on pointer down and drag
+    // updates. Reuse them until the page supplies a new order or layout.
+    final rows = List<_SectionRow?>.filled(sections.length, null);
     final list = SliverReorderableList(
       proxyDecorator: priorityDragProxy(context),
       itemCount: sections.length,
       onReorderItem: (from, to) => _reorder(ref, available, from, to),
       itemBuilder: (context, index) {
         final section = sections[index];
-        return _SectionRow(
+        return rows[index] ??= _SectionRow(
           key: ValueKey(section),
+          section: section,
           form: form,
           index: index,
           first: index == 0,
@@ -112,10 +121,6 @@ class HomeLayoutPage extends ConsumerWidget {
             section,
             pinsApart: available(HomeSection.pins),
           ),
-          shown: settings.homeShows(section),
-          onShown: (shown) => ref
-              .read(settingsProvider.notifier)
-              .setHomeSectionVisible(section, shown),
         );
       },
     );
@@ -195,9 +200,10 @@ class HomeLayoutPage extends ConsumerWidget {
 /// A section as one row of the connected list: its switch, and a handle to
 /// drag it by. A long press anywhere on the row drags it too. In the
 /// desktop form it is a checkbox row with a small handle.
-class _SectionRow extends StatelessWidget {
+class _SectionRow extends ConsumerWidget {
   const _SectionRow({
     super.key,
+    required this.section,
     required this.form,
     required this.index,
     required this.first,
@@ -205,9 +211,9 @@ class _SectionRow extends StatelessWidget {
     required this.icon,
     required this.title,
     required this.subtitle,
-    required this.shown,
-    required this.onShown,
   });
+
+  final HomeSection section;
 
   /// Passed in, since the drag proxy builds outside the form's scope.
   final bool form;
@@ -217,11 +223,16 @@ class _SectionRow extends StatelessWidget {
   final IconData icon;
   final String title;
   final String subtitle;
-  final bool shown;
-  final ValueChanged<bool> onShown;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = ref.watch(
+      settingsProvider.select((s) => s.homeShows(section)),
+    );
+    void onShown(bool visible) => ref
+        .read(settingsProvider.notifier)
+        .setHomeSectionVisible(section, visible);
+
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     if (form) {

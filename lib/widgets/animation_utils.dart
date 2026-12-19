@@ -820,6 +820,32 @@ class _CollectionHeaderSkeleton extends StatelessWidget {
 class CollectionHeaderSkeletonRows {
   const CollectionHeaderSkeletonRows._();
 
+  /// Reserve one line of the expanded title so its arrival leaves the
+  /// cover at the same height.
+  static Widget title(BuildContext context) {
+    final fontSize = isDesktopPlatform
+        ? (context.isMornye ? 26.0 : 28.0)
+        : (context.isMornye ? 22.0 : 24.0);
+    final size = MediaQuery.textScalerOf(context).scale(fontSize);
+    return SizedBox(
+      height: (size * 1.2).roundToDouble(),
+      child: Align(
+        widthFactor: 1,
+        alignment: isDesktopPlatform
+            ? AlignmentDirectional.centerStart
+            : Alignment.center,
+        child: ShimmerLoading(
+          child: SkeletonBox(
+            key: const ValueKey('collection-title-skeleton'),
+            width: 210,
+            height: size,
+            borderRadius: 6,
+          ),
+        ),
+      ),
+    );
+  }
+
   static Widget subtitle(BuildContext context) => ShimmerLoading(
     child: SkeletonBox(
       width: 140,

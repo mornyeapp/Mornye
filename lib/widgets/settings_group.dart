@@ -267,19 +267,26 @@ class _ConnectedRowsScope extends InheritedWidget {
   bool updateShouldNotify(_ConnectedRowsScope oldWidget) => false;
 }
 
-/// Marks each row of a computer's group box, telling it whether to drop its
-/// own divider.
+/// The group's divider and ink shape for a row at its edge.
 class _GroupRowScope extends InheritedWidget {
-  const _GroupRowScope({required this.hidesDivider, required super.child});
+  const _GroupRowScope({
+    this.hidesDivider = false,
+    this.inkRadius,
+    required super.child,
+  });
 
   final bool hidesDivider;
+  final BorderRadius? inkRadius;
 
   @override
   bool updateShouldNotify(_GroupRowScope oldWidget) =>
-      hidesDivider != oldWidget.hidesDivider;
+      hidesDivider != oldWidget.hidesDivider ||
+      inkRadius != oldWidget.inkRadius;
 }
 
 class SettingsGroup extends StatelessWidget {
+  static const _mornyeCorner = Radius.circular(28);
+
   final List<Widget> children;
   final EdgeInsetsGeometry? margin;
   final bool glass;
@@ -307,18 +314,18 @@ class SettingsGroup extends StatelessWidget {
 
     final decoration = BoxDecoration(
       color: cardColor,
-      borderRadius: BorderRadius.circular(
-        context.isMornye ? 28 : context.tokens.radiusCard,
-      ),
+      borderRadius: context.isMornye
+          ? const BorderRadius.all(_mornyeCorner)
+          : BorderRadius.circular(context.tokens.radiusCard),
       border: context.isMornye
           ? null
           : Border.all(
               color: colorScheme.outlineVariant.withValues(alpha: 0.5),
             ),
     );
-    final child = Material(
+    Widget content(List<Widget> rows) => Material(
       color: Colors.transparent,
-      child: Column(mainAxisSize: MainAxisSize.min, children: children),
+      child: Column(mainAxisSize: MainAxisSize.min, children: rows),
     );
     // Explicit caller margin wins as-is. Otherwise center on wide surfaces
     // using the incoming constraint (not screen width) so groups nested in an
@@ -385,7 +392,9 @@ class SettingsGroup extends StatelessWidget {
     if (glass && context.isMornye) {
       // Groups scroll over the opaque page color, where a backdrop pass
       // filters a flat color; keep the glass tint and rim without it.
-      return inset(MornyeGlassPanel(samplesBackdrop: false, child: child));
+      return inset(
+        MornyeGlassPanel(samplesBackdrop: false, child: content(children)),
+      );
     }
 
     final expressive = materialExpressiveEnabled(context);
@@ -430,19 +439,50 @@ class SettingsGroup extends StatelessWidget {
             color: cardColor,
             padding: EdgeInsets.zero,
             borderRadius: context.tokens.borderRadiusCard,
-            child: child,
+            child: content(children),
           ),
         ),
       );
     }
 
+    // Only a tap can reach the corners of a plain navigation group. Round
+    // the ink at the ends instead of clipping every row on every scroll.
+    // Search highlights and custom controls can paint to the edges.
+    final inkOnly =
+        context.isMornye &&
+        !MornyeSettingsForm.of(context) &&
+        _SettingsSearchHighlightInherited.maybeOf(context) == null &&
+        children.every(
+          (row) =>
+              row is SettingsItem &&
+              row.titleTrailing == null &&
+              row.trailing == null &&
+              row.footer == null,
+        );
     return inset(
       Container(
         decoration: decoration,
-        clipBehavior: Clip.antiAlias,
-        child: child,
+        clipBehavior: inkOnly ? Clip.none : Clip.antiAlias,
+        child: content(inkOnly ? _roundedInk() : children),
       ),
     );
+  }
+
+  List<Widget> _roundedInk() {
+    final last = children.length - 1;
+    return [
+      for (final (index, row) in children.indexed)
+        if (index == 0 || index == last)
+          _GroupRowScope(
+            inkRadius: BorderRadius.vertical(
+              top: index == 0 ? _mornyeCorner : Radius.zero,
+              bottom: index == last ? _mornyeCorner : Radius.zero,
+            ),
+            child: row,
+          )
+        else
+          row,
+    ];
   }
 }
 
@@ -725,6 +765,9 @@ class SettingsItem extends StatelessWidget {
           inMutuallyExclusiveGroup: selected != null,
           child: InkWell(
             onTap: onTap,
+            borderRadius: context
+                .dependOnInheritedWidgetOfExactType<_GroupRowScope>()
+                ?.inkRadius,
             splashColor: colorScheme.primary.withValues(alpha: 0.12),
             highlightColor: context.isMornye
                 ? MornyeTheme.controlFill(context)
@@ -826,6 +869,10 @@ class SettingsItem extends StatelessWidget {
           ),
       ],
     );
+    // Only pages opened from search need a stateful highlight target.
+    if (_SettingsSearchHighlightInherited.maybeOf(context) == null) {
+      return content;
+    }
     return SettingsSearchTarget(label: title, child: content);
   }
 }

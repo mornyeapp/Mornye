@@ -5,6 +5,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -21,13 +22,14 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
+import 'package:mornye/widgets/mornye_motion_glass.dart';
 
 import 'performance_probe.dart';
 
 void main() {
   final binding = PerformanceTestBinding.ensureInitialized();
   const focused = bool.fromEnvironment('MORNYE_GLASS_FOCUS');
-  for (final clarity in focused ? [0.6, 1.0] : [0.0, 0.1, 0.6, 1.0]) {
+  for (final clarity in focused ? [0.75, 1.0] : [0.0, 0.1, 0.6, 0.75, 1.0]) {
     testWidgets('Mornye real rendering at clarity $clarity', (tester) async {
       final probe = PerformanceProbe(
         binding,
@@ -43,6 +45,9 @@ void main() {
       await tester.pumpWidget(fixture.app(clarity));
       await tester.runAsync(() async {
         await LiquidGlassWidgets.initialize(enablePerformanceMonitor: false);
+        if (ui.ImageFilter.isShaderFilterSupported) {
+          await MornyeMotionGlass.prepare();
+        }
         await ui.FragmentProgram.fromAsset(
           'assets/shaders/mornye_selection_mask.frag',
         );
@@ -51,6 +56,7 @@ void main() {
       expect(find.byType(MornyeBottomBar), findsOneWidget);
       expect(find.byType(MiniPlayer), findsOneWidget);
       final player = tester.state(find.byType(MiniPlayer));
+      final backdrops = <String, Object>{};
 
       for (final compact in [false, true]) {
         // Returning to the top expands production chrome, including during a
@@ -58,6 +64,7 @@ void main() {
         fixture.scroll.jumpTo(300);
         fixture.chrome.value = compact;
         await probe.wait(const Duration(milliseconds: 450));
+        backdrops[compact ? 'compact' : 'expanded'] = _backdropGroups(binding);
         await probe.measure(
           compact ? 'compact_scroll' : 'full_scroll',
           () async {
@@ -146,6 +153,8 @@ void main() {
         metadata: {
           'glass_clarity': clarity,
           'glass_level': 'liquid',
+          'shader_filters_supported': ui.ImageFilter.isShaderFilterSupported,
+          'resting_backdrop_filters': backdrops,
           'focused': focused,
           'tracks': 2000,
           'unique_local_covers': fixture.covers.length,
@@ -155,6 +164,40 @@ void main() {
       );
     });
   }
+}
+
+Map<String, int> _backdropGroups(PerformanceTestBinding binding) {
+  final keys = <BackdropKey>{};
+  var filters = 0;
+  var unshared = 0;
+  void visit(Layer layer) {
+    if (layer is BackdropFilterLayer) {
+      filters++;
+      if (layer.backdropKey case final key?) {
+        keys.add(key);
+      } else {
+        unshared++;
+      }
+    }
+    if (layer is ContainerLayer) {
+      for (
+        var child = layer.firstChild;
+        child != null;
+        child = child.nextSibling
+      ) {
+        visit(child);
+      }
+    }
+  }
+
+  // Profile builds expose the retained layer, while debugLayer is debug-only.
+  // ignore: invalid_use_of_protected_member
+  if (binding.renderViews.first.layer case final root?) visit(root);
+  return {
+    'filter_layers': filters,
+    'backdrop_keys': keys.length,
+    'unshared': unshared,
+  };
 }
 
 class _BenchmarkSettings extends SettingsNotifier {

@@ -388,16 +388,18 @@ void main() {
   testWidgets('full-bleed artwork fades without an offscreen mask', (
     tester,
   ) async {
-    Widget background({required bool artwork}) => Directionality(
-      textDirection: TextDirection.ltr,
-      child: side(
-        overlay,
-        MornyePlayerBackground(
-          artUri: null,
-          artwork: artwork ? _artwork : null,
-        ),
-      ),
-    );
+    Widget background({required bool artwork, double immersion = 0}) =>
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: side(
+            overlay,
+            MornyePlayerBackground(
+              artUri: null,
+              artwork: artwork ? _artwork : null,
+              immersion: immersion,
+            ),
+          ),
+        );
     final fade = find.descendant(
       of: find.byType(MornyePlayerBackground),
       matching: find.byType(CustomPaint),
@@ -406,6 +408,13 @@ void main() {
     await tester.pumpWidget(background(artwork: true));
     expect(find.byType(ShaderMask), findsNothing);
     expect(tester.layers.whereType<ShaderMaskLayer>(), isEmpty);
+    expect(tester.renderObject(fade), paintsExactlyCountTimes(#saveLayer, 0));
+
+    await tester.pumpWidget(background(artwork: true, immersion: 0.5));
+    expect(
+      find.ancestor(of: fade, matching: find.byType(Opacity)),
+      findsNothing,
+    );
     expect(tester.renderObject(fade), paintsExactlyCountTimes(#saveLayer, 0));
 
     // Only the tilted gradient of the lyrics transition needs a layer.

@@ -92,6 +92,7 @@ import UniformTypeIdentifiers
     /// Library scans and similar user-started work, by kind. Separate from
     /// downloads so ending one never drops the other's assertion.
     private var backgroundWorkTasks: [String: UIBackgroundTaskIdentifier] = [:]
+    private var libraryBatches: [String: LibraryBatchTask] = [:]
 
     /// Strong reference to the in-flight ASWebAuthenticationSession; the
     /// session is deallocated (and its sheet dismissed) without it.
@@ -379,15 +380,40 @@ import UniformTypeIdentifiers
             result(nil)
             return
         case "startBackgroundWork":
-            let kind = (call.arguments as? [String: Any])?["kind"] as? String ?? ""
+            let args = call.arguments as? [String: Any]
+            let kind = args?["kind"] as? String ?? ""
+            #if compiler(>=6.2)
+            if #available(iOS 26.0, *), kind.hasPrefix("batch_"),
+               let title = args?["title"] as? String,
+               let batch = LibraryBatchTask(title: title, onCancel: { [weak self] in
+                   self?.libraryBatches.removeValue(forKey: kind)
+                   self?.backendChannel?.invokeMethod("iosBatchExpired", arguments: kind)
+               }) {
+                libraryBatches[kind] = batch
+                result(true)
+                return
+            }
+            #endif
             beginBackgroundWorkTask(kind: kind)
-            result(true)
+            result(!kind.hasPrefix("batch_"))
             return
         case "updateBackgroundWork":
-            result(nil)
+            #if compiler(>=6.2)
+            if let args = call.arguments as? [String: Any],
+               let kind = args["kind"] as? String, let batch = libraryBatches[kind] {
+                batch.update(percent: args["progress"] as? Int ?? 0, subtitle: args["text"] as? String ?? "")
+                result(true)
+                return
+            }
+            #endif
+            result(false)
             return
         case "stopBackgroundWork":
-            let kind = (call.arguments as? [String: Any])?["kind"] as? String ?? ""
+            let args = call.arguments as? [String: Any]
+            let kind = args?["kind"] as? String ?? ""
+            #if compiler(>=6.2)
+            libraryBatches.removeValue(forKey: kind)?.finish(success: args?["success"] as? Bool ?? true)
+            #endif
             endBackgroundWorkTask(kind: kind)
             result(nil)
             return

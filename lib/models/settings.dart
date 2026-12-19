@@ -10,6 +10,8 @@ part 'settings.g.dart';
 
 enum StartupTab { home, search, library, radio }
 
+enum LockScreenLyricsPreference { original, romanization, translation }
+
 /// A saved Home layout, or the shipped one when there is none to read.
 HomeLayout homeLayoutFromJson(Object? value) => value is Map
     ? HomeLayout.fromJson(Map<String, dynamic>.from(value))
@@ -157,8 +159,22 @@ const librarySortModes = [
   'genre-desc',
 ];
 
+/// Additional orders that only make sense for individual songs.
+const librarySongColumnSortModes = [
+  'duration-asc',
+  'duration-desc',
+  'quality-asc',
+  'quality-desc',
+  'favorite-asc',
+  'favorite-desc',
+];
+
 String librarySortModeFromJson(Object? value) =>
-    value is String && librarySortModes.contains(value) ? value : 'latest';
+    value is String &&
+        (librarySortModes.contains(value) ||
+            librarySongColumnSortModes.contains(value))
+    ? value
+    : 'latest';
 
 String libraryAlbumSortModeFromJson(Object? value) =>
     const [
@@ -208,6 +224,7 @@ class AppSettings {
   final String downloadTreeUri; // SAF persistable tree URI
   final bool autoFallback;
   final bool embedMetadata;
+  final List<String> excludedDownloadTags;
 
   /// Maximum width or height of remotely fetched artwork before embedding.
   /// Zero preserves the provider's original image.
@@ -257,6 +274,10 @@ class AppSettings {
   @JsonKey(unknownEnumValue: AutoMixMatching.standard)
   final AutoMixMatching autoMixMatching;
 
+  /// The next track of the same album follows without a mix, gapless when
+  /// [gaplessPlayback] is on.
+  final bool autoMixAlbumsStraight;
+
   /// Playback speed for every song, from [minPlaybackSpeed] to
   /// [maxPlaybackSpeed]; 1 is normal.
   @JsonKey(fromJson: playbackSpeedFromJson)
@@ -303,6 +324,21 @@ class AppSettings {
 
   /// The name [podcastFolder] is shown by.
   final String podcastFolderLabel;
+
+  /// Save a backup to [autoBackupFolder] when one is due.
+  final bool autoBackupEnabled;
+
+  /// How often an automatic backup is due: `daily` or `weekly`.
+  final String autoBackupFrequency;
+
+  /// Where automatic backups go: a folder path or an Android storage tree.
+  final String autoBackupFolder;
+
+  /// The name [autoBackupFolder] is shown by.
+  final String autoBackupFolderLabel;
+
+  /// The iOS security-scoped bookmark of [autoBackupFolder].
+  final String autoBackupFolderBookmark;
   AutoMixOptions get autoMixOptions => AutoMixOptions(
     durationSeconds: autoMixDuration,
     effect: autoMixEffect,
@@ -349,6 +385,13 @@ class AppSettings {
   /// exclusive output keeps every song on libmpv. Applies from the next
   /// song.
   final bool windowsDolbyEngine;
+
+  /// Windows: how loud the Dolby decoders play Dolby songs. 'match' plays
+  /// them near -14 LUFS like most music (E-AC-3 in Portable -14 mode, AC-4
+  /// at a -14 output level); 'homeTheater' keeps Dolby's -31 LUFS home
+  /// theater reference with the full dynamic range. A change reloads the
+  /// Dolby song that is playing.
+  final String windowsDolbyLoudness;
 
   /// Adding a song already coming up in the queue moves that entry instead
   /// of queueing a second copy. The current and played entries stay.
@@ -529,6 +572,10 @@ class AppSettings {
   /// Show the line being sung in place of the song title on the lock screen.
   final bool lockScreenLyrics;
 
+  /// Which saved text to show, falling back to the original on each line.
+  @JsonKey(unknownEnumValue: LockScreenLyricsPreference.original)
+  final LockScreenLyricsPreference lockScreenLyricsPreference;
+
   /// The lock screen line takes the artist's place and the title stays.
   final bool lockScreenLyricsKeepTitle;
 
@@ -702,6 +749,7 @@ class AppSettings {
     this.downloadTreeUri = '',
     this.autoFallback = true,
     this.embedMetadata = true,
+    this.excludedDownloadTags = const [],
     this.embeddedCoverMaxDimension = 0,
     this.artistTagMode = artistTagModeJoined,
     this.metadataSeparators = const MetadataSeparators(),
@@ -726,6 +774,7 @@ class AppSettings {
     this.autoMixEcho = false,
     this.autoMixLowPass = false,
     this.autoMixMatching = AutoMixMatching.standard,
+    this.autoMixAlbumsStraight = true,
     this.playbackSpeed = 1,
     this.playbackKeepPitch = true,
     this.playbackPitch = 0,
@@ -739,6 +788,11 @@ class AppSettings {
     this.podcastRemovePlayedDownloads = true,
     this.podcastFolder = '',
     this.podcastFolderLabel = '',
+    this.autoBackupEnabled = false,
+    this.autoBackupFrequency = 'daily',
+    this.autoBackupFolder = '',
+    this.autoBackupFolderLabel = '',
+    this.autoBackupFolderBookmark = '',
     this.discordRichPresenceEnabled = false,
     this.usbBitPerfect = false,
     this.usbDirect = false,
@@ -751,6 +805,7 @@ class AppSettings {
     this.skipSilence = false,
     this.spatialAudio = true,
     this.windowsDolbyEngine = true,
+    this.windowsDolbyLoudness = 'match',
     this.queueNoDuplicates = false,
     this.queueLocked = false,
     this.exclusiveOutput = false,
@@ -829,6 +884,7 @@ class AppSettings {
     this.lyricsMode = 'embed',
     this.keepScreenOnLyrics = true,
     this.lockScreenLyrics = false,
+    this.lockScreenLyricsPreference = LockScreenLyricsPreference.original,
     this.lockScreenLyricsKeepTitle = false,
     this.lockScreenLyricsInNotification = false,
     this.lockScreenLyricsInWidget = false,
@@ -949,6 +1005,7 @@ class AppSettings {
     String? downloadTreeUri,
     bool? autoFallback,
     bool? embedMetadata,
+    List<String>? excludedDownloadTags,
     int? embeddedCoverMaxDimension,
     String? artistTagMode,
     MetadataSeparators? metadataSeparators,
@@ -973,6 +1030,7 @@ class AppSettings {
     bool? autoMixEcho,
     bool? autoMixLowPass,
     AutoMixMatching? autoMixMatching,
+    bool? autoMixAlbumsStraight,
     double? playbackSpeed,
     bool? playbackKeepPitch,
     double? playbackPitch,
@@ -986,6 +1044,11 @@ class AppSettings {
     bool? podcastRemovePlayedDownloads,
     String? podcastFolder,
     String? podcastFolderLabel,
+    bool? autoBackupEnabled,
+    String? autoBackupFrequency,
+    String? autoBackupFolder,
+    String? autoBackupFolderLabel,
+    String? autoBackupFolderBookmark,
     bool? discordRichPresenceEnabled,
     bool? usbBitPerfect,
     bool? usbDirect,
@@ -998,6 +1061,7 @@ class AppSettings {
     bool? skipSilence,
     bool? spatialAudio,
     bool? windowsDolbyEngine,
+    String? windowsDolbyLoudness,
     bool? queueNoDuplicates,
     bool? queueLocked,
     bool? exclusiveOutput,
@@ -1074,6 +1138,7 @@ class AppSettings {
     String? lyricsMode,
     bool? keepScreenOnLyrics,
     bool? lockScreenLyrics,
+    LockScreenLyricsPreference? lockScreenLyricsPreference,
     bool? lockScreenLyricsKeepTitle,
     bool? lockScreenLyricsInNotification,
     bool? lockScreenLyricsInWidget,
@@ -1154,6 +1219,7 @@ class AppSettings {
       downloadTreeUri: downloadTreeUri ?? this.downloadTreeUri,
       autoFallback: autoFallback ?? this.autoFallback,
       embedMetadata: embedMetadata ?? this.embedMetadata,
+      excludedDownloadTags: excludedDownloadTags ?? this.excludedDownloadTags,
       embeddedCoverMaxDimension:
           embeddedCoverMaxDimension ?? this.embeddedCoverMaxDimension,
       artistTagMode: artistTagMode ?? this.artistTagMode,
@@ -1185,6 +1251,8 @@ class AppSettings {
       autoMixEcho: autoMixEcho ?? this.autoMixEcho,
       autoMixLowPass: autoMixLowPass ?? this.autoMixLowPass,
       autoMixMatching: autoMixMatching ?? this.autoMixMatching,
+      autoMixAlbumsStraight:
+          autoMixAlbumsStraight ?? this.autoMixAlbumsStraight,
       playbackSpeed: playbackSpeed ?? this.playbackSpeed,
       playbackKeepPitch: playbackKeepPitch ?? this.playbackKeepPitch,
       playbackPitch: playbackPitch ?? this.playbackPitch,
@@ -1200,6 +1268,13 @@ class AppSettings {
           podcastRemovePlayedDownloads ?? this.podcastRemovePlayedDownloads,
       podcastFolder: podcastFolder ?? this.podcastFolder,
       podcastFolderLabel: podcastFolderLabel ?? this.podcastFolderLabel,
+      autoBackupEnabled: autoBackupEnabled ?? this.autoBackupEnabled,
+      autoBackupFrequency: autoBackupFrequency ?? this.autoBackupFrequency,
+      autoBackupFolder: autoBackupFolder ?? this.autoBackupFolder,
+      autoBackupFolderLabel:
+          autoBackupFolderLabel ?? this.autoBackupFolderLabel,
+      autoBackupFolderBookmark:
+          autoBackupFolderBookmark ?? this.autoBackupFolderBookmark,
       discordRichPresenceEnabled:
           discordRichPresenceEnabled ?? this.discordRichPresenceEnabled,
       usbBitPerfect: usbBitPerfect ?? this.usbBitPerfect,
@@ -1213,6 +1288,7 @@ class AppSettings {
       skipSilence: skipSilence ?? this.skipSilence,
       spatialAudio: spatialAudio ?? this.spatialAudio,
       windowsDolbyEngine: windowsDolbyEngine ?? this.windowsDolbyEngine,
+      windowsDolbyLoudness: windowsDolbyLoudness ?? this.windowsDolbyLoudness,
       queueNoDuplicates: queueNoDuplicates ?? this.queueNoDuplicates,
       queueLocked: queueLocked ?? this.queueLocked,
       exclusiveOutput: exclusiveOutput ?? this.exclusiveOutput,
@@ -1313,6 +1389,8 @@ class AppSettings {
       lyricsMode: lyricsMode ?? this.lyricsMode,
       keepScreenOnLyrics: keepScreenOnLyrics ?? this.keepScreenOnLyrics,
       lockScreenLyrics: lockScreenLyrics ?? this.lockScreenLyrics,
+      lockScreenLyricsPreference:
+          lockScreenLyricsPreference ?? this.lockScreenLyricsPreference,
       lockScreenLyricsKeepTitle:
           lockScreenLyricsKeepTitle ?? this.lockScreenLyricsKeepTitle,
       lockScreenLyricsInNotification:

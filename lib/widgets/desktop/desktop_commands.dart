@@ -1,16 +1,21 @@
 import 'dart:async';
+import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/linux_global_shortcuts.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
+import 'package:mornye/widgets/desktop/desktop_window.dart';
 
 export 'package:mornye/widgets/desktop/desktop_inspector.dart'
     show DesktopInspectorPanel, toggleDesktopInspector;
+
+part 'desktop_bindings.dart';
 
 /// App-wide desktop commands. Each one has one keyboard shortcut, mirrored in
 /// the macOS menu bar and named in the tooltip of the control that runs it.
@@ -22,6 +27,8 @@ enum DesktopCommand {
   previous,
   volumeUp,
   volumeDown,
+  shuffle,
+  repeat,
   search,
   settings,
   back,
@@ -84,6 +91,16 @@ SingleActivator? desktopCommandShortcut(
   DesktopCommand command, [
   TargetPlatform? platform,
 ]) {
+  if (desktopBindings._local.containsKey(command)) {
+    return desktopBindings._local[command];
+  }
+  return defaultDesktopShortcut(command, platform);
+}
+
+SingleActivator? defaultDesktopShortcut(
+  DesktopCommand command, [
+  TargetPlatform? platform,
+]) {
   final target = platform ?? defaultTargetPlatform;
   return switch (command) {
     DesktopCommand.openAudioFiles => _primary(LogicalKeyboardKey.keyO, target),
@@ -97,6 +114,7 @@ SingleActivator? desktopCommandShortcut(
     DesktopCommand.previous => _primary(LogicalKeyboardKey.arrowLeft, target),
     DesktopCommand.volumeUp => _primary(LogicalKeyboardKey.arrowUp, target),
     DesktopCommand.volumeDown => _primary(LogicalKeyboardKey.arrowDown, target),
+    DesktopCommand.shuffle || DesktopCommand.repeat => null,
     DesktopCommand.search => _primary(LogicalKeyboardKey.keyF, target),
     DesktopCommand.settings => _primary(LogicalKeyboardKey.comma, target),
     DesktopCommand.back => _primary(LogicalKeyboardKey.bracketLeft, target),
@@ -161,8 +179,18 @@ List<SingleActivator> desktopCommandShortcuts(
   TargetPlatform? platform,
 ]) {
   final target = platform ?? defaultTargetPlatform;
+  if (desktopBindings._local.containsKey(command)) {
+    return [?desktopCommandShortcut(command, target)];
+  }
+  return _defaultCommandShortcuts(command, target);
+}
+
+List<SingleActivator> _defaultCommandShortcuts(
+  DesktopCommand command,
+  TargetPlatform target,
+) {
   return [
-    ?desktopCommandShortcut(command, target),
+    ?defaultDesktopShortcut(command, target),
     if (command == DesktopCommand.fullScreen && _usesCommandKey(target))
       const SingleActivator(LogicalKeyboardKey.f11),
     // The Back and Forward keys of Windows and Linux keyboards. Mouse side
@@ -234,6 +262,7 @@ String desktopTooltip(
   DesktopCommand command,
 ) {
   if (!isDesktopPlatform) return label;
+  context.dependOnInheritedWidgetOfExactType<DesktopBindingsScope>();
   final activator = desktopCommandShortcut(command);
   if (activator == null) return label;
   return context.l10n.desktopShortcutTooltip(

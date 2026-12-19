@@ -6,11 +6,13 @@ import 'package:mornye/utils/logger.dart';
 class AppCrashService {
   static Future<void> recordRuntimeError(
     Object error,
-    StackTrace? stack,
-  ) async {
+    StackTrace? stack, {
+    bool handled = false,
+  }) async {
     try {
       final entries = LogBuffer().entries;
       await PlatformBridge.recordAppRuntimeError(
+        handled: handled,
         error: redactDiagnosticText(error.toString()),
         stack: redactDiagnosticText(stack?.toString() ?? ''),
         logs: formatLogEntries(

@@ -26,10 +26,6 @@ import 'package:mornye/widgets/settings_group.dart';
 /// The username third-party Subsonic apps enter; the server accepts any.
 const linkSubsonicUsername = 'mornye';
 
-/// The security code grouped for reading: `1a2b 3c4d`.
-String _groupedCode(String code) =>
-    code.length == 8 ? '${code.substring(0, 4)} ${code.substring(4)}' : code;
-
 /// Desktop settings for Mornye Link: share the Library with the phone app,
 /// pair phones, remove them, follow the songs copied with them and mint
 /// keys for other Subsonic apps.
@@ -110,6 +106,17 @@ class LinkDesktopSettingsPage extends ConsumerWidget {
                 context,
                 ref,
                 host,
+                pairing: [
+                  SettingsSwitchItem(
+                    key: const ValueKey('link-trust-network'),
+                    icon: Icons.wifi_lock,
+                    title: l10n.linkDesktopTrustNetworkTitle,
+                    subtitle: l10n.linkDesktopTrustNetworkSubtitle,
+                    value: host.trustNetwork,
+                    onChanged: (trust) =>
+                        unawaited(notifier.setTrustNetwork(trust)),
+                  ),
+                ],
                 more: [
                   SettingsSwitchItem(
                     key: const ValueKey('link-hide-disconnected'),
@@ -237,7 +244,7 @@ List<Widget> linkHostInfoRows(
             ? l10n.linkPhoneHostSecurityCodeHint
             : l10n.linkDesktopSecurityCodeHint,
         trailing: Text(
-          _groupedCode(server.shortFingerprint),
+          linkGroupedCode(server.shortFingerprint),
           style: Theme.of(context).textTheme.bodyLarge?.copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
@@ -255,13 +262,15 @@ List<Widget> linkHostInfoRows(
 }
 
 /// The paired phones on a Link host page: Pair a phone while the server
-/// runs, then each phone with Remove and the rows in [more], or a note that
-/// none is paired. [phone] words them for a phone shared with other phones.
+/// runs and the rows in [pairing], then each phone with Remove and the rows
+/// in [more], or a note that none is paired. [phone] words them for a phone
+/// shared with other phones.
 List<Widget> linkHostPhoneRows(
   BuildContext context,
   WidgetRef ref,
   LinkDesktopHostState host, {
   bool phone = false,
+  List<Widget> pairing = const [],
   List<Widget> more = const [],
 }) {
   final l10n = context.l10n;
@@ -281,6 +290,7 @@ List<Widget> linkHostPhoneRows(
             : l10n.linkDesktopPairPhoneSubtitle,
         onTap: () => unawaited(linkHostPair(context, ref, phone: phone)),
       ),
+    ...pairing,
     if (phones.isEmpty)
       SettingsItem(title: l10n.linkDesktopNoDevices, showDivider: false)
     else ...[
@@ -562,7 +572,7 @@ class _LinkDesktopPairingDialogState extends State<LinkDesktopPairingDialog> {
             (widget.phone
                 ? l10n.linkPhoneHostPairCheckCode
                 : l10n.linkDesktopPairCheckCode)(
-              _groupedCode(linkShortFingerprint(widget.window.fingerprint)),
+              linkGroupedCode(linkShortFingerprint(widget.window.fingerprint)),
             ),
           ),
           SizedBox(height: context.tokens.gapSm),

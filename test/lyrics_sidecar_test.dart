@@ -394,6 +394,22 @@ void main() {
       expect(metadata.lyrics.lines.single.translation, 'Hello');
     });
 
+    test('an item without a source clears the previous sidecar', () async {
+      final metadata = controller(
+        lyrics: '',
+        sidecar: _MemorySidecar()
+          ..files[_source] = '[x-mlrc:2]\n[00:01.00]空\n[x-translated:1000:Sky]',
+        saved: [],
+        events: _Events(),
+      );
+      addTearDown(metadata.dispose);
+      await metadata.load(_item);
+      await pumpEventQueue();
+      expect(metadata.lyrics.lines.single.translation, 'Sky');
+      await metadata.load(const MediaItem(id: 'stream', title: 'Station'));
+      expect(metadata.lyrics.isEmpty, isTrue);
+    });
+
     test('shows the .mlrc lyrics of a song without its own', () async {
       final sidecar = _MemorySidecar()
         ..files[_source] =

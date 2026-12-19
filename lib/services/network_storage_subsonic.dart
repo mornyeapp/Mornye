@@ -89,17 +89,26 @@ Uri _subsonicTarget(
   );
 }
 
-Uri _subsonicMediaTarget(NetworkConnection connection, String path) {
+/// The URL of the song or cover at [path]; a song streams at [kbps] at
+/// most (subsonicStreamArguments), 0 for the file as stored.
+Uri _subsonicMediaTarget(
+  NetworkConnection connection,
+  String path, {
+  int kbps = 0,
+}) {
   final segments = networkPath(path).split('/');
   if (segments.length != 3 || segments.first != 'subsonic') {
     throw const FormatException('Invalid Subsonic media path');
   }
-  final encoded = segments.last.split('.').first;
-  final id = _decodeSubsonicId(encoded);
+  final parts = segments.last.split('.');
+  final id = _decodeSubsonicId(parts.first);
   return switch (segments[1]) {
     'song' => _subsonicTarget(connection, 'stream', {
       'id': id,
-      'format': 'raw',
+      ...subsonicStreamArguments(
+        kbps: kbps,
+        suffix: parts.length > 1 ? parts.last : '',
+      ),
     }),
     'cover' => _subsonicTarget(connection, 'getCoverArt', {'id': id}),
     _ => throw const FormatException('Invalid Subsonic media path'),

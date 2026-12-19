@@ -80,7 +80,7 @@ fn query() -> Option<ZoneInformation> {
         daylight_date: date(raw.DaylightDate),
         daylight_bias: raw.DaylightBias,
         key_name: text(&raw.TimeZoneKeyName),
-        dynamic_daylight_disabled: raw.DynamicDaylightTimeDisabled,
+        dynamic_daylight_disabled: raw.DynamicDaylightTimeDisabled != 0,
     })
 }
 

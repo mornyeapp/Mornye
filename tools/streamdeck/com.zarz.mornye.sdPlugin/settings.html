@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Mornye player control</title>
+<style>
+  body { color-scheme: dark; color: #ddd; background: #2d2d2d; font: 13px system-ui; margin: 12px; }
+  label { display: block; margin: 12px 0 6px; }
+  input, select, button { font: inherit; border: 0; border-radius: 5px; padding: 7px; }
+  input, select { box-sizing: border-box; width: 100%; background: #19191f; }
+  button { margin: 8px 4px 0 0; cursor: pointer; }
+  p { line-height: 1.45; }
+</style>
+<label for="command">Button action</label>
+<select id="command">
+  <option value="playPause">Play / Pause</option>
+  <option value="nowPlaying">Now Playing (press to play / pause)</option>
+  <option value="play">Play</option>
+  <option value="pause">Pause</option>
+  <option value="previous">Previous track</option>
+  <option value="next">Next track</option>
+  <option value="lyrics">Toggle lyrics</option>
+  <option value="showLyrics">Open lyrics</option>
+  <option value="hideLyrics">Close lyrics</option>
+  <option value="volumeUp">Increase volume</option>
+  <option value="volumeDown">Decrease volume</option>
+  <option value="shuffle">Toggle shuffle</option>
+  <option value="repeat">Cycle repeat mode</option>
+</select>
+<p>In Mornye, open Settings › Keyboard Shortcuts. Enable Local player API and copy the access token.</p>
+<label for="token">Access token for all Mornye buttons</label>
+<input type="password" id="token" autocomplete="off" placeholder="Paste token">
+<button id="save">Save token</button>
+<button id="forget">Forget token</button>
+<p role="status"></p>
+<script>
+  function connectElgatoStreamDeckSocket(port, uuid, registration, info, actionInfo) {
+    const action = JSON.parse(actionInfo);
+    const socket = new WebSocket('ws://127.0.0.1:' + Number(port));
+    const command = document.querySelector('#command');
+    const input = document.querySelector('#token');
+    const status = document.querySelector('[role=status]');
+    const send = (event, payload) => socket.send(JSON.stringify({
+      event, action: action.action, context: uuid, payload,
+    }));
+    socket.onopen = () => socket.send(JSON.stringify({ event: registration, uuid }));
+    command.value = action.payload.settings.command || 'playPause';
+    command.onchange = () => send('setSettings', { command: command.value });
+    function save(token) {
+      send('sendToPlugin', { token });
+      input.value = '';
+      status.textContent = token ? 'Token saved. Check your button for connection status.' : 'Token removed.';
+    }
+    document.querySelector('#save').onclick = () => {
+      const token = input.value.trim();
+      if (/^[A-Za-z0-9_-]{43}=$/.test(token)) save(token);
+      else status.textContent = 'Paste the complete token copied from Mornye.';
+    };
+    document.querySelector('#forget').onclick = () => save('');
+  }
+</script>
+</html>

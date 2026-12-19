@@ -182,8 +182,11 @@ fetch_btbn() {
 
   rm -rf "$WORK_DIR/extract"
   mkdir -p "$WORK_DIR/extract"
-  if [[ "$ext" == "zip" ]]; then
+  if [[ "$ext" == "zip" ]] && command -v unzip > /dev/null; then
     unzip -q "$WORK_DIR/$asset" -d "$WORK_DIR/extract"
+  elif [[ "$ext" == "zip" ]]; then
+    # Git Bash on the GitHub Windows runners no longer has unzip.
+    powershell.exe -NoProfile -NonInteractive -Command "Expand-Archive -ErrorAction Stop -LiteralPath '$(cygpath -w "$WORK_DIR/$asset")' -DestinationPath '$(cygpath -w "$WORK_DIR/extract")'"
   else
     tar -xJf "$WORK_DIR/$asset" -C "$WORK_DIR/extract"
   fi

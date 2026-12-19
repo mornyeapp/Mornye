@@ -377,6 +377,8 @@ void main() {
     testWidgets('dragging a handle reorders the sections', (tester) async {
       await _open(tester, const HomeLayoutPage());
       final handles = find.byIcon(Icons.drag_handle);
+      final neighbour = switchOf('Shortcuts');
+      final original = tester.widget<AppSwitch>(neighbour);
       // Continue listening is Material's first section; drag it under two.
       final gesture = await tester.startGesture(
         tester.getCenter(handles.first),
@@ -385,6 +387,7 @@ void main() {
       for (var step = 0; step < 10; step++) {
         await gesture.moveBy(const Offset(0, 15));
         await tester.pump(const Duration(milliseconds: 50));
+        expect(tester.widget<AppSwitch>(neighbour), same(original));
       }
       await gesture.up();
       await _settle(tester);

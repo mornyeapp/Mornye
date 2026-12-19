@@ -25,7 +25,8 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/track_table.dart'
-    show albumRowSelectionColor;
+    show SliverTrackTable, albumRowSelectionColor;
+import 'package:mornye/widgets/library_track_selection_bar.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
@@ -203,6 +204,71 @@ void main() {
       [for (final song in groups.last.items) song.trackName],
       ['Light', 'Glow'],
     );
+  });
+
+  test('a song credited to two album artists shows under each, once', () {
+    final groups = artistAlbumGroups([
+      _song('Pair', artist: 'Ana & Cleo', album: 'Pairs', track: 1),
+      _song(
+        'Guest',
+        artist: 'Ana feat. Dan',
+        album: 'Guests',
+        track: 1,
+        albumArtist: 'Ana, Cleo',
+      ),
+      _song('Solo', artist: 'Cleo', album: 'Solo', track: 1),
+      _song('Group', artist: 'Simon & Garfunkel', album: 'Hits', track: 1),
+    ], sort: 'a-z');
+    expect(
+      {
+        for (final group in groups)
+          group.name: [for (final song in group.items) song.trackName],
+      },
+      {
+        'Ana': ['Guest', 'Pair'],
+        'Cleo': ['Guest', 'Pair', 'Solo'],
+        'Simon & Garfunkel': ['Group'],
+      },
+    );
+  });
+
+  testWidgets('a song under two artists plays and selects once', (
+    tester,
+  ) async {
+    final player = await _pumpPage(
+      tester,
+      songs: [
+        _song('Pair', artist: 'Ana & Cleo', album: 'Pairs', track: 1),
+        _song('Solo', artist: 'Cleo', album: 'Solo', track: 1),
+      ],
+    );
+    // Ana's Pairs, then Cleo's Pairs; Solo is built when scrolled near.
+    final tables = find.byType(SliverTrackTable);
+    expect(tables, findsAtLeastNWidgets(2));
+
+    // Opening the song under either artist starts there, and the queue
+    // has it once, followed by the rest of the page.
+    for (final table in [0, 1]) {
+      tester.widget<SliverTrackTable>(tables.at(table)).onActivate('Pair');
+      await _settle(tester);
+      final (queue, index) = player.queues.removeLast();
+      expect(queue, [
+        'network://example/Pair.flac',
+        'network://example/Solo.flac',
+      ], reason: '$table');
+      expect(index, 0, reason: '$table');
+    }
+
+    tester
+        .widget<DesktopListScope>(find.byType(DesktopListScope))
+        .onSelectAll!();
+    await _settle(tester);
+    final bar = tester.widget<LibraryTrackSelectionBar>(
+      find.byType(LibraryTrackSelectionBar),
+    );
+    expect(bar.selectedCount, 2);
+    expect(bar.allSelected, isTrue);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('each artist stacks a smaller name, a hairline and albums', (

@@ -21,6 +21,7 @@ import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/library_search_results.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/empty_library_lyrics.dart';
 import 'support/tooltip_finder.dart';
 
 class _Settings extends SettingsNotifier {
@@ -589,6 +590,7 @@ void main() {
               requests.add(request);
               return LibraryBrowsePage([_album(0), _album(1)]);
             }),
+            ...emptyLibraryLyrics,
             librarySearchProvider.overrideWith((ref, request) async {
               searches.add(request);
               return [];
@@ -679,6 +681,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    final covers = find.byType(LibraryBrowseArtwork);
+    final cover = tester.widget<LibraryBrowseArtwork>(covers.first);
+    expect(cover.localCacheExtent, tester.getSize(covers.first).width.ceil());
     final scroll = tester.widget<CustomScrollView>(
       find.byType(CustomScrollView),
     );
@@ -736,6 +741,7 @@ void main() {
           libraryBrowsePageLoaderProvider.overrideWithValue(
             (page) async => const LibraryBrowsePage([]),
           ),
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith((ref, request) async => []),
           libraryTypoSearchProvider.overrideWith((ref, request) async => []),
         ],

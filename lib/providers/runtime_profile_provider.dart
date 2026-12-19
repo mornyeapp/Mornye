@@ -1,5 +1,9 @@
+import 'package:flutter/foundation.dart'
+    show TargetPlatform, defaultTargetPlatform;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 
 /// True on low-end hardware (arm32-only or low-RAM, resolved at startup in
 /// main.dart via a ProviderScope override). UI uses it to skip expensive
@@ -10,9 +14,8 @@ final lowEndDeviceProvider = Provider<bool>((ref) => false);
 /// in main.dart). Only the `high` tier enables blur by default.
 final deviceSupportsBackdropBlurProvider = Provider<bool>((ref) => false);
 
-/// Whether the GPU supports the higher blur budget and animated artwork /
-/// lyric defocus. Glass controls themselves use the same lightweight renderer
-/// on every tier. Overridden in main.dart.
+/// Startup capability for the app-wide liquid material and continuously
+/// filtered artwork and lyrics. The phone bar can choose its own glass level.
 final deviceSupportsLiquidGlassProvider = Provider<bool>((ref) => true);
 
 /// Whether backdrop blur effects should render: the device default, or the
@@ -52,6 +55,12 @@ final mornyeGlassLevelProvider = Provider<MornyeGlassLevel>((ref) {
   if (ref.watch(backdropBlurEnabledProvider)) return MornyeGlassLevel.liquid;
   return lowEnd ? MornyeGlassLevel.flat : MornyeGlassLevel.frosted;
 });
+
+bool get usesMornyePhoneGlassSettings =>
+    !isDesktopPlatform &&
+    !isAndroidTv &&
+    (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS);
 
 /// Backdrop blur for Mornye surfaces (frosted or liquid).
 final mornyeBlurEnabledProvider = Provider<bool>(

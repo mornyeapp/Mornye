@@ -298,8 +298,10 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        await tester.scrollUntilVisible(find.text('Track'), 200);
-        await tester.longPress(find.text('Track'));
+        final track = find.text('Track').hitTestable();
+        await tester.scrollUntilVisible(track, 200);
+        await tester.pumpAndSettle();
+        await tester.longPress(track);
         await tester.pumpAndSettle();
         final l10n = AppLocalizations.of(
           tester.element(find.byType(SelectionBottomBar)),

@@ -758,6 +758,8 @@ class SettingsSearchCatalog {
                'echo',
                'filter',
                'speed',
+               'album',
+               'straight',
              ],
            ),
            if (androidAudio) ...[
@@ -864,6 +866,19 @@ class SettingsSearchCatalog {
            keywords: const ['tags', 'write metadata'],
          ),
          SettingsSearchEntry(
+           icon: Icons.sell_outlined,
+           title: l10n.downloadMetadataTags,
+           keywords: [
+             l10n.editMetadataFieldComment,
+             l10n.editMetadataFieldGenre,
+             l10n.editMetadataFieldLabel,
+             l10n.editMetadataFieldComposer,
+             l10n.editMetadataFieldCopyright,
+             'isrc',
+             'upc',
+           ],
+         ),
+         SettingsSearchEntry(
            icon: Icons.people_alt_outlined,
            title: l10n.optionsArtistTagMode,
            keywords: const [
@@ -957,6 +972,7 @@ class SettingsSearchCatalog {
          {
            l10n.lyricsKeepScreenOn,
            l10n.lyricsLockScreen,
+           l10n.lyricsLockScreenPreference,
            l10n.lyricsLockScreenKeepTitle,
            l10n.lyricsLockScreenNotification,
            l10n.lyricsLockScreenWidget,
@@ -976,6 +992,21 @@ class SettingsSearchCatalog {
                icon: Icons.screen_lock_portrait_outlined,
                title: l10n.lyricsLockScreen,
                keywords: const ['lockscreen', 'notification', 'media controls'],
+             ),
+           if (!isDesktopPlatform)
+             SettingsSearchEntry(
+               icon: Icons.translate_rounded,
+               title: l10n.lyricsLockScreenPreference,
+               subtitle: l10n.lyricsLockScreenPreferenceDescription,
+               keywords: [
+                 l10n.lyricsLockScreen,
+                 l10n.lyricsOriginal,
+                 l10n.lyricsRomanization,
+                 l10n.lyricsAiSectionTranslation,
+                 'lockscreen',
+                 'pronunciation',
+                 'transliteration',
+               ],
              ),
            if (!isDesktopPlatform)
              SettingsSearchEntry(
@@ -1443,6 +1474,12 @@ class SettingsSearchCatalog {
            title: l10n.backupImportButton,
            subtitle: l10n.backupImportSectionDescription,
            keywords: const ['restore backup', 'load settings'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.schedule,
+           title: l10n.backupAuto,
+           subtitle: l10n.backupAutoDescription,
+           keywords: const ['automatic backup', 'auto backup', 'reinstall'],
          ),
        ],
        logs = [

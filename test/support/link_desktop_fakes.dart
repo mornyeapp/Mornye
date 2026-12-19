@@ -61,6 +61,18 @@ class FakeLinkBackend implements LinkDesktopBackend {
   final _messages = StreamController<LinkMessageEvent>.broadcast();
   final _clients = StreamController<List<LinkClientInfo>>.broadcast();
   final _pairing = StreamController<LinkPairingEvent>.broadcast();
+  final _pairRequests = StreamController<LinkPairRequestEvent>.broadcast();
+
+  /// The last "Trust this network" the host sent, or null.
+  bool? trustNetwork;
+
+  /// The subnets now trusted, and those turning it on takes.
+  List<String> trustedSubnets = const [];
+  List<String> hostSubnets = const ['192.168.1.0/24'];
+
+  /// Answers given to pair requests, and what [answerPairRequest] returns.
+  final pairAnswers = <({String requestId, bool allow})>[];
+  bool pairAnswered = true;
 
   LinkHostServer serverNamed(String name) => LinkHostServer(
     port: 47710,
@@ -92,6 +104,8 @@ class FakeLinkBackend implements LinkDesktopBackend {
   void connect(List<LinkClientInfo> clients) => _clients.add(clients);
 
   void pairingEvent(LinkPairingEvent event) => _pairing.add(event);
+
+  void pairRequest(LinkPairRequestEvent event) => _pairRequests.add(event);
 
   List<Map<String, dynamic>> sentOfType(String type) => [
     for (final entry in sent)
@@ -205,7 +219,29 @@ class FakeLinkBackend implements LinkDesktopBackend {
   Stream<List<LinkClientInfo>> get clients => _clients.stream;
 
   @override
+  Future<List<String>> setTrustNetwork(
+    bool trust, {
+    List<String>? subnets,
+  }) async {
+    trustNetwork = trust;
+    trustedSubnets = trust ? subnets ?? hostSubnets : const [];
+    return trustedSubnets;
+  }
+
+  @override
+  Future<bool> answerPairRequest(
+    String requestId, {
+    required bool allow,
+  }) async {
+    pairAnswers.add((requestId: requestId, allow: allow));
+    return pairAnswered;
+  }
+
+  @override
   Stream<LinkPairingEvent> get pairing => _pairing.stream;
+
+  @override
+  Stream<LinkPairRequestEvent> get pairRequests => _pairRequests.stream;
 }
 
 /// The desktop player in memory.
@@ -477,8 +513,15 @@ class FakeTransferDownloads implements LinkTransferDownloads {
   Object? recordError;
 
   @override
-  LinkOfflineDestination destination() =>
-      LinkDesktopDownloadFolder(AppSettings(downloadDirectory: root.path));
+  Future<LinkOfflineStored> store(DownloadHistoryItem item) =>
+      LinkDesktopDownloadFolder(
+        AppSettings(downloadDirectory: root.path),
+      ).store(
+        File(item.filePath),
+        relativeDir: '',
+        fileName: '${item.trackName}.${item.format}',
+        mimeType: 'application/octet-stream',
+      );
 
   @override
   Future<void> record(DownloadHistoryItem item) async {

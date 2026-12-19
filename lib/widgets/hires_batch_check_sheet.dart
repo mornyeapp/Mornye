@@ -1,8 +1,11 @@
+import 'dart:async';
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/services/audio_analysis_jobs.dart';
+import 'package:mornye/services/batch_work.dart';
 import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/services/network_audio_analysis_input.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -109,19 +112,28 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
   /// colors that go with it wait for a second.
   bool get _showsChart => _charted > 1;
 
+  BatchWork? _work;
+
   @override
-  void initState() {
-    super.initState();
-    _run();
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_work != null) return;
+    final work = _work = BatchWork(
+      l10n: context.l10n,
+      title: context.l10n.hiResCheckTitle,
+      total: _entries.length,
+      onCancel: _networkInput.cancel,
+    );
+    unawaited(work.run(() => _run(work)));
   }
 
   @override
   void dispose() {
-    _networkInput.cancel();
+    _work?.cancel();
     super.dispose();
   }
 
-  Future<void> _run() async {
+  Future<void> _run(BatchWork work) async {
     final check =
         widget.check ??
         (String path) => HiResCheckService.check(
@@ -130,6 +142,8 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
           detailed: true,
         );
     for (final entry in _entries) {
+      if (work.cancelled) return;
+      work.update(current: _current + 1, detail: entry.item.trackName);
       try {
         final result = await check(entry.item.filePath);
         final report = result.report;
@@ -142,6 +156,7 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
           entry.error = '';
         }
       } on AudioAnalysisCancelled {
+        work.cancel();
         return;
       } on StateError catch (e) {
         entry.error = e.message;
@@ -151,6 +166,8 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
       if (!mounted) return;
       setState(() => _current++);
     }
+    work.failed = _entries.every((entry) => entry.error != null);
+    work.summary = _summary().join('\n');
   }
 
   HiResReportContent? _content(_Entry entry) {

@@ -260,6 +260,7 @@ class PodcastEpisode {
     this.type = PodcastEpisodeType.full,
     this.explicit = false,
     this.chaptersUrl,
+    this.transcripts = const {},
     this.inlineChapters = const [],
     this.link,
   });
@@ -286,6 +287,9 @@ class PodcastEpisode {
 
   /// The JSON chapters file the feed points to.
   final String? chaptersUrl;
+
+  /// Public transcript URLs and their MIME types, in feed order.
+  final Map<String, String> transcripts;
   final List<PodcastInlineChapter> inlineChapters;
   final String? link;
 
@@ -306,6 +310,7 @@ class PodcastEpisode {
     if (type != PodcastEpisodeType.full) 'type': type.name,
     if (explicit) 'explicit': true,
     if (chaptersUrl != null) 'chaptersUrl': chaptersUrl,
+    if (transcripts.isNotEmpty) 'transcripts': transcripts,
     if (inlineChapters.isNotEmpty)
       'inlineChapters': [for (final c in inlineChapters) c.toJson()],
     if (link != null) 'link': link,
@@ -341,6 +346,12 @@ class PodcastEpisode {
       type: PodcastEpisodeType.parse(json['type']),
       explicit: json['explicit'] == true,
       chaptersUrl: json['chaptersUrl'] as String?,
+      transcripts: {
+        if (json['transcripts'] case final Map<Object?, Object?> entries)
+          for (final entry in entries.entries)
+            if (entry.key is String && entry.value is String)
+              entry.key as String: entry.value as String,
+      },
       inlineChapters: [
         for (final chapter in json['inlineChapters'] as List? ?? const [])
           ?PodcastInlineChapter.fromJson(chapter),
@@ -365,6 +376,7 @@ class PodcastFeed {
     required this.show,
     required this.episodes,
     this.newFeedUrl,
+    this.linkedEpisode,
   });
 
   final PodcastShow show;
@@ -372,6 +384,47 @@ class PodcastFeed {
 
   /// Where the feed says it has moved to, if it says so.
   final String? newFeedUrl;
+
+  /// Only set on the preview opened from a particular episode link.
+  final PodcastEpisode? linkedEpisode;
+
+  /// Keep the full feed for Follow and leave the cached show preview alone.
+  /// A directory can report a local calendar day while RSS includes a zone.
+  PodcastFeed? forEpisode(String title, {DateTime? published}) {
+    final spaces = RegExp(r'\s+');
+    String normalize(String value) =>
+        value.trim().toLowerCase().replaceAll(spaces, ' ');
+    final requested = normalize(title);
+    if (requested.isEmpty) return null;
+    final matches = episodes
+        .where((e) => normalize(e.title) == requested)
+        .toList();
+    DateTime day(DateTime d) => DateTime.utc(d.year, d.month, d.day);
+    PodcastEpisode? selected;
+    if (published == null) {
+      selected = matches.singleOrNull;
+    } else {
+      final date = day(published);
+      final sameDay = matches.where(
+        (e) => e.published != null && day(e.published!.toUtc()) == date,
+      );
+      selected = sameDay.singleOrNull;
+      if (selected == null) {
+        final only = matches.singleOrNull;
+        final time = only?.published?.toUtc();
+        if (time == null || day(time).difference(date).inDays.abs() <= 1) {
+          selected = only;
+        }
+      }
+    }
+    if (selected == null) return null;
+    return PodcastFeed(
+      show: show,
+      episodes: episodes,
+      newFeedUrl: newFeedUrl,
+      linkedEpisode: selected,
+    );
+  }
 }
 
 DateTime? _date(Object? value) =>

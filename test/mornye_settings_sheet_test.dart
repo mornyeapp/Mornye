@@ -96,6 +96,44 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('plain groups round the ink at the first and last row', (
+    tester,
+  ) async {
+    await _openSheet(tester);
+    final group = find.ancestor(
+      of: find.text('Appearance'),
+      matching: find.byType(SettingsGroup),
+    );
+    expect(
+      find.descendant(of: group, matching: find.byType(SettingsSearchTarget)),
+      findsNothing,
+    );
+    final rows = tester.widgetList<InkWell>(
+      find.descendant(of: group, matching: find.byType(InkWell)),
+    );
+    const corner = Radius.circular(28);
+    expect(rows.length, greaterThan(1));
+    expect(rows.first.borderRadius, const BorderRadius.vertical(top: corner));
+    expect(rows.last.borderRadius, const BorderRadius.vertical(bottom: corner));
+
+    Finder cardIn(Finder parent) => find
+        .descendant(
+          of: parent,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is Container && widget.decoration is BoxDecoration,
+          ),
+        )
+        .first;
+    expect(tester.widget<Container>(cardIn(group)).clipBehavior, Clip.none);
+    // The profile tile has custom content and keeps the complete clip.
+    final profile = find.byType(SettingsGroup).first;
+    expect(
+      tester.widget<Container>(cardIn(profile)).clipBehavior,
+      Clip.antiAlias,
+    );
+  });
+
   testWidgets('a row opens its page inside the sheet with Back and a '
       'centered title; Back returns to the list', (tester) async {
     await _openSheet(tester);
@@ -145,6 +183,45 @@ void main() {
     await tester.pumpAndSettle();
     expect(_sheetHeader, findsNothing);
     expect(find.byType(SettingsTab), findsNothing);
+  });
+
+  testWidgets('the dismiss barrier stays built while the sheet slides away', (
+    tester,
+  ) async {
+    await _openSheet(tester);
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Semantics &&
+            widget.properties.label == 'Dismiss' &&
+            widget.properties.onDismiss != null,
+      ),
+      findsOneWidget,
+    );
+    await tester.tapAt(const Offset(160, _statusBar / 2));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+
+    final sheet = find.byType(ClipRSuperellipse).first;
+    final start = tester.getTopLeft(sheet).dy;
+    var rebuilds = 0;
+    final previous = debugOnRebuildDirtyWidget;
+    debugOnRebuildDirtyWidget = (element, builtOnce) {
+      previous?.call(element, builtOnce);
+      if (element.widget is ModalBarrier) rebuilds++;
+    };
+    try {
+      for (var i = 0; i < 6; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+    } finally {
+      debugOnRebuildDirtyWidget = previous;
+    }
+    expect(tester.getTopLeft(sheet).dy, greaterThan(start));
+    expect(rebuilds, 0);
+    await tester.pumpAndSettle();
+    expect(_sheetHeader, findsNothing);
+    expect(find.text('Open'), findsOneWidget);
   });
 
   testWidgets('a drag down at the top of the list dismisses the sheet, a '
@@ -242,10 +319,30 @@ void main() {
     final sheet = find.byType(ClipRSuperellipse).first;
     final restingTop = tester.getTopLeft(sheet).dy;
 
+    void checkTint() {
+      final barrier = find.byWidgetPredicate(
+        (widget) =>
+            widget is ModalBarrier && widget.semanticsLabel == 'Dismiss',
+      );
+      final tint = find
+          .ancestor(of: barrier, matching: find.byType(CustomPaint))
+          .first;
+      final corners = tester.widget<ClipRSuperellipse>(sheet).borderRadius;
+      final radius = corners.resolve(TextDirection.ltr).topLeft.y;
+      final bottom = tester.getTopLeft(sheet).dy + radius;
+      expect(tester.getSize(barrier), _size);
+      expect(
+        tester.renderObject(tint),
+        paints..rect(rect: Rect.fromLTWH(0, 0, _size.width, bottom)),
+      );
+    }
+
+    checkTint();
     await sendBack('startBackGesture', 0);
     await sendBack('updateBackGestureProgress', 0.6);
     await tester.pump();
     expect(tester.getTopLeft(sheet).dy, greaterThan(restingTop + 40));
+    checkTint();
 
     await sendBack('cancelBackGesture');
     await tester.pumpAndSettle();
@@ -254,6 +351,7 @@ void main() {
       tester.getTopLeft(sheet).dy,
       moreOrLessEquals(restingTop, epsilon: 1),
     );
+    checkTint();
 
     await sendBack('startBackGesture', 0);
     await sendBack('updateBackGestureProgress', 0.5);

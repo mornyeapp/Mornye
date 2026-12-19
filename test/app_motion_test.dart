@@ -154,6 +154,13 @@ void main() {
 
     Matcher near(double value) => moreOrLessEquals(value, epsilon: 1e-5);
 
+    test('a missing or invalid display rate falls back to 60 Hz', () {
+      for (final rate in [null, 0.0, double.nan, double.infinity]) {
+        expect(SteadyStartTicks.frameForRate(rate).inMicroseconds, 16667);
+      }
+      expect(SteadyStartTicks.frameForRate(120).inMicroseconds, 8333);
+    });
+
     testWidgets('follows frames that come on time', (tester) async {
       final controller = run(tester)..forward();
       await tester.pump();

@@ -41,14 +41,15 @@ rustix.workspace = true
 rquickjs = { workspace = true, features = ["bindgen"] }
 
 [target.'cfg(windows)'.dependencies]
+dunce = "=1.0.5"
 windows-sys = { workspace = true, features = ["Win32_Storage_FileSystem"] }
-winx = "=0.36.4"
+winx = "=0.36.5"
 
 [dev-dependencies]
 image.workspace = true
 libc.workspace = true
 rustls.workspace = true
-rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring", "pem"] }
+rcgen.workspace = true
 
 [lints]
 workspace = true

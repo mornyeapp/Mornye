@@ -10,7 +10,7 @@ import 'package:mornye/services/switching_playback_deck.dart';
 import 'package:mornye/utils/logger.dart';
 
 export 'package:mornye/services/dolby_audio_file.dart'
-    show DolbyCodec, dolbyCodecOf, isDolbyAudioFile;
+    show DolbyCodec, dolbyCodecOf, isDolbyAudioFile, mayHoldDolbyAudio;
 
 final _log = AppLogger('WindowsMediaDeck');
 
@@ -20,6 +20,23 @@ final _log = AppLogger('WindowsMediaDeck');
 /// song.
 final playbackWindowsDolbyEngine = ValueNotifier<bool>(true);
 
+/// Windows: how loud the Dolby decoders play, 'match' (near -14 LUFS, like
+/// most music) or 'homeTheater' (Dolby's -31 LUFS reference). Windows
+/// applies it as songs load and reloads the Dolby song that is playing.
+final playbackWindowsDolbyLoudness = ValueNotifier<String>('match')
+  ..addListener(_sendWindowsDolbyLoudness);
+
+void _sendWindowsDolbyLoudness() {
+  if (defaultTargetPlatform != TargetPlatform.windows) return;
+  unawaited(
+    WindowsMediaPlaybackDeck._channel
+        .invokeMethod<void>('setLoudness', {
+          'loudness': playbackWindowsDolbyLoudness.value,
+        })
+        .catchError((Object error) => _log.w('Dolby loudness: $error')),
+  );
+}
+
 /// What this PC offers [WindowsMediaPlaybackDeck] for Dolby songs.
 @immutable
 class WindowsDolbySupport {
@@ -27,6 +44,8 @@ class WindowsDolbySupport {
     required this.dolbyDigitalPlus,
     required this.ac4,
     required this.spatialSound,
+    this.dolbyDigitalPlusLoudness = false,
+    this.ac4Loudness = false,
   });
 
   /// A Dolby Digital Plus (E-AC-3) decoder, which Windows includes.
@@ -38,6 +57,23 @@ class WindowsDolbySupport {
   /// A spatial sound format is on for the default output, so Atmos is
   /// rendered rather than only the channel mix.
   final bool spatialSound;
+
+  /// Mornye sets how loud the E-AC-3 decoder plays (Dolby loudness).
+  final bool dolbyDigitalPlusLoudness;
+
+  /// Mornye sets how loud the AC-4 decoder plays (Dolby loudness).
+  final bool ac4Loudness;
+
+  /// Dolby loudness applies to at least one format.
+  bool get loudness => dolbyDigitalPlusLoudness || ac4Loudness;
+
+  /// Whether songs in [codec] play at the Dolby loudness level: this PC has
+  /// the decoder and Mornye sets its level. Otherwise the decoder plays at
+  /// its own level.
+  bool levelled(DolbyCodec codec) => switch (codec) {
+    DolbyCodec.eac3 => dolbyDigitalPlus && dolbyDigitalPlusLoudness,
+    DolbyCodec.ac4 => ac4 && ac4Loudness,
+  };
 }
 
 /// Asks Windows which Dolby decoders it has and whether spatial sound is on.
@@ -52,11 +88,34 @@ Future<WindowsDolbySupport?> windowsDolbySupport() async {
       dolbyDigitalPlus: reply['dolbyDigitalPlus'] == true,
       ac4: reply['ac4'] == true,
       spatialSound: reply['spatialSound'] == true,
+      dolbyDigitalPlusLoudness: reply['dolbyDigitalPlusLoudness'] == true,
+      ac4Loudness: reply['ac4Loudness'] == true,
     );
   } on MissingPluginException {
     return null;
   } on PlatformException catch (error) {
     _log.w('Dolby support unavailable: ${error.code}');
+    return null;
+  }
+}
+
+/// Asks Windows how loud it plays the Dolby song at [path] ([codec] tells
+/// its decoder): it decodes the song at the decoders' level and measures it
+/// (BS.1770 integrated loudness, in LUFS). Takes a few seconds; one song at
+/// a time. Null when Windows could not measure it.
+Future<double?> measureWindowsDolbyLoudness(
+  String path,
+  DolbyCodec codec,
+) async {
+  try {
+    return await WindowsMediaPlaybackDeck._channel.invokeMethod<double>(
+      'measureLoudness',
+      {'path': path, 'codec': codec.name},
+    );
+  } on MissingPluginException {
+    return null;
+  } on PlatformException catch (error) {
+    _log.w('Measuring the Dolby loudness failed: ${error.code}');
     return null;
   }
 }
@@ -80,6 +139,7 @@ void watchWindowsOutputDevice() {
     final id = state['deviceId'];
     if (id is! String) return;
     _followOutputVolume(state);
+    playbackOutputDeviceName.value = state['deviceName'] as String? ?? '';
     playbackOutputDevice.value = id;
   }
 
@@ -94,6 +154,11 @@ void watchWindowsOutputDevice() {
         if (arguments['deviceId'] == playbackOutputDevice.value) {
           _followOutputVolume(arguments);
         }
+      case 'outputSettled':
+        _log.i(
+          'Output settled: ${arguments['reloaded']} Dolby songs reloaded, '
+          '${arguments['levelled']} Dolby decoders levelled so far',
+        );
     }
     return null;
   });
@@ -169,6 +234,15 @@ class DolbyDecoderMissing implements Exception {
       'Only some PC makers install one with their Dolby software.';
 }
 
+/// libmpv still held the output in exclusive mode when the Windows engine
+/// was to take it, so the song plays through libmpv this time.
+class WindowsOutputBusy implements Exception {
+  const WindowsOutputBusy();
+
+  @override
+  String toString() => 'libmpv still holds the output device.';
+}
+
 /// A failure the Windows media engine reported after its source loaded.
 class WindowsMediaPlaybackException implements Exception {
   const WindowsMediaPlaybackException(this.message, {this.errorCode});
@@ -199,7 +273,7 @@ PlaybackDeckState? _eventState(Object? state) => switch (state) {
 /// pitch do not apply; volume does. No gapless queue: the next song starts
 /// through the ordinary handoff.
 class WindowsMediaPlaybackDeck implements PlaybackDeck {
-  WindowsMediaPlaybackDeck({required this.playerId}) {
+  WindowsMediaPlaybackDeck({required this.playerId, this.beforeOutput}) {
     playbackEqualizer.addListener(_equalizerChanged);
     playbackOutputVolume.addListener(_outputVolumeChanged);
     _equalizerChanged();
@@ -222,6 +296,16 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   static void markUnavailable() => _missing = true;
 
   final String playerId;
+
+  /// Runs before this deck takes the output while exclusive output is on:
+  /// libmpv closes the device only once idle after it stops. False when it
+  /// still held it at the deadline.
+  final Future<bool> Function()? beforeOutput;
+
+  /// libmpv still held the device when [configureOutput] stopped waiting, so
+  /// the next source fails with [WindowsOutputBusy].
+  bool _outputBusy = false;
+
   final _states = StreamController<PlaybackDeckState>.broadcast();
   final _durations = StreamController<Duration>.broadcast();
   final _positions = StreamController<Duration>.broadcast();
@@ -377,8 +461,19 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   }
 
   @override
-  Future<void> configureOutput() =>
-      _disposed ? Future.value() : _ensureCreated();
+  Future<void> configureOutput() async {
+    if (_disposed) return;
+    _outputBusy = false;
+    // Dolby songs play through the Windows mixer, never in exclusive mode.
+    if (playbackExclusiveOutput.value) {
+      playbackExclusiveStatus.value = ExclusiveOutputStatus.pending;
+      final closed = await beforeOutput?.call() ?? true;
+      if (_disposed) return;
+      _outputBusy = !closed;
+      if (_outputBusy) return;
+    }
+    await _ensureCreated();
+  }
 
   double get _volume =>
       (_gain.clamp(0.0, 1.0) * playbackOutputVolume.value).clamp(0.0, 1.0);
@@ -420,6 +515,10 @@ class WindowsMediaPlaybackDeck implements PlaybackDeck {
   }) => _load(path, isLocal: true);
 
   Future<void> _load(String uri, {required bool isLocal}) async {
+    if (_outputBusy) {
+      _outputBusy = false;
+      throw const WindowsOutputBusy();
+    }
     await stop();
     if (_disposed) return;
     final token = ++_token;
@@ -578,12 +677,13 @@ enum _WindowsAudioRoute { mpv, windows, unsupported }
 
 /// Windows' music deck: libmpv, with Dolby songs (E-AC-3 and AC-4, see
 /// [isDolbyAudioFile]) moved to [WindowsMediaPlaybackDeck] so Windows keeps
-/// their Dolby Atmos. Each source picks its engine as it loads. Exclusive
-/// output keeps every song on libmpv, which owns the device then. A song
-/// goes to Windows only when this PC has the decoder for its format
-/// ([windowsDolbySupport]): E-AC-3 without one plays through libmpv,
-/// without Atmos, and AC-4 without one cannot play at all
-/// ([DolbyDecoderMissing]). A song Windows cannot open still falls back to
+/// their Dolby Atmos. Each source picks its engine as it loads. With
+/// exclusive output on, libmpv holds the device for every other song and
+/// lets go of it while a Dolby song plays through the Windows mixer, where
+/// spatial sound renders Atmos. A song goes to Windows only when this PC has
+/// the decoder for its format ([windowsDolbySupport]): E-AC-3 without one
+/// plays through libmpv, without Atmos, and AC-4 without one cannot play at
+/// all ([DolbyDecoderMissing]). A song Windows cannot open still falls back to
 /// libmpv.
 class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   WindowsDolbyEngineDeck({
@@ -607,6 +707,10 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
 
   /// The source loading now, for [alternateUnavailable].
   String? _loading;
+
+  /// The source loading now whose device libmpv still held: it plays
+  /// through libmpv this time and is offered to Windows again later.
+  String? _outputBusy;
 
   Future<_WindowsAudioRoute> _classify(
     String location, {
@@ -662,9 +766,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   }
 
   bool get _engineWanted =>
-      playbackWindowsDolbyEngine.value &&
-      WindowsMediaPlaybackDeck.isAvailable &&
-      !playbackExclusiveOutput.value;
+      playbackWindowsDolbyEngine.value && WindowsMediaPlaybackDeck.isAvailable;
 
   @override
   String get switchName => 'Windows Dolby engine';
@@ -679,10 +781,16 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   bool wantsAlternate(DeckSource? source) =>
       source != null &&
       _engineWanted &&
+      source.location != _outputBusy &&
       _routes[source.location] == _WindowsAudioRoute.windows;
 
   @override
   bool alternateUnavailable(Object error) {
+    if (error is WindowsOutputBusy) {
+      _outputBusy = _loading;
+      _log.w('libmpv still held the output; playing this song through it');
+      return true;
+    }
     if (error is MissingPluginException) {
       WindowsMediaPlaybackDeck.markUnavailable();
       return true;
@@ -717,6 +825,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   }) async {
     await _checkDecodable(path, network: false);
     _loading = path;
+    _outputBusy = null;
     return super.setFileSource(
       path,
       preferBitPerfect: preferBitPerfect,
@@ -734,6 +843,7 @@ class WindowsDolbyEngineDeck extends SwitchingPlaybackDeck {
   Future<void> setNetworkSource(String url, {bool arriving = false}) async {
     await _checkDecodable(url, network: true);
     _loading = url;
+    _outputBusy = null;
     return super.setNetworkSource(url, arriving: arriving);
   }
 

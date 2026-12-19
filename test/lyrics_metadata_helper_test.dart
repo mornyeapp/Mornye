@@ -3,6 +3,7 @@ import 'dart:math';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/audio_metadata_mapper.dart';
 import 'package:mornye/utils/lyrics_metadata_helper.dart';
 
 import 'support/lyrics_usability_benchmark.dart';
@@ -217,6 +218,19 @@ void main() {
   });
 
   group('metadata conversion merge', () {
+    test('preserves barcode aliases and leading zeroes in Vorbis tags', () {
+      const code = '001234567890';
+      for (final key in ['upc', 'barcode']) {
+        final metadata = <String, String>{};
+        mergePlatformMetadataForTagEmbed(target: metadata, source: {key: code});
+        expect(metadata, {'BARCODE': code});
+        expect(
+          AudioMetadataMapper.normalizeToVorbisComments({key: code}),
+          metadata,
+        );
+      }
+    });
+
     test('preserves explicit advisory using the canonical tag', () {
       final metadata = <String, String>{};
 

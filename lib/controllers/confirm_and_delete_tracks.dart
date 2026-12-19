@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/batch_work.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 
 String trackDeletionResultMessage(
@@ -42,30 +43,36 @@ Future<int?> confirmAndDeleteTracks({
   if (!confirmed || !context.mounted) return null;
 
   final deletedIds = <String>[];
-  try {
-    for (final id in ids) {
-      if (await deleteItem(id)) deletedIds.add(id);
+  final l10n = context.l10n;
+  final work = BatchWork(
+    title: l10n.linkFileDeleting,
+    total: ids.length,
+    l10n: l10n,
+  );
+  final result = await work.run(() async {
+    try {
+      for (final (index, id) in ids.indexed) {
+        if (work.cancelled) break;
+        work.update(current: index + 1);
+        if (await deleteItem(id)) deletedIds.add(id);
+      }
+    } finally {
+      if (deletedIds.isNotEmpty && persistDeletedItems != null) {
+        await persistDeletedItems(deletedIds);
+      }
     }
-  } finally {
-    if (deletedIds.isNotEmpty && persistDeletedItems != null) {
-      await persistDeletedItems(deletedIds);
-    }
-  }
+    work.failed = deletedIds.isEmpty;
+    return work.summary = trackDeletionResultMessage(
+      l10n,
+      deleted: deletedIds.length,
+      requested: ids.length,
+    );
+  });
   final deletedCount = deletedIds.length;
 
   if (context.mounted) {
     onExitSelectionMode();
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          trackDeletionResultMessage(
-            context.l10n,
-            deleted: deletedCount,
-            requested: ids.length,
-          ),
-        ),
-      ),
-    );
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(result)));
   }
 
   return deletedCount;

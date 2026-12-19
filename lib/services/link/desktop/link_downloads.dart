@@ -171,21 +171,11 @@ String linkDownloadServiceFor(
   String? requested, {
   required String defaultService,
   required ExtensionState extensions,
-}) {
-  final hint = requested?.trim().toLowerCase() ?? '';
-  if (hint.isNotEmpty) {
-    final downloaders = extensions.extensions.where(
-      (ext) => ext.enabled && ext.hasDownloadProvider,
-    );
-    final match =
-        downloaders.where((ext) => ext.id.toLowerCase() == hint).firstOrNull ??
-        downloaders
-            .where((ext) => ext.replacesBuiltInProviders.contains(hint))
-            .firstOrNull;
-    if (match != null) return match.id;
-  }
-  return resolveEffectiveDownloadService(defaultService, extensions);
-}
+}) => resolveEffectiveDownloadService(
+  defaultService,
+  extensions,
+  recommendedService: requested,
+);
 
 class _DownloadPeer {
   _DownloadPeer(this.connectedMs);

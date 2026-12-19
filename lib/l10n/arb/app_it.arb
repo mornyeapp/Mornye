@@ -10434,5 +10434,11 @@
         "type": "String"
       }
     }
-  }
+  },
+  "networkStreamQuality": "Qualità dello streaming",
+  "networkStreamOnWifi": "Su Wi-Fi",
+  "networkStreamOnMobile": "Su rete mobile",
+  "networkStreamOriginal": "Originale",
+  "networkStreamKbps": "{kbps} kbps",
+  "networkStreamQualityDescription": "Sotto Originale, il server converte durante la riproduzione i brani lossless e quelli compressi oltre il limite. I brani già entro il limite vengono riprodotti così come sono."
 }

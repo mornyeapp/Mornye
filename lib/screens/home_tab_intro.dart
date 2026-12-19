@@ -73,25 +73,8 @@ final homeRecentlyAddedProvider = FutureProvider.autoDispose<HomeRecentlyAdded>(
 
 /// The Library songs a page of queue rows holds, downloads and scanned
 /// files alike.
-List<UnifiedLibraryItem> _homeLibraryItemsOf(List<Map<String, dynamic>> rows) {
-  final items = <UnifiedLibraryItem>[];
-  for (final row in rows) {
-    final json = Map<String, dynamic>.from(row['item'] as Map);
-    switch (row['source']) {
-      case 'local':
-        items.add(
-          UnifiedLibraryItem.fromLocalLibrary(LocalLibraryItem.fromJson(json)),
-        );
-      case 'downloaded':
-        items.add(
-          UnifiedLibraryItem.fromDownloadHistory(
-            DownloadHistoryItem.fromJson(json),
-          ),
-        );
-    }
-  }
-  return items;
-}
+List<UnifiedLibraryItem> _homeLibraryItemsOf(List<Map<String, dynamic>> rows) =>
+    [for (final row in rows) ?UnifiedLibraryItem.fromQueueRow(row)];
 
 bool _sameQueueRows(
   List<Map<String, dynamic>> first,
@@ -440,7 +423,7 @@ class _HomeSections extends ConsumerWidget {
   /// Horizontal page margin, wider on tablets.
   final double inset;
 
-  /// On a Mornye phone each section resizes inside the page's lazy list.
+  /// On Mornye phones and tablets each section resizes inside the lazy list.
   final AppMotionSpec? sliverMotion;
 
   @override
@@ -850,7 +833,7 @@ class _HomeSections extends ConsumerWidget {
     if (motion != null) {
       final first = sections.keys.firstOrNull;
       // Keep each section's slot while its height animates and its horizontal
-      // scroll offset in PageStorage when it leaves the phone's viewport.
+      // scroll offset in PageStorage when it leaves the viewport.
       return SliverList.list(
         addSemanticIndexes: false,
         children: [
@@ -1983,6 +1966,7 @@ class _HomeNewReleasesShelf extends StatelessWidget {
                 albumId: release.id,
                 artistName: release.artist,
                 coverUrl: release.coverUrl,
+                previewCacheWidth: cacheWidth,
                 extensionId: release.providerId,
               ),
             );
@@ -2635,6 +2619,7 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
             albumId: release.id,
             artistName: release.artist,
             coverUrl: release.coverUrl,
+            previewCacheWidth: MornyeAlbumPick.coverCacheWidth(context, width),
             extensionId: release.providerId,
           ),
           child: MornyeAlbumPick(
@@ -2648,15 +2633,22 @@ class _HomeTopPicksShelfState extends State<_HomeTopPicksShelf> {
       case _FeedAlbumPick(:final item):
         return _card(
           label: l10n.a11yOpenAlbum(item.name),
-          onTap: () => pushCardPage<void>(
-            context,
-            (_) => ExtensionAlbumScreen(
-              extensionId: item.providerId ?? '',
-              albumId: item.id,
-              albumName: item.name,
-              coverUrl: item.coverUrl,
-            ),
-          ),
+          onTap: () {
+            final previewWidth = MornyeAlbumPick.coverCacheWidth(
+              context,
+              width,
+            );
+            pushCardPage<void>(
+              context,
+              (_) => ExtensionAlbumScreen(
+                extensionId: item.providerId ?? '',
+                albumId: item.id,
+                albumName: item.name,
+                coverUrl: item.coverUrl,
+                previewCacheWidth: previewWidth,
+              ),
+            );
+          },
           child: MornyeAlbumPick(
             artUri: item.coverUrl,
             title: item.name,

@@ -27,8 +27,7 @@ class LibraryLyricsIndexProgress {
   final int revision;
 }
 
-/// A disposable, persistent search cache. Audio is read only while the Lyrics
-/// filter is open; normal Library search never starts an indexing pass.
+/// A persistent cache of the lyrics used by Library song searches.
 class LibraryLyricsSearchStore {
   LibraryLyricsSearchStore(
     this.db, {
@@ -102,7 +101,7 @@ class LibraryLyricsSearchStore {
   ''';
 
   /// One reader lane also bounds overlapping passes when a source changes or
-  /// the user leaves and reopens the Lyrics filter during a native read.
+  /// the user leaves and reopens Library search during a native read.
   Future<
     ({
       Object? source,
@@ -322,14 +321,48 @@ class LibraryLyricsSearchStore {
     }
   }
 
+  /// [source] and [sourceId] narrow the search as they narrow a
+  /// `QueueLibraryDbQuery`.
   Future<List<LibrarySearchHit>> search({
     required String query,
     required bool includeLocal,
+    String? source,
+    String? sourceId,
     int limit = 40,
     int offset = 0,
   }) async {
+    assert(sourceId == null || source == 'local');
     final search = LibrarySearchQuery(query);
     if (search.terms.isEmpty) return [];
+    final onDevice = source == 'on-device';
+    final songs = [
+      if (source != 'local')
+        '''
+        SELECT 'downloaded' AS source, h.id, h.track_name AS title,
+          h.artist_name AS artist, h.cover_url AS cover, h.file_path
+        FROM matched m
+        JOIN history_db.history h ON m.source = 'downloaded' AND h.id = m.id
+          AND h.file_path = m.file_path
+          AND (COALESCE(h.downloaded_at, '') || '|' || COALESCE(h.has_lyrics, 0)) = m.version
+        WHERE COALESCE(h.file_path, '') != ''
+          ${onDevice ? "AND h.file_path NOT LIKE 'network://%'" : ''}
+        ''',
+      if (includeLocal && source != 'downloaded')
+        '''
+        SELECT 'local' AS source, l.id, l.track_name AS title,
+          l.artist_name AS artist, l.cover_path AS cover, l.file_path
+        FROM matched m
+        JOIN library_visible l ON m.source = 'local' AND l.id = m.id
+          AND l.file_path = m.file_path
+          AND (COALESCE(l.file_mod_time, 0) || '|' || l.scanned_at || '|' ||
+            COALESCE(l.network_file_version, '') || '|' || l.has_lyrics) = m.version
+        WHERE ${libraryNotShadowedSql('l')}
+          ${onDevice ? "AND l.file_path NOT LIKE 'network://%'" : ''}
+          ${sourceId == null ? '' : 'AND l.source_id = ?'}
+        ''',
+    ];
+    // Scanned songs alone were asked for while scanning is off.
+    if (songs.isEmpty) return [];
     await open();
     final args = <Object?>[];
     final predicate = search.predicate(
@@ -338,20 +371,9 @@ class LibraryLyricsSearchStore {
       rowId: 'c.rowid',
       ftsTable: _hasFts ? _fts : null,
     );
+    // In the order the statement reads its values.
+    if (includeLocal && sourceId != null) args.add(sourceId);
     final order = search.orderBy('LOWER(song.title)', args);
-    final localUnion = includeLocal
-        ? '''
-      UNION ALL
-      SELECT 'local' AS source, l.id, l.track_name AS title,
-        l.artist_name AS artist, l.cover_path AS cover, l.file_path
-      FROM matched m
-      JOIN library_visible l ON m.source = 'local' AND l.id = m.id
-        AND l.file_path = m.file_path
-        AND (COALESCE(l.file_mod_time, 0) || '|' || l.scanned_at || '|' ||
-          COALESCE(l.network_file_version, '') || '|' || l.has_lyrics) = m.version
-      WHERE ${libraryNotShadowedSql('l')}
-      '''
-        : '';
     final rows = await db.rawQuery(
       '''
       WITH matched AS (
@@ -362,14 +384,7 @@ class LibraryLyricsSearchStore {
       SELECT song.source, song.id, song.title, song.artist, song.cover,
         song.file_path AS sample_path, 1 AS track_count
       FROM (
-        SELECT 'downloaded' AS source, h.id, h.track_name AS title,
-          h.artist_name AS artist, h.cover_url AS cover, h.file_path
-        FROM matched m
-        JOIN history_db.history h ON m.source = 'downloaded' AND h.id = m.id
-          AND h.file_path = m.file_path
-          AND (COALESCE(h.downloaded_at, '') || '|' || COALESCE(h.has_lyrics, 0)) = m.version
-        WHERE COALESCE(h.file_path, '') != ''
-        $localUnion
+        ${songs.join(' UNION ALL ')}
       ) song
       ORDER BY $order, LOWER(song.title), song.source, song.id LIMIT ? OFFSET ?
     ''',

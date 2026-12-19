@@ -482,10 +482,13 @@ String? _homeFolder() =>
 /// SAF providers are allowed to reject a delete request by returning `false`.
 /// Callers that also remove a Library row must only do so when this returns
 /// `true`, otherwise the app would hide a file that still exists on storage.
+/// A guarded delete requires a positive deletion result. Run its check after
+/// releasing the local player, immediately before touching the file.
 Future<bool> deleteFile(
   String? path, {
   SourceDeletionEvents? deletionEvents,
   NetworkStorageService? networkStorage,
+  Future<bool> Function()? beforeDelete,
 }) async {
   if (path == null || path.isEmpty) return false;
   if (path.startsWith('EXISTS:')) {
@@ -499,18 +502,27 @@ Future<bool> deleteFile(
   bool confirmedAbsent;
   try {
     if (path.startsWith('network://')) {
+      if (beforeDelete != null && !await beforeDelete()) return false;
       confirmedAbsent = await (networkStorage ?? NetworkStorageService.instance)
           .deleteFile(path);
     } else if (isContentUri(path)) {
+      if (beforeDelete != null && !await beforeDelete()) return false;
       final deleted = await PlatformBridge.safDelete(path);
-      confirmedAbsent = deleted || !await PlatformBridge.safExists(path);
+      confirmedAbsent =
+          deleted ||
+          (beforeDelete == null && !await PlatformBridge.safExists(path));
     } else {
       final source = path;
       return await (deletionEvents ?? SourceDeletionEvents.instance).delete(
         source,
         () async {
           final file = File(source);
-          if (await file.exists()) await file.delete();
+          if (beforeDelete != null) {
+            if (!await beforeDelete()) return false;
+            await file.delete();
+          } else if (await file.exists()) {
+            await file.delete();
+          }
           return !await file.exists();
         },
       );

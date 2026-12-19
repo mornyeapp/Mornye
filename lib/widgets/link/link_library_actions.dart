@@ -431,8 +431,8 @@ Future<LinkLibraryJob?> _followJob(
   required VoidCallback onLost,
 }) async {
   final stopped = Completer<void>();
-  var open = true;
-  BatchProgressDialog.show(
+  final l10n = context.l10n;
+  final finished = await BatchProgressDialog.run(
     context: context,
     title: title,
     total: job.total,
@@ -444,21 +444,31 @@ Future<LinkLibraryJob?> _followJob(
             .cancel(job.id)
             .catchError((Object _) {}),
       );
-      open = false;
-      BatchProgressDialog.dismiss(context);
       if (!stopped.isCompleted) stopped.complete();
     },
+    action: (work) async {
+      final result = await _awaitJob(
+        container,
+        job.id,
+        stop: stopped.future,
+        onProgress: (job) => work.update(
+          current: math.min(job.finished + 1, job.total),
+          detail: job.currentTitle,
+        ),
+      );
+      if (result == null) {
+        work.failed = !work.cancelled;
+      } else {
+        if (result.status == LinkLibraryJobStatus.cancelled) work.markStopped();
+        work.failed = result.failed == result.total;
+        work.summary = [
+          l10n.linkFileJobProgress(result.succeeded, result.total),
+          if (result.failed > 0) l10n.linkFileJobFailedCount(result.failed),
+        ].join(' • ');
+      }
+      return result;
+    },
   );
-  final finished = await _awaitJob(
-    container,
-    job.id,
-    stop: stopped.future,
-    onProgress: (job) => BatchProgressDialog.update(
-      current: math.min(job.finished + 1, job.total),
-      detail: job.currentTitle,
-    ),
-  );
-  if (open && context.mounted) BatchProgressDialog.dismiss(context);
   if (finished == null && !stopped.isCompleted) onLost();
   return finished;
 }

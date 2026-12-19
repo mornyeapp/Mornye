@@ -14,6 +14,7 @@ class _MusicCovers {
   static const ahead = 3;
 
   final MusicPlayerHandler handler;
+  final _fetching = <String>{};
 
   CoverStore get _store => handler._dependencies.coverStore;
 
@@ -88,8 +89,18 @@ class _MusicCovers {
   /// Shows the network cover [ref] once the store has it, fetching it when
   /// it is not stored yet and checking a stored one.
   void fetch(String? ref) {
-    if (ref == null) return;
-    unawaited(_store.file(ref).then((_) => _show(ref)));
+    // Neighbouring songs often share one album cover. Share the queue
+    // update as well as the store's download.
+    if (ref == null || !_fetching.add(ref)) return;
+    unawaited(_fetch(ref));
+  }
+
+  Future<void> _fetch(String ref) async {
+    try {
+      if (await _store.file(ref) != null) _show(ref);
+    } finally {
+      _fetching.remove(ref);
+    }
   }
 
   /// [fetch] for the network cover of [media], unless it shows the cover
@@ -170,13 +181,16 @@ class _MusicCovers {
   /// is [ref] on the current song and their queue entries.
   void _show(String ref) {
     if (handler._disposed) return;
+    final path = _store.indexedFile(ref);
+    if (path == null) return;
+    final shared = Uri.file(path);
+    final tagSource = CoverStore.songCoverSource(ref);
     MediaItem? covered(MediaItem item, String source, String? reference) {
-      if (ref != reference && ref != CoverStore.songCoverReference(source)) {
-        return null;
-      }
-      final cover = _store.songCover(source, reference);
-      if (cover == null) return null;
-      final artUri = Uri.file(cover.path);
+      if (ref != reference && source != tagSource) return null;
+      // All entries can share the same URI unless the song has its own
+      // embedded art, which always takes precedence over an album cover.
+      final own = source == tagSource ? null : _store.songCover(source);
+      final artUri = own == null ? shared : Uri.file(own.path);
       return item.artUri == artUri ? null : item.copyWith(artUri: artUri);
     }
 
@@ -190,6 +204,8 @@ class _MusicCovers {
       );
       if (updated != null) publish(updated);
     }
+    final saved = handler._originalQueueOrder;
+    final replacements = Map<MediaItem, MediaItem>.identity();
     var changed = false;
     for (var i = 0; i < handler._media.length; i++) {
       final media = handler._media[i];
@@ -197,14 +213,19 @@ class _MusicCovers {
       final updated = covered(entry, media.source, media.coverReference);
       if (updated == null) continue;
       handler._queueItems[i] = updated;
-      // Keep the saved shuffle order paired with the updated entry.
-      final original = handler._originalQueueOrder;
-      final at = original?.indexWhere((item) => identical(item, entry)) ?? -1;
-      if (at >= 0) original![at] = updated;
+      if (saved != null) replacements[entry] = updated;
       changed = true;
     }
-    if (changed) {
-      handler.queue.add(List<MediaItem>.unmodifiable(handler._queueItems));
+    if (!changed) return;
+    // Update a shared cover in the saved order with a single pass, even
+    // for repeated occurrences of the same song.
+    if (saved != null) {
+      for (var i = 0; i < saved.length && replacements.isNotEmpty; i++) {
+        if (replacements.remove(saved[i]) case final update?) {
+          saved[i] = update;
+        }
+      }
     }
+    handler.queue.add(List<MediaItem>.unmodifiable(handler._queueItems));
   }
 }

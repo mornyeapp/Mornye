@@ -1,6 +1,6 @@
 Pod::Spec.new do |s|
   s.name             = 'ffmpeg_kit_flutter_new_audio'
-  s.version          = '8.1.3'
+  s.version          = '9.1'
   s.summary          = 'FFmpeg Kit for Flutter'
   s.description      = 'A Flutter plugin for running FFmpeg and FFprobe commands.'
   s.homepage         = 'https://github.com/sk3llo/ffmpeg_kit_flutter'
@@ -23,6 +23,7 @@ Pod::Spec.new do |s|
   s.pod_target_xcconfig = { 'DEFINES_MODULE' => 'YES', 'EXCLUDED_ARCHS[sdk=iphonesimulator*]' => 'i386' }
 
   s.subspec 'audio' do |ss|
+    # Adding pre-install hook
     s.prepare_command = <<-CMD
       if [ ! -d "./Frameworks/ffmpegkit.xcframework" ]; then
         chmod +x ../scripts/setup_ios.sh
@@ -39,6 +40,8 @@ Pod::Spec.new do |s|
                                  'Frameworks/libavutil.xcframework',
                                  'Frameworks/libswresample.xcframework',
                                  'Frameworks/libswscale.xcframework'
+    ss.ios.frameworks = 'AudioToolbox', 'CoreMedia'
+    ss.libraries = 'z', 'bz2', 'c++', 'iconv'
     ss.ios.deployment_target = '15.0'
   end
 end

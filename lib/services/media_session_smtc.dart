@@ -1,9 +1,15 @@
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:math';
 
 import 'package:audio_service_platform_interface/audio_service_platform_interface.dart';
 import 'package:audio_service_platform_interface/no_op_audio_service.dart';
 import 'package:mornye/services/windows_taskbar_controls.dart';
 import 'package:mornye/utils/logger.dart';
+import 'package:shelf/shelf.dart' as shelf;
+import 'package:shelf/shelf_io.dart' as shelf_io;
+import 'package:shelf_static/shelf_static.dart';
 import 'package:smtc_windows/smtc_windows.dart' as smtc;
 
 final _log = AppLogger('Smtc');
@@ -43,6 +49,7 @@ class _WindowsSmtcControls implements SmtcControls {
   }
 
   final smtc.SMTCWindows _smtc;
+  bool _hasThumbnail = false;
 
   @override
   Stream<smtc.PressedButton> get buttons => _smtc.buttonPressStream;
@@ -53,8 +60,14 @@ class _WindowsSmtcControls implements SmtcControls {
   Future<void> setTimeline(smtc.PlaybackTimeline timeline) =>
       _smtc.updateTimeline(timeline);
   @override
-  Future<void> setMetadata(smtc.MusicMetadata metadata) =>
-      _smtc.updateMetadata(metadata);
+  Future<void> setMetadata(smtc.MusicMetadata metadata) async {
+    if (_hasThumbnail && metadata.thumbnail == null) {
+      await _smtc.clearMetadata();
+    }
+    await _smtc.updateMetadata(metadata);
+    _hasThumbnail = metadata.thumbnail != null;
+  }
+
   @override
   Future<void> setNextPrevious({required bool next, required bool previous}) {
     final config = _smtc.config;
@@ -118,6 +131,10 @@ class SmtcAudioService extends NoOpAudioService {
   AudioHandlerCallbacks? _callbacks;
   PlaybackStateMessage? _state;
   MediaItemMessage? _item;
+  Future<HttpServer>? _artServer;
+  shelf.Handler? _serveCover;
+  int _artRevision = 0;
+  Future<void> _metadataUpdate = Future.value();
 
   /// The status the controls were last given and the state their timeline
   /// was last built from. A failed update clears its value, so the next
@@ -240,24 +257,33 @@ class SmtcAudioService extends NoOpAudioService {
   @override
   Future<void> setMediaItem(SetMediaItemRequest request) async {
     _item = request.mediaItem;
+    final revision = ++_artRevision;
+    _serveCover = null;
     final controls = _controls;
     if (controls == null) return;
     final item = request.mediaItem;
-    await _guard(() async {
-      await controls.setMetadata(
-        smtc.MusicMetadata(
-          title: item.title,
-          artist: item.artist,
-          album: item.album,
-          thumbnail: thumbnailFor(item),
-        ),
-      );
-      await _publishTimeline(controls);
-    });
+    final thumbnail = await _thumbnailFor(item, revision);
+    if (revision != _artRevision) return;
+    _metadataUpdate = _metadataUpdate.then(
+      (_) => _guard(() async {
+        if (revision != _artRevision) return;
+        await controls.setMetadata(
+          smtc.MusicMetadata(
+            title: item.title,
+            artist: item.artist,
+            album: item.album,
+            thumbnail: thumbnail,
+          ),
+        );
+        await _publishTimeline(controls);
+      }),
+    );
+    await _metadataUpdate;
   }
 
   @override
   Future<void> stopService(StopServiceRequest request) async {
+    await _closeArtServer();
     await taskbar?.stop();
     final controls = _controls;
     if (controls == null) return;
@@ -284,19 +310,69 @@ class SmtcAudioService extends NoOpAudioService {
     }
   }
 
-  /// Artwork the controls can read: the file audio_service cached, or an
-  /// http(s) URL. Other schemes would fail to parse in the plugin.
-  static String? thumbnailFor(MediaItemMessage item) {
+  /// WinRT's CreateFromUri accepts HTTP(S) but cannot open a file URI.
+  /// Expose only this item's cover, at an unguessable loopback URL.
+  Future<String?> _thumbnailFor(MediaItemMessage item, int revision) async {
     final cached = item.extras?['artCacheFile'];
-    if (cached is String && cached.isNotEmpty) {
-      return Uri.file(cached, windows: true).toString();
-    }
     final uri = item.artUri;
-    if (uri != null && (uri.scheme == 'https' || uri.scheme == 'http')) {
-      return uri.toString();
+    try {
+      final path = cached is String && cached.isNotEmpty
+          ? cached
+          : uri?.scheme == 'file'
+          ? uri!.toFilePath()
+          : null;
+      if (path != null &&
+          await File(path).exists() &&
+          revision == _artRevision) {
+        final server = await (_artServer ??= _startArtServer());
+        if (revision != _artRevision) return null;
+        final random = Random.secure();
+        final token = base64Url.encode(
+          List.generate(18, (_) => random.nextInt(256)),
+        );
+        _serveCover = createFileHandler(path, url: token);
+        return 'http://127.0.0.1:${server.port}/$token';
+      }
+    } catch (error) {
+      _log.w('Could not open the media controls artwork: $error');
     }
-    if (uri != null && uri.scheme == 'file') return uri.toString();
-    return null;
+    return uri != null &&
+            (uri.scheme == 'https' || uri.scheme == 'http') &&
+            uri.host.isNotEmpty
+        ? uri.toString()
+        : null;
+  }
+
+  Future<HttpServer> _startArtServer() async {
+    try {
+      return await shelf_io.serve(
+        (request) {
+          final handler = _serveCover;
+          if (handler == null ||
+              (request.method != 'GET' && request.method != 'HEAD')) {
+            return shelf.Response.notFound('');
+          }
+          return handler(request);
+        },
+        InternetAddress.loopbackIPv4,
+        0,
+      );
+    } catch (_) {
+      _artServer = null;
+      rethrow;
+    }
+  }
+
+  Future<void> _closeArtServer() async {
+    ++_artRevision;
+    _serveCover = null;
+    final opening = _artServer;
+    _artServer = null;
+    if (opening != null) {
+      await _guard(() async {
+        await (await opening).close(force: true);
+      });
+    }
   }
 
   Future<void> _guard(Future<void> Function() update) async {
@@ -309,6 +385,7 @@ class SmtcAudioService extends NoOpAudioService {
 
   /// Stops listening, for tests and shutdown.
   Future<void> close() async {
+    await _closeArtServer();
     await taskbar?.close();
     await _buttons?.cancel();
     _buttons = null;

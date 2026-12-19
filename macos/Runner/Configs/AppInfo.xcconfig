@@ -2,6 +2,9 @@ PRODUCT_NAME = Mornye
 
 PRODUCT_BUNDLE_IDENTIFIER = com.zarz.mornye
 
+SWIFT_OBJC_BRIDGING_HEADER = Runner/MornyeFlutterViewController.h
+SYSTEM_HEADER_SEARCH_PATHS = $(inherited) "$(FLUTTER_ROOT)/engine/src/flutter/shell/platform/embedder"
+
 PRODUCT_COPYRIGHT = Copyright © 2026 zarz. All rights reserved.
 
 // Code signing: ad hoc, unless scripts/setup_macos_signing.sh wrote a stable

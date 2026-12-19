@@ -72,27 +72,19 @@ class LibraryAlbumArtworkNotifier extends Notifier<LibraryAlbumArtworkState> {
   MotionArtworkStore get _motion => ref.read(motionArtworkStoreProvider);
 
   Map<String, Extension> _providers() => {
-    for (final extension in ref.read(extensionProvider).extensions)
-      if (extension.enabled && extension.hasMetadataProvider)
-        extension.id: extension,
+    for (final extension in ref.read(extensionProvider).metadataProviders())
+      extension.id: extension,
   };
 
   /// Whether an enabled extension can look albums up.
   bool canLookUp() => _providers().isNotEmpty;
 
   AlbumArtworkJob _job() {
-    final extensions = ref.read(extensionProvider);
     final byId = _providers();
-    final providers = [
-      for (final id in extensions.metadataProviderPriority)
-        if (byId.containsKey(id)) id,
-      for (final id in byId.keys)
-        if (!extensions.metadataProviderPriority.contains(id)) id,
-    ];
     return AlbumArtworkJob(
       store: ref.read(libraryAlbumArtworkStoreProvider),
       lookup: AlbumArtworkLookup(
-        providers: providers,
+        providers: byId.keys.toList(growable: false),
         search: (providerId, query) {
           final provider = byId[providerId];
           if (provider != null && provider.hasCustomSearch) {

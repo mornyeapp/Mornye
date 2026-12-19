@@ -8,10 +8,11 @@ import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:flutter/rendering.dart'
     show
-        ItemExtentBuilder,
         OverflowBoxFit,
         RenderAbstractViewport,
-        ScrollDirection;
+        RenderSliverVariedExtentList,
+        ScrollDirection,
+        SliverConstraints;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
@@ -40,6 +41,10 @@ part 'player_lyrics_line_style.dart';
 part 'player_lyrics_word_sweep.dart';
 
 const _mornyeLyricFontSize = 34.0;
+
+/// How long a line change eases the brightness, size and blur of the lines
+/// around it.
+const _lineEmphasis = Duration(milliseconds: 420);
 
 /// Material lyric sizes on desktop, where the lyrics panel is far wider than
 /// a phone. Null keeps the text theme's size (phones and tablets).
@@ -167,15 +172,25 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
   bool _loading = false;
   Duration _displayLead = Duration.zero;
 
-  /// How far ahead of the audio lines change while lyrics advance, in track
-  /// time; see [lyricsDisplayLead]. Paused, loading and scrubbed lyrics show
-  /// the exact position.
+  /// Mornye eases a line change: the new line is the clear one only halfway
+  /// through, which read as lyrics behind the song when it began on time.
+  bool _easedLineChanges = false;
+
+  /// A word sweep keeps exact time; an early change would cut its last word.
+  bool _wordTimed = false;
+
+  /// How early a line change starts, so that it is half done at the line.
+  Duration get _anticipation =>
+      _easedLineChanges && !_wordTimed ? _lineEmphasis ~/ 2 : Duration.zero;
+
+  /// How far ahead of the audio lines change, in track time: a frame's wait
+  /// while playing ([lyricsDisplayLead]) and [_anticipation]. None scrubbing.
   Duration get _lead {
-    if (!_playing || _loading || widget.seekPreview.value != null) {
-      return Duration.zero;
-    }
+    if (widget.seekPreview.value != null) return Duration.zero;
     final speed = ref.read(playbackStateProvider).value?.speed ?? 1.0;
-    return speed.isFinite && speed > 0 ? _displayLead * speed : Duration.zero;
+    if (!speed.isFinite || speed <= 0) return Duration.zero;
+    final display = _playing && !_loading ? _displayLead : Duration.zero;
+    return (display + _anticipation) * speed;
   }
 
   /// The position the lines were last set for, and how far [_steady] held
@@ -245,7 +260,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
           vsync: this,
           duration: const Duration(milliseconds: 420),
         )
-        ..addListener(_revealTick)
+        ..addListener(_refreshExtents)
         ..addStatusListener(_revealStatusChanged);
   // Rows are rebuilt only when their inputs change. A reveal tick moves row
   // extents and the rows being revealed, which listen to it themselves.
@@ -295,10 +310,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     super.setState(fn);
   }
 
-  /// Rebuilds the list shell for the new extents and leaves the rows alone:
-  /// rebuilding every visible row on each frame of a reveal made backing
-  /// vocals and instrumental gaps stutter as they opened.
-  void _revealTick() {
+  /// A reveal tick or a batch of measurements can move the rows without
+  /// changing their contents. Rebuild the list shell and keep the rows.
+  void _refreshExtents() {
     if (mounted) super.setState(() {});
   }
 
@@ -375,6 +389,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _displayLead = lyricsDisplayLead(
       displayOf(View.maybeOf(context))?.refreshRate,
     );
+    _easedLineChanges =
+        context.isMornye && !MediaQuery.disableAnimationsOf(context);
     // Appearance can rebuild when transport controls fade (for example with
     // custom glass clarity). Keep the existing playback subscription and the
     // user's scroll ownership; only new lyrics/page activation should reset it.
@@ -458,6 +474,9 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       lyricsTimelineWithGaps(lyricsShiftedBy(widget.lyrics.lines, _offset)),
     );
     _lineDirections = lyricLineDirections(_lines.map((line) => line.text));
+    _wordTimed = _lines.any(
+      (line) => line.hasWordTiming || line.romanizationWords.isNotEmpty,
+    );
     _timeline = LyricTimelineIndex(_lines);
     _rowReveal.stop();
     _revealFrom = _revealTo = [
@@ -603,8 +622,11 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
           playback?.processingState == AudioProcessingState.buffering) {
         return -1;
       }
+      // [position] is ahead of the audio by the lead.
       _hasStarted =
-          _hasStarted || playback?.playing == true || position > Duration.zero;
+          _hasStarted ||
+          playback?.playing == true ||
+          position - _lead > Duration.zero;
       if (!_hasStarted) return -1;
     }
     return LyricsParser.activeIndex(_lines, position);
@@ -757,6 +779,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       return;
     }
     _lineLayoutKey = key;
+    _rowsDirty = true;
     _measurementTimer?.cancel();
     _measurementTimer = null;
     _measurementPainter?.dispose();
@@ -830,6 +853,12 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
       }
       _lineMeasurements[row] = (height, pronunciationHeight, translationHeight);
       _pronunciationLayouts[index] = pronunciationLayout;
+      // A fast scroll can build a row before its phrase alignment is ready.
+      // A new alignment changes the row's contents as well as its height.
+      if (pronunciationLayout != null &&
+          _lineKeys[index].currentContext != null) {
+        _rowsDirty = true;
+      }
       _measurementRevision++;
     };
     if (_lines.length <= 128) {
@@ -881,7 +910,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
         _measureRow!(_unmeasuredRows.first);
         measured++;
       }
-      setState(() {});
+      _refreshExtents();
       _scheduleLineMeasurements();
     });
   }
@@ -905,7 +934,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     _measurementFramePending = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _measurementFramePending = false;
-      if (mounted && _visible) setState(() {});
+      if (mounted && _visible) _refreshExtents();
     });
   }
 
@@ -1114,7 +1143,7 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
     // as it arrives instead of switching ahead of the movement.
     final motion = MediaQuery.disableAnimationsOf(context)
         ? Duration.zero
-        : const Duration(milliseconds: 420);
+        : _lineEmphasis;
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
@@ -1265,7 +1294,6 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
             blurLyrics,
             motion,
             constraints.maxWidth,
-            _measurementRevision,
             widget.seekPreview.value != null,
             _visible,
             _rowReveal.isAnimating,
@@ -1282,11 +1310,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
           final list = _lyricList(
             revision: _rowsRevision,
             controller: _scroll,
-            itemExtentBuilder: mornye
-                ? (index, _) => index < lines.length
-                      ? _lineExtents![index]
-                      : creditsHeight!
-                : null,
+            extents: mornye ? _lineExtents : null,
+            creditsHeight: creditsHeight,
             padding: EdgeInsets.fromLTRB(
               inset,
               topPadding,
@@ -1444,7 +1469,8 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
                 content = TweenAnimationBuilder<double>(
                   tween: Tween(end: sigma),
                   duration: motion,
-                  curve: Curves.easeInOutCubic,
+                  // A word-timed line sharpens at once, as it brightens.
+                  curve: timed ? Curves.easeOutCubic : Curves.easeInOutCubic,
                   child: content,
                   builder: (context, value, child) => LyricBlur(
                     sigma: value,
@@ -1600,20 +1626,138 @@ class _SyncedLyricsViewState extends ConsumerState<SyncedLyricsView>
 ListView _lyricList({
   required int revision,
   required ScrollController controller,
-  required ItemExtentBuilder? itemExtentBuilder,
+  required _LyricExtentSnapshot? extents,
+  required double? creditsHeight,
   required EdgeInsets padding,
   required int itemCount,
   required NullableIndexedWidgetBuilder itemBuilder,
-}) => ListView.custom(
-  controller: controller,
-  itemExtentBuilder: itemExtentBuilder,
-  padding: padding,
-  childrenDelegate: _LyricRowsDelegate(
+}) {
+  final rows = _LyricRowsDelegate(
     itemBuilder,
     childCount: itemCount,
     revision: revision,
-  ),
-);
+  );
+  if (extents == null) {
+    return ListView.custom(
+      controller: controller,
+      padding: padding,
+      childrenDelegate: rows,
+    );
+  }
+  return _MeasuredLyricList(
+    controller: controller,
+    padding: padding,
+    sliver: _MeasuredLyricSliver(
+      delegate: rows,
+      extents: extents,
+      creditsHeight: creditsHeight,
+    ),
+  );
+}
+
+/// Flutter's varied-extent list sums every preceding height for each child
+/// on every scroll frame. Mornye already keeps those sums for auto-scroll.
+class _MeasuredLyricList extends ListView {
+  _MeasuredLyricList({
+    required super.controller,
+    required super.padding,
+    required this.sliver,
+  }) : super.custom(childrenDelegate: sliver.delegate);
+
+  final _MeasuredLyricSliver sliver;
+
+  @override
+  Widget buildChildLayout(BuildContext context) => sliver;
+}
+
+class _MeasuredLyricSliver extends SliverVariedExtentList {
+  _MeasuredLyricSliver({
+    required super.delegate,
+    required this.extents,
+    required this.creditsHeight,
+  }) : super(
+         itemExtentBuilder: (index, _) => index < extents.length
+             ? extents[index]
+             : index == extents.length
+             ? creditsHeight
+             : null,
+       );
+
+  final _LyricExtentSnapshot extents;
+  final double? creditsHeight;
+
+  @override
+  _RenderMeasuredLyricSliver createRenderObject(BuildContext context) =>
+      _RenderMeasuredLyricSliver(
+        childManager: context as SliverMultiBoxAdaptorElement,
+        itemExtentBuilder: itemExtentBuilder,
+        extents: extents,
+        creditsHeight: creditsHeight,
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    covariant _RenderMeasuredLyricSliver renderObject,
+  ) {
+    renderObject
+      ..extents = extents
+      ..creditsHeight = creditsHeight;
+    super.updateRenderObject(context, renderObject);
+  }
+}
+
+class _RenderMeasuredLyricSliver extends RenderSliverVariedExtentList {
+  _RenderMeasuredLyricSliver({
+    required super.childManager,
+    required super.itemExtentBuilder,
+    required this.extents,
+    required this.creditsHeight,
+  });
+
+  _LyricExtentSnapshot extents;
+  double? creditsHeight;
+
+  @override
+  double indexToLayoutOffset(double itemExtent, int index) =>
+      index <= extents.length ? extents.offsetForRow(index) : _height;
+
+  // Like RenderSliverVariedExtentList, include the line ending exactly at
+  // the boundary. Several hidden backing rows can share that offset.
+  int _rowAt(double scrollOffset) {
+    final row = extents.rowAtOffset(scrollOffset, includeBoundary: false);
+    if (row == extents.length && creditsHeight == null && row > 0) {
+      return row - 1;
+    }
+    return row;
+  }
+
+  @override
+  int getMinChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
+      _rowAt(scrollOffset);
+
+  @override
+  int getMaxChildIndexForScrollOffset(double scrollOffset, double itemExtent) =>
+      _rowAt(scrollOffset);
+
+  double get _height =>
+      extents.offsetForRow(extents.length) + (creditsHeight ?? 0);
+
+  @override
+  double estimateMaxScrollOffset(
+    SliverConstraints constraints, {
+    int? firstIndex,
+    int? lastIndex,
+    double? leadingScrollOffset,
+    double? trailingScrollOffset,
+  }) => _height;
+
+  @override
+  double computeMaxScrollOffset(
+    SliverConstraints constraints,
+    double itemExtent,
+  ) => _height;
+}
 
 class _LyricRowsDelegate extends SliverChildBuilderDelegate {
   _LyricRowsDelegate(
@@ -1741,22 +1885,6 @@ class _LyricExtentGeometry {
       );
     }
   }
-
-  (double, double, double) prefix(
-    List<(double, double, double)> tree,
-    int row,
-  ) {
-    var result = (0.0, 0.0, 0.0);
-    for (var node = row; node > 0; node -= node & -node) {
-      final value = tree[node];
-      result = (
-        result.$1 + value.$1,
-        result.$2 + value.$2,
-        result.$3 + value.$3,
-      );
-    }
-    return result;
-  }
 }
 
 class _LyricExtentSnapshot extends ListBase<double> {
@@ -1775,23 +1903,35 @@ class _LyricExtentSnapshot extends ListBase<double> {
       (from.$2 + change.$2 * progress) * visibility.dx +
       (from.$3 + change.$3 * progress) * visibility.dy;
 
-  double offsetForRow(int row) => _value(
-    geometry.prefix(geometry.prefixStarts, row),
-    geometry.prefix(geometry.prefixChanges, row),
-  );
+  double _blockHeight(int node) =>
+      _value(geometry.prefixStarts[node], geometry.prefixChanges[node]);
 
-  int rowAtOffset(double offset) {
-    var low = 0;
-    var high = length;
-    while (low < high) {
-      final middle = (low + high + 1) ~/ 2;
-      if (offsetForRow(middle) <= offset) {
-        low = middle;
-      } else {
-        high = middle - 1;
+  // Sum the same Fenwick blocks in the same order as rowAtOffset so a
+  // fractional offset still lands exactly on its own boundary.
+  double offsetForRow(int row) {
+    var end = 0;
+    var offset = 0.0;
+    while (end < row) {
+      end += 1 << ((row - end).bitLength - 1);
+      offset += _blockHeight(end);
+    }
+    return offset;
+  }
+
+  // Walk the tree once, without a second prefix sum at every search step.
+  int rowAtOffset(double offset, {bool includeBoundary = true}) {
+    var row = 0;
+    var height = 0.0;
+    for (var bit = length.bitLength - 1; bit >= 0; bit--) {
+      final next = row + (1 << bit);
+      if (next > length) continue;
+      final start = height + _blockHeight(next);
+      if (start < offset || (includeBoundary && start == offset)) {
+        row = next;
+        height = start;
       }
     }
-    return low;
+    return row;
   }
 
   @override

@@ -15,6 +15,7 @@ import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_leftovers_provider.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
+import 'package:mornye/services/batch_work.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/metadata_cover_resources.dart';
@@ -85,66 +86,47 @@ Future<void> queueLocalTracksAsFlac(
         extensionState,
       );
 
-  final total = selected.length;
-
-  var cancelled = false;
-  BatchProgressDialog.show(
+  final l10n = context.l10n;
+  final queue = ref.read(downloadQueueProvider.notifier);
+  var queued = false;
+  final message = await BatchProgressDialog.run(
     context: context,
-    title: context.l10n.queueFlacAction,
-    total: total,
+    title: l10n.queueFlacAction,
+    total: selected.length,
     icon: Icons.queue_music,
-    onCancel: () {
-      cancelled = true;
-      BatchProgressDialog.dismiss(context);
-    },
-  );
-
-  final matches = await matchLocalTracksForFlac(
-    selected,
-    resolve: (item) => LocalTrackRedownloadService.resolveBestMatch(
-      item,
-      includeExtensions: includeExtensions,
-    ),
-    shouldStop: () => cancelled || !context.mounted || !isActive(),
-    onProgress: (index, item) =>
-        BatchProgressDialog.update(current: index + 1, detail: item.trackName),
-  );
-  final matchedTracks = matches.tracks;
-  final skippedCount = matches.skipped;
-
-  if (!context.mounted || !isActive()) {
-    return;
-  }
-
-  if (!cancelled) {
-    BatchProgressDialog.dismiss(context);
-  }
-
-  if (matchedTracks.isEmpty) {
-    showAppSnackBar(
-      context,
-      content: Text(context.l10n.queueFlacNoReliableMatches),
-    );
-    return;
-  }
-
-  ref
-      .read(downloadQueueProvider.notifier)
-      .addMultipleToQueue(
-        matchedTracks,
+    action: (work) async {
+      final matches = await matchLocalTracksForFlac(
+        selected,
+        resolve: (item) => LocalTrackRedownloadService.resolveBestMatch(
+          item,
+          includeExtensions: includeExtensions,
+        ),
+        shouldStop: () => work.cancelled,
+        onProgress: (index, item) =>
+            work.update(current: index + 1, detail: item.trackName),
+      );
+      if (work.cancelled) return null;
+      if (matches.tracks.isEmpty) {
+        work.failed = true;
+        return work.summary = l10n.queueFlacNoReliableMatches;
+      }
+      queue.addMultipleToQueue(
+        matches.tracks,
         targetService,
         qualityOverride: targetQuality,
       );
-
-  final summary = skippedCount == 0
-      ? context.l10n.snackbarAddedTracksToQueue(matchedTracks.length)
-      : context.l10n.queueFlacQueuedWithSkipped(
-          matchedTracks.length,
-          skippedCount,
-        );
-
-  showAppSnackBar(context, content: Text(summary));
-  onComplete();
+      queued = true;
+      return work.summary = matches.skipped == 0
+          ? l10n.snackbarAddedTracksToQueue(matches.tracks.length)
+          : l10n.queueFlacQueuedWithSkipped(
+              matches.tracks.length,
+              matches.skipped,
+            );
+    },
+  );
+  if (message == null || !context.mounted || !isActive()) return;
+  showAppSnackBar(context, content: Text(message));
+  if (queued) onComplete();
 }
 
 Future<void> reEnrichLibraryTracks(
@@ -360,51 +342,51 @@ Future<void> _reEnrichLocalTracks(
     return;
   }
 
-  final artworkContainer = ProviderScope.containerOf(context, listen: false);
   final runner = BatchReEnrichRunner(
     undo: undo,
     sourceTrackIds: sourceTrackIds,
     saveMotionArtwork: (item, metadata) => saveReEnrichedMotionArtwork(
-      artworkContainer,
+      container,
       metadata: metadata,
       albumName: item.albumName,
       artistName: item.artistName,
     ),
     beginPhase: () async {
-      final settings = ref.read(settingsProvider);
-      await ref
+      final settings = container.read(settingsProvider);
+      await container
           .read(settingsProvider.notifier)
           .syncLyricsSettingsToBackend(settings: settings);
       return settings;
     },
   );
-  var cancelled = false;
-  BatchProgressDialog.show(
+  final l10n = context.l10n;
+  final previews = await BatchProgressDialog.run(
     context: context,
     title: selection.usesManualValues
         ? context.l10n.trackReEnrichPreparing
         : context.l10n.trackReEnrichSearching,
     total: selected.length,
     icon: selection.usesManualValues ? Icons.edit_note : Icons.manage_search,
-    onCancel: () {
-      cancelled = true;
-      BatchProgressDialog.dismiss(context);
+    action: (work) async {
+      final results = await runner.preview(
+        selected,
+        selection,
+        shouldStop: () => work.cancelled || !context.mounted || !isActive(),
+        onProgress: (index, item) => work.update(
+          current: index + 1,
+          detail: '${item.trackName} - ${item.artistName}',
+        ),
+      );
+      if (!context.mounted || !isActive()) work.markStopped();
+      if (work.cancelled) return null;
+      work.summary = results.isEmpty
+          ? l10n.trackReEnrichNoChanges
+          : l10n.trackReEnrichReviewTitle;
+      return results;
     },
   );
-
-  final previews = await runner.preview(
-    selected,
-    selection,
-    shouldStop: () => cancelled || !context.mounted || !isActive(),
-    onProgress: (index, item) => BatchProgressDialog.update(
-      current: index + 1,
-      detail: '${item.trackName} - ${item.artistName}',
-    ),
-  );
-
   if (!context.mounted || !isActive()) return;
-  if (!cancelled) BatchProgressDialog.dismiss(context);
-  if (cancelled) {
+  if (previews == null) {
     onSelectionRestore();
     return;
   }
@@ -482,38 +464,34 @@ Future<void> _reEnrichLocalTracks(
   }
 
   final total = toApply.length;
-  cancelled = false;
-  BatchProgressDialog.show(
+  final lyricsSummary = ReEnrichLyricsSummary();
+  final written = <String>{};
+  final summary = await BatchProgressDialog.run(
     context: context,
     title: context.l10n.trackReEnrichProgress,
     total: total,
     icon: Icons.auto_fix_high,
-    onCancel: () {
-      cancelled = true;
-      BatchProgressDialog.dismiss(context);
+    action: (work) async {
+      final count = await runner.apply(
+        toApply,
+        onResult: lyricsSummary.add,
+        onWritten: (item) => written.add(item.id),
+        shouldStop: () => work.cancelled || !context.mounted || !isActive(),
+        onProgress: (index, item) => work.update(
+          current: index + 1,
+          detail: '${item.trackName} - ${item.artistName}',
+        ),
+      );
+      if (!context.mounted || !isActive()) work.markStopped();
+      work.failed = count == 0;
+      return work.summary = lyricsSummary.message(l10n, count, total);
     },
   );
-
-  final lyricsSummary = ReEnrichLyricsSummary();
-  final written = <String>{};
-  final successCount = await runner.apply(
-    toApply,
-    onResult: lyricsSummary.add,
-    onWritten: (item) => written.add(item.id),
-    shouldStop: () => cancelled || !context.mounted || !isActive(),
-    onProgress: (index, item) => BatchProgressDialog.update(
-      current: index + 1,
-      detail: '${item.trackName} - ${item.artistName}',
-    ),
-  );
-
   if (!context.mounted || !isActive()) return;
-  if (!cancelled) BatchProgressDialog.dismiss(context);
 
   // Report file-write outcomes immediately. A scan of a large Library can
   // take much longer than the batch and must not hide its completed result.
   ScaffoldMessenger.of(context).clearSnackBars();
-  final summary = lyricsSummary.message(context.l10n, successCount, total);
   final undoable = [...runner.undoSources];
   final resultClosed = showReEnrichResultDialog(
     context,
@@ -563,39 +541,45 @@ Future<void> _undoReEnrichRun(
   );
   final l10n = context.l10n;
   final many = sources.length > 1;
-  var cancelled = false;
+  final restored = <String>{};
+  var coverKept = false;
+  Object? error;
+  Future<void> restore(BatchWork? work) async {
+    for (final (index, source) in sources.indexed) {
+      if (work?.cancelled == true || !context.mounted || !isActive()) break;
+      work?.update(current: index + 1);
+      final result = await runner.undo.restore(
+        source,
+        artistTagMode: artistTagMode,
+        batch: runner.undoBatch,
+      );
+      if (result.restored) {
+        restored.add(ids[source] ?? source);
+        coverKept |= result.outcome == ReEnrichUndoOutcome.coverKept;
+      } else {
+        error ??= result.error;
+      }
+    }
+    if (!context.mounted || !isActive()) work?.markStopped();
+    work?.failed = restored.isEmpty;
+    work?.summary = l10n.trackReEnrichUndoAllDone(
+      restored.length,
+      sources.length,
+    );
+  }
+
   if (many) {
-    BatchProgressDialog.show(
+    await BatchProgressDialog.run(
       context: context,
       title: l10n.trackReEnrichUndoProgress,
       total: sources.length,
       icon: Icons.undo,
-      onCancel: () {
-        cancelled = true;
-        BatchProgressDialog.dismiss(context);
-      },
+      action: restore,
     );
-  }
-  final restored = <String>{};
-  var coverKept = false;
-  Object? error;
-  for (var index = 0; index < sources.length; index++) {
-    if (cancelled || !context.mounted || !isActive()) break;
-    if (many) BatchProgressDialog.update(current: index + 1);
-    final result = await runner.undo.restore(
-      sources[index],
-      artistTagMode: artistTagMode,
-      batch: runner.undoBatch,
-    );
-    if (result.restored) {
-      restored.add(ids[sources[index]] ?? sources[index]);
-      coverKept |= result.outcome == ReEnrichUndoOutcome.coverKept;
-    } else {
-      error ??= result.error;
-    }
+  } else {
+    await restore(null);
   }
   if (!context.mounted || !isActive()) return;
-  if (many && !cancelled) BatchProgressDialog.dismiss(context);
   final message = [
     if (many)
       l10n.trackReEnrichUndoAllDone(restored.length, sources.length)
@@ -1043,25 +1027,34 @@ Future<void> deleteLibraryTracks(
   final deletedPaths = <String>{};
   final leftovers = container.read(songLeftoversProvider);
   var deletedCount = 0;
-  for (final item in selected) {
-    final cleanPath = DownloadedEmbeddedCoverResolver.cleanFilePath(
-      item.filePath,
+  final work = BatchWork(
+    title: l10n.linkFileDeleting,
+    total: selected.length,
+    l10n: l10n,
+  );
+  final message = await work.run(() async {
+    try {
+      for (final (index, item) in selected.indexed) {
+        if (work.cancelled) break;
+        work.update(current: index + 1, detail: item.trackName);
+        final cleanPath = DownloadedEmbeddedCoverResolver.cleanFilePath(
+          item.filePath,
+        );
+        if (!await leftovers.delete(cleanPath)) continue;
+        deletedPaths.add(cleanPath);
+        deletedCount++;
+      }
+    } finally {
+      await removeDeletedLibraryFileEntries(container, deletedPaths);
+    }
+    work.failed = deletedCount == 0;
+    return work.summary = trackDeletionResultMessage(
+      l10n,
+      deleted: deletedCount,
+      requested: selected.length,
     );
-    if (!await leftovers.delete(cleanPath)) continue;
-    deletedPaths.add(cleanPath);
-    deletedCount++;
-  }
-  await removeDeletedLibraryFileEntries(container, deletedPaths);
+  });
   if (!isActive() || !context.mounted) return;
   onComplete();
-  showAppSnackBar(
-    context,
-    content: Text(
-      trackDeletionResultMessage(
-        l10n,
-        deleted: deletedCount,
-        requested: selected.length,
-      ),
-    ),
-  );
+  showAppSnackBar(context, content: Text(message));
 }

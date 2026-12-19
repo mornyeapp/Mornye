@@ -5,9 +5,9 @@ import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/library_database.dart';
 
-/// The download or Library record of the file a media item plays: by its
-/// source path, then by its media id, then by title and artist with the same
-/// path. Null when the file has no record.
+/// A scanned row and a download can point to the same file. A queue entry
+/// from either row keeps that row's collection identity. A path-only entry
+/// falls back to the download, then a Library row with the same path.
 Future<UnifiedLibraryItem?> libraryItemForMedia({
   required String id,
   required String source,
@@ -16,14 +16,15 @@ Future<UnifiedLibraryItem?> libraryItemForMedia({
   required Future<DownloadHistoryItem?> Function(String path) historyByPath,
   required LibraryDatabase library,
 }) async {
-  if (source.isNotEmpty) {
-    final history = await historyByPath(source);
-    if (history != null) return UnifiedLibraryItem.fromDownloadHistory(history);
+  final history = source.isEmpty ? null : await historyByPath(source);
+  if (history != null && (history.id == id || source == id)) {
+    return UnifiedLibraryItem.fromDownloadHistory(history);
   }
   final row = await library.getById(id);
   if (row != null) {
     return UnifiedLibraryItem.fromLocalLibrary(LocalLibraryItem.fromJson(row));
   }
+  if (history != null) return UnifiedLibraryItem.fromDownloadHistory(history);
   if (source.isNotEmpty) {
     final matches = await library.findByTrackAndArtist(title, artist);
     for (final row in matches) {

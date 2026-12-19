@@ -17,10 +17,44 @@ import 'package:mornye/widgets/desktop/track_list_table.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/preview_button.dart';
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_collection_quick_actions.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
+
+/// Wait until the end of the track list reaches the viewport's cache before
+/// preparing the footer, suggestion seeds or related shelves. Keep them
+/// mounted when scrolling back so a loaded shelf keeps its size and state.
+class CollectionEndSliver extends StatefulWidget {
+  const CollectionEndSliver({super.key, required this.builder});
+
+  final List<Widget> Function(BuildContext context) builder;
+
+  @override
+  State<CollectionEndSliver> createState() => _CollectionEndSliverState();
+}
+
+class _CollectionEndSliverState extends State<CollectionEndSliver> {
+  bool _reached = false;
+
+  @override
+  Widget build(BuildContext context) => SliverLayoutInfoBuilder<bool>(
+    // A restored scroll position can start inside the section.
+    select: (constraints) =>
+        _reached ||
+        constraints.remainingCacheExtent > 0 ||
+        constraints.scrollOffset > 0,
+    builder: (context, reached) {
+      if (!reached) return const SliverToBoxAdapter();
+      _reached = true;
+      final slivers = widget.builder(context);
+      if (slivers.isEmpty) return const SliverToBoxAdapter();
+      if (slivers.length == 1) return slivers.single;
+      return SliverMainAxisGroup(slivers: slivers);
+    },
+  );
+}
 
 /// Songs like an album's, single's or playlist's under it, each with a
 /// preview, an add button and a tap that downloads it. Phones list them as

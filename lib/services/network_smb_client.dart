@@ -46,7 +46,7 @@ typedef NetworkSmbLogin = ({
   Duration timeout,
 });
 
-typedef _SmbSessionKey = ({String id, NetworkSmbLogin login});
+typedef _SmbSessionKey = ({String id, NetworkSmbLogin login, bool playback});
 
 /// SMB2/3 only. Native network and crypto work runs off the UI isolate.
 ///
@@ -60,6 +60,7 @@ class NetworkSmbClient {
   final String path;
   final FutureOr<void> Function() _release;
   final void Function()? _broken;
+  Object? _preparedHandle;
   bool _closed = false;
 
   static Future<NetworkSmbClient> connect(
@@ -154,6 +155,23 @@ class NetworkSmbClient {
 
   Future<Smb2Stat> stat() => _call(() => _share.stat(path));
 
+  /// Get the size from the same open handle that [read] will use. A HEAD
+  /// request only needs a stat and should never hold a file open.
+  Future<int> readSize({bool head = false}) async {
+    if (head) {
+      final file = await stat();
+      if (!file.isFile) throw const HttpException('File unavailable');
+      return file.size;
+    }
+    final (handle, size) = await _call(() => _share.openFileWithSize(path));
+    if (_closed || _preparedHandle != null) {
+      await _call(() => _share.closeHandle(handle));
+      throw StateError('SMB reader is unavailable');
+    }
+    _preparedHandle = handle;
+    return size;
+  }
+
   Future<void> mkdir(String relative) => _call(() => _share.mkdir(relative));
 
   Future<bool> exists(String relative) => _call(() => _share.exists(relative));
@@ -232,7 +250,9 @@ class NetworkSmbClient {
 
   /// End is exclusive. Keep one handle and obey downstream backpressure.
   Stream<Uint8List> read(int start, int end) async* {
-    final handle = await _call(() => _share.openFile(path));
+    final handle =
+        _preparedHandle ?? await _call<Object>(() => _share.openFile(path));
+    _preparedHandle = null;
     try {
       yield* _readHandle(handle, start, end);
     } finally {
@@ -242,16 +262,29 @@ class NetworkSmbClient {
 
   Stream<Uint8List> _readHandle(Object handle, int start, int end) async* {
     var offset = start;
+    // Keep small tag ranges in one call. Start long streams promptly, then
+    // amortize round trips on fast links without queuing speculative reads.
+    var chunkSize = end - start <= 256 * 1024 ? 256 * 1024 : 64 * 1024;
+    final elapsed = Stopwatch();
     while (offset < end && !_closed) {
+      elapsed
+        ..reset()
+        ..start();
       final bytes = await _call(
         () => _share.readFromHandle(
           handle,
           offset: offset,
-          length: min(256 * 1024, end - offset),
+          length: min(chunkSize, end - offset),
         ),
       );
+      elapsed.stop();
       if (bytes.isEmpty) {
         throw StateError('SMB file ended before requested range');
+      }
+      if (elapsed.elapsedMilliseconds < 250) {
+        chunkSize = min(1024 * 1024, chunkSize * 2);
+      } else if (elapsed.elapsedMilliseconds > 500) {
+        chunkSize = max(64 * 1024, chunkSize ~/ 2);
       }
       offset += bytes.length;
       yield bytes;
@@ -262,7 +295,15 @@ class NetworkSmbClient {
   Future<void> close() async {
     if (_closed) return;
     _closed = true;
-    await _release();
+    // An invalid range, an empty file or a rejected response never starts
+    // the stream, so its finally block cannot release the handle.
+    final handle = _preparedHandle;
+    _preparedHandle = null;
+    try {
+      if (handle != null) await _call(() => _share.closeHandle(handle));
+    } finally {
+      await _release();
+    }
   }
 }
 
@@ -274,8 +315,8 @@ class NetworkSmbClient {
 /// caused; leases still holding it finish first. Its own worker reconnects a
 /// dropped connection and repeats the call once, as a new session would.
 ///
-/// A read session keeps a few connections, so two files stream side by side
-/// and a listing does not wait behind them. A write session keeps one.
+/// Playback gets one reusable worker so a seek never queues behind a scan
+/// or a whole-file analysis. Other reads share the multi-worker pool.
 class NetworkSmbSessions {
   NetworkSmbSessions({
     Future<NetworkSmbShare> Function(NetworkSmbLogin login)? open,
@@ -310,8 +351,8 @@ class NetworkSmbSessions {
     return NetworkSmbClient._(share, path, share.disconnect);
   }
 
-  /// A client for [target] on the shared session of connection [id] and
-  /// this login, opened when there is none. Close it to hand it back.
+  /// A client for [target] on the session for [id], login and read purpose.
+  /// Close it to hand it back.
   Future<NetworkSmbClient> lease(
     String id,
     Uri target, {
@@ -320,6 +361,7 @@ class NetworkSmbSessions {
     required String domain,
     required Duration timeout,
     bool encrypt = false,
+    bool playback = false,
   }) async {
     final (:login, :path) = NetworkSmbClient._target(
       target,
@@ -329,8 +371,23 @@ class NetworkSmbSessions {
       encrypt: encrypt,
       timeout: timeout,
     );
-    final key = (id: id, login: login);
-    final session = _current[key] ??= _start(key);
+    final key = (id: id, login: login, playback: playback);
+    final other = _current[(id: id, login: login, playback: !playback)];
+    if (other != null && other.atCapacity) return _borrow(other, path);
+    try {
+      return await _borrow(_current[key] ??= _start(key), path);
+    } on Smb2Exception catch (error) {
+      // A NAS may limit logons per account. Reuse the live session for
+      // this login until it retires instead of retrying on every range.
+      if (error.type != Smb2ErrorType.inUse || other == null || other.retired) {
+        rethrow;
+      }
+      other.atCapacity = true;
+      return _borrow(other, path);
+    }
+  }
+
+  Future<NetworkSmbClient> _borrow(_SmbSession session, String path) async {
     session.idle?.cancel();
     session.leases++;
     final NetworkSmbShare share;
@@ -369,7 +426,8 @@ class NetworkSmbSessions {
   }
 
   _SmbSession _start(_SmbSessionKey key) {
-    final session = _SmbSession(key, Future.sync(() => _openShared(key.login)));
+    final open = key.playback ? _open : _openShared;
+    final session = _SmbSession(key, Future.sync(() => open(key.login)));
     _live.add(session);
     return session;
   }
@@ -412,6 +470,7 @@ class _SmbSession {
   final Future<NetworkSmbShare> share;
   int leases = 0;
   bool retired = false;
+  bool atCapacity = false;
   Timer? idle;
   Future<void>? closing;
 }

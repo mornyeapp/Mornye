@@ -94,23 +94,20 @@ endif()
 set(FFMPEGKIT_PREBUILT_DIR "${CMAKE_CURRENT_BINARY_DIR}/ffmpeg-kit")
 message(STATUS "FFmpegKit prebuilt dir: ${FFMPEGKIT_PREBUILT_DIR} (arch: ${FFMPEGKIT_ARCH})")
 
-# FFmpegKit package variant to consume.
-#
-# This branch ships the "audio" variant, so the default is "audio": the
-# audio-codec set (no GPL) — lame, libilbc, libvorbis, opencore-amr, opus, shine,
-# soxr, speex, twolame. The variant name is an emergent property of that library
-# set (see windows/src/Packages.cpp).
-#   * The CANONICAL audio build (reports "audio") is produced by
-#     `FFMPEGKIT_VARIANT=audio ./windows.sh` in ffmpeg-kit — consume a self-built bundle by setting
-#     FFMPEGKIT_LOCAL_DIR.
-# audio contains no GPL components and stays under the default LGPL 3.0 license.
+# FFmpegKit package variant to consume: the one this package is named after.
+# ffmpeg-kit's windows/src/Packages.cpp derives the name FFmpegKitConfig.getPackageName()
+# reports from the libraries in the bundle. To use a bundle built with
+# `FFMPEGKIT_VARIANT=<variant> ./windows.sh` in ffmpeg-kit, set FFMPEGKIT_LOCAL_DIR.
 #
 # The release this plugin version uses. Plain variables, not cache entries: a
 # cached value would outlive an upgrade of the plugin, or a switch to another of
 # its packages, in an existing build folder, which would then keep the old
 # release's libraries until `flutter clean`.
 set(FFMPEGKIT_PACKAGE "audio")
-set(FFMPEGKIT_VERSION "8.1.3")
+set(FFMPEGKIT_VERSION "9.1")
+# The SHA-256 of that release's x86_64 zip, the only Windows architecture it has. A download with
+# another one is refused.
+set(FFMPEGKIT_SHA256 "01a6437988ba797dcafda3242e0573a6aaab2264a17d258f8136c1c202c1298b")
 set(FFMPEGKIT_LOCAL_DIR "" CACHE PATH "Path to a locally-built bundle (dir containing bin/ [+ include/]) to use instead of downloading")
 
 # Allow pointing at a local bundle via the environment too, so it can be set
@@ -120,21 +117,23 @@ if(NOT FFMPEGKIT_LOCAL_DIR AND DEFINED ENV{FFMPEGKIT_LOCAL_DIR})
   set(FFMPEGKIT_LOCAL_DIR "$ENV{FFMPEGKIT_LOCAL_DIR}")
 endif()
 
-# The Windows native libraries are published under the per-variant GitHub
-# release tag (e.g. 8.0.0-full) shared with the iOS/macOS assets; the
-# windows-specific zip name keeps them from colliding with other platforms.
+# The Windows native libraries are an asset of the per-variant release
+# (<version>-<variant>), beside the iOS and macOS assets; the windows-<arch> zip
+# name keeps them from colliding with other platforms.
 set(FFMPEGKIT_RELEASE_TAG "${FFMPEGKIT_VERSION}-${FFMPEGKIT_PACKAGE}")
 set(FFMPEGKIT_ZIP_NAME "ffmpeg-kit-windows-${FFMPEGKIT_ARCH}-${FFMPEGKIT_PACKAGE}-${FFMPEGKIT_VERSION}.zip")
 set(FFMPEGKIT_DOWNLOAD_URL "https://github.com/sk3llo/ffmpeg_kit_flutter/releases/download/${FFMPEGKIT_RELEASE_TAG}/${FFMPEGKIT_ZIP_NAME}")
 set(FFMPEGKIT_ZIP_PATH "${FFMPEGKIT_PREBUILT_DIR}/${FFMPEGKIT_ZIP_NAME}")
 
 # Marker recording which variant is currently installed, so changing
-# FFMPEGKIT_PACKAGE / FFMPEGKIT_LOCAL_DIR triggers a clean re-fetch.
+# FFMPEGKIT_PACKAGE / FFMPEGKIT_LOCAL_DIR triggers a clean re-fetch. It holds
+# the pinned SHA-256 too, so a bundle unpacked by an older plugin, or under
+# another pin, is fetched and checked again.
 set(FFMPEGKIT_MARKER "${FFMPEGKIT_PREBUILT_DIR}/bin/.ffmpegkit_variant")
 if(FFMPEGKIT_LOCAL_DIR)
   set(FFMPEGKIT_WANT "local:${FFMPEGKIT_LOCAL_DIR}")
 else()
-  set(FFMPEGKIT_WANT "${FFMPEGKIT_RELEASE_TAG}")
+  set(FFMPEGKIT_WANT "${FFMPEGKIT_RELEASE_TAG} sha256=${FFMPEGKIT_SHA256}")
 endif()
 # Legacy workaround, off by default: rebase the bundled DLLs below 4 GB and
 # clear DYNAMIC_BASE/HIGH_ENTROPY_VA on them. See the comment where it applies.
@@ -184,11 +183,14 @@ if(NOT "${FFMPEGKIT_HAVE}" STREQUAL "${FFMPEGKIT_WANT}")
     file(DOWNLOAD
       "${FFMPEGKIT_DOWNLOAD_URL}"
       "${FFMPEGKIT_ZIP_PATH}"
+      EXPECTED_HASH SHA256=${FFMPEGKIT_SHA256}
       SHOW_PROGRESS
       STATUS FFMPEGKIT_DOWNLOAD_STATUS
     )
     list(GET FFMPEGKIT_DOWNLOAD_STATUS 0 FFMPEGKIT_DOWNLOAD_CODE)
     list(GET FFMPEGKIT_DOWNLOAD_STATUS 1 FFMPEGKIT_DOWNLOAD_MSG)
+    # On a SHA-256 mismatch file(DOWNLOAD) reports an error but the configure
+    # goes on; this check is what stops it before the archive is unpacked.
     if(NOT FFMPEGKIT_DOWNLOAD_CODE EQUAL 0)
       file(REMOVE "${FFMPEGKIT_ZIP_PATH}")
       message(FATAL_ERROR "Failed to download FFmpegKit (${FFMPEGKIT_PACKAGE}): ${FFMPEGKIT_DOWNLOAD_MSG}")
@@ -207,10 +209,9 @@ if(NOT "${FFMPEGKIT_HAVE}" STREQUAL "${FFMPEGKIT_WANT}")
   message(STATUS "FFmpegKit ${FFMPEGKIT_WANT} ready")
 endif()
 
-# Bundle every DLL shipped in the prebuilt bin/. The audio codecs link statically
-# into the av* DLLs, so bin/ is just the av*/libffmpegkit DLLs plus the MinGW
-# runtime; globbing is robust to FFmpeg soname bumps (avcodec-61 -> 62, etc.)
-# without editing this list.
+# Bundle every DLL in the prebuilt bin/: FFmpeg's own, any external libraries
+# the variant ships as DLLs, and the MinGW runtime. Globbing keeps working when
+# FFmpeg's sonames change (avcodec-62 -> 63).
 file(GLOB FFMPEGKIT_DLLS "${FFMPEGKIT_PREBUILT_DIR}/bin/*.dll")
 if(NOT FFMPEGKIT_DLLS)
   message(FATAL_ERROR "FFmpegKit: no DLLs found in ${FFMPEGKIT_PREBUILT_DIR}/bin")

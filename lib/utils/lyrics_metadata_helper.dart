@@ -215,6 +215,8 @@ void mergePlatformMetadataForTagEmbed({
   put('ALBUMARTIST', source['album_artist']);
   put('DATE', source['date']);
   put('ISRC', source['isrc']);
+  put('BARCODE', source['barcode']);
+  put('BARCODE', source['upc']);
   put('GENRE', source['genre']);
   put('ORGANIZATION', source['label']);
   put('COPYRIGHT', source['copyright']);

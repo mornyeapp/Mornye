@@ -385,8 +385,9 @@ fn apply(
     };
     match id {
         b"TIT2" => metadata.title = value.into(),
-        b"TPE1" => metadata.artist = value.into(),
-        b"TPE2" => metadata.album_artist = value.into(),
+        // ID3v2.4 lists several artists as NUL-separated values.
+        b"TPE1" => metadata.artist = super::comments::joined(text.split('\0')),
+        b"TPE2" => metadata.album_artist = super::comments::joined(text.split('\0')),
         b"TALB" => metadata.album = value.into(),
         b"TYER" | b"TDRC" => {
             metadata.year = value.into();
@@ -451,7 +452,47 @@ fn apply(
     }
 }
 
+/// Some older taggers used the local code page in Latin-1 fields. Keep
+/// valid UTF-8 as before, and require evidence before overriding Latin-1.
+fn legacy_text(data: &[u8]) -> String {
+    let end = data
+        .iter()
+        .rposition(|&byte| byte != 0)
+        .map_or(0, |i| i + 1);
+    let data = &data[..end];
+    if let Ok(text) = std::str::from_utf8(data) {
+        return text.to_owned();
+    }
+    let sample = &data[..data.len().min(4096)];
+    if sample
+        .iter()
+        .filter(|byte| !byte.is_ascii())
+        .nth(3)
+        .is_some()
+    {
+        let mut detector = chardetng::EncodingDetector::new(chardetng::Iso2022JpDetection::Deny);
+        detector.feed(sample, sample.len() == data.len());
+        let encoding = detector.guess(None, chardetng::Utf8Detection::Deny);
+        if [
+            encoding_rs::WINDOWS_1251,
+            encoding_rs::KOI8_R,
+            encoding_rs::KOI8_U,
+        ]
+        .contains(&encoding)
+        {
+            let (text, malformed) = encoding.decode_without_bom_handling(data);
+            if !malformed {
+                return text.into_owned();
+            }
+        }
+    }
+    data.iter().map(|&byte| char::from(byte)).collect()
+}
+
 pub(crate) fn decode(encoding: u8, mut data: &[u8]) -> String {
+    if encoding == 0 {
+        return legacy_text(data);
+    }
     if !matches!(encoding, 1 | 2) {
         return utf8(data).trim_end_matches('\0').into();
     }
@@ -537,7 +578,7 @@ fn v1(reader: &mut (impl Read + Seek)) -> Result<AudioMetadata, String> {
         return Err("no ID3v1 tag".into());
     }
     let text = |start, end| {
-        utf8(&data[start..end])
+        legacy_text(&data[start..end])
             .trim_end_matches([' ', '\0'])
             .to_owned()
     };
