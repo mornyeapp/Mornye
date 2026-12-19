@@ -9,7 +9,9 @@ import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/sqlite_process_database.dart';
@@ -568,20 +570,80 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final ink = tester.widget<Ink>(
+      final ink = find.descendant(
+        of: find.byType(ListeningRewindBanner),
+        matching: find.byType(Ink),
+      );
+      if (mornye) {
+        // Mornye keeps the gradient poster.
+        final decoration = tester.widget<Ink>(ink).decoration! as BoxDecoration;
+        expect(decoration.gradient, isNotNull);
+      } else {
+        expect(ink, findsNothing);
+        final card = tester.widget<ExpressivePressable>(
+          find.descendant(
+            of: find.byType(ListeningRewindBanner),
+            matching: find.byType(ExpressivePressable),
+          ),
+        );
+        expect(card.color, theme.colorScheme.primaryContainer);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (form, width) in [('tablet', 800.0), ('computer', 1440.0)]) {
+    testWidgets('a Material $form gives the yearly banner the phone\'s one '
+        'tonal fill at a card\'s width', (tester) async {
+      debugDesktopPlatformOverride = form == 'computer';
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final theme = ThemeData();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            listeningRewindSpotlightProvider.overrideWith(
+              (ref) async => ListeningRewindSpotlight.yearly,
+            ),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.topCenter,
+                child: ListeningRewindBanner(
+                  margin: EdgeInsets.symmetric(horizontal: 16),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final surface = find.descendant(
+        of: find.byType(ListeningRewindBanner),
+        matching: find.byType(ExpressivePressable),
+      );
+      expect(
+        tester.widget<ExpressivePressable>(surface).color,
+        theme.colorScheme.primaryContainer,
+      );
+      expect(
         find.descendant(
           of: find.byType(ListeningRewindBanner),
           matching: find.byType(Ink),
         ),
+        findsNothing,
       );
-      final decoration = ink.decoration! as BoxDecoration;
-      if (mornye) {
-        // Mornye keeps the gradient poster.
-        expect(decoration.gradient, isNotNull);
-      } else {
-        expect(decoration.gradient, isNull);
-        expect(decoration.color, theme.colorScheme.primaryContainer);
-      }
+      final rect = tester.getRect(surface);
+      expect(rect.left, 16);
+      // A portrait tablet fills its list; a wide page stops at a card.
+      expect(rect.width, form == 'tablet' ? width - 32 : 600);
+      expect(tester.widget<ExpressivePressable>(surface).onTap, isNotNull);
       expect(tester.takeException(), isNull);
     });
   }
