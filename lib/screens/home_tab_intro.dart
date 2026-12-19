@@ -3740,7 +3740,8 @@ class _HomeShortcutPill extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  leading ?? Icon(icon, size: 20, color: colorScheme.onSurface),
+                  // The glyph takes the accent, as an assist chip's.
+                  leading ?? Icon(icon, size: 20, color: colorScheme.primary),
                   SizedBox(width: leading == null ? tokens.gapSm : 10),
                   Flexible(
                     child: Text(
