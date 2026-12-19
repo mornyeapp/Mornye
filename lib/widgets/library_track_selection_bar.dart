@@ -5,6 +5,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// Shared Library toolbar for playlist/queue actions and audio file operations.
 /// FLAC upgrade applies only to eligible local selections.
@@ -57,14 +58,65 @@ class LibraryTrackSelectionBar extends StatelessWidget {
         : (hasSelection
               ? context.l10n.selectionDeleteTracksCount(selectedCount)
               : context.l10n.selectionSelectToDelete);
+    final phone = materialPhoneLayout(context);
     Widget replayGain({required bool remove}) => SelectionActionButton(
       icon: remove ? Icons.remove_circle_outline : Icons.graphic_eq,
-      label: remove
+      label: phone
+          ? (remove
+                ? context.l10n.trackRemoveReplayGain
+                : context.l10n.trackReplayGain)
+          : remove
           ? context.l10n.selectionRemoveReplayGainCount(selectedCount)
           : context.l10n.selectionReplayGainCount(selectedCount),
       onPressed: hasSelection ? () => onReplayGain(remove: remove) : null,
       colorScheme: colorScheme,
+      group: SelectionActionGroup.replayGain,
     );
+    if (phone) {
+      // The phone bar keeps the queue actions in view and lists the rest in
+      // its More sheet, whose title carries the count.
+      return SelectionBottomBar(
+        selectedCount: selectedCount,
+        allSelected: allSelected,
+        onClose: onClose,
+        onToggleSelectAll: onToggleSelectAll,
+        bottomPadding: bottomPadding,
+        children: [
+          ?playbackActions,
+          if (onQueueFlac != null && flacEligibleCount > 0)
+            SelectionActionButton(
+              icon: Icons.download_for_offline_outlined,
+              label: '${context.l10n.queueFlacAction} ($flacEligibleCount)',
+              onPressed: onQueueFlac,
+              colorScheme: colorScheme,
+              group: SelectionActionGroup.file,
+            ),
+          SelectionActionButton(
+            icon: Icons.auto_fix_high_outlined,
+            label: context.l10n.trackReEnrich,
+            onPressed: hasSelection ? onReEnrich : null,
+            colorScheme: colorScheme,
+            group: SelectionActionGroup.file,
+          ),
+          SelectionActionButton(
+            icon: Icons.swap_horiz,
+            label: context.l10n.trackConvertFormat,
+            onPressed: hasSelection ? onConvert : null,
+            colorScheme: colorScheme,
+            group: SelectionActionGroup.file,
+          ),
+          replayGain(remove: false),
+          replayGain(remove: true),
+          SelectionActionButton(
+            icon: Icons.delete_outline,
+            label: context.l10n.dialogDelete,
+            onPressed: hasSelection ? onDelete : null,
+            colorScheme: colorScheme,
+            destructive: true,
+          ),
+        ],
+      );
+    }
     return SelectionBottomBar(
       selectedCount: selectedCount,
       allSelected: allSelected,

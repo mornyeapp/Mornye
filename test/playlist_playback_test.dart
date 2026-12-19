@@ -28,6 +28,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/preview_button.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -387,6 +388,26 @@ Widget _selectionApp({
   ),
 );
 
+/// The selection action labelled [label]. The Material phone bar shows its
+/// most used actions without a count that repeats its title's, and opens
+/// the rest from More.
+Future<Finder> _selectionAction(WidgetTester tester, String label) async {
+  final button = find.widgetWithText(SelectionActionButton, label);
+  if (button.evaluate().isNotEmpty) return button;
+  final plain = label.replaceFirst(RegExp(r' \(\d+\)$'), '');
+  Finder inBar(String text) => find.descendant(
+    of: find.byType(SelectionBottomBar),
+    matching: find.text(text),
+  );
+  for (final text in {label, plain}) {
+    if (inBar(text).evaluate().isNotEmpty) return inBar(text);
+  }
+  await tester.tap(findByTooltip('More'));
+  await tester.pumpAndSettle();
+  final row = find.text(label);
+  return row.evaluate().isNotEmpty ? row : find.text(plain);
+}
+
 Future<void> _selectAllTracks(WidgetTester tester) async {
   await tester.pumpAndSettle();
   await tester.ensureVisible(find.text('First'));
@@ -473,8 +494,8 @@ void main() {
               _selectionApp(mornye: mornye, player: player, playback: playback),
             );
             await _selectAllTracks(tester);
-            final action = find.widgetWithText(
-              SelectionActionButton,
+            final action = await _selectionAction(
+              tester,
               next == null
                   ? 'Play'
                   : next
@@ -539,10 +560,7 @@ void main() {
             ),
           );
           await _selectAllTracks(tester);
-          final queue = find.widgetWithText(
-            SelectionActionButton,
-            'Queue FLAC (2)',
-          );
+          final queue = await _selectionAction(tester, 'Queue FLAC (2)');
           expect(queue, findsOneWidget);
           await tester.ensureVisible(queue);
           await tester.tap(queue);
@@ -693,14 +711,21 @@ void main() {
           ),
         );
         await _selectAllTracks(tester);
-        // Phones end the selection bar with the full-width delete button.
-        final delete = find.widgetWithText(
-          DestructiveSelectionButton,
-          'Delete 2 tracks',
-        );
-        await tester.ensureVisible(delete);
-        await tester.tap(delete);
-        await tester.pumpAndSettle();
+        // Mornye phones end the selection bar with the full-width delete
+        // button; the Material phone bar lists it last in More.
+        Future<void> tapDelete() async {
+          final delete = mornye
+              ? find.widgetWithText(
+                  DestructiveSelectionButton,
+                  'Delete 2 tracks',
+                )
+              : await _selectionAction(tester, 'Delete 2 tracks');
+          await tester.ensureVisible(delete);
+          await tester.tap(delete);
+          await tester.pumpAndSettle();
+        }
+
+        await tapDelete();
         expect(find.text('Delete'), findsOneWidget);
         expect(
           find.textContaining('Permanently delete 2 audio files'),
@@ -712,8 +737,7 @@ void main() {
         expect(library.removedFiles, isEmpty);
         expect(history.removedFiles, isEmpty);
 
-        await tester.tap(delete);
-        await tester.pumpAndSettle();
+        await tapDelete();
         await tester.tap(find.text('Delete'));
         await tester.pumpAndSettle();
         for (
@@ -748,15 +772,25 @@ void main() {
         _selectionApp(mornye: mornye, player: _Player(), playback: playback),
       );
       await _selectAllTracks(tester);
+      if (mornye) {
+        final next = tester.widget<SelectionActionButton>(
+          find.widgetWithText(SelectionActionButton, 'Play next'),
+        );
+        expect(next.onPressed, isNotNull);
+      } else {
+        final next = tester.widget<ExpressiveIconButton>(
+          find.ancestor(
+            of: findByTooltip('Play next'),
+            matching: find.byType(ExpressiveIconButton),
+          ),
+        );
+        expect(next.onPressed, isNotNull);
+      }
       expect(
-        find.widgetWithText(SelectionActionButton, 'Remove from playlist (4)'),
+        await _selectionAction(tester, 'Remove from playlist (4)'),
         findsOneWidget,
       );
       expect(find.textContaining('Delete '), findsNothing);
-      final next = tester.widget<SelectionActionButton>(
-        find.widgetWithText(SelectionActionButton, 'Play next'),
-      );
-      expect(next.onPressed, isNotNull);
       expect(tester.takeException(), isNull);
     });
 
@@ -1020,6 +1054,11 @@ void main() {
           await tester.pumpAndSettle();
           await tester.tap(find.text('Unavailable'));
           await tester.pumpAndSettle();
+          // The Material phone bar lists removal in its More sheet.
+          if (!mornye) {
+            await tester.tap(findByTooltip('More'));
+            await tester.pumpAndSettle();
+          }
           await tester.tap(findAppIcon(Icons.remove_circle_outline));
           await tester.pumpAndSettle();
           expect(calls, hasLength(1));
