@@ -1054,8 +1054,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                             ],
                           ),
                         )
-                      else if (materialPhone)
-                        _materialPhoneFooter(context, mediaItem, colorScheme)
                       else if (!mornye)
                         Padding(
                           padding: const EdgeInsets.symmetric(horizontal: 28),
@@ -1126,6 +1124,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                 backgroundColor:
                                     colorScheme.surfaceContainerHigh,
                                 width: PlayerPlaybackModeToolbar.segmentWidth,
+                                // A phone's header has no Devices button.
+                                linkDevices: materialPhone,
                               ),
                             ],
                           ),
@@ -1666,102 +1666,6 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
 
   bool get _lyricsImmersive =>
       _currentPage == 1 && _lyricsControlsHidden && _lyricsAutoHideLayout;
-
-  /// The Material phone footer: plain buttons across the width, each filled
-  /// only while its mode is on. The output button also leads to a paired
-  /// computer, so the header needs no Devices button.
-  Widget _materialPhoneFooter(
-    BuildContext context,
-    MediaItem mediaItem,
-    ColorScheme colorScheme,
-  ) {
-    const width = PlayerPlaybackModeToolbar.segmentWidth;
-    final kind = mediaKindOf(mediaItem);
-    final l10n = context.l10n;
-    final rest = colorScheme.onSurfaceVariant;
-    final pageOpen = _showsPage(1);
-    Widget toggle({
-      required Key key,
-      required String tooltip,
-      required bool on,
-      required IconData icon,
-      required VoidCallback onPressed,
-    }) => ExpressiveIconButton(
-      key: key,
-      tooltip: tooltip,
-      selected: on,
-      width: width,
-      foregroundColor: on ? colorScheme.onPrimaryContainer : rest,
-      backgroundColor: on ? colorScheme.primaryContainer : null,
-      icon: AppIcon(icon),
-      onPressed: onPressed,
-    );
-    Widget slot(Widget child) => SizedBox(
-      width: width,
-      child: Center(child: child),
-    );
-    final sleep = Consumer(
-      builder: (context, ref, _) => toggle(
-        key: const ValueKey('player-sleep-button'),
-        tooltip: l10n.nowPlayingSleepTimer,
-        on: ref.watch(playerSleepModeProvider) != SleepTimerMode.off,
-        icon: Icons.bedtime_outlined,
-        onPressed: () => _showSleepTimerSheet(
-          context,
-          ref.read(musicPlayerControllerProvider),
-          colorScheme,
-        ),
-      ),
-    );
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 20),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [
-          // A station keeps a place among its stations and a sleep timer
-          // here; talk its sleep timer and transcript.
-          if (kind.isLive) ...[
-            slot(
-              PlayerStationFavoriteButton(mediaItem: mediaItem, color: rest),
-            ),
-            sleep,
-          ] else if (kind.isSpoken) ...[
-            sleep,
-            toggle(
-              key: const ValueKey('material-transcript-toggle'),
-              tooltip: pageOpen
-                  ? l10n.nowPlayingTabPlayer
-                  : l10n.nowPlayingTranscript,
-              on: pageOpen,
-              icon: Icons.subtitles_outlined,
-              onPressed: _toggleMaterialLyrics,
-            ),
-          ] else ...[
-            toggle(
-              key: const ValueKey('material-lyrics-toggle'),
-              tooltip: pageOpen
-                  ? l10n.nowPlayingTabPlayer
-                  : l10n.nowPlayingTabLyrics,
-              on: pageOpen,
-              icon: Icons.lyrics_outlined,
-              onPressed: _toggleMaterialLyrics,
-            ),
-            PlayerPlaybackModeButton(
-              mode: PlayerPlaybackMode.shuffle,
-              colorScheme: colorScheme,
-              width: width,
-            ),
-            PlayerPlaybackModeButton(
-              mode: PlayerPlaybackMode.repeat,
-              colorScheme: colorScheme,
-              width: width,
-            ),
-          ],
-          slot(AudioOutputButton(color: rest, linkDevices: true)),
-        ],
-      ),
-    );
-  }
 
   /// Mornye fades the controls in place; Material folds a [collapse] row
   /// away so the lyrics take its room. Mornye folds that row too once an

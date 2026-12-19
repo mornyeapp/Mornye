@@ -381,28 +381,32 @@ void main() {
           ),
         );
         await settlePlayer(tester);
-        // A Material phone fills the transcript toggle only while it is open.
+        // Material portrait keeps the lyrics toggle's pill for transcripts.
         final pill = !mornye && size.width < size.height;
         Color? fill() => tester
             .widget<ExpressiveIconButton>(
               find.byKey(const ValueKey('material-transcript-toggle')),
             )
             .backgroundColor;
+        final closedFill = pill ? fill() : null;
         if (pill) {
-          expect(fill(), isNull);
-          // Chapter skips beside the play button are plain glyphs.
+          expect(closedFill, isNotNull);
+          // Chapter skips at the transport's ends are pills too.
           for (final key in ['spoken-previous', 'spoken-next']) {
             expect(
               tester
                   .widget<ExpressiveIconButton>(find.byKey(ValueKey(key)))
                   .backgroundColor,
-              isNull,
+              isNotNull,
             );
           }
         }
         await tester.tap(findByTooltip('Transcript').first);
         await settlePlayer(tester);
-        if (pill) expect(fill(), isNotNull);
+        if (pill) {
+          expect(fill(), isNotNull);
+          expect(fill(), isNot(closedFill));
+        }
         expect(find.byType(PlayerTranscript), findsOneWidget);
         expect(find.byType(SyncedLyricsView), findsOneWidget);
         expect(find.byType(PlayerLyricsSection), findsNothing);
@@ -4074,12 +4078,15 @@ void main() {
       mediaItems.add(item('first'));
       await settlePlayer(tester);
       // Previous, play-pause and next form the expressive transport row;
-      // the footer spreads lyrics, shuffle, repeat and output across it.
+      // shuffle and repeat share the footer's toolbar with the lyrics toggle.
       final transport = find.descendant(
         of: find.byType(ExpressivePlaybackTransport),
         matching: find.byType(M3EIconButton),
       );
-      final modes = find.byType(PlayerPlaybackModeButton);
+      final modes = find.descendant(
+        of: find.byType(PlayerPlaybackModeToolbar),
+        matching: find.byType(InkWell),
+      );
       final lyricsToggle = find.byKey(const ValueKey('material-lyrics-toggle'));
       expect(transport, findsNWidgets(3));
       expect(modes, findsNWidgets(2));
@@ -7259,8 +7266,8 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a Material phone fills only the play button and modes that '
-      'are on', (tester) async {
+  testWidgets('a Material phone keeps its controls in tonal shapes, the '
+      'transport centred', (tester) async {
     await pumpNowPlaying(
       tester,
       theme: AppTheme.light(),
@@ -7269,49 +7276,46 @@ void main() {
     );
     mediaItems.add(item('first'));
     await settlePlayer(tester);
-    Color? modeFill(PlayerPlaybackMode mode) => tester
-        .widget<ExpressiveIconButton>(
-          find.descendant(
-            of: find.byWidgetPredicate(
-              (widget) =>
-                  widget is PlayerPlaybackModeButton && widget.mode == mode,
-            ),
-            matching: find.byType(ExpressiveIconButton),
-          ),
-        )
-        .backgroundColor;
-    expect(modeFill(PlayerPlaybackMode.shuffle), isNotNull);
-    expect(modeFill(PlayerPlaybackMode.repeat), isNull);
+    // Previous and next sit in their tonal shapes beside the play button,
+    // at their resting size instead of across the width.
+    final transport = find.descendant(
+      of: find.byType(ExpressivePlaybackTransport),
+      matching: find.byType(M3EIconButton),
+    );
+    expect(
+      tester.widgetList<M3EIconButton>(transport).map((b) => b.variant),
+      everyElement(M3EIconButtonVariant.filled),
+    );
+    final previous = tester.getRect(transport.first);
+    final next = tester.getRect(transport.last);
+    expect(previous.width, 80);
+    expect((previous.left + next.right) / 2, closeTo(206, 0.5));
+    // The footer's controls keep their containers; shuffle and repeat are
+    // one connected pair, shuffle filled while on.
     expect(
       tester
           .widget<ExpressiveIconButton>(
             find.byKey(const ValueKey('material-lyrics-toggle')),
           )
           .backgroundColor,
-      isNull,
+      isNotNull,
     );
     expect(
       tester
           .widget<AudioOutputButton>(find.byType(AudioOutputButton))
           .backgroundColor,
-      isNull,
+      isNotNull,
     );
-    expect(find.byType(PlayerPlaybackModeToolbar), findsNothing);
-    // Previous and next are plain glyphs beside the one filled play button.
-    final variants = tester
-        .widgetList<M3EIconButton>(
+    final segments = tester
+        .widgetList<Material>(
           find.descendant(
-            of: find.byType(ExpressivePlaybackTransport),
-            matching: find.byType(M3EIconButton),
+            of: find.byType(PlayerPlaybackModeToolbar),
+            matching: find.byType(Material),
           ),
         )
-        .map((button) => button.variant)
         .toList();
-    expect(variants, [
-      M3EIconButtonVariant.standard,
-      M3EIconButtonVariant.filled,
-      M3EIconButtonVariant.standard,
-    ]);
+    expect(segments, hasLength(2));
+    expect(segments.first.color, isNot(segments.last.color));
     expect(tester.takeException(), isNull);
   });
 

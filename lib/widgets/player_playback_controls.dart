@@ -79,8 +79,8 @@ class PlayerPlaybackControls extends ConsumerWidget {
     this.kind = MediaKind.song,
   });
 
-  /// The Material phone player: plain previous and next beside the one
-  /// filled play button, and pills under the timeline without a solid fill.
+  /// The Material phone player: the transport at its resting size, centred,
+  /// and pills under the timeline without a solid fill.
   final bool phoneLayout;
 
   /// What plays. A station shows a Live mark in place of the timeline and
@@ -411,7 +411,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                 playing: isPlaying,
                 loading: isLoading,
                 compact: compact,
-                plainSkips: phone,
+                centred: phone,
                 // Shuffle and repeat line up with the timeline's ends. Without
                 // them, the full-size transport spans the timeline alone.
                 fill:
@@ -441,14 +441,11 @@ class PlayerPlaybackControls extends ConsumerWidget {
                         colorScheme: colorScheme,
                       )
                     : spoken
-                    // Quieter fills than the seconds skips, like the footer's;
-                    // plain on a phone, as its seconds skips are.
+                    // Quieter fills than the seconds skips, like the footer's.
                     ? ExpressiveIconButton(
                         key: const ValueKey('spoken-previous'),
                         foregroundColor: colorScheme.onSurfaceVariant,
-                        backgroundColor: phone
-                            ? null
-                            : colorScheme.surfaceContainerHigh,
+                        backgroundColor: colorScheme.surfaceContainerHigh,
                         tooltip: previousTooltip,
                         icon: const Icon(Icons.skip_previous),
                         onPressed: controller.previous,
@@ -463,9 +460,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ? ExpressiveIconButton(
                         key: const ValueKey('spoken-next'),
                         foregroundColor: colorScheme.onSurfaceVariant,
-                        backgroundColor: phone
-                            ? null
-                            : colorScheme.surfaceContainerHigh,
+                        backgroundColor: colorScheme.surfaceContainerHigh,
                         tooltip: nextTooltip,
                         icon: const Icon(Icons.skip_next),
                         onPressed: controller.next,
@@ -715,7 +710,6 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
     required this.colorScheme,
     this.secondary = false,
     this.size = 48,
-    this.width,
     this.iconSize = 24,
     this.mornyeIconSize = 20,
     this.dimWhenOff = false,
@@ -728,9 +722,6 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
 
   /// Material only: the button's height and width.
   final double size;
-
-  /// Material only: wider than [size] for a pill, as in the phone footer.
-  final double? width;
   final double iconSize;
 
   /// The glyph's size in Mornye, which keeps the plain icon button.
@@ -775,7 +766,6 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
     }
     return ExpressiveIconButton(
       size: size,
-      width: width,
       iconSize: iconSize,
       selected: selected,
       tooltip: tooltip,
@@ -798,10 +788,9 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
 }
 
 /// Shuffle and repeat as one connected button group in the Material
-/// player's footer on a tablet or a phone on its side: round outer ends,
-/// small inner corners and a hairline gap, like the Library toolbar. A
-/// selected segment fills its own shape instead of morphing, and a pressed
-/// one widens while the other yields.
+/// player's footer: round outer ends, small inner corners and a hairline
+/// gap, like the Library toolbar. A selected segment fills its own shape
+/// instead of morphing, and a pressed one widens while the other yields.
 class PlayerPlaybackModeToolbar extends StatefulWidget {
   const PlayerPlaybackModeToolbar({super.key, required this.colorScheme});
 
