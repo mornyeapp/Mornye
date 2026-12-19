@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/motion/eased_place.dart';
 
@@ -129,11 +130,26 @@ void main() {
     expect(_messageBottom(tester), moreOrLessEquals(before - 72));
   });
 
-  for (final (label, mornye, size) in [
-    ('Mornye phone', true, const Size(393, 851)),
-    ('Material tablet', false, const Size(1000, 1300)),
+  testWidgets('a Material tablet message eases as a phone one does', (
+    tester,
+  ) async {
+    final chrome = await _pumpShell(tester, size: const Size(1000, 1300));
+    final before = _messageBottom(tester);
+    chrome.value = 152;
+    await tester.pump();
+    expect(_messageBottom(tester), moreOrLessEquals(before - 56));
+    await _frames(tester, 40);
+    expect(_messageBottom(tester), moreOrLessEquals(before - 72));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  for (final (label, mornye, tv, size) in [
+    ('Mornye phone', true, false, const Size(393, 851)),
+    ('TV', false, true, const Size(960, 540)),
   ]) {
     testWidgets('a $label message keeps the plain message', (tester) async {
+      debugAndroidTvOverride = tv;
+      addTearDown(() => debugAndroidTvOverride = null);
       final chrome = await _pumpShell(tester, mornye: mornye, size: size);
       expect(find.byType(EasedPlace), findsNothing);
       final before = _messageBottom(tester);

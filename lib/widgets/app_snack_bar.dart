@@ -7,7 +7,8 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/motion/eased_place.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Applies the same transient-message policy to existing snackbar call sites.
 /// A new message replaces the old one instead of building a stale FIFO queue:
@@ -172,8 +173,8 @@ class _TransientSnackBar extends SnackBar {
   }
 }
 
-/// On a Material phone a message eases to its new place when the mini
-/// player's room comes or goes at once, rising its 16 dp with it.
+/// In the Material style a message eases to its new place when the player's
+/// room comes or goes at once, rising the mini player's 16 dp with it.
 class _PlacedSnackBar extends SnackBar {
   _PlacedSnackBar(this.shown)
     : super(
@@ -193,7 +194,7 @@ class _PlacedSnackBar extends SnackBar {
 
 class _PlacedSnackBarState extends State<_PlacedSnackBar> {
   @override
-  Widget build(BuildContext context) => materialPhoneLayout(context)
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
       ? EasedPlace(riseFrom: 16, child: widget.shown)
       : widget.shown;
 }
