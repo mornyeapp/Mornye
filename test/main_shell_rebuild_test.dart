@@ -1208,6 +1208,12 @@ void main() {
         );
         final paneLeft = rail ? ExpressiveNavigationRail.width : 0.0;
         final paneWidth = window.width - paneLeft;
+        // Messages can read where the shapes sit.
+        final frame = tester.widget<FloatingChromeFrame>(
+          find.byType(FloatingChromeFrame),
+        );
+        expect(frame.start, paneLeft);
+        expect(frame.maxWidth, size == null ? isNull : 560 + 24);
         expect(card.height, 64);
         expect(card.center.dx, paneLeft + paneWidth / 2);
         if (size == null) {
