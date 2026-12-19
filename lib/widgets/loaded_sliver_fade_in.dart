@@ -1,5 +1,7 @@
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// How far into its fade loaded content starts, so the frame that drops the
 /// skeleton already shows the content: one frame at 60 Hz.
@@ -13,7 +15,8 @@ const loadedFadeFirstFrame = Duration(milliseconds: 16);
 /// on the effects spring of the app's style.
 /// Content already there on the first build, later rebuilds and scrolling
 /// never fade, and nothing staggers. Reduced motion and a false [enabled]
-/// cut. Hit testing does not wait for the fade.
+/// cut. Hit testing does not wait for the fade. On a Material phone the
+/// skeleton stays painted under the content until the fade ends.
 class LoadedSliverFadeIn extends StatefulWidget {
   const LoadedSliverFadeIn({
     super.key,
@@ -37,13 +40,27 @@ class LoadedSliverFadeIn extends StatefulWidget {
 
 class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     with SingleTickerProviderStateMixin {
-  late final _controller = AnimationController(vsync: this, value: 1);
+  late final _controller = AnimationController(vsync: this, value: 1)
+    ..addStatusListener(_settled);
   late Animation<double> _opacity = _controller;
+
+  /// A Material phone's skeleton, kept under the content while it fades in.
+  Widget? _skeleton;
+  late Animation<double> _skeletonOpacity = _controller;
+  static const _skeletonKey = ValueKey('skeleton');
+  static const _contentKey = ValueKey('content');
+
+  void _settled(AnimationStatus status) {
+    if (status.isCompleted && _skeleton != null && mounted) {
+      setState(() => _skeleton = null);
+    }
+  }
 
   @override
   void didUpdateWidget(LoadedSliverFadeIn oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.loading == widget.loading) return;
+    _skeleton = null;
     if (widget.loading ||
         !widget.enabled ||
         MediaQuery.disableAnimationsOf(context)) {
@@ -53,6 +70,12 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
     final motion = AppMotion.effects(context, LoadedSliverFadeIn._fallback);
     _controller.duration = motion.duration;
     _opacity = _controller.drive(CurveTween(curve: motion.curve));
+    if (materialPhoneLayout(context)) {
+      // The rows fade in over their skeleton, which leaves as 1 - c * c, so
+      // the run fills both draw dim by at most 15% instead of blinking out.
+      _skeleton = oldWidget.sliver;
+      _skeletonOpacity = _opacity.drive(_Leaving());
+    }
     // The skeleton is already gone in this frame, so start one frame into
     // the fade instead of drawing an empty frame at opacity 0.
     _controller.forward(
@@ -68,6 +91,144 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      SliverFadeTransition(opacity: _opacity, sliver: widget.sliver);
+  Widget build(BuildContext context) {
+    if (!materialPhoneLayout(context)) {
+      return SliverFadeTransition(opacity: _opacity, sliver: widget.sliver);
+    }
+    // Keyed, so the skeleton keeps its shimmer when it moves under the
+    // content and the content keeps its state when the skeleton leaves.
+    final skeleton = _skeleton;
+    return _SliverUnderlay(
+      children: [
+        if (skeleton != null)
+          SliverFadeTransition(
+            key: _skeletonKey,
+            opacity: _skeletonOpacity,
+            sliver: skeleton,
+          ),
+        SliverFadeTransition(
+          key: widget.loading ? _skeletonKey : _contentKey,
+          opacity: _opacity,
+          sliver: widget.sliver,
+        ),
+      ],
+    );
+  }
+}
+
+class _Leaving extends Animatable<double> {
+  @override
+  double transform(double t) => 1 - t * t;
+}
+
+/// Lays out its last sliver child and takes its size, scrolling and hits
+/// from it alone. A first child, when there are two, is painted beneath it
+/// with the same constraints, clipped to what the last one paints.
+class _SliverUnderlay extends MultiChildRenderObjectWidget {
+  const _SliverUnderlay({required super.children});
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSliverUnderlay();
+}
+
+class _RenderSliverUnderlay extends RenderSliver
+    with
+        ContainerRenderObjectMixin<
+          RenderSliver,
+          SliverPhysicalContainerParentData
+        > {
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  RenderSliver? get _under => childCount > 1 ? firstChild : null;
+
+  @override
+  void setupParentData(RenderObject child) {
+    if (child.parentData is! SliverPhysicalContainerParentData) {
+      child.parentData = SliverPhysicalContainerParentData();
+    }
+  }
+
+  @override
+  void performLayout() {
+    final over = lastChild;
+    if (over == null) {
+      geometry = SliverGeometry.zero;
+      return;
+    }
+    over.layout(constraints, parentUsesSize: true);
+    geometry = over.geometry;
+    if (geometry!.scrollOffsetCorrection != null) return;
+    _under?.layout(constraints, parentUsesSize: true);
+  }
+
+  bool get _paintsUnder {
+    final under = _under;
+    return under != null &&
+        (under.geometry?.visible ?? false) &&
+        applyGrowthDirectionToAxisDirection(
+              constraints.axisDirection,
+              constraints.growthDirection,
+            ) ==
+            AxisDirection.down;
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final over = lastChild;
+    if (over == null || !over.geometry!.visible) {
+      _clip.layer = null;
+      return;
+    }
+    if (_paintsUnder) {
+      final extent = over.geometry!.paintExtent;
+      _clip.layer = context.pushClipRect(
+        needsCompositing,
+        offset,
+        Rect.fromLTWH(0, 0, constraints.crossAxisExtent, extent),
+        (context, offset) => context.paintChild(_under!, offset),
+        oldLayer: _clip.layer,
+      );
+    } else {
+      _clip.layer = null;
+    }
+    context.paintChild(over, offset);
+  }
+
+  @override
+  bool hitTestChildren(
+    SliverHitTestResult result, {
+    required double mainAxisPosition,
+    required double crossAxisPosition,
+  }) {
+    final over = lastChild;
+    return over != null &&
+        over.geometry!.hitTestExtent > 0 &&
+        over.hitTest(
+          result,
+          mainAxisPosition: mainAxisPosition,
+          crossAxisPosition: crossAxisPosition,
+        );
+  }
+
+  @override
+  double childMainAxisPosition(RenderSliver child) => 0;
+
+  @override
+  double childScrollOffset(RenderObject child) => 0;
+
+  @override
+  void applyPaintTransform(RenderObject child, Matrix4 transform) {}
+
+  @override
+  void visitChildrenForSemantics(RenderObjectVisitor visitor) {
+    final over = lastChild;
+    if (over != null) visitor(over);
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
 }
