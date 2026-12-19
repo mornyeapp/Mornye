@@ -280,6 +280,7 @@ class PodcastChartShelf extends ConsumerWidget {
       if (quiet) return const SizedBox.shrink();
       body = PodcastDirectoryErrorState(
         error: chart.error,
+        inSection: true,
         onRetry: () => ref.invalidate(podcastChartProvider(genreId)),
       );
     } else {

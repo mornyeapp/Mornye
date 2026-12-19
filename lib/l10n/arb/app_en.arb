@@ -2442,6 +2442,15 @@
       }
     }
   },
+  "snackbarPlaybackFailed": "Couldn't play this song. {error}",
+  "@snackbarPlaybackFailed": {
+    "description": "Snackbar on a phone when the playing song failed; the reason follows",
+    "placeholders": {
+      "error": {
+        "type": "String"
+      }
+    }
+  },
   "snackbarViewQueue": "View Queue",
   "@snackbarViewQueue": {
     "description": "Snackbar action - view download queue"
@@ -2509,6 +2518,18 @@
   "errorNoTracksFound": "No tracks found",
   "@errorNoTracksFound": {
     "description": "Error - search returned no results"
+  },
+  "extensionAlbumOpenFailed": "Couldn't open this album. Check your connection and try again.",
+  "@extensionAlbumOpenFailed": {
+    "description": "Notice on a phone when an extension album page failed to load"
+  },
+  "extensionPlaylistOpenFailed": "Couldn't open this playlist. Check your connection and try again.",
+  "@extensionPlaylistOpenFailed": {
+    "description": "Notice on a phone when an extension playlist page failed to load"
+  },
+  "extensionArtistOpenFailed": "Couldn't open this artist. Check your connection and try again.",
+  "@extensionArtistOpenFailed": {
+    "description": "Notice on a phone when an extension artist page failed to load"
   },
   "searchEmptyResultSubtitle": "Try another keyword",
   "@searchEmptyResultSubtitle": {
@@ -8748,6 +8769,10 @@
   "@podcastDirectoryErrorBadAnswer": {
     "description": "Why a show search or the popular chart failed: an unreadable answer"
   },
+  "podcastDirectoryErrorTitle": "Couldn't load shows",
+  "@podcastDirectoryErrorTitle": {
+    "description": "Title of the notice when a show search or chart failed; the reason follows under it"
+  },
   "searchTracks": "Tracks",
   "@searchTracks": {
     "description": "Search filter label - tracks"
@@ -12658,6 +12683,10 @@
   "radioYourStations": "Your stations",
   "@radioYourStations": {
     "description": "Heading of the stations the listener saved"
+  },
+  "radioYourStationsEmptyTitle": "No saved stations yet",
+  "@radioYourStationsEmptyTitle": {
+    "description": "Title of the note shown on a phone while the listener has saved no station"
   },
   "radioYourStationsEmptyMessage": "Tap the heart on a station to keep it here, or add one by its link.",
   "@radioYourStationsEmptyMessage": {

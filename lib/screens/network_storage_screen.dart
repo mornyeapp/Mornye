@@ -33,6 +33,7 @@ import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/link/link_transfer_tile.dart';
@@ -621,7 +622,29 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                               ),
                             ),
                     ),
-                  if (_failed)
+                  // A phone says an open folder's failure where its rows
+                  // would be: what failed, why, and Retry.
+                  if (_failed &&
+                      connection != null &&
+                      materialPhoneLayout(context))
+                    SliverToBoxAdapter(
+                      child: EmptyState(
+                        icon: Icons.cloud_off_outlined,
+                        title: context.l10n.audiobookNetworkLoadFailed,
+                        message: _networkErrorMessage(
+                          context,
+                          _failure,
+                          protocol: connection.protocol,
+                        ),
+                        action: AppActionButton(
+                          onPressed: _load,
+                          icon: const Icon(Icons.refresh),
+                          label: Text(context.l10n.dialogRetry),
+                          tonal: true,
+                        ),
+                      ),
+                    )
+                  else if (_failed)
                     SliverToBoxAdapter(
                       child: _NetworkMessage(
                         icon: context.isMornye
@@ -725,7 +748,20 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
                         ),
                       ),
                     ),
-                    if (visible.isEmpty)
+                    if (visible.isEmpty && materialPhoneLayout(context))
+                      SliverToBoxAdapter(
+                        child: EmptyState(
+                          icon: _searched
+                              ? Icons.search_off_rounded
+                              : Icons.folder_open_rounded,
+                          title: _searched
+                              ? context.l10n.searchNoResults
+                              : widget.pickUploadFolder
+                              ? context.l10n.networkUploadNoFolders
+                              : context.l10n.networkNoFiles,
+                        ),
+                      )
+                    else if (visible.isEmpty)
                       SliverToBoxAdapter(
                         child: _NetworkMessage(
                           icon: switch ((_searched, context.isMornye)) {
@@ -2100,6 +2136,18 @@ String _kindLabel(NetworkConnection connection, Map<String, String> links) =>
     links.containsKey(connection.id)
     ? 'Mornye Link'
     : _protocolLabel(connection.protocol);
+
+/// Why a network folder could not be listed, in plain words, for pages
+/// outside this screen.
+String networkStorageErrorMessage(
+  BuildContext context,
+  Object error, {
+  NetworkProtocol? protocol,
+}) => _networkErrorMessage(
+  context,
+  classifyNetworkStorageError(error),
+  protocol: protocol,
+);
 
 /// Why [error] happened. Only SMB has a domain, so only its sign-in error
 /// mentions one.

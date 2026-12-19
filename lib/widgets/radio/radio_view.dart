@@ -350,6 +350,19 @@ class _RadioViewState extends ConsumerState<RadioView> {
           )
         : RadioPresetGrid(stations: stations, inset: tileInset);
     if (!isLoaded) return [heading, saved(null)];
+    if (favorites.isEmpty && materialPhoneLayout(context)) {
+      // A phone sets the hint in one boxed row, as the station rows below.
+      return [
+        heading,
+        SliverToBoxAdapter(
+          child: MediaEmptyNote(
+            icon: Icons.favorite_border,
+            title: l10n.radioYourStationsEmptyTitle,
+            message: l10n.radioYourStationsEmptyMessage,
+          ),
+        ),
+      ];
+    }
     if (favorites.isEmpty) {
       // One quiet line: the page goes on to the stations to pick from.
       return [

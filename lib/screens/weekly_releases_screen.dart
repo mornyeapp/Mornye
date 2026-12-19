@@ -144,7 +144,10 @@ class _WeeklyReleasesScreenState extends ConsumerState<WeeklyReleasesScreen> {
                           padding: const EdgeInsets.all(16),
                           child: ErrorCard(
                             // Nothing can be pulled with a mouse; Retry stays.
-                            error: isDesktopPlatform
+                            // A phone's Retry says it already.
+                            error:
+                                isDesktopPlatform ||
+                                    materialPhoneLayout(context)
                                 ? context.l10n.weeklyReleasesLoadErrorNoPull
                                 : context.l10n.weeklyReleasesLoadError,
                             colorScheme: Theme.of(context).colorScheme,

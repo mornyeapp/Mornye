@@ -401,7 +401,15 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
         ),
       ] else
         SliverToBoxAdapter(child: SizedBox(height: tokens.gapMd)),
-      if (books.isEmpty)
+      if (books.isEmpty && materialPhoneLayout(context))
+        // As the podcast search, where the books would have been.
+        SliverToBoxAdapter(
+          child: EmptyState(
+            icon: Icons.search_off,
+            title: context.l10n.audiobookSearchEmpty,
+          ),
+        )
+      else if (books.isEmpty)
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.all(tokens.gapXl),
