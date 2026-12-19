@@ -446,7 +446,8 @@ class MaterialPlayerLayout extends StatelessWidget {
                 ? Theme.of(context).textTheme.bodyLarge
                 : Theme.of(context).textTheme.titleMedium)
             ?.copyWith(color: colorScheme.onSurfaceVariant);
-    final sourceLabel = showSourceLabel
+    // A phone names the source in its Audio info sheet instead.
+    final sourceLabel = showSourceLabel && !phone
         ? PlaybackSourceLabel(
             item: mediaItem,
             color: colorScheme.onSurfaceVariant,
@@ -493,7 +494,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                               maxLines: compact ? 1 : 2,
                             ),
                             SizedBox(height: compact ? 4 : 6),
-                            if (!phone) ?sourceLabel,
+                            ?sourceLabel,
                             if (!kind.isSong)
                               PlayerKindSubtitle(
                                 item: mediaItem,
@@ -521,10 +522,6 @@ class MaterialPlayerLayout extends StatelessWidget {
                                   );
                                 },
                               ),
-                            // Where a network song comes from, quietly
-                            // under the artist; the status line names only
-                            // where the sound goes.
-                            if (phone) ?sourceLabel,
                           ],
                         ),
                       ),

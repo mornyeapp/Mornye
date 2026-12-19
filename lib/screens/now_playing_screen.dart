@@ -955,11 +955,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                       )
                     : MaterialPlayerLayout(
                         mediaItem: mediaItem,
-                        // A phone names it under the artist, unless a
-                        // computer plays in its place.
-                        showSourceLabel: materialPhone
-                            ? ref.watch(activeRemotePlaybackProvider) == null
-                            : !reservesPlayingOnRow,
+                        showSourceLabel: !reservesPlayingOnRow,
                         metadata: _trackMetadata,
                         seekPreview: _seekPreview,
                         colorScheme: colorScheme,
@@ -1175,8 +1171,8 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                     color: playingOnColor,
                                     style: playingOnStyle,
                                     glyphSize: mornye ? 13 : 16,
-                                    // A phone names the source under the
-                                    // artist instead.
+                                    // A phone names the source in its Audio
+                                    // info sheet instead.
                                     idle: materialPhone
                                         ? null
                                         : PlaybackSourceLabel(

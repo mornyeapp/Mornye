@@ -684,25 +684,20 @@ void main() {
     final source = find.text('Playing from this device');
     final row = find.byKey(const ValueKey('link-playing-on-row'));
 
-    testWidgets('the Playing on row names the song source ($style)', (
-      tester,
-    ) async {
+    testWidgets('the song source has its row on Mornye and stays off a '
+        'Material phone ($style)', (tester) async {
       await pumpNowPlaying(tester, theme: theme, size: const Size(412, 915));
       mediaItems.add(streamed());
       await settlePlayer(tester);
-      expect(source, findsOneWidget);
       if (mornye) {
+        expect(source, findsOneWidget);
         expect(find.descendant(of: row, matching: source), findsOneWidget);
         expect(tester.getSize(row).height, 36);
       } else {
-        // A Material phone names it under the artist and keeps no row.
+        // A Material phone keeps it off its face and keeps no row: the
+        // Audio info sheet names it (player_quality_badge_test).
+        expect(source, findsNothing);
         expect(row, findsNothing);
-        expect(
-          tester.getRect(source).top,
-          greaterThan(
-            tester.getRect(find.byType(PlayerMetadataTitle).first).bottom,
-          ),
-        );
       }
       expect(tester.takeException(), isNull);
     });

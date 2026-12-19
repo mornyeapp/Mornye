@@ -121,6 +121,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
             colorScheme: colorScheme,
             plain: desktopMornye,
             fill: phone ? quietPill : null,
+            showsSource: phone,
           ),
         ),
         PlaybackTempoBadge(
@@ -938,11 +939,16 @@ class _QualityBadge extends ConsumerWidget {
   /// Material's pill fill in place of `surfaceContainerHigh`.
   final Color? fill;
 
+  /// The sheet names where a network song comes from, as the phone player
+  /// leaves that line off its face.
+  final bool showsSource;
+
   const _QualityBadge({
     required this.metadata,
     required this.colorScheme,
     this.plain = false,
     this.fill,
+    this.showsSource = false,
   });
 
   @override
@@ -1044,6 +1050,7 @@ class _QualityBadge extends ConsumerWidget {
                 context,
                 listen: false,
               ).read(linkSourceNamesProvider),
+              showsSource: showsSource,
             ),
             // A pointer needs no 44 pt band; the plain label stays on its line.
             child: plain ? badge : PlayerTimelinePillBox(child: badge),
