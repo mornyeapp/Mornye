@@ -7,6 +7,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 
 /// Material 3 Expressive previous / play-pause / next row.
 ///
@@ -163,8 +164,15 @@ class _ExpressivePlaybackTransportState
           ),
           _button(
             tooltip: widget.playTooltip,
-            icon: playIcon ?? const AppIcon(Icons.play_arrow),
-            selectedIcon: playIcon ?? const AppIcon(Icons.pause),
+            // One glyph slot, so the swap can show the old glyph leaving.
+            icon:
+                playIcon ??
+                GlyphSwap(
+                  value: widget.playing,
+                  child: AppIcon(
+                    widget.playing ? Icons.pause : Icons.play_arrow,
+                  ),
+                ),
             selected: widget.playing,
             iconSize: mini || dense ? 24 : (compact ? 32 : 40),
             round: true,
@@ -237,7 +245,6 @@ class _ExpressivePlaybackTransportState
   Widget _button({
     required String tooltip,
     required Widget icon,
-    Widget? selectedIcon,
     bool? selected,
     required double iconSize,
     required bool round,
@@ -258,7 +265,6 @@ class _ExpressivePlaybackTransportState
         child: MaterialExpressiveScope(
           child: M3EIconButton(
             icon: sized(icon),
-            selectedIcon: selectedIcon == null ? null : sized(selectedIcon),
             isSelected: selected,
             semanticLabel: tooltip,
             onPressed: onPressed,
