@@ -420,6 +420,83 @@ void main() {
       await tester.pumpAndSettle();
     });
 
+    testWidgets('in a scroll view a held finger gives at once, before the '
+        'tap delay', (tester) async {
+      final taps = await pumpTracked(tester, scrolls: true);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(_box)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(drawnScale(tester, 200), lessThan(0.995));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, ['tap']);
+      expect(drawnScale(tester, 200), 1);
+    });
+
+    testWidgets('a scroll that takes the finger early springs straight back '
+        'and never goes deeper', (tester) async {
+      await pumpTracked(tester, scrolls: true);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(_box)),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump();
+      final atScroll = drawnScale(tester, 200);
+      expect(atScroll, lessThan(1));
+      var low = atScroll;
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 8));
+        low = math.min(low, drawnScale(tester, 200));
+      }
+      expect(low, greaterThanOrEqualTo(atScroll - 0.0005));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(drawnScale(tester, 200), 1);
+    });
+
+    testWidgets("a row's own button keeps its press", (tester) async {
+      final reports = <bool>[];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Center(
+              child: PressTracker(
+                yieldToInnerControls: true,
+                onHighlightChanged: reports.add,
+                child: InkWell(
+                  key: _box,
+                  onTap: () {},
+                  child: SizedBox(
+                    width: 300,
+                    height: 64,
+                    child: Align(
+                      alignment: Alignment.centerRight,
+                      child: IconButton(
+                        icon: const Icon(Icons.more_vert),
+                        onPressed: () {},
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byType(IconButton));
+      await tester.pump();
+      expect(reports, isEmpty);
+      await tester.tapAt(
+        tester.getRect(find.byKey(_box)).centerLeft + const Offset(20, 0),
+      );
+      await tester.pump();
+      expect(reports, [true, false]);
+    });
+
     testWidgets('a tablet and a computer give too, and a mouse click gives '
         'at once', (tester) async {
       addTearDown(() => debugDesktopPlatformOverride = null);

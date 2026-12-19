@@ -168,19 +168,25 @@ class PhonePressGive extends StatelessWidget {
 }
 
 /// Reports a finger held on [child] the way an `InkWell` reports its
-/// highlight, without taking part in the gesture arena: on after the tap
-/// delay, on and off at once for a quick tap, off once the finger leaves to
-/// scroll or lifts.
+/// highlight, without taking part in the gesture arena and without its tap
+/// delay: on at the touch, off once the finger lifts, slides past the touch
+/// slop (a scroll taking it) or is cancelled.
 class PressTracker extends StatefulWidget {
   const PressTracker({
     super.key,
     required this.onHighlightChanged,
     this.enabled = true,
+    this.yieldToInnerControls = false,
     required this.child,
   });
 
   final ValueChanged<bool>? onHighlightChanged;
   final bool enabled;
+
+  /// For a row that holds controls of its own, such as a button: a touch on
+  /// one of them leaves the press to it and its ink.
+  final bool yieldToInnerControls;
+
   final Widget child;
 
   @override
@@ -191,17 +197,35 @@ class _PressTrackerState extends State<PressTracker> {
   int? _pointer;
   Offset _origin = Offset.zero;
   double _slop = kTouchSlop;
-  Timer? _delay;
-  bool _held = false;
 
   void _report(bool pressed) => widget.onHighlightChanged?.call(pressed);
+
+  /// Whether [event] lands on a control inside [PressTracker.child] other
+  /// than the row's own ink: more than one pointer listener on its way up.
+  bool _onInnerControl(PointerDownEvent event) {
+    final own = context.findRenderObject();
+    if (own == null) return false;
+    final result = HitTestResult();
+    RendererBinding.instance.hitTestInView(
+      result,
+      event.position,
+      event.viewId,
+    );
+    var handlers = 0;
+    for (final entry in result.path) {
+      if (identical(entry.target, own)) break;
+      if (entry.target is RenderPointerListener) handlers++;
+    }
+    return handlers > 1;
+  }
 
   void _down(PointerDownEvent event) {
     if (_pointer != null ||
         !widget.enabled ||
         widget.onHighlightChanged == null ||
         (event.kind == PointerDeviceKind.mouse &&
-            event.buttons != kPrimaryButton)) {
+            event.buttons != kPrimaryButton) ||
+        (widget.yieldToInnerControls && _onInnerControl(event))) {
       return;
     }
     _pointer = event.pointer;
@@ -210,57 +234,32 @@ class _PressTrackerState extends State<PressTracker> {
       event.kind,
       MediaQuery.maybeGestureSettingsOf(context),
     );
-    // A mouse cannot mean a scroll, so its click presses at once.
-    if (event.kind == PointerDeviceKind.mouse) {
-      _held = true;
-      _report(true);
-      return;
-    }
-    _delay = Timer(kPressTimeout, () {
-      _delay = null;
-      _held = true;
-      _report(true);
-    });
+    _report(true);
   }
 
   void _move(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
-    if ((event.position - _origin).distance > _slop) _end(tapped: false);
+    if ((event.position - _origin).distance > _slop) _end();
   }
 
   void _up(PointerUpEvent event) {
-    if (event.pointer == _pointer) _end(tapped: true);
+    if (event.pointer == _pointer) _end();
   }
 
   void _cancel(PointerCancelEvent event) {
-    if (event.pointer == _pointer) _end(tapped: false);
+    if (event.pointer == _pointer) _end();
   }
 
-  void _end({required bool tapped}) {
-    final waiting = _delay?.isActive ?? false;
-    _delay?.cancel();
-    _delay = null;
+  void _end() {
+    if (_pointer == null) return;
     _pointer = null;
-    if (waiting && tapped) {
-      // A tap quicker than the delay still shows as one.
-      _report(true);
-      _report(false);
-    } else if (_held) {
-      _report(false);
-    }
-    _held = false;
+    _report(false);
   }
 
   @override
   void didUpdateWidget(PressTracker oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!widget.enabled && _pointer != null) _end(tapped: false);
-  }
-
-  @override
-  void dispose() {
-    _delay?.cancel();
-    super.dispose();
+    if (!widget.enabled) _end();
   }
 
   @override
@@ -288,6 +287,17 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   AnimationController? _controller;
   final _press = ProxyAnimation(kAlwaysDismissedAnimation);
 
+  /// Pressed by whichever report came first: a finger or the ink.
+  bool _pressed = false;
+
+  /// A release waits for its pointer event to reach every listener.
+  bool _releasing = false;
+
+  // The fingers on the surface, to tell a tap from a scroll taking one.
+  final _fingers = <int, Offset>{};
+  bool _slid = false;
+  bool? _lifted;
+
   bool _moves(BuildContext context) =>
       !MediaQuery.disableAnimationsOf(context) &&
       materialRefreshedLayout(context);
@@ -296,26 +306,71 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   void didChangeDependencies() {
     super.didChangeDependencies();
     final controller = _controller;
-    if (controller != null && !_moves(context)) controller.value = 0;
+    if (controller != null && !_moves(context)) {
+      _pressed = false;
+      controller.value = 0;
+    }
   }
 
   void _onHighlightChanged(bool pressed) {
     if (!mounted || !_moves(context)) return;
-    if (!pressed && _controller == null) return;
+    // A finger and its ink report one press twice; a tap just lifted
+    // cannot press again in the same turn.
+    if (pressed == _pressed || (pressed && _releasing)) return;
+    _pressed = pressed;
+    if (!pressed) {
+      _releasing = true;
+      scheduleMicrotask(_release);
+      return;
+    }
     final controller = _controller ??= AnimationController.unbounded(
       vsync: this,
     );
     _press.parent = controller;
-    final from = controller.value;
-    if (pressed) {
-      _springTo(controller, 1, _inSpring, controller.velocity);
+    _springTo(controller, 1, _inSpring, controller.velocity);
+  }
+
+  void _release() {
+    _releasing = false;
+    final controller = _controller;
+    if (!mounted || _pressed || controller == null) return;
+    // Only a finger lifted in place, or a key, is a tap; a tap whose down
+    // and up land in one frame still gives a little.
+    final tapped = _fingers.isEmpty && (_lifted ?? true);
+    _lifted = null;
+    if (!tapped) {
+      // A scroll took the finger: straight back, never deeper.
+      _springTo(controller, 0, _outSpring, math.min(controller.velocity, 0));
       return;
     }
-    // A tap's down and up can land in one frame: it still gives a little.
-    final kick = widget.tapBounce && from < 0.5
+    final kick = widget.tapBounce && controller.value < 0.5
         ? _quickTapVelocity / MotionPace.timeScale
         : 0.0;
     _springTo(controller, 0, _outSpring, controller.velocity + kick);
+  }
+
+  void _fingerDown(PointerDownEvent event) {
+    _fingers[event.pointer] = event.position;
+    _slid = false;
+    _lifted = null;
+  }
+
+  void _fingerMove(PointerMoveEvent event) {
+    final origin = _fingers[event.pointer];
+    if (origin == null || _slid) return;
+    final slop = computeHitSlop(
+      event.kind,
+      MediaQuery.maybeGestureSettingsOf(context),
+    );
+    if ((event.position - origin).distance > slop) _slid = true;
+  }
+
+  void _fingerUp(PointerUpEvent event) {
+    if (_fingers.remove(event.pointer) != null) _lifted = !_slid;
+  }
+
+  void _fingerCancel(PointerCancelEvent event) {
+    if (_fingers.remove(event.pointer) != null) _lifted = false;
   }
 
   void _springTo(
@@ -399,12 +454,18 @@ class _ExpressivePressableState extends State<ExpressivePressable>
         ),
       );
     }
-    return RepaintBoundary(
-      child: _PressScale(
-        press: _press,
-        pressedScale: widget.pressedScale,
-        pressedGive: widget.pressedGive,
-        child: surface,
+    return Listener(
+      onPointerDown: _fingerDown,
+      onPointerMove: _fingerMove,
+      onPointerUp: _fingerUp,
+      onPointerCancel: _fingerCancel,
+      child: RepaintBoundary(
+        child: _PressScale(
+          press: _press,
+          pressedScale: widget.pressedScale,
+          pressedGive: widget.pressedGive,
+          child: surface,
+        ),
       ),
     );
   }

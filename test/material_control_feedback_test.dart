@@ -316,6 +316,30 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
     });
 
+    testWidgets('in a scroll view a row box gives at once, and a scroll that '
+        'takes the finger leaves it unpressed', (tester) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(
+        _host(
+          Column(children: [rows(), const SizedBox(height: 2000)]),
+          scroll: true,
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Row 1')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      // Well inside the tap delay, the box already gives.
+      expect(_drawnScale(tester, box('row 1')), lessThan(0.995));
+      await gesture.moveBy(const Offset(0, -60));
+      await tester.pumpAndSettle();
+      expect(_drawnScale(tester, box('row 1')), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_drawnScale(tester, box('row 1')), 1);
+    });
+
     testWidgets('a press repaints the row only: no row or page rebuilds', (
       tester,
     ) async {
@@ -651,6 +675,15 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
       gesture = await _hold(tester, find.byKey(const ValueKey('more')));
       expect(_drawnScale(tester, face()), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      // In its scroll view the row gives at once, inside the tap delay.
+      gesture = await tester.startGesture(
+        tester.getCenter(find.text('A song')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(_drawnScale(tester, face()), lessThan(0.995));
       await gesture.up();
       await tester.pumpAndSettle();
     });
