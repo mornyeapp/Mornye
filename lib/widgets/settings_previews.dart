@@ -35,8 +35,9 @@ class SettingsPreviewRow extends StatelessWidget {
 
 /// Animates a preview's drawing to [value] on the spatial spring; reduced
 /// motion and the animation speed setting apply.
-class _PreviewMotion<T> extends StatelessWidget {
-  const _PreviewMotion({
+class SettingsPreviewMotion<T> extends StatelessWidget {
+  const SettingsPreviewMotion({
+    super.key,
     required this.value,
     required this.lerp,
     required this.builder,
@@ -90,7 +91,7 @@ class TransitionPreview extends StatelessWidget {
       TransitionPreviewMode.gapless => Offset.zero,
       TransitionPreviewMode.blend => const Offset(0, 1),
     };
-    return _PreviewMotion<Offset>(
+    return SettingsPreviewMotion<Offset>(
       value: target,
       lerp: (a, b, t) => Offset.lerp(a, b, t)!,
       builder: (context, value) => CustomPaint(
@@ -232,7 +233,7 @@ class LevelingPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return _PreviewMotion<double>(
+    return SettingsPreviewMotion<double>(
       value: on ? 1 : 0,
       lerp: (a, b, t) => lerpDouble(a, b, t)!,
       builder: (context, value) => CustomPaint(
@@ -370,7 +371,7 @@ class PlayerCoverPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return _PreviewMotion<_CoverValues>(
+    return SettingsPreviewMotion<_CoverValues>(
       value: _CoverValues(
         fullScreen: fullScreen ? 1 : 0,
         size: size.clamp(0.5, 1).toDouble(),
