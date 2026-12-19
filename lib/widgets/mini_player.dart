@@ -5,6 +5,7 @@ import 'dart:ui' show lerpDouble;
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/physics.dart' show SpringSimulation, Tolerance;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -22,7 +23,8 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/providers/player_artwork_video_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
-import 'package:mornye/routes/player_morph.dart' show playerMorphsParts;
+import 'package:mornye/routes/player_morph.dart'
+    show PlayerMorphCopy, playerMorphsParts;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
@@ -254,6 +256,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// Navigator's active-pointer cancellation mid-drag.
   OverlayEntry? _dragOverlay;
   AnimationController? _dragController;
+
+  /// On a phone, the player the preview shows before it is pushed.
+  NowPlayingRoute? _dragRoute;
   final _draggingUp = ValueNotifier<bool>(false);
   late final _coverAway = Listenable.merge([
     NowPlayingRoute.coverLanding,
@@ -314,6 +319,10 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       ?..remove()
       ..dispose();
     _dragOverlay = null;
+    // A pushed player takes its page over as the preview leaves.
+    final route = _dragRoute;
+    _dragRoute = null;
+    if (route?.navigator != null) route!.takePageFromPreview();
     _dragController?.stop();
     if (_draggingUp.value) _draggingUp.value = false;
     if (_dragHeldMoving) {
@@ -369,11 +378,13 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               final style = widget.floating
                   ? _floatingTitleStyle(textTheme)
                   : textTheme.titleSmall;
+              final fontSize = MediaQuery.textScalerOf(
+                context,
+              ).scale(style?.fontSize ?? 16);
               return (
                 bounds: bounds,
-                fontSize: MediaQuery.textScalerOf(
-                  context,
-                ).scale(style?.fontSize ?? 16),
+                fontSize: fontSize,
+                baseline: _titleBaseline(bounds) ?? fontSize,
               );
             },
       miniPlayerHeader: mornye || isDesktopPlatform || mediaItem == null
@@ -424,6 +435,43 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     );
   }
 
+  /// How far below [bounds]' top the title's first baseline is drawn.
+  double? _titleBaseline(Rect bounds) {
+    RenderParagraph? title;
+    void visit(RenderObject node) {
+      if (title != null) return;
+      if (node is RenderParagraph) {
+        title = node;
+      } else {
+        node.visitChildren(visit);
+      }
+    }
+
+    final root = _titlesKey.currentContext?.findRenderObject();
+    if (root == null) return null;
+    visit(root);
+    final paragraph = title;
+    if (paragraph == null || !paragraph.hasSize) return null;
+    final span = paragraph.text;
+    final painter = TextPainter(
+      text: TextSpan(
+        text: span.toPlainText(includePlaceholders: false),
+        style: span.style,
+      ),
+      textDirection: paragraph.textDirection,
+      textScaler: paragraph.textScaler,
+      maxLines: 1,
+      strutStyle: paragraph.strutStyle,
+      textHeightBehavior: paragraph.textHeightBehavior,
+      locale: paragraph.locale,
+    )..layout();
+    final baseline = painter.computeDistanceToActualBaseline(
+      TextBaseline.alphabetic,
+    );
+    painter.dispose();
+    return paragraph.localToGlobal(Offset(0, baseline)).dy - bounds.top;
+  }
+
   Widget _buildHandoverHeader(
     BuildContext context, {
     required MediaItem mediaItem,
@@ -453,62 +501,75 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               playing: false,
             )
           : null;
+      // Over a growing player the cover and lines stay whole until its own
+      // take over; the buttons fade.
+      final copy = PlayerMorphCopy.maybeOf(context);
+      Widget held(Widget child) => copy == null
+          ? child
+          : Opacity(opacity: copy.held ? 1 : 0, child: child);
+      Widget fading(Widget child) =>
+          copy == null ? child : Opacity(opacity: copy.fading, child: child);
       return Material(
         type: MaterialType.transparency,
         child: _floatingRow(
           cover: includeArtwork
-              ? ClipRRect(
-                  borderRadius: BorderRadius.circular(_floatingCoverRadius),
-                  child: SizedBox.square(
-                    dimension: coverSize,
-                    child: PlayerArtwork(
-                      artUri: mediaItem.artUri?.toString(),
-                      colorScheme: colorScheme,
-                      cacheWidth: PlayerArtwork.miniCacheWidth,
-                      iconSize: 22,
-                      crossfade: null,
+              ? held(
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(_floatingCoverRadius),
+                    child: SizedBox.square(
+                      dimension: coverSize,
+                      child: PlayerArtwork(
+                        artUri: mediaItem.artUri?.toString(),
+                        colorScheme: colorScheme,
+                        cacheWidth: PlayerArtwork.miniCacheWidth,
+                        iconSize: 22,
+                        crossfade: null,
+                      ),
                     ),
                   ),
                 )
               // Leave space for the flying Hero cover.
               : SizedBox.square(dimension: coverSize),
-          titles:
-              stillTitles ??
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ExplicitTrackTitle(
-                    title: mediaItem.title,
-                    explicit:
-                        parseExplicitFlag(mediaItem.extras?['explicit']) ==
-                        true,
-                    style: _floatingTitleStyle(
-                      textTheme,
-                    ).copyWith(color: colorScheme.onSurface),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  Text(
-                    subtitle,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: remote
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant,
+          titles: held(
+            stillTitles ??
+                Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    ExplicitTrackTitle(
+                      title: mediaItem.title,
+                      explicit:
+                          parseExplicitFlag(mediaItem.extras?['explicit']) ==
+                          true,
+                      style: _floatingTitleStyle(
+                        textTheme,
+                      ).copyWith(color: colorScheme.onSurface),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
-              ),
-          buttons: _floatingButtons(
-            context,
-            colorScheme: colorScheme,
-            playing: isPlaying,
-            loading: isLoading,
-            skipBack: mediaKindOf(mediaItem).isSpoken
-                ? ref.read(settingsProvider).skipBackSeconds
-                : null,
+                    Text(
+                      subtitle,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: remote
+                            ? colorScheme.primary
+                            : colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                ),
+          ),
+          buttons: fading(
+            _floatingButtons(
+              context,
+              colorScheme: colorScheme,
+              playing: isPlaying,
+              loading: isLoading,
+              skipBack: mediaKindOf(mediaItem).isSpoken
+                  ? ref.read(settingsProvider).skipBackSeconds
+                  : null,
+            ),
           ),
         ),
       );
@@ -705,6 +766,20 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           )
         : null;
     final floating = widget.floating;
+    // On a phone the preview is the player itself, growing under the finger.
+    if (floating && !mornye) {
+      final route = _createNowPlayingRoute();
+      final preview = route.dragPreview(context, controller);
+      if (preview != null) {
+        _dragRoute = route;
+        _dragOverlay = OverlayEntry(
+          builder: (_) =>
+              IgnorePointer(child: ExcludeSemantics(child: preview)),
+        );
+        overlay.insert(_dragOverlay!);
+        return;
+      }
+    }
     final entry = OverlayEntry(
       builder: (overlayContext) => IgnorePointer(
         // A stand-in for the bar and the player: neither is read out twice.
@@ -1029,6 +1104,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     if (_dragOverlay == null) return;
     final gen = ++_dragSettleGen;
     _dragController?.stop();
+    // The player's preview follows its route, which takes it away.
+    if (_dragRoute != null) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (gen != _dragSettleGen || !mounted) return;
       _removeDragPreview(resetMoving: false);
@@ -1049,11 +1126,21 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       final handoffVelocity = _dragOverlay != null
           ? velocity / _dragRange
           : 0.0;
+      // The player the preview showed carries on from where it was let go.
+      final route = _dragRoute
+        ?..continueFromDrag(
+          progress: progress,
+          velocity: handoffVelocity,
+          onDone: () {
+            if (mounted) _removeDragPreview(resetMoving: false);
+          },
+        );
       Navigator.of(context, rootNavigator: true).push(
-        _createNowPlayingRoute(
-          initialOpenProgress: progress,
-          initialOpenVelocity: handoffVelocity,
-        ),
+        route ??
+            _createNowPlayingRoute(
+              initialOpenProgress: progress,
+              initialOpenVelocity: handoffVelocity,
+            ),
       );
       _handOffDragPreview();
       return;
