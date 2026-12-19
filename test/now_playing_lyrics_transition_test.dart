@@ -45,6 +45,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart' show AppSheetOptions;
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/audio_output_button.dart';
 import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart'
@@ -7321,6 +7322,121 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  // The backdrop under the controls is the scheme's surface with the
+  // blurred cover at 28% (MaterialPlayerBackdrop). Every control shape
+  // stands at least 1.3:1 from it, its icon 3:1 from the shape, and a
+  // selected shape 1.5:1 from a resting one, whatever the cover.
+  for (final (name, cover) in const [
+    ('gray', Color(0xFFC8C8C8)),
+    ('near-black', Color(0xFF101010)),
+    ('near-white', Color(0xFFF4F4F4)),
+  ]) {
+    for (final brightness in Brightness.values) {
+      testWidgets('a Material phone keeps its control shapes off a $name '
+          'cover\'s backdrop (${brightness.name})', (tester) async {
+        final scheme = ColorScheme.fromSeed(
+          seedColor: cover,
+          brightness: brightness,
+          dynamicSchemeVariant: DynamicSchemeVariant.monochrome,
+        );
+        PlayerArtworkTheme.debugPalette = _SchemePalette(scheme);
+        addTearDown(() => PlayerArtworkTheme.debugPalette = null);
+        await pumpNowPlaying(
+          tester,
+          theme: brightness == Brightness.dark
+              ? AppTheme.dark()
+              : AppTheme.light(),
+          size: const Size(412, 915),
+          playback: PlaybackState(shuffleMode: AudioServiceShuffleMode.all),
+        );
+        mediaItems.add(
+          item('first').copyWith(artUri: Uri.file('/covers/$name.png')),
+        );
+        await settlePlayer(tester);
+        final transport = tester.widget<ExpressivePlaybackTransport>(
+          find.byType(ExpressivePlaybackTransport),
+        );
+        expect(transport.colorScheme.primary, scheme.primary);
+
+        final sides = find.descendant(
+          of: find.byType(ExpressivePlaybackTransport),
+          matching: find.byType(M3EIconButton),
+        );
+        (Color, Color) side(Finder button) {
+          final decoration = tester.widget<M3EIconButton>(button).decoration!;
+          return (
+            decoration.backgroundColor!.resolve({})!,
+            decoration.foregroundColor!.resolve({})!,
+          );
+        }
+
+        final lyrics = tester.widget<ExpressiveIconButton>(
+          find.byKey(const ValueKey('material-lyrics-toggle')),
+        );
+        final output = tester.widget<AudioOutputButton>(
+          find.byType(AudioOutputButton),
+        );
+        // Shuffle is on, repeat off.
+        (Color, Color) segment(int index) {
+          final segment = find
+              .descendant(
+                of: find.byType(PlayerPlaybackModeToolbar),
+                matching: find.byType(Material),
+              )
+              .at(index);
+          return (
+            tester.widget<Material>(segment).color!,
+            tester
+                .widget<AppIcon>(
+                  find.descendant(of: segment, matching: find.byType(AppIcon)),
+                )
+                .color!,
+          );
+        }
+
+        final resting = {
+          'previous': side(sides.first),
+          'next': side(sides.last),
+          'lyrics': (lyrics.backgroundColor!, lyrics.foregroundColor!),
+          'output': (output.backgroundColor!, output.color!),
+          'repeat': segment(1),
+        };
+        final selected = segment(0);
+        for (final backdrop in [
+          scheme.surface,
+          Color.alphaBlend(cover.withValues(alpha: 0.28), scheme.surface),
+        ]) {
+          Color shown(Color fill) => Color.alphaBlend(fill, backdrop);
+          for (final MapEntry(key: label, value: (fill, icon)) in {
+            ...resting,
+            'shuffle': selected,
+          }.entries) {
+            expect(
+              _contrast(shown(fill), backdrop),
+              greaterThanOrEqualTo(1.3),
+              reason: '$label on $backdrop',
+            );
+            expect(
+              _contrast(icon, shown(fill)),
+              greaterThanOrEqualTo(3),
+              reason: '$label icon on $backdrop',
+            );
+          }
+          expect(
+            _contrast(shown(selected.$1), shown(resting['repeat']!.$1)),
+            greaterThanOrEqualTo(1.5),
+          );
+          // The play button stays the strongest shape.
+          expect(
+            _contrast(scheme.primary, backdrop),
+            greaterThan(_contrast(shown(selected.$1), backdrop)),
+          );
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
   testWidgets('a Material phone shows the volume only once chosen', (
     tester,
   ) async {
@@ -7502,6 +7618,27 @@ class _RecordingPalette extends PlayerArtworkPalette {
     asked.add(source);
     return null;
   }
+}
+
+/// Gives every cover [scheme].
+class _SchemePalette extends PlayerArtworkPalette {
+  _SchemePalette(this.scheme);
+
+  final ColorScheme scheme;
+
+  @override
+  ColorScheme? peek(String source, Brightness brightness) => scheme;
+
+  @override
+  Future<ColorScheme?> resolve(String source, Brightness brightness) async =>
+      scheme;
+}
+
+/// The WCAG contrast ratio of two opaque colours.
+double _contrast(Color a, Color b) {
+  final x = a.computeLuminance() + 0.05;
+  final y = b.computeLuminance() + 0.05;
+  return x > y ? x / y : y / x;
 }
 
 class _TestCollections extends LibraryCollectionsNotifier {

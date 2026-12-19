@@ -404,6 +404,7 @@ class PlayerStationFavoriteButton extends ConsumerStatefulWidget {
     this.iconSize,
     this.padding = const EdgeInsets.all(8),
     this.width,
+    this.pillScheme,
   });
 
   final MediaItem mediaItem;
@@ -413,6 +414,9 @@ class PlayerStationFavoriteButton extends ConsumerStatefulWidget {
 
   /// The Material button's width, as a footer segment.
   final double? width;
+
+  /// The footer segment's fills and selected icon, in place of the theme's.
+  final ColorScheme? pillScheme;
 
   @override
   ConsumerState<PlayerStationFavoriteButton> createState() =>
@@ -440,6 +444,7 @@ class _PlayerStationFavoriteButtonState
     final l10n = context.l10n;
     final tooltip = saved ? l10n.playerStationRemove : l10n.playerStationAdd;
     final color = widget.color ?? Theme.of(context).colorScheme.onSurface;
+    final pills = widget.pillScheme ?? Theme.of(context).colorScheme;
     return Semantics(
       key: const ValueKey('player-station-favorite'),
       toggled: saved,
@@ -457,13 +462,13 @@ class _PlayerStationFavoriteButtonState
               selected: saved,
               // As a footer segment, a filled pill like its neighbours.
               foregroundColor: widget.width != null && saved
-                  ? Theme.of(context).colorScheme.onPrimaryContainer
+                  ? pills.onPrimaryContainer
                   : color,
               backgroundColor: widget.width == null
                   ? null
                   : saved
-                  ? Theme.of(context).colorScheme.primaryContainer
-                  : Theme.of(context).colorScheme.surfaceContainerHigh,
+                  ? pills.primaryContainer
+                  : pills.surfaceContainerHigh,
               tooltip: tooltip,
               icon: Icon(saved ? Icons.favorite : Icons.favorite_border),
               onPressed: _saving ? null : _toggle,
@@ -517,12 +522,17 @@ class PlayerSleepButton extends ConsumerWidget {
     required this.colorScheme,
     this.width,
     this.mornyeColor = Colors.white,
+    this.pillScheme,
   });
 
   final ColorScheme colorScheme;
 
   /// The Material pill's width, as a footer segment.
   final double? width;
+
+  /// The Material pill's fills and selected icon, in place of
+  /// [colorScheme]'s, which the sheet keeps.
+  final ColorScheme? pillScheme;
 
   /// The Mornye glyph's colour over the player's backdrop.
   final Color mornyeColor;
@@ -553,17 +563,18 @@ class PlayerSleepButton extends ConsumerWidget {
         onPressed: open,
       );
     }
+    final pills = pillScheme ?? colorScheme;
     return ExpressiveIconButton(
       key: const ValueKey('player-sleep-button'),
       tooltip: tooltip,
       selected: active,
       width: width,
       foregroundColor: active
-          ? colorScheme.onPrimaryContainer
+          ? pills.onPrimaryContainer
           : colorScheme.onSurfaceVariant,
       backgroundColor: active
-          ? colorScheme.primaryContainer
-          : colorScheme.surfaceContainerHigh,
+          ? pills.primaryContainer
+          : pills.surfaceContainerHigh,
       icon: const AppIcon(Icons.bedtime_outlined),
       onPressed: open,
     );

@@ -32,6 +32,7 @@ class ExpressivePlaybackTransport extends StatefulWidget {
     this.dense = false,
     this.fill = false,
     this.mini = false,
+    this.sideFill,
     this.previousIcon,
     this.nextIcon,
   });
@@ -69,6 +70,10 @@ class ExpressivePlaybackTransport extends StatefulWidget {
   /// The mini player's pair: play-pause and next at its cover's 44dp height,
   /// without previous, at a fixed size.
   final bool mini;
+
+  /// Previous and next in this fill, with icons in the text colour, instead
+  /// of the secondary container, as the Material phone player's veil.
+  final Color? sideFill;
 
   @override
   State<ExpressivePlaybackTransport> createState() =>
@@ -136,6 +141,10 @@ class _ExpressivePlaybackTransportState
           }
         }
         final scheme = widget.colorScheme;
+        final sideBackground = widget.sideFill ?? scheme.secondaryContainer;
+        final sideForeground = widget.sideFill == null
+            ? scheme.onSecondaryContainer
+            : scheme.onSurface;
         final playIcon = widget.loading
             ? AppLoadingIndicator(
                 size: dense ? 20 : 32,
@@ -148,8 +157,8 @@ class _ExpressivePlaybackTransportState
             icon: widget.previousIcon ?? const AppIcon(Icons.skip_previous),
             iconSize: sideIconSize,
             round: false,
-            background: scheme.secondaryContainer,
-            foreground: scheme.onSecondaryContainer,
+            background: sideBackground,
+            foreground: sideForeground,
             onPressed: widget.onPrevious,
           ),
           _button(
@@ -168,8 +177,8 @@ class _ExpressivePlaybackTransportState
             icon: widget.nextIcon ?? const AppIcon(Icons.skip_next),
             iconSize: sideIconSize,
             round: false,
-            background: scheme.secondaryContainer,
-            foreground: scheme.onSecondaryContainer,
+            background: sideBackground,
+            foreground: sideForeground,
             onPressed: widget.onNext,
           ),
         ];

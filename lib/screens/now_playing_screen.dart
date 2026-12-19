@@ -531,6 +531,10 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
             brightness: Brightness.dark,
           ).colorScheme
         : Theme.of(context).colorScheme;
+    // The footer's pills, in the phone transport's veils.
+    final footerScheme = materialPhone
+        ? playerControlScheme(colorScheme)
+        : colorScheme;
 
     if (mediaItem == null) {
       return Scaffold(
@@ -1063,15 +1067,18 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                   mediaItem: mediaItem,
                                   width: PlayerPlaybackModeToolbar.segmentWidth,
                                   color: colorScheme.onSurfaceVariant,
+                                  pillScheme: footerScheme,
                                 ),
                                 PlayerSleepButton(
                                   colorScheme: colorScheme,
                                   width: PlayerPlaybackModeToolbar.segmentWidth,
+                                  pillScheme: footerScheme,
                                 ),
                               ] else if (kind.isSpoken) ...[
                                 PlayerSleepButton(
                                   colorScheme: colorScheme,
                                   width: PlayerPlaybackModeToolbar.segmentWidth,
+                                  pillScheme: footerScheme,
                                 ),
                                 // A pill like the lyrics toggle of a song.
                                 ExpressiveIconButton(
@@ -1084,11 +1091,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                   selected: _showsPage(1),
                                   width: PlayerPlaybackModeToolbar.segmentWidth,
                                   foregroundColor: _showsPage(1)
-                                      ? colorScheme.onPrimaryContainer
+                                      ? footerScheme.onPrimaryContainer
                                       : colorScheme.onSurfaceVariant,
                                   backgroundColor: _showsPage(1)
-                                      ? colorScheme.primaryContainer
-                                      : colorScheme.surfaceContainerHigh,
+                                      ? footerScheme.primaryContainer
+                                      : footerScheme.surfaceContainerHigh,
                                   icon: const AppIcon(Icons.subtitles_outlined),
                                   onPressed: _toggleMaterialLyrics,
                                 ),
@@ -1103,22 +1110,22 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                                   selected: _showsPage(1),
                                   width: PlayerPlaybackModeToolbar.segmentWidth,
                                   foregroundColor: _showsPage(1)
-                                      ? colorScheme.onPrimaryContainer
+                                      ? footerScheme.onPrimaryContainer
                                       : colorScheme.onSurfaceVariant,
                                   backgroundColor: _showsPage(1)
-                                      ? colorScheme.primaryContainer
-                                      : colorScheme.surfaceContainerHigh,
+                                      ? footerScheme.primaryContainer
+                                      : footerScheme.surfaceContainerHigh,
                                   icon: const AppIcon(Icons.lyrics_outlined),
                                   onPressed: _toggleMaterialLyrics,
                                 ),
                                 PlayerPlaybackModeToolbar(
-                                  colorScheme: colorScheme,
+                                  colorScheme: footerScheme,
                                 ),
                               ],
                               AudioOutputButton(
                                 color: colorScheme.onSurfaceVariant,
                                 backgroundColor:
-                                    colorScheme.surfaceContainerHigh,
+                                    footerScheme.surfaceContainerHigh,
                                 width: PlayerPlaybackModeToolbar.segmentWidth,
                                 // A phone's header has no Devices button.
                                 linkDevices: materialPhone,
