@@ -10951,6 +10951,7 @@
   "libraryLoading": "Memuat Library…",
   "libraryLoadFailed": "Library tidak dapat dimuat. Coba lagi untuk memuat folder tersimpan dan indeks lagu.",
   "discordPresenceDescription": "Tampilkan judul, artis, album, dan progres musik dari pemutar bawaan di profil Discord Anda. File audio dan cover lokal tidak diunggah. Status dihapus saat musik dijeda atau dihentikan.",
+  "discordPresenceBrief": "Tampilkan musik Anda di Discord. File tidak diunggah.",
   "discordPresenceDisabled": "Nonaktif",
   "discordPresenceLink": "Hubungkan akun Discord",
   "discordPresenceConnecting": "Menghubungkan ke Discord…",

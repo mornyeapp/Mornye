@@ -13754,6 +13754,10 @@
   "libraryLoading": "Loading Library…",
   "libraryLoadFailed": "Library could not be loaded. Retry to load the saved folders and track index.",
   "discordPresenceDescription": "Share the title, artist, album and progress of music played in the built-in player on your Discord profile. Local audio and artwork files are never uploaded. Clears when playback pauses or stops.",
+  "discordPresenceBrief": "Shows your music on Discord. Files are never uploaded.",
+  "@discordPresenceBrief": {
+    "description": "Two-line description of Discord Rich Presence on a phone's Playback page; keeps the point that no files are uploaded"
+  },
   "discordPresenceDisabled": "Disabled",
   "discordPresenceLink": "Link Discord account",
   "discordPresenceConnecting": "Connecting to Discord…",

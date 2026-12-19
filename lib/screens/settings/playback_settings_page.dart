@@ -719,22 +719,37 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   /// page; a search for a service lands on its card.
   List<Widget> _landingAccountSlivers() {
     final runtime = ref.read(musicPlayerRuntimeProvider);
+    // The accounts read as one connected group, like the page's others.
+    final accounts = <(String, Widget Function(AccountRun run))>[
+      if (Platform.isAndroid || Platform.isIOS || isDesktopPlatform)
+        ('Discord', (run) => DiscordPresenceSettings(run: run, brief: true)),
+      ('Last.fm', (run) => LastfmSettings(service: runtime.lastfm, run: run)),
+      (
+        'Libre.fm',
+        (run) => LastfmSettings(
+          service: runtime.librefm,
+          serviceName: 'Libre.fm',
+          run: run,
+        ),
+      ),
+      (
+        'ListenBrainz',
+        (run) => ListenBrainzSettings(service: runtime.listenBrainz, run: run),
+      ),
+    ];
     return [
       SliverToBoxAdapter(
         child: SettingsSectionHeader(title: context.l10n.playbackAccounts),
       ),
-      for (final (label, card) in [
-        if (Platform.isAndroid || Platform.isIOS || isDesktopPlatform)
-          ('Discord', const DiscordPresenceSettings()),
-        ('Last.fm', LastfmSettings(service: runtime.lastfm)),
-        (
-          'Libre.fm',
-          LastfmSettings(service: runtime.librefm, serviceName: 'Libre.fm'),
-        ),
-        ('ListenBrainz', ListenBrainzSettings(service: runtime.listenBrainz)),
-      ])
+      for (final (index, (label, account)) in accounts.indexed)
         SliverToBoxAdapter(
-          child: SettingsSearchTarget(label: label, child: card),
+          child: SettingsSearchTarget(
+            label: label,
+            child: account((
+              first: index == 0,
+              last: index == accounts.length - 1,
+            )),
+          ),
         ),
     ];
   }
@@ -768,7 +783,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       child: SettingsRevealGroup(
         children: [
           SettingsPreviewRow(
-            height: 56,
+            height: NormalizationPreview.height,
             child: NormalizationPreview(
               on: settings.playbackNormalization && !settings.usbBitPerfect,
               album: settings.playbackNormalizationMode == 'album',
@@ -797,7 +812,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         advancedLabels: [context.l10n.precisePlayerVolume],
         children: [
           SettingsPreviewRow(
-            height: 56,
+            height: LoudVolumePreview.height,
             child: LoudVolumePreview(
               on: settings.confirmLoudVolume,
               level: settings.loudVolumeLevel,
@@ -830,7 +845,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       child: SettingsRevealGroup(
         children: [
           SettingsPreviewRow(
-            height: 40,
+            height: SongChangePreview.height,
             child: SongChangePreview(
               mode: _transitionMode,
               blendLength: blendLengthOf(settings.autoMixDuration),
@@ -894,7 +909,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             ],
             children: [
               SettingsPreviewRow(
-                height: 96,
+                height: AutoplayPreview.height,
                 child: AutoplayPreview(
                   on: settings.autoplay && settings.playerMode == 'internal',
                   randomness: settings.autoplayRandomness,
@@ -920,7 +935,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       title: context.l10n.sectionPlaybackQueue,
       children: [
         SettingsPreviewRow(
-          height: 88,
+          height: QueuePreview.height,
           child: QueuePreview(
             noDuplicates: settings.queueNoDuplicates,
             locked: settings.queueLocked,
@@ -969,7 +984,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         title: context.l10n.sectionLyrics,
         children: [
           SettingsPreviewRow(
-            height: 112,
+            height: LyricsViewPreview.height,
             child: LyricsViewPreview(
               compact: settings.compactPlayer,
               autoHide: settings.shouldAutoHideLyricsControls(
@@ -1010,7 +1025,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       title: context.l10n.playbackAutomation,
       children: [
         SettingsPreviewRow(
-          height: 64,
+          height: HeadphonesPreview.height,
           child: HeadphonesPreview(
             mode: settings.playerMode == 'internal'
                 ? settings.headphoneResume
@@ -1027,7 +1042,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       title: context.l10n.settingsSpokenSection,
       children: [
         SettingsPreviewRow(
-          height: 64,
+          height: SkipButtonsPreview.height,
           child: SkipButtonsPreview(
             back: settings.skipBackSeconds,
             forward: settings.skipForwardSeconds,
@@ -1046,7 +1061,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       child: SettingsRevealGroup(
         children: [
           SettingsPreviewRow(
-            height: 56,
+            height: HapticsPreview.height,
             child: HapticsPreview(
               on: settings.musicHaptics && settings.playerMode == 'internal',
               sensitivity: settings.musicHapticsSensitivity,
@@ -1073,7 +1088,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     connected: true,
     children: [
       SettingsPreviewRow(
-        height: 88,
+        height: SpatialAudioPreview.height,
         child: SpatialAudioPreview(on: settings.spatialAudio),
       ),
       _SpatialAudioItem(platform: platform, showDivider: false),
@@ -1090,7 +1105,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           children: [
             if (!isAndroidTv)
               SettingsPreviewRow(
-                height: 40,
+                height: SkipSilencePreview.height,
                 child: SkipSilencePreview(
                   skipping: settings.skipSilence && settings.media3Engine,
                 ),
@@ -1104,7 +1119,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         child: SettingsRevealGroup(
           children: [
             SettingsPreviewRow(
-              height: 72,
+              height: OutputPathPreview.height,
               child: OutputPathPreview(
                 path: _outputPath,
                 usb: settings.usbBitPerfect && !settings.dapExclusive,
@@ -1218,7 +1233,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       valueListenable: FinePlayerVolume.instance,
       builder: (context, percent, _) => _withPreview(
         SettingsPreviewRow(
-          height: 48,
+          height: FineVolumePreview.height,
           child: FineVolumePreview(fine: percent != null),
         ),
         _preciseVolumeSwitch(snapshot, percent),
@@ -1547,7 +1562,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
 
   Widget _stopWhenClearedRow() => _withPreview(
     SettingsPreviewRow(
-      height: 64,
+      height: RecentsStopPreview.height,
       child: RecentsStopPreview(stops: settings.stopWhenClearedFromRecents),
     ),
     SettingsSwitchItem(
