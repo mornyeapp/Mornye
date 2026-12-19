@@ -6,13 +6,14 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
-import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/settings_group.dart';
+
+export 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// How a [TrackCard] paints its container.
 enum TrackCardStyle {
@@ -28,14 +29,6 @@ enum TrackCardStyle {
 /// mix): flat in both styles, so the rows sit straight on the page.
 TrackCardStyle collectionTrackCardStyle(BuildContext context) =>
     TrackCardStyle.flat;
-
-/// Whether the Material phone layout applies: plain rows on the page, page
-/// pills and quiet tools. Mornye, computers and tablets (shortest side 600
-/// or more) keep their own layout.
-bool materialPhoneLayout(BuildContext context) =>
-    !context.isMornye &&
-    !isDesktopPlatform &&
-    MediaQuery.sizeOf(context).shortestSide < 600;
 
 /// Side of a song row's cover on a Material phone.
 const double materialRowCoverSize = 52;
