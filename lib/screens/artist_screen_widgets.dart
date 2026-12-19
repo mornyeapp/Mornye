@@ -540,33 +540,44 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 // as on the collection headers.
                 if (!isSelectionMode) ...[
                   const SizedBox(height: 16),
-                  Row(
-                    spacing: 8,
-                    children: [
-                      if (hasDiscography)
-                        Expanded(
-                          child: HeaderFilledButton(
-                            icon: Icons.download_rounded,
-                            label: context.l10n.discographyDownload,
-                            onPressed: () => _showDiscographyOptions(
-                              context,
-                              colorScheme,
-                              albums,
+                  // A wide screen keeps the row at a collection header's
+                  // Play row width instead of stretching the action.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: materialWideLayout(context)
+                          ? 460
+                          : double.infinity,
+                    ),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        if (hasDiscography)
+                          Expanded(
+                            child: HeaderFilledButton(
+                              icon: Icons.download_rounded,
+                              label: context.l10n.discographyDownload,
+                              onPressed: () => _showDiscographyOptions(
+                                context,
+                                colorScheme,
+                                albums,
+                              ),
                             ),
                           ),
+                        HeaderCircleButton(
+                          icon: isFavoriteArtist
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          selected: isFavoriteArtist,
+                          iconColor: isFavoriteArtist
+                              ? headerScheme.error
+                              : null,
+                          tooltip: isFavoriteArtist
+                              ? context.l10n.artistOptionRemoveFromFavorites
+                              : context.l10n.artistOptionAddToFavorites,
+                          onPressed: () => _toggleFavoriteArtist(context),
                         ),
-                      HeaderCircleButton(
-                        icon: isFavoriteArtist
-                            ? Icons.favorite
-                            : Icons.favorite_border,
-                        selected: isFavoriteArtist,
-                        iconColor: isFavoriteArtist ? headerScheme.error : null,
-                        tooltip: isFavoriteArtist
-                            ? context.l10n.artistOptionRemoveFromFavorites
-                            : context.l10n.artistOptionAddToFavorites,
-                        onPressed: () => _toggleFavoriteArtist(context),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
                 ],
               ],
@@ -795,19 +806,19 @@ extension _ArtistScreenSections on _ArtistScreenState {
     final history = _historySnapshot.historyFor(tracks);
     const tracksPerPage = 5;
     final pageCount = (tracks.length / tracksPerPage).ceil();
-    // A Material phone or computer joins a page's rows into one connected
-    // list, 2dp apart; a tablet lists plain rows, as Mornye does.
-    final phone = materialPhoneLayout(context);
-    final joined = !context.isMornye && (isDesktopPlatform || phone);
+    // The Material style joins a page's rows into one connected list, 2dp
+    // apart; Mornye lists plain rows.
+    final joined = materialRefreshedLayout(context);
     final rowGap = joined ? 2.0 : 0.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
-          // A phone's heading sits on the page margin, as its shelves'.
+          // A touch screen's heading sits on the page margin, as its
+          // shelves'.
           padding: EdgeInsetsDirectional.fromSTEB(
-            joined && !phone ? connectedRunTitleInset : 16,
+            joined && isDesktopPlatform ? connectedRunTitleInset : 16,
             24,
             16,
             12,
@@ -890,12 +901,9 @@ extension _ArtistScreenSections on _ArtistScreenState {
     bool first = false,
     bool last = false,
   }) {
-    // A filled row of a connected list on a Material phone or computer;
-    // Mornye and Material tablet rows are plain.
-    final joined =
-        !context.isMornye &&
-        (isDesktopPlatform || materialPhoneLayout(context)) &&
-        !compact;
+    // A filled row of a connected list in the Material style; Mornye rows
+    // are plain.
+    final joined = materialRefreshedLayout(context) && !compact;
     final materialPhone = !context.isMornye && !isDesktopPlatform;
     return Consumer(
       builder: (context, ref, child) {
