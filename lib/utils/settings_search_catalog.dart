@@ -1330,6 +1330,11 @@ class SettingsSearchCatalog {
            keywords: const ['download folder', 'saf', 'storage path'],
          ),
          SettingsSearchEntry(
+           icon: Icons.dns_outlined,
+           title: l10n.networkDownloadDestination,
+           keywords: const ['nas', 'smb', 'network share', 'server folder'],
+         ),
+         SettingsSearchEntry(
            icon: Icons.text_fields,
            title: l10n.downloadFilenameFormat,
            keywords: const ['file naming', 'template'],
@@ -1344,6 +1349,14 @@ class SettingsSearchCatalog {
            title: l10n.downloadSaveFolderCover,
            subtitle: l10n.downloadSaveFolderCoverSubtitle,
            keywords: const ['folder.jpg', 'cover file', 'album art', 'artwork'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.photo_size_select_large_outlined,
+           title: l10n.downloadFolderCoverSize,
+           subtitle: l10n.downloadFolderCoverSizeDescription,
+           keywords: const ['cover resolution', 'folder.jpg size', 'resize'],
+           // Shown only while covers are saved, so land on that switch.
+           targetLabel: l10n.downloadSaveFolderCover,
          ),
          SettingsSearchEntry(
            icon: Icons.motion_photos_on_outlined,

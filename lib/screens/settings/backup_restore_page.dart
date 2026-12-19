@@ -28,6 +28,10 @@ import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_files.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -479,193 +483,318 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
     final l10n = context.l10n;
     final settings = ref.watch(settingsProvider);
     final autoBackup = ref.watch(autoBackupStatusProvider);
+    final phone = materialPhoneLayout(context);
 
     return MornyeSettingsTheme(
       child: Scaffold(
         body: CustomScrollView(
           slivers: [
             AppSliverHeader.page(title: l10n.backupTitle),
-            ...settingsSectionSlivers(
-              title: l10n.backupExportSectionTitle,
-              children: [
-                SettingsItem(
-                  icon: Icons.settings_outlined,
-                  title: l10n.backupSettingsOnly,
-                  onTap: _isBusy
-                      ? null
-                      : () => setState(() {
-                          _includeSettings = true;
-                          _includeHistory = false;
-                          _includeCollections = false;
-                          _includeExtensions = false;
-                          _includeListening = false;
-                          _includeLearning = false;
-                          _includeSecrets = false;
-                        }),
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.settings_outlined,
-                  title: l10n.backupContentsSettings,
-                  subtitle: l10n.backupIncludesProfile,
-                  value: _includeSettings,
-                  onChanged: _isBusy
-                      ? null
-                      : (value) => setState(() => _includeSettings = value),
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.history,
-                  title: l10n.backupSelectHistory,
-                  value: _includeHistory,
-                  onChanged: _isBusy
-                      ? null
-                      : (value) => setState(() => _includeHistory = value),
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.library_music_outlined,
-                  title: l10n.backupSelectCollections,
-                  subtitle: l10n.backupSelectCollectionsDescription,
-                  value: _includeCollections,
-                  onChanged: _isBusy
-                      ? null
-                      : (value) => setState(() => _includeCollections = value),
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.podcasts,
-                  title: l10n.backupSelectListening,
-                  subtitle: l10n.backupSelectListeningDescription,
-                  value: _includeListening,
-                  onChanged: _isBusy
-                      ? null
-                      : (value) => setState(() => _includeListening = value),
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.auto_awesome_outlined,
-                  title: l10n.backupSelectLearning,
-                  subtitle: l10n.backupSelectLearningDescription,
-                  value: _includeLearning,
-                  onChanged: _isBusy
-                      ? null
-                      : (value) => setState(() => _includeLearning = value),
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.extension_outlined,
-                  title: l10n.backupSelectExtensions,
-                  value: _includeExtensions,
-                  onChanged: _isBusy
-                      ? null
-                      : (value) => setState(() {
-                          _includeExtensions = value;
-                          if (!value) _includeSecrets = false;
-                        }),
-                ),
-                SettingsSwitchItem(
-                  icon: Icons.vpn_key_outlined,
-                  title: l10n.backupIncludeSecrets,
-                  // Greyed with extensions left out; the subtitle says why.
-                  subtitle: _includeExtensions
-                      ? l10n.backupIncludeSecretsDescription
-                      : '${l10n.backupIncludeSecretsDescription}\n\n'
-                            '${l10n.backupIncludeSecretsNeedsExtensions(l10n.backupSelectExtensions)}',
-                  value: _includeSecrets,
-                  onChanged: _isBusy || !_includeExtensions
-                      ? null
-                      : (value) => setState(() => _includeSecrets = value),
-                ),
-                // Greyed with nothing selected; the subtitle says why.
-                SettingsDimmed(
-                  enabled: _hasSelection,
-                  child: SettingsItem(
-                    key: const ValueKey('backup-create'),
-                    icon: Icons.ios_share,
-                    title: l10n.backupExportButton,
-                    subtitle: _hasSelection
-                        ? l10n.backupSelectedExportDescription
-                        : l10n.backupSelectAtLeastOne,
-                    onTap: _isBusy || !_hasSelection ? null : _createBackup,
-                    trailing: _isExporting
-                        ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
-                        : null,
-                    showDivider: false,
-                  ),
-                ),
-              ],
-            ),
-            ...settingsSectionSlivers(
-              title: l10n.backupImportSectionTitle,
-              children: [
-                SettingsItem(
-                  icon: Icons.settings_backup_restore,
-                  title: l10n.backupImportButton,
-                  subtitle: l10n.backupImportSectionDescription,
-                  onTap: _isBusy ? null : _restoreBackup,
-                  trailing: _isImporting
-                      ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
-                      : null,
-                  showDivider: false,
-                ),
-              ],
-            ),
-            ...settingsSectionSlivers(
-              title: l10n.backupAutoSectionTitle,
-              children: [
-                SettingsSwitchItem(
-                  key: const ValueKey('backup-auto'),
-                  icon: Icons.schedule,
-                  title: l10n.backupAuto,
-                  subtitle: l10n.backupAutoDescription,
-                  value: settings.autoBackupEnabled,
-                  onChanged: _setAutoBackup,
-                  showDivider: settings.autoBackupEnabled,
-                ),
-                if (settings.autoBackupEnabled) ...[
-                  SettingsItem(
-                    icon: Icons.folder_outlined,
-                    title: l10n.backupAutoFolder,
-                    subtitle: settings.autoBackupFolderLabel.isNotEmpty
-                        ? settings.autoBackupFolderLabel
-                        : settings.autoBackupFolder.isNotEmpty
-                        ? settings.autoBackupFolder
-                        : l10n.backupAutoFolderNotChosen,
-                    onTap: _pickAutoBackupFolder,
-                  ),
-                  SettingsSegmentedRow(
-                    icon: Icons.update,
-                    title: l10n.backupAutoFrequency,
-                    description: l10n.backupAutoFrequencyDescription,
-                    labels: {
-                      autoBackupDaily: l10n.backupAutoDaily,
-                      autoBackupWeekly: l10n.backupAutoWeekly,
-                    },
-                    selected: settings.autoBackupFrequency,
-                    onChanged: (frequency) {
-                      ref
-                          .read(settingsProvider.notifier)
-                          .setAutoBackupFrequency(frequency);
-                      _checkAutoBackup();
-                    },
-                    showDivider: true,
-                  ),
-                  SettingsItem(
-                    key: const ValueKey('backup-auto-status'),
-                    icon: autoBackup.error == null
-                        ? Icons.history
-                        : Icons.error_outline,
-                    title: l10n.backupAutoStatus,
-                    subtitle: _autoBackupStatusText(autoBackup),
-                    trailing: autoBackup.running
-                        ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
-                        : null,
-                    showDivider: false,
-                  ),
+            if (phone)
+              ..._phoneSlivers(settings, autoBackup)
+            else ...[
+              ...settingsSectionSlivers(
+                title: l10n.backupExportSectionTitle,
+                children: [
+                  _settingsOnlyRow(),
+                  ..._includeRows(),
+                  _secretsRow(),
+                  _createRow(),
                 ],
-              ],
-            ),
+              ),
+              ...settingsSectionSlivers(
+                title: l10n.backupImportSectionTitle,
+                children: [_restoreRow()],
+              ),
+              ...settingsSectionSlivers(
+                title: l10n.backupAutoSectionTitle,
+                children: [
+                  _autoBackupRow(settings),
+                  if (settings.autoBackupEnabled) ...[
+                    _autoFolderRow(settings),
+                    _autoFrequencyRow(settings),
+                    _autoStatusRow(autoBackup),
+                  ],
+                ],
+              ),
+            ],
             const NavBarSliverSpacer(),
           ],
         ),
       ),
     );
   }
+
+  /// A phone's page: the two actions first, then what a backup takes and
+  /// the automatic backups, each with a drawing of its choice.
+  List<Widget> _phoneSlivers(AppSettings settings, AutoBackupStatus status) {
+    final l10n = context.l10n;
+    final hasExtensions = ref.watch(
+      extensionProvider.select((state) => state.extensions.isNotEmpty),
+    );
+    final primary = Theme.of(context).colorScheme.primary;
+    return [
+      SliverToBoxAdapter(
+        child: SettingsGroup(
+          connected: true,
+          children: [
+            _createRow(accent: primary),
+            _restoreRow(accent: primary, subtitle: l10n.backupRestoreHint),
+          ],
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: l10n.backupContentsTitle),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            SettingsPreviewRow(
+              child: BackupContentsPreview(
+                settings: _includeSettings,
+                history: _includeHistory,
+                collections: _includeCollections,
+                listening: _includeListening,
+                learning: _includeLearning,
+                extensions: _includeExtensions,
+                secrets: _includeSecrets,
+                secretsShown: hasExtensions,
+              ),
+            ),
+            _settingsOnlyRow(),
+            ..._includeRows(),
+            // Credentials belong to extensions: shown while there are some
+            // and the backup takes them.
+            SettingsReveal(
+              visible: hasExtensions && _includeExtensions,
+              label: l10n.backupIncludeSecrets,
+              child: _secretsRow(compact: true),
+            ),
+          ],
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: l10n.backupAutoSectionTitle),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            SettingsPreviewRow(
+              height: 56,
+              child: BackupRhythmPreview(
+                on: settings.autoBackupEnabled,
+                weekly: settings.autoBackupFrequency == autoBackupWeekly,
+                keep: autoBackupKeep,
+              ),
+            ),
+            _autoBackupRow(settings),
+            SettingsReveal(
+              visible: settings.autoBackupEnabled,
+              label: l10n.backupAutoFolder,
+              child: _autoFolderRow(settings),
+            ),
+            SettingsReveal(
+              visible: settings.autoBackupEnabled,
+              label: l10n.backupAutoFrequency,
+              child: _autoFrequencyRow(settings),
+            ),
+            SettingsReveal(
+              visible: settings.autoBackupEnabled,
+              label: l10n.backupAutoStatus,
+              child: _autoStatusRow(status),
+            ),
+          ],
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 32)),
+    ];
+  }
+
+  Widget _settingsOnlyRow() => SettingsItem(
+    icon: Icons.settings_outlined,
+    title: context.l10n.backupSettingsOnly,
+    onTap: _isBusy
+        ? null
+        : () => setState(() {
+            _includeSettings = true;
+            _includeHistory = false;
+            _includeCollections = false;
+            _includeExtensions = false;
+            _includeListening = false;
+            _includeLearning = false;
+            _includeSecrets = false;
+          }),
+  );
+
+  List<Widget> _includeRows() {
+    final l10n = context.l10n;
+    return [
+      SettingsSwitchItem(
+        icon: Icons.settings_outlined,
+        title: l10n.backupContentsSettings,
+        subtitle: l10n.backupIncludesProfile,
+        value: _includeSettings,
+        onChanged: _isBusy
+            ? null
+            : (value) => setState(() => _includeSettings = value),
+      ),
+      SettingsSwitchItem(
+        icon: Icons.history,
+        title: l10n.backupSelectHistory,
+        value: _includeHistory,
+        onChanged: _isBusy
+            ? null
+            : (value) => setState(() => _includeHistory = value),
+      ),
+      SettingsSwitchItem(
+        icon: Icons.library_music_outlined,
+        title: l10n.backupSelectCollections,
+        subtitle: l10n.backupSelectCollectionsDescription,
+        value: _includeCollections,
+        onChanged: _isBusy
+            ? null
+            : (value) => setState(() => _includeCollections = value),
+      ),
+      SettingsSwitchItem(
+        icon: Icons.podcasts,
+        title: l10n.backupSelectListening,
+        subtitle: l10n.backupSelectListeningDescription,
+        value: _includeListening,
+        onChanged: _isBusy
+            ? null
+            : (value) => setState(() => _includeListening = value),
+      ),
+      SettingsSwitchItem(
+        icon: Icons.auto_awesome_outlined,
+        title: l10n.backupSelectLearning,
+        subtitle: l10n.backupSelectLearningDescription,
+        value: _includeLearning,
+        onChanged: _isBusy
+            ? null
+            : (value) => setState(() => _includeLearning = value),
+      ),
+      SettingsSwitchItem(
+        icon: Icons.extension_outlined,
+        title: l10n.backupSelectExtensions,
+        value: _includeExtensions,
+        onChanged: _isBusy
+            ? null
+            : (value) => setState(() {
+                _includeExtensions = value;
+                if (!value) _includeSecrets = false;
+              }),
+      ),
+    ];
+  }
+
+  /// [compact] leaves out the note on extensions, for a row that is only
+  /// shown while extensions are in the backup.
+  Widget _secretsRow({bool compact = false}) {
+    final l10n = context.l10n;
+    return SettingsSwitchItem(
+      icon: Icons.vpn_key_outlined,
+      title: l10n.backupIncludeSecrets,
+      // Greyed with extensions left out; the subtitle says why.
+      subtitle: _includeExtensions || compact
+          ? l10n.backupIncludeSecretsDescription
+          : '${l10n.backupIncludeSecretsDescription}\n\n'
+                '${l10n.backupIncludeSecretsNeedsExtensions(l10n.backupSelectExtensions)}',
+      value: _includeSecrets,
+      onChanged: _isBusy || !_includeExtensions
+          ? null
+          : (value) => setState(() => _includeSecrets = value),
+    );
+  }
+
+  /// [accent] colours the icon and title, for the page's main actions.
+  Widget _createRow({Color? accent}) {
+    final l10n = context.l10n;
+    // Greyed with nothing selected; the subtitle says why.
+    return SettingsDimmed(
+      enabled: _hasSelection,
+      child: SettingsItem(
+        key: const ValueKey('backup-create'),
+        icon: Icons.ios_share,
+        iconColor: accent,
+        title: l10n.backupExportButton,
+        titleColor: accent,
+        subtitle: _hasSelection
+            ? l10n.backupSelectedExportDescription
+            : l10n.backupSelectAtLeastOne,
+        onTap: _isBusy || !_hasSelection ? null : _createBackup,
+        trailing: _isExporting
+            ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+            : accent != null
+            ? const SizedBox.shrink()
+            : null,
+        showDivider: false,
+      ),
+    );
+  }
+
+  Widget _restoreRow({Color? accent, String? subtitle}) => SettingsItem(
+    key: const ValueKey('backup-restore'),
+    icon: Icons.settings_backup_restore,
+    iconColor: accent,
+    title: context.l10n.backupImportButton,
+    titleColor: accent,
+    subtitle: subtitle ?? context.l10n.backupImportSectionDescription,
+    onTap: _isBusy ? null : _restoreBackup,
+    trailing: _isImporting
+        ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+        : accent != null
+        ? const SizedBox.shrink()
+        : null,
+    showDivider: false,
+  );
+
+  Widget _autoBackupRow(AppSettings settings) => SettingsSwitchItem(
+    key: const ValueKey('backup-auto'),
+    icon: Icons.schedule,
+    title: context.l10n.backupAuto,
+    subtitle: context.l10n.backupAutoDescription,
+    value: settings.autoBackupEnabled,
+    onChanged: _setAutoBackup,
+    showDivider: settings.autoBackupEnabled,
+  );
+
+  Widget _autoFolderRow(AppSettings settings) => SettingsItem(
+    icon: Icons.folder_outlined,
+    title: context.l10n.backupAutoFolder,
+    subtitle: settings.autoBackupFolderLabel.isNotEmpty
+        ? settings.autoBackupFolderLabel
+        : settings.autoBackupFolder.isNotEmpty
+        ? settings.autoBackupFolder
+        : context.l10n.backupAutoFolderNotChosen,
+    onTap: _pickAutoBackupFolder,
+  );
+
+  Widget _autoFrequencyRow(AppSettings settings) => SettingsSegmentedRow(
+    icon: Icons.update,
+    title: context.l10n.backupAutoFrequency,
+    description: context.l10n.backupAutoFrequencyDescription,
+    labels: {
+      autoBackupDaily: context.l10n.backupAutoDaily,
+      autoBackupWeekly: context.l10n.backupAutoWeekly,
+    },
+    selected: settings.autoBackupFrequency,
+    onChanged: (frequency) {
+      ref.read(settingsProvider.notifier).setAutoBackupFrequency(frequency);
+      _checkAutoBackup();
+    },
+    showDivider: true,
+  );
+
+  Widget _autoStatusRow(AutoBackupStatus status) => SettingsItem(
+    key: const ValueKey('backup-auto-status'),
+    icon: status.error == null ? Icons.history : Icons.error_outline,
+    title: context.l10n.backupAutoStatus,
+    subtitle: _autoBackupStatusText(status),
+    trailing: status.running
+        ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+        : null,
+    showDivider: false,
+  );
 }
 
 class _ContentRow extends StatelessWidget {

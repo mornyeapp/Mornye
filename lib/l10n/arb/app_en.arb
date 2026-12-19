@@ -9294,6 +9294,30 @@
   "@settingsFiles": {
     "description": "Settings menu item - file and folder settings"
   },
+  "filesNamesTitle": "File Names",
+  "@filesNamesTitle": {
+    "description": "Files & Folders on a phone: header of the group with the filename formats"
+  },
+  "filesPreviewSingle": "Single Name",
+  "@filesPreviewSingle": {
+    "description": "Sample single title in the file name and folder drawings of Files & Folders"
+  },
+  "filesPreviewGuest": "Guest Artist",
+  "@filesPreviewGuest": {
+    "description": "Sample featured artist in the artist folder name drawing of Files & Folders"
+  },
+  "filesReorganizeHint": "Move and rename files so they follow your current rules",
+  "@filesReorganizeHint": {
+    "description": "Files & Folders on a phone: one-line description of Apply Rules to Existing Files"
+  },
+  "backupRestoreHint": "Replaces the settings and library on this device",
+  "@backupRestoreHint": {
+    "description": "Backup & Restore on a phone: one-line description of the row that picks a backup file to restore"
+  },
+  "linkShowComputerSongsHint": "Turning it off keeps the connection and saved songs",
+  "@linkShowComputerSongsHint": {
+    "description": "Devices on a phone: one-line description of Show songs from paired devices"
+  },
   "settingsFilesSubtitle": "Download location, filename, folder structure",
   "@settingsFilesSubtitle": {
     "description": "Subtitle for files & folders settings"
