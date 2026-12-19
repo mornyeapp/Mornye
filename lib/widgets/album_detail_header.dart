@@ -25,6 +25,9 @@ import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/image_cache_utils.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
@@ -87,7 +90,13 @@ class AlbumDetailHeader extends StatelessWidget {
     this.moreMenu,
     this.desktopCompactArtworkSize,
     this.desktopDescription,
+    this.awaitArtwork = true,
   });
+
+  /// Whether a Material phone page with a cover in a file holds its entrance
+  /// until the cover, backdrop and colours are ready. Off where the opener
+  /// readies them before the push.
+  final bool awaitArtwork;
 
   /// Mornye on a computer: a smaller header with the cover at this side.
   final double? desktopCompactArtworkSize;
@@ -222,10 +231,14 @@ class AlbumDetailHeader extends StatelessWidget {
         ),
       );
     }
-    return CoverPaletteBuilder(
-      imageSource: paletteSource,
-      previewSource: previewSource,
-      builder: (context, headerScheme) => _buildAppBar(context, headerScheme),
+    return _CoverEntranceHold(
+      source: coverBuilder == null || !awaitArtwork ? null : paletteSource,
+      backdrop: blurAndScrimBackground,
+      child: CoverPaletteBuilder(
+        imageSource: paletteSource,
+        previewSource: previewSource,
+        builder: (context, headerScheme) => _buildAppBar(context, headerScheme),
+      ),
     );
   }
 
@@ -723,6 +736,66 @@ class AlbumDetailHeader extends StatelessWidget {
       builder: (context, docked) => appBar(docked: docked),
     );
   }
+}
+
+/// Holds a Material phone page's entrance at its start until its header can
+/// show whole: the cover (at [detailHeaderCoverCacheWidth]), its blurred
+/// backdrop (at [metadataBackdropCacheExtent]) and the colours from it.
+/// Otherwise the page slides in empty and they pop in together a moment
+/// later. Bounded by [SteadyStartTicks.holdLimit]; only a cover in a file.
+class _CoverEntranceHold extends StatefulWidget {
+  const _CoverEntranceHold({
+    required this.source,
+    required this.backdrop,
+    required this.child,
+  });
+
+  final String? source;
+  final bool backdrop;
+  final Widget child;
+
+  @override
+  State<_CoverEntranceHold> createState() => _CoverEntranceHoldState();
+}
+
+class _CoverEntranceHoldState extends State<_CoverEntranceHold> {
+  bool _checked = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_checked) return;
+    _checked = true;
+    final source = widget.source;
+    if (source == null || !materialPhoneLayout(context)) return;
+    if (isHttpCoverUrl(source) || coverFilePath(source) == null) return;
+    final Object? route = ModalRoute.of(context);
+    if (route is! SteadyStartRoute) return;
+    final brightness = Theme.of(context).brightness;
+    final images = [
+      coverImageProvider(
+        source,
+        cacheWidth: detailHeaderCoverCacheWidth(context),
+      ),
+      if (widget.backdrop)
+        coverImageProvider(
+          source,
+          cacheWidth: metadataBackdropCacheExtent(context),
+        ),
+    ];
+    route.holdStart(
+      Future.wait<void>([
+        if (CoverPalette.peek(source, brightness, neutralGrayscale: true) ==
+            null)
+          CoverPalette.resolve(source, brightness, neutralGrayscale: true),
+        for (final image in images)
+          if (image != null) precacheImage(image, context, onError: (_, _) {}),
+      ]),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 /// Caches the header body widget across vertical scroll ticks so collapsing
