@@ -1,7 +1,6 @@
 /// Offline romanization of lyrics, worked out on the device: Korean,
-/// Cyrillic, Hindi, Punjabi, Chinese and Japanese kana. Lines in other
-/// scripts, and Japanese lines with kanji, are left to the AI translation
-/// when it is set up to romanize.
+/// Cyrillic, Hindi, Punjabi, Chinese and Japanese. The Rust backend uses Lindera
+/// with IPADIC for Japanese readings. The kana table also works on its own.
 ///
 /// It is shown, never saved: the player works it out again for each song,
 /// so the song's files and their saved translations stay as they were.
@@ -14,6 +13,7 @@ import 'dart:ui' show Locale;
 import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter/services.dart';
 import 'package:mornye/services/lyrics_translation.dart';
+import 'package:mornye/services/romanization/japanese.dart';
 import 'package:mornye/services/romanization/pinyin.dart';
 import 'package:mornye/services/romanization/text_romanizer.dart';
 import 'package:mornye/utils/logger.dart';
@@ -88,28 +88,63 @@ bool lyricsNeedPinyin(
   Set<LyricsScript> readerScripts = const {},
 }) => _romanizerFor(lyrics, null, readerScripts).needsPinyin;
 
-/// The lines of [lyrics] written outside the Latin alphabet that have no
-/// romanization yet and that offline romanization cannot give one: the
-/// lines to ask the AI translation to romanize. Lines in [readerScripts]
-/// are left out.
-Iterable<LyricLine> linesNeedingAiRomanization(
+/// Load only for Japanese songs. Han-only lines in those songs are Japanese,
+/// while Chinese lyrics continue to use the existing pinyin data.
+Future<JapaneseParts>? loadJapaneseReadings(
+  JapaneseReadingLoader loader,
+  ParsedLyrics lyrics,
+  Set<LyricsScript> readers,
+) {
+  if (!loader.enabled || readers.contains(LyricsScript.kana)) return null;
+  final romanizer = _romanizerFor(lyrics, null, readers);
+  if (!romanizer.japanese) return null;
+  return loader.load(lyrics, lyricsWithPlainLines(lyrics).lines, romanizer);
+}
+
+/// Distinct translation IDs still missing a pronunciation after local reading.
+/// Repeated lines share an ID, but each occurrence keeps any supplied romaji.
+Set<int> segmentsNeedingAiRomanization(
   ParsedLyrics lyrics, {
+  JapaneseParts japanese = const {},
   Set<LyricsScript> readerScripts = const {},
+  LyricsTranslationResult? cached,
+  bool requireCachedTiming = false,
 }) {
   final romanizer = _romanizerFor(lyrics, null, readerScripts);
-  return lyricsWithPlainLines(lyrics).lines.where((line) {
-    if (line.romanization?.trim().isNotEmpty == true) return false;
-    final text = translatableLyricText(line.text);
-    return lyricNeedsRomanization(text) &&
+  final source = LyricsTranslationSource.cached(lyrics);
+  bool hasCachedReading(int id) {
+    if (cached == null ||
+        id >= cached.romanizations.length ||
+        cached.romanizations[id]?.trim().isNotEmpty != true) {
+      return false;
+    }
+    if (!requireCachedTiming || source.words[id].isEmpty) return true;
+    return id < cached.romanizationAlignments.length &&
+        cached.romanizationAlignments[id].isNotEmpty;
+  }
+
+  final missing = <int>{};
+  for (final (index, line) in lyricsWithPlainLines(lyrics).lines.indexed) {
+    final id = source.lineSegments[index];
+    if (id == null ||
+        japanese.containsKey(index) ||
+        hasCachedReading(id) ||
+        line.romanization?.trim().isNotEmpty == true) {
+      continue;
+    }
+    final text = source.texts[id];
+    if (lyricNeedsRomanization(text) &&
         !romanizer.readsAsWritten(text) &&
-        !romanizer.canRomanize(text, assumePinyin: true);
-  });
+        !romanizer.canRomanize(text, assumePinyin: true)) {
+      missing.add(id);
+    }
+  }
+  return missing;
 }
 
 /// [shown], [original] as a translation shows it, without the
-/// romanization the translation gave lines in [readerScripts]: the AI
-/// romanizes every line it is sent. Romanization [original] has of its own
-/// stays.
+/// romanization the translation gave lines in [readerScripts], including older
+/// cached results. Romanization [original] has of its own stays.
 ParsedLyrics lyricsWithoutReaderRomanization(
   ParsedLyrics original,
   ParsedLyrics shown,
@@ -158,22 +193,23 @@ ParsedLyrics lyricsWithoutReaderRomanization(
 
 /// [lyrics] with an offline romanization on each line written outside the
 /// Latin alphabet that has none, timed word by word on word-timed lines.
+/// Japanese readings only replace missing or unusable timed romaji.
+/// The original lyrics remain available for saving.
 /// Chinese lines wait for [pinyin]; lines in [readerScripts] get none.
 ParsedLyrics lyricsWithOfflineRomanization(
   ParsedLyrics lyrics, {
   PinyinData? pinyin,
+  JapaneseParts japanese = const {},
   Set<LyricsScript> readerScripts = const {},
 }) {
   final base = lyricsWithPlainLines(lyrics);
   final romanizer = _romanizerFor(lyrics, pinyin, readerScripts);
   var changed = false;
   final lines = <LyricLine>[];
-  for (final line in base.lines) {
-    final romanized =
-        line.romanization?.trim().isNotEmpty == true ||
-            !lyricNeedsRomanization(line.text)
-        ? null
-        : _romanizeLine(line, romanizer);
+  for (final (index, line) in base.lines.indexed) {
+    final romanized = lyricNeedsRomanization(line.text)
+        ? _romanizeLine(line, romanizer, japanese[index])
+        : null;
     if (romanized != null) changed = true;
     lines.add(romanized ?? line);
   }
@@ -188,16 +224,27 @@ ParsedLyrics lyricsWithOfflineRomanization(
   );
 }
 
-LyricLine? _romanizeLine(LyricLine line, TextRomanizer romanizer) {
+LyricLine? _romanizeLine(
+  LyricLine line,
+  TextRomanizer romanizer,
+  List<String>? reading,
+) {
+  if (romanizer.readsAsWritten(line.text)) return null;
+  if (reading == null && line.romanization?.trim().isNotEmpty == true) {
+    return null;
+  }
+  final parts = reading ?? romanizer.romanize(romanizationSource(line));
   if (!line.hasWordTiming) {
-    final parts = romanizer.romanize(line.text);
     final romanization = parts?.join().trim() ?? '';
     if (romanization.isEmpty) return null;
-    return line.withTranslation(line.translation, romanization: romanization);
+    return line.withTranslation(
+      line.translation,
+      romanization: romanization,
+      romanizationWords: const [],
+    );
   }
   // The words together, so sounds that run across them (Korean liaison,
   // Chinese phrases) read right; each word then takes its own part.
-  final parts = romanizer.romanize(line.words.map((word) => word.text).join());
   if (parts == null) return null;
   final texts = <String>[];
   var offset = 0;
@@ -215,7 +262,7 @@ LyricLine? _romanizeLine(LyricLine line, TextRomanizer romanizer) {
       // A word that romanizes to nothing, or to a space, joins the one
       // before it, as the lyrics parsers join a lone space.
       final previous = words.lastOrNull;
-      if (previous != null && text.isNotEmpty) {
+      if (previous != null && (text.isNotEmpty || reading != null)) {
         words.last = LyricWord(
           time: previous.time,
           end: line.words[i].end ?? previous.end,

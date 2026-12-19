@@ -29,6 +29,7 @@ mod native_collections;
 mod native_directory_stats;
 mod native_font;
 mod native_id3;
+mod native_japanese;
 mod native_library;
 mod native_listing;
 mod native_lyrics;

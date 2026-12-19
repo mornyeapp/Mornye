@@ -15,11 +15,14 @@ import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/lyrics_translation_languages.dart';
 import 'package:mornye/services/lyrics_translation_sharing.dart';
 import 'package:mornye/services/lyrics_translation_song_languages.dart';
+import 'package:mornye/services/romanization/japanese.dart';
 import 'package:mornye/services/romanization/pinyin.dart';
 import 'package:mornye/services/romanization/text_romanizer.dart';
 import 'package:mornye/services/secure_storage_options.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
+
+part 'lyrics_translation_provider_romanization.dart';
 
 final _log = AppLogger('LyricsTranslation');
 
@@ -70,28 +73,6 @@ final lyricsTranslationSongLanguagesProvider =
     Provider<LyricsTranslationSongLanguages>(
       (ref) => LyricsTranslationSongLanguages(),
     );
-
-final pinyinDataLoaderProvider = Provider<PinyinDataLoader>(
-  (ref) => PinyinDataLoader(),
-);
-
-/// The scripts of the app's language, or of the system's when the app
-/// follows it: the user reads them, so they are never romanized.
-Set<LyricsScript> lyricsReaderScriptsFor(AppSettings settings) =>
-    lyricsReaderScripts(
-      localeFromAppSetting(settings.locale) ??
-          PlatformDispatcher.instance.locale,
-    );
-
-/// Whether a translation of [lyrics] also asks for romanization: for the
-/// lines offline romanization cannot give, when the settings want both.
-bool lyricsAiRomanizes(AppSettings settings, ParsedLyrics lyrics) =>
-    settings.lyricsRomanize &&
-    settings.lyricsAiRomanize &&
-    linesNeedingAiRomanization(
-      lyrics,
-      readerScripts: lyricsReaderScriptsFor(settings),
-    ).isNotEmpty;
 
 /// Creates the HTTP client of one job; tests substitute a mock.
 final lyricsAiHttpClientProvider = Provider<http.Client Function()>(
@@ -218,6 +199,7 @@ class LyricsTranslationController extends Notifier<LyricsTranslationState> {
   late LyricsTranslationSharing _sharing;
   late LyricsTranslationSongLanguages _songLanguages;
   late PinyinDataLoader _pinyin;
+  late JapaneseReadingLoader _japanese;
   final _shown =
       Expando<(bool, bool, PinyinData?, Set<LyricsScript>, ParsedLyrics)>();
   bool _pinyinRequested = false;
@@ -225,6 +207,7 @@ class LyricsTranslationController extends Notifier<LyricsTranslationState> {
   @override
   LyricsTranslationState build() {
     _pinyin = ref.watch(pinyinDataLoaderProvider);
+    _japanese = ref.watch(japaneseReadingLoaderProvider);
     _sharing = ref.watch(lyricsTranslationSharingProvider);
     _songLanguages = ref.watch(lyricsTranslationSongLanguagesProvider);
     unawaited(
@@ -404,8 +387,22 @@ class LyricsTranslationController extends Notifier<LyricsTranslationState> {
           lyricsNeedPinyin(translated, readerScripts: readers)) {
         _loadPinyin();
       }
+      final japanese = _japanese.cached(lyrics);
+      if (japanese == null) {
+        final pending = loadJapaneseReadings(_japanese, lyrics, readers);
+        if (pending != null) {
+          unawaited(
+            pending.then((parts) {
+              if (!ref.mounted || parts.isEmpty) return;
+              _shown[translated] = null;
+              _refreshReadings();
+            }),
+          );
+        }
+      }
       result = lyricsWithOfflineRomanization(
         result,
+        japanese: japanese ?? const {},
         pinyin: pinyin,
         readerScripts: readers,
       );
@@ -422,12 +419,13 @@ class LyricsTranslationController extends Notifier<LyricsTranslationState> {
     unawaited(
       _pinyin.load().then((data) {
         if (data == null || !ref.mounted) return;
-        state = LyricsTranslationState(
-          results: {...state.results},
-          job: state.job,
-        );
+        _refreshReadings();
       }),
     );
+  }
+
+  void _refreshReadings() {
+    state = LyricsTranslationState(results: {...state.results}, job: state.job);
   }
 
   /// [lyrics] with [result], timed word by word wherever [result] has the
@@ -578,24 +576,17 @@ class LyricsTranslationController extends Notifier<LyricsTranslationState> {
     http.Client? client;
     try {
       final cache = ref.read(lyricsTranslationCacheProvider);
-      final cached = await cache.read(key);
-      cancel.throwIfCancelled();
-      // An explicit translation can upgrade older line-only cache entries.
-      final romanize = lyricsAiRomanizes(settings, lyrics);
       final wordSync = settings.lyricsAiWordSync && source.wordSynced;
-      final timedRomanize =
-          wordSync &&
-          romanize &&
-          linesNeedingAiRomanization(
-            lyrics,
-            readerScripts: lyricsReaderScriptsFor(settings),
-          ).any((line) => line.hasWordTiming);
-      final reusable =
-          cached != null &&
-          (!romanize || cached.romanized) &&
-          (!timedRomanize || cached.romanizationWordSynced) &&
-          (!wordSync || cached.wordSynced);
-      if (reusable && cached.missing == 0) {
+      final cached = (await cache.read(key))?.forWordSync(wordSync);
+      cancel.throwIfCancelled();
+      final readingIds = await lyricsForAiRomanization(
+        settings,
+        lyrics,
+        _japanese,
+        cached,
+      );
+      cancel.throwIfCancelled();
+      if (cached != null && cached.missing == 0 && readingIds.isEmpty) {
         _finish(id, key, cached);
         _publish(source.hash, target.code, cached);
         return const LyricsTranslationOutcome.success();
@@ -617,7 +608,8 @@ class LyricsTranslationController extends Notifier<LyricsTranslationState> {
       );
       final result = await translator.translate(
         source.texts,
-        initialResult: reusable ? cached : null,
+        initialResult: cached,
+        romanizationIds: readingIds,
         sourceWords: wordSync ? source.words : const [],
         systemPrompt: lyricsTranslationSystemPrompt(
           languageName: target.englishName,
@@ -625,7 +617,7 @@ class LyricsTranslationController extends Notifier<LyricsTranslationState> {
           title: song?.title ?? '',
           artist: song?.artist ?? '',
           instruction: settings.lyricsAiInstruction,
-          romanize: romanize,
+          romanizationIds: readingIds,
           wordSync: wordSync,
         ),
         cancel: cancel,

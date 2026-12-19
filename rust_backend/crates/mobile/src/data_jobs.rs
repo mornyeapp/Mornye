@@ -96,6 +96,7 @@ fn execute(
         "write_id3v23_lyrics" | "build_metadata_picture" => {
             crate::native_id3::execute(request, Some(bytes), check)
         }
+        "japanese_readings" => crate::native_japanese::execute(request, check),
         "parse_lyrics" => crate::native_lyrics::execute(request, Some(bytes), check),
         "parse_lyrics_translation_reply" => {
             crate::native_lyrics_translation::execute(request, Some(bytes), check)

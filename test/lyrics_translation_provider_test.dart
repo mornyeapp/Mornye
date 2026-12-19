@@ -1,72 +1,22 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:audio_service/audio_service.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
-import 'package:http/testing.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/lyrics_translation_provider.dart';
-import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/lyrics_ai_client.dart';
-import 'package:mornye/services/lyrics_romanization.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/services/lyrics_translation_alignment.dart';
 import 'package:mornye/services/lyrics_translation_sharing.dart';
 import 'package:mornye/services/lyrics_translation_song_languages.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
-class MemoryLyricsAiKeyStore implements LyricsAiKeyStore {
-  MemoryLyricsAiKeyStore([Map<String, String>? keys]) : keys = keys ?? {};
+import 'support/lyrics_translation_fixture.dart';
 
-  final Map<String, String> keys;
-
-  @override
-  Future<String?> read(String provider) async => keys[provider];
-
-  @override
-  Future<void> write(String provider, String key) async => keys[provider] = key;
-
-  @override
-  Future<void> delete(String provider) async => keys.remove(provider);
-}
-
-class _MediaItems extends CurrentMediaItemNotifier {
-  _MediaItems(this._items);
-
-  final Stream<MediaItem?> _items;
-
-  @override
-  Stream<MediaItem?> build() => _items;
-}
-
-class _DelayedCache extends LyricsTranslationCache {
-  final readGate = Completer<LyricsTranslationResult?>();
-
-  @override
-  Future<LyricsTranslationResult?> read(String key) => readGate.future;
-}
-
-const _settings = AppSettings(
-  lyricsAiProvider: 'openai',
-  lyricsAiModel: 'gpt-4.1-mini',
-  lyricsTranslationLanguage: 'es',
-);
-
-final _lyrics = ParsedLyrics(
-  synced: true,
-  wordSynced: false,
-  lines: const [
-    LyricLine(time: Duration.zero, text: 'Hello'),
-    LyricLine(time: Duration(seconds: 1), text: 'World'),
-    LyricLine(time: Duration(seconds: 2), text: 'Hello'),
-  ],
-  plainText: 'Hello\nWorld\nHello',
-);
+export 'support/lyrics_translation_fixture.dart' show MemoryLyricsAiKeyStore;
 
 const _timedLyrics = ParsedLyrics(
   synced: true,
@@ -93,49 +43,6 @@ const _timedLyrics = ParsedLyrics(
   ],
 );
 
-/// A chat completion that puts "es:" before each text, and "r:" for its
-/// romanization when the prompt asks for one.
-http.Response _reply(http.Request request) {
-  final body = jsonDecode(request.body) as Map<String, dynamic>;
-  final system = (body['messages'] as List).first as Map;
-  final romanize = (system['content'] as String).contains('"romanization"');
-  final user = (body['messages'] as List).last as Map;
-  final items = jsonDecode(user['content'] as String) as List;
-  return http.Response.bytes(
-    utf8.encode(
-      jsonEncode({
-        'choices': [
-          {
-            'message': {
-              'content': jsonEncode({
-                'lines': [
-                  for (final item in items.cast<Map<String, dynamic>>())
-                    {
-                      'id': item['id'],
-                      'text': 'es:${item['text']}',
-                      if (romanize) 'romanization': 'r:${item['text']}',
-                      if (romanize &&
-                          (item['words'] as List?)?.isNotEmpty == true)
-                        'romanizationAlignment': [
-                          {'text': 'r:${item['text']}', 'source': 0},
-                        ],
-                      if ((item['words'] as List?)?.isNotEmpty == true)
-                        'alignment': [
-                          {'text': 'es:${item['text']}', 'source': 0},
-                        ],
-                    },
-                ],
-              }),
-            },
-            'finish_reason': 'stop',
-          },
-        ],
-      }),
-    ),
-    200,
-  );
-}
-
 /// Waits for work that includes real file IO.
 Future<void> _until(bool Function() done) async {
   for (var i = 0; i < 300 && !done(); i++) {
@@ -146,69 +53,21 @@ Future<void> _until(bool Function() done) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
-  late Directory directory;
-  late StreamController<MediaItem?> mediaItems;
-  late List<http.Request> requests;
-  late Completer<void> gate;
-
-  setUp(() async {
-    SharedPreferences.setMockInitialValues({});
-    directory = await Directory.systemTemp.createTemp('lyrics_translation');
-    mediaItems = StreamController<MediaItem?>.broadcast();
-    requests = [];
-    gate = Completer<void>()..complete();
-  });
-
-  tearDown(() async {
-    await mediaItems.close();
-    if (await directory.exists()) await directory.delete(recursive: true);
-  });
-
-  Future<ProviderContainer> containerFor({
-    AppSettings settings = _settings,
-    Map<String, String>? keys,
-    LyricsTranslationCache? cache,
-    PinyinDataLoader? pinyin,
-  }) async {
-    final container = ProviderContainer(
-      overrides: [
-        initialSettingsProvider.overrideWithValue(settings),
-        if (pinyin != null) pinyinDataLoaderProvider.overrideWithValue(pinyin),
-        lyricsAiKeyStoreProvider.overrideWithValue(
-          MemoryLyricsAiKeyStore(keys ?? {'openai': 'sk-test'}),
-        ),
-        lyricsTranslationCacheProvider.overrideWithValue(
-          cache ?? LyricsTranslationCache(directory: () async => directory),
-        ),
-        lyricsAiHttpClientProvider.overrideWithValue(
-          () => MockClient((request) async {
-            requests.add(request);
-            await gate.future;
-            return _reply(request);
-          }),
-        ),
-        currentMediaItemProvider.overrideWith(
-          () => _MediaItems(mediaItems.stream),
-        ),
-      ],
-    );
-    addTearDown(container.dispose);
-    container.listen(currentMediaItemProvider, (_, _) {});
-    mediaItems.add(const MediaItem(id: 'song-a', title: 'A'));
-    await Future<void>.delayed(Duration.zero);
-    return container;
-  }
+  final fixture = LyricsTranslationFixture();
+  setUp(fixture.setUp);
+  tearDown(fixture.tearDown);
 
   for (final wordSync in [false, true]) {
     test(
       'requests only the selected timing mode (wordSync=$wordSync)',
       () async {
-        final container = await containerFor(
-          settings: _settings.copyWith(lyricsAiWordSync: wordSync),
+        final container = await fixture.containerFor(
+          settings: translationSettings.copyWith(lyricsAiWordSync: wordSync),
         );
         final controller = container.read(lyricsTranslationProvider.notifier);
         expect((await controller.translate(_timedLyrics)).error, isNull);
-        final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+        final body =
+            jsonDecode(fixture.requests.single.body) as Map<String, dynamic>;
         final messages = body['messages'] as List;
         final prompt = (messages.first as Map)['content'] as String;
         final items =
@@ -230,11 +89,11 @@ void main() {
   test(
     'Fast reuses saved translations and keeps their timing without AI',
     () async {
-      final cache = LyricsTranslationCache(directory: () async => directory);
+      final cache = fixture.createCache();
       final key = lyricsTranslationCacheKey(
         sourceHash: LyricsTranslationSource.of(_timedLyrics).hash,
         language: 'es',
-        config: lyricsAiConfigFor(_settings),
+        config: lyricsAiConfigFor(translationSettings),
       );
       const result = LyricsTranslationResult(
         ['You'],
@@ -247,7 +106,7 @@ void main() {
         ],
       );
       await cache.write(key, result);
-      final container = await containerFor(cache: cache, keys: {});
+      final container = await fixture.containerFor(cache: cache, keys: {});
       final controller = container.read(lyricsTranslationProvider.notifier);
       expect((await controller.translate(_timedLyrics)).error, isNull);
       // The mode only decides what a new translation asks for. Timing a
@@ -267,49 +126,50 @@ void main() {
       settings.setLyricsAiWordSync(false);
       expectTimed();
       expect((await cache.read(key))!.wordSynced, isTrue);
-      expect(requests, isEmpty);
+      expect(fixture.requests, isEmpty);
     },
   );
 
   test(
     'Fast reuses 5.3.0 line-only cache without requesting word timing',
     () async {
-      final cache = LyricsTranslationCache(directory: () async => directory);
+      final cache = fixture.createCache();
       await cache.write(
         lyricsTranslationCacheKey(
           sourceHash: LyricsTranslationSource.of(_timedLyrics).hash,
           language: 'es',
-          config: lyricsAiConfigFor(_settings),
+          config: lyricsAiConfigFor(translationSettings),
         ),
         const LyricsTranslationResult(['You'], romanizations: ['kimi o']),
       );
-      final container = await containerFor(cache: cache, keys: {});
+      final container = await fixture.containerFor(cache: cache, keys: {});
       final controller = container.read(lyricsTranslationProvider.notifier);
       expect((await controller.translate(_timedLyrics)).error, isNull);
       expect(controller.display(_timedLyrics).lines.single.translation, 'You');
-      expect(requests, isEmpty);
+      expect(fixture.requests, isEmpty);
     },
   );
 
   test(
     'fills an incomplete cache without requesting completed lines',
     () async {
-      final cache = LyricsTranslationCache(directory: () async => directory);
+      final cache = fixture.createCache();
       final key = lyricsTranslationCacheKey(
-        sourceHash: LyricsTranslationSource.of(_lyrics).hash,
+        sourceHash: LyricsTranslationSource.of(englishLyrics).hash,
         language: 'es',
-        config: lyricsAiConfigFor(_settings),
+        config: lyricsAiConfigFor(translationSettings),
       );
       await cache.write(
         key,
         const LyricsTranslationResult(['Already done', null]),
       );
-      final container = await containerFor(cache: cache);
+      final container = await fixture.containerFor(cache: cache);
       final controller = container.read(lyricsTranslationProvider.notifier);
-      final outcome = await controller.translate(_lyrics);
+      final outcome = await controller.translate(englishLyrics);
       expect(outcome.error, isNull);
       expect(outcome.missing, 0);
-      final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
+      final body =
+          jsonDecode(fixture.requests.single.body) as Map<String, dynamic>;
       final items =
           jsonDecode(
                 ((body['messages'] as List).last as Map)['content'] as String,
@@ -320,8 +180,8 @@ void main() {
         'Already done',
         'es:World',
       ]);
-      await controller.translate(_lyrics);
-      expect(requests, hasLength(1));
+      await controller.translate(englishLyrics);
+      expect(fixture.requests, hasLength(1));
     },
   );
 
@@ -352,17 +212,17 @@ void main() {
           ),
         ],
       );
-      final cache = LyricsTranslationCache(directory: () async => directory);
+      final cache = fixture.createCache();
       await cache.write(
         lyricsTranslationCacheKey(
           sourceHash: LyricsTranslationSource.of(lyrics).hash,
           language: 'es',
-          config: lyricsAiConfigFor(_settings),
+          config: lyricsAiConfigFor(translationSettings),
         ),
         const LyricsTranslationResult(['Old translation']),
       );
-      final container = await containerFor(
-        settings: _settings.copyWith(lyricsAiWordSync: true),
+      final container = await fixture.containerFor(
+        settings: translationSettings.copyWith(lyricsAiWordSync: true),
       );
       final controller = container.read(lyricsTranslationProvider.notifier);
       final outgoing = container
@@ -370,7 +230,7 @@ void main() {
           .outgoing
           .first;
       expect((await controller.translate(lyrics)).error, isNull);
-      expect(requests, hasLength(1));
+      expect(fixture.requests, hasLength(1));
       final displayed = controller.display(lyrics).lines.single;
       expect(displayed.translation, 'es:Hello World');
       expect(displayed.translationWords.single.time.inSeconds, 10);
@@ -379,12 +239,12 @@ void main() {
       expect(published.result.alignments.single.single.source, 0);
       await controller.translate(lyrics);
       expect(
-        requests,
+        fixture.requests,
         hasLength(1),
         reason: 'aligned cache does not call AI again',
       );
 
-      final peer = await containerFor(
+      final peer = await fixture.containerFor(
         settings: const AppSettings(
           lyricsAiProvider: 'custom',
           lyricsAiModel: '',
@@ -416,7 +276,7 @@ void main() {
           .lines
           .single;
       expect(peerLine.translationWords.last.time.inSeconds, 12);
-      expect(requests, hasLength(1));
+      expect(fixture.requests, hasLength(1));
     },
   );
 
@@ -447,12 +307,12 @@ void main() {
           ),
         ],
       );
-      final cache = LyricsTranslationCache(directory: () async => directory);
+      final cache = fixture.createCache();
       await cache.write(
         lyricsTranslationCacheKey(
           sourceHash: LyricsTranslationSource.of(lyrics).hash,
           language: 'es',
-          config: lyricsAiConfigFor(_settings),
+          config: lyricsAiConfigFor(translationSettings),
         ),
         const LyricsTranslationResult(
           ['Old translation'],
@@ -462,8 +322,8 @@ void main() {
           ],
         ),
       );
-      final container = await containerFor(
-        settings: _settings.copyWith(lyricsAiWordSync: true),
+      final container = await fixture.containerFor(
+        settings: translationSettings.copyWith(lyricsAiWordSync: true),
       );
       final controller = container.read(lyricsTranslationProvider.notifier);
       final outgoing = container
@@ -471,32 +331,34 @@ void main() {
           .outgoing
           .first;
       expect((await controller.translate(lyrics)).error, isNull);
-      expect(requests, hasLength(1));
+      expect(fixture.requests, hasLength(1));
       final displayed = controller.display(lyrics).lines.single;
+      expect(displayed.translation, 'Old translation');
+      expect(displayed.translationWords.single.text, 'Old translation');
       expect(displayed.romanizationWords.single.time.inSeconds, 10);
       expect(displayed.romanizationWords.single.end!.inSeconds, 14);
       expect((await outgoing).result.romanizationWordSynced, isTrue);
       await controller.translate(lyrics);
-      expect(requests, hasLength(1));
+      expect(fixture.requests, hasLength(1));
     },
   );
 
   test('translates once, shows it and persists it apart', () async {
-    final container = await containerFor();
+    final container = await fixture.containerFor();
     final controller = container.read(lyricsTranslationProvider.notifier);
 
-    final first = controller.translate(_lyrics);
+    final first = controller.translate(englishLyrics);
     // The busy state is set synchronously, so a double tap is ignored.
     expect(container.read(lyricsTranslationProvider).job, isNotNull);
-    final second = await controller.translate(_lyrics);
+    final second = await controller.translate(englishLyrics);
     expect(second.busy, isTrue);
 
     final outcome = await first;
     expect(outcome.error, isNull);
     expect(outcome.missing, 0);
-    expect(requests, hasLength(1));
+    expect(fixture.requests, hasLength(1));
     final messages =
-        (jsonDecode(requests.single.body) as Map)['messages'] as List;
+        (jsonDecode(fixture.requests.single.body) as Map)['messages'] as List;
     final sent = jsonDecode((messages.last as Map)['content'] as String);
     expect(sent, [
       {'id': 0, 'text': 'Hello'},
@@ -504,36 +366,36 @@ void main() {
     ]);
     expect(container.read(lyricsTranslationProvider).job, isNull);
 
-    final shown = controller.display(_lyrics);
+    final shown = controller.display(englishLyrics);
     expect(shown.lines.map((line) => line.translation), [
       'es:Hello',
       'es:World',
       'es:Hello',
     ]);
-    expect(_lyrics.lines.first.translation, isNull);
-    expect(identical(controller.display(_lyrics), shown), isTrue);
+    expect(englishLyrics.lines.first.translation, isNull);
+    expect(identical(controller.display(englishLyrics), shown), isTrue);
 
     // A new session reads the translation from disk without a request.
-    final restarted = await containerFor();
+    final restarted = await fixture.containerFor();
     final later = restarted.read(lyricsTranslationProvider.notifier);
-    expect(later.display(_lyrics).lines.first.translation, isNull);
+    expect(later.display(englishLyrics).lines.first.translation, isNull);
     await _until(
       () => restarted.read(lyricsTranslationProvider).results.isNotEmpty,
     );
-    expect(later.display(_lyrics).lines.first.translation, 'es:Hello');
-    expect(requests, hasLength(1));
+    expect(later.display(englishLyrics).lines.first.translation, 'es:Hello');
+    expect(fixture.requests, hasLength(1));
 
     // Another target language is another translation.
     restarted
         .read(settingsProvider.notifier)
         .setLyricsTranslationLanguage('ja');
-    expect(later.display(_lyrics).lines.first.translation, isNull);
+    expect(later.display(englishLyrics).lines.first.translation, isNull);
   });
 
   test(
     'linked translation refreshes lyrics without local AI configuration',
     () async {
-      final container = await containerFor(
+      final container = await fixture.containerFor(
         settings: const AppSettings(
           lyricsAiProvider: 'custom',
           lyricsAiModel: '',
@@ -543,10 +405,10 @@ void main() {
       final controller = container.read(lyricsTranslationProvider.notifier);
       final sharing = container.read(lyricsTranslationSharingProvider);
       final initial = container.read(lyricsTranslationProvider).results;
-      expect(controller.display(_lyrics), same(_lyrics));
+      expect(controller.display(englishLyrics), same(englishLyrics));
       sharing.receive(
         SharedLyricsTranslation(
-          sourceHash: LyricsTranslationSource.of(_lyrics).hash,
+          sourceHash: LyricsTranslationSource.of(englishLyrics).hash,
           language: 'id',
           updatedMs: 100,
           result: const LyricsTranslationResult(['Halo', 'Dunia']),
@@ -558,7 +420,7 @@ void main() {
         isNot(same(initial)),
       );
       expect(
-        controller.display(_lyrics).lines.map((line) => line.translation),
+        controller.display(englishLyrics).lines.map((line) => line.translation),
         ['Halo', 'Dunia', 'Halo'],
       );
       final different = ParsedLyrics(
@@ -568,23 +430,23 @@ void main() {
         plainText: 'Another song',
       );
       expect(controller.display(different), same(different));
-      expect(requests, isEmpty);
-      expect(_lyrics.lines.first.translation, isNull);
+      expect(fixture.requests, isEmpty);
+      expect(englishLyrics.lines.first.translation, isNull);
     },
   );
 
   test(
     'completed AI results are published without credentials or paths',
     () async {
-      final container = await containerFor();
+      final container = await fixture.containerFor();
       final sharing = container.read(lyricsTranslationSharingProvider);
       final published = sharing.outgoing.first;
       final result = await container
           .read(lyricsTranslationProvider.notifier)
-          .translate(_lyrics);
+          .translate(englishLyrics);
       expect(result.error, isNull);
       final update = await published;
-      expect(update.sourceHash, LyricsTranslationSource.of(_lyrics).hash);
+      expect(update.sourceHash, LyricsTranslationSource.of(englishLyrics).hash);
       expect(update.language, 'es');
       expect(update.result.translations, ['es:Hello', 'es:World']);
       expect(
@@ -602,39 +464,39 @@ void main() {
   );
 
   test('local language choice takes over a received translation', () async {
-    final container = await containerFor();
+    final container = await fixture.containerFor();
     final controller = container.read(lyricsTranslationProvider.notifier);
     container
         .read(lyricsTranslationSharingProvider)
         .receive(
           SharedLyricsTranslation(
-            sourceHash: LyricsTranslationSource.of(_lyrics).hash,
+            sourceHash: LyricsTranslationSource.of(englishLyrics).hash,
             language: 'id',
             updatedMs: 100,
             result: const LyricsTranslationResult(['Halo', 'Dunia']),
           ),
         );
     await Future<void>.delayed(Duration.zero);
-    expect(controller.display(_lyrics).lines.first.translation, 'Halo');
+    expect(controller.display(englishLyrics).lines.first.translation, 'Halo');
     container
         .read(settingsProvider.notifier)
         .setLyricsTranslationLanguage('ja');
-    expect(controller.display(_lyrics), same(_lyrics));
+    expect(controller.display(englishLyrics), same(englishLyrics));
   });
 
   test('a late local cache read cannot replace a linked translation', () async {
-    final cache = _DelayedCache();
-    final container = await containerFor(cache: cache);
+    final cache = DelayedLyricsCache();
+    final container = await fixture.containerFor(cache: cache);
     final controller = container.read(lyricsTranslationProvider.notifier);
     final sharing = container.read(lyricsTranslationSharingProvider);
     final published = <SharedLyricsTranslation>[];
     final subscription = sharing.outgoing.listen(published.add);
     addTearDown(subscription.cancel);
-    controller.display(_lyrics);
+    controller.display(englishLyrics);
     await pumpEventQueue();
     sharing.receive(
       SharedLyricsTranslation(
-        sourceHash: LyricsTranslationSource.of(_lyrics).hash,
+        sourceHash: LyricsTranslationSource.of(englishLyrics).hash,
         language: 'id',
         updatedMs: 100,
         result: const LyricsTranslationResult(['Halo', 'Dunia']),
@@ -643,92 +505,15 @@ void main() {
     await pumpEventQueue();
     cache.readGate.complete(const LyricsTranslationResult(['Old', 'Cache']));
     await pumpEventQueue();
-    expect(controller.display(_lyrics).lines.first.translation, 'Halo');
+    expect(controller.display(englishLyrics).lines.first.translation, 'Halo');
     expect(published, isEmpty);
-    expect(requests, isEmpty);
-  });
-
-  test(
-    'romanizes lyrics outside the Latin alphabet with the translation',
-    () async {
-      final lyrics = ParsedLyrics(
-        synced: true,
-        wordSynced: false,
-        lines: const [
-          LyricLine(time: Duration.zero, text: '愛してる'),
-          LyricLine(time: Duration(seconds: 1), text: 'Baby'),
-        ],
-        plainText: '愛してる\nBaby',
-      );
-      // A translation saved before romanizations were asked for.
-      final cache = LyricsTranslationCache(directory: () async => directory);
-      await cache.write(
-        lyricsTranslationCacheKey(
-          sourceHash: LyricsTranslationSource.of(lyrics).hash,
-          language: 'es',
-          config: lyricsAiConfigFor(_settings),
-        ),
-        const LyricsTranslationResult(['te amo', 'nene']),
-      );
-      final container = await containerFor();
-      final controller = container.read(lyricsTranslationProvider.notifier);
-
-      expect((await controller.translate(lyrics)).error, isNull);
-      expect(requests, hasLength(1));
-      final system =
-          ((jsonDecode(requests.single.body) as Map)['messages'] as List).first
-              as Map;
-      expect(system['content'], contains('"romanization"'));
-      final shown = controller.display(lyrics);
-      expect(shown.lines.map((line) => line.romanization), ['r:愛してる', null]);
-      expect(shown.lines.map((line) => line.translation), [
-        'es:愛してる',
-        'es:Baby',
-      ]);
-
-      // Now that it is saved with its romanizations, nothing is sent again.
-      expect((await controller.translate(lyrics)).error, isNull);
-      expect(requests, hasLength(1));
-
-      // Latin lyrics keep the plain prompt.
-      await controller.translate(_lyrics);
-      final plain =
-          ((jsonDecode(requests.last.body) as Map)['messages'] as List).first
-              as Map;
-      expect(plain['content'], isNot(contains('"romanization"')));
-      expect(
-        controller.display(_lyrics).lines.map((line) => line.romanization),
-        everyElement(isNull),
-      );
-    },
-  );
-
-  test('romanization can be turned off', () async {
-    final container = await containerFor(
-      settings: _settings.copyWith(lyricsAiRomanize: false),
-    );
-    final lyrics = ParsedLyrics(
-      synced: true,
-      wordSynced: false,
-      lines: const [LyricLine(time: Duration.zero, text: '사랑해')],
-      plainText: '사랑해',
-    );
-    final controller = container.read(lyricsTranslationProvider.notifier);
-    expect((await controller.translate(lyrics)).error, isNull);
-    final system =
-        ((jsonDecode(requests.single.body) as Map)['messages'] as List).first
-            as Map;
-    expect(system['content'], isNot(contains('"romanization"')));
-    expect(controller.display(lyrics).lines.single.romanization, isNull);
-    // A saved translation without one is enough while it is off.
-    expect((await controller.translate(lyrics)).error, isNull);
-    expect(requests, hasLength(1));
+    expect(fixture.requests, isEmpty);
   });
 
   test('cancelling and changing tracks stop the job', () async {
-    final container = await containerFor();
+    final container = await fixture.containerFor();
     final controller = container.read(lyricsTranslationProvider.notifier);
-    gate = Completer<void>();
+    fixture.gate = Completer<void>();
     final owner = Object();
     final published = <SharedLyricsTranslation>[];
     final subscription = container
@@ -737,7 +522,7 @@ void main() {
         .listen(published.add);
     addTearDown(subscription.cancel);
 
-    var pending = controller.translate(_lyrics, owner: owner);
+    var pending = controller.translate(englishLyrics, owner: owner);
     await pumpEventQueue();
     controller.cancel(owner: Object());
     expect(container.read(lyricsTranslationProvider).job, isNotNull);
@@ -745,25 +530,25 @@ void main() {
     expect(container.read(lyricsTranslationProvider).job, isNull);
     expect((await pending).cancelled, isTrue);
 
-    pending = controller.translate(_lyrics);
+    pending = controller.translate(englishLyrics);
     await pumpEventQueue();
-    mediaItems.add(const MediaItem(id: 'song-b', title: 'B'));
+    fixture.mediaItems.add(const MediaItem(id: 'song-b', title: 'B'));
     await pumpEventQueue();
     expect((await pending).cancelled, isTrue);
     expect(container.read(lyricsTranslationProvider).job, isNull);
-    gate.complete();
-    expect(controller.display(_lyrics).lines.first.translation, isNull);
+    fixture.gate.complete();
+    expect(controller.display(englishLyrics).lines.first.translation, isNull);
     expect(await controller.cachedCount(), 0);
     expect(published, isEmpty);
   });
 
   test('reports a missing setup without sending anything', () async {
-    final container = await containerFor(keys: {});
+    final container = await fixture.containerFor(keys: {});
     final outcome = await container
         .read(lyricsTranslationProvider.notifier)
-        .translate(_lyrics);
+        .translate(englishLyrics);
     expect(outcome.error, LyricsAiErrorKind.notConfigured);
-    expect(requests, isEmpty);
+    expect(fixture.requests, isEmpty);
 
     final empty = await container
         .read(lyricsTranslationProvider.notifier)
@@ -779,19 +564,19 @@ void main() {
   });
 
   test('translates automatically only when enabled', () async {
-    final off = await containerFor();
-    off.read(lyricsTranslationProvider.notifier).display(_lyrics);
+    final off = await fixture.containerFor();
+    off.read(lyricsTranslationProvider.notifier).display(englishLyrics);
     await pumpEventQueue();
-    expect(requests, isEmpty);
+    expect(fixture.requests, isEmpty);
 
-    final on = await containerFor(
-      settings: _settings.copyWith(lyricsAutoTranslate: true),
+    final on = await fixture.containerFor(
+      settings: translationSettings.copyWith(lyricsAutoTranslate: true),
     );
     final controller = on.read(lyricsTranslationProvider.notifier);
-    controller.display(_lyrics);
+    controller.display(englishLyrics);
     await _until(() => on.read(lyricsTranslationProvider).results.isNotEmpty);
-    expect(requests, hasLength(1));
-    expect(controller.display(_lyrics).lines[1].translation, 'es:World');
+    expect(fixture.requests, hasLength(1));
+    expect(controller.display(englishLyrics).lines[1].translation, 'es:World');
 
     // Lyrics with their own translation are left alone.
     final translated = ParsedLyrics(
@@ -804,12 +589,12 @@ void main() {
     );
     controller.display(translated);
     await pumpEventQueue();
-    expect(requests, hasLength(1));
+    expect(fixture.requests, hasLength(1));
   });
 
   test('automatic translation skips lyrics already in the target', () async {
-    final container = await containerFor(
-      settings: _settings.copyWith(
+    final container = await fixture.containerFor(
+      settings: translationSettings.copyWith(
         lyricsAutoTranslate: true,
         lyricsTranslationLanguage: 'en',
       ),
@@ -836,10 +621,10 @@ void main() {
             plainText: texts.join('\n'),
           ),
         );
-    for (var i = 0; i < 30 && requests.isEmpty; i++) {
+    for (var i = 0; i < 30 && fixture.requests.isEmpty; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
-    expect(requests, isEmpty);
+    expect(fixture.requests, isEmpty);
   });
 
   String systemPrompt(http.Request request) {
@@ -868,8 +653,8 @@ void main() {
   ];
 
   test('songs in the first language go to the second, others stay', () async {
-    final container = await containerFor(
-      settings: _settings.copyWith(
+    final container = await fixture.containerFor(
+      settings: translationSettings.copyWith(
         lyricsAutoTranslate: true,
         lyricsTranslationLanguage: 'en',
         lyricsTranslationSecondLanguage: 'es',
@@ -878,37 +663,37 @@ void main() {
     final controller = container.read(lyricsTranslationProvider.notifier);
     final english = lyricsOf(englishSong);
     expect(controller.targetFor(english).code, 'es');
-    expect(controller.targetFor(_lyrics).code, 'en');
+    expect(controller.targetFor(englishLyrics).code, 'en');
     controller.display(english);
-    for (var i = 0; i < 30 && requests.isEmpty; i++) {
+    for (var i = 0; i < 30 && fixture.requests.isEmpty; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 10));
     }
-    expect(requests, hasLength(1));
-    expect(systemPrompt(requests.single), contains('Spanish'));
+    expect(fixture.requests, hasLength(1));
+    expect(systemPrompt(fixture.requests.single), contains('Spanish'));
   });
 
   test('a language picked for a song leaves the settings alone', () async {
-    final container = await containerFor();
+    final container = await fixture.containerFor();
     final controller = container.read(lyricsTranslationProvider.notifier);
     final other = lyricsOf(['Another line']);
 
-    controller.chooseSongLanguage(_lyrics, 'ja');
-    expect(controller.targetFor(_lyrics).code, 'ja');
-    expect(controller.songLanguage(_lyrics), 'ja');
+    controller.chooseSongLanguage(englishLyrics, 'ja');
+    expect(controller.targetFor(englishLyrics).code, 'ja');
+    expect(controller.songLanguage(englishLyrics), 'ja');
     expect(controller.targetFor(other).code, 'es');
     expect(container.read(settingsProvider).lyricsTranslationLanguage, 'es');
 
-    expect((await controller.translate(_lyrics)).error, isNull);
-    expect(systemPrompt(requests.single), contains('Japanese'));
+    expect((await controller.translate(englishLyrics)).error, isNull);
+    expect(systemPrompt(fixture.requests.single), contains('Japanese'));
     expect(
-      controller.display(_lyrics).lines.first.translation,
+      controller.display(englishLyrics).lines.first.translation,
       'es:Hello',
       reason: 'The reply mock prefixes every language alike',
     );
 
-    controller.chooseSongLanguage(_lyrics, '');
-    expect(controller.songLanguage(_lyrics), isNull);
-    expect(controller.targetFor(_lyrics).code, 'es');
+    controller.chooseSongLanguage(englishLyrics, '');
+    expect(controller.songLanguage(englishLyrics), isNull);
+    expect(controller.targetFor(englishLyrics).code, 'es');
   });
 
   test('a picked language survives a restart', () async {
@@ -964,99 +749,5 @@ void main() {
       ),
       isTrue,
     );
-  });
-
-  group('offline romanization', () {
-    ParsedLyrics song(List<String> texts) => ParsedLyrics(
-      synced: true,
-      wordSynced: false,
-      lines: [
-        for (var i = 0; i < texts.length; i++)
-          LyricLine(
-            time: Duration(seconds: i),
-            text: texts[i],
-          ),
-      ],
-      plainText: texts.join('\n'),
-    );
-
-    bool asksRomanization() {
-      final body = jsonDecode(requests.single.body) as Map<String, dynamic>;
-      final system = (body['messages'] as List).first as Map;
-      return (system['content'] as String).contains('"romanization"');
-    }
-
-    test('asks the AI only for what the device cannot romanize', () async {
-      final container = await containerFor();
-      final controller = container.read(lyricsTranslationProvider.notifier);
-      await controller.translate(song(['사랑해', '좋아']));
-      expect(asksRomanization(), isFalse);
-      requests.clear();
-      await controller.translate(song(['きみの', '君の名前']));
-      expect(asksRomanization(), isTrue);
-    });
-
-    test('the app language keeps its script unromanized', () async {
-      final container = await containerFor(
-        settings: _settings.copyWith(locale: 'ja'),
-      );
-      final controller = container.read(lyricsTranslationProvider.notifier);
-      await controller.translate(song(['きみの', '君の名前']));
-      expect(asksRomanization(), isFalse);
-      final lyrics = song(['사랑해', 'きみの']);
-      expect(controller.shown(lyrics).lines.map((line) => line.romanization), [
-        'saranghae',
-        null,
-      ]);
-      container.read(settingsProvider.notifier).setLocale('ko');
-      expect(controller.shown(lyrics).lines.map((line) => line.romanization), [
-        null,
-        'kimino',
-      ]);
-    });
-
-    test('romanization off asks the AI for none', () async {
-      final container = await containerFor(
-        settings: _settings.copyWith(lyricsRomanize: false),
-      );
-      final controller = container.read(lyricsTranslationProvider.notifier);
-      await controller.translate(song(['きみの', '君の名前']));
-      expect(asksRomanization(), isFalse);
-      expect(controller.shown(song(['사랑해'])).lines.single.romanization, isNull);
-    });
-
-    test('shows Chinese once its data loads, and never saves it', () async {
-      final loader = PinyinDataLoader(
-        read: () async => File(pinyinDataAsset).readAsBytes(),
-      );
-      final container = await containerFor(pinyin: loader);
-      final controller = container.read(lyricsTranslationProvider.notifier);
-      final lyrics = song(['我爱你', '사랑해']);
-      expect(controller.shown(lyrics).lines.map((line) => line.romanization), [
-        null,
-        'saranghae',
-      ]);
-      await loader.load();
-      await Future<void>.delayed(Duration.zero);
-      expect(controller.shown(lyrics).lines.first.romanization, 'wǒ ài nǐ');
-      expect(controller.display(lyrics), same(lyrics));
-      expect(
-        lyricsTranslationUnsaved(lyrics, controller.display(lyrics)),
-        isFalse,
-      );
-    });
-
-    test('puts the romanization in the main line when asked', () async {
-      final container = await containerFor(
-        settings: _settings.copyWith(lyricsRomanizedMainLine: true),
-      );
-      final line = container
-          .read(lyricsTranslationProvider.notifier)
-          .shown(song(['사랑해']))
-          .lines
-          .single;
-      expect(line.text, 'saranghae');
-      expect(line.romanization, '사랑해');
-    });
   });
 }

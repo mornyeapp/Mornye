@@ -145,16 +145,17 @@ class DownloadLyricsTranslator {
     final metadata = await _readMetadata(song.source);
     final raw = metadata['lyrics']?.toString() ?? '';
     if (raw.trim().isEmpty) return null;
-    final lyrics = await _parseLyrics(raw);
-    if (lyrics.isEmpty) return null;
+    final parsed = await _parseLyrics(raw);
+    if (parsed.isEmpty) return null;
     final saved = await _readSaved(song.source);
-    if (lyricsHaveTranslation(mergeSavedLyrics(lyrics, saved))) return null;
+    final lyrics = mergeSavedLyrics(parsed, saved);
+    if (lyricsHaveTranslation(lyrics)) return null;
     final source = LyricsTranslationSource.cached(lyrics);
     if (source.isEmpty) return null;
     final target = _targetOf(source, settings);
     if (target == null) return null;
 
-    final romanize = lyricsAiRomanizes(settings, lyrics);
+    if (!_ref.mounted) return null;
     final wordSync = settings.lyricsAiWordSync && source.wordSynced;
     final cache = _ref.read(lyricsTranslationCacheProvider);
     final key = lyricsTranslationCacheKey(
@@ -162,12 +163,18 @@ class DownloadLyricsTranslator {
       language: target.code,
       config: lyricsAiConfigFor(settings),
     );
-    final cached = await cache.read(key);
-    final reusable =
-        cached != null &&
-        (!romanize || cached.romanized) &&
-        (!wordSync || cached.wordSynced);
-    var result = reusable && cached.missing == 0 ? cached : null;
+    final cached = (await cache.read(key))?.forWordSync(wordSync);
+    if (!_ref.mounted) return null;
+    final readingIds = await lyricsForAiRomanization(
+      settings,
+      lyrics,
+      _ref.read(japaneseReadingLoaderProvider),
+      cached,
+    );
+    if (!_ref.mounted) return null;
+    var result = cached != null && cached.missing == 0 && readingIds.isEmpty
+        ? cached
+        : null;
     if (result == null) {
       final client = _ref.read(lyricsAiHttpClientProvider)();
       final cancel = _cancel = LyricsTranslationCancelToken();
@@ -181,7 +188,8 @@ class DownloadLyricsTranslator {
               ),
             ).translate(
               source.texts,
-              initialResult: reusable ? cached : null,
+              initialResult: cached,
+              romanizationIds: readingIds,
               sourceWords: wordSync ? source.words : const [],
               systemPrompt: lyricsTranslationSystemPrompt(
                 languageName: target.englishName,
@@ -189,7 +197,7 @@ class DownloadLyricsTranslator {
                 title: song.title,
                 artist: song.artist,
                 instruction: settings.lyricsAiInstruction,
-                romanize: romanize,
+                romanizationIds: readingIds,
                 wordSync: wordSync,
               ),
               cancel: cancel,

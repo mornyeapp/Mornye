@@ -86,6 +86,52 @@ in a separate cargo call so those features do not reach the shipped library.
 checks are in `rust_backend/vendor/README.md`. Third-party notices are in
 `rust_backend/NOTICE`.
 
+## Offline Japanese lyrics
+
+The `japanese_readings` native data job in
+[`native_japanese.rs`](crates/mobile/src/native_japanese.rs) serves mobile and
+desktop. Flutter batches distinct lines from songs identified as Japanese
+and skips lines with usable timed romaji. Each response row alternates source
+spans and kana readings. The spans must reconstruct the input exactly,
+including spaces and Latin text. [The Dart reader](../lib/services/romanization/japanese.dart)
+converts the joined kana to romaji and maps the result back to the source
+words. A repeated chorus can reuse a reading with different timestamps.
+
+Lindera uses a compact IPADIC archive with the original word IDs and
+segmentation costs. If a token has no reading, a small UniDic CWJ table
+can supply an unambiguous verb or adjective spanning whole tokens. Dart
+discards an incomplete reading if kanji remain. The player and translation
+jobs share the same in-memory lookup. Local readings are display-only.
+
+The two resources in `crates/mobile/data/` add about 8.1 MB to the backend
+before packaging. On first use the job extracts IPADIC into a versioned
+directory under `mornye-ipadic` in the app cache (about 28 MB on disk).
+The process shares one memory-mapped dictionary. The supplementary table
+loads on the first unresolved kanji. Clearing the cache is safe. The app
+can rebuild the dictionary offline.
+
+### Regenerating the Japanese dictionaries
+
+Normal builds use the checked-in data. To regenerate it, download
+`lindera-ipadic-7.4.2.zip` and `lindera-unidic-cwj-7.4.2.zip` from
+[Lindera 7.4.2](https://github.com/lindera/lindera/releases/tag/v7.4.2)
+into the same directory. Both scripts verify their input checksums.
+From the repository root, use Python 3.11 or later in a virtual environment.
+
+```sh
+python -m pip install lindera==7.4.2
+python scripts/build_ipadic.py /path/to/downloads/lindera-ipadic-7.4.2.zip
+python scripts/build_japanese_readings.py /path/to/downloads
+(cd rust_backend && cargo test --locked -p mornye-mobile --lib native_japanese)
+(cd rust_backend && cargo test --locked -p mornye-desktop --test c_abi japanese_readings)
+flutter test test/japanese_readings_test.dart \
+  test/lyrics_translation_romanization_test.dart test/lyrics_translation_provider_test.dart
+```
+
+For a dictionary upgrade, review the field layout, input checksums and
+[licence notices](../assets/licenses/romanization.txt) together. Keep the
+source archives outside the repository.
+
 ## Building
 
 | Command | Result |
