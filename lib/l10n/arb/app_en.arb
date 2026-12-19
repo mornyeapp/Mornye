@@ -14417,6 +14417,62 @@
   "@lyricsSampleFileName": {
     "description": "Sample file name, without extension, of a downloaded song in the Lyrics settings preview, shown as Song.flac and Song.lrc"
   },
+  "lyricsKeepScreenOnShort": "Also while the song is paused",
+  "@lyricsKeepScreenOnShort": {
+    "description": "Short phone description under Keep screen on while viewing lyrics: the screen stays on even while playback is paused"
+  },
+  "lyricsRomanizeShort": "Korean, Chinese, kana, Cyrillic, Hindi and Punjabi",
+  "@lyricsRomanizeShort": {
+    "description": "Short phone description under Romanize lyrics: the scripts this device can show the pronunciation of"
+  },
+  "lyricsRomanizedMainLineShort": "The original moves under it",
+  "@lyricsRomanizedMainLineShort": {
+    "description": "Short phone description under Romanization as main line: the original lyric text moves below the romanized text"
+  },
+  "lyricsPlayerPreviewShort": "Under the title; tap it for the full lyrics",
+  "@lyricsPlayerPreviewShort": {
+    "description": "Short phone description under Lyric line in player: the line being sung shows under the song title, and tapping it opens the lyrics"
+  },
+  "lyricsPlayerPreviewTranslationShort": "In place of the original, when a song has one",
+  "@lyricsPlayerPreviewTranslationShort": {
+    "description": "Short phone description under Translation in lyric line: the translation replaces the original line when the song has a translation"
+  },
+  "lyricsLockScreenShort": "Replaces the song title, also in cars and on watches",
+  "@lyricsLockScreenShort": {
+    "description": "Short Android phone description under Lyrics on lock screen: the line being sung takes the song title's place, and cars and watches show it too"
+  },
+  "lyricsLockScreenShortIos": "Replaces the song title while Mornye is in the background",
+  "@lyricsLockScreenShortIos": {
+    "description": "Short iPhone description under Lyrics on lock screen: the line being sung takes the song title's place while the app runs in the background"
+  },
+  "lyricsPreferBestTimingEnabledShort": "Best timing from any provider; may ask more of them",
+  "@lyricsPreferBestTimingEnabledShort": {
+    "description": "Short phone description under Best timing first while on: word-synced or synced lyrics are preferred from any provider, which can mean asking more providers per song"
+  },
+  "lyricsPreferBestTimingDisabledShort": "The first provider with lyrics is used",
+  "@lyricsPreferBestTimingDisabledShort": {
+    "description": "Short phone description under Best timing first while off: providers are tried in order and the first with lyrics wins"
+  },
+  "lyricsAiAutoTranslateShort": "Synced lyrics as you open them; uses your quota",
+  "@lyricsAiAutoTranslateShort": {
+    "description": "Short phone description under Translate Automatically: synced lyrics without a translation are translated when opened, using the AI provider's quota"
+  },
+  "lyricsAiRomanizeShort": "Also kanji, Thai, Arabic and more",
+  "@lyricsAiRomanizeShort": {
+    "description": "Short phone description under Add Romanization: the AI also romanizes scripts this device cannot, such as Japanese kanji, Thai or Arabic"
+  },
+  "lyricsAiTranslateDownloadsShort": "Saved with each download; uses your API key",
+  "@lyricsAiTranslateDownloadsShort": {
+    "description": "Short phone description under Translate Downloads: each downloaded song's lyrics are translated and saved with it, and every download uses the API key"
+  },
+  "lyricsAiAutoSaveShort": "Keeps each translation with its song",
+  "@lyricsAiAutoSaveShort": {
+    "description": "Short phone description under Save Automatically: each translation is saved with its song once shown"
+  },
+  "lyricsAiTranslationNoticeShort": "Lyrics you translate go to your provider with your own key; its terms and prices apply.",
+  "@lyricsAiTranslationNoticeShort": {
+    "description": "Short phone privacy notice on the AI translation page: translated lyrics are sent to the chosen provider with the user's key, under that provider's terms and pricing"
+  },
   "lyricsTextPreview": "Follow every line of your favorite song",
   "lyricsBlur": "Lyrics blur",
   "@lyricsBlur": {

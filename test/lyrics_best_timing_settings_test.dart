@@ -98,7 +98,15 @@ void main() {
           lessThan(tester.getTopLeft(row).dy),
         );
         expect(tester.widget<SettingsSwitchItem>(row).value, isTrue);
-        expect(find.text(l10n.lyricsPreferBestTimingEnabled), findsOneWidget);
+        // A phone says it in short.
+        expect(
+          find.text(
+            mornye
+                ? l10n.lyricsPreferBestTimingEnabled
+                : l10n.lyricsPreferBestTimingEnabledShort,
+          ),
+          findsOneWidget,
+        );
 
         await tester.tap(find.text(l10n.lyricsPreferBestTiming));
         await tester.pumpAndSettle();
@@ -107,7 +115,14 @@ void main() {
           isFalse,
         );
         expect(tester.widget<SettingsSwitchItem>(row).value, isFalse);
-        expect(find.text(l10n.lyricsPreferBestTimingDisabled), findsOneWidget);
+        expect(
+          find.text(
+            mornye
+                ? l10n.lyricsPreferBestTimingDisabled
+                : l10n.lyricsPreferBestTimingDisabledShort,
+          ),
+          findsOneWidget,
+        );
         expect(
           container
               .read(settingsProvider)

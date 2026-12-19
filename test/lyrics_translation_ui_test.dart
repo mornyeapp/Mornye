@@ -1128,7 +1128,13 @@ void main() {
       );
       await tester.pumpAndSettle();
 
-      expect(find.textContaining('sent to the provider'), findsOneWidget);
+      // A phone shows the notice in short.
+      expect(
+        find.textContaining(
+          mornye ? 'sent to the provider' : 'go to your provider',
+        ),
+        findsOneWidget,
+      );
       expect(find.text('OpenAI'), findsOneWidget);
       expect(find.text('Default (gpt-6-luna)'), findsOneWidget);
       // Greyed without a key, and says so.
