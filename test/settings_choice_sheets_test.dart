@@ -110,7 +110,17 @@ final _Sheet _lyrics = (
 void main() {
   for (final mornye in [false, true]) {
     for (final (page, sheet) in [
-      for (final sheet in _library) (const LibrarySettingsPage(), sheet),
+      // A Material phone keeps each row in its part of the page.
+      for (final sheet in _library)
+        (
+          LibrarySettingsPage(
+            section: librarySectionFor(
+              lookupAppLocalizations(const Locale('en')),
+              sheet.$1(lookupAppLocalizations(const Locale('en'))),
+            ),
+          ),
+          sheet,
+        ),
       (const LyricsSettingsPage(), _lyrics),
     ]) {
       final (row, values, icons, setting) = sheet;

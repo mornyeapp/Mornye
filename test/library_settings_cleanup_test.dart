@@ -88,12 +88,16 @@ Finder get _findMovedRow => find.byWidgetPredicate(
   (widget) => widget is SettingsItem && widget.title == 'Find Moved Downloads',
 );
 
+/// Mounts the page that holds the tools: a Material phone keeps them in
+/// their own part, and its folders on the [landing].
 Future<void> _mount(
   WidgetTester tester, {
   required bool mornye,
   required _Library library,
   required _History history,
+  bool landing = false,
 }) async {
+  final tools = !mornye && !landing;
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = const Size(430, 1000);
   tester.view.devicePixelRatio = 1;
@@ -113,11 +117,14 @@ Future<void> _mount(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const LibrarySettingsPage(),
+        home: LibrarySettingsPage(
+          section: tools ? LibrarySettingsSection.tools : null,
+        ),
       ),
     ),
   );
   await tester.pumpAndSettle();
+  if (landing && !mornye) return;
   await tester.scrollUntilVisible(find.text('Cleanup Missing Files'), 300);
   await tester.pumpAndSettle();
 }
@@ -149,6 +156,7 @@ void main() {
         mornye: mornye,
         library: library,
         history: _History(0, () async => 0),
+        landing: true,
       );
       // The folder rows sit above the actions the setup scrolled to.
       await tester.drag(find.byType(Scrollable).first, const Offset(0, 3000));
@@ -168,6 +176,7 @@ void main() {
         mornye: mornye,
         library: library,
         history: _History(0, () async => 0),
+        landing: true,
       );
       await tester.scrollUntilVisible(find.text('Retry'), -300);
       await tester.pumpAndSettle();

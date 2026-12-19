@@ -1428,6 +1428,12 @@ class SettingsSearchCatalog {
            keywords: const ['spectrogram cache'],
          ),
          SettingsSearchEntry(
+           icon: Icons.video_library_outlined,
+           title: l10n.cacheMotionArtwork,
+           subtitle: l10n.cacheMotionArtworkDesc,
+           keywords: const ['animated covers', 'offline video covers'],
+         ),
+         SettingsSearchEntry(
            icon: Icons.explore_outlined,
            title: l10n.cacheExploreFeed,
            subtitle: l10n.cacheExploreFeedDesc,
