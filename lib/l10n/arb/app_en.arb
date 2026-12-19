@@ -7345,21 +7345,21 @@
   "@libraryDefaultView": {
     "description": "Setting title - which library view opens when switching to the Library tab"
   },
+  "librarySectionDisplayGestures": "Display and gestures",
+  "@librarySectionDisplayGestures": {
+    "description": "Local Library settings on a phone - title of the part with the view, labels, album rows, artist pictures, song tap and swipe"
+  },
+  "librarySectionDisplayGesturesHint": "Opening view, song labels, album rows, artist pictures, tap and swipe",
+  "@librarySectionDisplayGesturesHint": {
+    "description": "Local Library settings on a phone - one line under the Display and gestures part's title"
+  },
   "librarySectionDisplay": "Display",
   "@librarySectionDisplay": {
-    "description": "Local Library settings on a phone - title of the part with the view, labels, album rows and artist pictures"
-  },
-  "librarySectionDisplayHint": "Opening view, song labels, album rows and artist pictures",
-  "@librarySectionDisplayHint": {
-    "description": "Local Library settings on a phone - one line under the Display part's title"
+    "description": "Local Library settings on a phone - label over the view, labels, album rows and artist pictures in the Display and gestures part"
   },
   "librarySectionGestures": "Tapping and swiping",
   "@librarySectionGestures": {
-    "description": "Local Library settings on a phone - title of the part about what a tap and a swipe on a song do"
-  },
-  "librarySectionGesturesHint": "What a tap or a swipe on a song does",
-  "@librarySectionGesturesHint": {
-    "description": "Local Library settings on a phone - one line under the Tapping and swiping part's title"
+    "description": "Local Library settings on a phone - label over what a tap and a swipe on a song do, in the Display and gestures part"
   },
   "librarySectionTools": "Tools",
   "@librarySectionTools": {

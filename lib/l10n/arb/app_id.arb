@@ -6130,10 +6130,10 @@
   "@libraryDefaultView": {
     "description": "Setting title - which library view opens when switching to the Library tab"
   },
+  "librarySectionDisplayGestures": "Tampilan dan gestur",
+  "librarySectionDisplayGesturesHint": "Tampilan pembuka, label lagu, baris album, gambar artis, ketuk, dan geser",
   "librarySectionDisplay": "Tampilan",
-  "librarySectionDisplayHint": "Tampilan pembuka, label lagu, baris album, dan gambar artis",
   "librarySectionGestures": "Ketuk dan geser",
-  "librarySectionGesturesHint": "Yang terjadi saat lagu diketuk atau digeser",
   "librarySectionTools": "Alat",
   "librarySectionToolsHint": "Duplikat, pindai penuh, tag, artwork, dan pembersihan",
   "libraryArtistPicturesShort": "Dicari lewat nama melalui ekstensimu, jadi artis lain dengan nama yang sama bisa muncul",

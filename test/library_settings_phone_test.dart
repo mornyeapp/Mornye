@@ -105,8 +105,7 @@ void main() {
     for (final entry in SettingsSearchCatalog(l10n).library) entry.targetLabel,
   };
   String partTitle(LibrarySettingsSection section) => switch (section) {
-    LibrarySettingsSection.display => l10n.librarySectionDisplay,
-    LibrarySettingsSection.gestures => l10n.librarySectionGestures,
+    LibrarySettingsSection.display => l10n.librarySectionDisplayGestures,
     LibrarySettingsSection.tools => l10n.librarySectionTools,
   };
 
@@ -124,7 +123,10 @@ void main() {
           ),
           settings: AppSettings(localLibraryEnabled: on),
         );
-        final section = librarySectionFor(l10n, label);
+        // With the library off, Review duplicates stands on the page itself.
+        final section = !on && label == l10n.libraryReviewDuplicates
+            ? null
+            : librarySectionFor(l10n, label);
         expect(
           find.text(section == null ? l10n.libraryTitle : partTitle(section)),
           findsWidgets,
@@ -156,10 +158,18 @@ void main() {
     for (final title in folderRows) {
       expect(find.text(title), findsNothing, reason: title);
     }
-    expect(find.byType(SettingsCategoryRow), findsNWidgets(3));
+    // Tools would hold Review duplicates alone, so that row stands here.
+    expect(find.byType(SettingsCategoryRow), findsOneWidget);
+    expect(find.text(l10n.librarySectionTools), findsNothing);
+    await _reveal(tester, find.text(l10n.libraryReviewDuplicates));
     // No caption block: the about text is a plain note, not a card.
     expect(find.byType(SettingsInfoCard), findsNothing);
 
+    await tester.scrollUntilVisible(
+      find.text(l10n.libraryEnableLocalLibrary),
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
     await tester.tap(find.text(l10n.libraryEnableLocalLibrary));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).localLibraryEnabled, isTrue);
@@ -171,6 +181,9 @@ void main() {
       );
       expect(find.text(title), findsOneWidget, reason: title);
     }
+    await _reveal(tester, find.text(l10n.librarySectionTools));
+    expect(find.byType(SettingsCategoryRow), findsNWidgets(2));
+    expect(find.text(l10n.libraryReviewDuplicates), findsNothing);
     // Auto Scan is a plain row with the folders: the landing draws nothing.
     expect(find.byType(SettingsPreviewRow), findsNothing);
   });
@@ -248,9 +261,17 @@ void main() {
   ) async {
     await _pump(
       tester,
-      const LibrarySettingsPage(section: LibrarySettingsSection.gestures),
+      const LibrarySettingsPage(section: LibrarySettingsSection.display),
+    );
+    // One page: the display rows, then a labelled group for tap and swipe.
+    expect(find.text(l10n.librarySectionDisplay), findsOneWidget);
+    await _reveal(tester, find.text(l10n.librarySectionGestures));
+    expect(
+      tester.getTopLeft(find.text(l10n.libraryArtistPictures)).dy,
+      lessThan(tester.getTopLeft(find.text(l10n.librarySectionGestures)).dy),
     );
     expect(_preview<SongTapPreview>(tester).plays, isFalse);
+    await _reveal(tester, find.text('Play song').first);
     await tester.tap(find.text('Play song').first);
     await tester.pumpAndSettle();
     expect(_preview<SongTapPreview>(tester).plays, isTrue);
