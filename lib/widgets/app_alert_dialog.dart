@@ -171,7 +171,7 @@ class _MaterialDialogRoute<T> extends RawDialogRoute<T> {
     required BuildContext context,
     required WidgetBuilder builder,
     required super.barrierDismissible,
-  }) : _scale = AppMotion.spatial(context, _fallback),
+  }) : _scale = _entrance(context),
        _fade = AppMotion.effectsFast(context, _fallback),
        super(
          pageBuilder: (context, animation, secondaryAnimation) =>
@@ -180,10 +180,16 @@ class _MaterialDialogRoute<T> extends RawDialogRoute<T> {
          barrierLabel: MaterialLocalizations.of(
            context,
          ).modalBarrierDismissLabel,
-         transitionDuration: AppMotion.spatial(context, _fallback).duration,
+         transitionDuration: _entrance(context).duration,
        );
 
   static const _fallback = AppMotionSpec(Duration.zero, Curves.linear);
+
+  /// A computer's dialog opens on the fast spatial spring, sized for a
+  /// pointer; a touch screen keeps the default one.
+  static AppMotionSpec _entrance(BuildContext context) => isDesktopPlatform
+      ? AppMotion.spatialFast(context, _fallback)
+      : AppMotion.spatial(context, _fallback);
 
   final AppMotionSpec _scale;
   final AppMotionSpec _fade;

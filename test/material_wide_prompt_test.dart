@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/update_checker.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
@@ -243,6 +244,21 @@ void main() {
       expect(answers, ['Evening Mix', null]);
     });
   });
+
+  for (final desktop in [true, false]) {
+    testWidgets('a ${desktop ? 'computer' : 'tablet'} prompt opens on the '
+        '${desktop ? 'fast' : 'default'} spatial spring', (tester) async {
+      _window(tester, const Size(1280, 800), desktop: desktop);
+      await _confirm(tester);
+
+      final context = tester.element(find.text('Delete Playlist'));
+      const still = AppMotionSpec(Duration.zero, Curves.linear);
+      final spring = desktop
+          ? AppMotion.spatialFast(context, still)
+          : AppMotion.spatial(context, still);
+      expect(ModalRoute.of(context)!.transitionDuration, spring.duration);
+    });
+  }
 
   testWidgets('a tablet prompt starts at the compact width', (tester) async {
     _window(tester, const Size(1280, 800), desktop: false);
