@@ -119,11 +119,14 @@ class AppBottomSheet extends StatelessWidget {
                   child: Text(
                     title!,
                     // A Mornye computer panel's title is 15 pt bold.
+                    // A Material phone sheet leads with a bold heading.
                     style: isDesktopPlatform && context.isMornye
                         ? theme.textTheme.titleMedium?.copyWith(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
                           )
+                        : materialPhoneLayout(context)
+                        ? theme.textTheme.titleLarge
                         : theme.textTheme.titleMedium?.copyWith(
                             fontWeight: FontWeight.w600,
                           ),
@@ -539,12 +542,15 @@ Future<T?> showAppModalBottomSheet<T>({
         : null,
     elevation: mornye ? 0 : null,
     // A sheet can cover the screen, so its glass is the blur, not the lens.
+    // Material groups on a sheet take the stronger step of the raised sheet.
     builder: (context) => mornye && mornyeGlass
         ? MornyeGlassPanel.overlay(
             refracts: false,
             child: Builder(builder: builder),
           )
-        : builder(context),
+        : mornye
+        ? builder(context)
+        : SettingsGroupOnSheet(child: Builder(builder: builder)),
   );
 }
 

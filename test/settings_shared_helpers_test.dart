@@ -1,3 +1,4 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -652,5 +653,98 @@ void main() {
     final plain = settingsSectionSlivers(title: 'Section', children: const []);
     final plainGroup = (plain[1] as SliverToBoxAdapter).child! as SettingsGroup;
     expect((plainGroup.connected, plainGroup.glass), (null, false));
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('an action row has no page arrow, a page row keeps one '
+        '(Mornye: $mornye)', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
+          home: Scaffold(
+            body: SettingsGroup(
+              children: [
+                SettingsItem(
+                  key: const ValueKey('page'),
+                  icon: Icons.tune,
+                  title: 'Opens a page',
+                  onTap: () {},
+                ),
+                SettingsItem(
+                  key: const ValueKey('action'),
+                  icon: Icons.copy,
+                  title: 'Acts at once',
+                  showChevron: false,
+                  onTap: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      Finder arrow(String key) => find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is AppIcon &&
+              (widget.icon == Icons.chevron_right ||
+                  widget.icon == CupertinoIcons.forward),
+        ),
+      );
+      expect(arrow('page'), findsOneWidget);
+      expect(arrow('action'), findsNothing);
+    });
+  }
+
+  testWidgets('Material section labels are neutral, not the accent', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const Scaffold(body: SettingsSectionHeader(title: 'Section')),
+      ),
+    );
+    final scheme = Theme.of(tester.element(find.text('Section'))).colorScheme;
+    final style = tester.widget<Text>(find.text('Section')).style!;
+    expect(style.color, scheme.onSurfaceVariant);
+    expect(style.fontWeight, FontWeight.w700);
+  });
+
+  testWidgets('a dark phone page group sits one quiet step above the page, '
+      'a sheet keeps the raised step', (tester) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    late Color page;
+    late Color sheet;
+    late ColorScheme scheme;
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Builder(
+          builder: (context) {
+            scheme = Theme.of(context).colorScheme;
+            page = settingsGroupColor(context);
+            return SettingsGroupOnSheet(
+              child: Builder(
+                builder: (context) {
+                  sheet = settingsGroupColor(context);
+                  return const SizedBox();
+                },
+              ),
+            );
+          },
+        ),
+      ),
+    );
+    expect(
+      page,
+      Color.alphaBlend(Colors.white.withValues(alpha: 0.05), scheme.surface),
+    );
+    expect(
+      sheet,
+      Color.alphaBlend(Colors.white.withValues(alpha: 0.08), scheme.surface),
+    );
   });
 }

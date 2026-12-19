@@ -11579,6 +11579,14 @@
       }
     }
   },
+  "trackOptionCopy": "Copy",
+  "@trackOptionCopy": {
+    "description": "Track menu row that opens the copy choices (title, artist, album, link)"
+  },
+  "trackOptionCopyAlbum": "Copy album",
+  "@trackOptionCopyAlbum": {
+    "description": "Track menu action that copies the album name"
+  },
   "trackOptionCopyTrackName": "Copy track name",
   "@trackOptionCopyTrackName": {
     "description": "Track menu action that copies the track title"

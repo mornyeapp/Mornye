@@ -603,7 +603,11 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       showIconInMornye: true,
       title: destination.title,
       titleTrailing: destination.beta ? const BetaBadge() : null,
-      subtitle: context.isMornye ? null : destination.subtitle,
+      // A phone lists the categories as one short run of titles; search
+      // still matches what the subtitles name.
+      subtitle: context.isMornye || materialPhoneLayout(context)
+          ? null
+          : destination.subtitle,
       showDivider: showDivider,
       onTap: () => _navigateTo(context, destination.pageBuilder()),
     );
@@ -1100,6 +1104,20 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                   context,
                   ref.watch(profileTraitsProvider).value ?? const [],
                 );
+                if (materialPhoneLayout(context)) {
+                  return _QuietProfileCard(
+                    margin: margin,
+                    name: profile?.name ?? '',
+                    photoPath: profile?.photoPath,
+                    supporting: traits ?? context.l10n.profileEdit,
+                    onTap: profile == null
+                        ? null
+                        : () => _navigateTo(
+                            context,
+                            ProfileSettingsPage(profile: profile),
+                          ),
+                  );
+                }
                 return SettingsGroup(
                   margin: margin,
                   children: [
@@ -1148,6 +1166,87 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           const NavBarSliverSpacer(),
           const SliverFillRemaining(hasScrollBody: false, child: SizedBox()),
         ],
+      ),
+    );
+  }
+}
+
+/// The profile on a Material phone's Settings: one quiet card with the
+/// avatar, the name in bold and one supporting line.
+class _QuietProfileCard extends StatelessWidget {
+  const _QuietProfileCard({
+    required this.margin,
+    required this.name,
+    required this.photoPath,
+    required this.supporting,
+    required this.onTap,
+  });
+
+  final EdgeInsetsGeometry margin;
+  final String name;
+  final String? photoPath;
+  final String supporting;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final radius = BorderRadius.circular(24);
+    return Padding(
+      padding: margin,
+      child: Material(
+        color: scheme.surfaceContainerLow,
+        borderRadius: radius,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: EdgeInsets.fromLTRB(
+              tokens.gapLg,
+              tokens.gapLg,
+              tokens.gapMd,
+              tokens.gapLg,
+            ),
+            child: Row(
+              children: [
+                ProfileAvatar(name: name, photoPath: photoPath, size: 52),
+                SizedBox(width: tokens.gapLg),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        name.isNotEmpty ? name : context.l10n.profileSetUp,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        supporting,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: tokens.gapSm),
+                AppIcon(
+                  Icons.chevron_right,
+                  size: 20,
+                  color: scheme.onSurfaceVariant,
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
