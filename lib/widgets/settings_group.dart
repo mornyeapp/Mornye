@@ -1071,7 +1071,15 @@ class SettingsSwitchItem extends StatelessWidget {
 class SettingsSectionHeader extends StatelessWidget {
   final String title;
 
-  const SettingsSectionHeader({super.key, required this.title});
+  /// False drops the side inset, for a sheet that lines the label up with
+  /// its own content.
+  final bool horizontalInset;
+
+  const SettingsSectionHeader({
+    super.key,
+    required this.title,
+    this.horizontalInset = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1102,9 +1110,10 @@ class SettingsSectionHeader extends StatelessWidget {
     // Aligned with the row content of the groups below at any width.
     final content = LayoutBuilder(
       builder: (context, constraints) {
-        final inset =
-            settingsHorizontalInset(context, constraints.maxWidth) +
-            (desktop ? context.tokens.rowPaddingH : 16);
+        final inset = !horizontalInset
+            ? 0.0
+            : settingsHorizontalInset(context, constraints.maxWidth) +
+                  (desktop ? context.tokens.rowPaddingH : 16);
         return Padding(
           padding: EdgeInsets.fromLTRB(inset, desktop ? 22 : 24, inset, 8),
           child: Semantics(header: true, child: label),
@@ -1188,10 +1197,14 @@ class SettingsChoiceChip extends StatelessWidget {
     final unselectedColor = context.isMornye
         ? Colors.transparent
         : colorScheme.surfaceContainerHigh;
+    // A phone marks the choice with the chips' neutral inverse fill.
+    final inverse = materialPhoneLayout(context);
     final foreground = !enabled
         ? colorScheme.onSurface.withValues(alpha: 0.38)
         : context.isMornye && isSelected
         ? colorScheme.primary
+        : isSelected && inverse
+        ? colorScheme.surface
         : isSelected
         ? colorScheme.onPrimaryContainer
         : colorScheme.onSurfaceVariant;
@@ -1241,6 +1254,8 @@ class SettingsChoiceChip extends StatelessWidget {
           ? colorScheme.onSurface.withValues(alpha: 0.12)
           : context.isMornye
           ? colorScheme.surfaceContainerHighest
+          : inverse
+          ? colorScheme.onSurface
           : colorScheme.primaryContainer,
       borderRadius: borderRadius,
       child: Semantics(
@@ -1492,11 +1507,16 @@ class SettingsSegmentedRow extends StatelessWidget {
                         const SizedBox(height: 2),
                         Text(
                           text,
-                          style: textTheme.bodyMedium?.copyWith(
-                            color: enabled
-                                ? colorScheme.onSurfaceVariant
-                                : colorScheme.outline,
-                          ),
+                          // Small on a Material phone, as a row's note.
+                          style:
+                              (materialPhoneLayout(context)
+                                      ? textTheme.bodySmall
+                                      : textTheme.bodyMedium)
+                                  ?.copyWith(
+                                    color: enabled
+                                        ? colorScheme.onSurfaceVariant
+                                        : colorScheme.outline,
+                                  ),
                         ),
                       ],
                     ],

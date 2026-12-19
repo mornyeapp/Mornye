@@ -53,6 +53,9 @@ class PrioritySettingsScaffold extends StatelessWidget {
     final desktop = MornyeSettingsTheme.desktopList(context);
     final edge =
         MornyeSettingsTheme.desktopColumnEdge + context.tokens.rowPaddingH;
+    // A Material phone shows the round back button of the other settings
+    // pages, and the note starts under the page title.
+    final phone = materialPhoneLayout(context);
 
     return MornyeSettingsTheme(
       child: PopScope(
@@ -71,7 +74,7 @@ class PrioritySettingsScaffold extends StatelessWidget {
               AppSliverHeader.page(
                 title: title,
                 onBack: () => _handleBack(context),
-                leading: form || desktop
+                leading: form || desktop || phone
                     ? null
                     : AppIconButton(
                         tooltip: MaterialLocalizations.of(
@@ -118,6 +121,13 @@ class PrioritySettingsScaffold extends StatelessWidget {
                     : Padding(
                         padding: desktop
                             ? EdgeInsets.fromLTRB(edge, 8, edge, 8)
+                            : phone
+                            ? descriptionPadding
+                                  .resolve(Directionality.of(context))
+                                  .copyWith(
+                                    left: context.tokens.gapXl,
+                                    right: context.tokens.gapXl,
+                                  )
                             : descriptionPadding.add(
                                 EdgeInsets.symmetric(horizontal: wideInset),
                               ),
