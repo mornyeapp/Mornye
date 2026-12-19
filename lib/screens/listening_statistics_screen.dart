@@ -816,8 +816,10 @@ class _ListeningStatisticsScreenState
                     ? textTheme.headlineMedium
                     : textTheme.displaySmall?.copyWith(
                         fontWeight: FontWeight.w700,
+                        // A phone's box stays quiet; the figure takes the
+                        // accent.
                         color: phone
-                            ? colors.onSurface
+                            ? colors.primary
                             : colors.onPrimaryContainer,
                       ),
               ),

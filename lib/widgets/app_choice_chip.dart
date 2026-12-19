@@ -61,38 +61,46 @@ class AppChoiceChip extends StatelessWidget {
         )
       : chip;
 
-  /// The theme of a phone chip [shown] of the way to chosen: the quiet fill
-  /// and label ease into the inverse pill, and back.
+  /// Between the roles of a quiet and a chosen phone chip, [shown] of the
+  /// way to chosen; exact at either end.
+  static Color _mix(Color rest, Color chosen, double shown) => shown <= 0
+      ? rest
+      : shown >= 1
+      ? chosen
+      : Color.lerp(rest, chosen, shown)!;
+
+  /// The theme of a phone chip [shown] of the way to chosen: the low fill
+  /// and the quiet label ease into the selected container and its content
+  /// colour, and back. At rest it is the theme's own pill.
   static M3EThemeData _phoneTheme(
-    M3EThemeData m3e,
-    ColorScheme colors, {
+    M3EThemeData m3e, {
     required Color quiet,
     required bool selected,
     required double shown,
   }) {
-    Color mix(Color rest, Color chosen) => shown <= 0
-        ? rest
-        : shown >= 1
-        ? chosen
-        : Color.lerp(rest, chosen, shown)!;
     final scheme = m3e.colorScheme;
     return m3e.copyWith(
       colorScheme: selected
           ? scheme.copyWith(
-              secondaryContainer: mix(quiet, colors.onSurface),
-              onSecondaryContainer: mix(
-                colors.onSurfaceVariant,
-                colors.surface,
-              ),
               surfaceContainerLow: quiet,
-              primary: colors.onSurfaceVariant,
+              secondaryContainer: _mix(quiet, scheme.secondaryContainer, shown),
+              onSecondaryContainer: _mix(
+                scheme.onSurfaceVariant,
+                scheme.onSecondaryContainer,
+                shown,
+              ),
             )
           : scheme.copyWith(
-              secondaryContainer: colors.onSurface,
-              onSecondaryContainer: colors.surface,
-              surfaceContainerLow: mix(quiet, colors.onSurface),
-              onSurfaceVariant: mix(scheme.onSurfaceVariant, colors.surface),
-              primary: mix(colors.onSurfaceVariant, colors.surface),
+              surfaceContainerLow: _mix(
+                quiet,
+                scheme.secondaryContainer,
+                shown,
+              ),
+              onSurfaceVariant: _mix(
+                scheme.onSurfaceVariant,
+                scheme.onSecondaryContainer,
+                shown,
+              ),
             ),
       chipTheme: m3e.chipTheme.copyWith(
         cornerRadius: m3e.chipTheme.height / 2,
@@ -126,29 +134,29 @@ class AppChoiceChip extends StatelessWidget {
           : count == null
           ? null
           : Text('$count');
+      final leadingMark =
+          leading ?? (icon == null ? null : symbolIconWidget(icon!));
+      M3EChip chipWith(Widget? leading) => M3EChip(
+        label: text.data ?? text.textSpan?.toPlainText() ?? '',
+        leading: leading,
+        trailing: trailing,
+        type: M3EChipType.filter,
+        selected: selected,
+        // On phones an unselected chip takes the elevated chip's
+        // neutral fill in place of the outline.
+        elevated: phone && !selected,
+        onPressed: onSelected == null ? null : () => onSelected!(!selected),
+      );
       return MaterialExpressiveScope(
         child: Builder(
           builder: (context) {
-            final chip = M3EChip(
-              label: text.data ?? text.textSpan?.toPlainText() ?? '',
-              leading:
-                  leading ?? (icon == null ? null : symbolIconWidget(icon!)),
-              trailing: trailing,
-              type: M3EChipType.filter,
-              selected: selected,
-              // On phones an unselected chip takes the elevated chip's
-              // neutral fill in place of the outline.
-              elevated: phone && !selected,
-              onPressed: onSelected == null
-                  ? null
-                  : () => onSelected!(!selected),
-            );
-            if (!phone) return _announced(context, chip);
-            // The theme's pill, as the reduced-motion chip draws it: inverse
-            // when selected, else a quiet neutral fill; no outline or shadow.
-            // A change of selection eases between the two on the effects
-            // spring, and the chip gives under a press.
+            if (!phone) return _announced(context, chipWith(leadingMark));
+            // The theme's pill, as the reduced-motion chip draws it: the
+            // selected container when chosen, else the low fill; no outline
+            // or shadow. A change of selection eases between the two on the
+            // effects spring, and the chip gives under a press.
             final m3e = M3ETheme.of(context);
+            final scheme = m3e.colorScheme;
             final ease = AppMotion.effects(context, _still);
             return _announced(
               context,
@@ -158,16 +166,29 @@ class AppChoiceChip extends StatelessWidget {
                   tween: Tween(end: selected ? 1 : 0),
                   duration: ease.duration,
                   curve: ease.curve,
-                  child: chip,
-                  builder: (context, shown, chip) => M3ETheme(
+                  builder: (context, shown, _) => M3ETheme(
                     data: _phoneTheme(
                       m3e,
-                      colors,
                       quiet: sheetFill ?? colors.surfaceContainerLow,
                       selected: selected,
                       shown: shown,
                     ),
-                    child: chip!,
+                    child: chipWith(
+                      // An icon moves between its two colours with the
+                      // label; at rest the chip colours it itself.
+                      leadingMark == null || shown <= 0 || shown >= 1
+                          ? leadingMark
+                          : IconTheme.merge(
+                              data: IconThemeData(
+                                color: _mix(
+                                  scheme.primary,
+                                  scheme.onSecondaryContainer,
+                                  shown,
+                                ),
+                              ),
+                              child: leadingMark,
+                            ),
+                    ),
                   ),
                 ),
               ),
@@ -195,13 +216,6 @@ class AppChoiceChip extends StatelessWidget {
                 ],
               ],
             );
-      // The icon follows the label of the refreshed theme's inverse pill.
-      final colors = Theme.of(context).colorScheme;
-      final iconTheme = isDesktopPlatform
-          ? null
-          : IconThemeData(
-              color: selected ? colors.surface : colors.onSurfaceVariant,
-            );
       final sheetFill = _sheetFill(context);
       final themed = ChipTheme.of(context).color;
       final color = sheetFill == null
@@ -219,7 +233,6 @@ class AppChoiceChip extends StatelessWidget {
           ChoiceChip(
             label: content,
             avatar: icon,
-            iconTheme: iconTheme,
             color: color,
             selected: selected,
             onSelected: onSelected,
@@ -231,7 +244,6 @@ class AppChoiceChip extends StatelessWidget {
         FilterChip(
           label: content,
           avatar: icon,
-          iconTheme: iconTheme,
           color: color,
           selected: selected,
           onSelected: onSelected,
