@@ -1191,6 +1191,9 @@ class _RailIndicatorState extends State<_RailIndicator>
                 child: Center(
                   child: FractionallySizedBox(
                     widthFactor: 0.5 + grow.transform(growController.value) / 2,
+                    // Center loosens the height, which a childless box
+                    // would take as zero.
+                    heightFactor: 1,
                     child: DecoratedBox(
                       key: const ValueKey('desktop-rail-indicator'),
                       decoration: ShapeDecoration(
