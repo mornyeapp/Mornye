@@ -7,7 +7,8 @@ import 'package:flutter/rendering.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Builds a surface that keeps its own ink: pass [onHighlightChanged] to
 /// its `InkWell`.
@@ -17,11 +18,12 @@ typedef ExpressivePressBuilder =
       ValueChanged<bool> onHighlightChanged,
     );
 
-/// A Material phone surface that gives a little under a press and springs
-/// back, and with [pressedShape] tightens its corners as a pressed button.
+/// A Material surface that gives a little under a press and springs back,
+/// and with [pressedShape] tightens its corners as a pressed button. On a
+/// phone, tablet or computer alike; a mouse click gives too.
 ///
 /// Nothing ticks at rest, and the press only repaints the surface. Reduced
-/// motion, Mornye, computers, tablets and TV keep the ink alone.
+/// motion, Mornye and TV keep the ink alone.
 class ExpressivePressable extends StatefulWidget {
   const ExpressivePressable({
     super.key,
@@ -117,8 +119,9 @@ class ExpressivePressable extends StatefulWidget {
   State<ExpressivePressable> createState() => _ExpressivePressableState();
 }
 
-/// [ExpressivePressable.builder] on a Material phone. Elsewhere [builder]'s
-/// surface is built as it is, with no press, so its tree does not change.
+/// [ExpressivePressable.builder] in the refreshed Material look, on a phone,
+/// tablet or computer. In Mornye and on TV [builder]'s surface is built as
+/// it is, with no press, so its tree does not change.
 class PhonePressable extends StatelessWidget {
   const PhonePressable({super.key, required this.builder, this.pressedGive});
 
@@ -132,13 +135,14 @@ class PhonePressable extends StatelessWidget {
   final double? pressedGive;
 
   @override
-  Widget build(BuildContext context) => materialPhoneLayout(context)
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
       ? ExpressivePressable.builder(pressedGive: pressedGive, builder: builder)
       : builder(context, null);
 }
 
-/// [ExpressivePressable.tracking] on a Material phone, for a control that
-/// keeps its own ink. Elsewhere [child] is returned as it is.
+/// [ExpressivePressable.tracking] in the refreshed Material look, for a
+/// control that keeps its own ink. In Mornye and on TV [child] is returned
+/// as it is.
 class PhonePressGive extends StatelessWidget {
   const PhonePressGive({
     super.key,
@@ -154,7 +158,7 @@ class PhonePressGive extends StatelessWidget {
   final double pressedGive;
 
   @override
-  Widget build(BuildContext context) => materialPhoneLayout(context)
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
       ? ExpressivePressable.tracking(
           enabled: enabled,
           pressedGive: pressedGive,
@@ -206,6 +210,12 @@ class _PressTrackerState extends State<PressTracker> {
       event.kind,
       MediaQuery.maybeGestureSettingsOf(context),
     );
+    // A mouse cannot mean a scroll, so its click presses at once.
+    if (event.kind == PointerDeviceKind.mouse) {
+      _held = true;
+      _report(true);
+      return;
+    }
     _delay = Timer(kPressTimeout, () {
       _delay = null;
       _held = true;
@@ -279,7 +289,8 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   final _press = ProxyAnimation(kAlwaysDismissedAnimation);
 
   bool _moves(BuildContext context) =>
-      !MediaQuery.disableAnimationsOf(context) && materialPhoneLayout(context);
+      !MediaQuery.disableAnimationsOf(context) &&
+      materialRefreshedLayout(context);
 
   @override
   void didChangeDependencies() {

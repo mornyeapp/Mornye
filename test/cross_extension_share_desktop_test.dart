@@ -11,6 +11,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/error_card.dart' show EmptyState;
 
 void main() {
   const channel = MethodChannel('com.zarz.mornye/backend');
@@ -74,5 +75,36 @@ void main() {
     expect(find.text('Example One'), findsOneWidget);
     expect(find.byType(DesktopGlyphButton), findsNothing);
     expect(find.byType(AppIconButton), findsOneWidget);
+  });
+
+  testWidgets('Material says no service can look it up as an empty state', (
+    tester,
+  ) async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, (call) async => jsonEncode([]));
+    addTearDown(
+      () => TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(
+            body: CrossExtensionShareSheet(
+              name: 'Song',
+              artists: 'Artist',
+              type: 'track',
+              sourceExtensionId: '',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(EmptyState), findsOneWidget);
+    expect(find.byType(AppSheetOptions), findsNothing);
   });
 }

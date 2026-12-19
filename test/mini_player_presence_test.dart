@@ -21,6 +21,7 @@ const _song = MediaItem(
 );
 
 final _card = find.byType(FloatingChromeSurface);
+final _chrome = find.byType(FloatingChrome);
 
 Widget _app(Stream<MediaItem?> songs, {bool reduceMotion = false}) =>
     ProviderScope(
@@ -120,19 +121,56 @@ void main() {
   ) async {
     final songs = await _phone(tester);
     expect(_card, findsNothing);
+    final bare = tester.getRect(_chrome).top;
 
     await _play(tester, songs, _song);
+    final first = tester.getRect(_card).top;
     final frames = await _frames(tester);
     final rest = tester.getRect(_card).top;
-    expect(frames.first.$1, greaterThan(rest + 8));
+    // It comes from behind the edge under it, where its room opens.
+    expect(first, greaterThan(rest + 60));
     expect(frames.first.$2, lessThan(0.5));
-    // It only ever comes up, and is solid within about 200 ms.
+    // It only ever comes up, and is solid within about 100 ms.
     for (var i = 1; i < frames.length; i++) {
+      expect(frames[i].$1, lessThanOrEqualTo(frames[i - 1].$1 + 0.05));
       expect(frames[i].$2, greaterThanOrEqualTo(frames[i - 1].$2));
     }
-    expect(frames[12].$2, 1);
+    expect(frames[6].$2, 1);
     expect(frames.last.$1, closeTo(rest, 0.5));
     expect(_opacity(tester), 1);
+    // The chrome made room for the card and the gap under it.
+    expect(
+      bare - tester.getRect(_chrome).top,
+      closeTo(64 + FloatingChrome.gap, 0.01),
+    );
+  });
+
+  testWidgets('the chrome opens and closes the card\'s room with it', (
+    tester,
+  ) async {
+    final songs = await _phone(tester);
+    final bare = tester.getRect(_chrome).top;
+
+    Future<void> inStep() async {
+      for (var frame = 0; frame < 30; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (_card.evaluate().isEmpty) break;
+        // The card's top is the room's: the chrome's top a gap above it.
+        expect(
+          tester.getRect(_card).top - tester.getRect(_chrome).top,
+          closeTo(FloatingChrome.gap, 0.01),
+        );
+      }
+    }
+
+    await _play(tester, songs, _song);
+    await inStep();
+    await tester.pumpAndSettle();
+    await _play(tester, songs, null);
+    await inStep();
+    await tester.pumpAndSettle();
+    expect(_card, findsNothing);
+    expect(tester.getRect(_chrome).top, bare);
   });
 
   testWidgets('a cleared card sinks away with its last song, then goes', (
@@ -145,7 +183,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 48));
     expect(find.text(_song.title), findsOneWidget);
     expect(tester.getRect(_card).top, greaterThan(rest.top + 2));
-    expect(_opacity(tester), lessThan(0.9));
     // A leaving card takes no touches.
     expect(
       tester
@@ -160,8 +197,10 @@ void main() {
       expect(frames[i].$1, greaterThanOrEqualTo(frames[i - 1].$1));
       expect(frames[i].$2, lessThanOrEqualTo(frames[i - 1].$2));
     }
-    // Gone within about 300 ms.
-    expect(frames.length, lessThan(19));
+    // It fades as it goes behind the edge, and is gone in about a third of
+    // a second, as the player shrinks.
+    expect(frames.last.$2, lessThan(0.1));
+    expect(frames.length, lessThan(20));
     expect(_card, findsNothing);
     expect(find.text(_song.title), findsNothing);
   });

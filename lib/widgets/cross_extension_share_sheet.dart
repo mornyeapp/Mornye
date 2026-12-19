@@ -2,9 +2,12 @@ import 'dart:io';
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/error_card.dart' show EmptyState;
+import 'package:mornye/widgets/song_action_sheet.dart' show SheetGroupInset;
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton;
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -154,14 +157,29 @@ class _CrossExtensionShareSheetState
         }
 
         final results = snapshot.data ?? const [];
+        final emptyTitle = widget.share && widget.type == 'track'
+            ? context.l10n.shareSongLinkNoServices
+            : context.l10n.shareSheetNoExtensions;
+        if (results.isEmpty && materialRefreshedLayout(context)) {
+          // The shared empty row, as the download sheet's. It scrolls so a
+          // wide screen's centred state keeps to its own height.
+          return SingleChildScrollView(
+            padding: EdgeInsets.only(bottom: context.tokens.gapLg),
+            child: SheetGroupInset(
+              child: EmptyState(
+                icon: Icons.link_off_rounded,
+                title: emptyTitle,
+                inline: true,
+              ),
+            ),
+          );
+        }
         if (results.isEmpty) {
           return SizedBox(
             height: 180,
             child: Center(
               child: Text(
-                widget.share && widget.type == 'track'
-                    ? context.l10n.shareSongLinkNoServices
-                    : context.l10n.shareSheetNoExtensions,
+                emptyTitle,
                 textAlign: TextAlign.center,
                 style: textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,

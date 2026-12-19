@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui' show ImageFilter;
 import 'package:mornye/controllers/open_audio_controller.dart';
 import 'package:mornye/services/audio_file_open_service.dart';
 import 'package:device_info_plus/device_info_plus.dart';
@@ -71,7 +70,6 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
-import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/search_moved_hint.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
@@ -86,7 +84,6 @@ import 'package:mornye/utils/saf_download_tree.dart';
 part 'main_shell_startup_prompts.dart';
 
 final _log = AppLogger('MainShell');
-final _materialBottomBarBlur = ImageFilter.blur(sigmaX: 10, sigmaY: 10);
 
 /// The badge counts on Library (queued downloads) and Store (extension
 /// updates). Only the icon or sidebar row watches each count, so a download
@@ -1569,7 +1566,8 @@ class _MainShellState extends ConsumerState<MainShell>
   }) {
     final screenSize = MediaQuery.sizeOf(context);
     final phone = shellPhoneLayout(screenSize);
-    final isTablet = !phone;
+    // A Material tablet: the phone's floating chrome at a tablet's width.
+    final wide = !context.isMornye && !phone;
     // A tablet lists Settings where a phone does not: build the destinations
     // again once the window crosses over.
     if (phone != _phoneLayout) {
@@ -1605,20 +1603,29 @@ class _MainShellState extends ConsumerState<MainShell>
                       left: !rtl,
                       right: rtl,
                       bottom: false,
-                      child: _withSelection(
-                        (index) => ExpressiveNavigationRail(
+                      child: _withSelection((index) {
+                        final rail = ExpressiveNavigationRail(
                           selectedIndex: index.clamp(0, maxIndex),
                           onDestinationSelected: _onNavTap,
                           backgroundColor: Theme.of(
                             context,
                           ).colorScheme.surfaceContainer,
                           destinations: destinations,
-                        ),
-                      ),
+                        );
+                        // A fixed width, so the floating chrome knows where
+                        // the pane beside it starts.
+                        return wide
+                            ? SizedBox(
+                                width: ExpressiveNavigationRail.width,
+                                child: rail,
+                              )
+                            : rail;
+                      }),
                     );
                   },
                 ),
-                const VerticalDivider(width: 1),
+                // A tablet's rail stands apart by its tone alone.
+                if (!wide) const VerticalDivider(width: 1),
                 // Width-based layout (centered columns, grids) measures
                 // the space beside the rail rather than the whole screen.
                 Expanded(
@@ -1714,106 +1721,85 @@ class _MainShellState extends ConsumerState<MainShell>
               blur: blurEnabled,
             );
           }
-          // The mini player and the bar read as one surface, so the bar
-          // takes the playing track's artwork scheme too; with nothing
-          // playing both keep the app scheme. Only this scope listens
-          // to the track, so a cover change does not rebuild the shell.
-          // Only the fills fade; a whole-scheme move rebuilt the bar on
-          // every frame of a song change.
-          return Consumer(
-            builder: (context, ref, child) => PlayerArtworkTheme(
-              artUri: ref.watch(
-                currentMediaItemProvider.select(
-                  (item) => item.value?.artUri?.toString(),
-                ),
-              ),
-              fadesSurfaceOnly: true,
-              child: child!,
-            ),
-            child: Builder(
-              builder: (context) {
-                final surface = Theme.of(context).colorScheme.surface;
-                final overlay = settingsGroupOverlay(context);
-                // Painting the same tint over an opaque base changes no
-                // pixels. Keep both layers when either end of a fade needs
-                // transparency or the bar shows a blurred backdrop.
-                final sharedFill =
-                    !blurEnabled &&
-                    PlayerArtworkSurface.staysOpaque(context, surface);
-                Widget navigation() {
-                  final bar = _withSelection(
-                    (index) => ExpressiveNavigationBar(
-                      selectedIndex: index.clamp(0, maxIndex),
-                      onDestinationSelected: _onNavTap,
-                      isTablet: isTablet,
-                      backgroundColor: Colors.transparent,
-                      destinations: destinations,
-                    ),
-                  );
-                  if (sharedFill) return bar;
-                  return PlayerArtworkSurface(
-                    surface: surface,
-                    overlay: overlay,
-                    opacity: 0.72,
-                    child: bar,
-                  );
-                }
-
-                final bottomBar = Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (sharedFill)
-                      const MiniPlayer(paintMaterialSurface: false)
-                    else
-                      const MiniPlayer(),
-                    if (!useNavigationRail) navigation(),
-                  ],
-                );
-                // The backdrop blur re-filters everything scrolling
-                // underneath on every frame; low-end devices get an
-                // opaque base instead unless the user forces blur on in
-                // appearance settings.
-                if (!blurEnabled) {
-                  return PlayerArtworkSurface(
-                    surface: surface,
-                    overlay: overlay,
-                    child: bottomBar,
-                  );
-                }
-                return ClipRect(
-                  child: Stack(
-                    fit: StackFit.passthrough,
-                    children: [
-                      Positioned.fill(
-                        child: BackdropFilter(
-                          filter: _materialBottomBarBlur,
-                          blendMode: BlendMode.src,
-                          child: const SizedBox.expand(),
-                        ),
-                      ),
-                      RepaintBoundary(child: bottomBar),
-                    ],
-                  ),
-                );
-              },
-            ),
+          // A tablet floats the phone's two shapes too, no wider than reads
+          // as one control; beside the rail they float over the pane alone.
+          final padding = MediaQuery.paddingOf(context);
+          final rtl = Directionality.of(context) == TextDirection.rtl;
+          return _floatingChrome(
+            context,
+            destinations: destinations,
+            maxIndex: maxIndex,
+            showBar: !useNavigationRail,
+            blur: blurEnabled,
+            maxWidth: _wideChromeWidth + 2 * FloatingChrome.sideMargin,
+            leading: useNavigationRail
+                ? ExpressiveNavigationRail.width +
+                      (rtl ? padding.right : padding.left)
+                : 0,
           );
         },
       ),
     );
   }
 
+  /// The widest a tablet's floating mini player and bar grow.
+  static const double _wideChromeWidth = 560;
+
   /// A Material phone's chrome: the mini player and the navigation bar
   /// float as two shapes in the app scheme, without the cover's colours.
+  /// A tablet centres them within [maxWidth], [leading] past the rail.
   Widget _floatingChrome(
     BuildContext context, {
     required List<NavigationDestination> destinations,
     required int maxIndex,
     required bool showBar,
     required bool blur,
+    double? maxWidth,
+    double leading = 0,
   }) {
     final dark = Theme.of(context).colorScheme.brightness == Brightness.dark;
     const margin = FloatingChrome.sideMargin;
+    Widget shapes = Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (showBar) const SizedBox(height: FloatingChrome.gap),
+        MiniPlayer(
+          floating: true,
+          bottomPadding: showBar ? FloatingChrome.gap : 0,
+        ),
+        if (showBar)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: margin),
+            child: _withSelection(
+              (index) => FloatingNavigationBar(
+                selectedIndex: index.clamp(0, maxIndex),
+                onDestinationSelected: _onNavTap,
+                destinations: destinations,
+                blur: blur,
+              ),
+            ),
+          ),
+      ],
+    );
+    if (maxWidth != null) {
+      shapes = Center(
+        heightFactor: 1,
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: maxWidth),
+          child: shapes,
+        ),
+      );
+    }
+    Widget chrome = FloatingChrome(
+      blur: blur,
+      child: SelectionCoveredChrome(child: RepaintBoundary(child: shapes)),
+    );
+    if (leading > 0) {
+      chrome = Padding(
+        padding: EdgeInsetsDirectional.only(start: leading),
+        child: chrome,
+      );
+    }
     return AnnotatedRegion<SystemUiOverlayStyle>(
       // The gesture area shows the page colour the chrome fades into.
       value: SystemUiOverlayStyle(
@@ -1824,35 +1810,7 @@ class _MainShellState extends ConsumerState<MainShell>
             : Brightness.dark,
         systemNavigationBarContrastEnforced: false,
       ),
-      child: FloatingChrome(
-        blur: blur,
-        child: SelectionCoveredChrome(
-          child: RepaintBoundary(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (showBar) const SizedBox(height: FloatingChrome.gap),
-                MiniPlayer(
-                  floating: true,
-                  bottomPadding: showBar ? FloatingChrome.gap : 0,
-                ),
-                if (showBar)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: margin),
-                    child: _withSelection(
-                      (index) => FloatingNavigationBar(
-                        selectedIndex: index.clamp(0, maxIndex),
-                        onDestinationSelected: _onNavTap,
-                        destinations: destinations,
-                        blur: blur,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      child: chrome,
     );
   }
 }

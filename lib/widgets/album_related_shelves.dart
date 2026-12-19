@@ -35,6 +35,7 @@ import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/track_card.dart' show connectedRunTitleInset;
 
 /// "More by" shelf under a catalog album's songs: the artist's other albums
@@ -691,7 +692,15 @@ class _ShelfCard extends StatelessWidget {
                   child: body,
                 ),
               )
-            : InkWell(onTap: item.onTap, borderRadius: radius, child: body),
+            // A phone's card gives under a press, as Home's shelf tiles do.
+            : PhonePressable(
+                builder: (context, pressed) => InkWell(
+                  onTap: item.onTap,
+                  onHighlightChanged: pressed,
+                  borderRadius: radius,
+                  child: body,
+                ),
+              ),
       ),
     );
   }
