@@ -28,10 +28,19 @@ import 'package:mornye/widgets/track_card.dart';
 class StaggeredListItem extends StatelessWidget {
   static const int _maxAnimatedItems = 10;
 
+  /// A Material phone's reveal: a screenful of rows, the last of which
+  /// start together, so the whole reveal ends within half a second.
+  static const int _phoneAnimatedItems = 12;
+  static const int _phoneStaggerSteps = 5;
+  static const _phoneStaggerDelay = Duration(milliseconds: 30);
+  static const _staggerDelay = Duration(milliseconds: 40);
+
   final int index;
   final Widget child;
   final Duration duration;
-  final Duration staggerDelay;
+
+  /// Null for the app's own stagger.
+  final Duration? staggerDelay;
   final bool animate;
 
   const StaggeredListItem({
@@ -39,7 +48,7 @@ class StaggeredListItem extends StatelessWidget {
     required this.index,
     required this.child,
     this.duration = const Duration(milliseconds: 250),
-    this.staggerDelay = const Duration(milliseconds: 40),
+    this.staggerDelay,
     this.animate = true,
   });
 
@@ -52,8 +61,10 @@ class StaggeredListItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // A phone list that keeps the app's stagger gets the shorter reveal.
+    final phone = staggerDelay == null && materialPhoneLayout(context);
     if (!animate ||
-        index >= _maxAnimatedItems ||
+        index >= (phone ? _phoneAnimatedItems : _maxAnimatedItems) ||
         context.isMornye ||
         MediaQuery.disableAnimationsOf(context)) {
       return child;
@@ -66,14 +77,21 @@ class StaggeredListItem extends StatelessWidget {
     if (scrolled) {
       return child;
     }
-    final cappedIndex = index.clamp(0, _maxAnimatedItems - 1);
-    final delay = MotionPace.duration(staggerDelay) * cappedIndex;
-    // Expressive: each item springs up after its own delay and may
-    // overshoot slightly, while its opacity follows the effects spring.
-    final rise = AppMotion.spatial(
-      context,
-      AppMotionSpec(duration, Curves.easeOutCubic),
+    final cappedIndex = index.clamp(
+      0,
+      phone ? _phoneStaggerSteps : _maxAnimatedItems - 1,
     );
+    final step = staggerDelay ?? (phone ? _phoneStaggerDelay : _staggerDelay);
+    final delay = MotionPace.duration(step) * cappedIndex;
+    // Expressive: each item springs up after its own delay and may
+    // overshoot slightly, while its opacity follows the effects spring. A
+    // phone's rows arrive on their own, so they rise without the overshoot.
+    final rise = phone
+        ? AppMotion.materialPage
+        : AppMotion.spatial(
+            context,
+            AppMotionSpec(duration, Curves.easeOutCubic),
+          );
     final fade = AppMotion.effectsFast(
       context,
       AppMotionSpec(duration, Curves.easeOutCubic),

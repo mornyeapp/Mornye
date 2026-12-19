@@ -309,42 +309,39 @@ class _HomeQuickRowTile extends StatelessWidget {
         song.artistName,
       ),
       excludeSemantics: true,
-      child: Material(
+      child: ExpressivePressable(
         color: colorScheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(_homePhoneTileRadius),
+        shape: const RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(Radius.circular(_homePhoneTileRadius)),
         ),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: SizedBox(
-            height: extent,
-            child: Row(
-              children: [
-                SizedBox.square(
-                  dimension: extent,
-                  child: _homeLibraryCover(
-                    song,
-                    colorScheme,
-                    extent,
-                    (extent * MediaQuery.devicePixelRatioOf(context)).round(),
+        onTap: onTap,
+        child: SizedBox(
+          height: extent,
+          child: Row(
+            children: [
+              SizedBox.square(
+                dimension: extent,
+                child: _homeLibraryCover(
+                  song,
+                  colorScheme,
+                  extent,
+                  (extent * MediaQuery.devicePixelRatioOf(context)).round(),
+                ),
+              ),
+              SizedBox(width: tokens.gapMd),
+              Expanded(
+                child: Text(
+                  song.trackName,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: colorScheme.onSurface,
+                    fontWeight: FontWeight.w600,
                   ),
                 ),
-                SizedBox(width: tokens.gapMd),
-                Expanded(
-                  child: Text(
-                    song.trackName,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                ),
-                SizedBox(width: tokens.gapMd),
-              ],
-            ),
+              ),
+              SizedBox(width: tokens.gapMd),
+            ],
           ),
         ),
       ),

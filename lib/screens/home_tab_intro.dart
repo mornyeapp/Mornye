@@ -1928,6 +1928,15 @@ class _HomeShelfTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (!_homeMaterialPhone(context)) return _tile(context);
+    // A phone's tile gives under a press, its cover button with it.
+    return ExpressivePressable.builder(
+      builder: (context, onHighlightChanged) =>
+          _tile(context, onHighlightChanged: onHighlightChanged),
+    );
+  }
+
+  Widget _tile(BuildContext context, {ValueChanged<bool>? onHighlightChanged}) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final size = this.size ?? _homeShelfCoverSizeOf(context);
@@ -1949,6 +1958,7 @@ class _HomeShelfTile extends StatelessWidget {
         child: ShelfTileInk(
           onTap: onTap,
           onLongPress: onLongPress,
+          onHighlightChanged: onHighlightChanged,
           borderRadius: BorderRadius.circular(radius),
           child: SizedBox(
             width: size,
@@ -3687,49 +3697,45 @@ class _HomeShortcutPill extends StatelessWidget {
       onContextMenu: onMenu,
       child: Semantics(
         button: true,
-        child: Material(
+        child: ExpressivePressable(
           color: colorScheme.surfaceContainerLow,
           shape: const StadiumBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            onLongPress: () {
-              final origin = contextMenuOriginOf(context);
-              if (origin != null) onMenu(origin);
-            },
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: tokens.minTouchTarget,
-                maxWidth: _maxWidth,
+          onTap: onTap,
+          onLongPress: () {
+            final origin = contextMenuOriginOf(context);
+            if (origin != null) onMenu(origin);
+          },
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: tokens.minTouchTarget,
+              maxWidth: _maxWidth,
+            ),
+            child: Padding(
+              // A cover sits as far from the ends as from the top and
+              // bottom; a glyph gets the pill's usual side padding.
+              padding: EdgeInsetsDirectional.fromSTEB(
+                leading == null ? tokens.gapLg : tokens.gapSm,
+                0,
+                tokens.gapLg + tokens.gapXs,
+                0,
               ),
-              child: Padding(
-                // A cover sits as far from the ends as from the top and
-                // bottom; a glyph gets the pill's usual side padding.
-                padding: EdgeInsetsDirectional.fromSTEB(
-                  leading == null ? tokens.gapLg : tokens.gapSm,
-                  0,
-                  tokens.gapLg + tokens.gapXs,
-                  0,
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    leading ??
-                        Icon(icon, size: 20, color: colorScheme.onSurface),
-                    SizedBox(width: leading == null ? tokens.gapSm : 10),
-                    Flexible(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                          color: colorScheme.onSurface,
-                          fontWeight: FontWeight.w600,
-                        ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  leading ?? Icon(icon, size: 20, color: colorScheme.onSurface),
+                  SizedBox(width: leading == null ? tokens.gapSm : 10),
+                  Flexible(
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                        color: colorScheme.onSurface,
+                        fontWeight: FontWeight.w600,
                       ),
                     ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
           ),

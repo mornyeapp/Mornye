@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 
 /// The fill of the phone's floating chrome: `surfaceContainerHigh`, slightly
 /// see-through over a blur of the page, opaque without the blur.
@@ -410,6 +411,9 @@ class _FloatingDestination extends StatelessWidget {
   final Color color;
   final VoidCallback onTap;
 
+  /// A small target gives more than a card for the same feel.
+  static const _pressedScale = 0.9;
+
   @override
   Widget build(BuildContext context) {
     final icon = selected
@@ -474,10 +478,12 @@ class _FloatingDestination extends StatelessWidget {
                         _FloatingNavigationBarState._pillHeight) /
                     2,
               ),
-              child: Material(
-                type: MaterialType.transparency,
-                child: InkWell(
+              // The icon and label give under a press; the pill stays.
+              child: ExpressivePressable.builder(
+                pressedScale: _pressedScale,
+                builder: (context, onHighlightChanged) => InkWell(
                   onTap: onTap,
+                  onHighlightChanged: onHighlightChanged,
                   customBorder: const StadiumBorder(),
                   overlayColor: WidgetStateProperty.resolveWith(
                     (states) => color.withValues(

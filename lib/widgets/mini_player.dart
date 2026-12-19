@@ -35,6 +35,7 @@ import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
@@ -219,6 +220,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   /// The Mornye bar's glass, which its hold menu's card lifts out of.
   final _barKey = GlobalKey();
 
+  /// The floating card's press response, handed over as the card builds.
+  ValueChanged<bool>? _pressCard;
+
   Rect? _bounds(GlobalKey key) {
     final box = key.currentContext?.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return null;
@@ -342,6 +346,15 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               cacheWidth: PlayerArtwork.transitionCacheWidth(routeContext),
               iconSize: 48,
               crossfade: null,
+            )
+          : null,
+      // The floating card's corner and fill are where the player starts and
+      // ends; its cover lands in the card's cover slot.
+      miniPlayerCard: widget.floating
+          ? (
+              radius: _floatingRadius,
+              fill: colorScheme.surfaceContainerHigh,
+              coverRadius: _floatingCoverRadius,
             )
           : null,
       // On a phone the player is the mini player expanded: it grows out of
@@ -1158,6 +1171,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
         color: Colors.transparent,
         child: InkWell(
           onTap: _openNowPlaying,
+          onHighlightChanged: floating
+              ? (pressed) => _pressCard?.call(pressed)
+              : null,
           // Mornye on touch: a hold shows what is playing over its menu.
           onLongPress: mornye && !isDesktopPlatform
               ? () {
@@ -1442,10 +1458,18 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       FloatingChrome.sideMargin,
                       widget.bottomPadding,
                     ),
-                    child: FloatingChromeSurface(
-                      borderRadius: BorderRadius.circular(_floatingRadius),
-                      blur: ref.watch(backdropBlurEnabledProvider),
-                      child: swipeable,
+                    // The card gives under a held press. A tap opens the
+                    // player over it at once, so it does not bounce.
+                    child: ExpressivePressable.builder(
+                      tapBounce: false,
+                      builder: (context, onHighlightChanged) {
+                        _pressCard = onHighlightChanged;
+                        return FloatingChromeSurface(
+                          borderRadius: BorderRadius.circular(_floatingRadius),
+                          blur: ref.watch(backdropBlurEnabledProvider),
+                          child: swipeable,
+                        );
+                      },
                     ),
                   )
                 : widget.paintMaterialSurface
@@ -1544,7 +1568,9 @@ TextStyle _floatingTitleStyle(TextTheme textTheme) =>
     textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600);
 
 /// The floating card's fill turning into the player's page as a drag up
-/// grows it: the page is in the cover's scheme, the card in the app's.
+/// grows it: the page is in the cover's scheme, the card in the app's. It
+/// changes where the player's own surface does, so letting go hands over
+/// the same colour.
 class _FloatingPreviewFill extends StatelessWidget {
   const _FloatingPreviewFill({
     required this.artUri,
@@ -1565,9 +1591,9 @@ class _FloatingPreviewFill extends StatelessWidget {
     child: Builder(
       builder: (context) => ColoredBox(
         color: Color.lerp(
-          from,
           Theme.of(context).colorScheme.surface,
-          progress,
+          from,
+          NowPlayingRoute.cardFill(progress),
         )!,
         child: child,
       ),

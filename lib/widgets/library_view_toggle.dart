@@ -1,14 +1,19 @@
+import 'package:flutter/physics.dart';
 import 'package:material_3_expressive/material_3_expressive.dart'
     show
         M3EButtonGroup,
         M3EButtonGroupAction,
         M3EButtonGroupType,
         M3EButtonSize,
-        M3EButtonStyle;
+        M3EButtonStyle,
+        M3EMotion;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/track_card.dart' show materialPhoneLayout;
 
@@ -118,9 +123,9 @@ class LibraryViewToggle extends StatelessWidget {
 /// A Material phone's choice pill: 36dp tall inside a 48dp target, a quiet
 /// stadium at rest and the inverse pill (fill `onSurface`, label `surface`)
 /// when chosen. [selection] eases between the two, so pills bound to a
-/// pager follow its swipe. It carries 4dp of the gap to its neighbours on
-/// each side.
-class LibraryPill extends StatelessWidget {
+/// pager follow its swipe, and a jump between pages crossfades on the
+/// effects spring. It carries 4dp of the gap to its neighbours on each side.
+class LibraryPill extends StatefulWidget {
   const LibraryPill({
     super.key,
     required this.label,
@@ -139,13 +144,69 @@ class LibraryPill extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<LibraryPill> createState() => _LibraryPillState();
+}
+
+class _LibraryPillState extends State<LibraryPill>
+    with SingleTickerProviderStateMixin {
+  /// A step past this in one frame is a jump: even a fling moves less.
+  static const _jump = 0.5;
+  static final _spring = M3EMotion.effectsDefault.toDescription();
+  static const _tolerance = Tolerance(distance: 0.01, velocity: 0.1);
+
+  /// Made on the first jump; a swipe's steps never need it.
+  AnimationController? _ease;
+  bool _easing = false;
+
+  @override
+  void didUpdateWidget(LibraryPill oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final target = widget.selection;
+    if (target == oldWidget.selection) return;
+    final shown = _easing ? _ease!.value : oldWidget.selection;
+    final moves =
+        materialPhoneLayout(context) &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (!moves || (!_easing && (target - shown).abs() <= _jump)) {
+      _ease?.stop();
+      _easing = false;
+      return;
+    }
+    final ease = _ease ??= AnimationController.unbounded(vsync: this)
+      ..addListener(() => setState(() {}));
+    final velocity = _easing ? ease.velocity : 0.0;
+    _easing = true;
+    ease
+        .animateWith(
+          SpringSimulation(
+            MotionPace.spring(_spring),
+            shown,
+            target,
+            velocity,
+            tolerance: _tolerance,
+          ),
+        )
+        .then((_) {
+          if (mounted) setState(() => _easing = false);
+        });
+  }
+
+  @override
+  void dispose() {
+    _ease?.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final selection = _easing ? _ease!.value.clamp(0.0, 1.0) : widget.selection;
+    final onTap = widget.onTap;
     const shape = StadiumBorder();
     return MergeSemantics(
       child: Semantics(
-        selected: selected,
+        selected: widget.selected,
         button: true,
         inMutuallyExclusiveGroup: true,
         // The gaps and the bands above and below the pill take its taps,
@@ -156,30 +217,30 @@ class LibraryPill extends StatelessWidget {
           excludeFromSemantics: true,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-            child: Material(
+            // Pressed, its ends square off a little, as a pressed button's.
+            child: ExpressivePressable(
               color: Color.lerp(
                 colors.surfaceContainerLow,
                 colors.onSurface,
                 selection,
               ),
               shape: shape,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onTap,
-                customBorder: shape,
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  alignment: Alignment.center,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: Color.lerp(
-                        colors.onSurfaceVariant,
-                        colors.surface,
-                        selection,
-                      ),
+              pressedShape: RoundedRectangleBorder(
+                borderRadius: context.tokens.borderRadiusCover,
+              ),
+              onTap: onTap,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 36),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                alignment: Alignment.center,
+                child: Text(
+                  widget.label,
+                  maxLines: 1,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: Color.lerp(
+                      colors.onSurfaceVariant,
+                      colors.surface,
+                      selection,
                     ),
                   ),
                 ),
