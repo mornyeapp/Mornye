@@ -147,7 +147,22 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
     final textTheme = Theme.of(context).textTheme;
     final mornye = context.isMornye;
     final inset = wideListInset(context) + 24;
+    // A phone's run starts at the page margin, as other boxed lists do.
+    final phone = materialPhoneLayout(context);
+    final listInset = phone ? wideListInset(context) + 16 : inset;
     final locale = Localizations.localeOf(context).toString();
+    final noPhoto = phone
+        ? ColoredBox(
+            color: scheme.surfaceContainerHigh,
+            child: Center(
+              child: AppIcon.adaptive(
+                Icons.person,
+                size: 56,
+                color: scheme.onSurfaceVariant,
+              ),
+            ),
+          )
+        : const AppIcon.adaptive(Icons.person, size: 56);
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -174,15 +189,12 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
                     child: SizedBox.square(
                       dimension: 96,
                       child: widget.coverUrl == null || widget.coverUrl!.isEmpty
-                          ? const AppIcon.adaptive(Icons.person, size: 56)
+                          ? noPhoto
                           : CachedCoverImage(
                               imageUrl: widget.coverUrl!,
                               fit: BoxFit.cover,
                               memCacheWidth: 288,
-                              errorWidget: (_, _, _) => const AppIcon.adaptive(
-                                Icons.person,
-                                size: 56,
-                              ),
+                              errorWidget: (_, _, _) => noPhoto,
                             ),
                     ),
                   ),
@@ -235,7 +247,7 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
             )
           else
             SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: inset),
+              padding: EdgeInsets.symmetric(horizontal: listInset),
               sliver: SliverList.separated(
                 itemCount: widget.concerts.length,
                 separatorBuilder: (_, _) => mornye

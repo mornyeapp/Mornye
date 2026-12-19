@@ -13,9 +13,11 @@ import 'package:mornye/providers/recent_access_provider.dart';
 import 'package:mornye/screens/album_screen.dart';
 import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_description.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
@@ -257,6 +259,46 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     // Lets the lookup cache write its pending save.
+    await tester.pump(const Duration(seconds: 1));
+  });
+
+  testWidgets('a Material phone keeps the large title over the failure', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method != 'getProviderMetadata') return null;
+      return jsonEncode({
+        'album_info': {'name': 'Example Album', 'artists': 'Example Artist'},
+        'track_list': <Object>[],
+      });
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ExtensionAlbumScreen(
+            extensionId: 'example-metadata',
+            albumId: 'example-album-phone',
+            albumName: 'Album',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(AppSliverHeader), findsOneWidget);
+    expect(find.text('No tracks found'), findsOneWidget);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
   });
 

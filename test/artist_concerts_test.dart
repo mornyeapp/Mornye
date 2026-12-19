@@ -8,6 +8,7 @@ import 'package:mornye/screens/artist_concerts_screen.dart';
 import 'package:mornye/screens/concert_detail_screen.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_shape.dart' show AppShapeClip;
 import 'package:mornye/widgets/artist_concerts_button.dart';
 import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
@@ -301,4 +302,36 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('a Material phone starts the dates at the page margin and '
+      'fills a missing photo', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      app(
+        ArtistConcertsScreen(
+          artistName: 'Example Artist',
+          concerts: ArtistConcert.parseList([event()]),
+        ),
+        mornye: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The heading keeps the title's 24; the boxed run starts at 16.
+    expect(tester.getTopLeft(find.text('All Upcoming Concerts')).dx, 24);
+    final row = find.ancestor(
+      of: find.text('Example City, Region'),
+      matching: find.byType(Material),
+    );
+    expect(tester.getTopLeft(row.first).dx, 16);
+    expect(
+      find.descendant(
+        of: find.byType(AppShapeClip),
+        matching: find.byType(ColoredBox),
+      ),
+      findsWidgets,
+    );
+    expect(tester.takeException(), isNull);
+  });
 }

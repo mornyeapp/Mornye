@@ -18,6 +18,7 @@ import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -375,6 +376,47 @@ void _desktopReleaseTests() {
     await pump(tester, mornye: false, feed: feed);
     expect(find.byType(DesktopAlbumTile), findsNothing);
     expect(find.byType(ListTile), findsWidgets);
+  });
+
+  testWidgets('a Material phone boxes releases with the artist and date on '
+      'one line', (tester) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final date = DateTime.now().subtract(const Duration(days: 1));
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          weeklyReleasesProvider.overrideWith(
+            (ref, refresh) async => WeeklyReleaseFeed([
+              for (final n in [1, 2])
+                WeeklyRelease(
+                  id: '$n',
+                  name: 'Release $n',
+                  artist: 'Artist',
+                  providerId: 'provider-a',
+                  date: date,
+                ),
+            ]),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const WeeklyReleasesScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(ListTile), findsNothing);
+    final rows = tester.widgetList<TrackCard>(find.byType(TrackCard));
+    expect(rows, hasLength(2));
+    expect(rows.map((row) => row.style), everyElement(TrackCardStyle.filled));
+    expect(find.textContaining('Artist · '), findsNWidgets(2));
+    // The note sits under the title's 24.
+    expect(tester.getTopLeft(find.textContaining('Recent albums')).dx, 24);
+    expect(tester.takeException(), isNull);
   });
 }
 
