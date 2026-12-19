@@ -44,6 +44,11 @@ class SettingsGroupOnSheet extends InheritedWidget {
 Color settingsGroupColor(BuildContext context) {
   final colorScheme = Theme.of(context).colorScheme;
   if (context.isMornye) return colorScheme.surfaceContainer;
+  // A phone sheet is surfaceContainerLow; its groups take the text fields'
+  // step above it, in the same direction under any scheme, a cover's too.
+  if (materialPhoneLayout(context) && SettingsGroupOnSheet.of(context)) {
+    return colorScheme.surfaceContainerHigh;
+  }
   // On a phone page a dark group sits one quiet step above the neutral page
   // (about surfaceContainer); sheets and pure black keep the stronger step.
   final quiet =

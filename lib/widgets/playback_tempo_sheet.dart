@@ -148,10 +148,7 @@ Future<void> showPlaybackTempoSheet(BuildContext context) =>
       context: context,
       isScrollControlled: true,
       useRootNavigator: true,
-      // A phone keeps the sheet's own colour, on which its groups show.
-      backgroundColor: materialPhoneLayout(context)
-          ? null
-          : Theme.of(context).colorScheme.surfaceContainerHigh,
+      backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
       dialogSize: AppDialogSize.compact,
       builder: (_) => Consumer(
         builder: (context, ref, child) => AppBottomSheet(
