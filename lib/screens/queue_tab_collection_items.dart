@@ -737,40 +737,59 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       excludeSemantics: true,
       onTap: onTap,
       onLongPress: onLongPress,
-      child: GestureDetector(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(materialTileCoverRadius),
-                child: cover,
-              ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                fontWeight: FontWeight.w600,
-                color: theme.colorScheme.onSurface,
-              ),
-            ),
-            Text(
-              countLabel,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodySmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ],
+      // It gives under a press, as Home's shelf tiles do.
+      child: ExpressivePressable.builder(
+        builder: (context, pressed) => ShelfTileInk(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onHighlightChanged: pressed,
+          borderRadius: BorderRadius.circular(materialTileCoverRadius),
+          child: _phoneCollectionCaption(
+            theme,
+            cover: cover,
+            title: title,
+            countLabel: countLabel,
+          ),
         ),
       ),
+    );
+  }
+
+  Widget _phoneCollectionCaption(
+    ThemeData theme, {
+    required Widget cover,
+    required String title,
+    required String countLabel,
+  }) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AspectRatio(
+          aspectRatio: 1,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(materialTileCoverRadius),
+            child: cover,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+            color: theme.colorScheme.onSurface,
+          ),
+        ),
+        Text(
+          countLabel,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: theme.colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
   }
 

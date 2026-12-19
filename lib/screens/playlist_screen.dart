@@ -582,7 +582,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       );
     }
 
-    if (_tracks.isEmpty && materialPhoneLayout(context)) {
+    if (_tracks.isEmpty && materialRefreshedLayout(context)) {
       return SliverToBoxAdapter(
         child: EmptyState(
           icon: Icons.queue_music,

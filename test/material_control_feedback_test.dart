@@ -10,9 +10,12 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -198,7 +201,7 @@ void main() {
       expect(findByTooltip('Recommended'), findsOneWidget);
       expect(
         tester.getSemantics(find.byKey(const ValueKey('chip'))),
-        containsSemantics(
+        isSemantics(
           label: 'Choice',
           hint: 'Recommended',
           hasCheckedState: true,
@@ -404,11 +407,11 @@ void main() {
       await tester.pump();
       expect(
         tester.getSemantics(find.text('Row 1')),
-        containsSemantics(label: 'Row 1', isSelected: true),
+        isSemantics(label: 'Row 1', isSelected: true),
       );
       expect(
         tester.getSemantics(find.text('Row 0')),
-        containsSemantics(label: 'Row 0', isSelected: false),
+        isSemantics(label: 'Row 0', isSelected: false),
       );
       handle.dispose();
     });
@@ -591,6 +594,194 @@ void main() {
       ).colorScheme;
       expect(fill(tester, 1), scheme.primaryContainer);
       expect(find.byType(ExpressivePressable), findsNothing);
+    });
+  });
+
+  group('TrackCard', () {
+    Widget card({VoidCallback? onTap, VoidCallback? onMore}) => TrackCard(
+      key: const ValueKey('card'),
+      leading: const SizedBox.square(dimension: 48),
+      title: 'A song',
+      subtitle: const Text('An artist'),
+      trailing: onMore == null
+          ? null
+          : IconButton(
+              key: const ValueKey('more'),
+              icon: const Icon(Icons.more_vert),
+              onPressed: onMore,
+            ),
+      onTap: onTap,
+    );
+
+    Finder face() => find
+        .descendant(
+          of: find.byKey(const ValueKey('card')),
+          matching: find.byType(InkWell),
+        )
+        .first;
+
+    testWidgets('a phone row gives under a press, a press on its own button '
+        'leaves it still, and nothing ticks at rest', (tester) async {
+      _view(tester, _phone);
+      var taps = 0;
+      await tester.pumpWidget(
+        _host(card(onTap: () => taps++, onMore: () {}), scroll: true),
+      );
+      expect(tester.binding.transientCallbackCount, 0);
+      var gesture = await _hold(tester, find.text('A song'));
+      final laid = tester.renderObject<RenderBox>(face()).size.width;
+      expect(
+        laid - tester.getRect(face()).width,
+        closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      expect(_drawnScale(tester, face()), 1);
+      expect(tester.binding.transientCallbackCount, 0);
+      gesture = await _hold(tester, find.byKey(const ValueKey('more')));
+      expect(_drawnScale(tester, face()), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a tablet and Mornye row keep their old tree', (tester) async {
+      for (final (name, size, theme) in [
+        ('tablet', _tablet, AppTheme.dark()),
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
+      ]) {
+        _view(tester, size);
+        await tester.pumpWidget(_host(card(onTap: () {}), theme: theme));
+        expect(find.byType(ExpressivePressable), findsNothing, reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
+  group('AppIconButton', () {
+    Widget heart(bool loved) => Center(
+      child: AppIconButton(
+        icon: const Icon(Icons.favorite_border),
+        selectedIcon: const Icon(Icons.favorite),
+        isSelected: loved,
+        selectedSwap: GlyphSwapKind.love,
+        tooltip: 'Love',
+        onPressed: () {},
+      ),
+    );
+
+    int glyphs(WidgetTester tester) => find
+        .descendant(of: find.byType(GlyphSwap), matching: find.byType(Icon))
+        .evaluate()
+        .length;
+
+    testWidgets('a phone button swaps its glyph on a spring, and at once with '
+        'reduced motion', (tester) async {
+      _view(tester, _phone);
+      for (final reduced in [false, true]) {
+        await tester.pumpWidget(_host(heart(false), reduceMotion: reduced));
+        expect(glyphs(tester), 1);
+        await tester.pumpWidget(_host(heart(true), reduceMotion: reduced));
+        await tester.pump(const Duration(milliseconds: 16));
+        // Both glyphs show while the swap runs; reduced motion has one.
+        expect(glyphs(tester), reduced ? 1 : 2, reason: '$reduced');
+        await tester.pumpAndSettle();
+        expect(glyphs(tester), 1, reason: '$reduced');
+        expect(tester.binding.transientCallbackCount, 0);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a tablet and Mornye button keep their old tree', (
+      tester,
+    ) async {
+      for (final (name, size, theme) in [
+        ('tablet', _tablet, AppTheme.dark()),
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
+      ]) {
+        _view(tester, size);
+        await tester.pumpWidget(_host(heart(false), theme: theme));
+        await tester.pumpWidget(_host(heart(true), theme: theme));
+        expect(find.byType(GlyphSwap), findsNothing, reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
+  group('showAppChoiceSheet', () {
+    Future<List<int>> open(
+      WidgetTester tester, {
+      Size size = _phone,
+      bool reduceMotion = false,
+    }) async {
+      _view(tester, size);
+      final picked = <int>[];
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppChoiceSheet<int>(
+                context: context,
+                title: 'Pick',
+                selected: 0,
+                choices: [
+                  for (var i = 0; i < 3; i++)
+                    AppChoice(i, Icons.tune, 'Choice $i'),
+                ],
+                onSelected: picked.add,
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+          reduceMotion: reduceMotion,
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      return picked;
+    }
+
+    double markOpacity(WidgetTester tester, String title) => tester
+        .widget<AnimatedOpacity>(
+          find.descendant(
+            of: find.ancestor(
+              of: find.text(title),
+              matching: find.byType(ListTile),
+            ),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .opacity;
+
+    testWidgets('a phone pick moves the check, then closes one beat later '
+        'and ignores taps meanwhile', (tester) async {
+      final picked = await open(tester);
+      expect(markOpacity(tester, 'Choice 0'), 1);
+      expect(markOpacity(tester, 'Choice 1'), 0);
+      await tester.tap(find.text('Choice 1'));
+      await tester.pump(const Duration(milliseconds: 16));
+      // The check has moved and the sheet is still up.
+      expect(markOpacity(tester, 'Choice 0'), 0);
+      expect(markOpacity(tester, 'Choice 1'), 1);
+      expect(picked, isEmpty);
+      await tester.tap(find.text('Choice 2'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(picked, [1]);
+      expect(find.text('Choice 1'), findsNothing);
+    });
+
+    testWidgets('reduced motion and a tablet pick and close at once', (
+      tester,
+    ) async {
+      for (final (size, reduced) in [(_phone, true), (_tablet, false)]) {
+        final picked = await open(tester, size: size, reduceMotion: reduced);
+        await tester.tap(find.text('Choice 2'));
+        await tester.pump();
+        expect(picked, [2], reason: '$size $reduced');
+        await tester.pumpAndSettle();
+        expect(find.text('Choice 2'), findsNothing);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 }

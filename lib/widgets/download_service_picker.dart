@@ -18,9 +18,11 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
+import 'package:mornye/widgets/extension_health.dart' show extensionHealthColor;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/widgets/song_action_sheet.dart';
 
 class DownloadServicePicker extends ConsumerStatefulWidget {
@@ -57,8 +59,8 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
-      // A phone draws the shared handle its other sheets show.
-      showDragHandle: !mornye && !materialPhoneLayout(context),
+      // The refreshed Material sheet draws the shared handle.
+      showDragHandle: !mornye && !materialRefreshedLayout(context),
       // Phones float the glass above the home indicator; the desktop dialog
       // draws its own glass around the picker.
       mornyeGlass: isDesktopPlatform,
@@ -94,11 +96,12 @@ class DownloadServicePicker extends ConsumerStatefulWidget {
   }
 }
 
-class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
+class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker>
+    with SingleTickerProviderStateMixin, SheetChoiceSettle {
   late String _selectedService;
 
-  /// The quality row a phone picked; it shows a check, then the sheet
-  /// closes. Further taps wait for that.
+  /// The quality row picked in the refreshed sheet; further taps wait for
+  /// the sheet to close.
   String? _pickedRow;
 
   @override
@@ -162,8 +165,8 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(context, downloadExtensions, qualityOptions);
     }
-    if (materialPhoneLayout(context)) {
-      return _buildPhone(context, downloadExtensions, qualityOptions);
+    if (materialRefreshedLayout(context)) {
+      return _buildRefreshed(context, downloadExtensions, qualityOptions);
     }
     final qualityRows = [
       for (final quality in qualityOptions)
@@ -298,10 +301,10 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
     );
   }
 
-  /// A Material phone: the song, the services as choice chips and the
-  /// qualities as one connected group. A new service changes the group as
-  /// one move; a picked quality shows a check before the sheet closes.
-  Widget _buildPhone(
+  /// The refreshed Material sheet at any size: the song, the services as
+  /// choice chips and the qualities as one connected group. A new service
+  /// changes the group as one move; a picked quality shows a check first.
+  Widget _buildRefreshed(
     BuildContext context,
     List<Extension> downloadExtensions,
     List<QualityOption> qualityOptions,
@@ -325,24 +328,16 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
     final rows = [
       for (final (id, icon, title, subtitle) in choices)
         if ('download-quality-${id ?? 'saved'}' case final key)
-          SettingsItem(
+          SettingsItem.choice(
             key: ValueKey(key),
             icon: icon,
             title: title,
             subtitle: subtitle.isEmpty ? null : subtitle,
-            // The row acts at once, so it shows no page arrow.
-            showChevron: false,
-            trailing: _pickedRow == key
-                ? _PickedMark(
-                    onShown: () => _finishPick(
-                      id ?? ref.read(settingsProvider).audioQuality,
-                    ),
-                  )
-                : null,
-            onTap: () {
-              if (_pickedRow != null) return;
-              setState(() => _pickedRow = key);
-            },
+            selected: _pickedRow == key,
+            onTap: () => _pickQuality(
+              key,
+              id ?? ref.read(settingsProvider).audioQuality,
+            ),
           ),
     ];
     // A new service's rows fade through the old ones on the effects spring
@@ -401,11 +396,13 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
                 children: [
                   SettingsSectionHeader(title: l10n.downloadFrom),
                   if (downloadExtensions.isEmpty)
-                    EmptyState(
-                      icon: Icons.extension_outlined,
-                      title: l10n.extensionsNoDownloadProvider,
-                      message: l10n.storeAddRepoDescription,
-                      inline: true,
+                    SheetGroupInset(
+                      child: EmptyState(
+                        icon: Icons.extension_outlined,
+                        title: l10n.extensionsNoDownloadProvider,
+                        message: l10n.storeAddRepoDescription,
+                        inline: true,
+                      ),
                     )
                   else
                     // The chips in one box, as the sheet's other choices are.
@@ -423,14 +420,12 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
                                 for (final ext in downloadExtensions)
                                   AppChoiceChip(
                                     key: ValueKey(ext.id),
-                                    label: Text(
-                                      widget.recommendedService == ext.id
-                                          ? '${ext.displayName} (Recommended)'
-                                          : ext.displayName,
-                                    ),
+                                    label: Text(ext.displayName),
                                     selected: _selectedService == ext.id,
                                     singleChoice: true,
-                                    icon: _phoneServiceMarks(ext),
+                                    leading: _serviceMarks(ext),
+                                    recommended:
+                                        widget.recommendedService == ext.id,
                                     onSelected: (_) => _selectService(ext),
                                   ),
                               ],
@@ -453,8 +448,9 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
     );
   }
 
-  /// A phone chip's leading marks: the health dot, then the service's icon.
-  Widget? _phoneServiceMarks(Extension extension) {
+  /// A refreshed chip's leading marks: the health dot, then the service's
+  /// icon.
+  Widget? _serviceMarks(Extension extension) {
     final iconPath = extension.iconPath;
     if (!extension.hasServiceHealth && iconPath == null) return null;
     final cache = (18 * MediaQuery.devicePixelRatioOf(context)).ceil();
@@ -462,8 +458,7 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
       children: [
-        if (extension.hasServiceHealth)
-          _ServiceHealthDot(serviceId: extension.id),
+        if (extension.hasServiceHealth) _ChipHealthDot(serviceId: extension.id),
         if (iconPath != null)
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
@@ -480,6 +475,15 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker> {
           ),
       ],
     );
+  }
+
+  /// Marks the row [key] and closes once its check has moved there, on the
+  /// shared settle beat.
+  void _pickQuality(String key, String quality) {
+    if (_pickedRow != null) return;
+    settleThen(() => _finishPick(quality), show: () => _pickedRow = key);
+    // Where the sheet closes at once, this still holds a second tap.
+    _pickedRow = key;
   }
 
   void _finishPick(String quality) {
@@ -856,70 +860,6 @@ class _QualityOption extends StatelessWidget {
   }
 }
 
-/// The check a picked quality row shows before the sheet closes: it fades
-/// and grows in on the fast effects spring, then calls [onShown].
-class _PickedMark extends StatefulWidget {
-  const _PickedMark({required this.onShown});
-
-  final VoidCallback onShown;
-
-  @override
-  State<_PickedMark> createState() => _PickedMarkState();
-}
-
-class _PickedMarkState extends State<_PickedMark>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _controller = AnimationController(vsync: this);
-  late final CurvedAnimation _curve = CurvedAnimation(
-    parent: _controller,
-    curve: Curves.linear,
-  );
-  bool _started = false;
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    final spec = AppMotion.effectsFast(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
-    _curve.curve = spec.curve;
-    if (spec.duration == Duration.zero) {
-      _controller.value = 1;
-      // Still one frame with the check before the sheet goes.
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) widget.onShown();
-      });
-      return;
-    }
-    _controller.duration = spec.duration;
-    _controller.forward().whenComplete(() {
-      if (mounted) widget.onShown();
-    });
-  }
-
-  @override
-  void dispose() {
-    _curve.dispose();
-    _controller.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) => FadeTransition(
-    opacity: _curve,
-    child: ScaleTransition(
-      scale: Tween<double>(begin: 0.6, end: 1).animate(_curve),
-      child: AppIcon(
-        Icons.check_rounded,
-        color: Theme.of(context).colorScheme.primary,
-      ),
-    ),
-  );
-}
-
 class _ServiceChip extends StatelessWidget {
   final String label;
   final bool isSelected;
@@ -1105,6 +1045,28 @@ class _ServiceHealthDot extends ConsumerWidget {
         height: 8,
         decoration: BoxDecoration(color: color, shape: BoxShape.circle),
       ),
+    );
+  }
+}
+
+/// A refreshed chip's health dot, coloured by the shared health roles.
+class _ChipHealthDot extends ConsumerWidget {
+  const _ChipHealthDot({required this.serviceId});
+
+  final String serviceId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status =
+        ref.watch(
+          extensionProvider.select(
+            (state) => state.healthStatuses[serviceId]?.status,
+          ),
+        ) ??
+        'unknown';
+    return AppChoiceChipDot(
+      color: extensionHealthColor(context, status),
+      tooltip: _serviceHealthTooltip(context, status),
     );
   }
 }

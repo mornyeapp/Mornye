@@ -3,7 +3,8 @@ import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Swaps [child] for the next one when [value] changes, as a step along
 /// [axis]: the old child moves toward the start and fades while the new one
@@ -11,10 +12,11 @@ import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 /// for the song before; 0 fades the new child in on the same spot as the
 /// old one is nearly gone.
 ///
-/// Only a Material phone moves it, and not under reduced motion or while it
-/// is off screen; elsewhere the new child shows at once. Paint only: the box
-/// takes the new child's size at once, and the leaving child is left out of
-/// hit testing and semantics, so a screen reader hears the new text once.
+/// Only the Material style moves it, at every size but TV, and not under
+/// reduced motion or while it is off screen; elsewhere the new child shows
+/// at once. Paint only: the box takes the new child's size at once, and the
+/// leaving child is left out of hit testing and semantics, so a screen
+/// reader hears the new text once.
 /// Nothing ticks at rest, where the child paints as it is.
 class StepSwap extends StatefulWidget {
   const StepSwap({
@@ -170,7 +172,7 @@ class _StepSwapState extends State<StepSwap>
     }
     if (!_onScreen ||
         MediaQuery.disableAnimationsOf(context) ||
-        !materialPhoneLayout(context)) {
+        !materialRefreshedLayout(context)) {
       _controller?.stop();
       _leaving = const [];
       _run = null;

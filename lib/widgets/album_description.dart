@@ -16,7 +16,8 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
     show DesktopSheetButtons;
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show connectedRowRadius, materialPhoneLayout, settingsGroupColor;
+    show connectedRowRadius, materialRefreshedLayout, settingsGroupColor;
+import 'package:mornye/utils/adaptive_layout.dart' show wideListInset;
 
 /// A short editorial preview below the album controls, with a full reading sheet.
 class AlbumDescription extends StatefulWidget {
@@ -118,7 +119,7 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
         if (context.isMornye && isDesktopPlatform) {
           return _desktopPanel(context, text);
         }
-        if (materialPhoneLayout(context)) return _phoneSheet(context, text);
+        if (materialRefreshedLayout(context)) return _boxSheet(context, text);
         // As tall as the text, up to most of the screen.
         return ConstrainedBox(
           constraints: BoxConstraints(
@@ -225,13 +226,13 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     );
   }
 
-  /// A Material phone's reading sheet: the app's sheet title, with its
-  /// close button, over the text.
-  Widget _phoneSheet(BuildContext context, TextSpan text) {
+  /// The Material reading sheet, or dialog on a computer: the app's sheet
+  /// title, with its close button, over the text.
+  Widget _boxSheet(BuildContext context, TextSpan text) {
     final theme = Theme.of(context);
     final tokens = context.tokens;
     return AppBottomSheet(
-      key: const ValueKey('album-description-phone-sheet'),
+      key: const ValueKey('album-description-sheet'),
       title: widget.title,
       titleTrailing: AppIconButton(
         icon: const AppIcon(Icons.close_rounded),
@@ -414,22 +415,23 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     );
   }
 
-  /// A Material phone's preview: the notes in a box of the rows below,
-  /// which gives under a press and opens the full text.
-  Widget _phonePreview(BuildContext context, TextSpan text, String more) {
+  /// The Material preview: the notes in a box of the rows below, on the
+  /// list's own column at any width, which opens the full text.
+  Widget _boxPreview(BuildContext context, TextSpan text, String more) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tokens = context.tokens;
     final style = theme.textTheme.bodyMedium?.copyWith(
       color: colors.onSurfaceVariant,
     );
+    final edge = tokens.gapLg + wideListInset(context);
     return Padding(
-      key: const ValueKey('album-description-phone'),
+      key: const ValueKey('album-description-box'),
       // The rows below keep their own gap to it.
       padding: EdgeInsets.fromLTRB(
-        tokens.gapLg,
+        edge,
         widget.underSheetEdge ? 0 : tokens.gapSm,
-        tokens.gapLg,
+        edge,
         0,
       ),
       child: LayoutBuilder(
@@ -538,7 +540,9 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     final theme = Theme.of(context);
     final more = MaterialLocalizations.of(context).moreButtonTooltip;
     if (widget.inHeader) return _headerPreview(context, text, more);
-    if (materialPhoneLayout(context)) return _phonePreview(context, text, more);
+    if (materialRefreshedLayout(context)) {
+      return _boxPreview(context, text, more);
+    }
     final desktop = context.isMornye && isDesktopPlatform;
     final previewStyle = desktop
         ? theme.textTheme.bodyMedium?.copyWith(
