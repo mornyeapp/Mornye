@@ -879,11 +879,16 @@ class _HomeSections extends ConsumerWidget {
     }
 
     final notice = mornye && sections.isEmpty ? nothingYet ?? allHidden : null;
+    // A phone's way to Edit Home waits for the Library's shelves; otherwise
+    // it shows under the first one and is pushed away as the rest arrive.
+    final footerReady =
+        !materialPhone ||
+        shownLoads.difference(_homeNetworkLoads).every(answered);
     final footer = [
       ?nothingYet,
       if (allHidden != null)
         allHidden
-      else if (!bare) ...[
+      else if (!bare && footerReady) ...[
         SizedBox(height: materialPhone ? context.tokens.gapXl : 28),
         const _HomeEditButton(),
       ],
@@ -961,6 +966,12 @@ class _HomeSections extends ConsumerWidget {
         );
   }
 }
+
+/// Shelves read from the network, which may take long to answer.
+final _homeNetworkLoads = <ProviderListenable<AsyncValue<Object?>>>{
+  homeNewReleasesProvider,
+  homeRecommendationsProvider,
+};
 
 /// Sections that show without any music: with only these, Home still says
 /// there is nothing yet.
@@ -3740,7 +3751,8 @@ class _HomeShortcutPill extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  leading ?? Icon(icon, size: 20, color: colorScheme.onSurface),
+                  // The glyph takes the accent, as an assist chip's.
+                  leading ?? Icon(icon, size: 20, color: colorScheme.primary),
                   SizedBox(width: leading == null ? tokens.gapSm : 10),
                   Flexible(
                     child: Text(

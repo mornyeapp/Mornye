@@ -17,7 +17,9 @@ class _Ink {
       soft = scheme.primaryContainer,
       fill = scheme.surfaceContainerHighest,
       text = scheme.onSurface,
-      quiet = scheme.onSurfaceVariant;
+      quiet = scheme.onSurfaceVariant,
+      chosen = scheme.secondaryContainer,
+      onChosen = scheme.onSecondaryContainer;
 
   final Color page;
   final Color accent;
@@ -25,6 +27,10 @@ class _Ink {
   final Color fill;
   final Color text;
   final Color quiet;
+
+  /// The bar's selected pill and what sits on it.
+  final Color chosen;
+  final Color onChosen;
 
   /// A cover's colour, so neighbours differ.
   Color art(int index) => index.isEven ? accent : soft;
@@ -37,10 +43,13 @@ class _Ink {
       other.soft == soft &&
       other.fill == fill &&
       other.text == text &&
-      other.quiet == quiet;
+      other.quiet == quiet &&
+      other.chosen == chosen &&
+      other.onChosen == onChosen;
 
   @override
-  int get hashCode => Object.hash(page, accent, soft, fill, text, quiet);
+  int get hashCode =>
+      Object.hash(page, accent, soft, fill, text, quiet, chosen, onChosen);
 }
 
 /// The outline of a small phone: [frame] at rest, [chosen] when in use.
@@ -186,7 +195,7 @@ _Chrome _chromeOf(double height, {double inset = 16}) {
 double _chromeTop(_Chrome chrome) => chrome.mini.top - 8;
 
 /// The mini player card above the bar. The bar holds [present]
-/// destinations, [chosen] in the inverse pill with its label. [glyphs]
+/// destinations, [chosen] in the selected pill with its label. [glyphs]
 /// draws the bar's icons; on a phone too small for them, dots stand in.
 void _chrome(
   Canvas canvas,
@@ -300,7 +309,7 @@ void _barRow(
       mid + 24,
       const Radius.circular(24),
     ),
-    _fill(ink.text),
+    _fill(ink.chosen),
   );
   for (final tab in _BarTab.values) {
     final i = tab.index;
@@ -308,7 +317,7 @@ void _barRow(
     final weight = chosen[i].clamp(0.0, 1.0);
     final color = Color.lerp(
       ink.quiet,
-      ink.page,
+      ink.onChosen,
       weight,
     )!.withValues(alpha: present[i].clamp(0.0, 1.0));
     final center = Offset(
@@ -324,7 +333,7 @@ void _barRow(
       canvas,
       Offset(lefts[i] + 55, mid),
       34 * weight,
-      ink.page.withValues(alpha: weight),
+      ink.onChosen.withValues(alpha: weight),
       width: 14,
     );
   }
@@ -390,7 +399,7 @@ void _chips(
     _square(
       canvas,
       Rect.fromLTWH(x, top, width, height),
-      _fill(index == 0 ? ink.text : ink.fill),
+      _fill(index == 0 ? ink.chosen : ink.fill),
       height / 2,
     );
     x += width + 8;
@@ -556,7 +565,11 @@ void _homeSection(
           _fill(ink.fill),
           r.height / 2,
         );
-        canvas.drawCircle(Offset(x + 26, r.center.dy), 9 * f, _fill(ink.text));
+        canvas.drawCircle(
+          Offset(x + 26, r.center.dy),
+          9 * f,
+          _fill(ink.accent),
+        );
         _line(
           canvas,
           Offset(x + 52, r.center.dy),

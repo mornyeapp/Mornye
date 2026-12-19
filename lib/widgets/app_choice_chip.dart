@@ -62,16 +62,14 @@ class AppChoiceChip extends StatelessWidget {
                   : () => onSelected!(!selected),
             );
             if (!phone) return chip;
-            // The theme's pill, as the reduced-motion chip draws it: inverse
-            // when selected, else a quiet neutral fill; no outline or shadow.
+            // The theme's pill, as the reduced-motion chip draws it: the
+            // selected container when chosen, else the low fill; no outline
+            // or shadow.
             final m3e = M3ETheme.of(context);
             return M3ETheme(
               data: m3e.copyWith(
                 colorScheme: m3e.colorScheme.copyWith(
-                  secondaryContainer: colors.onSurface,
-                  onSecondaryContainer: colors.surface,
                   surfaceContainerLow: sheetFill ?? colors.surfaceContainerLow,
-                  primary: colors.onSurfaceVariant,
                 ),
                 chipTheme: m3e.chipTheme.copyWith(
                   cornerRadius: m3e.chipTheme.height / 2,
@@ -92,13 +90,6 @@ class AppChoiceChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [label, const SizedBox(width: 6), Text('$count')],
             );
-      // The icon follows the label of the refreshed theme's inverse pill.
-      final colors = Theme.of(context).colorScheme;
-      final iconTheme = isDesktopPlatform
-          ? null
-          : IconThemeData(
-              color: selected ? colors.surface : colors.onSurfaceVariant,
-            );
       final sheetFill = _sheetFill(context);
       final themed = ChipTheme.of(context).color;
       final color = sheetFill == null
@@ -114,7 +105,6 @@ class AppChoiceChip extends StatelessWidget {
         return ChoiceChip(
           label: content,
           avatar: icon,
-          iconTheme: iconTheme,
           color: color,
           selected: selected,
           onSelected: onSelected,
@@ -123,7 +113,6 @@ class AppChoiceChip extends StatelessWidget {
       return FilterChip(
         label: content,
         avatar: icon,
-        iconTheme: iconTheme,
         color: color,
         selected: selected,
         onSelected: onSelected,

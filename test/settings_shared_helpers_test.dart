@@ -698,19 +698,27 @@ void main() {
     });
   }
 
-  testWidgets('Material section labels are neutral, not the accent', (
-    tester,
-  ) async {
-    await tester.pumpWidget(
-      MaterialApp(
-        theme: AppTheme.dark(),
-        home: const Scaffold(body: SettingsSectionHeader(title: 'Section')),
-      ),
-    );
-    final scheme = Theme.of(tester.element(find.text('Section'))).colorScheme;
-    final style = tester.widget<Text>(find.text('Section')).style!;
-    expect(style.color, scheme.onSurfaceVariant);
-    expect(style.fontWeight, FontWeight.w700);
+  testWidgets('Material section labels take the accent on a phone and stay '
+      'neutral on a computer', (tester) async {
+    for (final desktop in [false, true]) {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await tester.pumpWidget(
+        MaterialApp(
+          key: ValueKey(desktop),
+          theme: AppTheme.dark(),
+          home: const Scaffold(body: SettingsSectionHeader(title: 'Section')),
+        ),
+      );
+      final scheme = Theme.of(tester.element(find.text('Section'))).colorScheme;
+      final style = tester.widget<Text>(find.text('Section')).style!;
+      expect(
+        style.color,
+        desktop ? scheme.onSurfaceVariant : scheme.primary,
+        reason: 'desktop: $desktop',
+      );
+      expect(style.fontWeight, FontWeight.w700);
+    }
   });
 
   testWidgets('a phone keeps a segmented row note small, as a row note', (

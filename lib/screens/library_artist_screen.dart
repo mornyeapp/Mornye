@@ -103,8 +103,8 @@ class LibraryArtistScreen extends ConsumerWidget {
   }
 }
 
-/// One view of a Material phone's Albums | Songs switch: the inverse pill
-/// while chosen, a quiet one otherwise.
+/// One view of a Material phone's Albums | Songs switch: the selected
+/// container while chosen, a quiet pill otherwise.
 class _ViewPill extends StatelessWidget {
   const _ViewPill({
     required this.label,
@@ -126,9 +126,11 @@ class _ViewPill extends StatelessWidget {
         onPressed: selected ? () {} : onPressed,
         style: TextButton.styleFrom(
           backgroundColor: selected
-              ? scheme.onSurface
+              ? scheme.secondaryContainer
               : scheme.surfaceContainerLow,
-          foregroundColor: selected ? scheme.surface : scheme.onSurface,
+          foregroundColor: selected
+              ? scheme.onSecondaryContainer
+              : scheme.onSurface,
           shape: const StadiumBorder(),
           minimumSize: const Size(64, 40),
           padding: const EdgeInsets.symmetric(horizontal: 18),
