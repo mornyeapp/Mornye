@@ -245,8 +245,9 @@ class _MonthlyRewindBanner extends StatelessWidget {
   }
 }
 
-/// The once-a-year invitation: a gradient poster with the year set large
-/// behind the title and expressive shapes scattered around it.
+/// The once-a-year invitation: a poster with the year set large behind the
+/// title. A Material phone fills it with one tonal colour; elsewhere it is a
+/// gradient with an expressive shape beside the year.
 class _YearlyRewindBanner extends StatelessWidget {
   const _YearlyRewindBanner({this.margin});
 
@@ -258,7 +259,8 @@ class _YearlyRewindBanner extends StatelessWidget {
     final colors = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final year = '${DateTime.now().year}';
-    final foreground = colors.onPrimary;
+    final phone = materialPhoneLayout(context);
+    final foreground = phone ? colors.onPrimaryContainer : colors.onPrimary;
     final radius = context.isMornye
         ? BorderRadius.circular(28)
         : context.tokens.borderRadiusCard;
@@ -269,11 +271,14 @@ class _YearlyRewindBanner extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: Ink(
           decoration: BoxDecoration(
-            gradient: LinearGradient(
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-              colors: [colors.primary, colors.tertiary],
-            ),
+            color: phone ? colors.primaryContainer : null,
+            gradient: phone
+                ? null
+                : LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [colors.primary, colors.tertiary],
+                  ),
           ),
           child: InkWell(
             onTap: () =>
@@ -290,21 +295,24 @@ class _YearlyRewindBanner extends StatelessWidget {
                         fontSize: 112,
                         height: 1,
                         fontWeight: FontWeight.w900,
-                        color: foreground.withValues(alpha: 0.16),
+                        color: foreground.withValues(
+                          alpha: phone ? 0.08 : 0.16,
+                        ),
                       ),
                     ),
                   ),
                 ),
-                PositionedDirectional(
-                  end: 96,
-                  top: -18,
-                  child: AppShapeBadge(
-                    kind: AppShapes.badge,
-                    size: 64,
-                    color: foreground.withValues(alpha: 0.12),
-                    child: const SizedBox.shrink(),
+                if (!phone)
+                  PositionedDirectional(
+                    end: 96,
+                    top: -18,
+                    child: AppShapeBadge(
+                      kind: AppShapes.badge,
+                      size: 64,
+                      color: foreground.withValues(alpha: 0.12),
+                      child: const SizedBox.shrink(),
+                    ),
                   ),
-                ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
                   child: Row(
@@ -356,14 +364,14 @@ class _YearlyRewindBanner extends StatelessWidget {
                       const SizedBox(width: 12),
                       DecoratedBox(
                         decoration: ShapeDecoration(
-                          color: foreground,
+                          color: phone ? colors.primary : foreground,
                           shape: const CircleBorder(),
                         ),
                         child: Padding(
                           padding: const EdgeInsets.all(12),
                           child: AppIcon(
                             Icons.play_arrow_rounded,
-                            color: colors.primary,
+                            color: phone ? colors.onPrimary : colors.primary,
                           ),
                         ),
                       ),

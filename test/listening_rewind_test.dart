@@ -540,6 +540,52 @@ void main() {
     });
   }
 
+  for (final mornye in [false, true]) {
+    testWidgets('the yearly banner is one tonal colour on a Material phone '
+        '(Mornye: $mornye)', (tester) async {
+      tester.view.physicalSize = const Size(393, 851);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final theme = mornye ? MornyeTheme.build(Brightness.dark) : ThemeData();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            listeningRewindSpotlightProvider.overrideWith(
+              (ref) async => ListeningRewindSpotlight.yearly,
+            ),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.topCenter,
+                child: ListeningRewindBanner(),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final ink = tester.widget<Ink>(
+        find.descendant(
+          of: find.byType(ListeningRewindBanner),
+          matching: find.byType(Ink),
+        ),
+      );
+      final decoration = ink.decoration! as BoxDecoration;
+      if (mornye) {
+        // Mornye keeps the gradient poster.
+        expect(decoration.gradient, isNotNull);
+      } else {
+        expect(decoration.gradient, isNull);
+        expect(decoration.color, theme.colorScheme.primaryContainer);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a phone ends on a wide Share in the slide\'s own ink', (
     tester,
   ) async {
