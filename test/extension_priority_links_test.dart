@@ -198,7 +198,10 @@ void main() {
     for (final page in [ExtensionsPage, DownloadSettingsPage]) {
       testWidgets('Fallback Extensions says it needs Auto Fallback '
           '($mornye, $page)', (tester) async {
-        tester.view.physicalSize = const Size(430, 2400);
+        // A Material phone hides the row while Auto Fallback is off; a
+        // tablet keeps the whole Download page with the note.
+        final tablet = !mornye && page == DownloadSettingsPage;
+        tester.view.physicalSize = Size(tablet ? 800 : 430, 2400);
         tester.view.devicePixelRatio = 1;
         addTearDown(tester.view.reset);
         await tester.pumpWidget(
@@ -246,7 +249,10 @@ void main() {
             theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const DownloadSettingsPage(),
+            // A phone keeps both rows in the page's Search Source part.
+            home: const DownloadSettingsPage(
+              section: DownloadSettingsSection.search,
+            ),
           ),
         ),
       );

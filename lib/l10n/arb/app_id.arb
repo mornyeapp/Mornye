@@ -3076,6 +3076,15 @@
   "@downloadAskBeforeDownload": {
     "description": "Setting - show quality picker"
   },
+  "downloadPartConverting": "Konversi",
+  "downloadPartConvertingHint": "Ubah format dan periksa file Hi-Res",
+  "downloadPartNetwork": "Jaringan",
+  "downloadPartNetworkHint": "Hanya WiFi dan berapa yang didownload bersamaan",
+  "downloadPartFallback": "Kalau download gagal",
+  "downloadPartFallbackHint": "Coba layanan lain dan simpan daftarnya",
+  "downloadPartSearchHint": "Asal hasil penelusuran",
+  "downloadAutoConvertHint": "File asli diganti hanya setelah konversi berhasil",
+  "downloadRedownloadFakeHiResHint": "Ganti file Hi-Res hasil upsample; file asli tetap ada kalau pemeriksaan gagal",
   "downloadDirectory": "Folder Download",
   "@downloadDirectory": {
     "description": "Setting - download folder"

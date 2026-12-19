@@ -4028,6 +4028,42 @@
   "@downloadAskBeforeDownload": {
     "description": "Setting - show quality picker"
   },
+  "downloadPartConverting": "Converting",
+  "@downloadPartConverting": {
+    "description": "Title of the phone settings page for automatic conversion and the fake Hi-Res check"
+  },
+  "downloadPartConvertingHint": "Change the format and check Hi-Res files",
+  "@downloadPartConvertingHint": {
+    "description": "One plain line under Converting on the phone Download page"
+  },
+  "downloadPartNetwork": "Network",
+  "@downloadPartNetwork": {
+    "description": "Title of the phone settings page for the download network, downloads at once and network options"
+  },
+  "downloadPartNetworkHint": "WiFi only and how many at once",
+  "@downloadPartNetworkHint": {
+    "description": "One plain line under Network on the phone Download page"
+  },
+  "downloadPartFallback": "If a download fails",
+  "@downloadPartFallback": {
+    "description": "Title of the phone settings page for Auto Fallback, Fallback Extensions and exporting failed downloads"
+  },
+  "downloadPartFallbackHint": "Try other services and keep a list",
+  "@downloadPartFallbackHint": {
+    "description": "One plain line under If a download fails on the phone Download page"
+  },
+  "downloadPartSearchHint": "Where search results come from",
+  "@downloadPartSearchHint": {
+    "description": "One plain line under Search Source on the phone Download page"
+  },
+  "downloadAutoConvertHint": "The original is replaced only after conversion succeeds",
+  "@downloadAutoConvertHint": {
+    "description": "One line under Auto-convert after download on a phone, where a drawing shows the conversion"
+  },
+  "downloadRedownloadFakeHiResHint": "Replace upsampled Hi-Res files; the original stays if a check fails",
+  "@downloadRedownloadFakeHiResHint": {
+    "description": "One line under Re-download fake Hi-Res on a phone, where a drawing shows the check"
+  },
   "downloadDirectory": "Download Directory",
   "@downloadDirectory": {
     "description": "Setting - download folder"

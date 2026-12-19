@@ -139,21 +139,28 @@ void main() {
           final pageTheme = theme.copyWith(
             colorScheme: theme.colorScheme.copyWith(primary: Colors.green),
           );
-          await tester.pumpWidget(
-            ProviderScope(
-              overrides: [settingsProvider.overrideWith(_ChoiceSettings.new)],
-              child: _app(
-                theme,
-                Theme(
-                  data: pageTheme,
-                  child: const MornyeSettingsTheme(
-                    child: DownloadSettingsPage(),
+          // A Material phone splits the page: Converting holds the output
+          // choices and Network the concurrent downloads.
+          final phone = !mornye;
+          Future<void> pumpPage(DownloadSettingsSection? section) async {
+            await tester.pumpWidget(
+              ProviderScope(
+                overrides: [settingsProvider.overrideWith(_ChoiceSettings.new)],
+                child: _app(
+                  theme,
+                  Theme(
+                    data: pageTheme,
+                    child: MornyeSettingsTheme(
+                      child: DownloadSettingsPage(section: section),
+                    ),
                   ),
                 ),
               ),
-            ),
-          );
-          await tester.pumpAndSettle();
+            );
+            await tester.pumpAndSettle();
+          }
+
+          await pumpPage(phone ? DownloadSettingsSection.converting : null);
           final container = ProviderScope.containerOf(
             tester.element(find.byType(DownloadSettingsPage)),
           );
@@ -174,6 +181,9 @@ void main() {
               'Up to 3 tracks at once',
             ),
           ]) {
+            if (phone && picker == 'Concurrent downloads') {
+              await pumpPage(DownloadSettingsSection.network);
+            }
             Future<void> open() async {
               await tester.ensureVisible(find.text(picker));
               await tester.pumpAndSettle();
@@ -230,6 +240,7 @@ void main() {
             await tester.pumpAndSettle();
             expect(find.byType(AppBottomSheet), findsNothing);
           }
+          if (phone) await pumpPage(DownloadSettingsSection.converting);
           expect(
             container.read(settingsProvider).autoConvertSmartDither,
             isTrue,
@@ -267,8 +278,13 @@ void main() {
             container.read(settingsProvider).autoConvertSmartDither,
             isFalse,
           );
-          // Without Smart Dither the type choice is disabled.
-          await tapSmartType('TPDF HP');
+          // Without Smart Dither the type choice is disabled, or on a phone
+          // folded away.
+          if (phone) {
+            expect(find.text('Smart Dither type'), findsNothing);
+          } else {
+            await tapSmartType('TPDF HP');
+          }
           expect(
             container.read(settingsProvider).autoConvertSmartDitherHighPass,
             isFalse,
