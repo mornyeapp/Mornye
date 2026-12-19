@@ -11855,7 +11855,143 @@
   "@gaplessPlayback": {
     "description": "Playback settings switch that starts the next song the moment one ends"
   },
-  "gaplessPlaybackDescription": "Start the next song the moment one ends, without silence between them. AutoMix replaces it while on.",
+  "playbackSound": "Sound",
+  "@playbackSound": {
+    "description": "Title of the phone settings page for volume, loudness and audio output"
+  },
+  "playbackSoundHint": "Loudness, hearing protection and audio output",
+  "@playbackSoundHint": {
+    "description": "One plain line under Sound on the phone Playback page"
+  },
+  "gaplessPlaybackHint": "No silence between songs",
+  "@gaplessPlaybackHint": {
+    "description": "One-line subtitle of the Gapless playback switch on a phone"
+  },
+  "autoMixHint": "Blend one song into the next, on the beat",
+  "@autoMixHint": {
+    "description": "One-line subtitle of the AutoMix switch on a phone"
+  },
+  "playbackNormalizationHint": "Play every song at a similar loudness",
+  "@playbackNormalizationHint": {
+    "description": "One-line subtitle of the Volume normalization switch on a phone"
+  },
+  "playbackNormalizationBoostHint": "Raise quiet songs too. Their peaks may clip.",
+  "@playbackNormalizationBoostHint": {
+    "description": "One-line subtitle of the normalization boost switch on a phone; keeps the clipping warning"
+  },
+  "precisePlayerVolumeShortHint": "Player volume in 1% steps. Phone buttons still set the system volume.",
+  "@precisePlayerVolumeShortHint": {
+    "description": "One-line subtitle of the Precise player volume switch on a phone"
+  },
+  "confirmLoudVolumeHint": "Ask before the volume bar passes your level. Buttons are not affected.",
+  "@confirmLoudVolumeHint": {
+    "description": "Subtitle of the Confirm loud volume switch on a phone"
+  },
+  "spatialAudioHint": "Sound around you, on headphones and speakers that support it",
+  "@spatialAudioHint": {
+    "description": "One-line subtitle of the Spatial audio switch on a phone"
+  },
+  "newPlaybackEngineHint": "The app's own engine. Turn it off if songs sound wrong.",
+  "@newPlaybackEngineHint": {
+    "description": "Subtitle of the New playback engine switch on a phone"
+  },
+  "skipSilenceHint": "Jump over silent parts. Songs play at 16-bit while on.",
+  "@skipSilenceHint": {
+    "description": "Subtitle of the Skip silence switch on a phone"
+  },
+  "usbBitPerfectHint": "Untouched sound where the output allows it. AutoMix and normalization turn off.",
+  "@usbBitPerfectHint": {
+    "description": "Subtitle of the Hi-res and bit-perfect audio switch on a phone"
+  },
+  "usbDirectHint": "The app drives the DAC itself. Phone volume may not control it.",
+  "@usbDirectHint": {
+    "description": "Subtitle of the Direct USB driver switch on a phone; keeps the DAC volume warning"
+  },
+  "usbDsdOverPcmHint": "Only for DACs that support DoP. Others may play noise.",
+  "@usbDsdOverPcmHint": {
+    "description": "Subtitle of the DSD over PCM switch on a phone; keeps the noise warning"
+  },
+  "usbMaxSampleRateHint": "Lower it if the DAC stays silent on hi-res songs",
+  "@usbMaxSampleRateHint": {
+    "description": "Line under the chosen rate of the Highest sample rate row on a phone"
+  },
+  "usbDitherPlainHint": "Spreads the added noise evenly across all pitches",
+  "@usbDitherPlainHint": {
+    "description": "Description of plain TPDF dither on a phone"
+  },
+  "usbDitherHighPassHint": "Moves the added noise up high, where it is harder to hear",
+  "@usbDitherHighPassHint": {
+    "description": "Description of high-pass TPDF dither on a phone"
+  },
+  "usbFixedVolumeHint": "For DACs whose volume the app cannot set. Keep off for headsets without a volume control.",
+  "@usbFixedVolumeHint": {
+    "description": "Subtitle of the fixed-volume USB output switch on a phone; keeps the headset warning"
+  },
+  "dapExclusiveHint": "Each song at its own rate, on players that support it",
+  "@dapExclusiveHint": {
+    "description": "One-line subtitle of the DAP hi-res (AAudio exclusive) switch on a phone"
+  },
+  "autoplayPersonalizationHint": "Learn from what you play and skip, only on this device",
+  "@autoplayPersonalizationHint": {
+    "description": "One-line subtitle of the Personalized autoplay switch on a phone"
+  },
+  "songAnalysisHint": "Learn how songs sound, on this device, for smoother picks",
+  "@songAnalysisHint": {
+    "description": "One-line subtitle of the Song analysis switch on a phone"
+  },
+  "songAnalysisOnlyWhileChargingHint": "Analyze the Library only while charging",
+  "@songAnalysisOnlyWhileChargingHint": {
+    "description": "One-line subtitle of the Analyze only while charging switch on a phone"
+  },
+  "queueNoDuplicatesHint": "A song added again moves instead of playing twice",
+  "@queueNoDuplicatesHint": {
+    "description": "One-line subtitle of the No duplicates in queue switch on a phone"
+  },
+  "queueLockHint": "Songs cannot be dragged or swiped out of the queue",
+  "@queueLockHint": {
+    "description": "One-line subtitle of the Lock queue switch on a phone"
+  },
+  "playbackHeadphonesAfterDisconnectHint": "Resume if they connect again within 30 minutes. Songs you paused stay paused.",
+  "@playbackHeadphonesAfterDisconnectHint": {
+    "description": "Description of the Reconnect choice for headphones on a phone"
+  },
+  "playbackHeadphonesAlwaysHint": "Play when headphones or a car connect, pause when they go",
+  "@playbackHeadphonesAlwaysHint": {
+    "description": "Description of the Always choice for headphones on a phone"
+  },
+  "playbackPauseOnMuteHint": "Pause at zero volume and play again when it is raised, unless you paused",
+  "@playbackPauseOnMuteHint": {
+    "description": "One-line subtitle of the Pause when muted switch on a phone"
+  },
+  "playbackShuffleWhenEmptyHint": "With nothing queued, a car or headphones play your Library shuffled",
+  "@playbackShuffleWhenEmptyHint": {
+    "description": "One-line subtitle of the Shuffle Library when nothing is queued switch on a phone"
+  },
+  "playbackStopWhenClearedHint": "Swiping the app away stops the music and its notification",
+  "@playbackStopWhenClearedHint": {
+    "description": "One-line subtitle of the Stop when cleared from recent apps switch on a phone"
+  },
+  "playerCoverStyleFullScreenHint": "Artwork fills the top and fades into a blur",
+  "@playerCoverStyleFullScreenHint": {
+    "description": "One-line subtitle of the Full screen cover choice on a phone"
+  },
+  "landscapeLyricsArtworkHint": "On its side, the player shows the cover instead of song details",
+  "@landscapeLyricsArtworkHint": {
+    "description": "One-line subtitle of the Album art beside lyrics switch on a phone"
+  },
+  "autoHideLyricsControlsHint": "Hide the controls after 5 seconds on lyrics",
+  "@autoHideLyricsControlsHint": {
+    "description": "One-line subtitle of the Automatic fullscreen lyrics switch on a phone"
+  },
+  "compactPlayerHint": "Keep a slim bar when the controls hide",
+  "@compactPlayerHint": {
+    "description": "One-line subtitle of the Compact player switch on a phone"
+  },
+  "motionArtworkHint": "Play animated covers in the player",
+  "@motionArtworkHint": {
+    "description": "One-line subtitle of the Animated artwork switch on a phone"
+  },
+  "gaplessPlaybackDescription":"Start the next song the moment one ends, without silence between them. AutoMix replaces it while on.",
   "@gaplessPlaybackDescription": {
     "description": "Subtitle of the Gapless playback switch"
   },
@@ -17004,17 +17140,13 @@
   },
   "playbackVolumeHint": "Even out loudness and protect your hearing",
   "@playbackVolumeHint": {
-    "description": "One plain line under Volume on the phone Playback page"
+    "description": "One plain line under Sound on the phone Playback page when the phone has no audio output options"
   },
   "playbackSongChanges": "Between songs",
   "@playbackSongChanges": {
-    "description": "Title of the phone settings page for gapless playback and AutoMix"
+    "description": "Heading over gapless playback and AutoMix on the phone Up next page"
   },
-  "playbackSongChangesHint": "Gapless playback and AutoMix",
-  "@playbackSongChangesHint": {
-    "description": "One plain line under Between songs on the phone Playback page"
-  },
-  "playbackUpNextHint": "Autoplay and how the queue behaves",
+  "playbackUpNextHint": "Gapless, AutoMix, Autoplay and the queue",
   "@playbackUpNextHint": {
     "description": "One plain line under Up next on the phone Playback page"
   },
@@ -17036,15 +17168,7 @@
   },
   "playbackAccounts": "Connected accounts",
   "@playbackAccounts": {
-    "description": "Title of the phone settings page for Last.fm, Libre.fm, ListenBrainz and Discord"
-  },
-  "playbackAccountsHint": "Share what you play with other services",
-  "@playbackAccountsHint": {
-    "description": "One plain line under Connected accounts on the phone Playback page"
-  },
-  "playbackOutputHint": "Spatial audio, skipping silence and USB DACs",
-  "@playbackOutputHint": {
-    "description": "One plain line under Audio output on the phone Playback page"
+    "description": "Heading over Discord, Last.fm, Libre.fm and ListenBrainz on the phone Playback page"
   },
   "playbackVibration": "Vibration",
   "@playbackVibration": {

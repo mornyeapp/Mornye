@@ -57,11 +57,14 @@ class SettingsSearchQuery {
 class SettingsSearchCatalog {
   /// Without [builtInPlayer] (another app plays the music) the entries that
   /// only shape the built-in player are left out, as their pages hide them.
+  /// [mornye] false leaves out the rows only the Mornye style shows; null
+  /// keeps them.
   SettingsSearchCatalog(
     AppLocalizations l10n, {
     bool androidAudio = false,
     bool builtInPlayer = true,
     bool showsRadioTab = false,
+    bool? mornye,
   }) : extensions = [
          SettingsSearchEntry(
            icon: Icons.low_priority,
@@ -572,7 +575,7 @@ class SettingsSearchCatalog {
              subtitle: l10n.trackArtworkFolderHint,
              keywords: const ['custom cover', 'artwork', 'gif', 'webp'],
            ),
-           if (!isDesktopPlatform)
+           if (!isDesktopPlatform && mornye != false)
              SettingsSearchEntry(
                icon: Icons.fullscreen,
                title: l10n.motionArtworkFullScreen,
@@ -631,6 +634,20 @@ class SettingsSearchCatalog {
                'warning',
              ],
            ),
+           if (androidAudio || defaultTargetPlatform == TargetPlatform.iOS)
+             SettingsSearchEntry(
+               icon: Icons.tune_rounded,
+               title: l10n.precisePlayerVolume,
+               subtitle: l10n.precisePlayerVolumeHint,
+               keywords: const [
+                 'volume',
+                 'fine',
+                 'precise',
+                 'steps',
+                 '1%',
+                 'percent',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.fullscreen,
              title: l10n.playerCoverStyle,
@@ -662,19 +679,20 @@ class SettingsSearchCatalog {
                'square',
              ],
            ),
-           SettingsSearchEntry(
-             icon: Icons.blur_on,
-             title: l10n.playerMovingBackground,
-             subtitle: l10n.playerMovingBackgroundDescription,
-             keywords: const [
-               'mornye',
-               'animated background',
-               'fluid',
-               'blur',
-               'cover colours',
-               'latar',
-             ],
-           ),
+           if (mornye != false)
+             SettingsSearchEntry(
+               icon: Icons.blur_on,
+               title: l10n.playerMovingBackground,
+               subtitle: l10n.playerMovingBackgroundDescription,
+               keywords: const [
+                 'mornye',
+                 'animated background',
+                 'fluid',
+                 'blur',
+                 'cover colours',
+                 'latar',
+               ],
+             ),
            SettingsSearchEntry(
              icon: Icons.splitscreen_outlined,
              title: l10n.landscapeLyricsArtwork,

@@ -50,7 +50,10 @@ Future<void> _expectLanded(WidgetTester tester, String label) async {
     find.text(l10n.libraryPlayback, skipOffstage: false),
     section == null ? findsWidgets : findsNothing,
   );
-  final found = find.text(label);
+  // An account card has no row of the service's bare name; its glow shows.
+  final found = find.text(label).evaluate().isNotEmpty
+      ? find.text(label)
+      : find.byKey(ValueKey('settings-highlight:$label'));
   expect(found, findsWidgets);
   final rect = tester.getRect(found.first);
   expect(rect.top, greaterThanOrEqualTo(0));
@@ -59,10 +62,12 @@ Future<void> _expectLanded(WidgetTester tester, String label) async {
 
 void main() {
   final l10n = lookupAppLocalizations(const Locale('en'));
+  // The catalog a Material phone searches.
   final labels = {
     for (final entry in SettingsSearchCatalog(
       l10n,
       androidAudio: true,
+      mornye: false,
     ).playback)
       entry.targetLabel,
   };
@@ -70,13 +75,7 @@ void main() {
   setUp(() => debugAndroidAudioSettingsOverride = true);
   tearDown(() => debugAndroidAudioSettingsOverride = null);
 
-  // Mornye rows: a Material page has never shown them.
-  final mornyeOnly = {
-    l10n.playerMovingBackground,
-    l10n.motionArtworkFullScreen,
-  };
-
-  for (final label in labels.difference(mornyeOnly)) {
+  for (final label in labels) {
     for (final cover in ['default', 'fullscreen']) {
       testWidgets('a search for "$label" lands on it on a phone ($cover)', (
         tester,
@@ -99,13 +98,10 @@ void main() {
   ) async {
     await _pump(tester, const PlaybackSettingsPage());
     for (final (title, section) in [
-      (l10n.nowPlayingVolume, PlaybackSettingsSection.volume),
-      (l10n.sectionAudioOutput, PlaybackSettingsSection.output),
-      (l10n.playbackSongChanges, PlaybackSettingsSection.songChanges),
+      (l10n.playbackSound, PlaybackSettingsSection.sound),
       (l10n.nowPlayingUpNext, PlaybackSettingsSection.upNext),
       (l10n.playbackControls, PlaybackSettingsSection.controls),
       (l10n.playbackPlayerScreen, PlaybackSettingsSection.playerScreen),
-      (l10n.playbackAccounts, PlaybackSettingsSection.accounts),
     ]) {
       final row = find.widgetWithText(SettingsCategoryRow, title);
       final page = find.byWidgetPredicate(
@@ -124,6 +120,47 @@ void main() {
       await tester.pumpAndSettle();
       expect(page, findsNothing, reason: title);
       expect(row, findsOneWidget, reason: title);
+    }
+  });
+
+  testWidgets('a merged part reads as one page of labelled groups', (
+    tester,
+  ) async {
+    List<String> headings() => [
+      for (final header in tester.widgetList<SettingsSectionHeader>(
+        find.byType(SettingsSectionHeader),
+      ))
+        header.title,
+    ];
+    // Tall enough to build every group of the part at once.
+    Future<void> show(PlaybackSettingsSection section) async {
+      await _pump(tester, PlaybackSettingsPage(section: section));
+      tester.view.physicalSize = const Size(390, 4000);
+      await tester.pumpAndSettle();
+    }
+
+    await show(PlaybackSettingsSection.sound);
+    expect(headings(), [l10n.nowPlayingVolume, l10n.sectionAudioOutput]);
+    await show(PlaybackSettingsSection.upNext);
+    expect(headings(), [
+      l10n.playbackSongChanges,
+      l10n.queueAutoplay,
+      l10n.sectionPlaybackQueue,
+    ]);
+  });
+
+  testWidgets('the accounts sit on the landing under the parts', (
+    tester,
+  ) async {
+    await _pump(tester, const PlaybackSettingsPage());
+    tester.view.physicalSize = const Size(390, 4000);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsCategoryRow), findsNWidgets(7));
+    final accounts = tester.getRect(find.text(l10n.playbackAccounts));
+    final lastPart = tester.getRect(find.text(l10n.listeningStats));
+    expect(accounts.top, greaterThan(lastPart.bottom));
+    for (final service in ['Last.fm', 'Libre.fm', 'ListenBrainz']) {
+      expect(find.textContaining(service), findsWidgets, reason: service);
     }
   });
 

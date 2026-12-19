@@ -71,7 +71,7 @@ void main() {
     await tester.tap(find.text(_l10n.settingsPlaybackHint));
     await tester.pumpAndSettle();
     expect(find.byType(PlaybackSettingsPage), findsOneWidget);
-    expect(find.text(_l10n.playbackSongChanges), findsOneWidget);
+    expect(find.text(_l10n.playbackSound), findsOneWidget);
   });
 
   testWidgets('a search for a moved row lands on its part of Playback', (
@@ -82,7 +82,8 @@ void main() {
     await tester.pump();
     await tester.tap(find.text(_l10n.gaplessPlayback).first);
     await tester.pumpAndSettle();
-    // The part's own title, not the landing's list of parts.
+    // The part's own title and group, not the landing's list of parts.
+    expect(find.text(_l10n.nowPlayingUpNext), findsOneWidget);
     expect(find.text(_l10n.playbackSongChanges), findsOneWidget);
     expect(find.byType(SettingsCategoryRow), findsNothing);
     expect(find.text(_l10n.gaplessPlayback), findsOneWidget);

@@ -57,6 +57,7 @@ import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_percent_slider.dart';
 import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_playback.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/discord_presence_settings.dart';
 import 'package:mornye/widgets/dither_type_choice.dart';
@@ -73,15 +74,7 @@ import 'package:mornye/widgets/playback_tempo_sheet.dart';
 bool? debugAndroidAudioSettingsOverride;
 
 /// A part of the Playback page that a phone shows as a page of its own.
-enum PlaybackSettingsSection {
-  volume,
-  songChanges,
-  upNext,
-  playerScreen,
-  controls,
-  accounts,
-  output,
-}
+enum PlaybackSettingsSection { sound, upNext, playerScreen, controls }
 
 /// The phone part holding the row a Settings search result names by
 /// [label], or null for a row on the Playback list itself.
@@ -89,24 +82,24 @@ PlaybackSettingsSection? playbackSectionFor(
   AppLocalizations l10n,
   String label,
 ) {
-  const volume = PlaybackSettingsSection.volume;
-  const songChanges = PlaybackSettingsSection.songChanges;
+  const sound = PlaybackSettingsSection.sound;
   const upNext = PlaybackSettingsSection.upNext;
   const playerScreen = PlaybackSettingsSection.playerScreen;
   const controls = PlaybackSettingsSection.controls;
-  const accounts = PlaybackSettingsSection.accounts;
-  const output = PlaybackSettingsSection.output;
   return <String, PlaybackSettingsSection>{
-    l10n.libraryPlaybackNormalization: volume,
-    l10n.playbackNormalizationBoost: volume,
-    l10n.playbackNormalizationPreamp: volume,
-    l10n.confirmLoudVolume: volume,
-    l10n.confirmLoudVolumeLevel: volume,
-    l10n.precisePlayerVolume: volume,
-    l10n.gaplessPlayback: songChanges,
-    'AutoMix': songChanges,
-    l10n.autoMixSettingsTitle: songChanges,
-    l10n.skipSilence: output,
+    l10n.nowPlayingVolume: sound,
+    l10n.libraryPlaybackNormalization: sound,
+    l10n.playbackNormalizationBoost: sound,
+    l10n.playbackNormalizationPreamp: sound,
+    l10n.confirmLoudVolume: sound,
+    l10n.confirmLoudVolumeLevel: sound,
+    l10n.precisePlayerVolume: sound,
+    l10n.playbackSongChanges: upNext,
+    l10n.gaplessPlayback: upNext,
+    'AutoMix': upNext,
+    l10n.autoMixSettingsTitle: upNext,
+    l10n.skipSilence: sound,
+    l10n.queueAutoplay: upNext,
     l10n.autoplayFromLibrary: upNext,
     l10n.autoplayRandomness: upNext,
     l10n.autoplayPersonalization: upNext,
@@ -137,16 +130,12 @@ PlaybackSettingsSection? playbackSectionFor(
     l10n.settingsSkipForward: controls,
     l10n.settingsResumeRewind: controls,
     l10n.musicHaptics: controls,
-    'Discord': accounts,
-    'Last.fm': accounts,
-    'Libre.fm': accounts,
-    'ListenBrainz': accounts,
-    l10n.sectionAudioOutput: output,
-    l10n.newPlaybackEngine: output,
-    l10n.spatialAudio: output,
-    l10n.usbBitPerfect: output,
-    l10n.usbDirect: output,
-    l10n.dapExclusive: output,
+    l10n.sectionAudioOutput: sound,
+    l10n.newPlaybackEngine: sound,
+    l10n.spatialAudio: sound,
+    l10n.usbBitPerfect: sound,
+    l10n.usbDirect: sound,
+    l10n.dapExclusive: sound,
   }[label];
 }
 
@@ -439,6 +428,12 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       debugAndroidAudioSettingsOverride ?? Platform.isAndroid;
   // Only Android keeps playing after the app leaves its recent apps.
   bool get recentsOption => defaultTargetPlatform == TargetPlatform.android;
+  bool get _phone => materialPhoneLayout(context);
+
+  /// A row's description and its notes: a line each on a phone, where the
+  /// description is the short one, and paragraphs elsewhere.
+  String _notes(String phone, String other, [List<String> notes = const []]) =>
+      [_phone ? phone : other, ...notes].join(_phone ? '\n' : '\n\n');
 
   @override
   Widget build(BuildContext context) {
@@ -609,54 +604,44 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   }
 
   /// The parts a phone lists, in the order shown.
-  List<List<PlaybackSettingsSection>> get _sectionRuns => [
+  List<List<PlaybackSettingsSection>> get _sectionRuns => const [
+    [PlaybackSettingsSection.sound],
     [
-      PlaybackSettingsSection.volume,
-      if (androidAudio || spatialAudioPlatform == SpatialAudioPlatform.ios)
-        PlaybackSettingsSection.output,
-    ],
-    const [
-      PlaybackSettingsSection.songChanges,
       PlaybackSettingsSection.upNext,
       PlaybackSettingsSection.controls,
       PlaybackSettingsSection.playerScreen,
     ],
-    const [PlaybackSettingsSection.accounts],
   ];
 
+  /// The output rows a phone has: Android's own, or spatial audio on iOS.
+  bool get _hasOutput =>
+      androidAudio || spatialAudioPlatform == SpatialAudioPlatform.ios;
+
   IconData _sectionIcon(PlaybackSettingsSection section) => switch (section) {
-    PlaybackSettingsSection.volume => Icons.volume_up_outlined,
-    PlaybackSettingsSection.songChanges => Icons.linear_scale_rounded,
+    PlaybackSettingsSection.sound => Icons.volume_up_outlined,
     PlaybackSettingsSection.upNext => Icons.queue_music_rounded,
     PlaybackSettingsSection.playerScreen => Icons.album_outlined,
     PlaybackSettingsSection.controls => Icons.headphones_outlined,
-    PlaybackSettingsSection.accounts => Icons.link_rounded,
-    PlaybackSettingsSection.output => Icons.speaker_outlined,
   };
 
   String _sectionTitle(PlaybackSettingsSection section) {
     final l10n = context.l10n;
     return switch (section) {
-      PlaybackSettingsSection.volume => l10n.nowPlayingVolume,
-      PlaybackSettingsSection.songChanges => l10n.playbackSongChanges,
+      PlaybackSettingsSection.sound => l10n.playbackSound,
       PlaybackSettingsSection.upNext => l10n.nowPlayingUpNext,
       PlaybackSettingsSection.playerScreen => l10n.playbackPlayerScreen,
       PlaybackSettingsSection.controls => l10n.playbackControls,
-      PlaybackSettingsSection.accounts => l10n.playbackAccounts,
-      PlaybackSettingsSection.output => l10n.sectionAudioOutput,
     };
   }
 
   String _sectionHint(PlaybackSettingsSection section) {
     final l10n = context.l10n;
     return switch (section) {
-      PlaybackSettingsSection.volume => l10n.playbackVolumeHint,
-      PlaybackSettingsSection.songChanges => l10n.playbackSongChangesHint,
+      PlaybackSettingsSection.sound =>
+        _hasOutput ? l10n.playbackSoundHint : l10n.playbackVolumeHint,
       PlaybackSettingsSection.upNext => l10n.playbackUpNextHint,
       PlaybackSettingsSection.playerScreen => l10n.playbackPlayerScreenHint,
       PlaybackSettingsSection.controls => l10n.playbackControlsHint,
-      PlaybackSettingsSection.accounts => l10n.playbackAccountsHint,
-      PlaybackSettingsSection.output => l10n.playbackOutputHint,
     };
   }
 
@@ -720,6 +705,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             ],
           ),
         ),
+        ..._landingAccountSlivers(),
       ],
       ...settingsSectionSlivers(
         title: l10n.sectionPlayer,
@@ -729,15 +715,52 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ];
   }
 
+  /// The accounts as one labelled group of the landing, too few rows for a
+  /// page; a search for a service lands on its card.
+  List<Widget> _landingAccountSlivers() {
+    final runtime = ref.read(musicPlayerRuntimeProvider);
+    return [
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: context.l10n.playbackAccounts),
+      ),
+      for (final (label, card) in [
+        if (Platform.isAndroid || Platform.isIOS || isDesktopPlatform)
+          ('Discord', const DiscordPresenceSettings()),
+        ('Last.fm', LastfmSettings(service: runtime.lastfm)),
+        (
+          'Libre.fm',
+          LastfmSettings(service: runtime.librefm, serviceName: 'Libre.fm'),
+        ),
+        ('ListenBrainz', ListenBrainzSettings(service: runtime.listenBrainz)),
+      ])
+        SliverToBoxAdapter(
+          child: SettingsSearchTarget(label: label, child: card),
+        ),
+    ];
+  }
+
   List<Widget> _sectionSlivers(PlaybackSettingsSection section) =>
       switch (section) {
-        PlaybackSettingsSection.volume => _volumeSlivers(),
-        PlaybackSettingsSection.songChanges => _songChangeSlivers(),
-        PlaybackSettingsSection.upNext => _upNextSlivers(),
+        PlaybackSettingsSection.sound => [
+          SliverToBoxAdapter(
+            child: SettingsSectionHeader(title: context.l10n.nowPlayingVolume),
+          ),
+          ..._volumeSlivers(),
+          if (_hasOutput) ...[
+            SliverToBoxAdapter(
+              child: SettingsSectionHeader(
+                title: context.l10n.sectionAudioOutput,
+              ),
+            ),
+            ..._outputSlivers(),
+          ],
+        ],
+        PlaybackSettingsSection.upNext => [
+          ..._songChangeSlivers(),
+          ..._upNextSlivers(),
+        ],
         PlaybackSettingsSection.playerScreen => _playerScreenSlivers(),
         PlaybackSettingsSection.controls => _controlSlivers(),
-        PlaybackSettingsSection.accounts => _accountSlivers(),
-        PlaybackSettingsSection.output => _outputSlivers(),
       };
 
   List<Widget> _volumeSlivers() => [
@@ -746,7 +769,12 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         children: [
           SettingsPreviewRow(
             height: 56,
-            child: LevelingPreview(on: settings.playbackNormalization),
+            child: NormalizationPreview(
+              on: settings.playbackNormalization && !settings.usbBitPerfect,
+              album: settings.playbackNormalizationMode == 'album',
+              boost: settings.playbackNormalizationBoost,
+              preamp: settings.playbackNormalizationPreamp,
+            ),
           ),
           _normalizationRow(),
           SettingsReveal(
@@ -762,9 +790,19 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ),
     SliverToBoxAdapter(
       child: SettingsRevealGroup(
-        advanced: [if (fineVolumeAvailable) _preciseVolumeRow()],
+        // Android always has it; the audio override lets tests reach it.
+        advanced: [
+          if (fineVolumeAvailable || androidAudio) _preciseVolumeRow(),
+        ],
         advancedLabels: [context.l10n.precisePlayerVolume],
         children: [
+          SettingsPreviewRow(
+            height: 56,
+            child: LoudVolumePreview(
+              on: settings.confirmLoudVolume,
+              level: settings.loudVolumeLevel,
+            ),
+          ),
           _confirmLoudRow(),
           SettingsReveal(
             visible: settings.confirmLoudVolume,
@@ -775,19 +813,28 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ),
   ];
 
-  TransitionPreviewMode get _transitionMode => autoMixActive
+  // Bit-perfect output turns both AutoMix and gapless off.
+  TransitionPreviewMode get _transitionMode => settings.usbBitPerfect
+      ? TransitionPreviewMode.pause
+      : autoMixActive
       ? TransitionPreviewMode.blend
-      : settings.gaplessPlayback && gaplessApplies && !settings.usbBitPerfect
+      : settings.gaplessPlayback && gaplessApplies
       ? TransitionPreviewMode.gapless
       : TransitionPreviewMode.pause;
 
   List<Widget> _songChangeSlivers() => [
     SliverToBoxAdapter(
+      child: SettingsSectionHeader(title: context.l10n.playbackSongChanges),
+    ),
+    SliverToBoxAdapter(
       child: SettingsRevealGroup(
         children: [
           SettingsPreviewRow(
             height: 40,
-            child: TransitionPreview(mode: _transitionMode),
+            child: SongChangePreview(
+              mode: _transitionMode,
+              blendLength: blendLengthOf(settings.autoMixDuration),
+            ),
           ),
           _gaplessRow(),
           _autoMixRow(),
@@ -814,6 +861,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   SongAnalysisProgress? _lastAnalysis;
 
   List<Widget> _upNextSlivers() => [
+    SliverToBoxAdapter(
+      child: SettingsSectionHeader(title: context.l10n.queueAutoplay),
+    ),
     SliverToBoxAdapter(
       child: ListenableBuilder(
         listenable: _analysisListenable,
@@ -843,8 +893,19 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
               ),
             ],
             children: [
+              SettingsPreviewRow(
+                height: 96,
+                child: AutoplayPreview(
+                  on: settings.autoplay && settings.playerMode == 'internal',
+                  randomness: settings.autoplayRandomness,
+                ),
+              ),
               _autoplayRow(),
-              const AutoplayRandomnessSlider(),
+              SettingsReveal(
+                visible: settings.autoplay,
+                label: context.l10n.autoplayRandomness,
+                child: const AutoplayRandomnessSlider(),
+              ),
               _personalizationRow(),
               SettingsReveal(
                 visible: settings.autoplayPersonalization,
@@ -857,7 +918,17 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ),
     ...settingsSectionSlivers(
       title: context.l10n.sectionPlaybackQueue,
-      children: [_noDuplicatesRow(), _lockQueueRow()],
+      children: [
+        SettingsPreviewRow(
+          height: 88,
+          child: QueuePreview(
+            noDuplicates: settings.queueNoDuplicates,
+            locked: settings.queueLocked,
+          ),
+        ),
+        _noDuplicatesRow(),
+        _lockQueueRow(),
+      ],
     ),
   ];
 
@@ -897,6 +968,16 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       ...settingsSectionSlivers(
         title: context.l10n.sectionLyrics,
         children: [
+          SettingsPreviewRow(
+            height: 112,
+            child: LyricsViewPreview(
+              compact: settings.compactPlayer,
+              autoHide: settings.shouldAutoHideLyricsControls(
+                accessibleNavigation: accessibleNavigation,
+              ),
+              artBeside: settings.landscapeLyricsArtwork,
+            ),
+          ),
           _landscapeLyricsRow(),
           _autoHideLyricsRow(),
           _compactPlayerRow(),
@@ -928,6 +1009,14 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ...settingsSectionSlivers(
       title: context.l10n.playbackAutomation,
       children: [
+        SettingsPreviewRow(
+          height: 64,
+          child: HeadphonesPreview(
+            mode: settings.playerMode == 'internal'
+                ? settings.headphoneResume
+                : 'off',
+          ),
+        ),
         _headphoneResumeRow(),
         _pauseOnMuteRow(),
         _shuffleWhenEmptyRow(),
@@ -936,7 +1025,19 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ),
     ...settingsSectionSlivers(
       title: context.l10n.settingsSpokenSection,
-      children: [_skipBackRow(), _skipForwardRow(), _resumeRewindRow()],
+      children: [
+        SettingsPreviewRow(
+          height: 64,
+          child: SkipButtonsPreview(
+            back: settings.skipBackSeconds,
+            forward: settings.skipForwardSeconds,
+            rewind: settings.resumeRewind,
+          ),
+        ),
+        _skipBackRow(),
+        _skipForwardRow(),
+        _resumeRewindRow(),
+      ],
     ),
     SliverToBoxAdapter(
       child: SettingsSectionHeader(title: context.l10n.playbackVibration),
@@ -944,6 +1045,14 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     SliverToBoxAdapter(
       child: SettingsRevealGroup(
         children: [
+          SettingsPreviewRow(
+            height: 56,
+            child: HapticsPreview(
+              on: settings.musicHaptics && settings.playerMode == 'internal',
+              sensitivity: settings.musicHapticsSensitivity,
+              strength: settings.musicHapticsStrength,
+            ),
+          ),
           _hapticsRow(),
           SettingsReveal(
             visible: settings.musicHaptics,
@@ -954,29 +1063,53 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ),
   ];
 
+  OutputPath get _outputPath => !settings.usbBitPerfect
+      ? OutputPath.mixed
+      : settings.usbDirect || settings.dapExclusive
+      ? OutputPath.direct
+      : OutputPath.untouched;
+
+  Widget _spatialGroup(SpatialAudioPlatform platform) => SettingsGroup(
+    connected: true,
+    children: [
+      SettingsPreviewRow(
+        height: 88,
+        child: SpatialAudioPreview(on: settings.spatialAudio),
+      ),
+      _SpatialAudioItem(platform: platform, showDivider: false),
+    ],
+  );
+
   List<Widget> _outputSlivers() => [
     if (androidAudio) ...[
       if (!isAndroidTv)
-        const SliverToBoxAdapter(
-          child: SettingsGroup(
-            connected: true,
-            children: [
-              _SpatialAudioItem(
-                platform: SpatialAudioPlatform.android,
-                showDivider: false,
-              ),
-            ],
-          ),
-        ),
+        SliverToBoxAdapter(child: _spatialGroup(SpatialAudioPlatform.android)),
       // Skipping silence needs the new engine, so the two stay together.
       SliverToBoxAdapter(
         child: SettingsGroup(
-          children: [_newEngineRow(), if (!isAndroidTv) _skipSilenceRow()],
+          children: [
+            if (!isAndroidTv)
+              SettingsPreviewRow(
+                height: 40,
+                child: SkipSilencePreview(
+                  skipping: settings.skipSilence && settings.media3Engine,
+                ),
+              ),
+            _newEngineRow(),
+            if (!isAndroidTv) _skipSilenceRow(),
+          ],
         ),
       ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
+            SettingsPreviewRow(
+              height: 72,
+              child: OutputPathPreview(
+                path: _outputPath,
+                usb: settings.usbBitPerfect && !settings.dapExclusive,
+              ),
+            ),
             _usbBitPerfectRow(),
             SettingsReveal(
               visible: settings.usbBitPerfect,
@@ -987,7 +1120,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
               _usbMaxRateRow(),
               _usbDitherRow(),
               _usbFixedVolumeRow(),
-              _usbHardwareVolumeRow(),
+              _usbHardwareVolumeItem(),
             ])
               SettingsReveal(
                 visible: settings.usbBitPerfect && settings.usbDirect,
@@ -1001,17 +1134,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         ),
       ),
     ] else if (spatialAudioPlatform == SpatialAudioPlatform.ios)
-      const SliverToBoxAdapter(
-        child: SettingsGroup(
-          connected: true,
-          children: [
-            _SpatialAudioItem(
-              platform: SpatialAudioPlatform.ios,
-              showDivider: false,
-            ),
-          ],
-        ),
-      ),
+      SliverToBoxAdapter(child: _spatialGroup(SpatialAudioPlatform.ios)),
   ];
 
   Widget _externalPlayerRow() => SettingsItem(
@@ -1060,10 +1183,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _normalizationRow() => SettingsSwitchItem(
     icon: Icons.graphic_eq,
     title: context.l10n.libraryPlaybackNormalization,
-    subtitle: [
+    subtitle: _notes(
+      context.l10n.playbackNormalizationHint,
       context.l10n.libraryPlaybackNormalizationSubtitle,
-      if (settings.usbBitPerfect) context.l10n.playbackOffWhileBitPerfect,
-    ].join('\n\n'),
+      [if (settings.usbBitPerfect) context.l10n.playbackOffWhileBitPerfect],
+    ),
     value: settings.playbackNormalization,
     enabled: !settings.usbBitPerfect,
     onChanged: (value) =>
@@ -1076,10 +1200,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _normalizationBoostRow() => SettingsSwitchItem(
     icon: Icons.trending_up,
     title: context.l10n.playbackNormalizationBoost,
-    subtitle: [
+    subtitle: _notes(
+      context.l10n.playbackNormalizationBoostHint,
       context.l10n.playbackNormalizationBoostSubtitle,
-      if (settings.usbBitPerfect) context.l10n.playbackOffWhileBitPerfect,
-    ].join('\n\n'),
+      [if (settings.usbBitPerfect) context.l10n.playbackOffWhileBitPerfect],
+    ),
     value: settings.playbackNormalizationBoost,
     enabled: !settings.usbBitPerfect,
     onChanged: (value) => ref
@@ -1091,10 +1216,28 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     future: FinePlayerVolume.instance.restore(),
     builder: (context, snapshot) => ValueListenableBuilder<int?>(
       valueListenable: FinePlayerVolume.instance,
-      builder: (context, percent, _) => SettingsSwitchItem(
+      builder: (context, percent, _) => _withPreview(
+        SettingsPreviewRow(
+          height: 48,
+          child: FineVolumePreview(fine: percent != null),
+        ),
+        _preciseVolumeSwitch(snapshot, percent),
+      ),
+    ),
+  );
+
+  /// [row] under its own [preview] on a phone, as one row of its group.
+  Widget _withPreview(Widget preview, Widget row) => _phone
+      ? Column(mainAxisSize: MainAxisSize.min, children: [preview, row])
+      : row;
+
+  Widget _preciseVolumeSwitch(AsyncSnapshot<void> snapshot, int? percent) =>
+      SettingsSwitchItem(
         icon: Icons.tune_rounded,
         title: context.l10n.precisePlayerVolume,
-        subtitle: context.l10n.precisePlayerVolumeHint,
+        subtitle: _phone
+            ? context.l10n.precisePlayerVolumeShortHint
+            : context.l10n.precisePlayerVolumeHint,
         enabled: snapshot.connectionState == ConnectionState.done,
         value: percent != null,
         onChanged: (enabled) async {
@@ -1111,14 +1254,15 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           }
           await FinePlayerVolume.instance.setPercent(enabled ? 100 : null);
         },
-      ),
-    ),
-  );
+      );
 
   Widget _confirmLoudRow() => SettingsSwitchItem(
     icon: Icons.volume_up_outlined,
     title: context.l10n.confirmLoudVolume,
-    subtitle: context.l10n.confirmLoudVolumeDescription,
+    subtitle: _notes(
+      context.l10n.confirmLoudVolumeHint,
+      context.l10n.confirmLoudVolumeDescription,
+    ),
     value: settings.confirmLoudVolume,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setConfirmLoudVolume(value),
@@ -1142,37 +1286,41 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _hapticsDetailRow() =>
       MusicHapticsSettings(enabled: settings.playerMode == 'internal');
 
-  Widget _gaplessRow() => SettingsSwitchItem(
-    icon: Icons.linear_scale,
-    title: context.l10n.gaplessPlayback,
-    subtitle: [
-      context.l10n.gaplessPlaybackDescription,
-      if (settings.usbBitPerfect)
-        context.l10n.playbackOffWhileBitPerfect
-      else if (autoMixActive && settings.autoMixAlbumsStraight)
-        context.l10n.gaplessPlaybackAutoMixAlbums
-      else if (autoMixActive)
-        context.l10n.skipSilenceAutoMix,
-    ].join('\n\n'),
-    value: settings.gaplessPlayback && gaplessApplies,
-    enabled:
-        settings.playerMode == 'internal' &&
-        gaplessApplies &&
-        !settings.usbBitPerfect,
-    onChanged: (value) =>
-        ref.read(settingsProvider.notifier).setGaplessPlayback(value),
-  );
+  Widget _gaplessRow() =>
+      SettingsSwitchItem(
+        icon: Icons.linear_scale,
+        title: context.l10n.gaplessPlayback,
+        subtitle: _notes(
+          context.l10n.gaplessPlaybackHint,
+          context.l10n.gaplessPlaybackDescription,
+          [
+            if (settings.usbBitPerfect)
+              context.l10n.playbackOffWhileBitPerfect
+            else if (autoMixActive && settings.autoMixAlbumsStraight)
+              context.l10n.gaplessPlaybackAutoMixAlbums
+            else if (autoMixActive)
+              context.l10n.skipSilenceAutoMix,
+          ],
+        ),
+        value: settings.gaplessPlayback && gaplessApplies,
+        enabled:
+            settings.playerMode == 'internal' &&
+            gaplessApplies &&
+            !settings.usbBitPerfect,
+        onChanged: (value) =>
+            ref.read(settingsProvider.notifier).setGaplessPlayback(value),
+      );
 
   Widget _autoMixRow() => SettingsSwitchItem(
     icon: Icons.compare_arrows,
     title: 'AutoMix',
-    subtitle: [
-      context.l10n.autoMixDescription,
-      if (settings.usbBitPerfect)
-        context.l10n.playbackOffWhileBitPerfect
-      else if (isDesktopPlatform && settings.exclusiveOutput)
-        context.l10n.playbackOffWhileExclusiveOutput,
-    ].join('\n\n'),
+    subtitle:
+        _notes(context.l10n.autoMixHint, context.l10n.autoMixDescription, [
+          if (settings.usbBitPerfect)
+            context.l10n.playbackOffWhileBitPerfect
+          else if (isDesktopPlatform && settings.exclusiveOutput)
+            context.l10n.playbackOffWhileExclusiveOutput,
+        ]),
     value: autoMixActive,
     enabled:
         !settings.usbBitPerfect &&
@@ -1228,7 +1376,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _personalizationRow() => SettingsSwitchItem(
     icon: Icons.auto_awesome_outlined,
     title: context.l10n.autoplayPersonalization,
-    subtitle: context.l10n.autoplayPersonalizationDescription,
+    subtitle: _phone
+        ? context.l10n.autoplayPersonalizationHint
+        : context.l10n.autoplayPersonalizationDescription,
     value: settings.autoplayPersonalization,
     enabled: settings.playerMode == 'internal',
     onChanged: (value) =>
@@ -1251,7 +1401,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _songAnalysisRow({required bool showDivider}) => SettingsSwitchItem(
     icon: Icons.multitrack_audio,
     title: context.l10n.songAnalysis,
-    subtitle: context.l10n.songAnalysisDescription,
+    subtitle: _phone
+        ? context.l10n.songAnalysisHint
+        : context.l10n.songAnalysisDescription,
     value: settings.songAnalysis,
     enabled: settings.playerMode == 'internal',
     onChanged: (value) =>
@@ -1263,7 +1415,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       SettingsSwitchItem(
         icon: Icons.battery_charging_full,
         title: context.l10n.songAnalysisOnlyWhileCharging,
-        subtitle: context.l10n.songAnalysisOnlyWhileChargingDescription,
+        subtitle: _phone
+            ? context.l10n.songAnalysisOnlyWhileChargingHint
+            : context.l10n.songAnalysisOnlyWhileChargingDescription,
         value: settings.songAnalysisOnlyWhileCharging,
         enabled: settings.playerMode == 'internal',
         onChanged: (value) => ref
@@ -1296,7 +1450,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _noDuplicatesRow() => SettingsSwitchItem(
     icon: Icons.playlist_remove,
     title: context.l10n.queueNoDuplicates,
-    subtitle: context.l10n.queueNoDuplicatesDescription,
+    subtitle: _phone
+        ? context.l10n.queueNoDuplicatesHint
+        : context.l10n.queueNoDuplicatesDescription,
     value: settings.queueNoDuplicates,
     enabled: settings.playerMode == 'internal',
     onChanged: (value) =>
@@ -1306,7 +1462,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _lockQueueRow() => SettingsSwitchItem(
     icon: Icons.lock_outline,
     title: context.l10n.queueLock,
-    subtitle: context.l10n.queueLockDescription,
+    subtitle: _phone
+        ? context.l10n.queueLockHint
+        : context.l10n.queueLockDescription,
     value: settings.queueLocked,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setQueueLocked(value),
@@ -1316,10 +1474,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _skipBackRow() => SettingsItem(
     icon: Icons.replay,
     title: context.l10n.settingsSkipBack,
-    subtitle: [
+    subtitle: _notes(
       context.l10n.spokenSeconds(settings.skipBackSeconds),
-      context.l10n.settingsSkipBackSubtitle,
-    ].join('\n\n'),
+      context.l10n.spokenSeconds(settings.skipBackSeconds),
+      [context.l10n.settingsSkipBackSubtitle],
+    ),
     onTap: () => _showSkipInterval(
       title: context.l10n.settingsSkipBack,
       current: settings.skipBackSeconds,
@@ -1330,10 +1489,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _skipForwardRow() => SettingsItem(
     icon: Icons.forward_30,
     title: context.l10n.settingsSkipForward,
-    subtitle: [
+    subtitle: _notes(
       context.l10n.spokenSeconds(settings.skipForwardSeconds),
-      context.l10n.settingsSkipForwardSubtitle,
-    ].join('\n\n'),
+      context.l10n.spokenSeconds(settings.skipForwardSeconds),
+      [context.l10n.settingsSkipForwardSubtitle],
+    ),
     onTap: () => _showSkipInterval(
       title: context.l10n.settingsSkipForward,
       current: settings.skipForwardSeconds,
@@ -1354,10 +1514,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _pauseOnMuteRow() => SettingsSwitchItem(
     icon: Icons.volume_off_outlined,
     title: context.l10n.playbackPauseOnMute,
-    subtitle: [
+    subtitle: _notes(
+      context.l10n.playbackPauseOnMuteHint,
       context.l10n.playbackPauseOnMuteDescription,
-      if (settings.usbBitPerfect) context.l10n.playbackOffWhileBitPerfect,
-    ].join('\n\n'),
+      [if (settings.usbBitPerfect) context.l10n.playbackOffWhileBitPerfect],
+    ),
     value: settings.pauseOnMute,
     enabled: settings.playerMode == 'internal' && !settings.usbBitPerfect,
     onChanged: (value) =>
@@ -1374,7 +1535,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _shuffleWhenEmptyRow() => SettingsSwitchItem(
     icon: Icons.shuffle,
     title: context.l10n.playbackShuffleWhenEmpty,
-    subtitle: context.l10n.playbackShuffleWhenEmptyDescription,
+    subtitle: _phone
+        ? context.l10n.playbackShuffleWhenEmptyHint
+        : context.l10n.playbackShuffleWhenEmptyDescription,
     value: settings.shuffleLibraryWhenEmpty,
     enabled: settings.playerMode == 'internal',
     onChanged: (value) =>
@@ -1382,16 +1545,24 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     showDivider: recentsOption,
   );
 
-  Widget _stopWhenClearedRow() => SettingsSwitchItem(
-    icon: Icons.stop_circle_outlined,
-    title: context.l10n.playbackStopWhenCleared,
-    subtitle: context.l10n.playbackStopWhenClearedDescription,
-    value: settings.stopWhenClearedFromRecents,
-    enabled: settings.playerMode == 'internal',
-    onChanged: (value) => ref
-        .read(settingsProvider.notifier)
-        .setStopWhenClearedFromRecents(value),
-    showDivider: false,
+  Widget _stopWhenClearedRow() => _withPreview(
+    SettingsPreviewRow(
+      height: 64,
+      child: RecentsStopPreview(stops: settings.stopWhenClearedFromRecents),
+    ),
+    SettingsSwitchItem(
+      icon: Icons.stop_circle_outlined,
+      title: context.l10n.playbackStopWhenCleared,
+      subtitle: _phone
+          ? context.l10n.playbackStopWhenClearedHint
+          : context.l10n.playbackStopWhenClearedDescription,
+      value: settings.stopWhenClearedFromRecents,
+      enabled: settings.playerMode == 'internal',
+      onChanged: (value) => ref
+          .read(settingsProvider.notifier)
+          .setStopWhenClearedFromRecents(value),
+      showDivider: false,
+    ),
   );
 
   /// The card and full screen choices, in that order.
@@ -1407,7 +1578,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         'fullscreen',
         Icons.fullscreen,
         context.l10n.playerCoverStyleFullScreen,
-        context.l10n.playerCoverStyleFullScreenDescription,
+        _phone
+            ? context.l10n.playerCoverStyleFullScreenHint
+            : context.l10n.playerCoverStyleFullScreenDescription,
       ),
     ])
       SettingsItem(
@@ -1469,10 +1642,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _landscapeLyricsRow() => SettingsSwitchItem(
     icon: Icons.splitscreen_outlined,
     title: context.l10n.landscapeLyricsArtwork,
-    subtitle: [
+    subtitle: _notes(
+      context.l10n.landscapeLyricsArtworkHint,
       context.l10n.landscapeLyricsArtworkDescription,
-      if (context.isMornye) context.l10n.playbackNotUsedByMornyeStyle,
-    ].join('\n\n'),
+      [if (context.isMornye) context.l10n.playbackNotUsedByMornyeStyle],
+    ),
     value: settings.landscapeLyricsArtwork,
     enabled: !context.isMornye,
     onChanged: (value) =>
@@ -1485,6 +1659,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     title: context.l10n.autoHideLyricsControls,
     subtitle: accessibleNavigation
         ? context.l10n.autoHideLyricsControlsAccessibilityDescription
+        : _phone
+        ? context.l10n.autoHideLyricsControlsHint
         : context.l10n.autoHideLyricsControlsDescription,
     value: settings.shouldAutoHideLyricsControls(
       accessibleNavigation: accessibleNavigation,
@@ -1495,10 +1671,11 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _compactPlayerRow() => SettingsSwitchItem(
     icon: Icons.short_text,
     title: context.l10n.compactPlayer,
-    subtitle: [
+    subtitle: _notes(
+      context.l10n.compactPlayerHint,
       context.l10n.compactPlayerDescription,
-      if (context.isMornye) context.l10n.playbackNotUsedByMornyeStyle,
-    ].join('\n\n'),
+      [if (context.isMornye) context.l10n.playbackNotUsedByMornyeStyle],
+    ),
     value: settings.compactPlayer,
     enabled: !context.isMornye,
     onChanged: (value) =>
@@ -1531,7 +1708,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _motionArtworkRow() => SettingsSwitchItem(
     icon: Icons.motion_photos_on_outlined,
     title: context.l10n.motionArtwork,
-    subtitle: context.l10n.motionArtworkDescription,
+    subtitle: _phone
+        ? context.l10n.motionArtworkHint
+        : context.l10n.motionArtworkDescription,
     value: settings.motionArtworkEnabled,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setMotionArtworkEnabled(value),
@@ -1665,7 +1844,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     icon: Icons.play_circle_outline,
     title: context.l10n.newPlaybackEngine,
     titleTrailing: const BetaBadge(),
-    subtitle: context.l10n.newPlaybackEngineDescription,
+    subtitle: _phone
+        ? context.l10n.newPlaybackEngineHint
+        : context.l10n.newPlaybackEngineDescription,
     value: settings.media3Engine,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setMedia3Engine(value),
@@ -1674,13 +1855,16 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _skipSilenceRow() => SettingsSwitchItem(
     icon: Icons.fast_forward_outlined,
     title: context.l10n.skipSilence,
-    subtitle: [
+    subtitle: _notes(
+      context.l10n.skipSilenceHint,
       context.l10n.skipSilenceDescription,
-      if (!settings.media3Engine)
-        context.l10n.skipSilenceNeedsEngine
-      else if (settings.autoMix)
-        context.l10n.skipSilenceAutoMix,
-    ].join('\n\n'),
+      [
+        if (!settings.media3Engine)
+          context.l10n.skipSilenceNeedsEngine
+        else if (settings.autoMix)
+          context.l10n.skipSilenceAutoMix,
+      ],
+    ),
     value: settings.skipSilence,
     enabled: settings.media3Engine,
     onChanged: (value) =>
@@ -1693,10 +1877,14 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       icon: Icons.usb,
       title: context.l10n.usbBitPerfect,
       titleTrailing: const BetaBadge(),
-      subtitle: [
+      subtitle: _notes(
+        context.l10n.usbBitPerfectHint,
         context.l10n.usbBitPerfectDescription,
-        if (settings.usbBitPerfect) usbOutputStatusLabel(context.l10n, status),
-      ].join('\n\n'),
+        [
+          if (settings.usbBitPerfect)
+            usbOutputStatusLabel(context.l10n, status),
+        ],
+      ),
       value: settings.usbBitPerfect,
       onChanged: (value) async {
         if (value &&
@@ -1714,7 +1902,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _usbDirectRow() => SettingsSwitchItem(
     icon: Icons.usb,
     title: context.l10n.usbDirect,
-    subtitle: context.l10n.usbDirectDescription,
+    subtitle: _phone
+        ? context.l10n.usbDirectHint
+        : context.l10n.usbDirectDescription,
     value: settings.usbDirect,
     onChanged: (value) async {
       if (value && !await _confirmAudioVolume(context.l10n.usbVolumeWarning)) {
@@ -1729,7 +1919,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _usbDsdRow() => SettingsSwitchItem(
     icon: Icons.graphic_eq,
     title: context.l10n.usbDsdOverPcm,
-    subtitle: context.l10n.usbDsdOverPcmDescription,
+    subtitle: _phone
+        ? context.l10n.usbDsdOverPcmHint
+        : context.l10n.usbDsdOverPcmDescription,
     value: settings.usbDsdOverPcm,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setUsbDsdOverPcm(value),
@@ -1738,17 +1930,26 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _usbMaxRateRow() => SettingsItem(
     icon: Icons.speed_outlined,
     title: context.l10n.usbMaxSampleRate,
-    subtitle: [
+    subtitle: _notes(
       _usbRateLabel(settings.usbMaxSampleRate),
-      context.l10n.usbMaxSampleRateDescription,
-    ].join('\n\n'),
+      _usbRateLabel(settings.usbMaxSampleRate),
+      [
+        _phone
+            ? context.l10n.usbMaxSampleRateHint
+            : context.l10n.usbMaxSampleRateDescription,
+      ],
+    ),
     onTap: () => _showUsbMaxSampleRate(settings.usbMaxSampleRate),
   );
 
   Widget _usbDitherRow() => DitherTypeChoice(
     title: context.l10n.usbDitherType,
-    plainDescription: context.l10n.usbDitherPlainDescription,
-    highPassDescription: context.l10n.usbDitherHighPassDescription,
+    plainDescription: _phone
+        ? context.l10n.usbDitherPlainHint
+        : context.l10n.usbDitherPlainDescription,
+    highPassDescription: _phone
+        ? context.l10n.usbDitherHighPassHint
+        : context.l10n.usbDitherHighPassDescription,
     highPass: settings.usbDitherHighPass,
     showDivider: true,
     onChanged: ref.read(settingsProvider.notifier).setUsbDitherHighPass,
@@ -1757,7 +1958,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   Widget _usbFixedVolumeRow() => SettingsSwitchItem(
     icon: Icons.volume_up_outlined,
     title: context.l10n.usbFixedVolume,
-    subtitle: context.l10n.usbFixedVolumeDescription,
+    subtitle: _phone
+        ? context.l10n.usbFixedVolumeHint
+        : context.l10n.usbFixedVolumeDescription,
     value: settings.usbAllowFixedVolume,
     onChanged: (value) async {
       if (value &&
@@ -1768,6 +1971,28 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         ref.read(settingsProvider.notifier).setUsbAllowFixedVolume(value);
       }
     },
+  );
+
+  /// The DAC's own volume as a row like the others, for a phone.
+  Widget _usbHardwareVolumeItem() => ValueListenableBuilder<UsbVolumeState?>(
+    valueListenable: usbHardwareVolume,
+    builder: (context, volume, _) => SettingsItem(
+      icon: Icons.speaker_group_outlined,
+      title: context.l10n.usbHardwareVolume,
+      subtitle: volume == null
+          ? context.l10n.usbBitPerfectPending
+          : volume.available
+          ? [
+              '${volume.currentDb} dB',
+              if (volume.stepDb case final step?)
+                context.l10n.usbVolumeResolution(step.toString()),
+            ].join(' · ')
+          : context.l10n.usbVolumeUnavailable,
+      footer: volume?.available == true
+          ? PlayerVolumeControl(foreground: colorScheme.onSurface)
+          : null,
+      showChevron: false,
+    ),
   );
 
   Widget _usbHardwareVolumeRow() => ValueListenableBuilder<UsbVolumeState?>(
@@ -1803,7 +2028,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     icon: Icons.headphones_outlined,
     title: context.l10n.dapExclusive,
     titleTrailing: const BetaBadge(),
-    subtitle: context.l10n.dapExclusiveDescription,
+    subtitle: _phone
+        ? context.l10n.dapExclusiveHint
+        : context.l10n.dapExclusiveDescription,
     value: settings.dapExclusive,
     onChanged: (value) =>
         ref.read(settingsProvider.notifier).setDapExclusive(value),
@@ -1891,11 +2118,15 @@ class _HeadphoneResumeChoice extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
+    final phone = materialPhoneLayout(context);
     return SettingsSegmentedRow(
       icon: Icons.headphones_outlined,
       title: l10n.playbackOnHeadphonesConnected,
       description: switch (mode) {
+        'after_disconnect' when phone =>
+          l10n.playbackHeadphonesAfterDisconnectHint,
         'after_disconnect' => l10n.playbackResumeOnReconnectDescription,
+        'always' when phone => l10n.playbackHeadphonesAlwaysHint,
         'always' => l10n.playbackOnHeadphonesConnectedDescription,
         _ => l10n.playbackHeadphonesOffDescription,
       },
@@ -2111,17 +2342,20 @@ class _SpatialAudioItemState extends ConsumerState<_SpatialAudioItem>
           usb: usb,
           exclusiveOutput: settings.exclusiveOutput,
         );
+        final phone = materialPhoneLayout(context);
         return SettingsSwitchItem(
           icon: Icons.spatial_audio_outlined,
           title: context.l10n.spatialAudio,
           subtitle: [
-            context.l10n.spatialAudioDescription,
+            phone
+                ? context.l10n.spatialAudioHint
+                : context.l10n.spatialAudioDescription,
             // MediaPlayer reads its attributes as each song loads.
             if (widget.platform == SpatialAudioPlatform.android &&
                 !settings.media3Engine)
               context.l10n.spatialAudioNextSong,
             if (status != null) spatialAudioStatusLabel(context.l10n, status),
-          ].join('\n\n'),
+          ].join(phone ? '\n' : '\n\n'),
           value: settings.spatialAudio,
           onChanged: (value) =>
               ref.read(settingsProvider.notifier).setSpatialAudio(value),
