@@ -17,12 +17,44 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+
+/// Whether the calm Material phone look applies: the Material style on a
+/// touch device whose shorter side is a phone's.
+bool materialPhoneLayout(BuildContext context) =>
+    !context.isMornye &&
+    !isDesktopPlatform &&
+    MediaQuery.sizeOf(context).shortestSide < 600;
+
+/// Marks content drawn on a sheet's raised surface, where a group needs a
+/// stronger step than on the page to stand out.
+class SettingsGroupOnSheet extends InheritedWidget {
+  const SettingsGroupOnSheet({super.key, required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<SettingsGroupOnSheet>() != null;
+
+  @override
+  bool updateShouldNotify(SettingsGroupOnSheet oldWidget) => false;
+}
 
 /// The neutral grouped fill used in Settings, including AMOLED themes.
 Color settingsGroupColor(BuildContext context) {
   final colorScheme = Theme.of(context).colorScheme;
   if (context.isMornye) return colorScheme.surfaceContainer;
-  return Color.alphaBlend(settingsGroupOverlay(context), colorScheme.surface);
+  // On a phone page a dark group sits one quiet step above the neutral page
+  // (about surfaceContainer); sheets and pure black keep the stronger step.
+  final quiet =
+      Theme.of(context).brightness == Brightness.dark &&
+      colorScheme.surface != Colors.black &&
+      materialPhoneLayout(context) &&
+      !SettingsGroupOnSheet.of(context);
+  return Color.alphaBlend(
+    quiet
+        ? Colors.white.withValues(alpha: 0.05)
+        : settingsGroupOverlay(context),
+    colorScheme.surface,
+  );
 }
 
 /// The tint the Material [settingsGroupColor] lays over the page surface.
@@ -672,6 +704,10 @@ class SettingsItem extends StatelessWidget {
   /// that are not choices.
   final bool? selected;
 
+  /// Whether a tappable row without [trailing] shows the page arrow. Rows
+  /// that act at once (copy, add, toggle) pass false.
+  final bool showChevron;
+
   const SettingsItem({
     super.key,
     this.icon,
@@ -686,6 +722,7 @@ class SettingsItem extends StatelessWidget {
     this.onTap,
     this.showDivider = true,
     this.selected,
+    this.showChevron = true,
   });
 
   /// The desktop Mornye Settings form's row for this item: a radio button
@@ -756,6 +793,7 @@ class SettingsItem extends StatelessWidget {
     }
     final colorScheme = Theme.of(context).colorScheme;
     final showIcon = icon != null && (!context.isMornye || showIconInMornye);
+    final calmPhone = materialPhoneLayout(context);
 
     final content = Column(
       mainAxisSize: MainAxisSize.min,
@@ -817,8 +855,9 @@ class SettingsItem extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               subtitle!,
+                              // A Material phone keeps notes small, as Mornye.
                               style:
-                                  (context.isMornye
+                                  (context.isMornye || calmPhone
                                           ? Theme.of(
                                               context,
                                             ).textTheme.bodySmall
@@ -840,13 +879,14 @@ class SettingsItem extends StatelessWidget {
                     if (trailing != null) ...[
                       const SizedBox(width: 8),
                       trailing!,
-                    ] else if (onTap != null) ...[
+                    ] else if (onTap != null && showChevron) ...[
                       const SizedBox(width: 8),
                       AppIcon(
                         context.isMornye
                             ? CupertinoIcons.forward
                             : Icons.chevron_right,
-                        size: context.tokens.rowChevronSize,
+                        // A quieter arrow on a Material phone.
+                        size: calmPhone ? 20 : context.tokens.rowChevronSize,
                         color: colorScheme.onSurfaceVariant,
                       ),
                     ],
@@ -975,12 +1015,19 @@ class SettingsSwitchItem extends StatelessWidget {
                             const SizedBox(height: 2),
                             Text(
                               subtitle!,
-                              style: Theme.of(context).textTheme.bodyMedium
-                                  ?.copyWith(
-                                    color: isDisabled
-                                        ? colorScheme.outline
-                                        : colorScheme.onSurfaceVariant,
-                                  ),
+                              style:
+                                  (materialPhoneLayout(context)
+                                          ? Theme.of(
+                                              context,
+                                            ).textTheme.bodySmall
+                                          : Theme.of(
+                                              context,
+                                            ).textTheme.bodyMedium)
+                                      ?.copyWith(
+                                        color: isDisabled
+                                            ? colorScheme.outline
+                                            : colorScheme.onSurfaceVariant,
+                                      ),
                             ),
                           ],
                         ],
@@ -1028,6 +1075,8 @@ class SettingsSectionHeader extends StatelessWidget {
       );
     }
     final desktop = MornyeSettingsTheme.desktopList(context);
+    // Material labels are small, bold and neutral: the page keeps its one
+    // accent for controls.
     final label = Text(
       title,
       style: desktop
@@ -1037,10 +1086,10 @@ class SettingsSectionHeader extends StatelessWidget {
                     ? Theme.of(context).textTheme.bodyLarge
                     : Theme.of(context).textTheme.titleSmall)
                 ?.copyWith(
-                  color: context.isMornye
-                      ? Theme.of(context).colorScheme.onSurfaceVariant
-                      : Theme.of(context).colorScheme.primary,
-                  fontWeight: FontWeight.w600,
+                  color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  fontWeight: context.isMornye
+                      ? FontWeight.w600
+                      : FontWeight.w700,
                 ),
     );
     // Aligned with the row content of the groups below at any width.
