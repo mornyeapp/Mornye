@@ -13,6 +13,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
@@ -213,6 +214,14 @@ void main() {
         ),
       );
       expect(find.text('1.25x · +2'), findsOneWidget);
+      // The Material pill gives under a press.
+      expect(
+        find.ancestor(
+          of: find.byKey(const ValueKey('playback-tempo-badge')),
+          matching: find.byType(ExpressivePressable),
+        ),
+        mornye ? findsNothing : findsOneWidget,
+      );
       playbackTempoSupport.value = PlaybackTempoSupport.speedOnly;
       await tester.pump();
       expect(find.text('1.25x'), findsOneWidget);
