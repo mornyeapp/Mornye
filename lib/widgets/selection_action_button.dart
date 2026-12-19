@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -39,6 +40,18 @@ class SelectionActionGrid extends StatelessWidget {
   }
 }
 
+/// The group a selection action joins in the Material phone bar's More sheet.
+enum SelectionActionGroup { general, file, replayGain }
+
+/// A selection bar child that stands for actions built from providers, so
+/// the Material phone bar can lay them out itself.
+abstract interface class SelectionActionSource {
+  List<SelectionActionButton> selectionActions(
+    BuildContext context,
+    WidgetRef ref,
+  );
+}
+
 /// Icon+label pill used in selection-mode bottom bars, with the active theme's
 /// disabled tones and room for a two-line label.
 class SelectionActionButton extends StatelessWidget {
@@ -50,6 +63,9 @@ class SelectionActionButton extends StatelessWidget {
   /// Fills the button as the destructive action, such as delete.
   final bool destructive;
 
+  /// Where the Material phone bar's More sheet lists this action.
+  final SelectionActionGroup group;
+
   const SelectionActionButton({
     super.key,
     required this.icon,
@@ -57,6 +73,7 @@ class SelectionActionButton extends StatelessWidget {
     required this.onPressed,
     required this.colorScheme,
     this.destructive = false,
+    this.group = SelectionActionGroup.general,
   });
 
   @override

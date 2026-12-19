@@ -17,7 +17,8 @@ import 'package:mornye/providers/network_upload_provider.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
 
 /// Collection actions stay separate from actions that modify audio files.
-class LibrarySelectionPlaybackActions extends ConsumerWidget {
+class LibrarySelectionPlaybackActions extends ConsumerWidget
+    implements SelectionActionSource {
   const LibrarySelectionPlaybackActions({
     super.key,
     required this.items,
@@ -28,10 +29,13 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget {
   final VoidCallback onClose;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  List<SelectionActionButton> selectionActions(
+    BuildContext context,
+    WidgetRef ref,
+  ) {
     final colors = Theme.of(context).colorScheme;
     final showPlayer = ref.watch(playerUiEnabledProvider);
-    final actions = <Widget>[
+    final actions = <SelectionActionButton>[
       if (items.any((item) => networkOfflineOrigin(item) != null))
         SelectionActionButton(
           icon: Icons.download_for_offline_outlined,
@@ -98,12 +102,18 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget {
                 },
         ),
       // Copying songs to or from the paired computer (Mornye Link).
-      ...linkTransferSelectionActions(context, ref, items, onClose: onClose),
+      ...linkTransferSelectionActions(
+        context,
+        ref,
+        items,
+        onClose: onClose,
+      ).whereType<SelectionActionButton>(),
       if (hiResCheckableItems(items).isNotEmpty)
         SelectionActionButton(
           icon: Icons.verified_outlined,
           label: context.l10n.hiResBatchAction,
           colorScheme: colors,
+          group: SelectionActionGroup.file,
           onPressed: () {
             final root = Navigator.of(context, rootNavigator: true).context;
             onClose();
@@ -111,6 +121,12 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget {
           },
         ),
     ];
+    return actions;
+  }
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final actions = selectionActions(context, ref);
     return LayoutBuilder(
       builder: (context, constraints) => Padding(
         padding: const EdgeInsets.only(bottom: 12),

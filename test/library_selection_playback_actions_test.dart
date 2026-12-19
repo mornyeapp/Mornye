@@ -107,11 +107,16 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.takeException(), isNull);
         // The group name is a muted caption, not text in the button colour.
+        // The Material phone bar groups the file actions in its More sheet.
         final caption = find.text('Edit Metadata');
-        expect(
-          tester.widget<Text>(caption).style?.color,
-          Theme.of(tester.element(caption)).colorScheme.onSurfaceVariant,
-        );
+        if (mornye) {
+          expect(
+            tester.widget<Text>(caption).style?.color,
+            Theme.of(tester.element(caption)).colorScheme.onSurfaceVariant,
+          );
+        } else {
+          expect(caption, findsNothing);
+        }
         await tester.tap(find.text('Play next'));
         await tester.pumpAndSettle();
         expect(controller.enqueued, items.map((item) => item.id));

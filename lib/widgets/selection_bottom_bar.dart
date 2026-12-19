@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -15,8 +16,14 @@ import 'package:mornye/widgets/desktop/detail_header.dart'
     show desktopDetailBottomInset;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart'
+    show FloatingChrome, FloatingChromeSurface;
+import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/l10n/l10n.dart';
 
 /// Hosts selection bars above the shell navigation while keeping modal routes
@@ -43,6 +50,16 @@ class SelectionOverlayHost extends StatefulWidget {
   static double messageLiftOf(BuildContext context) =>
       _maybeOf(context)?._messageLift() ?? 0;
 
+  /// Height of the shell's bottom chrome (mini player and navigation bar)
+  /// a selection bar covers. Zero where no bottom bar is known.
+  static double chromeHeightOf(BuildContext context) {
+    final below = _maybeOf(
+      context,
+    )?.widget.bottomBarKey?.currentContext?.findRenderObject();
+    if (below is! RenderBox || !below.hasSize) return 0;
+    return below.size.height;
+  }
+
   @override
   State<SelectionOverlayHost> createState() => _SelectionOverlayHostState();
 }
@@ -55,6 +72,7 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
   double _messageLift() {
     // The owner is cleared at once; the bar's box lives one frame longer.
     if (_owner == null || _builder == null) return 0;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return 0;
     final bar = _barKey.currentContext?.findRenderObject();
     final below = widget.bottomBarKey?.currentContext?.findRenderObject();
     if (bar is! RenderBox || !bar.hasSize) return 0;
@@ -105,23 +123,29 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     // hidden toolbar intercepting taps during the modal transition. The stored
     // builder is kept so the selection returns if the modal is dismissed.
     final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
+    // A Material phone bar stays mounted, hidden, under its own More sheet,
+    // so the action picked there still runs with a live context.
+    final keepCovered = materialPhoneLayout(context);
     return Stack(
       fit: StackFit.expand,
       children: [
         widget.child,
-        if (routeIsCurrent && owner != null && builder != null)
+        if ((routeIsCurrent || keepCovered) && owner != null && builder != null)
           Positioned(
             left: 0,
             right: 0,
             bottom: 0,
             child: KeyedSubtree(
               key: _barKey,
-              child: KeyedSubtree(
-                key: ObjectKey(owner),
-                child: AnimatedSelectionBottomBar(
-                  child: Material(
-                    color: Colors.transparent,
-                    child: Builder(builder: builder),
+              child: Offstage(
+                offstage: !routeIsCurrent,
+                child: TickerMode(
+                  enabled: routeIsCurrent,
+                  child: KeyedSubtree(
+                    key: ObjectKey(owner),
+                    child: AnimatedSelectionBottomBar(
+                      child: _BarMaterial(child: Builder(builder: builder)),
+                    ),
                   ),
                 ),
               ),
@@ -175,10 +199,7 @@ class SelectionOverlayController {
         right: 0,
         bottom: 0,
         child: AnimatedSelectionBottomBar(
-          child: Material(
-            color: Colors.transparent,
-            child: _builder!(overlayContext),
-          ),
+          child: _BarMaterial(child: _builder!(overlayContext)),
         ),
       ),
     );
@@ -196,6 +217,20 @@ class SelectionOverlayController {
   /// Call from the host `State.dispose`; an entry left in the root overlay
   /// outlives the screen that created it.
   void dispose() => hide();
+}
+
+/// The transparent Material under a selection bar. On a Material phone it
+/// lets taps through where the bar draws nothing, as while it hides under
+/// its own More sheet.
+class _BarMaterial extends StatelessWidget {
+  const _BarMaterial({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => materialPhoneLayout(context)
+      ? Material(type: MaterialType.transparency, child: child)
+      : Material(color: Colors.transparent, child: child);
 }
 
 /// Entrance animation shared by selection bars mounted in the root overlay.
@@ -310,6 +345,18 @@ class SelectionBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (materialPhoneLayout(context)) {
+      final entries = _phoneBarEntries(context, children);
+      if (entries != null && entries.isNotEmpty) {
+        return _MaterialPhoneSelectionBar(
+          selectedCount: selectedCount,
+          allSelected: allSelected,
+          onClose: onClose,
+          onToggleSelectAll: onToggleSelectAll,
+          entries: entries,
+        );
+      }
+    }
     final tokens = context.tokens;
     final colorScheme = Theme.of(context).colorScheme;
 
@@ -567,6 +614,464 @@ class SelectionBottomBar extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The actions in [children] for the Material phone bar: each a
+/// [SelectionActionButton] or a [SelectionActionSource]. Null when a child
+/// is not one the bar can lay out, so the screen keeps the panel.
+List<Object>? _phoneBarEntries(BuildContext context, List<Widget> children) {
+  final entries = <Object>[];
+  bool walk(Widget? widget) => switch (widget) {
+    null || Text() => true,
+    SelectionActionButton() || SelectionActionSource() => () {
+      entries.add(widget);
+      return true;
+    }(),
+    DestructiveSelectionButton(
+      :final count,
+      :final colorScheme,
+      :final onPressed,
+      :final label,
+    ) =>
+      () {
+        entries.add(
+          SelectionActionButton(
+            icon: Icons.delete_outline,
+            label:
+                label ??
+                (count > 0
+                    ? context.l10n.downloadedAlbumDeleteCount(count)
+                    : context.l10n.downloadedAlbumSelectToDelete),
+            onPressed: count > 0 ? onPressed : null,
+            colorScheme: colorScheme,
+            destructive: true,
+          ),
+        );
+        return true;
+      }(),
+    SelectionActionGrid(:final children) ||
+    Flex(:final children) ||
+    Wrap(:final children) => children.every(walk),
+    SingleChildRenderObjectWidget(:final child) => walk(child),
+    ProxyWidget(:final child) => walk(child),
+    _ => false,
+  };
+  return children.every(walk) ? entries : null;
+}
+
+/// Actions the phone bar keeps in view, most used first: Play, Play next,
+/// Add to queue, Add to playlist.
+const _phoneBarRanks = [
+  Icons.play_arrow,
+  Icons.playlist_play,
+  Icons.queue_music,
+  Icons.playlist_add,
+];
+
+/// The Material phone's selection bar: one floating shape over the shell's
+/// chrome with close, the count and Select all, then the most used actions
+/// as a button group. Other actions open from More, grouped in a sheet.
+class _MaterialPhoneSelectionBar extends StatefulWidget {
+  const _MaterialPhoneSelectionBar({
+    required this.selectedCount,
+    required this.allSelected,
+    required this.onClose,
+    required this.onToggleSelectAll,
+    required this.entries,
+  });
+
+  final int selectedCount;
+  final bool allSelected;
+  final VoidCallback onClose;
+  final VoidCallback onToggleSelectAll;
+  final List<Object> entries;
+
+  @override
+  State<_MaterialPhoneSelectionBar> createState() =>
+      _MaterialPhoneSelectionBarState();
+}
+
+class _MaterialPhoneSelectionBarState
+    extends State<_MaterialPhoneSelectionBar> {
+  /// The faded band above the bar's solid backdrop.
+  static const _fade = 24.0;
+
+  bool _sheetOpen = false;
+
+  /// Drops a "(n)" that repeats the selection count, which the title shows.
+  String _plain(String label) {
+    final suffix = ' (${widget.selectedCount})';
+    return label.endsWith(suffix)
+        ? label.substring(0, label.length - suffix.length)
+        : label;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.entries.any((entry) => entry is SelectionActionSource)) {
+      return _build(context, widget.entries.cast<SelectionActionButton>());
+    }
+    return Consumer(
+      builder: (context, ref, _) => _build(context, [
+        for (final entry in widget.entries)
+          if (entry is SelectionActionSource)
+            ...entry.selectionActions(context, ref)
+          else
+            entry as SelectionActionButton,
+      ]),
+    );
+  }
+
+  Widget _build(BuildContext context, List<SelectionActionButton> actions) {
+    final regular = [
+      for (final action in actions)
+        if (!action.destructive) action,
+    ];
+    final destructive = [
+      for (final action in actions)
+        if (action.destructive) action,
+    ];
+    final List<SelectionActionButton> inBar;
+    final groups = <List<SelectionActionButton>>[];
+    if (actions.length <= 4) {
+      inBar = [...regular, ...destructive];
+    } else {
+      final ranked = [
+        for (final icon in _phoneBarRanks)
+          for (final action in regular)
+            if (action.icon == icon) action,
+      ];
+      inBar = (ranked.isEmpty ? regular : ranked).take(3).toList();
+      final rest = [
+        for (final action in regular)
+          if (!inBar.contains(action)) action,
+      ];
+      for (final group in SelectionActionGroup.values) {
+        groups.add([
+          for (final action in rest)
+            if (action.group == group) action,
+        ]);
+      }
+      groups
+        ..add(destructive)
+        ..removeWhere((group) => group.isEmpty);
+    }
+
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final l10n = context.l10n;
+    final header = LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          ExpressiveIconButton(
+            onPressed: widget.onClose,
+            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+            icon: const Icon(Icons.close),
+          ),
+          SizedBox(width: tokens.gapXs),
+          Expanded(
+            child: Semantics(
+              liveRegion: true,
+              child: Text(
+                l10n.selectionSelected(widget.selectedCount),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          ConstrainedBox(
+            constraints: BoxConstraints(maxWidth: constraints.maxWidth * 0.45),
+            child: ExpressiveButton(
+              text: true,
+              onPressed: widget.onToggleSelectAll,
+              child: Text(
+                widget.allSelected ? l10n.actionDeselect : l10n.actionSelectAll,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    final slots = [
+      for (final action in inBar)
+        (
+          icon: action.icon,
+          label: _plain(action.label),
+          onPressed: action.onPressed,
+          destructive: action.destructive,
+        ),
+      if (groups.isNotEmpty)
+        (
+          icon: Icons.more_horiz,
+          label: MaterialLocalizations.of(context).moreButtonTooltip,
+          onPressed: () => _openMore(groups),
+          destructive: false,
+        ),
+    ];
+    final actionRow = LayoutBuilder(
+      builder: (context, constraints) {
+        final spacing = tokens.gapSm;
+        // A lone action or a pair stays a button's width, centred.
+        final width = math.min(
+          112.0,
+          (constraints.maxWidth - spacing * (slots.length - 1)) / slots.length,
+        );
+        // Every label gets the tallest one's box so the pills line up, as
+        // measured at the width a pressed neighbour squeezes it to.
+        final labelStyle = DefaultTextStyle.of(
+          context,
+        ).style.merge(theme.textTheme.labelMedium);
+        var labelHeight = 0.0;
+        for (final slot in slots) {
+          final painter = TextPainter(
+            text: TextSpan(text: slot.label, style: labelStyle),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            textAlign: TextAlign.center,
+            maxLines: 2,
+            ellipsis: '\u2026',
+          )..layout(maxWidth: width * 0.85);
+          labelHeight = math.max(labelHeight, painter.height.ceilToDouble());
+          painter.dispose();
+        }
+        // A new set of slots starts at its widths rather than animating
+        // there, which would overflow the row on the way.
+        return ExpressiveButtonGroup(
+          key: ValueKey((slots.length, width)),
+          spacing: spacing,
+          slotWidth: width,
+          children: [
+            for (final slot in slots)
+              _PhoneBarAction(
+                icon: slot.icon,
+                label: slot.label,
+                onPressed: slot.onPressed,
+                destructive: slot.destructive,
+                width: width,
+                labelHeight: labelHeight,
+              ),
+          ],
+        );
+      },
+    );
+
+    final bar = FloatingChromeSurface(
+      borderRadius: BorderRadius.circular(tokens.radiusSheet),
+      blur: false,
+      child: MediaQuery.removePadding(
+        context: context,
+        removeBottom: true,
+        child: Padding(
+          padding: EdgeInsets.fromLTRB(
+            tokens.gapXs,
+            tokens.gapXs,
+            tokens.gapXs,
+            tokens.gapMd,
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              header,
+              SizedBox(height: tokens.gapXs),
+              Padding(
+                padding: EdgeInsets.symmetric(horizontal: tokens.gapSm),
+                child: actionRow,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    // The solid backdrop covers the shell's mini player and navigation bar,
+    // so one floating shape shows, and blocks taps on them. Where the bar
+    // sits in the root overlay, above every route, it hides under its own
+    // More sheet.
+    return IgnorePointer(
+      ignoring: _sheetOpen,
+      child: Opacity(
+        opacity: _sheetOpen ? 0 : 1,
+        child: Listener(
+          behavior: HitTestBehavior.opaque,
+          child: CustomPaint(
+            painter: _BackdropPainter(color: scheme.surface, fade: _fade),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: SelectionOverlayHost.chromeHeightOf(context) + _fade,
+              ),
+              child: Align(
+                alignment: Alignment.bottomCenter,
+                heightFactor: 1,
+                child: Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    FloatingChrome.sideMargin,
+                    _fade,
+                    FloatingChrome.sideMargin,
+                    FloatingChrome.bottomMargin +
+                        MediaQuery.viewPaddingOf(context).bottom,
+                  ),
+                  child: bar,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _openMore(List<List<SelectionActionButton>> groups) async {
+    final scheme = Theme.of(context).colorScheme;
+    setState(() => _sheetOpen = true);
+    final picked = await showAppBottomSheet<VoidCallback>(
+      context: context,
+      useRootNavigator: true,
+      title: context.l10n.selectionSelected(widget.selectedCount),
+      builder: (sheetContext) => SingleChildScrollView(
+        padding: EdgeInsets.only(bottom: sheetContext.tokens.gapLg),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (index, group) in groups.indexed) ...[
+              if (index > 0) SizedBox(height: sheetContext.tokens.gapSm),
+              AppSheetOptions(
+                children: [
+                  for (final action in group)
+                    () {
+                      final onPressed = action.onPressed;
+                      final danger = action.destructive && onPressed != null;
+                      return AppSheetOption(
+                        leading: Icon(
+                          action.icon,
+                          color: danger ? scheme.error : null,
+                        ),
+                        title: Text(
+                          _plain(action.label),
+                          style: danger ? TextStyle(color: scheme.error) : null,
+                        ),
+                        enabled: onPressed != null,
+                        onTap: onPressed == null
+                            ? null
+                            : () => Navigator.pop(sheetContext, onPressed),
+                      );
+                    }(),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    setState(() => _sheetOpen = false);
+    picked?.call();
+  }
+}
+
+/// One action of the phone bar: a tonal pill with the icon over a short
+/// label, which takes taps too. A pressed pill widens in its group.
+class _PhoneBarAction extends StatelessWidget {
+  const _PhoneBarAction({
+    required this.icon,
+    required this.label,
+    required this.onPressed,
+    required this.destructive,
+    required this.width,
+    required this.labelHeight,
+  });
+
+  final IconData icon;
+  final String label;
+  final VoidCallback? onPressed;
+  final bool destructive;
+  final double width;
+  final double labelHeight;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final slot = ExpressiveButtonGroupSlot.widthOf(context) ?? width;
+    final enabled = onPressed != null;
+    return SizedBox(
+      width: slot,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          ExpressiveIconButton(
+            icon: Icon(icon),
+            tooltip: label,
+            onPressed: onPressed,
+            width: slot,
+            foregroundColor: destructive
+                ? scheme.onErrorContainer
+                : scheme.onSecondaryContainer,
+            backgroundColor: destructive
+                ? scheme.errorContainer
+                : scheme.secondaryContainer,
+          ),
+          SizedBox(height: context.tokens.gapXs),
+          // The button already carries the label for screen readers.
+          ExcludeSemantics(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: onPressed,
+              child: SizedBox(
+                width: slot,
+                height: labelHeight,
+                child: Text(
+                  label,
+                  textAlign: TextAlign.center,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: !enabled
+                        ? scheme.onSurface.withValues(alpha: 0.38)
+                        : destructive
+                        ? scheme.error
+                        : scheme.onSurface,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Fades the page into [color] over the top [fade] pixels, solid below.
+class _BackdropPainter extends CustomPainter {
+  const _BackdropPainter({required this.color, required this.fade});
+
+  final Color color;
+  final double fade;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (size.isEmpty) return;
+    final rect = Offset.zero & size;
+    canvas.drawRect(
+      rect,
+      Paint()
+        ..shader = LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [color.withValues(alpha: 0), color],
+          stops: [0, (fade / size.height).clamp(0.0, 1.0)],
+        ).createShader(rect),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BackdropPainter oldDelegate) =>
+      oldDelegate.color != color || oldDelegate.fade != fade;
 }
 
 /// Keeps selection alive when the actions are tucked away. One downward
