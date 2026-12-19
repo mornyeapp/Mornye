@@ -1303,10 +1303,18 @@ void main() {
         expect(
           fill,
           blur
-              ? app.surfaceContainerHigh.withValues(alpha: 0.92)
+              ? app.surfaceContainerHigh.withValues(
+                  alpha: FloatingChromeSurface.frostedOpacity,
+                )
               : app.surfaceContainerHigh,
         );
       }
+      // Frosted shapes need the page behind them, so the scrim follows.
+      expect(
+        tester.widget<FloatingChrome>(find.byType(FloatingChrome)).blur,
+        blur,
+      );
+      expect(FloatingChromeSurface.frostedOpacity, lessThan(0.8));
       // Two shapes 12 dp from the sides with an 8 dp gap between them.
       final card = tester.getRect(
         find.descendant(of: mini, matching: find.byType(FloatingChromeSurface)),

@@ -1825,6 +1825,7 @@ class _MainShellState extends ConsumerState<MainShell>
         systemNavigationBarContrastEnforced: false,
       ),
       child: FloatingChrome(
+        blur: blur,
         child: RepaintBoundary(
           child: Column(
             mainAxisSize: MainAxisSize.min,
