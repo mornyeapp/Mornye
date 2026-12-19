@@ -291,6 +291,7 @@ fn native_encoding(device: &Device, a: &Alternate) -> Option<&'static str> {
         (0x16d0, 0x071a, 2, 0x0199) => Some("dsd_le"),
         (0x16d0, 0x071a, 2, 0x019b | 0x0203) => Some("dsd_be"),
         (0x2772, 0x0230, 2, _) | (0x20b1, 0x3089, 2, _) => Some("dsd_be"),
+        (0x2fc6, 0xf082, 4, _) => Some("dsd_be"),
         _ => None,
     }
 }
@@ -657,6 +658,38 @@ mod tests {
         );
         d.revision = 0x100;
         assert!(formats(&d, 2822400, 2, 1, true, false).is_empty());
+    }
+    #[test]
+    fn ifi_uno_native_dsd_uses_its_dsd_alternate() {
+        let a = Alternate {
+            uac2: true,
+            alternate: 4,
+            clock: 1,
+            channels: 2,
+            subslot: 4,
+            bits: 32,
+            pcm: false,
+            ..Default::default()
+        };
+        let d = Device {
+            vendor: 0x2fc6,
+            product: 0xf082,
+            revision: 0x0201,
+            alternates: vec![a],
+        };
+        assert_eq!(
+            formats(&d, 11289600, 2, 1, true, false)[0].1.encoding,
+            "dsd_be"
+        );
+        let wrong_alternate = Alternate {
+            alternate: 2,
+            ..d.alternates[0].clone()
+        };
+        let d = Device {
+            alternates: vec![wrong_alternate],
+            ..d
+        };
+        assert!(formats(&d, 11289600, 2, 1, true, false).is_empty());
     }
     fn range_reply(count: u16, ranges: &[(u32, u32, u32)]) -> Vec<u8> {
         let mut reply = count.to_le_bytes().to_vec();
