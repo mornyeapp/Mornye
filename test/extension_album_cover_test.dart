@@ -20,6 +20,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/animation_utils.dart' show SkeletonCrossfade;
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -225,6 +226,21 @@ void main() {
         await tester.pump();
         await tester.pump();
         expect(find.byType(AlbumScreen), findsOneWidget);
+        // A Material phone dissolves the album over the loading page, whose
+        // cover sits in the same place; Mornye switches at once.
+        expect(
+          find.byType(SkeletonCrossfade),
+          mornye ? findsNothing : findsOneWidget,
+        );
+        expect(preview, findsWidgets);
+        expect(tester.getRect(preview.last), area);
+        await _checkCover(tester, area.center);
+        if (!mornye) {
+          for (var frame = 0; frame < 20; frame++) {
+            await tester.pump(const Duration(milliseconds: 16));
+            await _checkCover(tester, area.center);
+          }
+        }
         expect(titleBone, findsNothing);
         expect(find.text('Example Album'), findsWidgets);
         expect(preview, findsWidgets);
