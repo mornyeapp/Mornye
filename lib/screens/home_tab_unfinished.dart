@@ -356,21 +356,24 @@ class _HomeIncompleteAlbumRow extends StatelessWidget {
 
   final LibraryBrowseEntry album;
 
-  static const _coverSize = 48.0;
-
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(context.tokens.radiusThumb);
+    // A phone takes the Library's 52dp row cover at radius 10.
+    final phone = materialPhoneLayout(context);
+    final coverSize = phone ? materialRowCoverSize : 48.0;
+    final radius = BorderRadius.circular(
+      phone ? materialRowCoverRadius : context.tokens.radiusThumb,
+    );
     final progress = _homeIncompleteAlbumProgress(l10n, album);
-    final cacheWidth = (_coverSize * MediaQuery.devicePixelRatioOf(context))
+    final cacheWidth = (coverSize * MediaQuery.devicePixelRatioOf(context))
         .round();
     return ListTile(
       leading: ClipRRect(
         borderRadius: radius,
         child: SizedBox.square(
-          dimension: _coverSize,
+          dimension: coverSize,
           child: album.source == 'local'
               ? LocalLibraryArtworkBuilder(
                   coverPath: album.cover,
@@ -385,8 +388,8 @@ class _HomeIncompleteAlbumRow extends StatelessWidget {
               : _DownloadedOrRemoteCover(
                   downloadedFilePath: album.samplePath,
                   imageUrl: album.cover,
-                  width: _coverSize,
-                  height: _coverSize,
+                  width: coverSize,
+                  height: coverSize,
                   borderRadius: BorderRadius.zero,
                   fallbackIcon: Icons.album_outlined,
                   fallbackIconSize: 20,
