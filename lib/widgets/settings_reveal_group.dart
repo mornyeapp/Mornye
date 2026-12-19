@@ -16,29 +16,43 @@ String? settingsRowLabel(Widget row) => switch (row) {
   SettingsSwitchItem(:final title) => title,
   SettingsSegmentedRow(:final title) => title,
   SettingsSearchTarget(:final label) => label,
-  SettingsReveal(:final child) => settingsRowLabel(child),
+  SettingsReveal(:final label, :final child) =>
+    label ?? settingsRowLabel(child),
   KeyedSubtree(:final child) => settingsRowLabel(child),
   _ => null,
 };
 
 /// A row that only matters while [visible], such as an option of a switch
 /// that is off. In a [SettingsRevealGroup] it joins the run in place with
-/// motion; elsewhere it grows and shrinks on its own.
+/// motion; elsewhere it grows and shrinks on its own. A Settings search that
+/// lands on it shows it anyway, as the page did before it hid.
 class SettingsReveal extends StatefulWidget {
-  const SettingsReveal({super.key, required this.visible, required this.child});
+  const SettingsReveal({
+    super.key,
+    required this.visible,
+    this.label,
+    required this.child,
+  });
 
   final bool visible;
+
+  /// The search label of a custom [child] that [settingsRowLabel] cannot read.
+  final String? label;
   final Widget child;
 
   @override
   State<SettingsReveal> createState() => _SettingsRevealState();
 }
 
+bool _shows(SettingsReveal row, String? target) =>
+    row.visible || (target != null && settingsRowLabel(row) == target);
+
 class _SettingsRevealState extends State<SettingsReveal>
     with SingleTickerProviderStateMixin {
+  late final String? _target = settingsSearchTargetOf(context);
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    value: widget.visible ? 1 : 0,
+    value: _shows(widget, _target) ? 1 : 0,
   )..addStatusListener(_settled);
 
   void _settled(AnimationStatus status) {
@@ -48,8 +62,9 @@ class _SettingsRevealState extends State<SettingsReveal>
   @override
   void didUpdateWidget(SettingsReveal oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.visible != widget.visible) {
-      _animate(_controller, context, widget.visible);
+    final visible = _shows(widget, _target);
+    if (_shows(oldWidget, _target) != visible) {
+      _animate(_controller, context, visible);
     }
   }
 
@@ -61,7 +76,7 @@ class _SettingsRevealState extends State<SettingsReveal>
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.visible && _controller.isDismissed) {
+    if (!_shows(widget, _target) && _controller.isDismissed) {
       return const SizedBox.shrink();
     }
     return _RevealTransition(animation: _controller, child: widget.child);
@@ -76,16 +91,14 @@ void _animate(
   bool visible,
 ) {
   final motion = AppMotion.surface(context);
-  final target = visible ? 1.0 : 0.0;
   if (motion.duration == Duration.zero) {
-    controller.value = target;
-    return;
+    controller.value = visible ? 1 : 0;
+  } else if (visible) {
+    controller.animateTo(1, duration: motion.duration, curve: motion.curve);
+  } else {
+    // Backwards, so the controller ends dismissed and the row leaves.
+    controller.animateBack(0, duration: motion.duration, curve: motion.leaving);
   }
-  controller.animateTo(
-    target,
-    duration: motion.duration,
-    curve: visible ? motion.curve : motion.leaving,
-  );
 }
 
 class _RevealTransition extends StatelessWidget {
@@ -99,14 +112,18 @@ class _RevealTransition extends StatelessWidget {
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: animation,
     child: child,
-    builder: (context, child) => ClipRect(
-      clipBehavior: animation.value < 1 ? Clip.hardEdge : Clip.none,
-      child: Align(
-        alignment: Alignment.topCenter,
-        heightFactor: animation.value,
-        child: Opacity(opacity: animation.value, child: child),
-      ),
-    ),
+    builder: (context, child) {
+      // A spring can pass its ends; the row never grows past its height.
+      final shown = animation.value.clamp(0.0, 1.0);
+      return ClipRect(
+        clipBehavior: shown < 1 ? Clip.hardEdge : Clip.none,
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: shown,
+          child: Opacity(opacity: shown, child: child),
+        ),
+      );
+    },
   );
 }
 
@@ -141,14 +158,17 @@ class SettingsRevealGroup extends StatefulWidget {
 class _SettingsRevealGroupState extends State<SettingsRevealGroup>
     with TickerProviderStateMixin {
   final _controllers = <Object, AnimationController>{};
+  late final String? _target = settingsSearchTargetOf(context);
   late bool _advancedOpen = _searchOpensAdvanced();
 
   bool _searchOpensAdvanced() {
-    final target = settingsSearchTargetOf(context);
+    final target = _target;
     if (target == null) return false;
     return widget.advancedLabels.contains(target) ||
         widget.advanced.any((row) => settingsRowLabel(row) == target);
   }
+
+  bool _applies(Widget row) => row is! SettingsReveal || _shows(row, _target);
 
   /// Every row with a stable identity and whether it shows now.
   List<({Object id, Widget child, bool visible})> _entries() => [
@@ -156,13 +176,13 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
       (
         id: row.key ?? ('row', index),
         child: row is SettingsReveal ? row.child : row,
-        visible: row is! SettingsReveal || row.visible,
+        visible: _applies(row),
       ),
     for (final (index, row) in widget.advanced.indexed)
       (
         id: row.key ?? ('advanced', index),
         child: row is SettingsReveal ? row.child : row,
-        visible: _advancedOpen && (row is! SettingsReveal || row.visible),
+        visible: _advancedOpen && _applies(row),
       ),
   ];
 
@@ -227,9 +247,7 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
         _AdvancedRow(
           key: const ValueKey('settings-advanced'),
           open: _advancedOpen,
-          hidden: widget.advanced
-              .where((row) => row is! SettingsReveal || row.visible)
-              .length,
+          hidden: widget.advanced.where(_applies).length,
           onTap: _toggleAdvanced,
         ),
       );

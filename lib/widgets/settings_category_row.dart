@@ -1,41 +1,12 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 
-/// The icon of a Settings category on a phone: a glyph on a soft tonal
-/// disc, the same quiet fill for every category.
-class SettingsCategoryBadge extends StatelessWidget {
-  const SettingsCategoryBadge({super.key, required this.icon, this.size = 40});
-
-  final IconData icon;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: Container(
-        width: size,
-        height: size,
-        decoration: BoxDecoration(
-          color: colorScheme.secondaryContainer,
-          shape: BoxShape.circle,
-        ),
-        alignment: Alignment.center,
-        child: AppIcon.adaptive(
-          icon,
-          size: size * 0.55,
-          color: colorScheme.onSecondaryContainer,
-        ),
-      ),
-    );
-  }
-}
-
-/// A row that opens a Settings page on a phone: the category badge, the
-/// title and one plain line about what is inside.
+/// A row that opens a Settings page on a phone: the shared round badge,
+/// the title and one plain line about what is inside.
 class SettingsCategoryRow extends StatelessWidget {
   const SettingsCategoryRow({
     super.key,
@@ -73,7 +44,7 @@ class SettingsCategoryRow extends StatelessWidget {
           ),
           child: Row(
             children: [
-              SettingsCategoryBadge(icon: icon),
+              StateBadge(icon: icon, size: StateBadge.inlineSize),
               SizedBox(width: tokens.gapLg),
               Expanded(
                 child: Column(

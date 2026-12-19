@@ -66,8 +66,9 @@ class _LerpTween<T> extends Tween<T> {
 
   final T Function(T a, T b, double t) mix;
 
+  // A spring passes its end; a drawing stops there instead.
   @override
-  T lerp(double t) => mix(begin as T, end as T, t);
+  T lerp(double t) => mix(begin as T, end as T, t.clamp(0.0, 1.0));
 }
 
 /// What happens between two songs: a pause, a seamless join, or a blend
