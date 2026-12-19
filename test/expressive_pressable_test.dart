@@ -435,18 +435,24 @@ void main() {
       expect(drawnScale(tester, 200), 1);
     });
 
-    testWidgets('a scroll that takes the finger early springs straight back '
-        'and never goes deeper', (tester) async {
+    testWidgets('a scroll that takes the finger in its first frames finds it '
+        'under a third pressed, and it springs straight back', (tester) async {
       await pumpTracked(tester, scrolls: true);
       final gesture = await tester.startGesture(
         tester.getCenter(find.byKey(_box)),
       );
       await tester.pump();
-      await tester.pump(const Duration(milliseconds: 16));
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
       await gesture.moveBy(const Offset(0, -40));
       await tester.pump();
       final atScroll = drawnScale(tester, 200);
       expect(atScroll, lessThan(1));
+      expect(
+        200 * (1 - atScroll),
+        lessThan(ExpressivePressable.defaultPressedGive / 3),
+      );
       var low = atScroll;
       for (var i = 0; i < 40; i++) {
         await tester.pump(const Duration(milliseconds: 8));

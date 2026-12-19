@@ -56,6 +56,11 @@ double _drawnScale(WidgetTester tester, Finder finder) {
   return tester.getRect(finder).width / box.size.width;
 }
 
+/// How many dp the drawn width of [finder] gives.
+double _give(WidgetTester tester, Finder finder) =>
+    tester.renderObject<RenderBox>(finder).size.width -
+    tester.getRect(finder).width;
+
 Future<TestGesture> _hold(WidgetTester tester, Finder finder) async {
   final gesture = await tester.startGesture(tester.getCenter(finder));
   await tester.pump(kPressTimeout);
@@ -330,8 +335,16 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
-      // Well inside the tap delay, the box already gives.
-      expect(_drawnScale(tester, box('row 1')), lessThan(0.995));
+      // Well inside the tap delay the box already gives, gently, as a
+      // scroll may still take the finger: under a third of the full give.
+      expect(_give(tester, box('row 1')), inInclusiveRange(0.5, 2));
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(
+        _give(tester, box('row 1')),
+        closeTo(ExpressivePressable.defaultPressedGive, 0.3),
+      );
       await gesture.moveBy(const Offset(0, -60));
       await tester.pumpAndSettle();
       expect(_drawnScale(tester, box('row 1')), 1);
@@ -683,7 +696,7 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 40));
-      expect(_drawnScale(tester, face()), lessThan(0.995));
+      expect(_give(tester, face()), inInclusiveRange(0.5, 2));
       await gesture.up();
       await tester.pumpAndSettle();
     });

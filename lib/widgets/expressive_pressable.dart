@@ -287,6 +287,13 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   AnimationController? _controller;
   final _press = ProxyAnimation(kAlwaysDismissedAnimation);
 
+  /// How deep a touch in a scroll view presses before [_scrollWindow] has
+  /// passed, so a scroll that starts on the surface stays calm.
+  static const _tentativeDepth = 0.5;
+
+  /// About three frames: a scroll has taken the finger by then.
+  static const _scrollWindow = Duration(milliseconds: 50);
+
   /// Pressed by whichever report came first: a finger or the ink.
   bool _pressed = false;
 
@@ -298,6 +305,10 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   bool _slid = false;
   bool? _lifted;
 
+  /// Whether a scroll view around the surface can take a finger from it.
+  bool _inScroll = false;
+  Timer? _window;
+
   bool _moves(BuildContext context) =>
       !MediaQuery.disableAnimationsOf(context) &&
       materialRefreshedLayout(context);
@@ -305,9 +316,11 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _inScroll = Scrollable.maybeOf(context) != null;
     final controller = _controller;
     if (controller != null && !_moves(context)) {
       _pressed = false;
+      _window?.cancel();
       controller.value = 0;
     }
   }
@@ -318,6 +331,8 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     // cannot press again in the same turn.
     if (pressed == _pressed || (pressed && _releasing)) return;
     _pressed = pressed;
+    _window?.cancel();
+    _window = null;
     if (!pressed) {
       _releasing = true;
       scheduleMicrotask(_release);
@@ -327,6 +342,21 @@ class _ExpressivePressableState extends State<ExpressivePressable>
       vsync: this,
     );
     _press.parent = controller;
+    if (!_inScroll) {
+      _springTo(controller, 1, _inSpring, controller.velocity);
+      return;
+    }
+    // In a scroll view the first frames go half as deep; a finger still
+    // there after the window, or a mouse, presses all the way.
+    _springTo(controller, _tentativeDepth, _inSpring, controller.velocity);
+    _window = Timer(_scrollWindow, _pressFully);
+  }
+
+  void _pressFully() {
+    _window?.cancel();
+    _window = null;
+    final controller = _controller;
+    if (!mounted || !_pressed || controller == null) return;
     _springTo(controller, 1, _inSpring, controller.velocity);
   }
 
@@ -353,6 +383,10 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     _fingers[event.pointer] = event.position;
     _slid = false;
     _lifted = null;
+    // A mouse cannot scroll by dragging, so its click needs no window.
+    if (event.kind == PointerDeviceKind.mouse && _window != null) {
+      _pressFully();
+    }
   }
 
   void _fingerMove(PointerMoveEvent event) {
@@ -397,6 +431,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
 
   @override
   void dispose() {
+    _window?.cancel();
     _controller?.dispose();
     super.dispose();
   }
