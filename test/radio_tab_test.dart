@@ -5,6 +5,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -16,7 +17,7 @@ Widget _page(String name, {List<Widget> buttons = const [], Widget? search}) =>
     Builder(
       builder: (context) => CustomScrollView(
         slivers: [
-          ?radioTabHeader(context, buttons: buttons, search: search),
+          ...radioTabHeader(context, buttons: buttons, search: search),
           SliverList.builder(
             itemCount: 30,
             itemBuilder: (_, index) => ListTile(title: Text('$name $index')),
@@ -365,14 +366,132 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a larger Material screen keeps the primary tabs', (
+  testWidgets('a Material tablet switches with the same pills and swipes', (
     tester,
   ) async {
+    await _pump(tester, mornye: false);
+    tester.view.physicalSize = const Size(1000, 900);
+    await tester.pumpAndSettle();
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(LibraryPill), findsNWidgets(3));
+    await tester.fling(find.text('station 2'), const Offset(-400, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(radioTabPage.value, RadioTabPage.podcasts);
+    expect(
+      tester
+          .widget<LibraryPill>(find.byKey(const ValueKey('radio-page-pill-1')))
+          .selected,
+      isTrue,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a television keeps the primary tabs', (tester) async {
+    debugAndroidTvOverride = true;
+    addTearDown(() => debugAndroidTvOverride = null);
     await _pump(tester, mornye: false);
     tester.view.physicalSize = const Size(1000, 900);
     await tester.pumpAndSettle();
     expect(find.byType(TabBar), findsOneWidget);
     expect(find.byType(LibraryPill), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material computer leads each page with one row: the pills, '
+      'then the search and the buttons at its end', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    const add = Key('add');
+    const search = Key('search');
+    final created = <String>[];
+    final l10n = await _pump(
+      tester,
+      mornye: false,
+      pages: [
+        _page(
+          'station',
+          buttons: [
+            IconButton(
+              key: add,
+              tooltip: 'Add',
+              icon: const Icon(Icons.add),
+              onPressed: () {},
+            ),
+          ],
+          search: const SizedBox(key: search, height: 36),
+        ),
+        _CountedPage('show', created),
+        _CountedPage('book', created),
+      ],
+    );
+    tester.view.physicalSize = const Size(1200, 900);
+    await tester.pumpAndSettle();
+    expect(find.byType(TabBar), findsNothing);
+    expect(find.byType(MornyeSegmentedControl), findsNothing);
+    final title = tester.getRect(find.text(l10n.navRadio));
+    final first = tester.getRect(
+      find.byKey(const ValueKey('radio-page-pill-0')),
+    );
+    final field = tester.getRect(find.byKey(search));
+    final button = tester.getRect(find.byKey(add));
+    // Under the title, the pills from the start and the tools at the end.
+    expect(first.top, greaterThan(title.bottom));
+    expect(first.left, lessThan(title.left));
+    expect(field.width, 320);
+    expect(field.right, lessThan(button.left));
+    expect(button.right, greaterThan(1200 - 80));
+    expect(field.center.dy, closeTo(first.center.dy, 1));
+
+    // A pill swaps the page at once, which fades in and is kept after.
+    await tester.tap(find.text(l10n.libraryPodcasts));
+    await tester.pump();
+    expect(radioTabPage.value, RadioTabPage.podcasts);
+    final fade = tester.widget<FadeTransition>(
+      find
+          .ancestor(
+            of: find.text('show 0'),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    );
+    expect(fade.opacity.value, lessThan(1));
+    await tester.pumpAndSettle();
+    expect(find.text('show 0'), findsOneWidget);
+    expect(find.text('station 0'), findsNothing);
+    await tester.tap(find.text(l10n.libraryLiveRadio));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.libraryPodcasts));
+    await tester.pumpAndSettle();
+    expect(created, ['show']);
+    // A swipe does not change the page on a computer.
+    await tester.fling(find.text('show 2'), const Offset(-300, 0), 1000);
+    await tester.pumpAndSettle();
+    expect(radioTabPage.value, RadioTabPage.podcasts);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('reduced motion swaps a Material computer page without a fade', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.platformDispatcher.accessibilityFeaturesTestValue =
+        const FakeAccessibilityFeatures(disableAnimations: true);
+    addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
+    final l10n = await _pump(tester, mornye: false);
+    tester.view.physicalSize = const Size(1200, 900);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(l10n.libraryPodcasts));
+    await tester.pump();
+    final fade = tester.widget<FadeTransition>(
+      find
+          .ancestor(
+            of: find.text('show 0'),
+            matching: find.byType(FadeTransition),
+          )
+          .first,
+    );
+    expect(fade.opacity.value, 1);
+    expect(tester.hasRunningAnimations, isFalse);
   });
 }

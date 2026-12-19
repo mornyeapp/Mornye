@@ -17,8 +17,11 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton;
+import 'package:mornye/widgets/desktop/hover_play_button.dart'
+    show DesktopCoverHover;
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialWideLayout;
 import 'package:mornye/widgets/track_card.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -192,13 +195,34 @@ class RadioStationTile extends ConsumerWidget {
               ),
       );
     }
+    void play() => playOrToggleRadioStation(
+      context,
+      ref,
+      station,
+      among: among,
+      current: playback.isCurrent,
+    );
+    final artwork = RadioStationArtwork(
+      station: station,
+      size: mediaRowCoverSize(context),
+      borderRadius: mediaRowCoverRadius(context),
+    );
     return TrackCard(
       style: mediaRowStyle(context),
-      leading: RadioStationArtwork(
-        station: station,
-        size: mediaRowCoverSize(context),
-        borderRadius: mediaRowCoverRadius(context),
-      ),
+      // A Material computer's pointer finds Play over the cover, as on the
+      // song rows.
+      leading: materialWideLayout(context) && isDesktopPlatform && !editing
+          ? Stack(
+              children: [
+                artwork,
+                DesktopCoverHover(
+                  borderRadius: mediaRowCoverRadius(context),
+                  playTooltip: l10n.tooltipPlay,
+                  onPlay: playback.isCurrent ? null : play,
+                ),
+              ],
+            )
+          : artwork,
       leadingArtwork: true,
       leadingRadius: mediaRowCoverRadius(context),
       title: station.name,
@@ -219,15 +243,7 @@ class RadioStationTile extends ConsumerWidget {
             ),
             onPressed: () => toggleRadioFavorite(context, ref, station),
           ),
-      onTap: editing
-          ? null
-          : () => playOrToggleRadioStation(
-              context,
-              ref,
-              station,
-              among: among,
-              current: playback.isCurrent,
-            ),
+      onTap: editing ? null : play,
       onLongPress: editing
           ? null
           : () => showRadioStationMenu(

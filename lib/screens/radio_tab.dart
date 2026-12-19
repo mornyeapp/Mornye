@@ -1,19 +1,20 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/audiobooks/audiobook_widgets.dart';
 import 'package:mornye/widgets/audiobooks/audiobooks_view.dart';
-import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/podcasts/podcasts_view.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// The pages of the Radio tab, in the order its switcher lists them.
 enum RadioTabPage { stations, podcasts, audiobooks }
@@ -34,9 +35,9 @@ IconData radioTabPageIcon(RadioTabPage page, {required bool mornye}) =>
 /// The page the Radio tab shows. A link that opens a show sets it first.
 final radioTabPage = ValueNotifier<RadioTabPage>(RadioTabPage.stations);
 
-/// Live radio, podcasts and audiobooks under one destination. A Material
-/// phone switches them with pills, a larger Material screen with primary
-/// tabs, Mornye with a segmented control; a sideways swipe works in all.
+/// Live radio, podcasts and audiobooks under one destination. Material
+/// switches them with pills (a television with primary tabs), Mornye with a
+/// segmented control; a sideways swipe works on phones and tablets.
 class RadioTab extends StatefulWidget {
   const RadioTab({super.key, this.pages});
 
@@ -72,8 +73,9 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
     final controller = _controller = TabController(
       length: RadioTabPage.values.length,
       initialIndex: radioTabPage.value.index,
-      // A tapped segment swaps its page at once; Material tabs slide.
-      animationDuration: mornye ? Duration.zero : null,
+      // A tapped segment or a computer's pill swaps its page at once; the
+      // pages of Material phones and tablets slide.
+      animationDuration: mornye || isDesktopPlatform ? Duration.zero : null,
       vsync: this,
     )..addListener(_followController);
     controller.animation!.addListener(_followSwipe);
@@ -95,7 +97,7 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
     final controller = _controller!;
     if (controller.indexIsChanging) return;
     radioTabPage.value = RadioTabPage.values[controller.index];
-    if (_mornye ?? false) setState(() {});
+    if ((_mornye ?? false) || isDesktopPlatform) setState(() {});
   }
 
   void _followSwipe() {
@@ -130,16 +132,20 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
           PodcastsView(showHeader: false),
           AudiobooksView(showHeader: false),
         ];
-    // A Mornye computer's pages each lead with one toolbar: the switcher,
-    // then the page's own buttons and search, as a Library section's.
-    if (mornye && isDesktopPlatform) {
+    // A computer's pages each lead with one toolbar: the switcher, then the
+    // page's own buttons and search, as a Library section's.
+    if (isDesktopPlatform) {
       return Scaffold(
         body: RadioTabScope(
           labels: labels,
           selected: controller.index,
           onSelected: (index) =>
               radioTabPage.value = RadioTabPage.values[index],
-          child: _DesktopPages(index: controller.index, pages: pages),
+          child: _DesktopPages(
+            index: controller.index,
+            pages: pages,
+            fade: !mornye,
+          ),
         ),
       );
     }
@@ -157,8 +163,8 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                   ? const HomeProfileButton()
                   : null,
             ),
-            if (materialPhoneLayout(context))
-              SliverToBoxAdapter(child: _phonePills(controller, labels, inset))
+            if (materialRefreshedLayout(context))
+              SliverToBoxAdapter(child: _pills(controller, labels, inset))
             else
               SliverToBoxAdapter(
                 child: Padding(
@@ -207,13 +213,9 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
     );
   }
 
-  /// A Material phone switches the pages with the Library's pills, whose
-  /// fill follows a swipe between them.
-  Widget _phonePills(
-    TabController controller,
-    List<String> labels,
-    double inset,
-  ) {
+  /// Material switches the pages with the Library's pills, whose fill
+  /// follows a swipe between them.
+  Widget _pills(TabController controller, List<String> labels, double inset) {
     final animation = controller.animation!;
     return SingleChildScrollView(
       key: const ValueKey('radio-page-pills'),
@@ -222,21 +224,14 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
       padding: EdgeInsets.fromLTRB(12 + inset, 4, 12 + inset, 0),
       child: AnimatedBuilder(
         animation: animation,
-        builder: (context, _) => Row(
-          children: [
-            for (final (index, label) in labels.indexed)
-              LibraryPill(
-                key: ValueKey('radio-page-pill-$index'),
-                label: label,
-                // 1 on the shown page, easing to 0 one page away.
-                selection: (1 - (animation.value - index).abs()).clamp(
-                  0.0,
-                  1.0,
-                ),
-                selected: controller.index == index,
-                onTap: () => radioTabPage.value = RadioTabPage.values[index],
-              ),
-          ],
+        builder: (context, _) => RadioTabPills(
+          labels: labels,
+          selected: controller.index,
+          // 1 on the shown page, easing to 0 one page away.
+          selection: (index) =>
+              (1 - (animation.value - index).abs()).clamp(0.0, 1.0),
+          onSelected: (index) =>
+              radioTabPage.value = RadioTabPage.values[index],
         ),
       ),
     );
@@ -244,24 +239,58 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
 }
 
 /// A computer's pages, each built at its first showing and kept with its
-/// scroll offset after.
+/// scroll offset after. With [fade] the picked page fades in.
 class _DesktopPages extends StatefulWidget {
-  const _DesktopPages({required this.index, required this.pages});
+  const _DesktopPages({
+    required this.index,
+    required this.pages,
+    this.fade = false,
+  });
 
   final int index;
   final List<Widget> pages;
+  final bool fade;
 
   @override
   State<_DesktopPages> createState() => _DesktopPagesState();
 }
 
-class _DesktopPagesState extends State<_DesktopPages> {
+class _DesktopPagesState extends State<_DesktopPages>
+    with SingleTickerProviderStateMixin {
   final _shown = <int>{};
+
+  /// Made on the first switch, so a tab never switched has no ticker.
+  AnimationController? _fade;
+
+  @override
+  void didUpdateWidget(_DesktopPages oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.fade || oldWidget.index == widget.index) return;
+    final motion = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    if (motion.duration == Duration.zero) {
+      _fade?.value = 1;
+      return;
+    }
+    final fade = _fade ??= AnimationController(vsync: this);
+    fade
+      ..duration = motion.duration
+      ..value = 0;
+    fade.animateTo(1, curve: motion.curve);
+  }
+
+  @override
+  void dispose() {
+    _fade?.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     _shown.add(widget.index);
-    return IndexedStack(
+    final pages = IndexedStack(
       index: widget.index,
       children: [
         for (final (index, page) in widget.pages.indexed)
@@ -280,6 +309,11 @@ class _DesktopPagesState extends State<_DesktopPages> {
                   ),
           ),
       ],
+    );
+    if (!widget.fade) return pages;
+    return FadeTransition(
+      opacity: _fade ?? kAlwaysCompleteAnimation,
+      child: pages,
     );
   }
 }

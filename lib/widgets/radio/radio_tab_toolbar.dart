@@ -12,11 +12,14 @@ import 'package:mornye/widgets/desktop/context_menu.dart'
     show ContextMenuAction;
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowActive;
-import 'package:mornye/widgets/header_toolbar_actions.dart' show showHeaderMenu;
+import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/header_toolbar_actions.dart'
+    show HeaderToolbarGroup, showHeaderMenu;
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/mornye_chrome.dart';
 
-/// Set by the Radio tab on a Mornye computer. Each of its pages then leads
-/// with [radioTabHeader], whose toolbar holds the page switcher.
+/// Set by the Radio tab on a computer. Each of its pages then leads with
+/// [radioTabHeader], whose toolbar holds the page switcher.
 class RadioTabScope extends InheritedWidget {
   const RadioTabScope({
     super.key,
@@ -43,23 +46,126 @@ class RadioTabScope extends InheritedWidget {
 bool inRadioTabToolbar(BuildContext context) =>
     context.getInheritedWidgetOfExactType<RadioTabScope>() != null;
 
-/// The header of a Radio tab page on a Mornye computer: one pinned toolbar
+/// The header of a Radio tab page on a computer. Mornye: one pinned toolbar
 /// with the page switcher in the middle and [buttons], then [search], at
-/// the end, as a Library section's toolbar, over the large title. Null
-/// elsewhere, where the page keeps its own search row.
-Widget? radioTabHeader(
+/// the end, as a Library section's toolbar, over the large title. Material:
+/// the large title, then one row with the switcher's pills at the start and
+/// [search] and [buttons] at the end. Empty elsewhere, where the page keeps
+/// its own search row.
+List<Widget> radioTabHeader(
   BuildContext context, {
   List<Widget> buttons = const [],
   Widget? search,
 }) {
-  if (!inRadioTabToolbar(context)) return null;
-  return AppSliverHeader.tabRoot(
-    title: context.l10n.navRadio,
-    alignToContent: true,
-    // Lined up with Home's title.
-    contentInset: homeContentInset(context),
-    desktopToolbar: _RadioTabToolbar(buttons: buttons, search: search),
+  if (!inRadioTabToolbar(context)) return const [];
+  if (!context.isMornye) {
+    return [
+      AppSliverHeader.tabRoot(
+        title: context.l10n.navRadio,
+        alignToContent: true,
+      ),
+      SliverToBoxAdapter(
+        child: _MaterialRadioToolbar(buttons: buttons, search: search),
+      ),
+    ];
+  }
+  return [
+    AppSliverHeader.tabRoot(
+      title: context.l10n.navRadio,
+      alignToContent: true,
+      // Lined up with Home's title.
+      contentInset: homeContentInset(context),
+      desktopToolbar: _RadioTabToolbar(buttons: buttons, search: search),
+    ),
+  ];
+}
+
+/// The Radio tab's pages as pills, as a Material phone switches them:
+/// [selection] gives each pill's fill, 1 on the shown page.
+class RadioTabPills extends StatelessWidget {
+  const RadioTabPills({
+    super.key,
+    required this.labels,
+    required this.selected,
+    required this.selection,
+    required this.onSelected,
+  });
+
+  final List<String> labels;
+  final int selected;
+  final double Function(int index) selection;
+  final ValueChanged<int> onSelected;
+
+  @override
+  Widget build(BuildContext context) => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      for (final (index, label) in labels.indexed)
+        LibraryPill(
+          key: ValueKey('radio-page-pill-$index'),
+          label: label,
+          selection: selection(index),
+          selected: selected == index,
+          onTap: () => onSelected(index),
+        ),
+    ],
   );
+}
+
+/// A Material computer's row under the title: the pills at the start, the
+/// search and the page's buttons at the end. A narrow pane scrolls the pills
+/// and narrows the search.
+class _MaterialRadioToolbar extends StatelessWidget {
+  const _MaterialRadioToolbar({required this.buttons, required this.search});
+
+  final List<Widget> buttons;
+  final Widget? search;
+
+  /// The search field's width, and its width in a narrow pane.
+  static const double _searchWidth = 320;
+  static const double _narrowSearchWidth = 220;
+
+  @override
+  Widget build(BuildContext context) {
+    final scope = RadioTabScope._of(context)!;
+    final inset = wideListInset(context);
+    final search = this.search;
+    return Padding(
+      // Pills carry 4 of their gap on each side.
+      padding: EdgeInsetsDirectional.fromSTEB(12 + inset, 4, 16 + inset, 4),
+      child: LayoutBuilder(
+        builder: (context, constraints) => Row(
+          children: [
+            Expanded(
+              child: SingleChildScrollView(
+                key: const ValueKey('radio-page-pills'),
+                scrollDirection: Axis.horizontal,
+                child: RadioTabPills(
+                  labels: scope.labels,
+                  selected: scope.selected,
+                  selection: (index) => index == scope.selected ? 1 : 0,
+                  onSelected: scope.onSelected,
+                ),
+              ),
+            ),
+            if (search != null) ...[
+              const SizedBox(width: 12),
+              SizedBox(
+                width: constraints.maxWidth >= 760
+                    ? _searchWidth
+                    : _narrowSearchWidth,
+                child: search,
+              ),
+            ],
+            if (buttons.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              HeaderToolbarGroup(children: buttons),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
 }
 
 /// The toolbar's More button: [groups] open under it as it is pressed.
