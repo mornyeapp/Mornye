@@ -256,7 +256,10 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
               // The last row's own gap is part of the 24 below the songs.
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24 - _rowGap),
               itemCount: queue.length,
-              buildDefaultDragHandles: !locked,
+              // A touch screen drags a row held anywhere. A computer drags
+              // from the row's own handle, where the list would paint a
+              // second one.
+              buildDefaultDragHandles: !locked && !_pointerPlatform(context),
               onReorderItem: (oldIndex, newIndex) {
                 if (!locked) controller.moveQueueItem(oldIndex, newIndex);
               },
@@ -613,6 +616,16 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
 }
 
 enum _QueueAction { savePlaylist, lock, autoplay, shuffleLibrary }
+
+/// Whether [ReorderableListView] paints its own drag handle here, as it does
+/// on a computer.
+bool _pointerPlatform(BuildContext context) =>
+    switch (Theme.of(context).platform) {
+      TargetPlatform.macOS ||
+      TargetPlatform.windows ||
+      TargetPlatform.linux => true,
+      _ => false,
+    };
 
 /// A Material queue row at any size: it gives under a press, and the song
 /// that starts playing takes the fill and rounds its ends into a pill, as
