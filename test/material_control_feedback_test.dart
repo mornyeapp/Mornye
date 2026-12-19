@@ -449,14 +449,19 @@ void main() {
       expect(find.byType(AppLoadingIndicator), findsNothing);
     });
 
-    testWidgets('a tablet and Mornye row keep their old tree', (tester) async {
+    testWidgets('a tablet row box gives too; a Mornye row keeps its old '
+        'tree', (tester) async {
       for (final (name, size, theme) in [
         ('tablet', _tablet, AppTheme.dark()),
         ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
       ]) {
         _view(tester, size);
         await tester.pumpWidget(_host(rows(), theme: theme));
-        expect(find.byType(ExpressivePressable), findsNothing, reason: name);
+        expect(
+          find.byType(ExpressivePressable),
+          name == 'tablet' ? findsWidgets : findsNothing,
+          reason: name,
+        );
         expect(find.byType(AnimatedSwitcher), findsNothing, reason: name);
         await tester.pumpWidget(_host(rows(chosen: 0), theme: theme));
         expect(find.byType(AnimatedOpacity), findsNothing, reason: name);
@@ -645,14 +650,20 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    testWidgets('a tablet and Mornye row keep their old tree', (tester) async {
+    testWidgets('a tablet row gives too; a Mornye row keeps its old tree', (
+      tester,
+    ) async {
       for (final (name, size, theme) in [
         ('tablet', _tablet, AppTheme.dark()),
         ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
       ]) {
         _view(tester, size);
         await tester.pumpWidget(_host(card(onTap: () {}), theme: theme));
-        expect(find.byType(ExpressivePressable), findsNothing, reason: name);
+        expect(
+          find.byType(ExpressivePressable),
+          name == 'tablet' ? findsOneWidget : findsNothing,
+          reason: name,
+        );
         await tester.pumpWidget(const SizedBox());
       }
     });
