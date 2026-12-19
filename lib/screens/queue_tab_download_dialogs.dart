@@ -54,6 +54,12 @@ extension _QueueTabDownloadDialogs on _QueueTabState {
     final action = await showAppDialog<String>(
       context: context,
       builder: (ctx) => AppAlertDialog(
+        // A Material phone opens the report with the prompt badge.
+        icon: !materialPhoneLayout(context)
+            ? null
+            : isCancelled
+            ? const AppIcon(Icons.cancel_outlined)
+            : AppIcon(Icons.error_outline_rounded, color: colorScheme.error),
         title: Text(title),
         content: SingleChildScrollView(
           // Reads the theme under the dialog, whose text is smaller on a

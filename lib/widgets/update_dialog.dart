@@ -1,5 +1,6 @@
 import 'dart:io' show exit;
 
+import 'package:http/http.dart' as http;
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:mornye/constants/app_info.dart';
@@ -15,12 +16,13 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_action_button.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
-import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 
 class UpdateDialog extends StatefulWidget {
@@ -52,6 +54,15 @@ class _UpdateDialogState extends State<UpdateDialog> {
   /// Why the last attempt failed. Shown in the dialog, as a page message
   /// would sit behind it.
   String? _notice;
+
+  // The phone sheet's own states: bytes in plain numbers, a download it can
+  // stop, a failure it retries and a file it can hand to the installer again.
+  int _received = 0;
+  int _total = 0;
+  bool _failed = false;
+  bool _stopRequested = false;
+  http.Client? _client;
+  String? _downloadedPath;
 
   /// Room for a release's written notes; a bare commit list is cut here.
   static const int _changelogLimit = 8096;
@@ -115,15 +126,23 @@ class _UpdateDialogState extends State<UpdateDialog> {
       return;
     }
     final apkUrl = widget.updateInfo.apkDownloadUrl!;
+    final phone = materialPhoneLayout(context);
 
     setState(() {
       _isDownloading = true;
       _progress = 0;
+      _received = 0;
+      _total = 0;
+      _failed = false;
       _statusText = context.l10n.updateStartingDownload;
       _notice = null;
     });
 
     final notificationService = NotificationService();
+    // Closing the client is how Cancel stops the transfer; the part file
+    // stays, so the next attempt resumes.
+    final client = http.Client();
+    _client = client;
 
     // Without a foreground service the download freezes when the screen
     // turns off; its notification then carries the progress.
@@ -143,9 +162,12 @@ class _UpdateDialogState extends State<UpdateDialog> {
         url: apkUrl,
         version: widget.updateInfo.version,
         expectedSha256: widget.updateInfo.apkSha256,
+        client: client,
         onProgress: (received, total) {
           if (mounted) {
             setState(() {
+              _received = received;
+              _total = total;
               _progress = total > 0 ? received / total : 0;
               final receivedMB = formatMegabytes(received);
               final totalMB = formatMegabytes(total);
@@ -156,11 +178,15 @@ class _UpdateDialogState extends State<UpdateDialog> {
         },
       );
     } finally {
+      client.close();
+      _client = null;
       await progressNotifications.finish();
       await notificationService.endBackgroundWork(
         NotificationService.updateDownloadWorkKind,
       );
     }
+    final stopped = _stopRequested;
+    _stopRequested = false;
 
     if (filePath != null) {
       await notificationService.cancelUpdateNotification();
@@ -170,7 +196,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
       );
 
       if (mounted) {
-        if (widget.forced) {
+        if (phone) {
+          // The sheet stays behind the installer: backing out of it finds
+          // Install, not a second download.
+          setState(() {
+            _isDownloading = false;
+            _downloadedPath = filePath;
+          });
+        } else if (widget.forced) {
           // Keep the mandatory dialog up behind the installer so backing out
           // of the install cannot bypass it; allow a retry.
           setState(() {
@@ -183,6 +216,14 @@ class _UpdateDialogState extends State<UpdateDialog> {
       }
 
       await ApkDownloader.installApk(filePath);
+    } else if (stopped) {
+      await notificationService.cancelUpdateNotification();
+      if (mounted) {
+        setState(() {
+          _isDownloading = false;
+          _statusText = '';
+        });
+      }
     } else {
       await notificationService.cancelUpdateNotification();
 
@@ -191,11 +232,23 @@ class _UpdateDialogState extends State<UpdateDialog> {
       if (mounted) {
         setState(() {
           _isDownloading = false;
+          _failed = true;
           _statusText = context.l10n.updateDownloadFailed;
           _notice = context.l10n.updateFailedMessage;
         });
       }
     }
+  }
+
+  /// Stops the phone sheet's download and returns it to its first state.
+  void _stopDownload() {
+    _stopRequested = true;
+    _client?.close();
+  }
+
+  Future<void> _install() async {
+    final path = _downloadedPath;
+    if (path != null) await ApkDownloader.installApk(path);
   }
 
   Future<void> _downloadAndInstallDesktop() async {
@@ -453,9 +506,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
     if (isDesktopPlatform && context.isMornye) {
       return _buildDesktopPanel(context);
     }
-    // A Material phone gives the notice the full width under the title and
-    // takes tonal for its second-level buttons.
-    final phone = materialPhoneLayout(context);
+    if (materialPhoneLayout(context)) return _buildPhoneSheet(context);
     final notice = Text(
       widget.forced
           ? context.l10n.updateRequiredNotice(widget.updateInfo.releasesBehind)
@@ -503,20 +554,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     ),
                     const SizedBox(width: 16),
                     Expanded(
-                      child: phone
-                          ? title
-                          : Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                title,
-                                const SizedBox(height: 2),
-                                notice,
-                              ],
-                            ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [title, const SizedBox(height: 2), notice],
+                      ),
                     ),
                   ],
                 ),
-                if (phone) ...[const SizedBox(height: 16), notice],
                 const SizedBox(height: 20),
 
                 Container(
@@ -682,11 +726,6 @@ class _UpdateDialogState extends State<UpdateDialog> {
                     width: double.infinity,
                     child: widget.forced
                         ? const SizedBox.shrink()
-                        : phone
-                        ? _tonalAction(
-                            onPressed: () => Navigator.pop(context),
-                            label: context.l10n.dialogCancel,
-                          )
                         : AppDialogAction(
                             outlined: true,
                             onPressed: () => Navigator.pop(context),
@@ -752,27 +791,19 @@ class _UpdateDialogState extends State<UpdateDialog> {
                             ),
                             const SizedBox(width: 8),
                             Expanded(
-                              child: phone
-                                  ? _tonalAction(
-                                      onPressed: () {
-                                        widget.onDismiss();
-                                        Navigator.pop(context);
-                                      },
-                                      label: context.l10n.updateLater,
-                                    )
-                                  : AppDialogAction(
-                                      outlined: true,
-                                      onPressed: () {
-                                        widget.onDismiss();
-                                        Navigator.pop(context);
-                                      },
-                                      style: OutlinedButton.styleFrom(
-                                        padding: const EdgeInsets.symmetric(
-                                          vertical: 12,
-                                        ),
-                                      ),
-                                      child: Text(context.l10n.updateLater),
-                                    ),
+                              child: AppDialogAction(
+                                outlined: true,
+                                onPressed: () {
+                                  widget.onDismiss();
+                                  Navigator.pop(context);
+                                },
+                                style: OutlinedButton.styleFrom(
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 12,
+                                  ),
+                                ),
+                                child: Text(context.l10n.updateLater),
+                              ),
                             ),
                           ],
                         ),
@@ -786,21 +817,28 @@ class _UpdateDialogState extends State<UpdateDialog> {
     );
   }
 
-  Widget _tonalAction({
-    required VoidCallback onPressed,
-    required String label,
-  }) {
-    return ExpressiveButton(
-      tonal: true,
-      onPressed: onPressed,
-      style: const ButtonStyle(
-        minimumSize: WidgetStatePropertyAll(Size.fromHeight(48)),
-      ),
-      child: Text(label),
-    );
-  }
+  Widget _buildPhoneSheet(BuildContext context) => UpdatePromptSheet(
+    info: widget.updateInfo,
+    forced: widget.forced,
+    phase: _isDownloading
+        ? UpdateSheetPhase.downloading
+        : _downloadedPath != null
+        ? UpdateSheetPhase.ready
+        : _failed
+        ? UpdateSheetPhase.failed
+        : UpdateSheetPhase.offer,
+    offerLabel: _primaryLabel(context),
+    onPrimary: _downloadedPath != null ? _install : _primaryAction,
+    received: _received,
+    total: _total,
+    notice: _notice,
+    onCancel: _stopDownload,
+    onLater: _later,
+    onDontRemind: _dontRemind,
+  );
 
-  String _formatChangelog(String changelog, String emptyFallback) {
+  /// The release's own notes, after "What's New" and before the downloads.
+  static List<String> _changelogLines(String changelog) {
     var content = changelog;
 
     final whatsNewMatch = _whatsNewPattern.firstMatch(content);
@@ -812,8 +850,45 @@ class _UpdateDialogState extends State<UpdateDialog> {
     if (cutoffMatch != null) {
       content = content.substring(0, cutoffMatch.start);
     }
+    return content.split('\n');
+  }
 
-    final lines = content.split('\n');
+  static String _plainItem(String text) => text
+      .replaceAllMapped(_boldPattern, (m) => m.group(1) ?? '')
+      .replaceAllMapped(_emphasisPattern, (m) => m.group(1) ?? '')
+      .replaceAllMapped(_codePattern, (m) => m.group(1) ?? '');
+
+  /// The notes as headed lists, such as Added, Improved and Fixed.
+  static List<_NotesSection> _changelogSections(String changelog) {
+    final sections = <_NotesSection>[];
+    var length = 0;
+    for (var line in _changelogLines(changelog)) {
+      line = line.trim();
+      if (line.isEmpty) continue;
+      final sectionMatch = _sectionPattern.firstMatch(line);
+      if (sectionMatch != null) {
+        final section = sectionMatch.group(1)?.trim();
+        if (section != null && section.isNotEmpty) {
+          sections.add((title: section, items: []));
+        }
+        continue;
+      }
+      final listMatch = _listPattern.firstMatch(line);
+      if (listMatch == null) continue;
+      final item = _plainItem(listMatch.group(1) ?? '');
+      length += item.length;
+      if (length > _changelogLimit) break;
+      if (sections.isEmpty) sections.add((title: null, items: []));
+      sections.last.items.add(item);
+    }
+    return [
+      for (final section in sections)
+        if (section.items.isNotEmpty) section,
+    ];
+  }
+
+  String _formatChangelog(String changelog, String emptyFallback) {
+    final lines = _changelogLines(changelog);
     final formattedLines = <String>[];
 
     for (var line in lines) {
@@ -924,12 +999,355 @@ class _VersionChip extends StatelessWidget {
   }
 }
 
+/// What the phone update sheet shows.
+enum UpdateSheetPhase { offer, downloading, failed, ready }
+
+/// The update as a Material phone prompt sheet: the badge, the version step
+/// and the notes scroll; the progress and the actions stay pinned. A [forced]
+/// sheet offers no way to leave it.
+class UpdatePromptSheet extends StatelessWidget {
+  const UpdatePromptSheet({
+    super.key,
+    required this.info,
+    required this.phase,
+    required this.offerLabel,
+    required this.onPrimary,
+    this.forced = false,
+    this.received = 0,
+    this.total = 0,
+    this.notice,
+    this.onCancel,
+    this.onLater,
+    this.onDontRemind,
+  });
+
+  final UpdateInfo info;
+  final UpdateSheetPhase phase;
+
+  /// The main action while [phase] is [UpdateSheetPhase.offer].
+  final String offerLabel;
+  final VoidCallback onPrimary;
+  final bool forced;
+
+  /// Bytes so far and in all; a zero [total] is an unknown length.
+  final int received;
+  final int total;
+  final String? notice;
+  final VoidCallback? onCancel;
+  final VoidCallback? onLater;
+  final VoidCallback? onDontRemind;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final colorScheme = Theme.of(context).colorScheme;
+    final failed = phase == UpdateSheetPhase.failed;
+    final ready = phase == UpdateSheetPhase.ready;
+    final notice = this.notice;
+
+    Widget? footer;
+    final List<Widget> actions;
+    if (phase == UpdateSheetPhase.downloading) {
+      final known = total > 0;
+      footer = PromptProgress(
+        value: known ? received / total : null,
+        label: known
+            ? '${formatMegabytes(received)} / ${formatMegabytes(total)} MB'
+            : received > 0
+            ? '${formatMegabytes(received)} MB'
+            : l10n.updateStartingDownload,
+        semanticsLabel: l10n.updateDownloading,
+      );
+      actions = [
+        AppDialogAction(onPressed: onCancel, child: Text(l10n.dialogCancel)),
+      ];
+    } else {
+      if (notice != null && !failed) footer = PromptNotice(notice);
+      actions = [
+        AppDialogAction(
+          filled: true,
+          onPressed: onPrimary,
+          child: Text(
+            ready
+                ? l10n.updateInstall
+                : failed
+                ? l10n.dialogRetry
+                : offerLabel,
+          ),
+        ),
+        if (!forced)
+          _QuietPair(
+            labels: (l10n.updateDontRemind, l10n.updateLater),
+            start: AppDialogAction(
+              onPressed: onDontRemind,
+              style: TextButton.styleFrom(
+                foregroundColor: colorScheme.onSurfaceVariant,
+              ),
+              child: Text(l10n.updateDontRemind),
+            ),
+            end: AppDialogAction(
+              onPressed: onLater,
+              child: Text(l10n.updateLater),
+            ),
+          ),
+      ];
+    }
+
+    return PopScope(
+      canPop: !forced,
+      child: PromptSheet(
+        icon: failed
+            ? Icons.error_outline_rounded
+            : ready
+            ? Icons.download_done_rounded
+            : Icons.system_update_rounded,
+        error: failed || forced,
+        title: failed
+            ? l10n.updateDownloadFailed
+            : forced
+            ? l10n.updateRequiredTitle
+            : l10n.updateAvailable,
+        message: forced
+            ? l10n.updateRequiredNotice(info.releasesBehind)
+            : ready
+            ? l10n.updateNewVersionReady
+            : null,
+        showHandle: !forced,
+        body: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            _VersionStep(current: AppInfo.displayVersion, next: info.version),
+            SizedBox(height: tokens.gapXl),
+            _ReleaseNotes(
+              sections: _UpdateDialogState._changelogSections(info.changelog),
+            ),
+          ],
+        ),
+        footer: footer,
+        actions: actions,
+      ),
+    );
+  }
+}
+
+/// Two quiet actions side by side, stacked instead when a label would wrap
+/// in half the width (long translations, large text).
+class _QuietPair extends StatelessWidget {
+  const _QuietPair({
+    required this.labels,
+    required this.start,
+    required this.end,
+  });
+
+  final (String, String) labels;
+  final Widget start;
+  final Widget end;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final style = Theme.of(
+      context,
+    ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600);
+    final scaler = MediaQuery.textScalerOf(context);
+    final direction = Directionality.of(context);
+    double width(String text) {
+      final painter = TextPainter(
+        text: TextSpan(text: text, style: style),
+        textDirection: direction,
+        textScaler: scaler,
+        maxLines: 1,
+      )..layout();
+      final result = painter.width;
+      painter.dispose();
+      return result;
+    }
+
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // Room for the button's own side padding around each label.
+        final room = (constraints.maxWidth - tokens.gapSm) / 2 - 2 * 24;
+        final (first, second) = labels;
+        if (width(first) <= room && width(second) <= room) {
+          return Row(
+            children: [
+              Expanded(child: start),
+              SizedBox(width: tokens.gapSm),
+              Expanded(child: end),
+            ],
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            end,
+            SizedBox(height: tokens.gapSm),
+            start,
+          ],
+        );
+      },
+    );
+  }
+}
+
+typedef _NotesSection = ({String? title, List<String> items});
+
+/// "v5.5.5 → v5.6.0" in one quiet pill, the new version in the accent.
+class _VersionStep extends StatelessWidget {
+  const _VersionStep({required this.current, required this.next});
+
+  final String current;
+  final String next;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final style = theme.textTheme.labelLarge;
+    return Semantics(
+      label:
+          '${context.l10n.updateCurrent} v$current, '
+          '${context.l10n.updateNew} v$next',
+      excludeSemantics: true,
+      child: Container(
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.gapMd,
+          vertical: tokens.gapSm,
+        ),
+        decoration: ShapeDecoration(
+          color: colorScheme.surfaceContainerHighest,
+          shape: const StadiumBorder(),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Flexible(
+              child: Text(
+                'v$current',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style?.copyWith(color: colorScheme.onSurfaceVariant),
+              ),
+            ),
+            SizedBox(width: tokens.gapSm),
+            AppIcon(
+              Icons.arrow_forward_rounded,
+              size: 16,
+              color: colorScheme.onSurfaceVariant,
+            ),
+            SizedBox(width: tokens.gapSm),
+            Flexible(
+              child: Text(
+                'v$next',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style?.copyWith(
+                  color: colorScheme.primary,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// The release notes as short headed lists in the sheet's own scroll, with
+/// no box around them.
+class _ReleaseNotes extends StatelessWidget {
+  const _ReleaseNotes({required this.sections});
+
+  final List<_NotesSection> sections;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final item = theme.textTheme.bodyMedium?.copyWith(
+      height: 1.4,
+      color: colorScheme.onSurface,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Semantics(
+          header: true,
+          child: Text(
+            context.l10n.updateWhatsNew,
+            style: theme.textTheme.titleMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ),
+        SizedBox(height: tokens.gapMd),
+        if (sections.isEmpty)
+          Text(
+            context.l10n.updateSeeReleaseNotes,
+            style: item?.copyWith(color: colorScheme.onSurfaceVariant),
+          ),
+        for (final (index, section) in sections.indexed) ...[
+          if (index > 0) SizedBox(height: tokens.gapLg),
+          if (section.title case final title?)
+            Padding(
+              padding: EdgeInsets.only(bottom: tokens.gapSm),
+              child: Text(
+                title,
+                style: theme.textTheme.labelLarge?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  fontWeight: FontWeight.w600,
+                ),
+              ),
+            ),
+          for (final text in section.items)
+            Padding(
+              padding: EdgeInsets.only(bottom: tokens.gapXs),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  ExcludeSemantics(
+                    child: Text(
+                      '•',
+                      style: item?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  SizedBox(width: tokens.gapSm),
+                  Expanded(child: Text(text, style: item)),
+                ],
+              ),
+            ),
+        ],
+      ],
+    );
+  }
+}
+
 Future<void> showUpdateDialog(
   BuildContext context, {
   required UpdateInfo updateInfo,
   required VoidCallback onDisableUpdates,
   bool forced = false,
 }) async {
+  // A phone takes the update as a sheet from the bottom edge; a required one
+  // cannot be dragged, tapped or backed away.
+  if (materialPhoneLayout(context)) {
+    return showPromptSheet<void>(
+      context: context,
+      dismissible: !forced,
+      builder: (context) => UpdateDialog(
+        updateInfo: updateInfo,
+        onDismiss: () {},
+        onDisableUpdates: onDisableUpdates,
+        forced: forced,
+      ),
+    );
+  }
   return showAppDialog<void>(
     context: context,
     barrierDismissible: !forced,
