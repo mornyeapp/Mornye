@@ -155,6 +155,12 @@ Finder _oneTitle(WidgetTester tester, Finder copy, Finder page, double open) {
   return copyShows > pageShows ? copy : page;
 }
 
+/// Waits for the mini player the first song brings in to be in place.
+Future<void> _arrive(WidgetTester tester) async {
+  await tester.pump(const Duration(milliseconds: 500));
+  await tester.pump(const Duration(milliseconds: 500));
+}
+
 /// The width of the player's cover as drawn.
 double _coverWidth(WidgetTester tester) {
   // A cover across the page is drawn by the backdrop, behind an empty slot.
@@ -195,7 +201,7 @@ void main() {
       addTearDown(tester.view.reset);
       final routes = _Routes();
       await tester.pumpWidget(_app(routes, square: square));
-      await tester.pump(const Duration(milliseconds: 500));
+      await _arrive(tester);
       final screen = Offset.zero & tester.view.physicalSize / 3;
 
       final page = find.byType(NowPlayingScreen);
@@ -332,7 +338,7 @@ void main() {
     addTearDown(tester.view.reset);
     final routes = _Routes();
     await tester.pumpWidget(_app(routes, square: false));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final screen = Offset.zero & tester.view.physicalSize / 3;
     final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
 
@@ -446,7 +452,7 @@ void main() {
       addTearDown(tester.view.reset);
       final routes = _Routes();
       await tester.pumpWidget(_app(routes, square: true));
-      await tester.pump(const Duration(milliseconds: 500));
+      await _arrive(tester);
       final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
       final page = find.byType(NowPlayingScreen);
 
@@ -492,7 +498,7 @@ void main() {
     addTearDown(tester.view.reset);
     final routes = _Routes();
     await tester.pumpWidget(_app(routes, square: true));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
     final bar = Offset(mini.left + 120, mini.center.dy);
     final page = find.byType(NowPlayingScreen);
@@ -534,7 +540,7 @@ void main() {
     addTearDown(tester.view.reset);
     final routes = _Routes();
     await tester.pumpWidget(_app(routes, square: false));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final screen = Offset.zero & tester.view.physicalSize / 3;
     final mini = tester.getRect(find.byType(MiniPlayer));
     await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
@@ -632,7 +638,7 @@ void main() {
     addTearDown(tester.view.reset);
     final routes = _Routes();
     await tester.pumpWidget(_app(routes, square: true));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final mini = tester.getRect(find.byType(MiniPlayer));
     await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
     await tester.pumpAndSettle();
@@ -688,7 +694,7 @@ void main() {
     addTearDown(tester.view.reset);
     final routes = _Routes();
     await tester.pumpWidget(_app(routes, square: false));
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final mini = tester.getRect(find.byType(MiniPlayer));
     await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
     await tester.pumpAndSettle();
@@ -734,7 +740,7 @@ void main() {
         queue: const [_song, next],
       ),
     );
-    await tester.pump(const Duration(milliseconds: 500));
+    await _arrive(tester);
     final screen = Offset.zero & tester.view.physicalSize / 3;
     final mini = tester.getRect(find.byType(MiniPlayer));
     await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
