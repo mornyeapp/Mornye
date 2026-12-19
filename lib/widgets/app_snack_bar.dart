@@ -4,18 +4,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/adaptive_layout.dart'
-    show useMaterialNavigationRailForWidth;
-import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
-    show ExpressiveNavigationRail, FloatingChrome;
+    show FloatingChrome, FloatingChromeFrame;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/motion/eased_place.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialPhoneLayout, materialRefreshedLayout;
+    show materialRefreshedLayout;
 
 /// Applies the same transient-message policy to existing snackbar call sites.
 /// A new message replaces the old one instead of building a stale FIFO queue:
@@ -200,9 +197,6 @@ class _PlacedSnackBar extends SnackBar {
 }
 
 class _PlacedSnackBarState extends State<_PlacedSnackBar> {
-  /// The widest a tablet's floating mini player and bar grow.
-  static const double _chromeWidth = 560;
-
   @override
   Widget build(BuildContext context) => materialRefreshedLayout(context)
       ? EasedPlace(riseFrom: 16, child: _overPane(context, widget.shown))
@@ -211,24 +205,20 @@ class _PlacedSnackBarState extends State<_PlacedSnackBar> {
   /// A tablet's message takes the floating chrome's width, centred over the
   /// pane beside the rail, as the mini player and bar are.
   Widget _overPane(BuildContext context, SnackBar shown) {
-    if (materialPhoneLayout(context) || isDesktopPlatform) return shown;
+    final frame = FloatingChromeFrame.maybeOf(context);
+    final widest = frame?.maxWidth;
+    if (frame == null || widest == null) return shown;
     final direction = Directionality.of(context);
     final rtl = direction == TextDirection.rtl;
-    final window = MediaQuery.sizeOf(context).width;
-    final padding = MediaQuery.paddingOf(context);
-    final rail = useMaterialNavigationRailForWidth(window)
-        ? ExpressiveNavigationRail.width + (rtl ? padding.right : padding.left)
-        : 0.0;
-    final pane = window - rail;
-    final width = math.min(_chromeWidth, pane - 2 * FloatingChrome.sideMargin);
-    if (width <= 0) return shown;
-    final side = (pane - width) / 2;
+    final pane = MediaQuery.sizeOf(context).width - frame.start;
+    final side =
+        (pane - math.min(pane, widest)) / 2 + FloatingChrome.sideMargin;
     // The message keeps its own margin; the rest is padding around it.
     final own = (shown.margin ?? const EdgeInsets.fromLTRB(15, 5, 15, 10))
         .resolve(direction);
     return Padding(
       padding: EdgeInsetsDirectional.only(
-        start: math.max(0, rail + side - (rtl ? own.right : own.left)),
+        start: math.max(0, frame.start + side - (rtl ? own.right : own.left)),
         end: math.max(0, side - (rtl ? own.left : own.right)),
       ),
       child: shown,

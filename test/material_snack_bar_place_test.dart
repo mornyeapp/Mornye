@@ -6,16 +6,18 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
-    show ExpressiveNavigationRail;
+    show ExpressiveNavigationRail, FloatingChrome, FloatingChromeFrame;
 import 'package:mornye/widgets/motion/eased_place.dart';
 
 /// A shell whose bottom chrome takes its room at once, as the floating mini
-/// player does when it comes and goes.
+/// player does when it comes and goes. A tablet's shell gives the chrome's
+/// [frame].
 Future<ValueNotifier<double>> _pumpShell(
   WidgetTester tester, {
   bool mornye = false,
   Size size = const Size(393, 851),
   bool reduceMotion = false,
+  ({double start, double maxWidth})? frame,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -30,7 +32,13 @@ Future<ValueNotifier<double>> _pumpShell(
           data: MediaQuery.of(
             context,
           ).copyWith(disableAnimations: reduceMotion),
-          child: AppScaffoldMessenger(child: child!),
+          child: AppScaffoldMessenger(
+            child: FloatingChromeFrame(
+              start: frame?.start ?? 0,
+              maxWidth: frame?.maxWidth,
+              child: child!,
+            ),
+          ),
         ),
         home: Scaffold(
           extendBody: true,
@@ -151,7 +159,11 @@ void main() {
   ]) {
     testWidgets('a $label tablet message takes the chrome\'s width over the '
         'pane', (tester) async {
-      await _pumpShell(tester, size: size);
+      await _pumpShell(
+        tester,
+        size: size,
+        frame: (start: paneLeft, maxWidth: 560 + 2 * FloatingChrome.sideMargin),
+      );
       final message = tester.getRect(
         find
             .ancestor(of: find.text('Saved'), matching: find.byType(Material))
