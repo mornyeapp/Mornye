@@ -31,8 +31,9 @@ import 'package:mornye/widgets/app_search_field.dart';
 
 part 'download_settings_page_widgets.dart';
 
-/// A part of the Download page that a phone shows as a page of its own.
-enum DownloadSettingsSection { converting, network, fallback, search }
+/// A part of the Download page that a phone shows as a page of its own;
+/// [network] also holds what happens when a download fails.
+enum DownloadSettingsSection { converting, network }
 
 /// The phone part holding the row a Settings search result names by
 /// [label], or null for a row on the Download list itself.
@@ -42,8 +43,6 @@ DownloadSettingsSection? downloadSectionFor(
 ) {
   const converting = DownloadSettingsSection.converting;
   const network = DownloadSettingsSection.network;
-  const fallback = DownloadSettingsSection.fallback;
-  const search = DownloadSettingsSection.search;
   return <String, DownloadSettingsSection>{
     l10n.downloadAutoConvert: converting,
     l10n.downloadAutoConvertFormat: converting,
@@ -59,12 +58,11 @@ DownloadSettingsSection? downloadSectionFor(
     l10n.downloadNetworkCompatibilityMode: network,
     l10n.downloadAllowLocalNetwork: network,
     l10n.downloadSongLinkRegion: network,
-    l10n.optionsAutoFallback: fallback,
-    l10n.downloadFallbackExtensions: fallback,
-    l10n.settingsAutoExportFailed: fallback,
-    l10n.sectionSearchSource: search,
-    l10n.optionsPrimaryProvider: search,
-    l10n.optionsDefaultSearchTab: search,
+    l10n.downloadPartNetwork: network,
+    l10n.optionsAutoFallback: network,
+    l10n.downloadFallbackExtensions: network,
+    l10n.settingsAutoExportFailed: network,
+    l10n.downloadPartFallback: network,
   }[label];
 }
 
@@ -238,28 +236,16 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
     );
   }
 
-  /// The parts a phone lists below the service and quality.
-  static const _sections = [
-    DownloadSettingsSection.converting,
-    DownloadSettingsSection.network,
-    DownloadSettingsSection.fallback,
-    DownloadSettingsSection.search,
-  ];
-
   IconData _sectionIcon(DownloadSettingsSection section) => switch (section) {
     DownloadSettingsSection.converting => Icons.auto_fix_high_outlined,
     DownloadSettingsSection.network => Icons.wifi,
-    DownloadSettingsSection.fallback => Icons.alt_route,
-    DownloadSettingsSection.search => Icons.manage_search,
   };
 
   String _sectionTitle(DownloadSettingsSection section) {
     final l10n = context.l10n;
     return switch (section) {
       DownloadSettingsSection.converting => l10n.downloadPartConverting,
-      DownloadSettingsSection.network => l10n.downloadPartNetwork,
-      DownloadSettingsSection.fallback => l10n.downloadPartFallback,
-      DownloadSettingsSection.search => l10n.sectionSearchSource,
+      DownloadSettingsSection.network => l10n.downloadPartNetworkFailures,
     };
   }
 
@@ -267,9 +253,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
     final l10n = context.l10n;
     return switch (section) {
       DownloadSettingsSection.converting => l10n.downloadPartConvertingHint,
-      DownloadSettingsSection.network => l10n.downloadPartNetworkHint,
-      DownloadSettingsSection.fallback => l10n.downloadPartFallbackHint,
-      DownloadSettingsSection.search => l10n.downloadPartSearchHint,
+      DownloadSettingsSection.network => l10n.downloadPartNetworkFailuresHint,
     };
   }
 
@@ -278,7 +262,8 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
     (_) => MornyeSettingsTheme(child: DownloadSettingsPage(section: section)),
   );
 
-  /// A phone's first page: the service, the quality and the parts.
+  /// A phone's first page: the service, the quality, the search source and
+  /// the parts.
   List<Widget> _landingSlivers() {
     final options = qualityOptions;
     final ask = settings.askQualityBeforeDownload;
@@ -324,17 +309,30 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
         ),
       ),
       SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: context.l10n.sectionSearchSource),
+      ),
+      const SliverToBoxAdapter(
         child: SettingsGroup(
           connected: true,
-          children: [
-            for (final section in _sections)
-              SettingsCategoryRow(
-                icon: _sectionIcon(section),
-                title: _sectionTitle(section),
-                description: _sectionHint(section),
-                onTap: () => _openSection(section),
-              ),
-          ],
+          children: [_MetadataSourceSelector(), _DefaultSearchTabSelector()],
+        ),
+      ),
+      // A section's worth of space, so the parts do not read as search rows.
+      SliverPadding(
+        padding: const EdgeInsets.only(top: 16),
+        sliver: SliverToBoxAdapter(
+          child: SettingsGroup(
+            connected: true,
+            children: [
+              for (final section in DownloadSettingsSection.values)
+                SettingsCategoryRow(
+                  icon: _sectionIcon(section),
+                  title: _sectionTitle(section),
+                  description: _sectionHint(section),
+                  onTap: () => _openSection(section),
+                ),
+            ],
+          ),
         ),
       ),
     ];
@@ -344,18 +342,6 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
       switch (section) {
         DownloadSettingsSection.converting => _convertingSlivers(),
         DownloadSettingsSection.network => _networkSlivers(),
-        DownloadSettingsSection.fallback => _fallbackSlivers(),
-        DownloadSettingsSection.search => [
-          const SliverToBoxAdapter(
-            child: SettingsGroup(
-              connected: true,
-              children: [
-                _MetadataSourceSelector(),
-                _DefaultSearchTabSelector(),
-              ],
-            ),
-          ),
-        ],
       };
 
   List<Widget> _convertingSlivers() {
@@ -426,58 +412,37 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
     ];
   }
 
-  List<Widget> _networkSlivers() => [
-    SliverToBoxAdapter(
-      child: SettingsRevealGroup(
-        children: [
-          SettingsPreviewRow(
-            height: 56,
-            child: DownloadNetworkPreview(
-              wifiOnly: settings.downloadNetworkMode == 'wifi_only',
-            ),
-          ),
-          _networkRow(),
-        ],
-      ),
-    ),
-    SliverToBoxAdapter(
-      child: SettingsRevealGroup(
-        advanced: [
-          if (Platform.isAndroid) _nativeWorkerRow(),
-          _compatibilityRow(),
-          _localNetworkRow(),
-          _regionRow(),
-        ],
-        children: [
-          SettingsPreviewRow(
-            height: 72,
-            child: ConcurrentDownloadsPreview(
-              count: settings.concurrentDownloads,
-            ),
-          ),
-          _concurrentRow(),
-        ],
-      ),
-    ),
-  ];
-
-  /// The services a download tries in order: the chosen one, then every
-  /// other one Fallback Extensions allows, by download priority.
-  List<String> _fallbackOrder() {
-    final allowed = settings.downloadFallbackExtensionIds;
-    return fallbackOrderNames(
-      [
-        for (final extension in _extensionState.downloadProviders())
-          (id: extension.id, name: extension.displayName),
-      ],
-      resolveEffectiveDownloadService(settings.defaultService, _extensionState),
-      (id) => allowed == null || allowed.contains(id),
-    );
-  }
-
-  List<Widget> _fallbackSlivers() {
+  /// How downloads use the network and what happens when one fails, under
+  /// their own labels, with the rare rows of both behind one Advanced.
+  List<Widget> _networkSlivers() {
     final order = _fallbackOrder();
     return [
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: context.l10n.downloadPartNetwork),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            SettingsPreviewRow(
+              height: 56,
+              child: DownloadNetworkPreview(
+                wifiOnly: settings.downloadNetworkMode == 'wifi_only',
+              ),
+            ),
+            _networkRow(),
+            SettingsPreviewRow(
+              height: 72,
+              child: ConcurrentDownloadsPreview(
+                count: settings.concurrentDownloads,
+              ),
+            ),
+            _concurrentRow(),
+          ],
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: context.l10n.downloadPartFallback),
+      ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
@@ -496,13 +461,39 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
               visible: settings.autoFallback,
               child: _fallbackExtensionsRow(),
             ),
+            _autoExportRow(),
           ],
         ),
       ),
-      SliverToBoxAdapter(
-        child: SettingsGroup(connected: true, children: [_autoExportRow()]),
+      // Spaced off, as it holds rows of both groups.
+      SliverPadding(
+        padding: const EdgeInsets.only(top: 16),
+        sliver: SliverToBoxAdapter(
+          child: SettingsRevealGroup(
+            advanced: [
+              if (Platform.isAndroid) _nativeWorkerRow(),
+              _compatibilityRow(),
+              _localNetworkRow(),
+              _regionRow(),
+            ],
+          ),
+        ),
       ),
     ];
+  }
+
+  /// The services a download tries in order: the chosen one, then every
+  /// other one Fallback Extensions allows, by download priority.
+  List<String> _fallbackOrder() {
+    final allowed = settings.downloadFallbackExtensionIds;
+    return fallbackOrderNames(
+      [
+        for (final extension in _extensionState.downloadProviders())
+          (id: extension.id, name: extension.displayName),
+      ],
+      resolveEffectiveDownloadService(settings.defaultService, _extensionState),
+      (id) => allowed == null || allowed.contains(id),
+    );
   }
 
   Widget _serviceRow() => _ServiceSelector(

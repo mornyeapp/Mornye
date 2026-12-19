@@ -249,10 +249,8 @@ void main() {
             theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            // A phone keeps both rows in the page's Search Source part.
-            home: const DownloadSettingsPage(
-              section: DownloadSettingsSection.search,
-            ),
+            // A phone keeps both rows in the landing's Search Source group.
+            home: const DownloadSettingsPage(),
           ),
         ),
       );
