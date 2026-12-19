@@ -160,6 +160,9 @@ class PodcastDirectoryErrorState extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: context.tokens.gapLg),
           child: ErrorCard(
             error: podcastDirectoryErrorText(context, error),
+            title: context.l10n.podcastDirectoryErrorTitle,
+            icon: Icons.cloud_off_outlined,
+            inline: true,
             colorScheme: Theme.of(context).colorScheme,
             onRetry: onRetry,
           ),

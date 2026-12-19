@@ -361,6 +361,9 @@ class RadioDirectoryErrorView extends StatelessWidget {
         ),
         child: ErrorCard(
           error: message,
+          title: title,
+          icon: offline ? Icons.wifi_off_rounded : Icons.cloud_off_outlined,
+          inline: true,
           colorScheme: Theme.of(context).colorScheme,
           onRetry: onRetry,
         ),

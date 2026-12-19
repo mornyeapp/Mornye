@@ -491,11 +491,8 @@ void main() {
           radio: _Radio(),
           directory: directory,
         );
-        // A Material phone says the reason in the shared notice.
-        expect(
-          find.text('Could not load stations'),
-          mornye ? findsOneWidget : findsNothing,
-        );
+        // A Material phone says it in the shared notice: what failed, then why.
+        expect(find.text('Could not load stations'), findsOneWidget);
         expect(find.byType(ErrorCard), mornye ? findsNothing : findsOneWidget);
         const offline =
             'You are offline. Connect to the internet and try again.';
