@@ -15,6 +15,30 @@ import 'package:mornye/theme/page_transitions.dart' show PageScalePolicy;
 /// the cover visually expands when the player opens.
 const kNowPlayingArtworkHeroTag = 'now-playing-artwork';
 
+/// The floating card a Material phone's player grows out of and shrinks
+/// back into: its corner, its fill and its cover's corner.
+typedef MiniPlayerCard = ({double radius, Color fill, double coverRadius});
+
+/// How far a flying player cover is from the mini player's end (0) to the
+/// player's own (1), for a cover that rounds or scales itself as it flies.
+class PlayerCoverFlight extends InheritedWidget {
+  const PlayerCoverFlight({
+    super.key,
+    required this.toPlayer,
+    required super.child,
+  });
+
+  final double toPlayer;
+
+  /// Null outside a flight.
+  static double? toPlayerOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<PlayerCoverFlight>()?.toPlayer;
+
+  @override
+  bool updateShouldNotify(PlayerCoverFlight oldWidget) =>
+      toPlayer != oldWidget.toPlayer;
+}
+
 /// The Material cover flight, in step with the player's surface: its Heroes
 /// fly on the route's own time and the route says how far the surface is.
 class PlayerCoverRectTween extends RectTween {
@@ -57,6 +81,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     this.initialOpenVelocity = 0,
     this.miniPlayerHeader,
     this.openingCover,
+    this.miniPlayerCard,
   }) : super(
          fullscreenDialog: true,
          settings: const RouteSettings(name: fullPlayerRouteName),
@@ -89,6 +114,10 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// The Mornye cover that rises out of the mini player's onto the page's
   /// own as the player grows, once the page's resting cover is known.
   final WidgetBuilder? openingCover;
+
+  /// The Material phone's floating card: the surface starts and ends in its
+  /// corner and fill, and the flying cover lands in its cover's corner.
+  final MiniPlayerCard? miniPlayerCard;
 
   /// Where [openingCover] lands, while it rises.
   Rect? _openCoverTo;
@@ -124,6 +153,14 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// The drag preview and the route that takes it over share it.
   static double handoverBarOpacity(double open) =>
       (1 - open / _contentFrom).clamp(0.0, 1.0);
+
+  /// How much of a floating card's fill a surface [open] this far still
+  /// wears over the player's page: all of it until the surface is solid,
+  /// none once the content is well in. The drag preview shares it.
+  static double cardFill(double open) =>
+      (1 - (open - _solidBy) / _cardFillSpan).clamp(0.0, 1.0);
+
+  static const _cardFillSpan = 0.2;
 
   /// Where the Mornye player last drew its square cover at rest, and on what
   /// size of page: a drag up the mini player carries its cover there.
@@ -178,10 +215,28 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     BuildContext fromHeroContext,
     BuildContext toHeroContext,
   ) {
-    final player = direction == HeroFlightDirection.push
-        ? toHeroContext
-        : fromHeroContext;
-    return (player.widget as Hero).child;
+    final push = direction == HeroFlightDirection.push;
+    final player = push ? toHeroContext : fromHeroContext;
+    final cover = (player.widget as Hero).child;
+    final card = player
+        .getInheritedWidgetOfExactType<_NowPlayingRouteScope>()
+        ?.route
+        .miniPlayerCard;
+    final playerSize = _sizeOf(player);
+    final miniSize = _sizeOf(push ? fromHeroContext : toHeroContext);
+    if (card == null || playerSize == null || miniSize == null) return cover;
+    return _CardCoverShuttle(
+      playerSize: playerSize,
+      miniSize: miniSize,
+      radius: card.coverRadius,
+      child: cover,
+    );
+  }
+
+  /// Read as a flight starts, while both covers are still laid out.
+  static Size? _sizeOf(BuildContext context) {
+    final box = context.findRenderObject();
+    return box is RenderBox && box.hasSize ? box.size : null;
   }
 
   /// The player whose surface is shrinking into the mini player.
@@ -248,6 +303,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   /// How far open the surface was when its dismissal began.
   double _dismissOpen = 1;
+
+  /// The corner the surface had when its dismissal began.
+  double _dismissRadius = 0;
 
   bool _interactiveTransition = false;
   bool _openLinear = false;
@@ -336,6 +394,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     controller!.addStatusListener((status) {
       if (status.isCompleted) {
         _opening = null;
+        _contentStart = _contentFrom;
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _noteRestingCover(),
         );
@@ -391,6 +450,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       // Remap finger velocity into the controller's [0, 1] space so Hero still
       // sees initial animation.value == 0 on push while motion is identical.
       _releaseVelocity = initialOpenVelocity / (1 - _openFromProgress);
+      if (miniPlayerCard != null && _openFromProgress > _contentFrom) {
+        _contentStart = _openFromProgress;
+      }
     }
     return super.didPush();
   }
@@ -691,8 +753,12 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   double _solid(double open) => (open / _solidBy).clamp(0.0, 1.0);
 
+  /// Where the content starts to show. After a drag up the floating card's
+  /// preview carried none, so it comes in from where the drag let go.
+  double _contentStart = _contentFrom;
+
   double _contentShown(double value) =>
-      ((_openFraction(value) - _contentFrom) / (1 - _contentFrom)).clamp(
+      ((_openFraction(value) - _contentStart) / (1 - _contentStart)).clamp(
         0.0,
         1.0,
       );
@@ -758,6 +824,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         size.height,
       );
     }
+    _dismissRadius = opening != null
+        ? _openRadius(_dismissOpen)
+        : _pageRadius(context, _dismissStart!.top);
     _dismissSize = size;
     _dismissTravel = target.surface.top - _dismissStart!.top;
     _dismissTarget = target;
@@ -907,6 +976,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     Animation<Offset> position = const AlwaysStoppedAnimation(Offset.zero);
     Animation<double> fade = kAlwaysCompleteAnimation;
     var cornerRadius = 0.0;
+    final card = context.isMornye ? null : miniPlayerCard;
+    // The floating card's fill over the page, while the surface is near it.
+    var cardFillOpacity = 0.0;
     Widget? cover;
     Widget? handover;
     // Restoring portrait can resize the window during dismissal. Geometry
@@ -922,12 +994,18 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       final progress = _dismissProgress;
       if (scrim > 0) scrimOpacity = scrim * (1 - progress);
       bounds = Rect.lerp(_dismissStart, target.surface, progress)!;
-      radius = _pageRadius(context, bounds.top);
+      // A floating card's corner comes back from the one it left with.
+      radius = card == null
+          ? _pageRadius(context, bounds.top)
+          : _dismissRadius + (card.radius - _dismissRadius) * progress;
       // Solid for most of the way, so the page below is never read through
       // it; it fades as it closes onto the mini player.
       surfaceOpacity = context.isMornye
           ? 1 - _pageFade.transform(progress)
           : _solid(_dismissOpen * (1 - progress));
+      if (card != null) {
+        cardFillOpacity = cardFill(_dismissOpen * (1 - progress));
+      }
       if (_dismissArtwork case final artwork?) {
         cover = _dismissCover(artwork, target.artwork, progress);
       }
@@ -943,8 +1021,14 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
               .clamp(0.0, 1.0);
       if (scrim > 0) scrimOpacity = scrim * open;
       bounds = _openRect(size, animation.value);
-      // Mornye's capsule rounds off into the full page.
-      if (context.isMornye) radius = _capsuleRadius * (1 - open);
+      // Mornye's capsule rounds off into the full page, and so does the
+      // floating card, whose fill gives way to the page.
+      if (context.isMornye) {
+        radius = _capsuleRadius * (1 - open);
+      } else if (card != null) {
+        radius = _openRadius(open);
+        cardFillOpacity = cardFill(open);
+      }
       // The mini player hands over in the surface's first frames. After a
       // drag the surface is already solid, as the preview drew it, and only
       // then carries the bar's copy: over a see-through surface the real bar
@@ -999,7 +1083,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
             : _cachedCurvedSlidePosition!;
       }
       if (inPlacePop) fade = animation;
-      cornerRadius = _pageRadius(context, size.height * (1 - slideValue));
+      cornerRadius = inPlacePop
+          ? 0
+          : _pageRadius(context, size.height * (1 - slideValue));
     }
     return Stack(
       fit: StackFit.expand,
@@ -1015,11 +1101,13 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
           size: size,
           radius: radius,
           opacity: surfaceOpacity,
+          cardFill: cardFillOpacity,
           child: SlideTransition(
             position: position,
             child: FadeTransition(
               opacity: fade,
-              child: context.isMornye
+              // A page dragged down rounds its top corners as it leaves.
+              child: context.isMornye || card != null
                   ? ClipRRect(
                       key: const ValueKey('player-slide-corners'),
                       clipBehavior: cornerRadius > 0
@@ -1133,8 +1221,13 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   /// The corner of a page whose top edge is [top] below the screen's: square
   /// at rest, round within the corner's own length of leaving.
-  double _pageRadius(BuildContext context, double top) =>
-      context.isMornye ? top.clamp(0.0, _capsuleRadius) : 0;
+  double _pageRadius(BuildContext context, double top) => context.isMornye
+      ? top.clamp(0.0, _capsuleRadius)
+      : top.clamp(0.0, miniPlayerCard?.radius ?? 0);
+
+  /// The corner of a surface [open] this far out of the floating card.
+  double _openRadius(double open) =>
+      (miniPlayerCard?.radius ?? 0) * (1 - open.clamp(0.0, 1.0));
 
   /// The full-size page at [bounds], scaled to their width and clipped to
   /// their height, so its layout never changes while the surface moves.
@@ -1145,8 +1238,23 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     required Size size,
     required double radius,
     required double opacity,
+    required double cardFill,
     required Widget child,
   }) {
+    // Always there for a floating card, so the page keeps its parent.
+    final card = miniPlayerCard;
+    final page = card == null
+        ? child
+        : DecoratedBox(
+            key: const ValueKey('player-card-fill'),
+            position: DecorationPosition.foreground,
+            decoration: cardFill == 0
+                ? const BoxDecoration()
+                : BoxDecoration(
+                    color: card.fill.withValues(alpha: card.fill.a * cardFill),
+                  ),
+            child: child,
+          );
     final surface = ClipRRect(
       key: const ValueKey('player-surface'),
       clipBehavior: bounds == null
@@ -1172,7 +1280,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
             filterQuality: bounds == null || bounds.width == size.width
                 ? null
                 : PageScalePolicy.filterFor(context),
-            child: child,
+            child: page,
           ),
         ),
       ),
@@ -1181,6 +1289,51 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         ? Positioned.fill(child: surface)
         : Positioned.fromRect(rect: bounds, child: surface);
   }
+}
+
+/// The player's cover flying to or from a floating card's cover slot. A
+/// square cover is drawn at its own size and scaled, so its corner shrinks
+/// with it, and is clipped to at least the slot's corner; a cover across the
+/// page keeps its crop and rounds into the slot's corner on the way.
+class _CardCoverShuttle extends StatelessWidget {
+  const _CardCoverShuttle({
+    required this.playerSize,
+    required this.miniSize,
+    required this.radius,
+    required this.child,
+  });
+
+  final Size playerSize;
+  final Size miniSize;
+  final double radius;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) {
+      final width = constraints.biggest.width;
+      final span = playerSize.width - miniSize.width;
+      final toPlayer = span.abs() < 1
+          ? 1.0
+          : ((width - miniSize.width) / span).clamp(0.0, 1.0);
+      final square = (playerSize.width - playerSize.height).abs() < 1;
+      return PlayerCoverFlight(
+        toPlayer: toPlayer,
+        child: ClipRRect(
+          key: const ValueKey('player-cover-flight'),
+          borderRadius: BorderRadius.circular(
+            square ? radius : radius * (1 - toPlayer),
+          ),
+          child: square
+              ? FittedBox(
+                  fit: BoxFit.fill,
+                  child: SizedBox.fromSize(size: playerSize, child: child),
+                )
+              : child,
+        ),
+      );
+    },
+  );
 }
 
 /// The surface and its artwork can follow the spring past the bounds of

@@ -344,6 +344,15 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               crossfade: null,
             )
           : null,
+      // The floating card's corner and fill are where the player starts and
+      // ends; its cover lands in the card's cover slot.
+      miniPlayerCard: widget.floating
+          ? (
+              radius: _floatingRadius,
+              fill: colorScheme.surfaceContainerHigh,
+              coverRadius: _floatingCoverRadius,
+            )
+          : null,
       // On a phone the player is the mini player expanded: it grows out of
       // this bar and shrinks back into it. Reduced motion opens at once.
       morph: isDesktopPlatform
@@ -1544,7 +1553,9 @@ TextStyle _floatingTitleStyle(TextTheme textTheme) =>
     textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600);
 
 /// The floating card's fill turning into the player's page as a drag up
-/// grows it: the page is in the cover's scheme, the card in the app's.
+/// grows it: the page is in the cover's scheme, the card in the app's. It
+/// changes where the player's own surface does, so letting go hands over
+/// the same colour.
 class _FloatingPreviewFill extends StatelessWidget {
   const _FloatingPreviewFill({
     required this.artUri,
@@ -1565,9 +1576,9 @@ class _FloatingPreviewFill extends StatelessWidget {
     child: Builder(
       builder: (context) => ColoredBox(
         color: Color.lerp(
-          from,
           Theme.of(context).colorScheme.surface,
-          progress,
+          from,
+          NowPlayingRoute.cardFill(progress),
         )!,
         child: child,
       ),
