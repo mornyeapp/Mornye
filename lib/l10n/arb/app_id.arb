@@ -8017,6 +8017,7 @@
   "filesPreviewSingle": "Nama Single",
   "filesPreviewGuest": "Artis Tamu",
   "filesReorganizeHint": "Pindahkan dan ganti nama file agar ikut aturan saat ini",
+  "backupRestoreHint": "Ganti pengaturan dan library di perangkat ini",
   "settingsFilesSubtitle": "Folder download, nama file, struktur folder",
   "@settingsFilesSubtitle": {
     "description": "Subtitle for files & folders settings"

@@ -9222,6 +9222,10 @@
   "@filesReorganizeHint": {
     "description": "Files & Folders on a phone: one-line description of Apply Rules to Existing Files"
   },
+  "backupRestoreHint": "Replaces the settings and library on this device",
+  "@backupRestoreHint": {
+    "description": "Backup & Restore on a phone: one-line description of the row that picks a backup file to restore"
+  },
   "settingsFilesSubtitle": "Download location, filename, folder structure",
   "@settingsFilesSubtitle": {
     "description": "Subtitle for files & folders settings"
