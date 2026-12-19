@@ -31,6 +31,7 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/hires_check_card.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/playback_source_label.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -358,8 +359,12 @@ class _AudioInfoSheetState extends State<_AudioInfoSheet>
                 Center(
                   child: ExpressiveButton(
                     tonal: true,
-                    icon: AppIcon(
-                      _copiedTimer == null ? Icons.copy_rounded : Icons.check,
+                    // The check pops in as the copy lands.
+                    icon: GlyphSwap(
+                      value: _copiedTimer == null,
+                      child: AppIcon(
+                        _copiedTimer == null ? Icons.copy_rounded : Icons.check,
+                      ),
                     ),
                     onPressed: () => _copy(context, sections),
                     child: Text(copyLabel),

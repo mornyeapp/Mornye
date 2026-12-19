@@ -4,6 +4,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/hires_check_service.dart';
 import 'package:mornye/services/audio_analysis_jobs.dart';
 import 'package:mornye/services/network_audio_analysis_input.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/user_facing_error.dart';
 import 'package:mornye/widgets/app_action_button.dart';
@@ -188,65 +189,82 @@ class _HiResCheckCardState extends State<HiResCheckCard> {
       );
     }
 
+    final resize = AppMotion.surface(context);
     return AppContentCard(
       elevation: 0,
       color: settingsGroupColor(context),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
       child: Padding(
         padding: EdgeInsets.all(mornye ? 20 : 16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(
-                    l10n.hiResCheckTitle,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                      color: cs.onSurface,
-                      fontWeight: FontWeight.w600,
+        // A Material card grows to its report rather than jumping.
+        child: _resizes(
+          context,
+          resize,
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      l10n.hiResCheckTitle,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                        color: cs.onSurface,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ),
-                ),
-                if (_checking)
-                  const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: AppLoadingIndicator(size: 20, strokeWidth: 2.5),
-                  )
-                else if (mornye && (result != null || _error != null)) ...[
-                  if (onShare != null)
+                  if (_checking)
+                    const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: AppLoadingIndicator(size: 20, strokeWidth: 2.5),
+                    )
+                  else if (mornye && (result != null || _error != null)) ...[
+                    if (onShare != null)
+                      Tooltip(
+                        message: l10n.hiResReportShare,
+                        child: CupertinoButton(
+                          padding: const EdgeInsets.all(12),
+                          onPressed: onShare,
+                          child: Icon(
+                            CupertinoIcons.share,
+                            color: cs.onSurfaceVariant,
+                            size: 22,
+                            semanticLabel: l10n.hiResReportShare,
+                          ),
+                        ),
+                      ),
                     Tooltip(
-                      message: l10n.hiResReportShare,
+                      message: l10n.audioAnalysisRescan,
                       child: CupertinoButton(
                         padding: const EdgeInsets.all(12),
-                        onPressed: onShare,
+                        onPressed: _check,
                         child: Icon(
-                          CupertinoIcons.share,
+                          CupertinoIcons.refresh,
                           color: cs.onSurfaceVariant,
                           size: 22,
-                          semanticLabel: l10n.hiResReportShare,
+                          semanticLabel: l10n.audioAnalysisRescan,
                         ),
                       ),
                     ),
-                  Tooltip(
-                    message: l10n.audioAnalysisRescan,
-                    child: CupertinoButton(
-                      padding: const EdgeInsets.all(12),
-                      onPressed: _check,
-                      child: Icon(
-                        CupertinoIcons.refresh,
+                  ] else if (result != null || _error != null) ...[
+                    if (onShare != null)
+                      AppIconButton(
+                        icon: const Icon(Icons.share_outlined, size: 20),
+                        tooltip: l10n.hiResReportShare,
+                        visualDensity: VisualDensity.compact,
+                        padding: EdgeInsets.zero,
+                        constraints: const BoxConstraints(
+                          minWidth: 48,
+                          minHeight: 48,
+                        ),
                         color: cs.onSurfaceVariant,
-                        size: 22,
-                        semanticLabel: l10n.audioAnalysisRescan,
+                        onPressed: onShare,
                       ),
-                    ),
-                  ),
-                ] else if (result != null || _error != null) ...[
-                  if (onShare != null)
                     AppIconButton(
-                      icon: const Icon(Icons.share_outlined, size: 20),
-                      tooltip: l10n.hiResReportShare,
+                      icon: const Icon(Icons.refresh, size: 20),
+                      tooltip: l10n.audioAnalysisRescan,
                       visualDensity: VisualDensity.compact,
                       padding: EdgeInsets.zero,
                       constraints: const BoxConstraints(
@@ -254,63 +272,65 @@ class _HiResCheckCardState extends State<HiResCheckCard> {
                         minHeight: 48,
                       ),
                       color: cs.onSurfaceVariant,
-                      onPressed: onShare,
+                      onPressed: _check,
                     ),
-                  AppIconButton(
-                    icon: const Icon(Icons.refresh, size: 20),
-                    tooltip: l10n.audioAnalysisRescan,
-                    visualDensity: VisualDensity.compact,
-                    padding: EdgeInsets.zero,
-                    constraints: const BoxConstraints(
-                      minWidth: 48,
-                      minHeight: 48,
-                    ),
-                    color: cs.onSurfaceVariant,
-                    onPressed: _check,
-                  ),
+                  ],
                 ],
-              ],
-            ),
-            const SizedBox(height: 8),
-            if (_checking)
-              _secondaryText(l10n.hiResReportChecking, cs)
-            else if (_error != null)
-              Text(
-                l10n.hiResCheckFailed(_error!),
-                style: TextStyle(color: cs.error, fontSize: 15),
-              )
-            else if (result == null) ...[
-              _secondaryText(l10n.hiResReportSummary, cs),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: mornye
-                    ? AppActionButton(
-                        outlined: true,
-                        tonal: true,
-                        onPressed: _check,
-                        icon: const Icon(Icons.search),
-                        label: Text(l10n.hiResCheckRun),
-                      )
-                    : ExpressiveButton(
-                        tonal: true,
-                        onPressed: _check,
-                        icon: const Icon(Icons.search, size: 20),
-                        child: Text(l10n.hiResCheckRun),
-                      ),
               ),
-            ] else if (!result.supported)
-              _secondaryText(l10n.hiResCheckUnsupported, cs)
-            else
-              HiResReportView(
-                result: result,
-                report: result.report ?? const HiResReport(),
-              ),
-          ],
+              const SizedBox(height: 8),
+              if (_checking)
+                _secondaryText(l10n.hiResReportChecking, cs)
+              else if (_error != null)
+                Text(
+                  l10n.hiResCheckFailed(_error!),
+                  style: TextStyle(color: cs.error, fontSize: 15),
+                )
+              else if (result == null) ...[
+                _secondaryText(l10n.hiResReportSummary, cs),
+                const SizedBox(height: 20),
+                SizedBox(
+                  width: double.infinity,
+                  child: mornye
+                      ? AppActionButton(
+                          outlined: true,
+                          tonal: true,
+                          onPressed: _check,
+                          icon: const Icon(Icons.search),
+                          label: Text(l10n.hiResCheckRun),
+                        )
+                      : ExpressiveButton(
+                          tonal: true,
+                          onPressed: _check,
+                          icon: const Icon(Icons.search, size: 20),
+                          child: Text(l10n.hiResCheckRun),
+                        ),
+                ),
+              ] else if (!result.supported)
+                _secondaryText(l10n.hiResCheckUnsupported, cs)
+              else
+                HiResReportView(
+                  result: result,
+                  report: result.report ?? const HiResReport(),
+                ),
+            ],
+          ),
         ),
       ),
     );
   }
+
+  static Widget _resizes(
+    BuildContext context,
+    AppMotionSpec motion,
+    Widget child,
+  ) => materialRefreshedLayout(context)
+      ? AnimatedSize(
+          duration: motion.duration,
+          curve: motion.curve,
+          alignment: Alignment.topCenter,
+          child: child,
+        )
+      : child;
 
   Widget _secondaryText(String text, ColorScheme cs) {
     return Text(
