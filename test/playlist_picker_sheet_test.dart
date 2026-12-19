@@ -171,6 +171,53 @@ void main() {
     });
   }
 
+  testWidgets('a Material phone marks each playlist with a check', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(1080, 2340)
+      ..devicePixelRatio = 2.75;
+    addTearDown(tester.view.reset);
+    await _open(
+      tester,
+      mornye: false,
+      load: () async => const [
+        PlaylistPickerSummary(
+          id: 'a',
+          name: 'Morning run',
+          trackCount: 4,
+          containsAllRequestedTracks: false,
+        ),
+        PlaylistPickerSummary(
+          id: 'b',
+          name: 'Late night',
+          trackCount: 2,
+          containsAllRequestedTracks: true,
+        ),
+      ],
+    );
+    // One mark for the playlist that already holds the song, one empty.
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(find.byIcon(Icons.radio_button_unchecked), findsOneWidget);
+    // The title is the sheet title, not a list row.
+    expect(
+      find.ancestor(
+        of: find.text('Add to playlist'),
+        matching: find.byType(ListTile),
+      ),
+      findsNothing,
+    );
+
+    await tester.tap(find.text('Morning run'));
+    await tester.pumpAndSettle();
+    expect(find.byIcon(Icons.check_circle), findsNWidgets(2));
+    expect(
+      tester.getSemantics(find.text('Morning run')),
+      isSemantics(isChecked: true, hasCheckedState: true),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   test('an album\'s playlist name is its artist, then the album', () {
     expect(
       albumPlaylistName(album: 'Album', artist: 'Artist'),

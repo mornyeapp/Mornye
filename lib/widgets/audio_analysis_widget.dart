@@ -545,14 +545,19 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
       return _buildDesktopEntry(context);
     }
 
+    // A phone's box matches the groups around it, without an outline.
+    final shape = RoundedRectangleBorder(
+      borderRadius: BorderRadius.circular(20),
+      side: materialPhoneLayout(context)
+          ? BorderSide.none
+          : BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
+    );
+
     if (_unsupportedCodec != null) {
       return AppContentCard(
         elevation: 0,
         color: settingsGroupColor(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-        ),
+        shape: shape,
         child: Padding(
           padding: const EdgeInsets.all(20),
           child: Row(
@@ -593,10 +598,7 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
       return AppContentCard(
         elevation: 0,
         color: settingsGroupColor(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-        ),
+        shape: shape,
         child: Padding(
           padding: const EdgeInsets.all(24),
           child: Center(
@@ -653,10 +655,7 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
       return AppContentCard(
         elevation: 0,
         color: settingsGroupColor(context),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(20),
-          side: BorderSide(color: cs.outlineVariant.withValues(alpha: 0.5)),
-        ),
+        shape: shape,
         child: InkWell(
           onTap: _analyze,
           borderRadius: BorderRadius.circular(20),

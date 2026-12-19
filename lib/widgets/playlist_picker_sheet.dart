@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/logger.dart';
@@ -57,7 +58,8 @@ Future<void> showAddTracksToPlaylistSheet(
   await showAppModalBottomSheet<void>(
     context: context,
     useRootNavigator: true,
-    showDragHandle: !context.isMornye,
+    // A Material phone draws the shared handle with its title block.
+    showDragHandle: !context.isMornye && !materialPhoneLayout(context),
     isScrollControlled: true,
     // The picker keeps its lighter glass tint.
     mornyeGlass: false,
@@ -270,12 +272,51 @@ class _PlaylistPickerSheetContentState
       );
     }
 
+    final phone = materialPhoneLayout(context);
+    final tokens = context.tokens;
     return SafeArea(
       top: false,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          if (context.isMornye) ...[
+          if (phone) ...[
+            // The title block of the shared sheets.
+            const AppSheetHandle(),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                tokens.gapXl,
+                tokens.gapLg,
+                tokens.gapXl,
+                tokens.gapXs,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: Text(
+                  context.l10n.collectionAddToPlaylist,
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+            ),
+            Padding(
+              padding: EdgeInsets.fromLTRB(
+                tokens.gapXl,
+                0,
+                tokens.gapXl,
+                tokens.gapMd,
+              ),
+              child: SizedBox(
+                width: double.infinity,
+                child: Text(
+                  subtitle,
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ),
+          ] else if (context.isMornye) ...[
             const AppSheetHandle(),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
@@ -325,7 +366,12 @@ class _PlaylistPickerSheetContentState
           ),
           Flexible(
             child: ConstrainedBox(
-              constraints: const BoxConstraints(maxHeight: 320),
+              // A phone lists about five playlists before it scrolls.
+              constraints: BoxConstraints(
+                maxHeight: phone
+                    ? MediaQuery.sizeOf(context).height * 0.5
+                    : 320,
+              ),
               child: playlistSummariesValue.when(
                 data: (playlists) {
                   if (playlists.isEmpty) {
@@ -357,9 +403,11 @@ class _PlaylistPickerSheetContentState
                         index: index,
                         count: playlists.length,
                         child: _PlaylistPickerRow(
+                          // A phone row marks the choice at its end instead.
                           leading: _PlaylistPickerThumbnail(
                             playlist: playlist,
-                            isSelected: !context.isMornye && isSelected,
+                            isSelected:
+                                !context.isMornye && !phone && isSelected,
                           ),
                           title: Text(playlist.name),
                           subtitle: Text(
@@ -779,10 +827,24 @@ class _PlaylistPickerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!context.isMornye) {
+      final selected = this.selected;
+      // A phone row shows its choice as a check circle at the end.
+      final mark = selected != null && materialPhoneLayout(context)
+          ? Semantics(
+              checked: selected,
+              child: Icon(
+                selected ? Icons.check_circle : Icons.radio_button_unchecked,
+                color: selected && enabled
+                    ? Theme.of(context).colorScheme.primary
+                    : null,
+              ),
+            )
+          : null;
       return ListTile(
         leading: leading,
         title: title,
         subtitle: subtitle,
+        trailing: mark,
         enabled: enabled,
         onTap: onTap,
       );

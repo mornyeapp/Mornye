@@ -83,7 +83,10 @@ class CrossExtensionShareSheet extends ConsumerStatefulWidget {
     return showAppBottomSheet<void>(
       context: context,
       useRootNavigator: true,
-      backgroundColor: colorScheme.surfaceContainerHigh,
+      // A phone keeps the sheet's own colour, on which its rows show.
+      backgroundColor: materialPhoneLayout(context)
+          ? null
+          : colorScheme.surfaceContainerHigh,
       title: share
           ? context.l10n.shareSongLink
           : context.l10n.openInOtherServices,
@@ -273,7 +276,10 @@ class _CrossExtensionShareTile extends StatelessWidget {
     }
 
     final tile = AppSheetOption(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
+      // A phone row starts where the other rows of a sheet group do.
+      contentPadding: materialPhoneLayout(context)
+          ? null
+          : const EdgeInsets.symmetric(horizontal: 24, vertical: 4),
       leading: Container(
         width: 44,
         height: 44,
