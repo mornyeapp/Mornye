@@ -814,9 +814,12 @@ void _paintAutoplay(Canvas canvas, Size size, _Mix mix, _Pen pen) {
   final left = (size.width - width) / 2;
   const row = 12.0;
   const gap = 5.0;
+  const end = row * 2 + gap + 11;
+  // Alone, the queue and its stop sit in the middle; suggestions push them up.
+  final top = (size.height - end - 11) / 2 * (1 - on.clamp(0.0, 1.0));
   _row(
     canvas,
-    Offset(left, 0),
+    Offset(left, top),
     width,
     row,
     cover: pen.accent,
@@ -825,7 +828,7 @@ void _paintAutoplay(Canvas canvas, Size size, _Mix mix, _Pen pen) {
   );
   _row(
     canvas,
-    Offset(left, row + gap),
+    Offset(left, top + row + gap),
     width,
     row,
     cover: _alpha(pen.accent, 0.55),
@@ -833,44 +836,39 @@ void _paintAutoplay(Canvas canvas, Size size, _Mix mix, _Pen pen) {
     subtitle: _alpha(pen.quiet, 0.5),
     titleShare: 0.45,
   );
-  final end = row * 2 + gap * 2 + 5;
-  // Where the queue ends: playback stops there, or Autoplay carries on.
-  _glyph(
-    canvas,
-    Icons.stop,
-    Offset(left + row / 2, end),
-    12,
-    _alpha(pen.quiet, 1 - on),
-  );
-  _glyph(
-    canvas,
-    Icons.auto_awesome,
-    Offset(left + row / 2, end),
-    12,
-    _alpha(pen.accent, on),
-  );
+  final line = top + end;
+  final mark = Offset(left + width / 2, line);
   _dashes(
     canvas,
-    Offset(left + row * 1.6 * on, end),
-    Offset(left + width, end),
-    _alpha(pen.faint, 1),
+    Offset(left, line),
+    Offset(left + width, line),
+    pen.faint,
     1.2,
   );
+  // Suggested rows slide out from under the line, one after another.
   final varied = [pen.quiet, pen.faint, pen.accentFill];
   for (var index = 0; index < 3; index++) {
-    final y = end + 10 + index * (row + gap) + 8 * (1 - on);
+    final grow = ((on - index * 0.15) / 0.7).clamp(0.0, 1.0);
+    if (grow <= 0) continue;
+    final y = line + 11 + index * (row + gap) - 7 * (1 - grow);
     final related = _alpha(pen.accent, 0.5 - index * 0.08);
     _row(
       canvas,
       Offset(left, y),
       width,
       row,
-      cover: _alpha(Color.lerp(related, varied[index], random)!, on),
-      title: _alpha(pen.strong, 0.6 * on),
-      subtitle: _alpha(pen.quiet, 0.4 * on),
+      cover: _alpha(Color.lerp(related, varied[index], random)!, grow),
+      title: _alpha(pen.strong, 0.6 * grow),
+      subtitle: _alpha(pen.quiet, 0.4 * grow),
       titleShare: [0.5, 0.4, 0.55][index],
     );
   }
+  // Where the queue ends: a stop button, or Autoplay carrying on.
+  final stop = _alpha(pen.scheme.outline, 1 - on);
+  canvas.drawCircle(mark, 11, Paint()..color = pen.ground);
+  if (stop.a > 0) canvas.drawCircle(mark, 8.5, _stroke(stop, 1.4));
+  _glyph(canvas, Icons.stop, mark, 13, stop);
+  _glyph(canvas, Icons.auto_awesome, mark, 16, _alpha(pen.accent, on));
 }
 
 /// A queue with one song added again: its first place closes while
