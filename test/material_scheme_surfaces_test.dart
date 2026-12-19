@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:typed_data';
 
 import 'package:dynamic_color/dynamic_color.dart';
@@ -13,77 +14,46 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-const _dark = {
-  'surface': Color(0xFF0F0F11),
-  'surfaceDim': Color(0xFF0F0F11),
-  'surfaceBright': Color(0xFF34343A),
-  'surfaceContainerLowest': Color(0xFF0A0A0B),
-  'surfaceContainerLow': Color(0xFF161618),
-  'surfaceContainer': Color(0xFF1B1B1E),
-  'surfaceContainerHigh': Color(0xFF222225),
-  'surfaceContainerHighest': Color(0xFF2B2B2F),
-  'onSurface': Color(0xFFEDEDEF),
-  'onSurfaceVariant': Color(0xFFA6A6AE),
-  'outline': Color(0xFF7A7A82),
-  'outlineVariant': Color(0xFF2E2E33),
-};
-
-const _light = {
-  'surface': Color(0xFFFBFBFC),
-  'surfaceDim': Color(0xFFE4E4E8),
-  'surfaceBright': Color(0xFFFFFFFF),
-  'surfaceContainerLowest': Color(0xFFFFFFFF),
-  'surfaceContainerLow': Color(0xFFF4F4F6),
-  'surfaceContainer': Color(0xFFEEEEF1),
-  'surfaceContainerHigh': Color(0xFFE8E8EC),
-  'surfaceContainerHighest': Color(0xFFE1E1E6),
-  'onSurface': Color(0xFF18181B),
-  'onSurfaceVariant': Color(0xFF5E5E66),
-  'outline': Color(0xFF8A8A92),
-  'outlineVariant': Color(0xFFD5D5DB),
-};
+/// The default seed, a warm one and a blue one.
+const _seeds = [Color(kDefaultSeedColor), Color(0xFF984061), Color(0xFF0061A4)];
 
 Map<String, Color> _surfaces(ColorScheme s) => {
   'surface': s.surface,
-  'surfaceDim': s.surfaceDim,
-  'surfaceBright': s.surfaceBright,
   'surfaceContainerLowest': s.surfaceContainerLowest,
   'surfaceContainerLow': s.surfaceContainerLow,
   'surfaceContainer': s.surfaceContainer,
   'surfaceContainerHigh': s.surfaceContainerHigh,
   'surfaceContainerHighest': s.surfaceContainerHighest,
-  'onSurface': s.onSurface,
-  'onSurfaceVariant': s.onSurfaceVariant,
-  'outline': s.outline,
-  'outlineVariant': s.outlineVariant,
 };
 
-/// Checks the neutral ladder over [source] and that its accents survive.
-void _expectNeutral(ColorScheme scheme, ColorScheme source) {
-  final dark = scheme.brightness == Brightness.dark;
-  final ladder = dark ? _dark : _light;
-  expect(_surfaces(scheme), ladder);
-  expect(scheme.surfaceTint, Colors.transparent);
-  expect(scheme.inverseSurface, ladder['onSurface']);
-  expect(scheme.onInverseSurface, ladder['surface']);
-  expect(
-    scheme.secondaryContainer,
-    Color.lerp(
-      source.secondaryContainer,
-      ladder['surfaceContainerHighest'],
-      0.5,
-    ),
-  );
-  expect(scheme.onSecondaryContainer, ladder['onSurface']);
-  expect(scheme.primary, source.primary);
-  expect(scheme.onPrimary, source.onPrimary);
-  expect(scheme.primaryContainer, source.primaryContainer);
-  expect(scheme.onPrimaryContainer, source.onPrimaryContainer);
-  expect(scheme.secondary, source.secondary);
-  expect(scheme.tertiary, source.tertiary);
-  expect(scheme.tertiaryContainer, source.tertiaryContainer);
-  expect(scheme.error, source.error);
-  expect(scheme.errorContainer, source.errorContainer);
+double _contrast(Color a, Color b) {
+  final la = a.computeLuminance(), lb = b.computeLuminance();
+  return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
+}
+
+/// Checks that [scheme]'s surfaces carry a hue and its text reads on them.
+void _expectTinted(ColorScheme scheme) {
+  for (final MapEntry(:key, :value) in _surfaces(scheme).entries) {
+    if (key == 'surfaceContainerLowest') continue;
+    expect(
+      Hct.fromInt(value.toARGB32()).chroma,
+      greaterThan(1),
+      reason: '$key ${scheme.brightness.name}',
+    );
+  }
+  // The quiet fills stand apart from the page.
+  expect(scheme.surfaceContainerLow, isNot(scheme.surface));
+  for (final (fore, back) in [
+    (scheme.onSurface, scheme.surface),
+    (scheme.onSurfaceVariant, scheme.surface),
+    (scheme.onSurfaceVariant, scheme.surfaceContainerHigh),
+    (scheme.onSecondaryContainer, scheme.secondaryContainer),
+    (scheme.onPrimaryContainer, scheme.primaryContainer),
+    (scheme.primary, scheme.surface),
+    (scheme.primary, scheme.surfaceContainer),
+  ]) {
+    expect(_contrast(fore, back), greaterThanOrEqualTo(4.5));
+  }
 }
 
 // A wallpaper palette as Android sends it: five tonal palettes, 13 tones each.
@@ -129,41 +99,72 @@ Future<(ThemeData, ThemeData)> _wrapperThemes(
   return (light, dark);
 }
 
+/// Answers the wallpaper request with [_palette] for one test.
+Future<DynamicColors> _wallpaperColors(WidgetTester tester) async {
+  final messenger = tester.binding.defaultBinaryMessenger;
+  messenger.setMockMethodCallHandler(DynamicColorPlugin.channel, (call) {
+    return Future.value(
+      call.method == DynamicColorPlugin.methodName ? _palette : null,
+    );
+  });
+  addTearDown(
+    () => messenger.setMockMethodCallHandler(DynamicColorPlugin.channel, null),
+  );
+  final colors = DynamicColors.request();
+  await colors.settle(const Duration(milliseconds: 100));
+  expect(colors.isSettled, isTrue);
+  return colors;
+}
+
 void main() {
-  group('neutralSurfaces', () {
-    test('AppTheme on a phone builds the neutral ladder itself', () {
-      expect(_surfaces(AppTheme.light().colorScheme), _light);
-      expect(_surfaces(AppTheme.dark().colorScheme), _dark);
+  group('refreshedScheme', () {
+    test('a seed scheme keeps every role, its surfaces tinted', () {
+      for (final seed in _seeds) {
+        for (final brightness in Brightness.values) {
+          final scheme = ColorScheme.fromSeed(
+            seedColor: seed,
+            brightness: brightness,
+          );
+          expect(AppTheme.refreshedScheme(scheme), scheme);
+          _expectTinted(scheme);
+        }
+      }
+    });
+
+    test('AppTheme on a phone builds the seed scheme itself', () {
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        expect(
+          theme.colorScheme,
+          ColorScheme.fromSeed(
+            seedColor: AppTheme.defaultSeedColor,
+            brightness: theme.colorScheme.brightness,
+          ),
+        );
+      }
       // A scheme handed in is used as it is: the wrapper prepares it.
       final seed = ColorScheme.fromSeed(seedColor: Colors.blue);
       expect(AppTheme.light(dynamicScheme: seed).colorScheme, seed);
     });
 
-    test('a seed scheme takes the neutral ladder and keeps its accents', () {
+    test('a scheme whose page matches its low tier takes the base tone', () {
       for (final brightness in Brightness.values) {
-        final seed = ColorScheme.fromSeed(
-          seedColor: Colors.blue,
-          brightness: brightness,
-        );
-        _expectNeutral(AppTheme.neutralSurfaces(seed), seed);
-      }
-    });
-
-    test('a wallpaper scheme takes the same ladder', () {
-      for (final brightness in Brightness.values) {
-        // A fake wallpaper scheme: a vibrant pink with a hand-set accent.
-        final wallpaper = ColorScheme.fromSeed(
+        final dark = brightness == Brightness.dark;
+        final source = ColorScheme.fromSeed(
           seedColor: Colors.pink,
           brightness: brightness,
-          dynamicSchemeVariant: DynamicSchemeVariant.vibrant,
-        ).copyWith(primary: const Color(0xFFC6F192));
-        _expectNeutral(AppTheme.neutralSurfaces(wallpaper), wallpaper);
+        );
+        final older = source.copyWith(
+          surface: dark ? source.surfaceContainerLow : Colors.white,
+        );
+        final scheme = AppTheme.refreshedScheme(older);
+        expect(scheme.surface, dark ? source.surfaceDim : source.surfaceBright);
+        expect(scheme, older.copyWith(surface: scheme.surface));
       }
     });
   });
 
   group('DynamicColorWrapper', () {
-    testWidgets('Material seed themes are neutral in both brightnesses', (
+    testWidgets('Material seed themes keep the tinted seed schemes', (
       tester,
     ) async {
       final (light, dark) = await _wrapperThemes(
@@ -173,35 +174,31 @@ void main() {
           style: AppThemeStyle.material,
         ),
       );
-      expect(_surfaces(light.colorScheme), _light);
-      expect(_surfaces(dark.colorScheme), _dark);
-      expect(light.scaffoldBackgroundColor, _light['surface']);
-      expect(dark.scaffoldBackgroundColor, _dark['surface']);
-      expect(
-        light.colorScheme.primary,
-        ColorScheme.fromSeed(seedColor: const Color(kDefaultSeedColor)).primary,
-      );
+      for (final theme in [light, dark]) {
+        final scheme = theme.colorScheme;
+        expect(
+          scheme,
+          ColorScheme.fromSeed(
+            seedColor: const Color(kDefaultSeedColor),
+            brightness: scheme.brightness,
+          ),
+        );
+        expect(theme.scaffoldBackgroundColor, scheme.surface);
+        expect(
+          theme.navigationBarTheme.indicatorColor,
+          scheme.secondaryContainer,
+        );
+        expect(
+          theme.chipTheme.color!.resolve({WidgetState.selected}),
+          scheme.secondaryContainer,
+        );
+      }
     });
 
-    testWidgets('wallpaper colours keep their accent over neutral surfaces', (
+    testWidgets('a wallpaper scheme keeps its roles over its own page tone', (
       tester,
     ) async {
-      final messenger = tester.binding.defaultBinaryMessenger;
-      messenger.setMockMethodCallHandler(DynamicColorPlugin.channel, (call) {
-        return Future.value(
-          call.method == DynamicColorPlugin.methodName ? _palette : null,
-        );
-      });
-      addTearDown(
-        () => messenger.setMockMethodCallHandler(
-          DynamicColorPlugin.channel,
-          null,
-        ),
-      );
-      final colors = DynamicColors.request();
-      await colors.settle(const Duration(milliseconds: 100));
-      expect(colors.isSettled, isTrue);
-
+      final colors = await _wallpaperColors(tester);
       final (light, dark) = await _wrapperThemes(
         tester,
         const ThemeSettings(
@@ -211,11 +208,34 @@ void main() {
         colors: colors,
       );
       expect(light.colorScheme.primary, Color(_wallpaperPrimary.get(40)));
-      _expectNeutral(light.colorScheme, colors.schemes!.light);
-      _expectNeutral(dark.colorScheme, colors.schemes!.dark);
+      for (final (theme, source) in [
+        (light, colors.schemes!.light),
+        (dark, colors.schemes!.dark),
+      ]) {
+        final scheme = theme.colorScheme;
+        expect(scheme, AppTheme.refreshedScheme(source));
+        expect(
+          scheme.secondaryContainer,
+          source.secondaryContainer,
+          reason: 'the selected container keeps its colour',
+        );
+        _expectTinted(scheme);
+      }
+      // The platform's dark page sits at the low tier's tone; the page moves
+      // below it, so the low fills show.
+      final platform = colors.schemes!.dark;
+      expect(
+        _contrast(platform.surface, platform.surfaceContainerLow),
+        lessThan(1.05),
+      );
+      expect(dark.colorScheme.surface, platform.surfaceDim);
+      expect(
+        _contrast(dark.colorScheme.surface, dark.colorScheme.surfaceContainer),
+        greaterThan(1.1),
+      );
     });
 
-    testWidgets('AMOLED still wins with its black page and ladder', (
+    testWidgets('AMOLED keeps its black page and neutral ladder', (
       tester,
     ) async {
       final (light, dark) = await _wrapperThemes(
@@ -233,10 +253,18 @@ void main() {
       expect(scheme.surfaceContainerLow, const Color(0xFF111111));
       expect(scheme.surfaceContainerHighest, const Color(0xFF2A2A2A));
       expect(dark.scaffoldBackgroundColor, Colors.black);
-      // The neutral roles AMOLED leaves alone stay neutral.
-      expect(scheme.onSurfaceVariant, _dark['onSurfaceVariant']);
-      expect(scheme.surfaceTint, Colors.transparent);
-      expect(_surfaces(light.colorScheme), _light);
+      // The accents and the selected container keep the seed's colour.
+      final seed = ColorScheme.fromSeed(
+        seedColor: const Color(kDefaultSeedColor),
+        brightness: Brightness.dark,
+      );
+      expect(scheme.primary, seed.primary);
+      expect(scheme.secondaryContainer, seed.secondaryContainer);
+      expect(
+        _contrast(scheme.onSecondaryContainer, scheme.secondaryContainer),
+        greaterThanOrEqualTo(4.5),
+      );
+      expect(light.colorScheme, AppTheme.light().colorScheme);
     });
 
     testWidgets('the Mornye style keeps its own surfaces', (tester) async {
@@ -248,14 +276,10 @@ void main() {
         ),
       );
       expect(
-        light.colorScheme.surface,
-        MornyeTheme.build(Brightness.light).colorScheme.surface,
+        light.colorScheme,
+        MornyeTheme.build(Brightness.light).colorScheme,
       );
-      expect(
-        dark.colorScheme.surface,
-        MornyeTheme.build(Brightness.dark).colorScheme.surface,
-      );
-      expect(dark.colorScheme.surface, isNot(_dark['surface']));
+      expect(dark.colorScheme, MornyeTheme.build(Brightness.dark).colorScheme);
     });
   });
 
@@ -281,6 +305,20 @@ void main() {
         );
         expect(theme.colorScheme, seed);
       }
+    });
+
+    testWidgets('a wallpaper scheme keeps its own page', (tester) async {
+      final colors = await _wallpaperColors(tester);
+      final (light, dark) = await _wrapperThemes(
+        tester,
+        const ThemeSettings(
+          useDynamicColor: true,
+          style: AppThemeStyle.material,
+        ),
+        colors: colors,
+      );
+      expect(light.colorScheme, colors.schemes!.light);
+      expect(dark.colorScheme, colors.schemes!.dark);
     });
 
     test('AppTheme keeps the previous type and components', () {

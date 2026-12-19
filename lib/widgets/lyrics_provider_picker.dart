@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_provider_names.dart';
@@ -16,6 +17,7 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_choice_settle.dart';
 
 typedef LyricsProviderLoader = Future<List<String>> Function();
 typedef LyricsProviderFetcher =
@@ -126,13 +128,24 @@ class LyricsProviderPicker extends ConsumerStatefulWidget {
       _LyricsProviderPickerState();
 }
 
-class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
+class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
+    with SingleTickerProviderStateMixin, SheetChoiceSettle {
   /// Searches at once; the rest wait their turn so a long provider list
   /// does not occupy every native worker.
   static const _concurrency = 4;
+  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
   List<String>? _providers;
   final _results = <String, LyricsProviderResult>{};
+
+  /// The provider picked on a Material phone, checked until the sheet
+  /// closes.
+  String? _chosen;
+
+  void _choose(String provider, String lyrics) => settleThen(
+    () => Navigator.pop(context, lyrics),
+    show: () => _chosen = provider,
+  );
 
   @override
   void initState() {
@@ -220,6 +233,8 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
       padding: const EdgeInsets.only(bottom: 16),
       children: [
         SettingsGroup(
+          // A phone wraps each row in its easing, still one row each.
+          connected: materialPhoneLayout(context) ? true : null,
           children: [
             for (var index = 0; index < providers.length; index++)
               _tile(
@@ -361,6 +376,32 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
     final preview = result == null || result.kind == LyricsResultKind.none
         ? const <String>[]
         : lyricsPreviewLines(result.lyrics);
+    // A Material phone row applies on tap, so it has no page arrow: the
+    // spinner gives way to an empty slot, which takes the check when picked.
+    final phone = materialPhoneLayout(context);
+    final Widget? trailing;
+    if (phone) {
+      final swap = AppMotion.effectsFast(context, _still);
+      trailing = AnimatedSwitcher(
+        duration: swap.duration,
+        switchInCurve: swap.curve,
+        switchOutCurve: swap.leaving,
+        child: result == null
+            ? const AppLoadingIndicator(
+                key: ValueKey('loading'),
+                size: 20,
+                strokeWidth: 2,
+              )
+            : SettingsChoiceMark(
+                key: const ValueKey('mark'),
+                selected: _chosen == provider,
+              ),
+      );
+    } else {
+      trailing = result == null
+          ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+          : null;
+    }
     final item = SettingsItem(
       key: ValueKey('lyrics-provider-$provider'),
       title: lyricsProviderDisplayName(provider, extensionNames),
@@ -376,14 +417,31 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker> {
                 style: previewStyle,
               ),
             ),
-      trailing: result == null
-          ? const AppLoadingIndicator(size: 20, strokeWidth: 2)
+      trailing: trailing,
+      selected: phone && result != null && result.usable
+          ? _chosen == provider
           : null,
       onTap: result != null && result.usable
-          ? () => Navigator.pop(context, result.lyrics)
+          ? () => _choose(provider, result.lyrics)
           : null,
       showDivider: !last,
     );
+    if (phone) {
+      // An answer grows the row and a provider without lyrics dims, both
+      // eased, so the list settles instead of jumping as results come in.
+      final dim = AppMotion.effects(context, _still);
+      return AnimatedSize(
+        duration: AppMotion.surface(context).duration,
+        curve: AppMotion.surface(context).curve,
+        alignment: Alignment.topCenter,
+        child: AnimatedOpacity(
+          duration: dim.duration,
+          curve: dim.curve,
+          opacity: result != null && !result.usable ? 0.5 : 1,
+          child: item,
+        ),
+      );
+    }
     // Providers without lyrics stay listed, dimmed, so the user sees
     // which ones were asked.
     return result != null && !result.usable

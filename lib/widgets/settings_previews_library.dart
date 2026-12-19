@@ -450,7 +450,7 @@ void _libraryTop(Canvas canvas, _ScreenInk ink, {required double chip}) {
   final picked = Rect.lerp(_chipRect(from), _chipRect(to), chip - from)!;
   canvas.drawRRect(
     RRect.fromRectAndRadius(picked, const Radius.circular(20)),
-    _fill(ink.text),
+    _fill(ink.button),
   );
   _textBar(
     canvas,
@@ -458,7 +458,7 @@ void _libraryTop(Canvas canvas, _ScreenInk ink, {required double chip}) {
     picked.center.dy,
     picked.width - 36,
     11,
-    ink.soft(ink.page, 0.85),
+    ink.soft(ink.onButton, 0.85),
   );
   canvas.restore();
 }
@@ -614,7 +614,7 @@ void _albumsPage(Canvas canvas, _ScreenInk ink, {required double singles}) {
       Rect.lerp(subs[0], subs[1], singles)!,
       const Radius.circular(18),
     ),
-    _fill(ink.text),
+    _fill(ink.button),
   );
   _toolbar(canvas, ink, 302, 2);
   _covers(canvas, ink, 358, (canvas, center, index) {
@@ -847,16 +847,16 @@ void _chrome(Canvas canvas, _ScreenInk ink, {bool player = false}) {
           Rect.fromLTWH(x, bar.top + 8, pill, 48),
           const Radius.circular(24),
         ),
-        _fill(ink.text),
+        _fill(ink.button),
       );
       canvas.drawRRect(
         RRect.fromRectAndRadius(
           Rect.fromLTWH(x + 18, bar.center.dy - 10, 20, 20),
           const Radius.circular(5),
         ),
-        _pen(ink.page, 3.5),
+        _pen(ink.onButton, 3.5),
       );
-      _textBar(canvas, x + 50, bar.center.dy, 54, 12, ink.page);
+      _textBar(canvas, x + 50, bar.center.dy, 54, 12, ink.onButton);
       x += pill;
     } else {
       canvas.drawRRect(

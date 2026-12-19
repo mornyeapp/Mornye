@@ -60,10 +60,10 @@ class DynamicColorWrapper extends ConsumerWidget {
       );
     }
 
-    // Phones and tablets take the neutral ladder before AMOLED, which wins.
+    // Phones and tablets settle the page tone before AMOLED, which wins.
     if (AppTheme.refreshed) {
-      lightScheme = AppTheme.neutralSurfaces(lightScheme);
-      darkScheme = AppTheme.neutralSurfaces(darkScheme);
+      lightScheme = AppTheme.refreshedScheme(lightScheme);
+      darkScheme = AppTheme.refreshedScheme(darkScheme);
     }
     if (useAmoled) {
       darkScheme = _applyAmoledColors(darkScheme);
@@ -157,7 +157,7 @@ class DynamicColorWrapper extends ConsumerWidget {
   }
 
   /// Apply AMOLED colors: a pure black page with a neutral container ladder.
-  /// Runs after [AppTheme.neutralSurfaces], so its black surfaces win.
+  /// Runs after [AppTheme.refreshedScheme], so its black surfaces win.
   ///
   /// The tiers keep the M3 dark tone steps around the container (low -2,
   /// high +5, highest +10), anchored near tone 7 so the lowest raised tier,

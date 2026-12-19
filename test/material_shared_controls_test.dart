@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -471,7 +472,7 @@ void main() {
     });
   }
 
-  testWidgets('an expressive chip selects with the inverse pill', (
+  testWidgets('an expressive chip selects with the selected container', (
     tester,
   ) async {
     _usePhoneView(tester);
@@ -507,9 +508,13 @@ void main() {
               .first,
         )
         .color;
+    Color? ink(String text) =>
+        tester.renderObject<RenderParagraph>(find.text(text)).text.style?.color;
     expect(find.byType(M3EChip), findsNWidgets(2));
-    expect(fill('on'), scheme.onSurface);
+    expect(fill('on'), scheme.secondaryContainer);
+    expect(ink('On'), scheme.onSecondaryContainer);
     expect(fill('off'), scheme.surfaceContainerLow);
+    expect(ink('Off'), scheme.onSurfaceVariant);
   });
 
   for (final reduced in [false, true]) {

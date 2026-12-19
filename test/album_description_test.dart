@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -11,6 +12,7 @@ import 'package:mornye/widgets/album_detail_header.dart'
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -233,10 +235,64 @@ void main() {
     });
   }
 
-  testWidgets('under a sheet edge the text adds no space above itself', (
+  testWidgets('a phone boxes the notes as a row that gives under a press', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(393, 700);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: ThemeData(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: AlbumDescription(
+            title: 'Example Album',
+            description: List.filled(6, 'Songs about the sea.').join(' '),
+            underSheetEdge: true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final box = find.byKey(const ValueKey('album-description-phone'));
+    expect(box, findsOneWidget);
+    // A box in the rows' fill, not a rule under loose text.
+    expect(find.byType(Divider), findsNothing);
+    final surface = find.descendant(
+      of: box,
+      matching: find.byType(ExpressivePressable),
+    );
+    final rest = tester.getRect(surface).width;
+    final gesture = await tester.startGesture(tester.getCenter(surface));
+    await tester.pump(kPressTimeout);
+    await tester.pump(const Duration(milliseconds: 200));
+    final material = find.descendant(
+      of: surface,
+      matching: find.byType(Material),
+    );
+    final pressed = tester.getRect(material.first).width;
+    expect(pressed, lessThan(rest));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    // The reading sheet takes the app's sheet title and keeps Close.
+    expect(
+      find.byKey(const ValueKey('album-description-phone-sheet')),
+      findsOneWidget,
+    );
+    expect(find.byType(HeaderCircleButton), findsNothing);
+    await tester.tap(findByTooltip('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectionArea), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('under a sheet edge the text adds no space above itself', (
+    tester,
+  ) async {
+    // A tablet's preview; a phone boxes the notes.
+    tester.view.physicalSize = const Size(900, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     Future<({double top, double height})> text({required bool edge}) async {

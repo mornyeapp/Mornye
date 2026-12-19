@@ -38,6 +38,19 @@ class _Library extends LocalLibraryNotifier {
   );
 
   void setCount(int count) => state = state.copyWith(totalCount: count);
+
+  void addFolder(int trackCount) => state = state.copyWith(
+    totalCount: state.totalCount + trackCount,
+    sources: [
+      ...state.sources,
+      LocalLibrarySource(
+        id: 'card',
+        path: '/card',
+        displayName: 'Card',
+        trackCount: trackCount,
+      ),
+    ],
+  );
 }
 
 class _History extends DownloadHistoryNotifier {
@@ -343,10 +356,34 @@ void main() {
     expect(find.text('240'), findsOneWidget);
   });
 
+  testWidgets('a phone states the library in a group box, with the folders\' '
+      'shares once several hold songs', (tester) async {
+    final container = await _pump(tester, const LibrarySettingsPage());
+    final box = find.ancestor(
+      of: find.text('120'),
+      matching: find.byType(SettingsGroup),
+    );
+    expect(box, findsOneWidget);
+    // One folder is the whole library, so a bar would say nothing.
+    expect(find.byType(StorageShareBar), findsNothing);
+
+    (container.read(localLibraryProvider.notifier) as _Library).addFolder(40);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<StorageShareBar>(find.byType(StorageShareBar)).shares,
+      [0.75, 0.25],
+    );
+  });
+
   testWidgets('Mornye keeps the single Local Library page on a phone', (
     tester,
   ) async {
     await _pump(tester, const LibrarySettingsPage(), mornye: true);
+    // Its summary stays the decorated card, outside any group.
+    expect(
+      find.ancestor(of: find.text('120'), matching: find.byType(SettingsGroup)),
+      findsNothing,
+    );
     expect(find.byType(SettingsCategoryRow), findsNothing);
     expect(find.byType(SettingsPreviewRow), findsNothing);
     for (final title in [

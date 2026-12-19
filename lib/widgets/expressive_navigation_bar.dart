@@ -155,8 +155,9 @@ class _ChromeScrimPainter extends CustomPainter {
 }
 
 /// The phone's floating navigation bar: a stadium whose selected
-/// destination sits in an inverse pill with its filled icon and label. The
-/// others show their icon only; each keeps a tooltip and a semantics label.
+/// destination sits in a `secondaryContainer` pill with its filled icon and
+/// label. The others show their icon only; each keeps a tooltip and a
+/// semantics label.
 class FloatingNavigationBar extends StatefulWidget {
   const FloatingNavigationBar({
     super.key,
@@ -397,7 +398,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         child: DecoratedBox(
           decoration: ShapeDecoration(
             shape: const StadiumBorder(),
-            color: scheme.onSurface,
+            color: scheme.secondaryContainer,
           ),
         ),
       ),
@@ -417,7 +418,11 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
             weight: weight,
             labelRoom: room[i],
             labelStyle: style,
-            color: Color.lerp(scheme.onSurfaceVariant, scheme.surface, weight)!,
+            color: Color.lerp(
+              scheme.onSurfaceVariant,
+              scheme.onSecondaryContainer,
+              weight,
+            )!,
             onTap: () => widget.onDestinationSelected(i),
           ),
         ),

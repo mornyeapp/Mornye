@@ -330,6 +330,9 @@ class _LibraryHeroCard extends StatelessWidget {
   final int scannedFiles;
   final DateTime? lastScannedAt;
 
+  /// Each folder's share of the songs, when two or more folders hold some.
+  final List<double> folderShares;
+
   const _LibraryHeroCard({
     required this.itemCount,
     required this.excludedDownloadedCount,
@@ -341,6 +344,7 @@ class _LibraryHeroCard extends StatelessWidget {
     required this.scanTotalFiles,
     required this.scannedFiles,
     this.lastScannedAt,
+    this.folderShares = const [],
   });
 
   String _formatLastScanned(BuildContext context) {
@@ -448,15 +452,18 @@ class _LibraryHeroCard extends StatelessWidget {
   /// The big count. A Material phone rolls it to each new value, so a scan
   /// counts up and a finished one settles on the library's size.
   Widget _count(BuildContext context, int count) {
-    final style = TextStyle(
-      fontSize: 48,
-      fontWeight: FontWeight.bold,
-      color: Theme.of(context).colorScheme.onSurface,
-      height: 1.0,
-      letterSpacing: -2,
-    );
+    final theme = Theme.of(context);
     if (!materialPhoneLayout(context)) {
-      return Text(count.toString(), style: style);
+      return Text(
+        count.toString(),
+        style: TextStyle(
+          fontSize: 48,
+          fontWeight: FontWeight.bold,
+          color: theme.colorScheme.onSurface,
+          height: 1.0,
+          letterSpacing: -2,
+        ),
+      );
     }
     final motion = AppMotion.surface(context);
     return TweenAnimationBuilder<double>(
@@ -465,10 +472,141 @@ class _LibraryHeroCard extends StatelessWidget {
       curve: motion.curve,
       builder: (context, value, _) => Text(
         value.round().toString(),
-        style: style.copyWith(
+        style: theme.textTheme.headlineMedium?.copyWith(
+          fontWeight: FontWeight.w700,
+          color: theme.colorScheme.onSurface,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
+    );
+  }
+
+  /// A Material phone's summary: the count, the folders' shares and the scan
+  /// line in one group box, as Storage & Cache heads its page.
+  Widget _buildPhone(
+    BuildContext context, {
+    required int displayCount,
+    required bool indeterminate,
+  }) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final note = theme.textTheme.bodyMedium?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    final file = scanCurrentFile?.trim() ?? '';
+    return SettingsGroup(
+      connected: true,
+      children: [
+        Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.rowPaddingH,
+            vertical: tokens.gapLg,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (isScanning) ...[
+                Row(
+                  children: [
+                    SizedBox.square(
+                      dimension: 14,
+                      child: scanIsPaused
+                          ? AppIcon(
+                              Icons.pause_rounded,
+                              size: 14,
+                              color: colorScheme.primary,
+                            )
+                          : const AppLoadingIndicator(size: 14, strokeWidth: 2),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      scanIsPaused
+                          ? context.l10n.libraryScanPaused
+                          : context.l10n.libraryScanning,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colorScheme.primary,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 4),
+              ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.baseline,
+                textBaseline: TextBaseline.alphabetic,
+                children: [
+                  _count(context, displayCount),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      isScanning
+                          ? context.l10n.libraryFilesUnit(scannedFiles)
+                          : context.l10n.libraryTracksUnit(displayCount),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.titleMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (!isScanning && excludedDownloadedCount > 0)
+                Text(
+                  context.l10n.libraryDownloadsHistoryExcluded(
+                    excludedDownloadedCount,
+                  ),
+                  style: note,
+                ),
+              const SizedBox(height: 12),
+              if (isScanning) ...[
+                AppProgressIndicator.linear(
+                  value: indeterminate
+                      ? null
+                      : scanTotalFiles > 0
+                      ? scanProgress / 100
+                      : 0,
+                  minHeight: 6,
+                  borderRadius: BorderRadius.circular(3),
+                ),
+                const SizedBox(height: 8),
+                Text(_scanStatus(context), style: note),
+                if (!scanIsFinalizing && file.isNotEmpty)
+                  Text(
+                    file,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: note,
+                  ),
+              ] else ...[
+                if (folderShares.length > 1) ...[
+                  StorageShareBar(shares: folderShares),
+                  const SizedBox(height: 12),
+                ],
+                Row(
+                  children: [
+                    AppIcon(
+                      Icons.history,
+                      size: 16,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 6),
+                    Flexible(
+                      child: Text(
+                        context.l10n.libraryLastScanned(
+                          _formatLastScanned(context),
+                        ),
+                        style: note,
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ],
     );
   }
 
@@ -507,6 +645,13 @@ class _LibraryHeroCard extends StatelessWidget {
           displayCount: displayCount,
           indeterminate: showIndeterminateProgress,
         ),
+      );
+    }
+    if (materialPhoneLayout(context)) {
+      return _buildPhone(
+        context,
+        displayCount: displayCount,
+        indeterminate: showIndeterminateProgress,
       );
     }
 

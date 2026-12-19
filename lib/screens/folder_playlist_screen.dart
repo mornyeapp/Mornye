@@ -7,6 +7,8 @@ import 'package:mornye/services/folder_playlists.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/animation_utils.dart'
+    show AlbumTrackListSkeleton;
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/error_card.dart';
@@ -57,6 +59,10 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
       }
     }
 
+    // A phone sets the page as an album's: numbered rows in a column of
+    // their own and a quiet count line.
+    final phone = materialPhoneLayout(context);
+    final theme = Theme.of(context);
     return CollectionScaffold(
       scrollController: _scroll,
       isSelectionMode: false,
@@ -73,7 +79,11 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
       ),
       slivers: [
         if (contents.isLoading)
-          const SliverToBoxAdapter(child: Center(child: AppLoadingIndicator()))
+          SliverToBoxAdapter(
+            child: phone
+                ? const AlbumTrackListSkeleton(itemCount: 8)
+                : const Center(child: AppLoadingIndicator()),
+          )
         else if (contents.hasError)
           SliverToBoxAdapter(
             child: ErrorCard(
@@ -94,6 +104,11 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                   if (data.ambiguous > 0)
                     context.l10n.folderPlaylistAmbiguous(data.ambiguous),
                 ].join(' · '),
+                style: phone
+                    ? theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      )
+                    : null,
               ),
             ),
           ),
@@ -105,7 +120,21 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
               index: index,
               count: tracks.length,
               child: TrackCard(
-                leading: Text('${index + 1}'),
+                leadingWidth: phone ? 32 : null,
+                leading: phone
+                    ? SizedBox(
+                        width: 32,
+                        child: Center(
+                          child: Text(
+                            '${index + 1}',
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              color: theme.colorScheme.onSurfaceVariant,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                        ),
+                      )
+                    : Text('${index + 1}'),
                 title: track.title,
                 subtitle: Text(track.artist),
                 style: collectionTrackCardStyle(context),
