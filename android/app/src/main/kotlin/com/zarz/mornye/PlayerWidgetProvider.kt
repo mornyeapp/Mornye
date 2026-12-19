@@ -22,6 +22,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
 import android.util.Log
+import android.util.TypedValue
 import android.view.View
 import android.widget.RemoteViews
 import androidx.core.graphics.ColorUtils
@@ -33,8 +34,38 @@ import java.util.Locale
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicBoolean
 
-/** The player widget's layouts, by the room a launcher gives it. */
-internal enum class PlayerWidgetSize { IMMERSIVE, WIDE, NARROW, TALL, COVER, MINI, STRIP, TINY }
+/**
+ * The player widget's layouts, by the room a launcher gives it. The last
+ * three are the classic look, which has no progress line or extras.
+ */
+internal enum class PlayerWidgetSize {
+    IMMERSIVE, WIDE, NARROW, TALL, COVER, MINI, STRIP, TINY,
+    CLASSIC_WIDE, CLASSIC_TALL, CLASSIC_COMPACT,
+}
+
+/** The widget's stored look: "detailed" (the default) or "classic". */
+internal const val PLAYER_WIDGET_CLASSIC = "classic"
+
+/** The smallest side, in dp, the classic look was made for. */
+internal const val PLAYER_WIDGET_CLASSIC_MIN = 120
+
+/**
+ * The classic look's three layouts. Shorter than [PLAYER_WIDGET_CLASSIC_MIN]
+ * the wide row has no room, so the filled cover takes it.
+ */
+internal fun playerWidgetClassicSize(width: Int, height: Int): PlayerWidgetSize = when {
+    width >= 340 && height in PLAYER_WIDGET_CLASSIC_MIN until 240 -> PlayerWidgetSize.CLASSIC_WIDE
+    width >= 200 && height >= 240 -> PlayerWidgetSize.CLASSIC_TALL
+    else -> PlayerWidgetSize.CLASSIC_COMPACT
+}
+
+/** The classic filled cover's padding in dp, less where its 52 dp play button would not fit. */
+internal fun playerWidgetClassicPadding(width: Int, height: Int): Int =
+    ((minOf(width, height) - 52) / 2).coerceIn(0, 12)
+
+/** The layout for a widget with the stored [look] at [width] by [height] dp. */
+internal fun playerWidgetLayoutSize(look: String?, width: Int, height: Int): PlayerWidgetSize =
+    if (look == PLAYER_WIDGET_CLASSIC) playerWidgetClassicSize(width, height) else playerWidgetSize(width, height)
 
 /**
  * [width] and [height] in dp. Every shape a launcher allows lands on one of
@@ -131,7 +162,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
 
     override fun onDeleted(context: Context, ids: IntArray) {
         val editor = preferences(context).edit()
-        ids.forEach { editor.remove("theme_$it").remove("artist_$it").remove("clear_$it") }
+        ids.forEach { editor.remove("theme_$it").remove("artist_$it").remove("clear_$it").remove("look_$it") }
         editor.apply()
         val count = AppWidgetManager.getInstance(context)
             .getAppWidgetIds(ComponentName(context, PlayerWidgetProvider::class.java))
@@ -203,6 +234,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                     context, state, cover, prefs.getString("theme_$id", "artwork"),
                     prefs.getBoolean("artist_$id", true), width, height,
                     transparency = prefs.getInt("clear_$id", 0),
+                    look = prefs.getString("look_$id", null),
                     ownedBitmaps = created,
                 )
                 manager.updateAppWidget(id, views)
@@ -224,10 +256,11 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val widgets = manager.getAppWidgetIds(ComponentName(context, PlayerWidgetProvider::class.java))
             if (widgets.isEmpty()) return
             val state = stateOverride ?: state(context)
+            val prefs = preferences(context)
             val now = System.currentTimeMillis()
             for (id in widgets) {
                 val (width, height) = dimensions(manager, id)
-                val size = playerWidgetSize(width, height)
+                val size = playerWidgetLayoutSize(prefs.getString("look_$id", null), width, height)
                 val views = RemoteViews(context.packageName, layout(size))
                 setText(context, views, state)
                 setProgress(views, state, size, height, now)
@@ -239,11 +272,12 @@ class PlayerWidgetProvider : AppWidgetProvider() {
         /** Moves only the progress lines; false when no widget shows one. */
         fun updateProgress(context: Context, state: JSONObject): Boolean {
             val manager = AppWidgetManager.getInstance(context)
+            val prefs = preferences(context)
             val now = System.currentTimeMillis()
             var shown = false
             for (id in manager.getAppWidgetIds(ComponentName(context, PlayerWidgetProvider::class.java))) {
                 val (width, height) = dimensions(manager, id)
-                val size = playerWidgetSize(width, height)
+                val size = playerWidgetLayoutSize(prefs.getString("look_$id", null), width, height)
                 if (!playerWidgetShowsProgress(size, height)) continue
                 shown = true
                 val views = RemoteViews(context.packageName, layout(size))
@@ -269,6 +303,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             PlayerWidgetSize.MINI -> R.layout.widget_player_compact
             PlayerWidgetSize.STRIP -> R.layout.widget_player_strip
             PlayerWidgetSize.TINY -> R.layout.widget_player_tiny
+            PlayerWidgetSize.CLASSIC_WIDE -> R.layout.widget_player_classic_wide
+            PlayerWidgetSize.CLASSIC_TALL -> R.layout.widget_player_classic
+            PlayerWidgetSize.CLASSIC_COMPACT -> R.layout.widget_player_classic_compact
         }
 
         /**
@@ -312,6 +349,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             context: Context, state: JSONObject, cover: Bitmap?, theme: String?,
             showArtist: Boolean, width: Int, height: Int,
             transparency: Int = 0,
+            look: String? = null,
             ownedBitmaps: MutableList<Bitmap>? = null,
         ): RemoteViews {
             val active = state.optBoolean("canPlay")
@@ -320,8 +358,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val corner = if (Build.VERSION.SDK_INT >= 31) {
                 context.resources.getDimension(android.R.dimen.system_app_widget_background_radius)
             } else 28 * density
-            val size = playerWidgetSize(width, height)
-            val compact = size == PlayerWidgetSize.COVER || size == PlayerWidgetSize.MINI
+            val size = playerWidgetLayoutSize(look, width, height)
+            val classicCompact = size == PlayerWidgetSize.CLASSIC_COMPACT
+            val compact = size == PlayerWidgetSize.COVER || size == PlayerWidgetSize.MINI || classicCompact
             val tiny = size == PlayerWidgetSize.TINY
             val views = RemoteViews(context.packageName, layout(size))
             val colors = palette(context, theme, seed(state))
@@ -345,7 +384,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 // The cover layout stacks a line or two and the controls over the picture.
                 size == PlayerWidgetSize.COVER ->
                     filledCover(context, cover, width, height, density, corner, colors, if (showArtist) 110 else 92)
-                compact -> filledCover(context, cover, width, height, density, corner, colors, 0)
+                compact -> filledCover(context, cover, width, height, density, corner, colors, 0, classicCompact)
                 cover != null -> roundedCover(cover)
                 else -> placeholder(context, colors)
             }
@@ -389,7 +428,9 @@ class PlayerWidgetProvider : AppWidgetProvider() {
                 bind(R.id.player_widget_play, R.id.player_widget_play_shape, R.id.player_widget_play_icon,
                     if (playing) R.drawable.ic_widget_pause else R.drawable.ic_widget_play, colors.primary, colors.onPrimary, "toggle")
             }
-            if (size != PlayerWidgetSize.MINI && !tiny) {
+            if (classicCompact) {
+                fitClassicCompact(views, width, height, density)
+            } else if (size != PlayerWidgetSize.MINI && !tiny) {
                 bind(R.id.player_widget_previous, R.id.player_widget_previous_shape, R.id.player_widget_previous_icon,
                     R.drawable.ic_widget_previous, colors.tonal, colors.onTonal, "previous")
                 bind(R.id.player_widget_next, R.id.player_widget_next_shape, R.id.player_widget_next_icon,
@@ -467,6 +508,25 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             views.setViewVisibility(R.id.player_widget_up_next, if (active && next.isNotEmpty()) View.VISIBLE else View.GONE)
             views.setTextViewText(R.id.player_widget_up_next, context.getString(R.string.player_widget_up_next, next))
             views.setTextColor(R.id.player_widget_up_next, colors.onContainerVariant)
+        }
+
+        /**
+         * The classic filled cover below the size it was made for: a narrow
+         * one drops the text for a centred play button, a short one padding.
+         */
+        private fun fitClassicCompact(views: RemoteViews, width: Int, height: Int, density: Float) {
+            if (width < PLAYER_WIDGET_CLASSIC_MIN) views.setViewVisibility(R.id.player_widget_classic_text, View.GONE)
+            val padding = playerWidgetClassicPadding(width, height)
+            if (padding < 12) {
+                val px = (padding * density).toInt()
+                views.setViewPadding(R.id.player_widget_classic_row, px, px, px, px)
+            }
+            // A widget may resize a view only from Android 12.
+            val side = minOf(width, height)
+            if (side < 52 && Build.VERSION.SDK_INT >= 31) {
+                views.setViewLayoutWidth(R.id.player_widget_play, side.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+                views.setViewLayoutHeight(R.id.player_widget_play, side.toFloat(), TypedValue.COMPLEX_UNIT_DIP)
+            }
         }
 
         fun seed(state: JSONObject) = state.optLong("background", 0xff292433).toInt()
@@ -577,11 +637,13 @@ class PlayerWidgetProvider : AppWidgetProvider() {
         /**
          * The compact widget's cover fills it edge to edge under a bottom
          * scrim. [content] is the height in dp of what sits over the picture,
-         * or 0 for the single line of the smallest size.
+         * or 0 for the single line of the smallest size. The [classic] look
+         * keeps its old picture down to [PLAYER_WIDGET_CLASSIC_MIN].
          */
         private fun filledCover(
             context: Context, source: Bitmap?, width: Int, height: Int,
             density: Float, corner: Float, colors: Palette, content: Int,
+            classic: Boolean = false,
         ): Bitmap {
             val scale = minOf(density, 2f, 512f / maxOf(width, height, 1))
             val w = (width * scale).toInt().coerceAtLeast(1)
@@ -593,9 +655,10 @@ class PlayerWidgetProvider : AppWidgetProvider() {
             val contentTop = if (content > 0) (h - content * scale).coerceAtLeast(0f) else h * 0.7f
             // A single row is shorter than it is wide: its line and play
             // button fill it, with no room for the note above them.
-            val row = content == 0 && w > h
+            val row = content == 0 && if (classic) height < PLAYER_WIDGET_CLASSIC_MIN else w > h
             if (source == null) {
-                if (row) return result
+                // A narrow classic cover has its play button where the note would be.
+                if (row || (classic && width < PLAYER_WIDGET_CLASSIC_MIN)) return result
                 val icon = context.getDrawable(R.drawable.ic_widget_music)!!.mutate()
                 icon.setTint(colors.onContainerVariant)
                 val side = if (content > 0) minOf(w * 0.34f, contentTop * 0.6f) else minOf(w, h) * 0.34f
