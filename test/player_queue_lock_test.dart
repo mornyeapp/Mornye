@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -137,6 +138,39 @@ void main() {
       await _swipeAway(tester, 'Next');
       expect(player.removed, ['Next']);
       expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final locked in [false, true]) {
+    testWidgets('a computer draws one drag handle per row '
+        '${locked ? 'and none when locked' : 'and drags from it'}', (
+      tester,
+    ) async {
+      debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+      try {
+        final (player, _) = await _pump(tester, mornye: false, locked: locked);
+        final rows = find.byType(ListTile).evaluate().length;
+        expect(rows, _queue.length);
+        // The list paints no handle of its own over the row's.
+        expect(find.byIcon(Icons.drag_handle), findsNothing);
+        expect(
+          find.byType(ReorderableDragStartListener),
+          locked ? findsNothing : findsNWidgets(rows),
+        );
+        if (!locked) {
+          // A mouse drags the row from its handle at once.
+          final handle = find.descendant(
+            of: find.widgetWithText(ListTile, 'Next'),
+            matching: find.byType(ReorderableDragStartListener),
+          );
+          await tester.drag(handle, const Offset(0, 200));
+          await tester.pumpAndSettle();
+          expect(player.moved, isNotEmpty);
+        }
+        expect(tester.takeException(), isNull);
+      } finally {
+        debugDefaultTargetPlatformOverride = null;
+      }
     });
   }
 
