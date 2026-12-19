@@ -264,9 +264,10 @@ void main() {
     await dispose(tester);
   });
 
-  testWidgets('a Material phone lists popular songs as plain rows', (
+  testWidgets('a Material tablet joins popular songs without a rank', (
     tester,
   ) async {
+    // The test view is 800 x 600, a tablet's shortest side.
     await pumpArtist(tester, desktop: false, mornye: false);
     final fill = settingsGroupColor(tester.element(find.text('Popular')));
     final filled = find.ancestor(
@@ -275,10 +276,10 @@ void main() {
         (widget) => widget is Material && widget.color == fill,
       ),
     );
-    expect(filled, findsNothing);
-    // No rank column: the cover starts the row at the page margin.
+    expect(filled, findsOneWidget);
+    // No rank column: the cover starts inside the box on the page margin.
     expect(find.text('1'), findsNothing);
-    expect(tester.getRect(find.text('Song 0')).left, 16 + 48 + 12);
+    expect(tester.getRect(find.text('Song 0')).left, 16 + 12 + 48 + 12);
     expect(tester.takeException(), isNull);
     await dispose(tester);
   });

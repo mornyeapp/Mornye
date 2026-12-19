@@ -71,13 +71,15 @@ String _paintFingerprint(WidgetTester tester) {
 /// back; only colours changed, the others did not change.
 /// The Material phone and landscape values were re-recorded when the pinned
 /// bar became see-through and took the page's title; the others did not.
+/// The Material phone and landscape values were re-recorded when result row
+/// boxes gained the press's ink surface, an unclipped, unpainted shape.
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': 'a47e348deed026074c03c060656f913d02c76101',
+  'phone Material': 'bc49bcd93544461a246d6144b17e543486ea51aa',
   'phone Mornye': '059dfc1b88202475ca1baf0d98c02c194bad7ba8',
-  'landscape phone Material': 'b82a6e4e14883a9450fb9ef03a1a0f9d7b1c158c',
+  'landscape phone Material': '7ff223fd184f5571a297ff6ca8d93291c92f2342',
   'landscape phone Mornye': 'ff442c40551f21d319aab76a5bb314ad2f6627dd',
   'portrait tablet Material': 'af60e67b651260a54674c45c581f6bbc64f450fe',
   'portrait tablet Mornye': '91ea867ef9db7f0c0609ac5c0e8ea603846593f3',
