@@ -380,6 +380,10 @@ class _ShelvesSliver extends StatelessWidget {
 /// Cover geometry of the shelves: the artist page's album rows in Material,
 /// Home's shelf covers in Mornye.
 ({double cover, double gap, double radius}) _geometry(BuildContext context) {
+  // A Material phone shelf card: 148 dp covers, radius 16, 12 dp apart.
+  if (!context.isMornye && !isDesktopPlatform) {
+    return (cover: 148.0, gap: 12.0, radius: 16.0);
+  }
   if (!context.isMornye) {
     return (
       cover: artistAlbumTileSize(context),
@@ -440,8 +444,9 @@ class _AlbumShelf extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
+          // A Material phone sets the heading over the first cover.
           padding: EdgeInsetsDirectional.fromSTEB(
-            titleStart,
+            !mornye && !isDesktopPlatform ? edge : titleStart,
             24,
             mornye ? titleStart : inset + 8,
             mornye ? 8 : 4,
@@ -492,7 +497,11 @@ class _CaptionStyles {
               color: colors.onSurface,
               // Small regular type under a cover in Mornye, as on Home.
               fontSize: mornye ? 13 : null,
-              fontWeight: mornye ? FontWeight.w400 : FontWeight.w500,
+              fontWeight: mornye
+                  ? FontWeight.w400
+                  : isDesktopPlatform
+                  ? FontWeight.w500
+                  : FontWeight.w600,
             ),
       ),
       coverCaptionStyle(
@@ -543,10 +552,12 @@ class _ShelfHeading extends StatelessWidget {
             ),
     );
     final onShowAll = this.onShowAll;
+    // A Material phone links with a chevron after the title, as Mornye does.
+    final materialPhone = !context.isMornye && !isDesktopPlatform;
     if (onShowAll == null) {
       return Semantics(header: true, child: heading);
     }
-    if (!context.isMornye) {
+    if (!context.isMornye && !materialPhone) {
       return Row(
         children: [
           Expanded(child: Semantics(header: true, child: heading)),
@@ -578,15 +589,25 @@ class _ShelfHeading extends StatelessWidget {
             behavior: HitTestBehavior.opaque,
             onTap: onShowAll,
             child: ConstrainedBox(
-              constraints: const BoxConstraints(minHeight: 44),
+              constraints: BoxConstraints(minHeight: materialPhone ? 48 : 44),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
-                spacing: desktop ? 1 : 4,
+                spacing: desktop
+                    ? 1
+                    : materialPhone
+                    ? 2
+                    : 4,
                 children: [
                   Flexible(child: heading),
                   Icon(
-                    mornyeArrowForward,
-                    size: desktop ? 16 : 17,
+                    materialPhone
+                        ? Icons.chevron_right_rounded
+                        : mornyeArrowForward,
+                    size: desktop
+                        ? 16
+                        : materialPhone
+                        ? 24
+                        : 17,
                     color: colors.onSurfaceVariant,
                   ),
                 ],

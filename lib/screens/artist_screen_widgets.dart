@@ -499,11 +499,12 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 gradient: LinearGradient(
                   begin: Alignment.topCenter,
                   end: Alignment.bottomCenter,
+                  // Ends on the page colour, so the list starts with no edge.
                   colors: [
                     headerScheme.surface.withValues(alpha: 0),
                     headerScheme.surface.withValues(alpha: 0.35),
                     headerScheme.surface.withValues(alpha: 0.75),
-                    headerScheme.surface,
+                    colorScheme.surface,
                   ],
                   stops: const [0.0, 0.5, 0.75, 1.0],
                 ),
@@ -513,129 +514,67 @@ extension _ArtistScreenSections on _ArtistScreenState {
               left: 16 + edgeInset,
               right: 16 + edgeInset,
               bottom: 16,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
                 children: [
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        if (_concerts.isNotEmpty && !isSelectionMode) ...[
-                          _concertsButton(),
-                          const SizedBox(height: 8),
-                        ],
-                        Text(
-                          widget.artistName,
-                          style: Theme.of(context).textTheme.headlineLarge
-                              ?.copyWith(
-                                fontWeight: FontWeight.bold,
-                                color: headerScheme.onSurface,
-                              ),
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                        if (listenersText != null) ...[
-                          const SizedBox(height: 4),
-                          Text(
-                            listenersText,
-                            style: Theme.of(context).textTheme.bodyMedium
-                                ?.copyWith(
-                                  color: headerScheme.onSurfaceVariant,
-                                ),
-                          ),
-                        ],
-                      ],
+                  if (_concerts.isNotEmpty && !isSelectionMode) ...[
+                    _concertsButton(),
+                    const SizedBox(height: 8),
+                  ],
+                  Text(
+                    widget.artistName,
+                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                      fontWeight: FontWeight.bold,
+                      color: headerScheme.onSurface,
                     ),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                   ),
+                  if (listenersText != null) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      listenersText,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        color: headerScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                  // Download Discography is the page's one filled
+                  // action; Favorite is a round tonal button beside it,
+                  // as on the collection headers.
                   if (!isSelectionMode) ...[
-                    const SizedBox(width: 12),
-                    if (materialExpressiveEnabled(context))
-                      // Favourite morphs to a square while selected, and the
-                      // pair squishes like a button group when pressed.
-                      ExpressiveButtonGroup(
-                        slotWidth: 52,
-                        children: [
-                          ExpressiveIconButton(
-                            onPressed: () => _toggleFavoriteArtist(context),
-                            icon: Icon(
-                              isFavoriteArtist
-                                  ? Icons.favorite
-                                  : Icons.favorite_border,
-                            ),
-                            selected: isFavoriteArtist,
-                            size: 52,
-                            iconSize: 26,
-                            backgroundColor: headerScheme.primaryContainer,
-                            foregroundColor: isFavoriteArtist
-                                ? headerScheme.error
-                                : headerScheme.onPrimaryContainer,
-                            tooltip: isFavoriteArtist
-                                ? context.l10n.artistOptionRemoveFromFavorites
-                                : context.l10n.artistOptionAddToFavorites,
-                          ),
-                          if (hasDiscography)
-                            ExpressiveIconButton(
+                    const SizedBox(height: 16),
+                    Row(
+                      spacing: 8,
+                      children: [
+                        if (hasDiscography)
+                          Expanded(
+                            child: HeaderFilledButton(
+                              icon: Icons.download_rounded,
+                              label: context.l10n.discographyDownload,
                               onPressed: () => _showDiscographyOptions(
                                 context,
                                 colorScheme,
                                 albums,
                               ),
-                              icon: const Icon(Icons.download_rounded),
-                              size: 52,
-                              iconSize: 26,
-                              backgroundColor: headerScheme.primaryContainer,
-                              foregroundColor: headerScheme.onPrimaryContainer,
-                              tooltip: context.l10n.discographyDownload,
                             ),
-                        ],
-                      )
-                    else ...[
-                      Container(
-                        width: 52,
-                        height: 52,
-                        decoration: BoxDecoration(
-                          color: headerScheme.primaryContainer,
-                          shape: BoxShape.circle,
-                        ),
-                        child: AppIconButton(
-                          onPressed: () => _toggleFavoriteArtist(context),
-                          icon: Icon(
-                            isFavoriteArtist
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            size: 26,
                           ),
-                          color: isFavoriteArtist
+                        HeaderCircleButton(
+                          icon: isFavoriteArtist
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          selected: isFavoriteArtist,
+                          iconColor: isFavoriteArtist
                               ? headerScheme.error
-                              : headerScheme.onPrimaryContainer,
+                              : null,
                           tooltip: isFavoriteArtist
                               ? context.l10n.artistOptionRemoveFromFavorites
                               : context.l10n.artistOptionAddToFavorites,
-                        ),
-                      ),
-                      if (hasDiscography) ...[
-                        const SizedBox(width: 12),
-                        Container(
-                          width: 52,
-                          height: 52,
-                          decoration: BoxDecoration(
-                            color: headerScheme.primaryContainer,
-                            shape: BoxShape.circle,
-                          ),
-                          child: AppIconButton(
-                            onPressed: () => _showDiscographyOptions(
-                              context,
-                              colorScheme,
-                              albums,
-                            ),
-                            icon: const Icon(Icons.download_rounded, size: 26),
-                            color: headerScheme.onPrimaryContainer,
-                            tooltip: context.l10n.discographyDownload,
-                          ),
+                          onPressed: () => _toggleFavoriteArtist(context),
                         ),
                       ],
-                    ],
+                    ),
                   ],
                 ],
               ),
@@ -854,15 +793,17 @@ extension _ArtistScreenSections on _ArtistScreenState {
     final history = _historySnapshot.historyFor(tracks);
     const tracksPerPage = 5;
     final pageCount = (tracks.length / tracksPerPage).ceil();
-    // Material joins a page's rows into one connected list, 2dp apart.
-    final rowGap = context.isMornye ? 0.0 : 2.0;
+    // The Material desktop joins a page's rows into one connected list, 2dp
+    // apart; a Material phone lists plain rows, as Mornye does.
+    final joined = !context.isMornye && isDesktopPlatform;
+    final rowGap = joined ? 2.0 : 0.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
           padding: EdgeInsetsDirectional.fromSTEB(
-            context.isMornye ? 16 : connectedRunTitleInset,
+            joined ? connectedRunTitleInset : 16,
             24,
             16,
             12,
@@ -945,8 +886,10 @@ extension _ArtistScreenSections on _ArtistScreenState {
     bool first = false,
     bool last = false,
   }) {
-    // A filled row of a connected list in Material; Mornye rows are plain.
-    final joined = !context.isMornye && !compact;
+    // A filled row of a connected list on the Material desktop; Mornye and
+    // Material phone rows are plain.
+    final joined = !context.isMornye && isDesktopPlatform && !compact;
+    final materialPhone = !context.isMornye && !isDesktopPlatform;
     return Consumer(
       builder: (context, ref, child) {
         final isInHistory = ref.watch(history);
@@ -1005,12 +948,13 @@ extension _ArtistScreenSections on _ArtistScreenState {
                   : EdgeInsetsDirectional.fromSTEB(
                       context.isMornye ? 20 : 16,
                       8,
-                      10,
+                      materialPhone ? 4 : 10,
                       8,
                     ),
               child: Row(
                 children: [
-                  if (!context.isMornye) ...[
+                  // A Material phone leaves the rank to the order.
+                  if (!context.isMornye && !materialPhone) ...[
                     SizedBox(
                       width: 24,
                       child: Text(
@@ -1031,7 +975,9 @@ extension _ArtistScreenSections on _ArtistScreenState {
                             imageUrl: track.coverUrl!,
                             width: 48,
                             height: 48,
-                            borderRadius: BorderRadius.circular(4),
+                            borderRadius: BorderRadius.circular(
+                              materialPhone ? context.tokens.radiusThumb : 4,
+                            ),
                             placeholder: (context, url) => ShimmerLoading(
                               child: Container(
                                 width: 48,
@@ -1054,7 +1000,12 @@ extension _ArtistScreenSections on _ArtistScreenState {
                       : Container(
                           width: 48,
                           height: 48,
-                          color: colorScheme.surfaceContainerHighest,
+                          decoration: BoxDecoration(
+                            color: colorScheme.surfaceContainerHighest,
+                            borderRadius: materialPhone
+                                ? context.tokens.borderRadiusThumb
+                                : null,
+                          ),
                           child: Icon(
                             Icons.music_note,
                             color: colorScheme.onSurfaceVariant,
@@ -1074,6 +1025,8 @@ extension _ArtistScreenSections on _ArtistScreenState {
                                     ? 14
                                     : context.isMornye
                                     ? 17
+                                    : materialPhone
+                                    ? 16
                                     : null,
                                 fontWeight: context.isMornye
                                     ? FontWeight.w400
@@ -1102,6 +1055,8 @@ extension _ArtistScreenSections on _ArtistScreenState {
                                               ? 13
                                               : context.isMornye
                                               ? 15
+                                              : materialPhone
+                                              ? 14
                                               : null,
                                         ),
                                     maxLines: 1,
@@ -1278,6 +1233,29 @@ extension _ArtistScreenSections on _ArtistScreenState {
         },
       );
     }
+    if (!context.isMornye && !isDesktopPlatform) {
+      // A Material phone shelf: 148 dp covers 12 dp apart under a heading
+      // with no count, 32 dp below the section above.
+      const tile = 148.0;
+      return _albumShelf(
+        context,
+        title,
+        albums,
+        colorScheme,
+        label: title,
+        onShowAll: showAll,
+        showTypeBadge: showTypeBadge,
+        tileSize: tile,
+        sectionHeight:
+            tile +
+            artistAlbumSectionHeight(context) -
+            artistAlbumTileSize(context),
+        headingStyle: Theme.of(context).textTheme.titleLarge,
+        // The heading row is a 48 dp target, which adds the rest.
+        headingPadding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+        listPadding: 16 - _materialShelfGap / 2,
+      );
+    }
     return _albumShelf(
       context,
       '$title (${albums.length})',
@@ -1310,6 +1288,8 @@ extension _ArtistScreenSections on _ArtistScreenState {
     required EdgeInsets headingPadding,
     required double listPadding,
   }) {
+    final materialPhone = !context.isMornye && !isDesktopPlatform;
+    final gap = materialPhone ? _materialShelfGap : 8.0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1317,7 +1297,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
           builder: (context, constraints) {
             final heading = Text(title, style: headingStyle);
             final overflows =
-                albums.length * (tileSize + 8) + listPadding * 2 >
+                albums.length * (tileSize + gap) + listPadding * 2 >
                 constraints.maxWidth;
             final offersAll =
                 !isSelectionMode &&
@@ -1325,8 +1305,18 @@ extension _ArtistScreenSections on _ArtistScreenState {
             return Padding(
               padding: headingPadding,
               child: !offersAll
-                  ? heading
-                  : context.isMornye
+                  // A Material phone heading keeps one height either way.
+                  ? materialPhone
+                        ? ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Align(
+                              alignment: AlignmentDirectional.centerStart,
+                              child: heading,
+                            ),
+                          )
+                        : heading
+                  // A chevron after the title opens the whole list.
+                  : context.isMornye || materialPhone
                   ? Align(
                       alignment: AlignmentDirectional.centerStart,
                       child: _AlbumShelfChevronHeading(
@@ -1531,9 +1521,11 @@ extension _ArtistScreenSections on _ArtistScreenState {
         child: Container(
           width: tileSize,
           height: sectionHeight,
-          margin: const EdgeInsets.symmetric(horizontal: 4),
+          margin: EdgeInsets.symmetric(
+            horizontal: _isMaterialPhone(context) ? _materialShelfGap / 2 : 4,
+          ),
           child: MornyeZoomSource(
-            radius: 8,
+            radius: _albumCoverRadius(context),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -1547,14 +1539,20 @@ extension _ArtistScreenSections on _ArtistScreenState {
                         size: tileSize,
                         enabled: !isSelectionMode,
                       ),
-                      DesktopCoverHover(borderRadius: BorderRadius.circular(8)),
+                      DesktopCoverHover(
+                        borderRadius: BorderRadius.circular(
+                          _albumCoverRadius(context),
+                        ),
+                      ),
                       if (isSelected || showsSelectionBar)
                         Positioned.fill(
                           child: AnimatedContainer(
                             duration: selectionTint.duration,
                             curve: selectionTint.curve,
                             decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(8),
+                              borderRadius: BorderRadius.circular(
+                                _albumCoverRadius(context),
+                              ),
                               color: isSelected
                                   ? colorScheme.primary.withValues(alpha: 0.3)
                                   : Colors.black.withValues(alpha: 0.1),
@@ -1580,12 +1578,18 @@ extension _ArtistScreenSections on _ArtistScreenState {
                             ),
                           ),
                         ),
-                      if (showTypeBadge) _ArtistAlbumTypeBadge(album: album),
+                      if (showTypeBadge && !_isMaterialPhone(context))
+                        _ArtistAlbumTypeBadge(album: album),
                     ],
                   ),
                 ),
                 const SizedBox(height: 8),
-                Expanded(child: _ArtistAlbumCaption(album: album)),
+                Expanded(
+                  child: _ArtistAlbumCaption(
+                    album: album,
+                    showType: showTypeBadge,
+                  ),
+                ),
               ],
             ),
           ),

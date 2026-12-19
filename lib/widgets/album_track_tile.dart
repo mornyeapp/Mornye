@@ -133,10 +133,15 @@ class AlbumTrackTile extends ConsumerWidget {
       ),
     );
     final onMore = context.isMornye && !isDesktopPlatform ? this.onMore : null;
+    // A Material phone also names only artists other than the album's own.
+    final omitArtist = onMore != null
+        ? albumRowOmitsArtist(context, artist, albumArtist)
+        : !context.isMornye &&
+              !isDesktopPlatform &&
+              albumArtist != null &&
+              artist.trim().toLowerCase() == albumArtist!.trim().toLowerCase();
     final credit = albumTrackCredit(
-      onMore != null && albumRowOmitsArtist(context, artist, albumArtist)
-          ? ''
-          : artist,
+      omitArtist ? '' : artist,
       showFormat
           ? libraryTrackFileFormat(format, filePath, fileName: fileName)
           : null,
@@ -158,7 +163,13 @@ class AlbumTrackTile extends ConsumerWidget {
         // Takes the row's supporting colour, which follows a current fill.
         child: Text(
           trackNumber?.toString() ?? '-',
-          style: const TextStyle(fontWeight: FontWeight.w500),
+          // Material phone numbers take even widths; Mornye keeps its own.
+          style: TextStyle(
+            fontWeight: FontWeight.w500,
+            fontFeatures: !context.isMornye && !isDesktopPlatform
+                ? const [FontFeature.tabularFigures()]
+                : null,
+          ),
           textAlign: TextAlign.center,
         ),
       ),
@@ -234,6 +245,23 @@ class AlbumTrackPlayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    // A Material phone row ends in a plain icon: the header's Play is the
+    // page's one filled action. Desktop tables keep the tonal circle.
+    if (!context.isMornye && !isDesktopPlatform && !dense) {
+      return AppIconButton(
+        tooltip: isPlaying
+            ? context.l10n.actionPause
+            : context.l10n.tooltipPlay,
+        onPressed: onPlay,
+        icon: Icon(
+          isPlaying ? Icons.pause : Icons.play_arrow,
+          color: colorScheme.onSurfaceVariant,
+        ),
+        style: IconButton.styleFrom(
+          minimumSize: Size.square(context.tokens.minTouchTarget),
+        ),
+      );
+    }
     // Material draws a filled tonal icon button: a solid role pair rather
     // than a faded primary container.
     return AppIconButton(

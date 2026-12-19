@@ -576,6 +576,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 libraryMixSubtitle(l10n, mix),
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
+                    : !context.isMornye
+                    ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         color: context.isMornye
                             ? colorScheme.primary

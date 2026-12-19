@@ -264,10 +264,28 @@ void main() {
     await dispose(tester);
   });
 
-  testWidgets('Material joins a page of popular songs into one list', (
+  testWidgets('a Material phone lists popular songs as plain rows', (
     tester,
   ) async {
     await pumpArtist(tester, desktop: false, mornye: false);
+    final fill = settingsGroupColor(tester.element(find.text('Popular')));
+    final filled = find.ancestor(
+      of: find.text('Song 0'),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is Material && widget.color == fill,
+      ),
+    );
+    expect(filled, findsNothing);
+    // No rank column: the cover starts the row at the page margin.
+    expect(find.text('1'), findsNothing);
+    expect(tester.getRect(find.text('Song 0')).left, 16 + 48 + 12);
+    expect(tester.takeException(), isNull);
+    await dispose(tester);
+  });
+
+  testWidgets('the Material desktop joins a page of popular songs into one '
+      'list', (tester) async {
+    await pumpArtist(tester, desktop: true, mornye: false);
     Finder row(int song) => find
         .ancestor(of: find.text('Song $song'), matching: find.byType(Material))
         .first;
@@ -287,7 +305,6 @@ void main() {
       tester.getRect(row(1)).top - tester.getRect(row(0)).bottom,
       closeTo(2, 0.01),
     );
-    expect(tester.getRect(row(0)).left, 16);
     expect(tester.takeException(), isNull);
     await dispose(tester);
   });

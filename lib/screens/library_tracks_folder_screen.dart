@@ -27,6 +27,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/services/file_export.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/album_track_tile.dart' show AlbumTrackPlayButton;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -1680,22 +1681,26 @@ class _CollectionTrackTile extends ConsumerWidget {
           ? Builder(
               builder: (context) {
                 final colorScheme = Theme.of(context).colorScheme;
-                final playButton = AppIconButton(
-                  tooltip: isPlaying
-                      ? context.l10n.actionPause
-                      : context.l10n.tooltipPlay,
-                  onPressed: play,
-                  icon: Icon(
-                    isPlaying ? Icons.pause : Icons.play_arrow,
-                    color: colorScheme.primary,
-                  ),
-                  style: IconButton.styleFrom(
-                    minimumSize: Size.square(context.tokens.minTouchTarget),
-                    backgroundColor: colorScheme.primaryContainer.withValues(
-                      alpha: 0.3,
-                    ),
-                  ),
-                );
+                // A Material phone row ends in the album rows' plain icon.
+                final playButton = !context.isMornye && !isDesktopPlatform
+                    ? AlbumTrackPlayButton(isPlaying: isPlaying, onPlay: play)
+                    : AppIconButton(
+                        tooltip: isPlaying
+                            ? context.l10n.actionPause
+                            : context.l10n.tooltipPlay,
+                        onPressed: play,
+                        icon: Icon(
+                          isPlaying ? Icons.pause : Icons.play_arrow,
+                          color: colorScheme.primary,
+                        ),
+                        style: IconButton.styleFrom(
+                          minimumSize: Size.square(
+                            context.tokens.minTouchTarget,
+                          ),
+                          backgroundColor: colorScheme.primaryContainer
+                              .withValues(alpha: 0.3),
+                        ),
+                      );
                 // A wishlist tap downloads, so its button stays Play.
                 return mode == LibraryTracksFolderMode.wishlist
                     ? playButton

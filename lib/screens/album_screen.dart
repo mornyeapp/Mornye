@@ -718,6 +718,8 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
                 extensionId: widget.extensionId,
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
+                    : !context.isMornye
+                    ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         color: HeaderPalette.of(header).primary,
                         fontSize: context.tokens.headerSubtitleSize,

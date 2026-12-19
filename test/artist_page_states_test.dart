@@ -166,7 +166,8 @@ void main() {
       },
     );
 
-    await tester.tap(findByTooltip('Download Discography'));
+    // A Material phone labels the header's one filled button.
+    await tester.tap(find.text('Download Discography'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Download All'));
     await tester.pumpAndSettle();
@@ -212,7 +213,8 @@ void main() {
       },
     );
 
-    await tester.tap(findByTooltip('Download Discography'));
+    // A Material phone labels the header's one filled button.
+    await tester.tap(find.text('Download Discography'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Download All'));
     await tester.pumpAndSettle();
