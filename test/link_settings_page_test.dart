@@ -823,11 +823,20 @@ void main() {
       testWidgets(
         '${mornye ? 'Mornye' : 'Material'}: a tap beside Add by address keeps it',
         (tester) async {
+          // A phone, so the Material row layout applies.
+          tester.view.physicalSize = const Size(412, 915);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
           await pumpPage(tester, mornye: mornye);
           final add = find.text(_l10n.linkAddManually);
           await tester.scrollUntilVisible(add, 300);
           await tester.ensureVisible(add);
           await tester.pump();
+          // A Material phone ends the nearby group with it as a row.
+          expect(
+            find.byKey(const ValueKey('link-add-manually')),
+            mornye ? findsNothing : findsOneWidget,
+          );
           await tester.tap(add);
           await _settle(tester);
           await tester.enterText(

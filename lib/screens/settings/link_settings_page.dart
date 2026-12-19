@@ -428,6 +428,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final note = theme.textTheme.bodyMedium?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
+    final phoneRows = materialPhoneLayout(context);
     return MornyeSettingsTheme(
       child: Scaffold(
         body: CustomScrollView(
@@ -604,21 +605,31 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
                           )
                         : null,
                   ),
+                // A phone ends the run with it, like Pair a phone below.
+                if (phoneRows)
+                  SettingsItem(
+                    key: const ValueKey('link-add-manually'),
+                    icon: Icons.add,
+                    title: l10n.linkAddManually,
+                    onTap: _busy ? null : _addManually,
+                    showDivider: false,
+                  ),
               ],
             ),
-            SliverToBoxAdapter(
-              child: _LinkInset(
-                child: Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: AppActionButton(
-                    onPressed: _busy ? null : _addManually,
-                    icon: const Icon(Icons.add),
-                    label: Text(l10n.linkAddManually),
-                    tonal: true,
+            if (!phoneRows)
+              SliverToBoxAdapter(
+                child: _LinkInset(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: AppActionButton(
+                      onPressed: _busy ? null : _addManually,
+                      icon: const Icon(Icons.add),
+                      label: Text(l10n.linkAddManually),
+                      tonal: true,
+                    ),
                   ),
                 ),
               ),
-            ),
             const SliverToBoxAdapter(child: LinkPhoneHostSection()),
             const NavBarSliverSpacer(),
           ],
