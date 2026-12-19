@@ -13,7 +13,10 @@ import 'package:mornye/widgets/podcasts/podcasts_view.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/radio/radio_view.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialRefreshedLayout;
+import 'package:mornye/widgets/shared_axis_page_switch.dart';
 
 /// The pages of the Radio tab, in the order its switcher lists them.
 enum RadioTabPage { stations, podcasts, audiobooks }
@@ -52,6 +55,10 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   TabController? _controller;
   bool? _mornye;
 
+  /// The refreshed Material pager, whose picked page fades in past no other
+  /// as the Library's does; null where a [TabBarView] holds the pages.
+  PageController? _pager;
+
   /// The page nearest the middle of the screen. A swipe moves the segmented
   /// control's selection as it passes halfway, before the page settles.
   final _nearest = ValueNotifier<int>(radioTabPage.value.index);
@@ -78,8 +85,15 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
     )..addListener(_followController);
     controller.animation!.addListener(_followSwipe);
     _nearest.value = controller.index;
+    final stalePager = _pager;
+    _pager = !mornye && materialRefreshedLayout(context)
+        ? PageController(initialPage: controller.index)
+        : null;
     if (stale != null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => stale.dispose());
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        stale.dispose();
+        stalePager?.dispose();
+      });
     }
   }
 
@@ -87,6 +101,7 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   void dispose() {
     radioTabPage.removeListener(_showRequestedPage);
     _controller?.dispose();
+    _pager?.dispose();
     _nearest.dispose();
     super.dispose();
   }
@@ -107,9 +122,53 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   void _showRequestedPage() {
     final controller = _controller;
     final index = radioTabPage.value.index;
+    final pager = _pager;
+    if (controller != null && pager != null) {
+      if (controller.index != index && !controller.indexIsChanging) {
+        // The pills crossfade the two picked; tabs move their indicator.
+        if (materialPhoneLayout(context)) {
+          controller.index = index;
+        } else {
+          controller.animateTo(index);
+        }
+      }
+      SharedAxisPageSwitch.animateToPage(
+        pager,
+        index,
+        motion: AppMotion.spatialSlow(
+          context,
+          const AppMotionSpec(Duration(milliseconds: 300), Curves.easeOutCubic),
+        ),
+      );
+      return;
+    }
     if (controller != null && controller.index != index) {
       controller.animateTo(index);
     }
+  }
+
+  /// Moves the selection as the pages slide, as a [TabBarView] drives its
+  /// tabs, and settles it on the page they rest on.
+  bool _followPager(ScrollNotification notification) {
+    final controller = _controller;
+    final metrics = notification.metrics;
+    if (controller == null ||
+        notification.depth != 0 ||
+        metrics is! PageMetrics ||
+        controller.indexIsChanging) {
+      return false;
+    }
+    final page = metrics.page;
+    if (page == null) return false;
+    if (notification is ScrollUpdateNotification) {
+      if ((page - controller.index).abs() > 1) {
+        controller.index = page.round();
+      }
+      controller.offset = (page - controller.index).clamp(-1.0, 1.0);
+    } else if (notification is ScrollEndNotification) {
+      controller.index = page.round();
+    }
+    return false;
   }
 
   @override
@@ -183,25 +242,42 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                           controller: controller,
                           isScrollable: true,
                           tabAlignment: TabAlignment.start,
+                          onTap: _pager == null
+                              ? null
+                              : (index) => radioTabPage.value =
+                                    RadioTabPage.values[index],
                           tabs: [for (final label in labels) Tab(text: label)],
                         ),
                 ),
               ),
           ],
-          body: TabBarView(
-            controller: controller,
-            // A page swapped in at once would show its loading rows for a
-            // frame on every return, so Mornye keeps the pages it has shown.
-            children: mornye
-                ? [
-                    for (final (index, page) in pages.indexed)
-                      _KeptPage(
-                        current: index == controller.index,
-                        child: page,
-                      ),
-                  ]
-                : pages,
-          ),
+          body: switch (_pager) {
+            final pager? => NotificationListener<ScrollNotification>(
+              onNotification: _followPager,
+              child: SharedAxisPageSwitch(
+                controller: pager,
+                child: PageView(
+                  controller: pager,
+                  physics: const ClampingScrollPhysics(),
+                  children: pages,
+                ),
+              ),
+            ),
+            null => TabBarView(
+              controller: controller,
+              // A page swapped in at once would show its loading rows for a
+              // frame on every return, so Mornye keeps the pages it has shown.
+              children: mornye
+                  ? [
+                      for (final (index, page) in pages.indexed)
+                        _KeptPage(
+                          current: index == controller.index,
+                          child: page,
+                        ),
+                    ]
+                  : pages,
+            ),
+          },
         ),
       ),
     );
