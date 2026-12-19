@@ -352,6 +352,20 @@ class RadioDirectoryErrorView extends StatelessWidget {
         action: retry,
       );
     }
+    // A phone says a section's failure in the shared notice, at the rows'
+    // margin, with its reason and Retry.
+    if (materialPhoneLayout(context)) {
+      return Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: context.tokens.gapLg + radioPageInset(context),
+        ),
+        child: ErrorCard(
+          error: message,
+          colorScheme: Theme.of(context).colorScheme,
+          onRetry: onRetry,
+        ),
+      );
+    }
     final theme = Theme.of(context);
     final inset = radioHeadingInset(context);
     return Padding(
@@ -374,6 +388,53 @@ class RadioDirectoryErrorView extends StatelessWidget {
           ),
           Transform.translate(offset: const Offset(-12, 0), child: retry),
         ],
+      ),
+    );
+  }
+}
+
+/// A section with nothing in it yet, on a Material phone: one boxed row with
+/// a glyph, a short title and how to fill it, in place of the rows.
+class MediaEmptyNote extends StatelessWidget {
+  const MediaEmptyNote({
+    super.key,
+    required this.icon,
+    required this.title,
+    required this.message,
+  });
+
+  final IconData icon;
+  final String title;
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final radius = BorderRadius.circular(materialRowCoverRadius);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
+      child: TrackCardSegment.at(
+        index: 0,
+        count: 1,
+        child: TrackCard(
+          style: TrackCardStyle.filled,
+          leading: ClipRRect(
+            borderRadius: radius,
+            child: SizedBox.square(
+              dimension: materialRowCoverSize,
+              child: ColoredBox(
+                color: colors.surfaceContainerHighest,
+                child: Center(
+                  child: AppIcon.adaptive(icon, color: colors.onSurfaceVariant),
+                ),
+              ),
+            ),
+          ),
+          leadingWidth: materialRowCoverSize,
+          leadingRadius: radius,
+          title: title,
+          subtitle: Text(message),
+        ),
       ),
     );
   }

@@ -137,10 +137,14 @@ class PodcastDirectoryErrorState extends StatelessWidget {
     super.key,
     required this.error,
     required this.onRetry,
+    this.inSection = false,
   });
 
   final Object? error;
   final VoidCallback onRetry;
+
+  /// A shelf of a longer page, where a phone shows the shared notice.
+  final bool inSection;
 
   @override
   Widget build(BuildContext context) => context.isMornye && isDesktopPlatform
@@ -149,6 +153,28 @@ class PodcastDirectoryErrorState extends StatelessWidget {
           action: NetworkDesktopCapsule(
             label: context.l10n.podcastTryAgain,
             onPressed: onRetry,
+          ),
+        )
+      : inSection && materialPhoneLayout(context)
+      ? Padding(
+          padding: EdgeInsets.symmetric(horizontal: context.tokens.gapLg),
+          child: ErrorCard(
+            error: podcastDirectoryErrorText(context, error),
+            colorScheme: Theme.of(context).colorScheme,
+            onRetry: onRetry,
+          ),
+        )
+      // A phone names what failed and puts the reason under it.
+      : materialPhoneLayout(context)
+      ? EmptyState(
+          icon: Icons.cloud_off_outlined,
+          title: context.l10n.podcastDirectoryErrorTitle,
+          message: podcastDirectoryErrorText(context, error),
+          action: ExpressiveButton(
+            tonal: true,
+            onPressed: onRetry,
+            icon: const AppIcon(Icons.refresh),
+            child: Text(context.l10n.podcastTryAgain),
           ),
         )
       : EmptyState(

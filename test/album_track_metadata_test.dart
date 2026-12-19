@@ -302,6 +302,46 @@ void main() {
     await tester.pump(const Duration(seconds: 1));
   });
 
+  testWidgets('a Material phone leads a failed album with plain words', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    // No answer at all: the extension's own message must not come first.
+    messenger.setMockMethodCallHandler(channel, (call) async => null);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ExtensionAlbumScreen(
+            extensionId: 'example-metadata',
+            albumId: 'example-album-failed',
+            albumName: 'Album',
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(
+      find.text(
+        "Couldn't open this album. Check your connection and try again.",
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('getProviderMetadata'), findsNothing);
+    expect(find.text('Retry'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   for (final mornye in [false, true]) {
     for (final discs in [1, 2]) {
       testWidgets('online album disc groups (Mornye: $mornye, discs: $discs)', (

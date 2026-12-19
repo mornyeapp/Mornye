@@ -1676,6 +1676,7 @@
       }
     }
   },
+  "snackbarPlaybackFailed": "Lagu ini tidak bisa diputar. {error}",
   "snackbarCannotOpenFile": "Tidak dapat membuka file: {error}",
   "@snackbarCannotOpenFile": {
     "description": "Snackbar - file open error",
@@ -1749,6 +1750,9 @@
   "@errorRateLimitedMessage": {
     "description": "Error message - rate limit explanation"
   },
+  "extensionAlbumOpenFailed": "Album ini tidak bisa dibuka. Periksa koneksi, lalu coba lagi.",
+  "extensionPlaylistOpenFailed": "Playlist ini tidak bisa dibuka. Periksa koneksi, lalu coba lagi.",
+  "extensionArtistOpenFailed": "Artis ini tidak bisa dibuka. Periksa koneksi, lalu coba lagi.",
   "errorNoTracksFound": "Tidak ada lagu ditemukan",
   "@errorNoTracksFound": {
     "description": "Error - search returned no results"
@@ -7587,6 +7591,7 @@
       }
     }
   },
+  "podcastDirectoryErrorTitle": "Acara tidak bisa dimuat",
   "podcastDirectoryErrorBadAnswer": "Jawaban direktori acara tidak bisa dibaca aplikasi.",
   "@podcastDirectoryErrorBadAnswer": {
     "description": "Why a show search or the popular chart failed: an unreadable answer"
@@ -10275,6 +10280,7 @@
   "@radioYourStations": {
     "description": "Heading of the stations the listener saved"
   },
+  "radioYourStationsEmptyTitle": "Belum ada stasiun tersimpan",
   "radioYourStationsEmptyMessage": "Ketuk ikon hati pada stasiun untuk menyimpannya di sini, atau tambahkan lewat tautannya.",
   "@radioYourStationsEmptyMessage": {
     "description": "Message shown while the listener has saved no station, naming how to save one"
