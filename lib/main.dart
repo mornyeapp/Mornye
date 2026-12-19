@@ -68,6 +68,7 @@ import 'package:mornye/widgets/desktop/desktop_table_columns.dart'
 import 'package:mornye/widgets/desktop/desktop_wheel_smoother.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show listenDesktopWindowFullScreen;
+import 'package:mornye/widgets/motion/mark_title_intro.dart';
 
 final _log = AppLogger('Main');
 _StartupBenchmark? _startupBenchmark;
@@ -257,6 +258,8 @@ void main() {
         await dynamicColors.settle(const Duration(milliseconds: 100));
       }
 
+      // The first Home shown turns the app's mark into its greeting.
+      MarkTitleIntro.armForLaunch();
       runApp(
         ProviderScope(
           overrides: [

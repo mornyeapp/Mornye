@@ -12,6 +12,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowActive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/motion/mark_title_intro.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/app_bar_layout.dart';
@@ -605,24 +606,25 @@ class AppSliverHeader extends StatelessWidget {
             fontWeight: FontWeight.bold,
             color: colorScheme.onSurface,
           );
+          // Home's mark turns into its greeting here after a launch, at
+          // whatever size the title is drawn.
+          final introTitle = MarkTitleIntro.decoratorOf(context);
+          Widget titleText(TextStyle style) => introTitle(
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: style,
+            ),
+          );
           // Render crisp native glyphs at both resting states and picture-scale
           // the expanded title during intermediate collapse frames so scrolling
           // does not rebuild the GPU glyph atlas at a new font size each frame.
           final Widget titleWidget;
           if (expandRatio <= 0.001) {
-            titleWidget = Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: collapsedTitleStyle,
-            );
+            titleWidget = titleText(collapsedTitleStyle);
           } else if (expandRatio >= 0.999) {
-            titleWidget = Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: expandedTitleStyle,
-            );
+            titleWidget = titleText(expandedTitleStyle);
           } else {
             final scale = fontSize / expandedTitleSize;
             // Tracking eases out with the collapse, as drawn after the
@@ -636,12 +638,7 @@ class AppSliverHeader extends StatelessWidget {
                 : expandedTitleStyle;
             titleWidget = LayoutBuilder(
               builder: (context, titleConstraints) {
-                final text = Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: scaledTitleStyle,
-                );
+                final text = titleText(scaledTitleStyle);
                 if (!titleConstraints.maxWidth.isFinite || scale <= 0) {
                   return Transform.scale(
                     scale: scale,
