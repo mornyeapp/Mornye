@@ -136,6 +136,45 @@ void main() {
       expect(opacityOf('loaded'), 1);
     });
 
+    testWidgets('a Material phone dissolves a loaded screen over its '
+        'loading one, which stays whole', (tester) async {
+      for (final (size, phone) in [
+        (const Size(412, 915), true),
+        (const Size(1280, 800), false),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.devicePixelRatio = 1;
+        await tester.pumpWidget(const SizedBox());
+        await tester.pumpWidget(
+          _app(const SkeletonCrossfade(child: Text('loading'))),
+        );
+        await tester.pumpWidget(
+          _app(const SkeletonCrossfade(child: Center(child: Text('loaded')))),
+        );
+        await tester.pump(const Duration(milliseconds: 40));
+        double opacityOf(String text) => tester
+            .widget<FadeTransition>(
+              find
+                  .ancestor(
+                    of: find.text(text),
+                    matching: find.byType(FadeTransition),
+                  )
+                  .first,
+            )
+            .opacity
+            .value;
+        expect(opacityOf('loaded'), inExclusiveRange(0, 1));
+        if (phone) {
+          expect(opacityOf('loading'), 1);
+        } else {
+          expect(opacityOf('loading'), lessThan(1));
+        }
+        await tester.pumpAndSettle();
+        expect(find.text('loading'), findsNothing);
+      }
+      tester.view.reset();
+    });
+
     testWidgets('reduced motion and a disabled fade cut', (tester) async {
       await tester.pumpWidget(_page(loading: true, reduced: true));
       await tester.pumpWidget(_page(loading: false, reduced: true));

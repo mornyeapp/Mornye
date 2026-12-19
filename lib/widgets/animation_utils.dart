@@ -1929,6 +1929,10 @@ class SkeletonCrossfade extends StatelessWidget {
       context,
       const AppMotionSpec(Duration(milliseconds: 250), Curves.linear),
     );
+    // On a Material phone the loaded screen dissolves over the loading one,
+    // which stays whole beneath it: two half-faded pages let the dark behind
+    // the route show through.
+    final phone = materialPhoneLayout(context);
     return AnimatedSwitcher(
       duration: fade.duration,
       switchInCurve: fade.curve,
@@ -1937,7 +1941,7 @@ class SkeletonCrossfade extends StatelessWidget {
       // the header cover); mute the outgoing child's heroes so a pop during
       // the fade doesn't find duplicate tags.
       transitionBuilder: (child, animation) => FadeTransition(
-        opacity: animation,
+        opacity: phone ? _WholeWhileLeaving(animation) : animation,
         child: AnimatedBuilder(
           animation: animation,
           child: child,
@@ -1952,6 +1956,19 @@ class SkeletonCrossfade extends StatelessWidget {
       child: child,
     );
   }
+}
+
+/// [parent], except that a child on its way out stays whole.
+class _WholeWhileLeaving extends Animation<double>
+    with AnimationWithParentMixin<double> {
+  _WholeWhileLeaving(this.parent);
+
+  @override
+  final Animation<double> parent;
+
+  @override
+  double get value =>
+      parent.status == AnimationStatus.reverse ? 1 : parent.value;
 }
 
 /// An animated selection indicator that crossfades the checked/unchecked
