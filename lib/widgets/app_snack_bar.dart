@@ -5,7 +5,10 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/eased_place.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Applies the same transient-message policy to existing snackbar call sites.
 /// A new message replaces the old one instead of building a stale FIFO queue:
@@ -144,7 +147,7 @@ class _TransientSnackBar extends SnackBar {
       newAnimation,
       fallbackKey: fallbackKey,
     );
-    return SnackBar(
+    final shown = SnackBar(
       key: animated.key,
       content: animated.content,
       backgroundColor: animated.backgroundColor,
@@ -166,7 +169,34 @@ class _TransientSnackBar extends SnackBar {
       dismissDirection: animated.dismissDirection,
       clipBehavior: animated.clipBehavior,
     );
+    return _PlacedSnackBar(shown);
   }
+}
+
+/// In the Material style a message eases to its new place when the player's
+/// room comes or goes at once, rising the mini player's 16 dp with it.
+class _PlacedSnackBar extends SnackBar {
+  _PlacedSnackBar(this.shown)
+    : super(
+        key: ObjectKey(shown),
+        content: shown.content,
+        duration: shown.duration,
+        persist: shown.persist,
+        behavior: shown.behavior,
+        width: shown.width,
+      );
+
+  final SnackBar shown;
+
+  @override
+  State<SnackBar> createState() => _PlacedSnackBarState();
+}
+
+class _PlacedSnackBarState extends State<_PlacedSnackBar> {
+  @override
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
+      ? EasedPlace(riseFrom: 16, child: widget.shown)
+      : widget.shown;
 }
 
 /// Reports a failure to open a local file using the active theme's snackbar.

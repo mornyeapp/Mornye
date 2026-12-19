@@ -173,7 +173,7 @@ Future<void> showPlayerSleepTimerSheet(
   }
 }
 
-/// The sheet's rows. On a Material phone the chosen row takes the check
+/// The sheet's rows. In the Material style the chosen row takes the check
 /// before the sheet closes, and turning the timer off stands in its own box.
 class _SleepTimerChoices extends StatefulWidget {
   const _SleepTimerChoices({
@@ -219,7 +219,7 @@ class _SleepTimerChoicesState extends State<_SleepTimerChoices>
     final active = widget.active;
     final endOfItem = _chosen == 'endOfSong';
     final endOfChapter = _chosen == 'endOfChapter';
-    final phone = materialPhoneLayout(context);
+    final refreshed = materialRefreshedLayout(context);
     final off = SettingsItem(
       icon: Icons.timer_off_outlined,
       title: l10n.nowPlayingSleepTimerOff,
@@ -234,7 +234,7 @@ class _SleepTimerChoicesState extends State<_SleepTimerChoices>
           SettingsItem(
             icon: Icons.timer_outlined,
             title: l10n.nowPlayingSleepTimerMinutes(minutes),
-            selected: phone ? _chosen == '$minutes' : null,
+            selected: refreshed ? _chosen == '$minutes' : null,
             trailing: SettingsChoiceMark(selected: _chosen == '$minutes'),
             showDivider:
                 offersItemEnd ||
@@ -263,12 +263,12 @@ class _SleepTimerChoicesState extends State<_SleepTimerChoices>
             showDivider: active,
             onTap: () => _choose('endOfChapter'),
           ),
-        if (active && !phone) off,
+        if (active && !refreshed) off,
       ],
     );
     return SingleChildScrollView(
       padding: const EdgeInsets.only(bottom: 16),
-      child: !phone || !active
+      child: !refreshed || !active
           ? choices
           : Column(
               mainAxisSize: MainAxisSize.min,

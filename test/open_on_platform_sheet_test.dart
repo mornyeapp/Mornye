@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/open_on_platform_sheet.dart';
 
 void main() {
@@ -164,5 +165,51 @@ void main() {
       tester.widget<BottomSheet>(sheet).backgroundColor,
       Theme.of(tester.element(sheet)).colorScheme.surfaceContainerLow,
     );
+  });
+
+  testWidgets('a Material tablet sheet keeps to its loading and failed rows', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    final answer = Completer<Object?>();
+    messenger.setMockMethodCallHandler(channel, (_) => answer.future);
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    tester.view
+      ..physicalSize = const Size(800, 1280)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  OpenOnPlatformSheet.show(context, isrc: 'XX0000000001'),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final sheet = find.byType(BottomSheet);
+    expect(find.byType(AppLoadingIndicator), findsOneWidget);
+    // A short look-up keeps the sheet short rather than half the screen.
+    expect(tester.getSize(sheet).height, lessThan(320));
+
+    answer.completeError(PlatformException(code: 'offline'));
+    await tester.pumpAndSettle(const Duration(milliseconds: 50));
+    expect(find.byType(EmptyState), findsOneWidget);
+    expect(find.byKey(const ValueKey('open-on-retry')), findsOneWidget);
+    expect(tester.getSize(sheet).height, lessThan(480));
+    // The empty box keeps the groups' inset from the sheet's sides.
+    final box = tester.getRect(find.byType(EmptyState));
+    expect(box.left - tester.getRect(sheet).left, greaterThanOrEqualTo(16));
   });
 }

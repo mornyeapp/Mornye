@@ -562,9 +562,9 @@ class _TrackOptionsSheet extends ConsumerWidget {
         ),
       ],
     ];
-    // A phone shows the song as its other song sheets do: two lines of
-    // title with the explicit mark.
-    final header = materialPhoneLayout(context)
+    // The refreshed sheet shows the song as its other song sheets do: two
+    // lines of title with the explicit mark.
+    final header = materialRefreshedLayout(context)
         ? SongSheetHeader(
             title: track.name,
             explicit: track.explicit == true,
