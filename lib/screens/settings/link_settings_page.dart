@@ -604,7 +604,7 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     final connected =
         active != null && state.connection == LinkConnectionState.connected;
     return SettingsPreviewRow(
-      height: 104,
+      height: LinkDevicesPreview.height,
       child: LinkDevicesPreview(
         paired: paired,
         connected: connected,

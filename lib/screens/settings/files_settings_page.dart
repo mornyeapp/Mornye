@@ -798,17 +798,12 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: 56,
-              child: FolderTreePreview(
-                maxLine: 24,
-                files: [
-                  if (samples != null) ...[
-                    FolderTreeFile(id: 'song', name: samples.song),
-                    FolderTreeFile(id: 'single', name: samples.single),
-                  ],
-                ],
-              ),
+            FolderTreePreview(
+              ready: samples != null,
+              files: [
+                FolderTreeFile(id: 'song', name: samples?.song ?? ''),
+                FolderTreeFile(id: 'single', name: samples?.single ?? ''),
+              ],
             ),
             _filenameFormatRow(),
             _singleFilenameFormatRow(),
@@ -826,11 +821,10 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     return parts.isEmpty ? 'Mornye' : parts.last;
   }
 
-  /// The samples where the current rules save them, with the album's cover
-  /// files beside the song when its album has a folder of its own.
+  /// The samples where the current rules save them, cover files beside an
+  /// album with its own folder; nameless until the names are made.
   List<FolderTreeFile> _treeFiles() {
     final samples = _samples;
-    if (samples == null) return const [];
     final song = _sampleSong;
     final single = _sampleSingle;
     final root = [_downloadFolderName];
@@ -838,9 +832,9 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     final List<String> singleFolders;
     final List<String> marked;
     if (_customFolders) {
-      songFolders = samples.songFolders ?? const [];
-      singleFolders = samples.singleFolders ?? const [];
-      marked = samples.markedFolders ?? const [];
+      songFolders = samples?.songFolders ?? const [];
+      singleFolders = samples?.singleFolders ?? const [];
+      marked = samples?.markedFolders ?? const [];
     } else {
       List<String> plan(Track track) =>
           filesPreviewFolders(track, settings, playlistName: _samplePlaylist);
@@ -875,10 +869,10 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
           folders: album,
           kind: FolderTreeKind.video,
         ),
-      FolderTreeFile(id: 'song', name: samples.song, folders: album),
+      FolderTreeFile(id: 'song', name: samples?.song ?? '', folders: album),
       FolderTreeFile(
         id: 'single',
-        name: samples.single,
+        name: samples?.single ?? '',
         folders: [...root, ...singleFolders],
       ),
     ];
@@ -902,10 +896,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: 132,
-              child: FolderTreePreview(files: _treeFiles(), maxLine: 20),
-            ),
+            FolderTreePreview(files: _treeFiles(), ready: _samples != null),
             _separateSinglesRow(),
             SettingsReveal(
               visible: separate,
@@ -941,7 +932,7 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
         child: SettingsRevealGroup(
           children: [
             SettingsPreviewRow(
-              height: 56,
+              height: ArtistFolderPreview.height,
               child: ArtistFolderPreview(
                 tag: guested,
                 folder: filesPreviewFolderArtist(featuring, settings),
