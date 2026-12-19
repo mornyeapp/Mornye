@@ -14,6 +14,14 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         hasDisplaySource: hasDisplaySource,
       );
     }
+    if (materialPhoneLayout(context)) {
+      return _buildPhoneLyricsSection(
+        context,
+        colorScheme,
+        hasDisplayLyrics: hasDisplayLyrics,
+        hasDisplaySource: hasDisplaySource,
+      );
+    }
     return _metadataSectionSurface(
       context,
       colorScheme,
@@ -202,6 +210,122 @@ extension _TrackMetadataLyricsAndSaving on _TrackMetadataScreenState {
         ),
       ),
     );
+  }
+
+  /// The lyrics on a Material phone: the text in a box of its own, its
+  /// actions and states as rows of the same group.
+  Widget _buildPhoneLyricsSection(
+    BuildContext context,
+    ColorScheme colorScheme, {
+    required bool hasDisplayLyrics,
+    required bool hasDisplaySource,
+  }) {
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    final rowPadding = EdgeInsets.symmetric(
+      horizontal: tokens.rowPaddingH,
+      vertical: tokens.rowPaddingV,
+    );
+    final rows = <Widget>[
+      if (_lyricsLoading)
+        Padding(
+          padding: rowPadding,
+          child: const Center(child: AppLoadingIndicator()),
+        )
+      else if (_lyricsError != null)
+        SettingsItem(
+          icon: Icons.error_outline,
+          iconColor: colorScheme.error,
+          title: _lyricsError!,
+          trailing: ExpressiveButton(
+            text: true,
+            onPressed: _fetchLyrics,
+            child: Text(l10n.dialogRetry),
+          ),
+        )
+      else if (_isInstrumental)
+        SettingsItem(
+          icon: Icons.music_note,
+          title: l10n.trackInstrumental,
+          subtitle: hasDisplaySource
+              ? l10n.trackLyricsSource(_lyricsSource!)
+              : null,
+        )
+      else if (hasDisplayLyrics) ...[
+        Padding(
+          padding: rowPadding,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: tokens.gapMd,
+            children: [
+              if (hasDisplaySource)
+                Text(
+                  l10n.trackLyricsSource(_lyricsSource!),
+                  style: textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              // The fade at the cut and the scrollbar show that it scrolls.
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 300),
+                child: ScrollEdgeFade(
+                  size: 48,
+                  fadeContent: true,
+                  child: Scrollbar(
+                    controller: _lyricsScrollController,
+                    child: SingleChildScrollView(
+                      controller: _lyricsScrollController,
+                      child: SizedBox(
+                        width: double.infinity,
+                        child: Text(
+                          _lyrics!,
+                          style: textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurface,
+                            height: 1.6,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        SettingsItem(
+          icon: Icons.copy,
+          title: l10n.trackCopyLyrics,
+          showChevron: false,
+          onTap: () => _copyToClipboard(context, _lyrics!),
+        ),
+        if (!_lyricsEmbedded && _canEditMetadataFile)
+          SettingsItem(
+            icon: Icons.save_alt,
+            title: l10n.trackEmbedLyrics,
+            showChevron: false,
+            trailing: _isEmbedding
+                ? const AppLoadingIndicator(size: 18, strokeWidth: 2)
+                : null,
+            onTap: _isEmbedding ? null : _embedLyrics,
+          ),
+      ] else if (_embeddedLyricsChecked && _fileExists)
+        SettingsItem(
+          icon: Icons.cloud_download_outlined,
+          title: l10n.trackFetchOnlineLyrics,
+          subtitle: l10n.trackLyricsNotInFile,
+          showChevron: false,
+          onTap: _fetchLyrics,
+        )
+      else
+        SettingsItem(
+          icon: Icons.download,
+          title: l10n.trackLoadLyrics,
+          showChevron: false,
+          onTap: () => _fetchLyrics(checkEmbedded: true),
+        ),
+    ];
+    return _phoneSection(title: l10n.trackLyrics, rows: rows);
   }
 
   /// The lyrics group of the desktop info layout: the same states and
