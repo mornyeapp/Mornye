@@ -191,45 +191,139 @@ void main() {
     expect(first.top, card.top);
     expect(last.bottom, card.bottom);
     expect(first.height, greaterThanOrEqualTo(48));
+
+    // A tonal card beside one quiet connected list, glyphs in the accent;
+    // no shortcut stands out in its own color.
+    Material materialOf(String text) => tester.widget<Material>(
+      find.ancestor(of: find.text(text), matching: find.byType(Material)).first,
+    );
+    final scheme = Theme.of(
+      tester.element(find.text('Saved song')),
+    ).colorScheme;
+    expect(materialOf('Saved song').color, scheme.secondaryContainer);
+    for (final label in [
+      'Shuffle library',
+      'Equalizer',
+      'Listening statistics',
+      'Network storage',
+    ]) {
+      expect(materialOf(label).color, scheme.surfaceContainerLow);
+    }
+    expect(
+      (materialOf('Shuffle library').shape! as RoundedRectangleBorder)
+          .borderRadius,
+      const BorderRadius.vertical(
+        top: Radius.circular(20),
+        bottom: Radius.circular(4),
+      ),
+    );
+    expect(
+      tester.widget<Icon>(find.byIcon(Icons.shuffle)).color,
+      scheme.primary,
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Material && widget.color == scheme.primaryContainer,
+      ),
+      findsNothing,
+    );
   });
 
-  testWidgets('desktop Home stacks both sections in a narrow pane', (
-    tester,
-  ) async {
+  testWidgets('desktop Home sets the quiet card over the pills in a narrow '
+      'pane', (tester) async {
     await _open(tester, desktop: true, width: 700);
     expect(tester.takeException(), isNull);
+    expect(find.text('Shortcuts'), findsNothing);
+    final card = find
+        .ancestor(of: find.text('Saved song'), matching: find.byType(Material))
+        .first;
+    final scheme = Theme.of(tester.element(card)).colorScheme;
+    expect(tester.widget<Material>(card).color, scheme.surfaceContainerLow);
     expect(
-      tester.getRect(find.text('Shortcuts')).top,
-      greaterThan(tester.getRect(find.text('Saved song')).bottom),
-    );
-    // One row of shortcuts.
-    expect(
-      tester.getRect(find.text('Network storage')).top,
       tester.getRect(find.text('Shuffle library')).top,
+      greaterThan(tester.getRect(card).bottom),
     );
+    // The pills wrap inside the pane rather than run past its edge.
+    for (final label in [
+      'Shuffle library',
+      'Equalizer',
+      'Listening statistics',
+      'Network storage',
+    ]) {
+      expect(tester.getRect(find.text(label)).right, lessThan(700 - 24));
+    }
   });
 
-  testWidgets('desktop Home without a session shows the shortcuts in a row', (
+  testWidgets('desktop Home without a session wraps the shortcuts as pills', (
     tester,
   ) async {
     await _open(tester, desktop: true, saved: false);
     expect(tester.takeException(), isNull);
     expect(find.text('Continue listening'), findsNothing);
-    // Labels may wrap; the tiles share one row and one height.
-    final tiles = {
+    expect(find.text('Shortcuts'), findsNothing);
+    // A pointer has no sideways swipe: the pills wrap from the margin.
+    final row = find.byKey(const ValueKey('home-shortcut-pills'));
+    expect(find.descendant(of: row, matching: find.byType(Wrap)), findsOne);
+    final pills = [
       for (final label in [
         'Shuffle library',
         'Equalizer',
         'Listening statistics',
         'Network storage',
       ])
-        tester.getRect(
-          find
-              .ancestor(of: find.text(label), matching: find.byType(InkWell))
-              .first,
-        ),
-    };
-    expect({for (final tile in tiles) (tile.top, tile.height)}, hasLength(1));
+        find
+            .ancestor(of: find.text(label), matching: find.byType(Material))
+            .first,
+    ];
+    final scheme = Theme.of(tester.element(pills.first)).colorScheme;
+    expect({
+      for (final pill in pills)
+        (tester.getRect(pill).top, tester.getRect(pill).height),
+    }, hasLength(1));
+    expect(tester.getRect(pills.first).left, 24);
+    for (final pill in pills) {
+      final material = tester.widget<Material>(pill);
+      expect(material.color, scheme.surfaceContainerLow);
+      expect(material.shape, isA<StadiumBorder>());
+    }
+  });
+
+  testWidgets('a tablet sets the quiet card over the pills and keeps a loaded '
+      'song on it', (tester) async {
+    await _open(
+      tester,
+      desktop: false,
+      playing: const MediaItem(id: 'loaded', title: 'Loaded song'),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Shortcuts'), findsNothing);
+    final card = find
+        .ancestor(of: find.text('Loaded song'), matching: find.byType(Material))
+        .first;
+    final scheme = Theme.of(tester.element(card)).colorScheme;
+    final material = tester.widget<Material>(card);
+    expect(material.color, scheme.surfaceContainerLow);
+    expect(
+      (material.shape! as RoundedRectangleBorder).borderRadius,
+      BorderRadius.circular(24),
+    );
+    final row = find.byKey(const ValueKey('home-shortcut-pills'));
+    expect(
+      tester.widget<SingleChildScrollView>(row).scrollDirection,
+      Axis.horizontal,
+    );
+    expect(
+      tester.getRect(find.text('Shuffle library')).top,
+      greaterThan(tester.getRect(card).bottom),
+    );
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Material && widget.color == scheme.primaryContainer,
+      ),
+      findsNothing,
+    );
   });
 
   testWidgets('phones set the shortcuts in one row of pills under the card', (
