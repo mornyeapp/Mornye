@@ -1347,13 +1347,14 @@ void main() {
     test(
       'selection bars and menu popups use their dedicated overlay hosts',
       () {
-        // Menus and the mini player drag preview own their overlay lifecycle;
-        // they are not selection bars.
+        // Menus, the mini player drag preview and the cover that flies to the
+        // mini player own their overlay lifecycle; they are not selection bars.
         const overlayHosts = {
           'selection_bottom_bar.dart',
           'app_menu_button.dart',
           'context_menu.dart',
           'mini_player.dart',
+          'mini_player_handoff.dart',
         };
         final offenders = _libSources()
             .where(
