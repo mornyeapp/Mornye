@@ -47,6 +47,7 @@ import 'package:mornye/services/network_playback_cache.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_deck.dart';
+import 'package:mornye/services/playback_webhook_service.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/services/playback_output_volume.dart';
 import 'package:mornye/services/player_lyrics_persistence.dart';
@@ -409,7 +410,9 @@ class MusicPlayerRuntime {
   MusicPlayerRuntime({
     AppSettings settings = const AppSettings(),
     this.dependencies = const PlaybackDependencies(),
-  }) : _settings = settings;
+    PlaybackWebhookService? playbackWebhook,
+  }) : _settings = settings,
+       playbackWebhook = playbackWebhook ?? PlaybackWebhookService();
 
   final PlaybackDependencies dependencies;
   LastfmService? _lastfm, _librefm;
@@ -418,6 +421,7 @@ class MusicPlayerRuntime {
   LastfmService get librefm => _librefm ??= LastfmService.librefm();
   ListenBrainzService get listenBrainz =>
       _listenBrainz ??= ListenBrainzService();
+  final PlaybackWebhookService playbackWebhook;
   List<Scrobbler?> get _createdScrobblers => [_lastfm, _librefm, _listenBrainz];
   AutoplayPersonalization? _personalization;
   // What learning observes also teaches [taste] what plays together and
@@ -859,6 +863,8 @@ class MusicPlayerRuntime {
       if (dependencies.isAndroid || dependencies.isIOS || isDesktopPlatform) {
         DiscordPresenceService.instance.bind(handler);
       }
+      playbackWebhook.bind(handler);
+      unawaited(playbackWebhook.restore());
       // Every service counts the same listen and keeps its own queue.
       for (final scrobbler in <Scrobbler>[lastfm, librefm, listenBrainz]) {
         scrobbler.bind(
@@ -971,6 +977,7 @@ class MusicPlayerRuntime {
     _remoteSession?.dispose();
     _remoteSession = null;
     await _handler?.dispose();
+    await playbackWebhook.dispose();
     await Future.wait([
       for (final scrobbler in _createdScrobblers)
         if (scrobbler != null) scrobbler.close(),

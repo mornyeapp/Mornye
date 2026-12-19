@@ -378,6 +378,13 @@ class SettingsSearchCatalog {
          {l10n.libraryExternalPlayer, l10n.libraryBuiltInPreviewPlayer},
          [
            SettingsSearchEntry(
+             icon: Icons.webhook_outlined,
+             title: l10n.playbackWebhookTitle,
+             subtitle: l10n.playbackWebhookDescription,
+             keywords: const ['webhook', 'server', 'position', 'progress'],
+             targetLabel: l10n.playbackWebhookConfigure,
+           ),
+           SettingsSearchEntry(
              icon: Icons.history_rounded,
              title: 'Last.fm',
              subtitle: l10n.lastfmDescription,

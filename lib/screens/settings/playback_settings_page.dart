@@ -57,6 +57,7 @@ import 'package:mornye/widgets/settings_percent_slider.dart';
 import 'package:mornye/widgets/discord_presence_settings.dart';
 import 'package:mornye/widgets/dither_type_choice.dart';
 import 'package:mornye/widgets/lastfm_settings.dart';
+import 'package:mornye/widgets/playback_webhook_settings.dart';
 import 'package:mornye/widgets/scrobble_settings.dart';
 import 'package:mornye/widgets/automix_settings.dart';
 import 'package:mornye/widgets/autoplay_randomness_slider.dart';
@@ -982,6 +983,12 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
               ),
               const SliverToBoxAdapter(child: DiscordPresenceSettings()),
             ],
+            SliverToBoxAdapter(
+              child: SettingsSectionHeader(
+                title: context.l10n.playbackWebhookTitle,
+              ),
+            ),
+            const SliverToBoxAdapter(child: PlaybackWebhookSettings()),
             const SliverToBoxAdapter(
               child: SettingsSectionHeader(title: 'Last.fm'),
             ),
