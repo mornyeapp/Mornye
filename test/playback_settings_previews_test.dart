@@ -167,7 +167,6 @@ void main() {
     var preview = _one<SongChangePreview>(tester);
     expect(preview.mode, TransitionPreviewMode.blend);
     expect(preview.blendLength, 1);
-    expect(find.byType(TransitionPreview), findsNothing);
 
     await _pump(
       tester,

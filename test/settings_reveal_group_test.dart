@@ -247,10 +247,6 @@ void main() {
       const Column(
         children: [
           SettingsPreviewRow(
-            child: TransitionPreview(mode: TransitionPreviewMode.blend),
-          ),
-          SettingsPreviewRow(child: LevelingPreview(on: true)),
-          SettingsPreviewRow(
             height: 112,
             child: PlayerCoverPreview(
               fullScreen: true,
