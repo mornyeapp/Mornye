@@ -32,6 +32,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show
         DesktopWindowDragArea,
@@ -193,9 +194,13 @@ class _MonthlyRewindBanner extends StatelessWidget {
     final foreground = colors.onSurface;
     final accent = mornye ? colors.primary : colors.tertiary;
     final onAccent = mornye ? colors.onPrimary : colors.onTertiary;
+    // A Material phone matches the Library's boxed rows: their surface, the
+    // second line and chevron one step quieter than the title.
+    final phone = materialPhoneLayout(context);
+    final quiet = phone ? colors.onSurfaceVariant : foreground;
     return AppContentCard(
       margin: margin,
-      color: colors.surfaceContainerHigh,
+      color: phone ? settingsGroupColor(context) : colors.surfaceContainerHigh,
       shape: RoundedRectangleBorder(
         borderRadius: context.tokens.borderRadiusCard,
       ),
@@ -227,12 +232,12 @@ class _MonthlyRewindBanner extends StatelessWidget {
                     l10n.listeningRewindMonthlyReady,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: textTheme.bodyMedium?.copyWith(color: foreground),
+                    style: textTheme.bodyMedium?.copyWith(color: quiet),
                   ),
                 ],
               ),
             ),
-            AppIcon(Icons.chevron_right, color: foreground),
+            AppIcon(Icons.chevron_right, color: quiet),
           ],
         ),
       ),

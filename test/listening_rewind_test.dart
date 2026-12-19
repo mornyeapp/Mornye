@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -8,6 +9,7 @@ import 'package:mornye/screens/listening_rewind_screen.dart';
 import 'package:mornye/services/listening_rewind.dart';
 import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 
 import 'support/fixed_settings.dart';
 import 'support/sqlite_process_database.dart';
@@ -537,6 +539,60 @@ void main() {
       );
     });
   }
+
+  testWidgets('a phone ends on a wide Share in the slide\'s own ink', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.5;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          listeningRewindProvider.overrideWith(
+            (ref, period) async => _sample(newArtists: {'Fresh'}),
+          ),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: const ListeningRewindScreen(
+            period: ListeningRewindPeriod.weeks,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final story = tester.getRect(find.byType(PageView));
+    for (var i = 0; i < 20 && find.text('Share').evaluate().isEmpty; i++) {
+      await tester.tapAt(Offset(story.right - 40, story.center.dy));
+      await tester.pumpAndSettle();
+    }
+    final share = find.ancestor(
+      of: find.text('Share'),
+      matching: find.byType(ExpressiveButton),
+    );
+    final fill = tester
+        .widget<ExpressiveButton>(share)
+        .style
+        ?.backgroundColor
+        ?.resolve({});
+    final ink = tester
+        .renderObject<RenderParagraph>(find.text("That's your Rewind"))
+        .text
+        .style
+        ?.color;
+    // The fill is the slide's text colour, so it never melts into the slide.
+    expect(fill, isNotNull);
+    expect(fill, ink);
+    expect(tester.getSize(share).height, greaterThanOrEqualTo(56));
+    expect(tester.getSize(share).width, greaterThan(story.width * 0.8));
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('months without listening have no activity bars', (tester) async {
     tester.view.physicalSize = const Size(1080, 2400);
