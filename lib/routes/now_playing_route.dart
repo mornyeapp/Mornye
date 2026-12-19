@@ -155,6 +155,10 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// is let go.
   static const maxHandoffProgress = 0.95;
 
+  /// Points per second of a let-go finger that carry the player on, open or
+  /// shut, however short the drag was.
+  static const flickSpeed = 300.0;
+
   /// How much of the bar's copy still shows on a surface [open] this far.
   /// The drag preview and the route that takes it over share it.
   static double handoverBarOpacity(double open) =>
@@ -340,6 +344,11 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   double _openFromProgress = 0;
   int _dragGeneration = 0;
 
+  /// A finger holds a phone player that shrinks part by part, as it grew,
+  /// with the surface's top edge under it all the way to the mini player.
+  bool _morphDrag = false;
+  double _morphTravel = 1;
+
   /// The page, which a phone's drag preview shows before this route is
   /// pushed and hands over by this key once the route shows.
   final _pageKey = GlobalKey(debugLabel: 'NowPlayingRoute page');
@@ -456,12 +465,14 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
           _openCoverTo = null;
           coverLanding.value = false;
         }
-        _openFrom = null;
         // Only a handoff ends here. A drag on the open page also reaches
         // this value, under the finger, and keeps following it.
-        if (_openLinear) _interactiveTransition = false;
-        _openLinear = false;
-        _openFromProgress = 0;
+        if (!_morphDrag) {
+          _openFrom = null;
+          if (_openLinear) _interactiveTransition = false;
+          _openLinear = false;
+          _openFromProgress = 0;
+        }
       }
       moving.value = status.isAnimating;
       // The frame that removes the closed player shows the mini player's.
@@ -600,14 +611,6 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     ratio: 1,
   );
 
-  /// Moves the Material shrink at the pace of the entrance, critically damped
-  /// so the surface never passes the mini player: about 330ms.
-  static final _shrinkSpring = SpringDescription.withDampingRatio(
-    mass: 1,
-    stiffness: M3EMotion.expressiveSpatialFast.stiffness,
-    ratio: 1,
-  );
-
   /// Settled once within a fraction of a pixel per screen, as [SpringCurve]
   /// judges the app's other springs.
   static const _exitTolerance = Tolerance(distance: 0.002, velocity: 0.02);
@@ -650,9 +653,9 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
 
   /// Full-screen slides (Mornye, or Material opened without a mini player)
   /// open and close on the style's critically damped full-screen spring, and
-  /// the Material shrink on [_shrinkSpring]. Each starts from wherever the
-  /// page is and from the finger's velocity, so a released drag or back
-  /// gesture carries on without a seam.
+  /// the Material shrink on [AppMotion.shrinkSpring]. Each starts from
+  /// wherever the page is and from the finger's velocity, so a released drag
+  /// or back gesture carries on without a seam.
   @override
   Simulation? createSimulation({required bool forward}) {
     final velocity = _takeReleaseVelocity();
@@ -664,9 +667,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         final opening = _spring(
           context != null && context.isMornye
               ? MornyeMotion.standardSpring
-              : MotionPace.spring(
-                  M3EMotion.expressiveSpatialDefault.toDescription(),
-                ),
+              : AppMotion.growSpring,
           1,
           velocity,
         );
@@ -697,11 +698,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
         _dismissTarget != null &&
         (morph?.duration ?? Duration.zero) > Duration.zero;
     if (!shrinks && !_interactiveTransition && !_usesSpringSlide) return null;
-    return _spring(
-      shrinks ? MotionPace.spring(_shrinkSpring) : spring,
-      0,
-      velocity,
-    );
+    return _spring(shrinks ? AppMotion.shrinkSpring : spring, 0, velocity);
   }
 
   double _openingGeometry(double value) {
@@ -728,6 +725,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     _draggedShut = false;
     // A drag takes over a cancelled back gesture still settling open.
     if (isCurrent) _clearDismiss();
+    if (_startMorphDrag()) return;
     if (_openFrom != null) {
       // A drag takes over a player still growing: it continues as the slide.
       _openFrom = null;
@@ -750,19 +748,57 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     changedInternalState();
   }
 
+  /// Hands a phone player that grows part by part to the finger, from as
+  /// far open as it is drawn: the same frames as its opening, driven back.
+  bool _startMorphDrag() {
+    final context = subtreeContext;
+    final controller = this.controller;
+    final size = _overlaySize;
+    if (context == null ||
+        controller == null ||
+        size == null ||
+        _reduceMotion ||
+        !morphsParts(context)) {
+      return false;
+    }
+    final from = _openFrom ?? miniPlayerGeometry?.call();
+    if (from == null || from.surface.isEmpty) return false;
+    final open = _openFraction(controller.value);
+    controller.stop();
+    _opening = null;
+    if (_openFrom == null) {
+      _openFrom = from;
+      _openTitle = miniPlayerTitle?.call();
+      _openSize = size;
+    }
+    _openLinear = true;
+    _openFromProgress = 0;
+    _interactiveTransition = true;
+    _morphDrag = true;
+    _morphTravel = from.surface.top < 1 ? 1 : from.surface.top;
+    controller.value = open;
+    changedInternalState();
+    return true;
+  }
+
   void updateDrag(DragUpdateDetails details, double pageHeight) {
     if (!isActive) return;
-    controller?.value -= (details.primaryDelta ?? 0) / pageHeight;
+    final travel = _morphDrag ? _morphTravel : pageHeight;
+    controller?.value -= (details.primaryDelta ?? 0) / travel;
   }
 
   void endDrag(DragEndDetails details, double pageHeight) {
     if (!isActive) return;
-    final velocity = (details.primaryVelocity ?? 0) / pageHeight;
+    final travel = _morphDrag ? _morphTravel : pageHeight;
+    // A flick shuts a phone player as readily as one opens the mini player.
+    final flick = _morphDrag ? flickSpeed / travel : 1.0;
+    _morphDrag = false;
+    final velocity = (details.primaryVelocity ?? 0) / travel;
     final value = controller?.value ?? 1.0;
     // The finger moves down, the controller toward zero.
     _releaseVelocity = -velocity;
     // Only the player itself is popped, never a route above or below it.
-    if (isCurrent && (velocity > 1.0 || (velocity >= 0 && value < 0.7))) {
+    if (isCurrent && (velocity > flick || (velocity >= 0 && value < 0.7))) {
       _draggedShut = true;
       navigator?.pop();
     } else {
@@ -771,6 +807,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   }
 
   void cancelDrag() {
+    _morphDrag = false;
     if (!isActive) return;
     _releaseVelocity = 0;
     _settleOpen();
@@ -799,7 +836,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     // to the entrance curve on release jumps away from the finger's position.
     final spring = (navigator?.context.isMornye ?? false)
         ? MornyeMotion.standardSpring
-        : MotionPace.spring(M3EMotion.spatialDefault.toDescription());
+        : AppMotion.returnSpring;
     controller
         .animateWith(_spring(spring, 1, velocity))
         .whenCompleteOrCancel(settled);
@@ -1027,9 +1064,12 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       finish();
       return;
     }
-    controller
-        ?.animateWith(_spring(_slideSpring(subtreeContext), 1, 0))
-        .whenCompleteOrCancel(finish);
+    // A phone player returns as a drag let go short of the mini player does.
+    final context = subtreeContext;
+    final spring = context != null && morphsParts(context)
+        ? AppMotion.returnSpring
+        : _slideSpring(context);
+    controller?.animateWith(_spring(spring, 1, 0)).whenCompleteOrCancel(finish);
   }
 
   @override
@@ -1194,6 +1234,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
           : _solid(_dismissOpen * (1 - progress));
       if (parts) {
         final open = (_dismissOpen * (1 - progress)).clamp(0.0, 1.0);
+        // As dim as on the way open, from wherever a finger let it go.
+        if (scrim > 0) scrimOpacity = scrim * open;
         shift = _dismissShift * (1 - progress);
         frame = PlayerMorphFrame(
           open: open,

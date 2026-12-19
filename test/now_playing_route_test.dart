@@ -1098,9 +1098,40 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
+      testWidgets('a phone held upright shrinks into the card under the '
+          'finger instead of sliding', (tester) async {
+        final navigator = await pumpApp(tester);
+        final player = cardRoute();
+        navigator.currentState!.push(player);
+        await tester.pumpAndSettle();
+        player.startDrag();
+        player.updateDrag(
+          DragUpdateDetails(
+            globalPosition: const Offset(0, 166),
+            delta: Offset(0, 166),
+            primaryDelta: 166,
+          ),
+          800,
+        );
+        await tester.pump();
+        // The surface's top edge stays under the finger, from the screen's
+        // top to the card's.
+        expect(player.morphFrame?.open, closeTo(1 - 166 / card.top, 0.001));
+        expect(tester.getTopLeft(find.byKey(surface)).dy, closeTo(166, 0.01));
+        expect(tester.getTopLeft(find.byKey(_sheet)).dy, 0);
+        player.endDrag(DragEndDetails(primaryVelocity: 0), 800);
+        await tester.pumpAndSettle();
+        expect(player.isCurrent, isTrue);
+        expect(player.morphFrame, isNull);
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('a page dragged down rounds as it leaves and lands in the '
           'card', (tester) async {
         final navigator = await pumpApp(tester);
+        // Held sideways, the player slides rather than shrinking by parts.
+        tester.view.physicalSize = const Size(800, 400);
+        await tester.pump();
         final player = cardRoute();
         navigator.currentState!.push(player);
         await tester.pumpAndSettle();
@@ -1118,7 +1149,7 @@ void main() {
             delta: Offset(0, dy),
             primaryDelta: dy,
           ),
-          800,
+          400,
         );
         drag(8);
         await tester.pump();
@@ -1128,7 +1159,7 @@ void main() {
         drag(300);
         await tester.pump();
         expect(slideRadius(), 20);
-        player.endDrag(DragEndDetails(primaryVelocity: 0), 800);
+        player.endDrag(DragEndDetails(primaryVelocity: 0), 400);
         await tester.pump();
         // The shrink keeps the corner the finger left and lands in the card.
         while (find.byKey(surface).evaluate().isNotEmpty) {
