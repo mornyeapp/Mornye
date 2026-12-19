@@ -102,7 +102,11 @@ void _animate(
 }
 
 class _RevealTransition extends StatelessWidget {
-  const _RevealTransition({required this.animation, required this.child});
+  const _RevealTransition({
+    super.key,
+    required this.animation,
+    required this.child,
+  });
 
   final AnimationController animation;
   final Widget child;
@@ -157,9 +161,18 @@ class SettingsRevealGroup extends StatefulWidget {
 
 class _SettingsRevealGroupState extends State<SettingsRevealGroup>
     with TickerProviderStateMixin {
+  static const _advancedId = 'settings-advanced';
+
   final _controllers = <Object, AnimationController>{};
   late final String? _target = settingsSearchTargetOf(context);
   late bool _advancedOpen = _searchOpensAdvanced();
+
+  // The advanced rows last given and how many applied, kept so the Advanced
+  // row and its open rows leave with motion when a page takes them all away.
+  late List<Widget> _advanced = widget.advanced;
+  late int _advancedCount = widget.advanced.where(_applies).length;
+
+  bool get _hasAdvanced => widget.advanced.any(_applies);
 
   bool _searchOpensAdvanced() {
     final target = _target;
@@ -178,11 +191,11 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
         child: row is SettingsReveal ? row.child : row,
         visible: _applies(row),
       ),
-    for (final (index, row) in widget.advanced.indexed)
+    for (final (index, row) in _advanced.indexed)
       (
         id: row.key ?? ('advanced', index),
         child: row is SettingsReveal ? row.child : row,
-        visible: _advancedOpen && _applies(row),
+        visible: _advancedOpen && widget.advanced.isNotEmpty && _applies(row),
       ),
   ];
 
@@ -195,13 +208,17 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
       });
 
   void _sync() {
-    for (final entry in _entries()) {
-      final controller = _controllerFor(entry.id, entry.visible);
+    final rows = [
+      for (final entry in _entries()) (entry.id, entry.visible),
+      (_advancedId, _hasAdvanced),
+    ];
+    for (final (id, visible) in rows) {
+      final controller = _controllerFor(id, visible);
       final showing =
           controller.status == AnimationStatus.forward ||
           controller.status == AnimationStatus.completed;
-      if (showing != entry.visible) {
-        _animate(controller, context, entry.visible);
+      if (showing != visible) {
+        _animate(controller, context, visible);
       }
     }
   }
@@ -209,6 +226,9 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
   @override
   void didUpdateWidget(SettingsRevealGroup oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (widget.advanced.isNotEmpty) _advanced = widget.advanced;
+    final count = widget.advanced.where(_applies).length;
+    if (count > 0) _advancedCount = count;
     _sync();
   }
 
@@ -242,13 +262,19 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
     final entries = _entries();
     final ownRows = widget.children.length;
     entries.take(ownRows).forEach(add);
-    if (widget.advanced.isNotEmpty) {
+    final hasAdvanced = _hasAdvanced;
+    final advancedRow = _controllerFor(_advancedId, hasAdvanced);
+    if (hasAdvanced || !advancedRow.isDismissed) {
       rows.add(
-        _AdvancedRow(
-          key: const ValueKey('settings-advanced'),
-          open: _advancedOpen,
-          hidden: widget.advanced.where(_applies).length,
-          onTap: _toggleAdvanced,
+        _RevealTransition(
+          key: const ValueKey('settings-advanced-reveal'),
+          animation: advancedRow,
+          child: _AdvancedRow(
+            key: const ValueKey(_advancedId),
+            open: _advancedOpen,
+            hidden: _advancedCount,
+            onTap: _toggleAdvanced,
+          ),
         ),
       );
     }

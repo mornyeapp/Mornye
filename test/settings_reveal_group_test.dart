@@ -61,7 +61,66 @@ class _GroupState extends State<_Group> {
   );
 }
 
+/// A switch whose rare rows exist only while it is on.
+class _Emptied extends StatefulWidget {
+  const _Emptied();
+
+  @override
+  State<_Emptied> createState() => _EmptiedState();
+}
+
+class _EmptiedState extends State<_Emptied> {
+  bool _on = true;
+
+  @override
+  Widget build(BuildContext context) => SettingsRevealGroup(
+    advanced: [if (_on) const SettingsItem(title: 'Rare option')],
+    children: [
+      SettingsSwitchItem(
+        title: 'Parent',
+        value: _on,
+        onChanged: (value) => setState(() => _on = value),
+      ),
+    ],
+  );
+}
+
 void main() {
+  testWidgets('Advanced and its open rows leave with motion when a page '
+      'takes every rare row away', (tester) async {
+    await _pump(tester, const _Emptied());
+    await openSettingsAdvanced(tester);
+    final advanced = find.ancestor(
+      of: find.byKey(settingsAdvancedKey),
+      matching: find.byType(Align),
+    );
+    final full = tester.getSize(advanced).height;
+    final rare = find.ancestor(
+      of: find.text('Rare option'),
+      matching: find.byType(Align),
+    );
+    final rareFull = tester.getSize(rare).height;
+
+    await tester.tap(find.text('Parent'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    // Both are still there, part of the way out, with the count unchanged.
+    expect(tester.getSize(advanced).height, inExclusiveRange(0, full));
+    expect(tester.getSize(rare).height, inExclusiveRange(0, rareFull));
+    expect(find.text('0 more options'), findsNothing);
+
+    await tester.pumpAndSettle();
+    expect(advanced, findsNothing);
+    expect(find.text('Rare option'), findsNothing);
+
+    // Turning it back on brings Advanced back, still open.
+    await tester.tap(find.text('Parent'));
+    await tester.pumpAndSettle();
+    expect(tester.getSize(advanced).height, full);
+    expect(find.text('Rare option'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a dependent row follows its parent switch', (tester) async {
     await _pump(tester, const _Group());
     expect(find.text('Dependent'), findsNothing);
