@@ -126,7 +126,9 @@ List<Widget> desktopDetailHeaderSlivers(
               offset: Offset(0, compact != null ? 4 : 8),
             )
           : BoxShadow(
-              color: Colors.black.withValues(alpha: 0.18),
+              color: Theme.of(
+                context,
+              ).colorScheme.shadow.withValues(alpha: 0.18),
               blurRadius: 18,
               offset: const Offset(0, 6),
             ),
