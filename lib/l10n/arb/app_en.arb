@@ -9206,6 +9206,22 @@
   "@settingsFiles": {
     "description": "Settings menu item - file and folder settings"
   },
+  "filesNamesTitle": "File Names",
+  "@filesNamesTitle": {
+    "description": "Files & Folders on a phone: the part with the filename formats"
+  },
+  "filesPreviewSingle": "Single Name",
+  "@filesPreviewSingle": {
+    "description": "Sample single title in the file name and folder drawings of Files & Folders"
+  },
+  "filesPreviewGuest": "Guest Artist",
+  "@filesPreviewGuest": {
+    "description": "Sample featured artist in the artist folder name drawing of Files & Folders"
+  },
+  "filesReorganizeHint": "Move and rename files so they follow your current rules",
+  "@filesReorganizeHint": {
+    "description": "Files & Folders on a phone: one-line description of Apply Rules to Existing Files"
+  },
   "settingsFilesSubtitle": "Download location, filename, folder structure",
   "@settingsFilesSubtitle": {
     "description": "Subtitle for files & folders settings"

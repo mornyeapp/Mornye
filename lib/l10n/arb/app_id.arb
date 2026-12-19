@@ -8013,6 +8013,10 @@
   "@settingsFiles": {
     "description": "Settings menu item - file and folder settings"
   },
+  "filesNamesTitle": "Nama File",
+  "filesPreviewSingle": "Nama Single",
+  "filesPreviewGuest": "Artis Tamu",
+  "filesReorganizeHint": "Pindahkan dan ganti nama file agar ikut aturan saat ini",
   "settingsFilesSubtitle": "Folder download, nama file, struktur folder",
   "@settingsFilesSubtitle": {
     "description": "Subtitle for files & folders settings"
