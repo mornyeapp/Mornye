@@ -298,8 +298,28 @@ void main() {
         await tester.tap(find.text('A sentence', findRichText: true).first);
         await tester.pump();
         expect(player.calls, contains('seek:90'));
-        await tester.tap(find.byKey(const ValueKey('transcript-options')));
+        final options = find.byKey(const ValueKey('transcript-options'));
+        double fill() => tester
+            .widget<IconButton>(
+              find.descendant(of: options, matching: find.byType(IconButton)),
+            )
+            .style!
+            .backgroundColor!
+            .resolve({})!
+            .a;
+        expect(fill(), moreOrLessEquals(0.16, epsilon: 0.01));
+        await tester.tap(options);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 40));
+        // Material eases the fill as the menu opens; Mornye swaps it.
+        expect(
+          fill(),
+          mornye
+              ? moreOrLessEquals(0.85, epsilon: 0.01)
+              : allOf(greaterThan(0.17), lessThan(0.84)),
+        );
         await tester.pumpAndSettle();
+        expect(fill(), moreOrLessEquals(0.85, epsilon: 0.01));
         await tester.tap(find.text('Chapters').last);
         await tester.pumpAndSettle();
         expect(find.text('Opening'), findsOneWidget);
