@@ -550,6 +550,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         child: SettingsRevealGroup(
           children: [
             SettingsPreviewRow(
+              height: BackupContentsPreview.height,
               child: BackupContentsPreview(
                 settings: _includeSettings,
                 history: _includeHistory,
@@ -580,7 +581,7 @@ class _BackupRestorePageState extends ConsumerState<BackupRestorePage> {
         child: SettingsRevealGroup(
           children: [
             SettingsPreviewRow(
-              height: 56,
+              height: BackupRhythmPreview.height,
               child: BackupRhythmPreview(
                 on: settings.autoBackupEnabled,
                 weekly: settings.autoBackupFrequency == autoBackupWeekly,

@@ -185,15 +185,62 @@ class _TreeFrame {
   int get hashCode => Object.hash(count, Object.hashAll(lines.keys));
 }
 
-/// Files and the folders they are saved in, one line each, the way a file
-/// manager lists them. Lines slide to their new place when the rules change.
+/// The height of one line in the drawings of this file.
+const double _line = 20;
+
+/// Files and their folders, a line each across the width with a file's size
+/// at the end. Lines slide when the rules change; the box follows them.
 class FolderTreePreview extends StatelessWidget {
-  const FolderTreePreview({super.key, required this.files, this.maxLine = 18});
+  const FolderTreePreview({
+    super.key,
+    required this.files,
+    this.ready = true,
+    this.maxHeight = 160,
+  });
 
   final List<FolderTreeFile> files;
 
-  /// The tallest a line grows when there are few of them.
-  final double maxLine;
+  /// False while the sample names are made: the box keeps its height and
+  /// stays blank, so the drawing opens at rest instead of growing in.
+  final bool ready;
+
+  /// The tallest the box grows; more lines than fit get shorter. Eight
+  /// lines keep their full height, the most a preset layout makes but one.
+  final double maxHeight;
+
+  double _height(double count) => math.min(maxHeight, _line * count);
+
+  @override
+  Widget build(BuildContext context) {
+    final frame = _TreeFrame.of(files);
+    if (!ready) {
+      return SettingsPreviewRow(
+        height: _height(frame.count),
+        child: const SizedBox.shrink(),
+      );
+    }
+    return SettingsPreviewMotion<_TreeFrame>(
+      value: frame,
+      lerp: _TreeFrame.lerp,
+      builder: (context, frame) {
+        final height = _height(frame.count);
+        return SettingsPreviewRow(
+          height: height,
+          child: _TreeLines(
+            frame: frame,
+            line: frame.count > 0 ? height / frame.count : _line,
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _TreeLines extends StatelessWidget {
+  const _TreeLines({required this.frame, required this.line});
+
+  final _TreeFrame frame;
+  final double line;
 
   static IconData _icon(FolderTreeKind kind) => switch (kind) {
     FolderTreeKind.folder => Icons.folder_rounded,
@@ -206,61 +253,61 @@ class FolderTreePreview extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
-    return SettingsPreviewMotion<_TreeFrame>(
-      value: _TreeFrame.of(files),
-      lerp: _TreeFrame.lerp,
-      builder: (context, frame) => LayoutBuilder(
-        builder: (context, constraints) {
-          final count = math.max(frame.count, 1.0);
-          final line = math.min(maxLine, constraints.maxHeight / count);
-          final top = (constraints.maxHeight - line * count) / 2;
-          final indent = line * 0.95;
-          final style = theme.textTheme.bodySmall!.copyWith(
-            fontSize: line * 0.7,
-            height: 1,
-            color: colorScheme.onSurface,
-          );
-          return Stack(
-            clipBehavior: Clip.none,
-            children: [
-              for (final entry in frame.lines.values)
-                PositionedDirectional(
-                  start: entry.depth * indent,
-                  end: 0,
-                  top: top + entry.row * line,
-                  height: line,
-                  child: Opacity(
-                    opacity: entry.shown.clamp(0.0, 1.0),
-                    child: Row(
-                      children: [
-                        AppIcon(
-                          _icon(entry.kind),
-                          size: line * 0.78,
-                          color: entry.kind == FolderTreeKind.folder
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
-                        ),
-                        SizedBox(width: line * 0.35),
-                        Expanded(
-                          child: Text(
-                            entry.label,
-                            maxLines: 1,
-                            softWrap: false,
-                            overflow: TextOverflow.ellipsis,
-                            textScaler: TextScaler.noScaling,
-                            style: entry.kind == FolderTreeKind.folder
-                                ? style.copyWith(fontWeight: FontWeight.w600)
-                                : style,
-                          ),
-                        ),
-                      ],
+    final style = theme.textTheme.bodySmall!.copyWith(
+      fontSize: line * 0.7,
+      height: 1,
+      color: colorScheme.onSurface,
+    );
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        for (final entry in frame.lines.values)
+          PositionedDirectional(
+            start: entry.depth * line * 0.95,
+            end: 0,
+            top: entry.row * line,
+            height: line,
+            child: Opacity(
+              opacity: entry.shown.clamp(0.0, 1.0),
+              child: Row(
+                children: [
+                  AppIcon(
+                    _icon(entry.kind),
+                    size: line * 0.78,
+                    color: entry.kind == FolderTreeKind.folder
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
+                  SizedBox(width: line * 0.35),
+                  Expanded(
+                    child: Text(
+                      entry.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      textScaler: TextScaler.noScaling,
+                      style: entry.kind == FolderTreeKind.folder
+                          ? style.copyWith(fontWeight: FontWeight.w600)
+                          : style,
                     ),
                   ),
-                ),
-            ],
-          );
-        },
-      ),
+                  // A file's size, where a file manager lists it.
+                  if (entry.kind != FolderTreeKind.folder) ...[
+                    SizedBox(width: line * 0.6),
+                    Container(
+                      width: line * 1.4,
+                      height: line * 0.26,
+                      decoration: BoxDecoration(
+                        color: colorScheme.outlineVariant,
+                        borderRadius: BorderRadius.circular(line),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -367,84 +414,85 @@ class ArtistFolderPreview extends StatelessWidget {
   /// The folder name the rules give it, the start of [tag] or all of it.
   final String folder;
 
+  /// The height the drawing takes: two lines and the arrow between them.
+  static const height = _line * 2 + _line * 0.8;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final kept = tag.startsWith(folder) ? folder : tag;
     final dropped = tag.substring(kept.length);
-    final style = theme.textTheme.bodyMedium!.copyWith(
+    final style = theme.textTheme.bodySmall!.copyWith(
+      fontSize: _line * 0.7,
+      height: 1,
       color: colorScheme.onSurface,
-      height: 1.2,
     );
-    Widget line(IconData icon, Color iconColor, Widget text) => Row(
-      children: [
-        AppIcon(icon, size: 18, color: iconColor),
-        const SizedBox(width: 8),
-        Expanded(child: text),
-      ],
+    Widget line(IconData icon, Color iconColor, List<Widget> text) => SizedBox(
+      height: _line,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          AppIcon(icon, size: _line * 0.78, color: iconColor),
+          const SizedBox(width: _line * 0.35),
+          ...text,
+        ],
+      ),
     );
+    // The tag above, the folder made from it below, both centred.
     return SettingsPreviewMotion<double>(
       value: dropped.isEmpty || kept == tag ? 0 : 1,
       lerp: (a, b, t) => lerpDouble(a, b, t)!,
       builder: (context, folded) => Column(
         mainAxisAlignment: MainAxisAlignment.center,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          line(
-            Icons.music_note_rounded,
-            colorScheme.onSurfaceVariant,
-            Text(
-              tag,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              textScaler: TextScaler.noScaling,
-              style: style.copyWith(color: colorScheme.onSurfaceVariant),
-            ),
-          ),
-          const SizedBox(height: 10),
-          Padding(
-            padding: const EdgeInsetsDirectional.only(start: 12),
-            child: line(
-              Icons.folder_rounded,
-              colorScheme.primary,
-              Row(
-                children: [
-                  Flexible(
-                    child: Text(
-                      kept,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      textScaler: TextScaler.noScaling,
-                      style: style.copyWith(fontWeight: FontWeight.w600),
-                    ),
-                  ),
-                  if (dropped.isNotEmpty)
-                    Flexible(
-                      child: ClipRect(
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          widthFactor: 1 - folded,
-                          child: Opacity(
-                            opacity: 1 - folded,
-                            child: Text(
-                              dropped,
-                              maxLines: 1,
-                              softWrap: false,
-                              overflow: TextOverflow.fade,
-                              textScaler: TextScaler.noScaling,
-                              style: style.copyWith(
-                                fontWeight: FontWeight.w600,
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
+          line(Icons.music_note_rounded, colorScheme.onSurfaceVariant, [
+            Flexible(
+              child: Text(
+                tag,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: TextScaler.noScaling,
+                style: style,
               ),
             ),
+          ]),
+          AppIcon(
+            Icons.arrow_downward_rounded,
+            size: _line * 0.8,
+            color: colorScheme.onSurfaceVariant,
           ),
+          line(Icons.folder_rounded, colorScheme.primary, [
+            Flexible(
+              child: Text(
+                kept,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: TextScaler.noScaling,
+                style: style.copyWith(fontWeight: FontWeight.w600),
+              ),
+            ),
+            if (dropped.isNotEmpty)
+              Flexible(
+                child: ClipRect(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: 1 - folded,
+                    child: Opacity(
+                      opacity: 1 - folded,
+                      child: Text(
+                        dropped,
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.fade,
+                        textScaler: TextScaler.noScaling,
+                        style: style.copyWith(fontWeight: FontWeight.w600),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+          ]),
         ],
       ),
     );
@@ -502,6 +550,11 @@ class BackupContentsPreview extends StatelessWidget {
   /// Whether credentials can be backed up at all: false with no extension.
   final bool secretsShown;
 
+  static const _tile = 34.0;
+
+  /// The height the drawing takes at its widest.
+  static const height = _tile + 28;
+
   static const _icons = [
     Icons.settings_outlined,
     Icons.history,
@@ -534,12 +587,14 @@ class BackupContentsPreview extends StatelessWidget {
           const gap = 8.0;
           const pad = 14.0;
           const fold = 14.0;
+          // The same room both sides, clear of the folded corner.
+          const side = pad + fold;
           final room = lit[7];
           final tiles = 6 + room;
-          final inner = constraints.maxWidth - pad * 2 - fold;
+          final inner = constraints.maxWidth - side * 2;
           // Tiles shrink to fit a narrow phone rather than overflow.
-          final tile = math.min(34.0, (inner - gap * (tiles - 1)) / tiles);
-          final width = tiles * tile + (tiles - 1) * gap + pad * 2 + fold;
+          final tile = math.min(_tile, (inner - gap * (tiles - 1)) / tiles);
+          final width = tiles * tile + (tiles - 1) * gap + side * 2;
           return Center(
             child: CustomPaint(
               painter: _DocumentPainter(
@@ -550,11 +605,9 @@ class BackupContentsPreview extends StatelessWidget {
                 width: width,
                 height: tile + pad * 2,
                 child: Padding(
-                  padding: const EdgeInsetsDirectional.fromSTEB(
-                    pad,
-                    pad,
-                    pad + fold,
-                    pad,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: side,
+                    vertical: pad,
                   ),
                   child: Row(
                     children: [
@@ -699,6 +752,9 @@ class BackupRhythmPreview extends StatelessWidget {
 
   static const _days = 14;
 
+  /// The height the two weeks take.
+  static const height = _RhythmPainter.cell * 2 + _RhythmPainter.gap;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -716,6 +772,7 @@ class BackupRhythmPreview extends StatelessWidget {
         size: Size.infinite,
         painter: _RhythmPainter(
           marks: values.values,
+          rtl: Directionality.of(context) == TextDirection.rtl,
           day: colorScheme.outlineVariant,
           mark: colorScheme.primary,
           today: colorScheme.onSurface,
@@ -728,12 +785,17 @@ class BackupRhythmPreview extends StatelessWidget {
 class _RhythmPainter extends CustomPainter {
   _RhythmPainter({
     required this.marks,
+    required this.rtl,
     required this.day,
     required this.mark,
     required this.today,
   });
 
+  static const cell = 24.0;
+  static const gap = 6.0;
+
   final List<double> marks;
+  final bool rtl;
   final Color day;
   final Color mark;
   final Color today;
@@ -741,14 +803,19 @@ class _RhythmPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
     final count = marks.length;
-    const gap = 6.0;
-    final cell = math.min(20.0, (size.width - gap * (count - 1)) / count);
-    final width = cell * count + gap * (count - 1);
+    const columns = 7;
+    const width = cell * columns + gap * (columns - 1);
     final left = (size.width - width) / 2;
-    final top = (size.height - cell) / 2;
+    final top = (size.height - (cell * 2 + gap)) / 2;
     for (var i = 0; i < count; i++) {
+      final column = rtl ? columns - 1 - i % columns : i % columns;
       final rect = RRect.fromRectAndRadius(
-        Rect.fromLTWH(left + i * (cell + gap), top, cell, cell),
+        Rect.fromLTWH(
+          left + column * (cell + gap),
+          top + (i ~/ columns) * (cell + gap),
+          cell,
+          cell,
+        ),
         Radius.circular(cell * 0.3),
       );
       canvas.drawRRect(
@@ -771,6 +838,7 @@ class _RhythmPainter extends CustomPainter {
   @override
   bool shouldRepaint(_RhythmPainter old) =>
       !listEquals(old.marks, marks) ||
+      old.rtl != rtl ||
       old.day != day ||
       old.mark != mark ||
       old.today != today;
@@ -808,6 +876,9 @@ class LinkDevicesPreview extends StatelessWidget {
   /// The other device lists songs from this phone.
   final bool otherGets;
 
+  /// The height the drawing takes: the phone, top to bottom.
+  static const height = 120.0;
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -826,10 +897,12 @@ class LinkDevicesPreview extends StatelessWidget {
         painter: _LinkPainter(
           values: values,
           rtl: Directionality.of(context) == TextDirection.rtl,
-          screen: colorScheme.surfaceContainerHighest,
+          box: colorScheme.surfaceContainerHighest,
           frame: colorScheme.onSurfaceVariant,
           quiet: colorScheme.outlineVariant,
           link: colorScheme.primary,
+          text: colorScheme.onSurface,
+          tint: colorScheme.primaryContainer,
         ),
       ),
     );
@@ -840,18 +913,24 @@ class _LinkPainter extends CustomPainter {
   _LinkPainter({
     required this.values,
     required this.rtl,
-    required this.screen,
+    required this.box,
     required this.frame,
     required this.quiet,
     required this.link,
+    required this.text,
+    required this.tint,
   });
 
   final _Levels values;
   final bool rtl;
-  final Color screen;
+
+  /// Rows, fields and bars on a screen.
+  final Color box;
   final Color frame;
   final Color quiet;
   final Color link;
+  final Color text;
+  final Color tint;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -898,7 +977,13 @@ class _LinkPainter extends CustomPainter {
       canvas.drawCircle(end, 3.5, paint);
     }
 
-    _device(canvas, mine, known: 1, radius: 9, received: values.phoneGets);
+    _device(
+      canvas,
+      mine,
+      known: 1,
+      radius: h * 0.08,
+      received: values.phoneGets,
+    );
     // The stand of a computer, gone as it turns into a phone.
     final stand = (1 - values.otherIsPhone) * (0.4 + 0.6 * values.paired);
     if (stand > 0) {
@@ -922,63 +1007,37 @@ class _LinkPainter extends CustomPainter {
       canvas,
       theirs,
       known: values.paired,
-      radius: lerpDouble(6, 9, values.otherIsPhone)!,
+      radius: lerpDouble(h * 0.05, h * 0.08, values.otherIsPhone)!,
       received: values.otherGets,
+      phone: values.otherIsPhone,
     );
     if (rtl) canvas.restore();
   }
 
-  /// A device's screen with a short song list; [received] songs from the
-  /// other device sit on top in the link colour. A device not [known] yet
-  /// is a dashed outline with an empty screen.
+  /// A device's screen; [received] songs from the other device sit on top
+  /// of its list in the link colour. A device not [known] yet is a dashed
+  /// outline with an empty screen.
   void _device(
     Canvas canvas,
     Rect bounds, {
     required double known,
     required double radius,
     required double received,
+    double phone = 1,
   }) {
     final outer = RRect.fromRectAndRadius(bounds, Radius.circular(radius));
-    canvas.drawRRect(
-      outer,
-      Paint()..color = screen.withValues(alpha: screen.a * known),
-    );
     canvas.save();
     canvas.clipRRect(outer);
-    final inset = bounds.width * 0.14;
-    final rowHeight = math.min(9.0, bounds.height / 9);
-    var top = bounds.top + rowHeight * 1.4;
-    void row(Color color, double shown) {
-      if (shown <= 0) return;
-      final paint = Paint()..color = color.withValues(alpha: color.a * shown);
-      final cover = rowHeight * 0.8;
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(bounds.left + inset, top, cover, cover),
-          const Radius.circular(2),
-        ),
-        paint,
-      );
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromLTWH(
-            bounds.left + inset + cover + 4,
-            top + cover * 0.25,
-            bounds.width - inset * 2 - cover - 4,
-            cover * 0.5,
-          ),
-          const Radius.circular(2),
-        ),
-        paint,
-      );
-      top += rowHeight * 1.5 * shown;
+    if (phone > 0) {
+      _phoneLibrary(canvas, bounds, known * phone, received * phone);
     }
-
-    for (var i = 0; i < 2; i++) {
-      row(link, received);
-    }
-    for (var i = 0; i < 3; i++) {
-      row(quiet, known);
+    if (phone < 1) {
+      _computerLibrary(
+        canvas,
+        bounds,
+        known * (1 - phone),
+        received * (1 - phone),
+      );
     }
     canvas.restore();
     Paint stroke(double alpha) => Paint()
@@ -998,12 +1057,213 @@ class _LinkPainter extends CustomPainter {
     }
   }
 
+  Paint _fill(Color color, double alpha) =>
+      Paint()..color = color.withValues(alpha: color.a * alpha);
+
+  void _bar(Canvas canvas, Offset from, double to, double width, Paint paint) {
+    canvas.drawLine(
+      from,
+      Offset(to, from.dy),
+      paint
+        ..strokeWidth = width
+        ..strokeCap = StrokeCap.round,
+    );
+  }
+
+  /// The phone app's Library: the large title, the search field, the songs
+  /// in joined boxes with a play button, and the floating bar at the foot.
+  void _phoneLibrary(Canvas canvas, Rect r, double shown, double received) {
+    if (shown <= 0) return;
+    final w = r.width;
+    final h = r.height;
+    final start = r.left + w * 0.1;
+    final end = r.right - w * 0.1;
+    _bar(
+      canvas,
+      Offset(start + 1, r.top + h * 0.1),
+      r.left + w * 0.5,
+      h * 0.035,
+      _fill(text, 0.8 * shown),
+    );
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        start,
+        r.top + h * 0.155,
+        end,
+        r.top + h * 0.215,
+        Radius.circular(h * 0.03),
+      ),
+      _fill(box, shown),
+    );
+    final rowHeight = h * 0.115;
+    final gap = rowHeight * 0.08;
+    final rows = [
+      for (var i = 0; i < 2; i++) (received, true),
+      for (var i = 0; i < 3; i++) (shown, false),
+    ].where((row) => row.$1 > 0.001).toList();
+    var top = r.top + h * 0.25;
+    for (var i = 0; i < rows.length; i++) {
+      final (alpha, theirs) = rows[i];
+      final outer = Radius.circular(rowHeight * 0.36);
+      final inner = Radius.circular(rowHeight * 0.1);
+      canvas.drawRRect(
+        RRect.fromLTRBAndCorners(
+          start,
+          top,
+          end,
+          top + rowHeight,
+          topLeft: i == 0 ? outer : inner,
+          topRight: i == 0 ? outer : inner,
+          bottomLeft: i == rows.length - 1 ? outer : inner,
+          bottomRight: i == rows.length - 1 ? outer : inner,
+        ),
+        _fill(box, alpha),
+      );
+      final cover = rowHeight * 0.66;
+      final inset = (rowHeight - cover) / 2;
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          start + inset,
+          top + inset,
+          start + inset + cover,
+          top + inset + cover,
+          Radius.circular(cover * 0.2),
+        ),
+        _fill(theirs ? link : quiet, alpha),
+      );
+      final play = rowHeight * 0.26;
+      final lines = start + inset * 2 + cover;
+      final lineEnd = end - inset - play * 2 - inset;
+      _bar(
+        canvas,
+        Offset(lines, top + rowHeight * 0.38),
+        lineEnd,
+        rowHeight * 0.12,
+        _fill(theirs ? link : text, (theirs ? 1 : 0.55) * alpha),
+      );
+      _bar(
+        canvas,
+        Offset(lines, top + rowHeight * 0.66),
+        lines + (lineEnd - lines) * 0.6,
+        rowHeight * 0.1,
+        _fill(quiet, alpha),
+      );
+      canvas.drawCircle(
+        Offset(end - inset - play, top + rowHeight / 2),
+        play,
+        _fill(tint, alpha),
+      );
+      top += (rowHeight + gap) * alpha;
+    }
+    // The floating bar, the open tab a wider pill.
+    final bar = RRect.fromLTRBR(
+      r.center.dx - w * 0.3,
+      r.bottom - h * 0.125,
+      r.center.dx + w * 0.3,
+      r.bottom - h * 0.05,
+      Radius.circular(h),
+    );
+    canvas.drawRRect(bar, _fill(box, shown));
+    final pad = bar.height * 0.18;
+    canvas.drawRRect(
+      RRect.fromLTRBR(
+        bar.left + pad,
+        bar.top + pad,
+        bar.left + bar.width * 0.48,
+        bar.bottom - pad,
+        Radius.circular(h),
+      ),
+      _fill(tint, shown),
+    );
+    for (var i = 0; i < 2; i++) {
+      canvas.drawCircle(
+        Offset(bar.left + bar.width * (0.66 + i * 0.18), bar.center.dy),
+        bar.height * 0.16,
+        _fill(frame, 0.7 * shown),
+      );
+    }
+  }
+
+  /// The computer app's Library: the sidebar and a table of songs.
+  void _computerLibrary(Canvas canvas, Rect r, double shown, double received) {
+    if (shown <= 0) return;
+    final w = r.width;
+    final h = r.height;
+    final side = Rect.fromLTRB(
+      r.left + h * 0.08,
+      r.top + h * 0.08,
+      r.left + w * 0.24,
+      r.bottom - h * 0.08,
+    );
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(side, Radius.circular(h * 0.05)),
+      _fill(box, shown),
+    );
+    for (var i = 0; i < 3; i++) {
+      _bar(
+        canvas,
+        Offset(side.left + h * 0.07, side.top + h * (0.12 + i * 0.1)),
+        side.right - h * (0.07 + (i.isOdd ? 0.06 : 0)),
+        h * 0.035,
+        _fill(quiet, shown),
+      );
+    }
+    final start = side.right + h * 0.1;
+    final end = r.right - h * 0.1;
+    _bar(
+      canvas,
+      Offset(start + 1, r.top + h * 0.15),
+      start + (end - start) * 0.3,
+      h * 0.05,
+      _fill(text, 0.8 * shown),
+    );
+    final rowHeight = h * 0.12;
+    var top = r.top + h * 0.27;
+    final rows = [
+      for (var i = 0; i < 2; i++) (received, true),
+      for (var i = 0; i < 4; i++) (shown, false),
+    ];
+    for (final (alpha, theirs) in rows) {
+      if (alpha <= 0.001) continue;
+      final cover = rowHeight * 0.7;
+      canvas.drawRRect(
+        RRect.fromLTRBR(
+          start,
+          top,
+          start + cover,
+          top + cover,
+          Radius.circular(cover * 0.2),
+        ),
+        _fill(theirs ? link : quiet, alpha),
+      );
+      final y = top + cover / 2;
+      _bar(
+        canvas,
+        Offset(start + cover * 1.6, y),
+        start + (end - start) * 0.62,
+        rowHeight * 0.16,
+        _fill(theirs ? link : text, (theirs ? 1 : 0.55) * alpha),
+      );
+      // The length at the end of the row.
+      _bar(
+        canvas,
+        Offset(end - (end - start) * 0.1, y),
+        end,
+        rowHeight * 0.16,
+        _fill(quiet, alpha),
+      );
+      top += rowHeight * alpha;
+    }
+  }
+
   @override
   bool shouldRepaint(_LinkPainter old) =>
       old.values != values ||
       old.rtl != rtl ||
-      old.screen != screen ||
+      old.box != box ||
       old.frame != frame ||
       old.quiet != quiet ||
-      old.link != link;
+      old.link != link ||
+      old.text != text ||
+      old.tint != tint;
 }
