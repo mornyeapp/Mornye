@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -528,9 +530,29 @@ void main() {
     tester.platformDispatcher.accessibilityFeaturesTestValue =
         const FakeAccessibilityFeatures(disableAnimations: true);
     addTearDown(tester.platformDispatcher.clearAccessibilityFeaturesTestValue);
-    final l10n = await _pump(tester, mornye: false);
+    const add = Key('add');
+    final l10n = await _pump(
+      tester,
+      mornye: false,
+      pages: [
+        _page(
+          'station',
+          buttons: [
+            IconButton(
+              key: add,
+              tooltip: 'Add',
+              icon: const Icon(Icons.add),
+              onPressed: () {},
+            ),
+          ],
+        ),
+        _page('show'),
+        _page('book'),
+      ],
+    );
     tester.view.physicalSize = const Size(1200, 900);
     await tester.pumpAndSettle();
+    expect(find.byKey(add), findsOneWidget);
     await tester.tap(find.text(l10n.libraryPodcasts));
     await tester.pump();
     final fade = tester.widget<FadeTransition>(
@@ -542,6 +564,73 @@ void main() {
           .first,
     );
     expect(fade.opacity.value, 1);
-    expect(tester.hasRunningAnimations, isFalse);
+    // The page's tools leave at once too.
+    await tester.pump();
+    expect(find.byKey(add), findsNothing);
+  });
+
+  testWidgets('a Material computer holds the title and pills still while a '
+      'page and its tools change', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    const add = Key('add');
+    final l10n = await _pump(
+      tester,
+      mornye: false,
+      pages: [
+        _page(
+          'station',
+          buttons: [
+            IconButton(
+              key: add,
+              tooltip: 'Add',
+              icon: const Icon(Icons.add),
+              onPressed: () {},
+            ),
+          ],
+        ),
+        _page('show'),
+        _page('book'),
+      ],
+    );
+    tester.view.physicalSize = const Size(1200, 900);
+    await tester.pumpAndSettle();
+    final title = find.text(l10n.navRadio);
+    final pills = find.byType(RadioTabPills);
+    expect(title, findsOneWidget);
+    expect(pills, findsOneWidget);
+    final titleAt = tester.getRect(title);
+    final pillsAt = tester.getRect(pills);
+
+    /// The least opacity painted over [finder].
+    double opacity(Finder finder) {
+      var least = 1.0;
+      for (final fade in tester.widgetList<FadeTransition>(
+        find.ancestor(of: finder, matching: find.byType(FadeTransition)),
+      )) {
+        least = math.min(least, fade.opacity.value);
+      }
+      return least;
+    }
+
+    await tester.tap(find.text(l10n.libraryPodcasts));
+    var toolsFaded = false;
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(tester.getRect(title), titleAt);
+      expect(tester.getRect(pills), pillsAt);
+      expect(opacity(title), 1);
+      expect(opacity(pills), 1);
+      if (find.byKey(add).evaluate().isNotEmpty) {
+        final shown = opacity(find.byKey(add));
+        if (shown > 0 && shown < 1) toolsFaded = true;
+      }
+    }
+    await tester.pumpAndSettle();
+    // The leaving page's button crossfaded out.
+    expect(toolsFaded, isTrue);
+    expect(find.byKey(add), findsNothing);
+    expect(find.text('show 0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

@@ -62,6 +62,11 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
   /// control's selection as it passes halfway, before the page settles.
   final _nearest = ValueNotifier<int>(radioTabPage.value.index);
 
+  /// Each page's search and buttons, for a Material computer's toolbar.
+  final _tools = [
+    for (final _ in RadioTabPage.values) ValueNotifier<RadioTabTools?>(null),
+  ];
+
   @override
   void initState() {
     super.initState();
@@ -103,6 +108,9 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
     _controller?.dispose();
     _pager?.dispose();
     _nearest.dispose();
+    for (final tools in _tools) {
+      tools.dispose();
+    }
     super.dispose();
   }
 
@@ -197,11 +205,25 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
               radioTabPage.value = RadioTabPage.values[index],
           child: pager == null
               ? _DesktopPages(index: controller.index, pages: pages)
-              // The phone's switch; a computer's pages keep their place.
-              : _pages(pager, [
-                  for (final (index, page) in pages.indexed)
-                    _AlivePage(current: index == controller.index, child: page),
-                ], physics: const NeverScrollableScrollPhysics()),
+              // The title and pills hold still over the phone's switch; only
+              // the page's own tools change with it. Pages keep their place.
+              : Column(
+                  children: [
+                    MaterialRadioTabBar(tools: _tools[controller.index]),
+                    Expanded(
+                      child: _pages(pager, [
+                        for (final (index, page) in pages.indexed)
+                          RadioTabToolsSlot(
+                            tools: _tools[index],
+                            child: _AlivePage(
+                              current: index == controller.index,
+                              child: page,
+                            ),
+                          ),
+                      ], physics: const NeverScrollableScrollPhysics()),
+                    ),
+                  ],
+                ),
         ),
       );
     }

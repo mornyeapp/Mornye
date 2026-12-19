@@ -1,9 +1,11 @@
 import 'dart:async';
 import 'dart:math' as math;
 
-import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/foundation.dart' show ValueListenable, listEquals;
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -46,12 +48,36 @@ class RadioTabScope extends InheritedWidget {
 bool inRadioTabToolbar(BuildContext context) =>
     context.getInheritedWidgetOfExactType<RadioTabScope>() != null;
 
+/// The buttons and search field a page hands a Material computer's toolbar.
+@immutable
+class RadioTabTools {
+  const RadioTabTools({required this.buttons, required this.search});
+
+  final List<Widget> buttons;
+  final Widget? search;
+}
+
+/// Where a page of a Material computer's Radio tab hands over its tools.
+class RadioTabToolsSlot extends InheritedWidget {
+  const RadioTabToolsSlot({
+    super.key,
+    required this.tools,
+    required super.child,
+  });
+
+  final ValueNotifier<RadioTabTools?> tools;
+
+  @override
+  bool updateShouldNotify(RadioTabToolsSlot oldWidget) =>
+      tools != oldWidget.tools;
+}
+
 /// The header of a Radio tab page on a computer. Mornye: one pinned toolbar
 /// with the page switcher in the middle and [buttons], then [search], at
 /// the end, as a Library section's toolbar, over the large title. Material:
-/// the large title, then one row with the switcher's pills at the start and
-/// [search] and [buttons] at the end. Empty elsewhere, where the page keeps
-/// its own search row.
+/// the tab holds the title and the row of pills over its pages, and the
+/// page hands [search] and [buttons] to the row's end. Empty elsewhere,
+/// where the page keeps its own search row.
 List<Widget> radioTabHeader(
   BuildContext context, {
   List<Widget> buttons = const [],
@@ -59,13 +85,14 @@ List<Widget> radioTabHeader(
 }) {
   if (!inRadioTabToolbar(context)) return const [];
   if (!context.isMornye) {
+    final slot = context.getInheritedWidgetOfExactType<RadioTabToolsSlot>();
+    if (slot == null) return const [];
     return [
-      AppSliverHeader.tabRoot(
-        title: context.l10n.navRadio,
-        alignToContent: true,
-      ),
       SliverToBoxAdapter(
-        child: _MaterialRadioToolbar(buttons: buttons, search: search),
+        child: _ToolsHandOver(
+          slot: slot.tools,
+          tools: RadioTabTools(buttons: buttons, search: search),
+        ),
       ),
     ];
   }
@@ -112,24 +139,76 @@ class RadioTabPills extends StatelessWidget {
   );
 }
 
-/// A Material computer's row under the title: the pills at the start, the
-/// search and the page's buttons at the end. A narrow pane scrolls the pills
-/// and narrows the search.
-class _MaterialRadioToolbar extends StatelessWidget {
-  const _MaterialRadioToolbar({required this.buttons, required this.search});
+/// Hands [tools] to the toolbar after each build of its page, which the
+/// toolbar above the pages cannot rebuild in.
+class _ToolsHandOver extends StatefulWidget {
+  const _ToolsHandOver({required this.slot, required this.tools});
 
-  final List<Widget> buttons;
-  final Widget? search;
+  final ValueNotifier<RadioTabTools?> slot;
+  final RadioTabTools tools;
+
+  @override
+  State<_ToolsHandOver> createState() => _ToolsHandOverState();
+}
+
+class _ToolsHandOverState extends State<_ToolsHandOver> {
+  @override
+  Widget build(BuildContext context) {
+    final ValueNotifier<RadioTabTools?> slot = widget.slot;
+    final tools = widget.tools;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      if (mounted) slot.value = tools;
+    });
+    return const SizedBox.shrink();
+  }
+}
+
+/// A Material computer's Radio header, held over the pages: the large title,
+/// then one row with the pills at the start and the shown page's [tools] at
+/// the end, which crossfade as a page changes. The pills follow
+/// [RadioTabScope].
+class MaterialRadioTabBar extends StatelessWidget {
+  const MaterialRadioTabBar({super.key, required this.tools});
+
+  final ValueListenable<RadioTabTools?> tools;
+
+  @override
+  Widget build(BuildContext context) => CustomScrollView(
+    shrinkWrap: true,
+    primary: false,
+    physics: const NeverScrollableScrollPhysics(),
+    slivers: [
+      AppSliverHeader.tabRoot(
+        title: context.l10n.navRadio,
+        alignToContent: true,
+      ),
+      SliverToBoxAdapter(child: _MaterialRadioToolbar(tools: tools)),
+    ],
+  );
+}
+
+/// A Material computer's row under the title. A narrow pane scrolls the
+/// pills and narrows the search.
+class _MaterialRadioToolbar extends StatelessWidget {
+  const _MaterialRadioToolbar({required this.tools});
+
+  final ValueListenable<RadioTabTools?> tools;
 
   /// The search field's width, and its width in a narrow pane.
   static const double _searchWidth = 320;
   static const double _narrowSearchWidth = 220;
 
+  /// The row's height: the tonal buttons'.
+  static const double _height = 40;
+
   @override
   Widget build(BuildContext context) {
     final scope = RadioTabScope._of(context)!;
     final inset = wideListInset(context);
-    final search = this.search;
+    final motion = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
     return Padding(
       // Pills carry 4 of their gap on each side.
       padding: EdgeInsetsDirectional.fromSTEB(12 + inset, 4, 16 + inset, 4),
@@ -148,21 +227,51 @@ class _MaterialRadioToolbar extends StatelessWidget {
                 ),
               ),
             ),
-            if (search != null) ...[
-              const SizedBox(width: 12),
-              SizedBox(
-                width: constraints.maxWidth >= 760
-                    ? _searchWidth
-                    : _narrowSearchWidth,
-                child: search,
+            ValueListenableBuilder<RadioTabTools?>(
+              valueListenable: tools,
+              // Keyed by page: a page's tools arriving or changing update in
+              // place, and only a page change crossfades them.
+              builder: (context, tools, _) => AnimatedSwitcher(
+                duration: motion.duration,
+                switchInCurve: motion.curve,
+                switchOutCurve: motion.curve,
+                layoutBuilder: (current, previous) => Stack(
+                  alignment: AlignmentDirectional.centerEnd,
+                  children: [...previous, ?current],
+                ),
+                child: KeyedSubtree(
+                  key: ValueKey(scope.selected),
+                  child: tools == null
+                      ? const SizedBox(height: _height)
+                      : _tools(tools, wide: constraints.maxWidth >= 760),
+                ),
               ),
-            ],
-            if (buttons.isNotEmpty) ...[
-              const SizedBox(width: 8),
-              HeaderToolbarGroup(children: buttons),
-            ],
+            ),
           ],
         ),
+      ),
+    );
+  }
+
+  Widget _tools(RadioTabTools tools, {required bool wide}) {
+    final search = tools.search;
+    return SizedBox(
+      height: _height,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (search != null) ...[
+            const SizedBox(width: 12),
+            SizedBox(
+              width: wide ? _searchWidth : _narrowSearchWidth,
+              child: search,
+            ),
+          ],
+          if (tools.buttons.isNotEmpty) ...[
+            const SizedBox(width: 8),
+            HeaderToolbarGroup(children: tools.buttons),
+          ],
+        ],
       ),
     );
   }
