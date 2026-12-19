@@ -561,6 +561,9 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
                 overflow: TextOverflow.ellipsis,
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
+                    // The album page's quiet line under the title.
+                    : materialPhoneLayout(context)
+                    ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         color: HeaderPalette.of(header).primary,
                         fontSize: context.tokens.headerSubtitleSize,

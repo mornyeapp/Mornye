@@ -36,6 +36,8 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show mediaRowStyle, radioHeadingInset;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -336,13 +338,19 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
     final cover = book.coverPath;
     final l10n = context.l10n;
     final cacheWidth = detailHeaderCoverCacheWidth(context);
+    // A phone draws the neutral placeholder of the other media covers.
+    final neutral = materialPhoneLayout(context);
     Widget placeholder(double size) => ColoredBox(
-      color: colorScheme.secondaryContainer,
+      color: neutral
+          ? colorScheme.surfaceContainerHighest
+          : colorScheme.secondaryContainer,
       child: Center(
         child: AppIcon.adaptive(
           audiobookIcon(mornye: context.isMornye),
           size: size,
-          color: colorScheme.onSecondaryContainer,
+          color: neutral
+              ? colorScheme.onSurfaceVariant
+              : colorScheme.onSecondaryContainer,
         ),
       ),
     );
@@ -411,6 +419,9 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
                 book.author,
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
+                    // The album page's quiet line under the title.
+                    : materialPhoneLayout(context)
+                    ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         fontFamily: Theme.of(
                           header,
@@ -670,7 +681,7 @@ class _ChapterRow extends StatelessWidget {
     return Opacity(
       opacity: missing ? 0.5 : 1,
       child: TrackCard(
-        style: collectionTrackCardStyle(context),
+        style: mediaRowStyle(context),
         leadingWidth: 28,
         leading: SizedBox(
           width: 28,
@@ -872,16 +883,14 @@ class _BookmarkList extends ConsumerWidget {
       );
     }
     if (bookmarks.isEmpty) {
-      final inset = wideListInset(context);
-      final start = (context.isMornye ? 20.0 : context.tokens.gapLg + 4);
+      // Under the heading's text: the title's 24 on a Material phone.
+      final edge = materialPhoneLayout(context)
+          ? radioHeadingInset(context)
+          : (context.isMornye ? 20.0 : context.tokens.gapLg + 4) +
+                wideListInset(context);
       return SliverToBoxAdapter(
         child: Padding(
-          padding: EdgeInsets.fromLTRB(
-            start + inset,
-            0,
-            start + inset,
-            context.tokens.gapLg,
-          ),
+          padding: EdgeInsets.fromLTRB(edge, 0, edge, context.tokens.gapLg),
           child: Text(
             context.l10n.audiobookBookmarksEmpty,
             style: theme.textTheme.bodyMedium?.copyWith(
@@ -948,7 +957,7 @@ class _BookmarkList extends ConsumerWidget {
             index: index,
             count: bookmarks.length,
             child: TrackCard(
-              style: collectionTrackCardStyle(context),
+              style: mediaRowStyle(context),
               leadingWidth: 28,
               leading: const SizedBox(
                 width: 28,

@@ -31,7 +31,8 @@ import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
     show PodcastEpisodeGridCell;
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
-import 'package:mornye/widgets/radio/radio_common.dart' show radioDesktopShift;
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show mediaRowCoverSize, mediaRowStyle, radioDesktopShift, radioHeadingInset;
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -307,9 +308,9 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
             first: true,
             last: true,
             child: TrackCard(
-              style: collectionTrackCardStyle(context),
+              style: mediaRowStyle(context),
               leading: SizedBox.square(
-                dimension: context.tokens.coverList,
+                dimension: mediaRowCoverSize(context),
                 child: Center(child: AppIcon.adaptive(Icons.rss_feed)),
               ),
               title: l10n.podcastOpenFeed,
@@ -376,6 +377,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     final newest = latest
         .take(grid ? _latestGridLimit : _latestLimit)
         .toList(growable: false);
+    final shelfInset = podcastShelfInset(context);
     Widget episodes(String id, List<PodcastEpisodeView> views) => grid
         ? SliverToBoxAdapter(
             child: DesktopRowGrid(
@@ -416,7 +418,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         SliverToBoxAdapter(
           child: PodcastTileShelf(
             storageId: 'shows',
-            inset: inset,
+            inset: shelfInset,
             itemCount: 0,
             itemBuilder: null,
           ),
@@ -425,7 +427,12 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         // One quiet line: the page goes on to the shows to pick from.
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: inset),
+            padding: EdgeInsets.symmetric(
+              // Under the heading's text, at the title's 24 on a phone.
+              horizontal: materialPhoneLayout(context)
+                  ? radioHeadingInset(context)
+                  : inset,
+            ),
             child: Text(
               l10n.podcastEmptyMessage,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(
@@ -438,7 +445,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         SliverToBoxAdapter(
           child: PodcastTileShelf(
             storageId: 'shows',
-            inset: inset,
+            inset: shelfInset,
             itemCount: shows.length,
             itemBuilder: (context, index, width) =>
                 podcastFollowedShowTile(context, shows[index], width: width),
@@ -460,7 +467,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
         episodes('latest', newest),
       ],
       SliverToBoxAdapter(
-        child: PodcastChartShelf(title: l10n.podcastPopular, inset: inset),
+        child: PodcastChartShelf(title: l10n.podcastPopular, inset: shelfInset),
       ),
       // Built as they scroll into view, so each chart is asked for then.
       SliverList.builder(
@@ -471,7 +478,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
             key: ValueKey(category),
             title: category.label(l10n),
             genreId: category.genreId,
-            inset: inset,
+            inset: shelfInset,
             quiet: true,
           );
         },

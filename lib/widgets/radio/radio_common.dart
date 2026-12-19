@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
@@ -16,9 +18,159 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 
-/// The start inset of a Live radio heading, in line with the row titles.
+/// The start inset of a Live radio heading, in line with the row titles. A
+/// Material phone sets it at the large title's 24, as Home does.
 double radioHeadingInset(BuildContext context) =>
-    connectedRunTitleInset + radioPageInset(context);
+    (materialPhoneLayout(context)
+        ? _phoneHeadingTextInset
+        : connectedRunTitleInset) +
+    radioPageInset(context);
+
+/// Where a shelf of the Radio tab's pages starts: the page margin on a
+/// Material phone, the heading's inset elsewhere.
+double radioShelfInset(BuildContext context) => materialPhoneLayout(context)
+    ? context.tokens.gapLg + radioPageInset(context)
+    : radioHeadingInset(context);
+
+/// The large title's margin, where a Material phone sets section headings.
+const double _phoneHeadingTextInset = 24;
+
+/// Gap above a section heading's text and from it to the content, on a
+/// Material phone, as Home sets them.
+const double _phoneSectionGap = 32;
+const double _phoneHeadingGap = 12;
+
+/// The style of a station, episode or book row: one box of a connected run
+/// on a Material phone, the collection row elsewhere.
+TrackCardStyle mediaRowStyle(BuildContext context) =>
+    materialPhoneLayout(context)
+    ? TrackCardStyle.filled
+    : collectionTrackCardStyle(context);
+
+/// The side of a media row's cover: 52 on a Material phone.
+double mediaRowCoverSize(BuildContext context) => materialPhoneLayout(context)
+    ? materialRowCoverSize
+    : context.tokens.coverList;
+
+/// The corners of a media row's cover: 10 on a Material phone.
+BorderRadius mediaRowCoverRadius(BuildContext context) =>
+    materialPhoneLayout(context)
+    ? BorderRadius.circular(materialRowCoverRadius)
+    : context.tokens.borderRadiusThumb;
+
+/// A section heading of the Radio tab's pages and the media pages they
+/// open. A Material phone sets it as Home does: the large title's margin,
+/// 32 above and 12 to the content, and a heading that opens the whole list
+/// is a button ending in a chevron. Elsewhere it is a [RadioSectionHeading].
+class MediaSectionHeading extends StatelessWidget {
+  const MediaSectionHeading({
+    super.key,
+    required this.title,
+    this.onShowAll,
+    this.trailing,
+    this.inset,
+    this.first = false,
+  });
+
+  final String title;
+  final VoidCallback? onShowAll;
+  final Widget? trailing;
+
+  /// See [RadioSectionHeading.inset]; a Material phone keeps the margin.
+  final double? inset;
+
+  /// See [RadioSectionHeading.first].
+  final bool first;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!materialPhoneLayout(context)) {
+      return RadioSectionHeading(
+        title: title,
+        onShowAll: this.onShowAll,
+        trailing: trailing,
+        inset: inset,
+        first: first,
+      );
+    }
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tokens = context.tokens;
+    final style = theme.textTheme.titleLarge?.copyWith(color: colors.onSurface);
+    // How far the 48dp press area reaches past the line of text.
+    final line = MediaQuery.textScalerOf(
+      context,
+    ).scale((style?.fontSize ?? 20) * (style?.height ?? 1.3));
+    final slack = math.max(0.0, (tokens.minTouchTarget - line) / 2);
+    final edge = tokens.gapLg + radioPageInset(context);
+    final pad = _phoneHeadingTextInset - tokens.gapLg;
+    final text = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: style,
+    );
+    final onShowAll = this.onShowAll;
+    final Widget heading = onShowAll == null
+        ? Padding(
+            padding: EdgeInsetsDirectional.only(start: pad),
+            child: text,
+          )
+        : InkWell(
+            onTap: onShowAll,
+            customBorder: const StadiumBorder(),
+            child: ConstrainedBox(
+              constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+              child: Padding(
+                padding: EdgeInsetsDirectional.only(start: pad, end: pad / 2),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Flexible(child: text),
+                    AppIcon.adaptive(
+                      Icons.chevron_right,
+                      size: 24,
+                      color: colors.onSurfaceVariant,
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          );
+    return Padding(
+      padding: EdgeInsetsDirectional.fromSTEB(
+        edge,
+        first ? 0 : math.max(0.0, _phoneSectionGap - slack),
+        // A trailing control's own target reaches to the page margin.
+        trailing == null ? edge : radioPageInset(context) + tokens.gapSm,
+        math.max(0.0, _phoneHeadingGap - slack),
+      ),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+        child: Row(
+          children: [
+            Expanded(
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: onShowAll == null
+                    ? Semantics(header: true, child: heading)
+                    : Semantics(
+                        button: true,
+                        header: true,
+                        label: context.l10n.searchShowAllCategory(title),
+                        onTap: onShowAll,
+                        excludeSemantics: true,
+                        child: heading,
+                      ),
+              ),
+            ),
+            ?trailing,
+          ],
+        ),
+      ),
+    );
+  }
+}
 
 /// How far a Mornye computer moves the Radio tab's pages in, lining them up
 /// with Home's columns as the reference app does.
@@ -311,14 +463,15 @@ class RadioStationSkeleton extends StatelessWidget {
         ),
       );
     }
+    final cover = mediaRowCoverSize(context);
     final row = ShimmerLoading(
       surface: fill,
       child: Row(
         children: [
           SkeletonBox(
-            width: tokens.coverList,
-            height: tokens.coverList,
-            borderRadius: tokens.radiusThumb,
+            width: cover,
+            height: cover,
+            borderRadius: mediaRowCoverRadius(context).topLeft.x,
           ),
           SizedBox(width: tokens.gapMd),
           Expanded(

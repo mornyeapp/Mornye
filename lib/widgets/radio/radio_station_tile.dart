@@ -193,9 +193,14 @@ class RadioStationTile extends ConsumerWidget {
       );
     }
     return TrackCard(
-      style: collectionTrackCardStyle(context),
-      leading: RadioStationArtwork(station: station),
+      style: mediaRowStyle(context),
+      leading: RadioStationArtwork(
+        station: station,
+        size: mediaRowCoverSize(context),
+        borderRadius: mediaRowCoverRadius(context),
+      ),
       leadingArtwork: true,
+      leadingRadius: mediaRowCoverRadius(context),
       title: station.name,
       subtitle: details.isEmpty
           ? null

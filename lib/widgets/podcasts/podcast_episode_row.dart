@@ -7,7 +7,6 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/services/playable_media.dart';
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart' show editorialNotesLine;
 import 'package:mornye/widgets/app_alert_dialog.dart';
@@ -23,6 +22,8 @@ import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_details.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show mediaRowCoverRadius, mediaRowCoverSize, mediaRowStyle;
 import 'package:mornye/widgets/track_card.dart';
 import 'package:share_plus/share_plus.dart' show ShareParams, SharePlus;
 
@@ -141,15 +142,17 @@ class PodcastEpisodeRow extends ConsumerWidget {
     }
     return Builder(
       builder: (rowContext) => TrackCard(
-        style: collectionTrackCardStyle(context),
+        style: mediaRowStyle(context),
         isCurrent: isCurrent,
         isPlaying: isPlaying,
         isSelectionMode: selecting,
         isSelected: selecting && selection!.selected,
         leadingArtwork: true,
+        leadingRadius: mediaRowCoverRadius(context),
         leading: PodcastArtwork(
           url: view.episode.imageUrl ?? view.show.imageUrl,
-          size: context.tokens.coverList,
+          size: mediaRowCoverSize(context),
+          borderRadius: mediaRowCoverRadius(context),
         ),
         title: view.episode.title,
         subtitle: PodcastEpisodeSubtitle(

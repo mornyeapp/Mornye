@@ -10,6 +10,8 @@ import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show mediaRowCoverRadius, mediaRowCoverSize, mediaRowStyle;
 import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -71,11 +73,13 @@ class PodcastShowRow extends StatelessWidget {
       );
     }
     return TrackCard(
-      style: collectionTrackCardStyle(context),
+      style: mediaRowStyle(context),
       leadingArtwork: true,
+      leadingRadius: mediaRowCoverRadius(context),
       leading: PodcastArtwork(
         url: result.imageUrl,
-        size: context.tokens.coverList,
+        size: mediaRowCoverSize(context),
+        borderRadius: mediaRowCoverRadius(context),
       ),
       title: result.title,
       subtitle: details.isEmpty
@@ -91,8 +95,10 @@ class PodcastShowRow extends StatelessWidget {
 }
 
 /// The corner radius of a show cover in a grid or shelf: 6 on a Mornye
-/// computer, as the reference app's station tiles.
-double podcastCoverRadius(BuildContext context) => !context.isMornye
+/// computer, as the reference app's station tiles, 16 on a Material phone.
+double podcastCoverRadius(BuildContext context) => materialPhoneLayout(context)
+    ? materialTileCoverRadius
+    : !context.isMornye
     ? context.tokens.radiusCover
     : isDesktopPlatform
     ? 6
@@ -153,12 +159,19 @@ class PodcastShowTile extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: coverCaptionStyle(
                   context,
-                  theme.textTheme.labelLarge?.copyWith(
-                    color: colorScheme.onSurface,
-                    // Small regular type under a cover in Mornye, as on Home.
-                    fontSize: context.isMornye ? 13 : null,
-                    fontWeight: context.isMornye ? FontWeight.w400 : null,
-                  ),
+                  materialPhoneLayout(context)
+                      // Home's phone caption.
+                      ? theme.textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurface,
+                          fontWeight: FontWeight.w600,
+                        )
+                      : theme.textTheme.labelLarge?.copyWith(
+                          color: colorScheme.onSurface,
+                          // Small regular type under a cover in Mornye, as
+                          // on Home.
+                          fontSize: context.isMornye ? 13 : null,
+                          fontWeight: context.isMornye ? FontWeight.w400 : null,
+                        ),
                 ),
               ),
               Text(

@@ -197,7 +197,7 @@ class PodcastShowsScreen extends ConsumerWidget {
           SliverPadding(
             padding: EdgeInsets.only(top: context.tokens.gapMd),
             sliver: PodcastShowGrid(
-              inset: podcastPageInset(context),
+              inset: podcastShelfInset(context),
               itemCount: shows.length,
               itemBuilder: (context, index) =>
                   podcastFollowedShowTile(context, shows[index]),
