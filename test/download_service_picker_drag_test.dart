@@ -7,6 +7,8 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 
 import 'support/fixed_settings.dart';
@@ -299,4 +301,162 @@ void main() {
       },
     );
   }
+
+  testWidgets(
+    'a phone swaps the qualities with the service and marks a pick before '
+    'closing',
+    (tester) async {
+      final selections = await _openPhonePicker(tester);
+      final chips = find.byType(AppChoiceChip);
+      expect(chips, findsNWidgets(2));
+      expect(
+        tester.widget<AppChoiceChip>(chips.first).selected,
+        isTrue,
+        reason: 'the first service starts chosen',
+      );
+      // Quality rows act at once, so none ends in a page arrow.
+      expect(
+        find.byWidgetPredicate((w) => _isMark(w, Icons.chevron_right)),
+        findsNothing,
+      );
+      final fullHeight = tester.getSize(find.byType(BottomSheet)).height;
+
+      await tester.tap(find.text('Second'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      // The old rows are still leaving while the new ones come in.
+      expect(find.text('Full 0'), findsOneWidget);
+      expect(find.text('Small 0'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('Full 0'), findsNothing);
+      expect(
+        tester.getSize(find.byType(BottomSheet)).height,
+        lessThan(fullHeight),
+      );
+
+      await tester.tap(find.text('Small 1'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      // A check answers the pick while the sheet is still up.
+      expect(
+        find.byWidgetPredicate((w) => _isMark(w, Icons.check_rounded)),
+        findsOneWidget,
+      );
+      expect(selections, isEmpty);
+      await tester.tap(find.text('Small 0'), warnIfMissed: false);
+      await tester.pumpAndSettle();
+      expect(selections, [('s1', 'second')]);
+      expect(find.byType(DownloadServicePicker), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('a phone with reduced motion closes on the next frame', (
+    tester,
+  ) async {
+    final selections = await _openPhonePicker(tester, reduceMotion: true);
+    await tester.tap(find.text('Second'));
+    await tester.pump();
+    expect(find.text('Full 0'), findsNothing);
+    await tester.tap(find.text('Small 0'));
+    await tester.pump();
+    await tester.pump();
+    expect(selections, [('s0', 'second')]);
+    await tester.pumpAndSettle();
+    expect(find.byType(DownloadServicePicker), findsNothing);
+  });
 }
+
+/// Two services whose quality lists differ.
+class _TwoServices extends ExtensionNotifier {
+  @override
+  ExtensionState build() => const ExtensionState(
+    extensions: [
+      Extension(
+        id: 'first',
+        name: 'first',
+        displayName: 'First',
+        version: '1.0.0',
+        description: '',
+        enabled: true,
+        status: 'loaded',
+        hasDownloadProvider: true,
+        qualityOptions: [
+          QualityOption(id: 'f0', label: 'Full 0'),
+          QualityOption(id: 'f1', label: 'Full 1'),
+          QualityOption(id: 'f2', label: 'Full 2'),
+        ],
+      ),
+      Extension(
+        id: 'second',
+        name: 'second',
+        displayName: 'Second',
+        version: '1.0.0',
+        description: '',
+        enabled: true,
+        status: 'loaded',
+        hasDownloadProvider: true,
+        qualityOptions: [
+          QualityOption(id: 's0', label: 'Small 0'),
+          QualityOption(id: 's1', label: 'Small 1'),
+        ],
+      ),
+    ],
+  );
+
+  @override
+  void refreshEnabledExtensionHealth({bool force = false}) {}
+
+  @override
+  Future<ExtensionHealthStatus?> checkExtensionHealth(
+    String extensionId, {
+    bool force = false,
+  }) async => null;
+}
+
+Future<List<(String, String)>> _openPhonePicker(
+  WidgetTester tester, {
+  bool reduceMotion = false,
+}) async {
+  tester.view.physicalSize = const Size(393, 852);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final selections = <(String, String)>[];
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        extensionProvider.overrideWith(_TwoServices.new),
+        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+      ],
+      child: MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: reduceMotion),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => DownloadServicePicker.show(
+                context,
+                trackName: 'Example track',
+                onSelect: (quality, service) =>
+                    selections.add((quality, service)),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.tap(find.text('Open'));
+  await tester.pumpAndSettle();
+  return selections;
+}
+
+bool _isMark(Widget widget, IconData icon) =>
+    widget is AppIcon && widget.icon == icon;
