@@ -102,6 +102,12 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
   SettingsNotifier get notifier => ref.read(settingsProvider.notifier);
   bool get android => defaultTargetPlatform == TargetPlatform.android;
   bool get ios => defaultTargetPlatform == TargetPlatform.iOS;
+  bool get _phone => materialPhoneLayout(context);
+
+  /// A row's description and its notes: a phone takes the short
+  /// description and a line each, elsewhere they stay paragraphs.
+  String _notes(String phone, String other, [List<String> notes = const []]) =>
+      [_phone ? phone : other, ...notes].join(_phone ? '\n' : '\n\n');
 
   /// Downloads save lyrics, so their options apply.
   bool get savesLyrics => settings.embedMetadata && settings.embedLyrics;
@@ -472,7 +478,10 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
   Widget _keepScreenOnRow() => SettingsSwitchItem(
     icon: Icons.light_mode_outlined,
     title: context.l10n.lyricsKeepScreenOn,
-    subtitle: context.l10n.lyricsKeepScreenOnSubtitle,
+    subtitle: _notes(
+      context.l10n.lyricsKeepScreenOnShort,
+      context.l10n.lyricsKeepScreenOnSubtitle,
+    ),
     value: settings.keepScreenOnLyrics,
     onChanged: notifier.setKeepScreenOnLyrics,
   );
@@ -481,18 +490,23 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
     icon: Icons.screen_lock_portrait_outlined,
     title: context.l10n.lyricsLockScreen,
     subtitle: ios
-        ? context.l10n.lyricsLockScreenSubtitleIos
-        : context.l10n.lyricsLockScreenSubtitle,
+        ? _notes(
+            context.l10n.lyricsLockScreenShortIos,
+            context.l10n.lyricsLockScreenSubtitleIos,
+          )
+        : _notes(
+            context.l10n.lyricsLockScreenShort,
+            context.l10n.lyricsLockScreenSubtitle,
+          ),
     value: settings.lockScreenLyrics,
     onChanged: notifier.setLockScreenLyrics,
   );
 
   /// [subtitle] with why a lock screen option is greyed, while it is.
-  String _needsLockScreen(String subtitle) => [
-    subtitle,
+  String _needsLockScreen(String subtitle) => _notes(subtitle, subtitle, [
     if (!settings.lockScreenLyrics)
       context.l10n.lyricsSettingNeedsSwitch(context.l10n.lyricsLockScreen),
-  ].join('\n\n');
+  ]);
 
   Widget _keepTitleRow() => SettingsSwitchItem(
     key: const ValueKey('lock-screen-lyrics-keep-title'),
@@ -530,7 +544,10 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
     key: const ValueKey('lyric-snippet-preview'),
     icon: Icons.lyrics_outlined,
     title: context.l10n.lyricsPlayerPreview,
-    subtitle: context.l10n.lyricsPlayerPreviewSubtitle,
+    subtitle: _notes(
+      context.l10n.lyricsPlayerPreviewShort,
+      context.l10n.lyricsPlayerPreviewSubtitle,
+    ),
     value: settings.playerShowLyricSnippet,
     onChanged: notifier.setPlayerShowLyricSnippet,
   );
@@ -539,11 +556,16 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
     key: const ValueKey('lyric-snippet-translation'),
     icon: Icons.translate_rounded,
     title: context.l10n.lyricsPlayerPreviewTranslation,
-    subtitle: [
+    subtitle: _notes(
+      context.l10n.lyricsPlayerPreviewTranslationShort,
       context.l10n.lyricsPlayerPreviewTranslationSubtitle,
-      if (!settings.playerShowLyricSnippet)
-        context.l10n.lyricsSettingNeedsSwitch(context.l10n.lyricsPlayerPreview),
-    ].join('\n\n'),
+      [
+        if (!settings.playerShowLyricSnippet)
+          context.l10n.lyricsSettingNeedsSwitch(
+            context.l10n.lyricsPlayerPreview,
+          ),
+      ],
+    ),
     value: settings.playerLyricSnippetTranslation,
     enabled: settings.playerShowLyricSnippet,
     onChanged: notifier.setPlayerLyricSnippetTranslation,
@@ -553,7 +575,10 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
     key: const ValueKey('lyrics-romanize'),
     icon: Icons.record_voice_over_outlined,
     title: context.l10n.lyricsRomanize,
-    subtitle: context.l10n.lyricsRomanizeSubtitle,
+    subtitle: _notes(
+      context.l10n.lyricsRomanizeShort,
+      context.l10n.lyricsRomanizeSubtitle,
+    ),
     value: settings.lyricsRomanize,
     onChanged: notifier.setLyricsRomanize,
   );
@@ -562,7 +587,10 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
     key: const ValueKey('lyrics-romanized-main-line'),
     icon: Icons.swap_vert_rounded,
     title: context.l10n.lyricsRomanizedMainLine,
-    subtitle: context.l10n.lyricsRomanizedMainLineSubtitle,
+    subtitle: _notes(
+      context.l10n.lyricsRomanizedMainLineShort,
+      context.l10n.lyricsRomanizedMainLineSubtitle,
+    ),
     value: settings.lyricsRomanizedMainLine,
     onChanged: notifier.setLyricsRomanizedMainLine,
   );
@@ -629,8 +657,14 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
     icon: Icons.timer_outlined,
     title: context.l10n.lyricsPreferBestTiming,
     subtitle: settings.lyricsPreferBestTiming
-        ? context.l10n.lyricsPreferBestTimingEnabled
-        : context.l10n.lyricsPreferBestTimingDisabled,
+        ? _notes(
+            context.l10n.lyricsPreferBestTimingEnabledShort,
+            context.l10n.lyricsPreferBestTimingEnabled,
+          )
+        : _notes(
+            context.l10n.lyricsPreferBestTimingDisabledShort,
+            context.l10n.lyricsPreferBestTimingDisabled,
+          ),
     value: settings.lyricsPreferBestTiming,
     onChanged: notifier.setLyricsPreferBestTiming,
     showDivider: false,

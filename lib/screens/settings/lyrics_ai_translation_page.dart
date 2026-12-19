@@ -87,6 +87,11 @@ class _LyricsAiTranslationPageState
         : apiKey.isEmpty
         ? l10n.lyricsAiTestNeedsKey
         : l10n.lyricsAiTestNeedsModel;
+    final phone = materialPhoneLayout(context);
+    // A row's description and its notes: a phone takes the short
+    // description and a line each, elsewhere they stay paragraphs.
+    String notes(String short, String full, [List<String> more = const []]) =>
+        [phone ? short : full, ...more].join(phone ? '\n' : '\n\n');
 
     final custom = provider == LyricsAiProvider.custom;
     final providerRow = SettingsChoiceItem<LyricsAiProvider>(
@@ -133,10 +138,11 @@ class _LyricsAiTranslationPageState
         key: const ValueKey('lyrics-ai-test'),
         icon: Icons.network_check_outlined,
         title: l10n.lyricsAiTestConnection,
-        subtitle: [
+        subtitle: notes(
           l10n.lyricsAiTestConnectionSubtitle,
-          ?testBlocker,
-        ].join('\n\n'),
+          l10n.lyricsAiTestConnectionSubtitle,
+          [?testBlocker],
+        ),
         trailing: _testing
             ? const AppLoadingIndicator(size: 24)
             // The spinner's place, so the text keeps its lines.
@@ -216,7 +222,10 @@ class _LyricsAiTranslationPageState
     final autoTranslateRow = SettingsSwitchItem(
       icon: Icons.bolt_outlined,
       title: l10n.lyricsAiAutoTranslate,
-      subtitle: l10n.lyricsAiAutoTranslateSubtitle,
+      subtitle: notes(
+        l10n.lyricsAiAutoTranslateShort,
+        l10n.lyricsAiAutoTranslateSubtitle,
+      ),
       value: settings.lyricsAutoTranslate,
       onChanged: notifier.setLyricsAutoTranslate,
     );
@@ -226,11 +235,11 @@ class _LyricsAiTranslationPageState
       title: l10n.lyricsAiRomanize,
       // The Romanize lyrics switch shows only with the built-in
       // player, so only then is it worth pointing at.
-      subtitle: [
-        l10n.lyricsAiRomanizeSubtitle,
-        if (!settings.lyricsRomanize && settings.usesBuiltInPlayer)
-          l10n.lyricsAiRomanizeNeedsRomanize(l10n.lyricsRomanize),
-      ].join('\n\n'),
+      subtitle:
+          notes(l10n.lyricsAiRomanizeShort, l10n.lyricsAiRomanizeSubtitle, [
+            if (!settings.lyricsRomanize && settings.usesBuiltInPlayer)
+              l10n.lyricsAiRomanizeNeedsRomanize(l10n.lyricsRomanize),
+          ]),
       // Romanization off in Lyrics settings turns it off here too.
       value: settings.lyricsRomanize && settings.lyricsAiRomanize,
       enabled: settings.lyricsRomanize,
@@ -278,7 +287,10 @@ class _LyricsAiTranslationPageState
     final autoSaveRow = SettingsSwitchItem(
       icon: Icons.autorenew_rounded,
       title: l10n.lyricsAiAutoSave,
-      subtitle: l10n.lyricsAiAutoSaveSubtitle,
+      subtitle: notes(
+        l10n.lyricsAiAutoSaveShort,
+        l10n.lyricsAiAutoSaveSubtitle,
+      ),
       value: settings.lyricsTranslationAutoSave,
       onChanged: notifier.setLyricsTranslationAutoSave,
     );
@@ -286,7 +298,10 @@ class _LyricsAiTranslationPageState
       key: const ValueKey('lyrics-ai-translate-downloads'),
       icon: Icons.download_for_offline_outlined,
       title: l10n.lyricsAiTranslateDownloads,
-      subtitle: l10n.lyricsAiTranslateDownloadsSubtitle,
+      subtitle: notes(
+        l10n.lyricsAiTranslateDownloadsShort,
+        l10n.lyricsAiTranslateDownloadsSubtitle,
+      ),
       value: settings.lyricsTranslateDownloads,
       onChanged: notifier.setLyricsTranslateDownloads,
       showDivider: false,
@@ -299,7 +314,7 @@ class _LyricsAiTranslationPageState
             AppSliverHeader.page(title: l10n.lyricsAiTranslation),
             // A phone: the drawing over the translation rows, the rare
             // ones behind Advanced and the notice as the provider's last row.
-            if (materialPhoneLayout(context)) ...[
+            if (phone) ...[
               SliverToBoxAdapter(
                 child: SettingsSectionHeader(
                   title: l10n.lyricsAiSectionProvider,
@@ -313,7 +328,7 @@ class _LyricsAiTranslationPageState
                     keyRow,
                     modelRow,
                     testRow,
-                    _NoticeRow(message: l10n.lyricsAiTranslationNotice),
+                    _NoticeRow(message: l10n.lyricsAiTranslationNoticeShort),
                   ],
                 ),
               ),

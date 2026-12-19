@@ -324,7 +324,7 @@ void main() {
     final container = await _pump(tester, const LyricsAiTranslationPage());
     final l10n = _l10n(tester);
     expect(find.byType(SettingsInfoCard), findsNothing);
-    expect(find.text(l10n.lyricsAiTranslationNotice), findsOneWidget);
+    expect(find.text(l10n.lyricsAiTranslationNoticeShort), findsOneWidget);
     expect(find.text(l10n.lyricsAiBaseUrl), findsNothing);
     LyricsTranslationPreview preview() =>
         _preview<LyricsTranslationPreview>(tester);
