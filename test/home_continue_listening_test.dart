@@ -289,11 +289,75 @@ void main() {
     }
   });
 
-  testWidgets('a tablet sets the quiet card over the pills and keeps a loaded '
-      'song on it', (tester) async {
+  testWidgets('a landscape tablet sets the shortcuts beside Continue '
+      'listening at touch sizes', (tester) async {
+    await _open(tester, desktop: false, width: 1100);
+    expect(tester.takeException(), isNull);
+
+    final continueHeader = tester.getRect(find.text('Continue listening'));
+    final shortcutsHeader = tester.getRect(find.text('Shortcuts'));
+    expect(shortcutsHeader.top, continueHeader.top);
+    expect(shortcutsHeader.left, greaterThan(continueHeader.left + 400));
+    expect(find.byKey(const ValueKey('home-shortcut-pills')), findsNothing);
+
+    Rect inkOf(String text) => tester.getRect(
+      find.ancestor(of: find.text(text), matching: find.byType(InkWell)).first,
+    );
+    final card = inkOf('Saved song');
+    expect(inkOf('Shuffle library').top, card.top);
+    expect(inkOf('Network storage').bottom, card.bottom);
+    for (final label in [
+      'Shuffle library',
+      'Equalizer',
+      'Listening statistics',
+      'Network storage',
+    ]) {
+      expect(inkOf(label).height, greaterThanOrEqualTo(56));
+    }
+    // The hero's Play keeps at least a touch target.
+    final play = tester.getSize(
+      find
+          .ancestor(
+            of: find
+                .descendant(
+                  of: find
+                      .ancestor(
+                        of: find.text('Saved song'),
+                        matching: find.byType(Material),
+                      )
+                      .first,
+                  matching: find.byIcon(Icons.play_arrow),
+                )
+                .first,
+            matching: find.byType(InkWell),
+          )
+          .first,
+    );
+    expect(play.shortestSide, greaterThanOrEqualTo(48));
+    final scheme = Theme.of(
+      tester.element(find.text('Saved song')),
+    ).colorScheme;
+    expect(
+      tester
+          .widget<Material>(
+            find
+                .ancestor(
+                  of: find.text('Saved song'),
+                  matching: find.byType(Material),
+                )
+                .first,
+          )
+          .color,
+      scheme.secondaryContainer,
+    );
+  });
+
+  testWidgets('a portrait tablet sets the quiet card over the pills and keeps '
+      'a loaded song on it', (tester) async {
     await _open(
       tester,
       desktop: false,
+      width: 800,
       playing: const MediaItem(id: 'loaded', title: 'Loaded song'),
     );
     expect(tester.takeException(), isNull);

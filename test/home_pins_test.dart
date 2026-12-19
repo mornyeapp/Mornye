@@ -295,11 +295,10 @@ void main() {
     });
   });
 
-  testWidgets('a Material tablet sets its pins among the shortcut pills', (
-    tester,
-  ) async {
+  testWidgets('a portrait Material tablet sets its pins among the shortcut '
+      'pills', (tester) async {
     _savePins([_folderPin('First Album'), HomePin.loved]);
-    await _open(tester, _home(mornye: false), size: const Size(1280, 800));
+    await _open(tester, _home(mornye: false), size: const Size(800, 1280));
     expect(tester.takeException(), isNull);
     final row = find.byKey(const ValueKey('home-shortcut-pills'));
     expect(find.text('Pinned'), findsNothing);
@@ -309,6 +308,24 @@ void main() {
         findsOneWidget,
       );
     }
+  });
+
+  testWidgets('a landscape Material tablet sets its pins under Pinned', (
+    tester,
+  ) async {
+    _savePins([_folderPin('First Album'), HomePin.loved]);
+    await _open(tester, _home(mornye: false), size: const Size(1280, 800));
+    expect(tester.takeException(), isNull);
+    final row = find.byKey(const ValueKey('home-shortcut-pills'));
+    expect(
+      find.descendant(of: row, matching: find.text('First Album')),
+      findsNothing,
+    );
+    expect(find.text('Pinned'), findsOneWidget);
+    expect(
+      tester.getRect(find.text('First Album')).top,
+      greaterThan(tester.getRect(find.text('Pinned')).bottom),
+    );
   });
 
   testWidgets('a Material computer sets its pins as pills under Pinned', (

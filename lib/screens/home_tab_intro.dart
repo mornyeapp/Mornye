@@ -471,13 +471,20 @@ final _homeShelfMemoProvider = Provider<_HomeShelfMemo>(
 /// Everything under the Home header. Sections without content leave no gap
 /// behind.
 class _HomeSections extends ConsumerWidget {
-  const _HomeSections({required this.inset, this.sliverMotion});
+  const _HomeSections({
+    required this.inset,
+    this.sliverMotion,
+    this.expanded = false,
+  });
 
   /// Horizontal page margin, wider on tablets.
   final double inset;
 
   /// On Mornye phones and tablets each section resizes inside the lazy list.
   final AppMotionSpec? sliverMotion;
+
+  /// A Material tablet's pane is at least [expandedLayoutBreakpoint] wide.
+  final bool expanded;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -526,10 +533,13 @@ class _HomeSections extends ConsumerWidget {
             : hasMediaItem || hasResume) &&
         ref.watch(settingsProvider.select((s) => s.homeContinueListening));
 
-    // On Material phones and tablets the pins sit among the Shortcuts, so
-    // the section stays while either is left.
+    // From 840dp a tablet takes the computer's top, its pins shown apart.
+    final wideTop =
+        _homeDesktop(context) || expanded && _homeMaterialWide(context);
+    // On Material phones and narrower tablets the pins sit among the
+    // Shortcuts, so the section stays while either is left.
     final hasShortcuts =
-        !mornye && _HomeShortcuts.hasContent(ref, pins: !_homeDesktop(context));
+        !mornye && _HomeShortcuts.hasContent(ref, pins: !wideTop);
     // The desktop top holds Continue listening and Shortcuts, so it stands
     // where the person put the first of the two.
     final order = layout.sections;
@@ -655,9 +665,7 @@ class _HomeSections extends ConsumerWidget {
             releases: pickedReleases,
           ),
         // The desktop top holds both; without Shortcuts the card stands alone.
-        if (_homeDesktop(context) &&
-            hasShortcuts &&
-            layout.shows(HomeSection.shortcuts))
+        if (wideTop && hasShortcuts && layout.shows(HomeSection.shortcuts))
           desktopTop: _HomeDesktopTop(inset: inset, showContinue: showContinue)
         else ...{
           if (recentlyPlayed.isNotEmpty)
@@ -720,9 +728,10 @@ class _HomeSections extends ConsumerWidget {
               inset: mornye ? inset + 8 : inset,
             ),
           ),
-        // On Material phones and tablets the pins sit among the Shortcuts.
+        // On Material phones and narrower tablets the pins sit among the
+        // Shortcuts.
         if (reads(HomeSection.pins) &&
-            (mornye || _homeDesktop(context)) &&
+            (mornye || wideTop) &&
             _HomePinsSection.hasContent(ref))
           HomeSection.pins: _HomePinsSection(inset: inset),
         if (reads(HomeSection.link) && _HomeLinkSection.hasContent(ref))
@@ -1144,11 +1153,11 @@ class _HomeEditButton extends StatelessWidget {
   );
 }
 
-/// Continue listening and Shortcuts on the Material desktop Home: side by
-/// side at one height once the pane is wide enough, the player in a tonal
-/// card beside the shortcuts as one connected list. A narrower pane sets
-/// the quiet card over the pills, and without the player the pills stand
-/// alone.
+/// Continue listening and Shortcuts on a Material computer's Home, and a
+/// tablet's from 840dp: side by side at one height once the pane is wide
+/// enough, the player in a tonal card beside the shortcuts as one connected
+/// list. A narrower pane sets the quiet card over the pills, and without
+/// the player the pills stand alone.
 class _HomeDesktopTop extends StatelessWidget {
   const _HomeDesktopTop({required this.inset, required this.showContinue});
 
@@ -1162,7 +1171,11 @@ class _HomeDesktopTop extends StatelessWidget {
       container: true,
       explicitChildNodes: true,
       label: l10n.homeShortcuts,
-      child: _HomeShortcuts(layout: _HomeShortcutsLayout.pills, inset: inset),
+      child: _HomeShortcuts(
+        layout: _HomeShortcutsLayout.pills,
+        inset: inset,
+        pins: false,
+      ),
     );
     if (!showContinue) return pills;
     return LayoutBuilder(
@@ -3389,13 +3402,20 @@ enum _HomeShortcutsLayout {
 /// deep. The user picks them, down to none: a long press or right-click on
 /// a tile opens its menu.
 class _HomeShortcuts extends ConsumerWidget {
-  const _HomeShortcuts({this.layout = _HomeShortcutsLayout.grid, this.inset});
+  const _HomeShortcuts({
+    this.layout = _HomeShortcutsLayout.grid,
+    this.inset,
+    this.pins = true,
+  });
 
   final _HomeShortcutsLayout layout;
 
   /// The page margin the pills start at; the row scrolls to the screen's
   /// edges.
   final double? inset;
+
+  /// Whether the pills carry the pins; a wide top shows them apart.
+  final bool pins;
 
   /// Whether a shortcut is left, or with [pins] a pin that sits among them.
   static bool hasContent(WidgetRef ref, {required bool pins}) {
@@ -3530,7 +3550,7 @@ class _HomeShortcuts extends ConsumerWidget {
             onMenu: (position) =>
                 _showMenu(context, ref, shortcuts, index, position, player),
           ),
-      if (!desktop)
+      if (pins && !desktop)
         for (final pin in ref.watch(homePinsProvider))
           _HomePinShortcutTile(
             pin: pin,
