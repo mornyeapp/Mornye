@@ -23,6 +23,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_track_tile.dart' show AlbumTrackPlayButton;
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -527,8 +528,8 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
         ),
       );
     }
-    // A phone's rows match the Library's: one line under the title, and no
-    // chevron, as every row opens.
+    // A phone's boxes match the Library's: one line under the title, the
+    // tonal play circle, and the page arrow on rows that open a page.
     final plain = materialPhoneLayout(context);
     Widget card({MediaPlaybackUi? playback, QueueSwipeActions? swipe}) =>
         TrackCard(
@@ -568,21 +569,26 @@ class _LibrarySearchResultsState extends ConsumerState<LibrarySearchResults> {
           leadingArtwork: song,
           trailing: song
               ? SongRowButton(
-                  playButton: AppIconButton(
-                    tooltip: playback?.isPlaying ?? false
-                        ? context.l10n.actionPause
-                        : context.l10n.tooltipPlay,
-                    icon: Icon(
-                      playback?.isPlaying ?? false
-                          ? Icons.pause_rounded
-                          : Icons.play_arrow_rounded,
-                    ),
-                    onPressed: play(playback),
-                  ),
+                  playButton: plain
+                      ? AlbumTrackPlayButton(
+                          isPlaying: playback?.isPlaying ?? false,
+                          onPlay: play(playback),
+                        )
+                      : AppIconButton(
+                          tooltip: playback?.isPlaying ?? false
+                              ? context.l10n.actionPause
+                              : context.l10n.tooltipPlay,
+                          icon: Icon(
+                            playback?.isPlaying ?? false
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                          ),
+                          onPressed: play(playback),
+                        ),
                   onOpenDetails: () => _open(hit),
                 )
               : plain
-              ? null
+              ? const RowChevron()
               : const Icon(Icons.chevron_right),
           // Long-press selects songs for the Library batch actions; while
           // selecting, song taps toggle and other results stay inert.

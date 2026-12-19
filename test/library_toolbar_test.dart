@@ -39,6 +39,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
     show MornyeActionCapsule;
 import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
@@ -48,6 +49,7 @@ import 'package:mornye/widgets/library_fast_scroller.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
+import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1001,7 +1003,7 @@ void main() {
     await tester.pump();
     // A phone picks the layout in the Sort sheet.
     final l10n = l10nOf(tester);
-    await tester.tap(findByTooltip(l10n.libraryFilterSort).hitTestable());
+    await tester.tap(toolButton(l10n.libraryFilterSort));
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 50));
     }
@@ -1450,11 +1452,12 @@ void main() {
   }
 
   for (final phone in [true, false]) {
-    testWidgets('a Library song row on a Material phone is plain with one '
-        'trailing control (phone: $phone)', (tester) async {
+    testWidgets('Library song rows on a Material phone are joined boxes with '
+        'one trailing control (phone: $phone)', (tester) async {
       await pumpLibrary(
         tester,
         size: phone ? const Size(390, 844) : const Size(1280, 900),
+        dates: List.filled(3, DateTime(2026, 1, 10)),
       );
       final row = find.byType(TrackCard).last;
       final card = tester.widget<TrackCard>(row);
@@ -1475,20 +1478,61 @@ void main() {
         expect(badgePills, findsWidgets);
         return;
       }
-      expect(card.style, TrackCardStyle.flat);
+      expect(card.style, TrackCardStyle.filled);
       expect(card.dense, isTrue);
       expect(badgePills, findsNothing);
       expect(
         find.descendant(of: row, matching: find.byType(AppIconButton)),
         findsOneWidget,
       );
-      // The 52dp cover sits on the 16dp page margin, the title 12dp after.
+      final colors = Theme.of(tester.element(row)).colorScheme;
+      // The box takes the 16dp page margin; the 52dp cover sits 12dp inside
+      // it and the title 12dp after the cover.
       expect(
         tester
             .getRect(find.descendant(of: row, matching: find.text(card.title)))
             .left,
-        16 + 52 + 12,
+        16 + 12 + 52 + 12,
       );
+      // The rows share one run: the quiet group fill, large corners at its
+      // ends, small ones between rows, 2dp apart.
+      final boxes = find.descendant(
+        of: find.byType(TrackCardSegment),
+        matching: find.byType(AppContentCard),
+      );
+      expect(boxes, findsNWidgets(3));
+      final fill = settingsGroupColor(tester.element(row));
+      expect(fill, isNot(colors.surface));
+      for (var i = 0; i < 3; i++) {
+        final box = tester.widget<AppContentCard>(boxes.at(i));
+        expect(box.color, fill);
+        final corners =
+            (box.shape! as RoundedRectangleBorder).borderRadius as BorderRadius;
+        expect(corners.topLeft.x, i == 0 ? tokens.radiusCard : 4);
+        expect(corners.bottomLeft.x, i == 2 ? tokens.radiusCard : 4);
+      }
+      Rect painted(int i) =>
+          (tester.widget<AppContentCard>(boxes.at(i)).margin! as EdgeInsets)
+              .deflateRect(tester.getRect(boxes.at(i)));
+      expect(painted(1).top - painted(0).bottom, 2);
+      expect(painted(2).top - painted(1).bottom, 2);
+      expect(painted(0).left, 16);
+      // The tools above are one connected set ending on the run's edge,
+      // each a full touch target on the neutral fill.
+      final group = find.byWidgetPredicate(
+        (widget) =>
+            widget is M3EButtonGroup &&
+            widget.type == M3EButtonGroupType.connected,
+      );
+      expect(group, findsOneWidget);
+      expect(tester.getRect(group).right, painted(0).right);
+      final l10n = l10nOf(tester);
+      for (final tooltip in [l10n.libraryFilterSort, l10n.libraryFilterTitle]) {
+        final tool = toolButton(tooltip);
+        expect(tool, findsOneWidget);
+        expect(tester.getSize(tool).width, greaterThanOrEqualTo(48));
+      }
+      expect(tester.getSize(group).height, greaterThanOrEqualTo(44));
       expect(tester.takeException(), isNull);
     });
   }

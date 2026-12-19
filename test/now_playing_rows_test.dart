@@ -797,6 +797,10 @@ void main() {
     );
 
     testWidgets('marks the current track and offers pause', (tester) async {
+      // A phone row ends in the tonal circle; a tablet's is a plain icon.
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
       await tester.pumpWidget(_app(tile(current: true), tapPlays: false));
       await _pumpFor(tester, _settle);
 

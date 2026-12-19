@@ -239,9 +239,6 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
     if (!grid) {
       return TrackCard(
-        style: materialPhoneLayout(context)
-            ? TrackCardStyle.flat
-            : TrackCardStyle.filled,
         onTap: onTap,
         onContextMenu: openMenu,
         leading: Hero(
@@ -383,25 +380,31 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     Color? glyphColor,
   }) {
     if (materialPhoneLayout(context)) {
-      return DesktopContextMenuRegion(
+      // A phone's box matches its song rows, with the page arrow.
+      return TrackCard(
+        dense: true,
+        leading: ClipRRect(
+          borderRadius: BorderRadius.circular(materialRowCoverRadius),
+          child: SizedBox.square(
+            dimension: materialRowCoverSize,
+            child:
+                coverWidget ??
+                _quietCollectionTile(
+                  context,
+                  icon ?? Icons.folder,
+                  glyphColor ?? colorScheme.onSurfaceVariant,
+                  materialRowCoverSize,
+                ),
+          ),
+        ),
+        title: title,
+        subtitle: Text(subtitle, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: const RowChevron(),
+        onTap: onTap,
+        onLongPress: onLongPress,
         onContextMenu:
             onContextMenu ??
             (position) => _showOpenMenu(context, position, onTap),
-        child: _plainCollectionRow(
-          context,
-          cover:
-              coverWidget ??
-              _quietCollectionTile(
-                context,
-                icon ?? Icons.folder,
-                glyphColor ?? colorScheme.onSurfaceVariant,
-                materialRowCoverSize,
-              ),
-          title: title,
-          subtitle: subtitle,
-          onTap: onTap,
-          onLongPress: onLongPress,
-        ),
       );
     }
     final cover =
@@ -473,70 +476,6 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
           onContextMenu ??
           (position) => _showOpenMenu(context, position, onTap),
       child: card,
-    );
-  }
-
-  /// A collection row on a Material phone: straight on the page as a song
-  /// row, its cover on the page margin, with no chevron.
-  Widget _plainCollectionRow(
-    BuildContext context, {
-    required Widget cover,
-    required String title,
-    required String subtitle,
-    required VoidCallback onTap,
-    VoidCallback? onLongPress,
-  }) {
-    final tokens = context.tokens;
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: tokens.gapXs, vertical: 2),
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: tokens.borderRadiusCover,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.gapMd,
-            vertical: tokens.gapSm,
-          ),
-          child: Row(
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(materialRowCoverRadius),
-                child: SizedBox.square(
-                  dimension: materialRowCoverSize,
-                  child: cover,
-                ),
-              ),
-              SizedBox(width: tokens.gapMd),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      subtitle,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
     );
   }
 

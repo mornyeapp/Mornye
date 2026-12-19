@@ -212,25 +212,15 @@ extension _QueueTabSections on _QueueTabState {
     );
   }
 
-  /// Quick sort control beside a page's count. On a phone it is a plain
-  /// icon whose sheet also holds the list or grid choice for [viewMode].
-  Widget _buildSortButton(BuildContext context, {String? viewMode}) => Builder(
-    builder: (context) => materialPhoneLayout(context)
-        ? Semantics(
-            value: _sortLabel(context, _sortMode),
-            child: AppIconButton(
-              tooltip: context.l10n.libraryFilterSort,
-              onPressed: () => _showSortSheet(context, viewMode: viewMode),
-              icon: const AppIcon(Icons.sort),
-            ),
-          )
-        : ExpressiveButton(
-            text: true,
-            onPressed: () => _showSortSheet(context),
-            icon: const AppIcon(Icons.sort, size: 18),
-            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-            child: Text(_sortLabel(context, _sortMode)),
-          ),
+  /// Quick sort control beside a page's count.
+  Widget _buildSortButton(BuildContext context) => Builder(
+    builder: (context) => ExpressiveButton(
+      text: true,
+      onPressed: () => _showSortSheet(context),
+      icon: const AppIcon(Icons.sort, size: 18),
+      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+      child: Text(_sortLabel(context, _sortMode)),
+    ),
   );
 
   void _setSortMode(String mode) {
@@ -289,12 +279,25 @@ extension _QueueTabSections on _QueueTabState {
     VoidCallback? onShuffle,
   }) {
     if (materialPhoneLayout(context)) {
-      // Plain icons with no container; list or grid sits in the Sort sheet.
+      // Icons alone; list or grid sits in the Sort sheet.
       return [
-        if (onShuffle != null)
-          _buildLibraryShuffleButton(context, onPressed: onShuffle),
-        _buildSortButton(context, viewMode: viewMode),
-        _buildFilterButton(context),
+        _phoneTools(context, [
+          if (onShuffle != null)
+            ToolButton(
+              icon: const AppIcon(Icons.shuffle),
+              tooltip: context.l10n.actionShuffle,
+              onPressed: (_) => onShuffle(),
+            ),
+          ToolButton(
+            icon: Semantics(
+              value: _sortLabel(context, _sortMode),
+              child: const AppIcon(Icons.sort),
+            ),
+            tooltip: context.l10n.libraryFilterSort,
+            onPressed: (_) => _showSortSheet(context, viewMode: viewMode),
+          ),
+          _filterTool(context),
+        ]),
       ];
     }
     if (!materialExpressiveEnabled(context)) {
@@ -348,6 +351,30 @@ extension _QueueTabSections on _QueueTabState {
         ],
       ),
     ];
+  }
+
+  /// A phone's Library tools as one quiet connected set ending on the edge
+  /// of the list's boxes. Reduced motion keeps separate icon buttons.
+  Widget _phoneTools(BuildContext context, List<ToolButton> tools) {
+    if (materialExpressiveEnabled(context)) {
+      return ToolButtonGroup(tools: tools);
+    }
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final tool in tools)
+          Builder(
+            builder: (button) => GestureDetector(
+              onLongPress: tool.onLongPress,
+              child: AppIconButton(
+                tooltip: tool.tooltip,
+                onPressed: () => tool.onPressed(button),
+                icon: tool.icon,
+              ),
+            ),
+          ),
+      ],
+    );
   }
 
   /// Shuffle on the Songs page. Material shows it as one of the page's
@@ -835,19 +862,20 @@ class _LibrarySectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // A phone's letters and months are quiet text on the rows' start edge,
-    // with air above them.
+    // A phone's letters and months are quiet text in line with the content
+    // of the boxed run under them, with air above.
     final plain = materialPhoneLayout(context);
+    final tokens = context.tokens;
     // Opaque, so the pinned header covers the rows scrolling under it.
     return ColoredBox(
       color: theme.scaffoldBackgroundColor,
       child: Padding(
         padding: plain
             ? EdgeInsets.fromLTRB(
-                context.tokens.gapLg,
+                tokens.gapLg + tokens.gapMd,
                 20,
-                context.tokens.gapLg,
-                context.tokens.gapXs,
+                tokens.gapLg + tokens.gapMd,
+                tokens.gapXs,
               )
             : const EdgeInsets.fromLTRB(20, 12, 20, 6),
         child: Semantics(
@@ -919,7 +947,7 @@ class _BrowseRow extends StatelessWidget {
           : ownCover(context),
     );
     final row = materialPhoneLayout(context)
-        ? _plainRow(context, artwork)
+        ? _phoneRow(context, artwork)
         : _filledRow(context, artwork);
     return Consumer(
       builder: (context, ref, child) => DesktopContextMenuRegion(
@@ -952,61 +980,29 @@ class _BrowseRow extends StatelessWidget {
     );
   }
 
-  /// A Material phone's row: straight on the page like a song row, its
-  /// artwork on the page margin, with no chevron.
-  Widget _plainRow(BuildContext context, Widget artwork) {
-    final tokens = context.tokens;
-    final theme = Theme.of(context);
-    return Padding(
-      padding: EdgeInsets.symmetric(horizontal: tokens.gapXs, vertical: 2),
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: tokens.borderRadiusCover,
-        child: Padding(
-          padding: EdgeInsets.symmetric(
-            horizontal: tokens.gapMd,
-            vertical: tokens.gapSm,
-          ),
-          child: Row(
-            children: [
-              if (artist)
-                AppShapeClip(kind: AppShapes.artist, child: artwork)
-              else
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(materialRowCoverRadius),
-                  child: artwork,
-                ),
-              SizedBox(width: tokens.gapMd),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      entry.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge?.copyWith(
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      context.l10n.tracksCount(entry.trackCount),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
+  /// A Material phone's row: a box of its letter's run, laid out as a
+  /// Library song row, with the page arrow.
+  Widget _phoneRow(BuildContext context, Widget artwork) => TrackCardSegment(
+    first: first,
+    last: last,
+    child: TrackCard(
+      dense: true,
+      leading: artist
+          ? AppShapeClip(kind: AppShapes.artist, child: artwork)
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(materialRowCoverRadius),
+              child: artwork,
+            ),
+      title: entry.name,
+      subtitle: Text(
+        context.l10n.tracksCount(entry.trackCount),
+        maxLines: 1,
+        overflow: TextOverflow.ellipsis,
       ),
-    );
-  }
+      trailing: const RowChevron(),
+      onTap: onTap,
+    ),
+  );
 
   Widget _filledRow(BuildContext context, Widget artwork) {
     final colors = Theme.of(context).colorScheme;

@@ -25,8 +25,8 @@ class DiscSeparatorChip extends StatelessWidget {
         ),
       );
     }
-    // A Material phone heads each disc with quiet text in line with the
-    // track numbers of the plain rows under it.
+    // A Material phone or tablet heads each disc with quiet text in line
+    // with the content of the run under it.
     if (!isDesktopPlatform) {
       return Semantics(
         header: true,

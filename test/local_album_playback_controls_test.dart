@@ -21,7 +21,10 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/album_track_tile.dart';
+import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -269,8 +272,8 @@ Future<void> _pauseAndResume(
     ),
     mornye ? findsNWidgets(2) : findsNothing,
   );
-  // Material joins the album's rows as the Library does; Mornye rows stay
-  // flat.
+  // A Material phone joins the album's rows in boxes as the Library does;
+  // Mornye rows stay flat.
   TrackCard card(int number) => tester.widget(
     find.descendant(of: row(number), matching: find.byType(TrackCard)),
   );
@@ -278,10 +281,38 @@ Future<void> _pauseAndResume(
     find.ancestor(of: row(number), matching: find.byType(TrackCardSegment)),
   );
   for (final number in [1, 2]) {
-    expect(card(number).style, TrackCardStyle.flat);
+    expect(
+      card(number).style,
+      mornye ? TrackCardStyle.flat : TrackCardStyle.filled,
+    );
   }
   expect((segment(1).first, segment(1).last), (true, false));
   expect((segment(2).first, segment(2).last), (false, true));
+  if (!mornye) {
+    Finder box(int number) =>
+        find.descendant(of: row(number), matching: find.byType(AppContentCard));
+    final fill = settingsGroupColor(tester.element(row(1)));
+    expect(fill, isNot(Theme.of(tester.element(row(1))).colorScheme.surface));
+    for (final number in [1, 2]) {
+      expect(tester.widget<AppContentCard>(box(number)).color, fill);
+    }
+    Rect painted(int number) =>
+        (tester.widget<AppContentCard>(box(number)).margin! as EdgeInsets)
+            .deflateRect(tester.getRect(box(number)));
+    expect(painted(2).top - painted(1).bottom, 2);
+    expect(painted(1).left, 16);
+  }
+  if (!mornye && !tapPlays) {
+    // The row's play control is the tonal circle.
+    final play = find.descendant(
+      of: row(1),
+      matching: find.byType(AppIconButton),
+    );
+    expect(
+      tester.widget<AppIconButton>(play).style?.backgroundColor?.resolve({}),
+      Theme.of(tester.element(play)).colorScheme.secondaryContainer,
+    );
+  }
   expect(
     findByTooltip('Show details'),
     tapPlays && !mornye ? findsNWidgets(2) : findsNothing,

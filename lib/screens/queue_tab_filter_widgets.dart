@@ -26,8 +26,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     List<Widget> actions,
   ) {
     final edge = 16 + wideListInset(context);
-    // A phone's 48dp plain icons end where the rows' play buttons end; the
-    // row keeps the 60dp of the button group it replaces.
+    // A phone's tools end on the edge of the boxes under them.
     final phone = materialPhoneLayout(context);
     return Padding(
       padding: EdgeInsets.fromLTRB(edge, 8, edge, phone ? 4 : 8),
@@ -523,12 +522,11 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       final measure = PinnedSectionSliverList.measurementsOf(rowContext);
       if (!_isSelectionMode && measure != null) {
         // The geometry of _buildUnifiedLibraryItem's row.
-        final plain = materialPhoneLayout(context);
+        final phone = materialPhoneLayout(context);
         return TrackCard.measureLibraryRow(
           title: item.trackName,
-          style: plain ? TrackCardStyle.flat : TrackCardStyle.filled,
-          dense: plain,
-          leadingSize: plain ? materialRowCoverSize : null,
+          dense: phone,
+          leadingSize: phone ? materialRowCoverSize : null,
           subtitle: _librarySongSubtitle(
             context,
             item,
@@ -772,11 +770,14 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                   maintainAnimation: true,
                   maintainState: true,
                   child: materialPhoneLayout(context)
-                      ? AppIconButton(
-                          tooltip: context.l10n.collectionCreatePlaylist,
-                          onPressed: () => _showCreatePlaylistDialog(context),
-                          icon: const AppIcon(Icons.add),
-                        )
+                      ? _phoneTools(context, [
+                          ToolButton(
+                            icon: const AppIcon(Icons.add),
+                            tooltip: context.l10n.collectionCreatePlaylist,
+                            onPressed: (_) =>
+                                _showCreatePlaylistDialog(context),
+                          ),
+                        ])
                       : ExpressiveButton(
                           text: true,
                           onPressed: () => _showCreatePlaylistDialog(context),

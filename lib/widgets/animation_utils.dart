@@ -359,9 +359,8 @@ class _MaterialTrackSkeletonRun extends StatelessWidget {
 }
 
 /// One Material track row with leading art or number, two text lines and
-/// the preview and options buttons. A phone's row is plain as a dense flat
-/// [TrackCard], 72dp apart; elsewhere it is a filled row of a connected
-/// list. Only the placeholders shimmer.
+/// the preview and options buttons: a filled row of a connected list, as
+/// dense as a phone's [TrackCard] there. Only the placeholders shimmer.
 class _MaterialTrackSkeleton extends StatelessWidget {
   const _MaterialTrackSkeleton({
     required this.index,
@@ -379,18 +378,16 @@ class _MaterialTrackSkeleton extends StatelessWidget {
     final plain = materialPhoneLayout(context);
     final first = index == 0;
     final last = index == count - 1;
-    final fill = plain ? null : settingsGroupColor(context);
+    final fill = settingsGroupColor(context);
     return Container(
-      // The margin and padding of a dense flat [TrackCard] row, or the
-      // margin, fill and corners of a [TrackCardSegment] row.
-      margin: plain
-          ? EdgeInsets.symmetric(horizontal: tokens.gapXs, vertical: 2)
-          : EdgeInsets.fromLTRB(
-              tokens.gapLg,
-              first ? tokens.gapXs : 1,
-              tokens.gapLg,
-              last ? tokens.gapXs : 1,
-            ),
+      // The margin, fill and corners of a [TrackCardSegment] row, with a
+      // phone's dense padding.
+      margin: EdgeInsets.fromLTRB(
+        tokens.gapLg,
+        first ? tokens.gapXs : 1,
+        tokens.gapLg,
+        last ? tokens.gapXs : 1,
+      ),
       padding: plain
           ? EdgeInsets.symmetric(
               horizontal: tokens.gapMd,
@@ -398,16 +395,10 @@ class _MaterialTrackSkeleton extends StatelessWidget {
             )
           : EdgeInsets.all(tokens.gapMd),
       height: plain ? materialRowCoverSize + 2 * tokens.gapSm : null,
-      decoration: fill == null
-          ? null
-          : BoxDecoration(
-              color: fill,
-              borderRadius: connectedRowRadius(
-                context,
-                first: first,
-                last: last,
-              ),
-            ),
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: connectedRowRadius(context, first: first, last: last),
+      ),
       child: ShimmerLoading(
         surface: fill,
         child: Row(
@@ -1124,8 +1115,9 @@ class ArtistScreenSkeleton extends StatelessWidget {
           if (showPopularSection) ...[
             title(
               110,
-              const EdgeInsetsDirectional.fromSTEB(
-                connectedRunTitleInset,
+              // A phone's heading sits on the page margin, as its shelves'.
+              EdgeInsetsDirectional.fromSTEB(
+                materialPhoneLayout(context) ? 16 : connectedRunTitleInset,
                 24,
                 16,
                 12,
@@ -1146,8 +1138,9 @@ class ArtistScreenSkeleton extends StatelessWidget {
   }
 }
 
-/// One Material Popular row of the artist page: rank, cover, two text lines
-/// and the options button on the fill of the loaded connected list.
+/// One Material Popular row of the artist page: rank (not on a phone),
+/// cover, two text lines and the options button on the fill of the loaded
+/// connected list.
 class _MaterialPopularSkeleton extends StatelessWidget {
   const _MaterialPopularSkeleton({required this.index, required this.count});
 
@@ -1158,6 +1151,7 @@ class _MaterialPopularSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     final last = index == count - 1;
     final fill = settingsGroupColor(context);
+    final ranked = !materialPhoneLayout(context);
     return Container(
       margin: EdgeInsets.fromLTRB(16, 0, 16, last ? 0 : 2),
       padding: const EdgeInsetsDirectional.fromSTEB(12, 8, 6, 8),
@@ -1173,14 +1167,16 @@ class _MaterialPopularSkeleton extends StatelessWidget {
         surface: fill,
         child: Row(
           children: [
-            const SizedBox(
-              width: 24,
-              child: Center(
-                child: SkeletonBox(width: 12, height: 14, borderRadius: 4),
+            if (ranked) ...[
+              const SizedBox(
+                width: 24,
+                child: Center(
+                  child: SkeletonBox(width: 12, height: 14, borderRadius: 4),
+                ),
               ),
-            ),
-            const SizedBox(width: 12),
-            const SkeletonBox(width: 48, height: 48, borderRadius: 4),
+              const SizedBox(width: 12),
+            ],
+            SkeletonBox(width: 48, height: 48, borderRadius: ranked ? 4 : 8),
             const SizedBox(width: 12),
             Expanded(
               child: Column(
@@ -1454,13 +1450,13 @@ class HomeSearchSkeleton extends StatelessWidget {
       );
     }
     if (materialPhoneLayout(context)) {
-      // A phone's plain result rows: no fill, 72dp apart.
+      // A phone's boxed result rows, one connected run per section.
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           _headerSkeleton(context, headerWidth),
           for (var index = 0; index < itemCount; index++)
-            _PlainRowSkeleton(index: index, round: round),
+            _BoxedRowSkeleton(index: index, count: itemCount, round: round),
         ],
       );
     }
@@ -1556,26 +1552,40 @@ class HomeSearchSkeleton extends StatelessWidget {
   }
 }
 
-/// One plain result row on a Material phone: a 52dp cover on the page
-/// margin and two text lines, with no fill and no trailing action.
-class _PlainRowSkeleton extends StatelessWidget {
-  const _PlainRowSkeleton({required this.index, required this.round});
+/// One boxed result row on a Material phone, laid out as a loaded row of a
+/// connected run ([ConnectedGroupRow]): a 52dp cover and two text lines.
+class _BoxedRowSkeleton extends StatelessWidget {
+  const _BoxedRowSkeleton({
+    required this.index,
+    required this.count,
+    required this.round,
+  });
 
   final int index;
+  final int count;
   final bool round;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final fill = settingsGroupColor(context);
     return Container(
-      // The margin and padding of a dense flat [TrackCard] row.
-      margin: EdgeInsets.symmetric(horizontal: tokens.gapXs, vertical: 2),
+      margin: EdgeInsets.fromLTRB(16, index == 0 ? 4 : 2, 16, 0),
       padding: EdgeInsets.symmetric(
         horizontal: tokens.gapMd,
         vertical: tokens.gapSm,
       ),
       height: materialRowCoverSize + 2 * tokens.gapSm,
+      decoration: BoxDecoration(
+        color: fill,
+        borderRadius: connectedRowRadius(
+          context,
+          first: index == 0,
+          last: index == count - 1,
+        ),
+      ),
       child: ShimmerLoading(
+        surface: fill,
         child: Row(
           children: [
             SkeletonBox(
