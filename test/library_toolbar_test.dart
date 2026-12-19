@@ -33,11 +33,13 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_directory_index.dart';
 import 'package:mornye/services/library_search.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
     show MornyeActionCapsule;
 import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
@@ -997,8 +999,30 @@ void main() {
     // Android Back hides the keyboard without moving the cursor.
     tester.testTextInput.hide();
     await tester.pump();
-    await tester.tap(toolButton(l10nOf(tester).appearanceHistoryViewGrid));
-    await tester.pump();
+    // A phone picks the layout in the Sort sheet.
+    final l10n = l10nOf(tester);
+    await tester.tap(findByTooltip(l10n.libraryFilterSort).hitTestable());
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    await tester.tap(
+      find
+          .descendant(
+            of: find.byKey(const ValueKey('library-sort-sheet-layout')),
+            matching: find.text(l10n.appearanceHistoryViewGrid),
+          )
+          .hitTestable()
+          .first,
+    );
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    expect(
+      ProviderScope.containerOf(
+        tester.element(find.byType(QueueTab)),
+      ).read(settingsProvider).historyViewMode,
+      'grid',
+    );
     expect(focus.hasFocus, isFalse);
     // The tab's navigator may give focus back to the page on rebuild.
     page.requestFocus();
@@ -1282,12 +1306,16 @@ void main() {
       ],
     );
     final l10n = l10nOf(tester);
-    final tabs = find.byType(TabBar);
-    expect(tester.widget<TabBar>(tabs).isScrollable, isTrue);
+    // A Material phone lists the pages as pills in a sideways scroll.
+    final tabs = find.byKey(const ValueKey('library-page-pills'));
     expect(
-      find.descendant(of: tabs, matching: find.byType(Tab)),
-      findsNWidgets(6),
+      tester.widget<SingleChildScrollView>(tabs).scrollDirection,
+      Axis.horizontal,
     );
+    expect(find.byType(TabBar), findsNothing);
+    for (var index = 0; index < 6; index++) {
+      expect(find.byKey(ValueKey('library-page-pill-$index')), findsOneWidget);
+    }
     final genresTab = find.descendant(
       of: tabs,
       matching: find.text(l10n.libraryGenres),
@@ -1329,6 +1357,151 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
     }
     expect(find.byType(LibraryDirectoryView), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final reduceMotion in [false, true]) {
+    testWidgets('Material phone pages are inverse pills without counts that '
+        'follow the pager (reduce motion: $reduceMotion)', (tester) async {
+      await pumpLibrary(
+        tester,
+        size: const Size(390, 844),
+        reduceMotion: reduceMotion,
+      );
+      final l10n = l10nOf(tester);
+      final pills = find.byKey(const ValueKey('library-page-pills'));
+      final labels = tester
+          .widgetList<Text>(
+            find.descendant(of: pills, matching: find.byType(Text)),
+          )
+          .map((text) => text.data)
+          .toList();
+      expect(labels.first, l10n.searchSongs);
+      expect(labels, hasLength(6));
+      for (final text in labels) {
+        expect(text, isNot(matches(RegExp(r'\d'))));
+      }
+
+      final colors = Theme.of(tester.element(pills)).colorScheme;
+      Color? fill(int index) => tester
+          .widget<Material>(
+            find
+                .descendant(
+                  of: find.byKey(ValueKey('library-page-pill-$index')),
+                  matching: find.byType(Material),
+                )
+                .first,
+          )
+          .color;
+      Color? label(int index) => tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(ValueKey('library-page-pill-$index')),
+              matching: find.byType(Text),
+            ),
+          )
+          .style
+          ?.color;
+      expect(fill(0), colors.onSurface);
+      expect(label(0), colors.surface);
+      expect(fill(1), colors.surfaceContainerLow);
+      expect(label(1), colors.onSurfaceVariant);
+      // A 36dp pill inside a 48dp target.
+      final pill = find.byKey(const ValueKey('library-page-pill-0'));
+      expect(tester.getSize(pill).height, 48);
+      expect(
+        tester
+            .getSize(
+              find.descendant(of: pill, matching: find.byType(Material)).first,
+            )
+            .height,
+        36,
+      );
+
+      // Halfway through a swipe both pills are on their way.
+      final pager = tester
+          .widget<PageView>(
+            find.descendant(
+              of: find.byType(QueueTab),
+              matching: find.byType(PageView),
+            ),
+          )
+          .controller!;
+      final width = pager.position.viewportDimension;
+      pager.jumpTo(width / 2);
+      await tester.pump();
+      for (final index in [0, 1]) {
+        expect(fill(index), isNot(colors.onSurface));
+        expect(fill(index), isNot(colors.surfaceContainerLow));
+      }
+
+      pager.jumpTo(width);
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(QueueTab)),
+      );
+      expect(container.read(settingsProvider).historyFilterMode, 'albums');
+      expect(fill(1), colors.onSurface);
+      expect(fill(0), colors.surfaceContainerLow);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final phone in [true, false]) {
+    testWidgets('a Library song row on a Material phone is plain with one '
+        'trailing control (phone: $phone)', (tester) async {
+      await pumpLibrary(
+        tester,
+        size: phone ? const Size(390, 844) : const Size(1280, 900),
+      );
+      final row = find.byType(TrackCard).last;
+      final card = tester.widget<TrackCard>(row);
+      final tokens = tester.element(row).tokens;
+      final badgePills = find.descendant(
+        of: row,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Container &&
+              widget.decoration is BoxDecoration &&
+              (widget.decoration! as BoxDecoration).borderRadius ==
+                  tokens.borderRadiusBadge,
+        ),
+      );
+      if (!phone) {
+        // A tablet keeps its filled rows and their source pill.
+        expect(card.style, TrackCardStyle.filled);
+        expect(badgePills, findsWidgets);
+        return;
+      }
+      expect(card.style, TrackCardStyle.flat);
+      expect(card.dense, isTrue);
+      expect(badgePills, findsNothing);
+      expect(
+        find.descendant(of: row, matching: find.byType(AppIconButton)),
+        findsOneWidget,
+      );
+      // The 52dp cover sits on the 16dp page margin, the title 12dp after.
+      expect(
+        tester
+            .getRect(find.descendant(of: row, matching: find.text(card.title)))
+            .left,
+        16 + 52 + 12,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a Mornye phone keeps its Library pages and rows', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, mornye: true, size: const Size(390, 844));
+    expect(find.byKey(const ValueKey('library-page-pills')), findsNothing);
+    for (final card in tester.widgetList<TrackCard>(find.byType(TrackCard))) {
+      expect(card.style, TrackCardStyle.filled);
+      expect(card.dense, isFalse);
+    }
     expect(tester.takeException(), isNull);
   });
 

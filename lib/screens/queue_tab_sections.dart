@@ -212,15 +212,25 @@ extension _QueueTabSections on _QueueTabState {
     );
   }
 
-  /// Quick sort control beside a page's count.
-  Widget _buildSortButton(BuildContext context) => Builder(
-    builder: (context) => ExpressiveButton(
-      text: true,
-      onPressed: () => _showSortSheet(context),
-      icon: const AppIcon(Icons.sort, size: 18),
-      style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
-      child: Text(_sortLabel(context, _sortMode)),
-    ),
+  /// Quick sort control beside a page's count. On a phone it is a plain
+  /// icon whose sheet also holds the list or grid choice for [viewMode].
+  Widget _buildSortButton(BuildContext context, {String? viewMode}) => Builder(
+    builder: (context) => materialPhoneLayout(context)
+        ? Semantics(
+            value: _sortLabel(context, _sortMode),
+            child: AppIconButton(
+              tooltip: context.l10n.libraryFilterSort,
+              onPressed: () => _showSortSheet(context, viewMode: viewMode),
+              icon: const AppIcon(Icons.sort),
+            ),
+          )
+        : ExpressiveButton(
+            text: true,
+            onPressed: () => _showSortSheet(context),
+            icon: const AppIcon(Icons.sort, size: 18),
+            style: TextButton.styleFrom(visualDensity: VisualDensity.compact),
+            child: Text(_sortLabel(context, _sortMode)),
+          ),
   );
 
   void _setSortMode(String mode) {
@@ -278,6 +288,15 @@ extension _QueueTabSections on _QueueTabState {
     String? viewMode,
     VoidCallback? onShuffle,
   }) {
+    if (materialPhoneLayout(context)) {
+      // Plain icons with no container; list or grid sits in the Sort sheet.
+      return [
+        if (onShuffle != null)
+          _buildLibraryShuffleButton(context, onPressed: onShuffle),
+        _buildSortButton(context, viewMode: viewMode),
+        _buildFilterButton(context),
+      ];
+    }
     if (!materialExpressiveEnabled(context)) {
       return [
         if (onShuffle != null)
@@ -386,9 +405,12 @@ extension _QueueTabSections on _QueueTabState {
     builder: (context) => AppScrollableSheet(builder: builder),
   );
 
+  /// The sort choices; given a [viewMode], led by the list or grid choice
+  /// that a phone keeps here rather than in the tools.
   Future<void> _showSortSheet(
     BuildContext context, {
     BuildContext? anchor,
+    String? viewMode,
   }) async {
     if (_showSortMenu(context, anchor: anchor)) return;
     final selected = await _showLibraryOptionsSheet<String>(
@@ -398,40 +420,42 @@ extension _QueueTabSections on _QueueTabState {
         child: SingleChildScrollView(
           controller: scrollController,
           padding: EdgeInsets.only(bottom: sheetContext.tokens.gapLg),
-          child: SettingsGroup(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final mode in _availableLibrarySortModes)
-                if (sheetContext.isMornye)
-                  SettingsItem(
-                    title: _sortLabel(sheetContext, mode),
-                    selected: mode == _sortMode,
-                    trailing: mode == _sortMode
-                        ? AppIcon(
-                            Icons.check,
-                            color: Theme.of(sheetContext).colorScheme.primary,
-                          )
-                        : const SizedBox.shrink(),
-                    showDivider: mode != _availableLibrarySortModes.last,
-                    onTap: () => Navigator.pop(sheetContext, mode),
-                  )
-                else
-                  ListTile(
-                    dense: true,
-                    minTileHeight: sheetContext.tokens.minTouchTarget,
-                    contentPadding: EdgeInsets.symmetric(
-                      horizontal: sheetContext.tokens.rowPaddingH,
-                    ),
-                    titleTextStyle: Theme.of(sheetContext).textTheme.bodyLarge,
-                    title: Text(_sortLabel(sheetContext, mode)),
-                    selected: mode == _sortMode,
-                    trailing: mode == _sortMode
-                        ? AppIcon(
-                            Icons.check,
-                            color: Theme.of(sheetContext).colorScheme.primary,
-                          )
-                        : null,
-                    onTap: () => Navigator.pop(sheetContext, mode),
+              if (viewMode != null)
+                Padding(
+                  padding: EdgeInsets.fromLTRB(
+                    sheetContext.tokens.gapLg,
+                    0,
+                    sheetContext.tokens.gapLg,
+                    sheetContext.tokens.gapMd,
                   ),
+                  child: SettingsSegmentedChoice<String>(
+                    key: const ValueKey('library-sort-sheet-layout'),
+                    semanticLabel: sheetContext.l10n.sectionLayout,
+                    options: [
+                      SettingsSegmentOption(
+                        value: 'list',
+                        label: sheetContext.l10n.appearanceHistoryViewList,
+                        icon: Icons.view_list,
+                      ),
+                      SettingsSegmentOption(
+                        value: 'grid',
+                        label: sheetContext.l10n.appearanceHistoryViewGrid,
+                        icon: Icons.grid_view,
+                      ),
+                    ],
+                    selected: viewMode,
+                    onChanged: (mode) {
+                      Navigator.pop(sheetContext);
+                      ref
+                          .read(settingsProvider.notifier)
+                          .setHistoryViewMode(mode);
+                    },
+                  ),
+                ),
+              _sortSheetChoices(sheetContext),
             ],
           ),
         ),
@@ -440,12 +464,52 @@ extension _QueueTabSections on _QueueTabState {
     if (selected != null) _setSortMode(selected);
   }
 
+  Widget _sortSheetChoices(BuildContext sheetContext) => SettingsGroup(
+    children: [
+      for (final mode in _availableLibrarySortModes)
+        if (sheetContext.isMornye)
+          SettingsItem(
+            title: _sortLabel(sheetContext, mode),
+            selected: mode == _sortMode,
+            trailing: mode == _sortMode
+                ? AppIcon(
+                    Icons.check,
+                    color: Theme.of(sheetContext).colorScheme.primary,
+                  )
+                : const SizedBox.shrink(),
+            showDivider: mode != _availableLibrarySortModes.last,
+            onTap: () => Navigator.pop(sheetContext, mode),
+          )
+        else
+          ListTile(
+            dense: true,
+            minTileHeight: sheetContext.tokens.minTouchTarget,
+            contentPadding: EdgeInsets.symmetric(
+              horizontal: sheetContext.tokens.rowPaddingH,
+            ),
+            titleTextStyle: Theme.of(sheetContext).textTheme.bodyLarge,
+            title: Text(_sortLabel(sheetContext, mode)),
+            selected: mode == _sortMode,
+            trailing: mode == _sortMode
+                ? AppIcon(
+                    Icons.check,
+                    color: Theme.of(sheetContext).colorScheme.primary,
+                  )
+                : null,
+            onTap: () => Navigator.pop(sheetContext, mode),
+          ),
+    ],
+  );
+
   /// Albums | Singles switch at the top of the Albums page.
   Widget _buildAlbumsModeToggle(BuildContext context) {
     final l10n = context.l10n;
     final inset = 16 + wideListInset(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(inset, 8, inset, 0),
+      // A phone's pills carry 4dp of their gap at the start.
+      padding: materialPhoneLayout(context)
+          ? EdgeInsetsDirectional.fromSTEB(inset - 4, 4, inset, 0)
+          : EdgeInsetsDirectional.fromSTEB(inset, 8, inset, 0),
       child: Align(
         alignment: AlignmentDirectional.centerStart,
         child: LibraryViewToggle(
@@ -771,11 +835,21 @@ class _LibrarySectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    // A phone's letters and months are quiet text on the rows' start edge,
+    // with air above them.
+    final plain = materialPhoneLayout(context);
     // Opaque, so the pinned header covers the rows scrolling under it.
     return ColoredBox(
       color: theme.scaffoldBackgroundColor,
       child: Padding(
-        padding: const EdgeInsets.fromLTRB(20, 12, 20, 6),
+        padding: plain
+            ? EdgeInsets.fromLTRB(
+                context.tokens.gapLg,
+                20,
+                context.tokens.gapLg,
+                context.tokens.gapXs,
+              )
+            : const EdgeInsets.fromLTRB(20, 12, 20, 6),
         child: Semantics(
           header: true,
           child: Text(
@@ -784,7 +858,9 @@ class _LibrarySectionHeader extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w700,
-              color: theme.colorScheme.primary,
+              color: plain
+                  ? theme.colorScheme.onSurfaceVariant
+                  : theme.colorScheme.primary,
             ),
           ),
         ),
@@ -842,7 +918,99 @@ class _BrowseRow extends StatelessWidget {
             )
           : ownCover(context),
     );
-    final row = Padding(
+    final row = materialPhoneLayout(context)
+        ? _plainRow(context, artwork)
+        : _filledRow(context, artwork);
+    return Consumer(
+      builder: (context, ref, child) => DesktopContextMenuRegion(
+        touch: true,
+        onContextMenu: (position) => showContextMenu(
+          context,
+          position: position,
+          groups: [
+            [
+              ContextMenuAction(
+                icon: Icons.open_in_new,
+                label: context.l10n.desktopMenuOpen,
+                onSelected: onTap,
+              ),
+              homePinMenuAction(
+                context,
+                ref,
+                homePinOfBrowseEntry(
+                  entry,
+                  artist ? HomePinKind.artist : HomePinKind.genre,
+                ),
+              ),
+            ],
+            if (artist) artistPictureMenuActions(context, ref, entry.artist),
+          ],
+        ),
+        child: child!,
+      ),
+      child: row,
+    );
+  }
+
+  /// A Material phone's row: straight on the page like a song row, its
+  /// artwork on the page margin, with no chevron.
+  Widget _plainRow(BuildContext context, Widget artwork) {
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: tokens.gapXs, vertical: 2),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: tokens.borderRadiusCover,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.gapMd,
+            vertical: tokens.gapSm,
+          ),
+          child: Row(
+            children: [
+              if (artist)
+                AppShapeClip(kind: AppShapes.artist, child: artwork)
+              else
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(materialRowCoverRadius),
+                  child: artwork,
+                ),
+              SizedBox(width: tokens.gapMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      entry.name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      context.l10n.tracksCount(entry.trackCount),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _filledRow(BuildContext context, Widget artwork) {
+    final colors = Theme.of(context).colorScheme;
+    return Padding(
       padding: EdgeInsets.fromLTRB(16, first ? 0 : 1, 16, last ? 4 : 1),
       child: Material(
         color: settingsGroupColor(context),
@@ -891,35 +1059,6 @@ class _BrowseRow extends StatelessWidget {
           ),
         ),
       ),
-    );
-    return Consumer(
-      builder: (context, ref, child) => DesktopContextMenuRegion(
-        touch: true,
-        onContextMenu: (position) => showContextMenu(
-          context,
-          position: position,
-          groups: [
-            [
-              ContextMenuAction(
-                icon: Icons.open_in_new,
-                label: context.l10n.desktopMenuOpen,
-                onSelected: onTap,
-              ),
-              homePinMenuAction(
-                context,
-                ref,
-                homePinOfBrowseEntry(
-                  entry,
-                  artist ? HomePinKind.artist : HomePinKind.genre,
-                ),
-              ),
-            ],
-            if (artist) artistPictureMenuActions(context, ref, entry.artist),
-          ],
-        ),
-        child: child!,
-      ),
-      child: row,
     );
   }
 }

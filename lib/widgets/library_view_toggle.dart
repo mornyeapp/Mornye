@@ -10,6 +10,7 @@ import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/track_card.dart' show materialPhoneLayout;
 
 /// A switch between the views of a Library page, such as Albums | Singles:
 /// a connected button group on Material, a Mornye segmented control on Mornye,
@@ -28,6 +29,23 @@ class LibraryViewToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (materialPhoneLayout(context)) {
+      // A phone's views are pills, as the Library's pages above them.
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final (index, label) in labels.indexed)
+            LibraryPill(
+              label: label,
+              selection: index == selected ? 1 : 0,
+              selected: index == selected,
+              onTap: () {
+                if (index != selected) onChanged(index);
+              },
+            ),
+        ],
+      );
+    }
     if (context.isMornye) {
       return LayoutBuilder(
         builder: (context, constraints) {
@@ -93,6 +111,83 @@ class LibraryViewToggle extends StatelessWidget {
       ],
       selected: {selected},
       onSelectionChanged: (value) => onChanged(value.first),
+    );
+  }
+}
+
+/// A Material phone's choice pill: 36dp tall inside a 48dp target, a quiet
+/// stadium at rest and the inverse pill (fill `onSurface`, label `surface`)
+/// when chosen. [selection] eases between the two, so pills bound to a
+/// pager follow its swipe. It carries 4dp of the gap to its neighbours on
+/// each side.
+class LibraryPill extends StatelessWidget {
+  const LibraryPill({
+    super.key,
+    required this.label,
+    required this.selection,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+
+  /// 0 at rest to 1 chosen.
+  final double selection;
+
+  /// Whether a screen reader hears it as chosen.
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    const shape = StadiumBorder();
+    return MergeSemantics(
+      child: Semantics(
+        selected: selected,
+        button: true,
+        inMutuallyExclusiveGroup: true,
+        // The gaps and the bands above and below the pill take its taps,
+        // so the whole 48dp row answers.
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          excludeFromSemantics: true,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
+            child: Material(
+              color: Color.lerp(
+                colors.surfaceContainerLow,
+                colors.onSurface,
+                selection,
+              ),
+              shape: shape,
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                customBorder: shape,
+                child: Container(
+                  constraints: const BoxConstraints(minHeight: 36),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  alignment: Alignment.center,
+                  child: Text(
+                    label,
+                    maxLines: 1,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: Color.lerp(
+                        colors.onSurfaceVariant,
+                        colors.surface,
+                        selection,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

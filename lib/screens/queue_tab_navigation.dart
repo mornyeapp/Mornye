@@ -417,7 +417,14 @@ extension _QueueTabNavigation on _QueueTabState {
     final cacheExtent = size != null
         ? (size * dpr).round().clamp(64, 1024)
         : 420;
-    final placeholder = _playlistIconFallback(colorScheme, size);
+    final placeholder = materialPhoneLayout(context)
+        ? _quietCollectionTile(
+            context,
+            Icons.queue_music,
+            colorScheme.onSurfaceVariant,
+            size,
+          )
+        : _playlistIconFallback(colorScheme, size);
 
     final customCoverPath = playlist.coverImagePath;
     final cover = customCoverPath != null && customCoverPath.isNotEmpty

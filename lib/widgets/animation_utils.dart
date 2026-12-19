@@ -315,7 +315,13 @@ class TrackListSkeleton extends StatelessWidget {
     return _MaterialTrackSkeletonRun(
       itemCount: itemCount,
       underHeader: underHeader,
-      leading: const SkeletonBox(width: 48, height: 48, borderRadius: 8),
+      leading: materialPhoneLayout(context)
+          ? const SkeletonBox(
+              width: materialRowCoverSize,
+              height: materialRowCoverSize,
+              borderRadius: materialRowCoverRadius,
+            )
+          : const SkeletonBox(width: 48, height: 48, borderRadius: 8),
     );
   }
 }
@@ -352,9 +358,10 @@ class _MaterialTrackSkeletonRun extends StatelessWidget {
   );
 }
 
-/// One Material track row as [TrackListTile] lays it out: a filled row of a
-/// connected list with leading art or number, two text lines and the preview
-/// and options buttons. Only the placeholders shimmer.
+/// One Material track row with leading art or number, two text lines and
+/// the preview and options buttons. A phone's row is plain as a dense flat
+/// [TrackCard], 72dp apart; elsewhere it is a filled row of a connected
+/// list. Only the placeholders shimmer.
 class _MaterialTrackSkeleton extends StatelessWidget {
   const _MaterialTrackSkeleton({
     required this.index,
@@ -369,22 +376,38 @@ class _MaterialTrackSkeleton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final plain = materialPhoneLayout(context);
     final first = index == 0;
     final last = index == count - 1;
-    final fill = settingsGroupColor(context);
+    final fill = plain ? null : settingsGroupColor(context);
     return Container(
-      // The margin, fill and corners of a [TrackCardSegment] row.
-      margin: EdgeInsets.fromLTRB(
-        tokens.gapLg,
-        first ? tokens.gapXs : 1,
-        tokens.gapLg,
-        last ? tokens.gapXs : 1,
-      ),
-      padding: EdgeInsets.all(tokens.gapMd),
-      decoration: BoxDecoration(
-        color: fill,
-        borderRadius: connectedRowRadius(context, first: first, last: last),
-      ),
+      // The margin and padding of a dense flat [TrackCard] row, or the
+      // margin, fill and corners of a [TrackCardSegment] row.
+      margin: plain
+          ? EdgeInsets.symmetric(horizontal: tokens.gapXs, vertical: 2)
+          : EdgeInsets.fromLTRB(
+              tokens.gapLg,
+              first ? tokens.gapXs : 1,
+              tokens.gapLg,
+              last ? tokens.gapXs : 1,
+            ),
+      padding: plain
+          ? EdgeInsets.symmetric(
+              horizontal: tokens.gapMd,
+              vertical: tokens.gapSm,
+            )
+          : EdgeInsets.all(tokens.gapMd),
+      height: plain ? materialRowCoverSize + 2 * tokens.gapSm : null,
+      decoration: fill == null
+          ? null
+          : BoxDecoration(
+              color: fill,
+              borderRadius: connectedRowRadius(
+                context,
+                first: first,
+                last: last,
+              ),
+            ),
       child: ShimmerLoading(
         surface: fill,
         child: Row(
@@ -393,6 +416,7 @@ class _MaterialTrackSkeleton extends StatelessWidget {
             SizedBox(width: tokens.gapMd),
             Expanded(
               child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   FractionallySizedBox(
@@ -405,19 +429,30 @@ class _MaterialTrackSkeleton extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      Flexible(
-                        child: SkeletonBox(
-                          width: 80 + (index % 2) * 24,
-                          height: 13,
-                          borderRadius: 4,
+                  if (plain)
+                    SkeletonBox(
+                      width: 80 + (index % 2) * 40,
+                      height: 13,
+                      borderRadius: 4,
+                    )
+                  else
+                    Row(
+                      children: [
+                        Flexible(
+                          child: SkeletonBox(
+                            width: 80 + (index % 2) * 24,
+                            height: 13,
+                            borderRadius: 4,
+                          ),
                         ),
-                      ),
-                      const SizedBox(width: 8),
-                      const SkeletonBox(width: 38, height: 13, borderRadius: 6),
-                    ],
-                  ),
+                        const SizedBox(width: 8),
+                        const SkeletonBox(
+                          width: 38,
+                          height: 13,
+                          borderRadius: 6,
+                        ),
+                      ],
+                    ),
                 ],
               ),
             ),
@@ -1418,6 +1453,17 @@ class HomeSearchSkeleton extends StatelessWidget {
         ],
       );
     }
+    if (materialPhoneLayout(context)) {
+      // A phone's plain result rows: no fill, 72dp apart.
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _headerSkeleton(context, headerWidth),
+          for (var index = 0; index < itemCount; index++)
+            _PlainRowSkeleton(index: index, round: round),
+        ],
+      );
+    }
     final rows = List.generate(itemCount, (index) {
       return Padding(
         padding: EdgeInsets.symmetric(
@@ -1506,6 +1552,62 @@ class HomeSearchSkeleton extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+}
+
+/// One plain result row on a Material phone: a 52dp cover on the page
+/// margin and two text lines, with no fill and no trailing action.
+class _PlainRowSkeleton extends StatelessWidget {
+  const _PlainRowSkeleton({required this.index, required this.round});
+
+  final int index;
+  final bool round;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    return Container(
+      // The margin and padding of a dense flat [TrackCard] row.
+      margin: EdgeInsets.symmetric(horizontal: tokens.gapXs, vertical: 2),
+      padding: EdgeInsets.symmetric(
+        horizontal: tokens.gapMd,
+        vertical: tokens.gapSm,
+      ),
+      height: materialRowCoverSize + 2 * tokens.gapSm,
+      child: ShimmerLoading(
+        child: Row(
+          children: [
+            SkeletonBox(
+              width: materialRowCoverSize,
+              height: materialRowCoverSize,
+              borderRadius: round
+                  ? materialRowCoverSize / 2
+                  : materialRowCoverRadius,
+            ),
+            SizedBox(width: tokens.gapMd),
+            Expanded(
+              child: Column(
+                mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  SkeletonBox(
+                    width: 100 + (index % 3) * 40,
+                    height: 16,
+                    borderRadius: 4,
+                  ),
+                  const SizedBox(height: 8),
+                  SkeletonBox(
+                    width: 60 + (index % 2) * 25,
+                    height: 13,
+                    borderRadius: 4,
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

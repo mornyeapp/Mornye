@@ -44,17 +44,31 @@ class _CollectionEntry {
 
 /// Library page switcher on Material: primary tabs, since the pages are
 /// views of one collection rather than filters. Counts trail each label.
+/// A phone shows a scrolling row of pills instead ([pills]), bound to the
+/// same [TabController], which follows [pager] while it is swiped.
 class _LibraryPageTabs extends StatefulWidget {
   const _LibraryPageTabs({
     required this.tabs,
     required this.selectedIndex,
     required this.onSelected,
+    this.pills = false,
+    this.pager,
+    this.pillInset = 0,
   });
 
-  /// Label and item count per page; a null count is hidden.
+  /// Label and item count per page; a null count is hidden. Pills show no
+  /// counts: the count line under them names the number.
   final List<(String, int?)> tabs;
   final int selectedIndex;
   final ValueChanged<int> onSelected;
+  final bool pills;
+
+  /// The pages' pager, which the pills follow during a swipe.
+  final PageController? pager;
+
+  /// Start and end padding of the pill row, which itself reaches the
+  /// screen edges.
+  final double pillInset;
 
   @override
   State<_LibraryPageTabs> createState() => _LibraryPageTabsState();
@@ -67,11 +81,47 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
     initialIndex: widget.selectedIndex,
     vsync: this,
   );
+  late List<GlobalKey> _pillKeys = _newPillKeys();
+  final _pillScroll = ScrollController();
+  int _shownIndex = -1;
+
+  List<GlobalKey> _newPillKeys() => [
+    for (var i = 0; i < widget.tabs.length; i++) GlobalKey(),
+  ];
+
+  @override
+  void initState() {
+    super.initState();
+    _controller.addListener(_revealSelectedPill);
+    if (widget.pills) {
+      widget.pager?.addListener(_followPager);
+      _revealSelectedPill(animate: false);
+    }
+  }
 
   @override
   void didUpdateWidget(covariant _LibraryPageTabs oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.pager != widget.pager || oldWidget.pills != widget.pills) {
+      if (oldWidget.pills) oldWidget.pager?.removeListener(_followPager);
+      if (widget.pills) widget.pager?.addListener(_followPager);
+    }
+    if (oldWidget.tabs.length != widget.tabs.length) {
+      _pillKeys = _newPillKeys();
+    }
     if (widget.selectedIndex != _controller.index) {
+      final page = _pagerPage();
+      // A tapped pill's pager passes the pages between, each reported as
+      // selected, while the controller still moves; it moves on from there.
+      if (widget.pills &&
+          !_controller.indexIsChanging &&
+          page != null &&
+          (page - widget.selectedIndex).abs() < 1) {
+        // A swipe crossed into the page: the pills keep following it.
+        _controller.index = widget.selectedIndex;
+        _controller.offset = (page - widget.selectedIndex).clamp(-1.0, 1.0);
+        return;
+      }
       // The indicator moves to the selection on the default spatial
       // spring; reduced motion moves it at once.
       final motion = AppMotion.spatial(
@@ -89,12 +139,109 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
 
   @override
   void dispose() {
+    if (widget.pills) widget.pager?.removeListener(_followPager);
     _controller.dispose();
+    _pillScroll.dispose();
     super.dispose();
+  }
+
+  /// The pager's fractional page, or null while it has no single position.
+  double? _pagerPage() {
+    final pager = widget.pager;
+    if (pager == null || !pager.hasClients || pager.positions.length != 1) {
+      return null;
+    }
+    final position = pager.position;
+    if (!position.hasContentDimensions || !position.hasPixels) return null;
+    return pager.page;
+  }
+
+  /// Moves the selection between two pills as the pages slide, as a
+  /// [TabBarView] drives its tabs.
+  void _followPager() {
+    if (_controller.indexIsChanging) return;
+    final page = _pagerPage();
+    if (page == null) return;
+    final offset = page - _controller.index;
+    if (offset.abs() > 1) return;
+    _controller.offset = offset;
+  }
+
+  /// Scrolls the selected pill toward the middle of the row once the
+  /// selection changes, after the frame that lays it out.
+  void _revealSelectedPill({bool animate = true}) {
+    if (!widget.pills || _controller.index == _shownIndex) return;
+    _shownIndex = _controller.index;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted ||
+          !_pillScroll.hasClients ||
+          _shownIndex >= _pillKeys.length) {
+        return;
+      }
+      final pill = _pillKeys[_shownIndex].currentContext?.findRenderObject();
+      if (pill == null || !pill.attached) return;
+      final viewport = RenderAbstractViewport.maybeOf(pill);
+      if (viewport == null) return;
+      // Only the pill row scrolls, never the page around it.
+      final position = _pillScroll.position;
+      final target = viewport
+          .getOffsetToReveal(pill, 0.5)
+          .offset
+          .clamp(position.minScrollExtent, position.maxScrollExtent);
+      final motion = animate
+          ? AppMotion.spatial(
+              context,
+              const AppMotionSpec(Duration.zero, Curves.linear),
+            )
+          : const AppMotionSpec(Duration.zero, Curves.linear);
+      if (motion.duration == Duration.zero) {
+        position.jumpTo(target);
+      } else {
+        position.animateTo(
+          target,
+          duration: motion.duration,
+          curve: motion.curve,
+        );
+      }
+    });
+  }
+
+  Widget _buildPills(BuildContext context) {
+    final animation = _controller.animation!;
+    return SingleChildScrollView(
+      key: const ValueKey('library-page-pills'),
+      controller: _pillScroll,
+      scrollDirection: Axis.horizontal,
+      // Pills carry 4dp of their gap on each side.
+      padding: EdgeInsets.symmetric(horizontal: widget.pillInset - 4),
+      child: AnimatedBuilder(
+        animation: animation,
+        builder: (context, _) => Row(
+          children: [
+            for (final (index, (label, _)) in widget.tabs.indexed)
+              KeyedSubtree(
+                key: _pillKeys[index],
+                child: LibraryPill(
+                  key: ValueKey('library-page-pill-$index'),
+                  label: label,
+                  // 1 on the selected page, easing to 0 one page away.
+                  selection: (1 - (animation.value - index).abs()).clamp(
+                    0.0,
+                    1.0,
+                  ),
+                  selected: _controller.index == index,
+                  onTap: () => widget.onSelected(index),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
+    if (widget.pills) return _buildPills(context);
     // Inherits the tab's label color, so the count follows the selection.
     const countStyle = TextStyle(fontWeight: FontWeight.w400);
     return TabBar(

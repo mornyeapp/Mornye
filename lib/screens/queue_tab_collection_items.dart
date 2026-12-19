@@ -239,6 +239,9 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
     if (!grid) {
       return TrackCard(
+        style: materialPhoneLayout(context)
+            ? TrackCardStyle.flat
+            : TrackCardStyle.filled,
         onTap: onTap,
         onContextMenu: openMenu,
         leading: Hero(
@@ -377,7 +380,30 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required VoidCallback onTap,
     VoidCallback? onLongPress,
     ValueChanged<Offset>? onContextMenu,
+    Color? glyphColor,
   }) {
+    if (materialPhoneLayout(context)) {
+      return DesktopContextMenuRegion(
+        onContextMenu:
+            onContextMenu ??
+            (position) => _showOpenMenu(context, position, onTap),
+        child: _plainCollectionRow(
+          context,
+          cover:
+              coverWidget ??
+              _quietCollectionTile(
+                context,
+                icon ?? Icons.folder,
+                glyphColor ?? colorScheme.onSurfaceVariant,
+                materialRowCoverSize,
+              ),
+          title: title,
+          subtitle: subtitle,
+          onTap: onTap,
+          onLongPress: onLongPress,
+        ),
+      );
+    }
     final cover =
         coverWidget ??
         Container(
@@ -447,6 +473,70 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
           onContextMenu ??
           (position) => _showOpenMenu(context, position, onTap),
       child: card,
+    );
+  }
+
+  /// A collection row on a Material phone: straight on the page as a song
+  /// row, its cover on the page margin, with no chevron.
+  Widget _plainCollectionRow(
+    BuildContext context, {
+    required Widget cover,
+    required String title,
+    required String subtitle,
+    required VoidCallback onTap,
+    VoidCallback? onLongPress,
+  }) {
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    return Padding(
+      padding: EdgeInsets.symmetric(horizontal: tokens.gapXs, vertical: 2),
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: tokens.borderRadiusCover,
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.gapMd,
+            vertical: tokens.gapSm,
+          ),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(materialRowCoverRadius),
+                child: SizedBox.square(
+                  dimension: materialRowCoverSize,
+                  child: cover,
+                ),
+              ),
+              SizedBox(width: tokens.gapMd),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w500,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      subtitle,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
@@ -540,9 +630,17 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     required VoidCallback onTap,
     VoidCallback? onLongPress,
     ValueChanged<Offset>? onContextMenu,
+    Color? glyphColor,
   }) {
     final cover =
         coverWidget ??
+        (materialPhoneLayout(context)
+            ? _quietCollectionTile(
+                context,
+                icon ?? Icons.folder,
+                glyphColor ?? colorScheme.onSurfaceVariant,
+              )
+            : null) ??
         Container(
           decoration: BoxDecoration(
             color: context.isMornye
@@ -575,6 +673,30 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     );
   }
 
+  /// A phone's neutral tile keeps a built-in collection's identity in its
+  /// glyph alone, in a scheme role.
+  Color _specialGlyphColor(ColorScheme colors, _CollectionEntryType type) =>
+      switch (type) {
+        _CollectionEntryType.loved => colors.primary,
+        _CollectionEntryType.wishlist => colors.tertiary,
+        _ => colors.error,
+      };
+
+  /// A Material phone's tile for a collection without artwork: the quiet
+  /// fill, with only the glyph in [glyphColor].
+  Widget _quietCollectionTile(
+    BuildContext context,
+    IconData icon,
+    Color glyphColor, [
+    double? size,
+  ]) => Container(
+    width: size,
+    height: size,
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    alignment: Alignment.center,
+    child: AppIcon(icon, color: glyphColor, size: size == null ? 40 : size / 2),
+  );
+
   Widget _buildCollectionGridCell({
     required BuildContext context,
     required ColorScheme colorScheme,
@@ -587,6 +709,16 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     // A computer captions the tile as the album grid: two 13 pt lines.
     final desktop = context.isMornye && isDesktopPlatform;
     final dark = colorScheme.brightness == Brightness.dark;
+    if (materialPhoneLayout(context)) {
+      return _phoneCollectionCell(
+        context,
+        cover: cover,
+        title: title,
+        countLabel: countLabel,
+        onTap: onTap,
+        onLongPress: onLongPress,
+      );
+    }
     return Semantics(
       button: true,
       // Reads the count as the card shows it: tracks or artists.
@@ -642,6 +774,60 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                   : Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: colorScheme.onSurfaceVariant,
                     ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// A playlist tile on a Material phone, captioned as the album cells: a
+  /// square cover, the name and its count.
+  Widget _phoneCollectionCell(
+    BuildContext context, {
+    required Widget cover,
+    required String title,
+    required String countLabel,
+    required VoidCallback onTap,
+    VoidCallback? onLongPress,
+  }) {
+    final theme = Theme.of(context);
+    return Semantics(
+      button: true,
+      label: context.l10n.a11yOpenTitleDetails(title, countLabel),
+      excludeSemantics: true,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      child: GestureDetector(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            AspectRatio(
+              aspectRatio: 1,
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(materialTileCoverRadius),
+                child: cover,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodyMedium?.copyWith(
+                fontWeight: FontWeight.w600,
+                color: theme.colorScheme.onSurface,
+              ),
+            ),
+            Text(
+              countLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
             ),
           ],
         ),
@@ -771,6 +957,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         colorScheme: colorScheme,
         icon: icon,
         iconBgColor: color,
+        glyphColor: _specialGlyphColor(colorScheme, entry.type),
         title: title,
         countLabel: entry.type == _CollectionEntryType.favoriteArtists
             ? context.l10n.collectionArtistCount(count)
@@ -813,7 +1000,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                       color: isSelected
                           ? colorScheme.primary.withValues(alpha: 0.3)
                           : Colors.transparent,
-                      borderRadius: BorderRadius.circular(8),
+                      borderRadius: BorderRadius.circular(
+                        materialPhoneLayout(context)
+                            ? materialTileCoverRadius
+                            : 8,
+                      ),
                     ),
                   ),
                 ),
@@ -858,6 +1049,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
         colorScheme: colorScheme,
         icon: icon,
         iconBgColor: color,
+        glyphColor: _specialGlyphColor(colorScheme, entry.type),
         title: title,
         subtitle: '${context.l10n.collectionFoldersTitle} • $countText',
         onTap: onTap,
@@ -903,7 +1095,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                 context,
                 playlist,
                 colorScheme,
-                56,
+                materialPhoneLayout(context) ? materialRowCoverSize : 56,
               ),
               title: playlist.name,
               subtitle: context.l10n.collectionPlaylistTracks(

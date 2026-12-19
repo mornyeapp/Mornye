@@ -1,4 +1,6 @@
 import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/rendering.dart'
+    show SliverConstraints, SliverGridLayout, SliverGridRegularTileLayout;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -14,6 +16,11 @@ class AnimatedLibrarySliverGrid extends StatefulWidget {
   final double? minExtent;
   final double? maxExtent;
 
+  /// When set, each cell is a square cover plus this much height for its
+  /// caption, in place of [childAspectRatio], so captions fit at any text
+  /// size without spare room under them.
+  final double? captionExtent;
+
   const AnimatedLibrarySliverGrid({
     super.key,
     required this.maxCrossAxisExtent,
@@ -25,6 +32,7 @@ class AnimatedLibrarySliverGrid extends StatefulWidget {
     this.extentScale = 1,
     this.minExtent,
     this.maxExtent,
+    this.captionExtent,
   });
 
   @override
@@ -116,12 +124,54 @@ class _AnimatedLibrarySliverGridState extends State<AnimatedLibrarySliverGrid>
   }
 
   Widget _grid(double extent) => SliverGrid(
-    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-      maxCrossAxisExtent: extent,
-      mainAxisSpacing: widget.mainAxisSpacing,
-      crossAxisSpacing: widget.crossAxisSpacing,
-      childAspectRatio: widget.childAspectRatio,
-    ),
+    gridDelegate: switch (widget.captionExtent) {
+      final caption? => _CoverCaptionGridDelegate(
+        maxCrossAxisExtent: extent,
+        mainAxisSpacing: widget.mainAxisSpacing,
+        crossAxisSpacing: widget.crossAxisSpacing,
+        captionExtent: caption,
+      ),
+      null => SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: extent,
+        mainAxisSpacing: widget.mainAxisSpacing,
+        crossAxisSpacing: widget.crossAxisSpacing,
+        childAspectRatio: widget.childAspectRatio,
+      ),
+    },
     delegate: widget.delegate,
   );
+}
+
+/// Columns as [SliverGridDelegateWithMaxCrossAxisExtent] lays them out, each
+/// cell as tall as it is wide plus [captionExtent].
+class _CoverCaptionGridDelegate
+    extends SliverGridDelegateWithMaxCrossAxisExtent {
+  const _CoverCaptionGridDelegate({
+    required super.maxCrossAxisExtent,
+    required super.mainAxisSpacing,
+    required super.crossAxisSpacing,
+    required this.captionExtent,
+  });
+
+  final double captionExtent;
+
+  @override
+  SliverGridLayout getLayout(SliverConstraints constraints) {
+    final columns = super.getLayout(constraints) as SliverGridRegularTileLayout;
+    final height = columns.childCrossAxisExtent + captionExtent;
+    return SliverGridRegularTileLayout(
+      crossAxisCount: columns.crossAxisCount,
+      mainAxisStride: height + mainAxisSpacing,
+      crossAxisStride: columns.crossAxisStride,
+      childMainAxisExtent: height,
+      childCrossAxisExtent: columns.childCrossAxisExtent,
+      reverseCrossAxis: columns.reverseCrossAxis,
+    );
+  }
+
+  @override
+  bool shouldRelayout(SliverGridDelegateWithMaxCrossAxisExtent oldDelegate) =>
+      super.shouldRelayout(oldDelegate) ||
+      oldDelegate is! _CoverCaptionGridDelegate ||
+      oldDelegate.captionExtent != captionExtent;
 }

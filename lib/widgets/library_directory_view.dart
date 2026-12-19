@@ -981,9 +981,21 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   }
 
   Widget _folderRow(LibraryDirectory parent, LibraryDirectory folder) {
+    // A phone's rows match the Library's songs, with no chevron.
+    final plain = materialPhoneLayout(context);
     return TrackCard(
       style: collectionTrackCardStyle(context),
-      leading: _FolderArtwork(folder: folder),
+      dense: plain,
+      leadingRadius: plain
+          ? BorderRadius.circular(materialRowCoverRadius)
+          : null,
+      leading: plain
+          ? _FolderArtwork(
+              folder: folder,
+              size: materialRowCoverSize,
+              radius: materialRowCoverRadius,
+            )
+          : _FolderArtwork(folder: folder),
       leadingArtwork: folder.cover != null,
       // Top-level entries of several volumes read as their paths.
       title: parent.key.isEmpty ? folder.path : folder.name,
@@ -992,7 +1004,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: const AppIcon.adaptive(Icons.chevron_right),
+      trailing: plain ? null : const AppIcon.adaptive(Icons.chevron_right),
       onTap: isSelectionMode ? null : () => _openFolder(folder),
       onContextMenu: (position) => _showFolderMenu(folder, position),
     );
@@ -1018,9 +1030,17 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
                   .togglePlayPause(playback.isPlaying)
             : () => _play(items, start: item);
         void openDetails() => _openDetails(item);
+        final plain = materialPhoneLayout(context);
         return TrackCard(
           style: collectionTrackCardStyle(context),
-          leading: _SongArtwork(item: item, size: context.tokens.coverList),
+          dense: plain,
+          leadingRadius: plain
+              ? BorderRadius.circular(materialRowCoverRadius)
+              : null,
+          leading: _SongArtwork(
+            item: item,
+            size: plain ? materialRowCoverSize : context.tokens.coverList,
+          ),
           leadingArtwork: true,
           title: item.trackName,
           subtitle: Text(
@@ -1493,7 +1513,13 @@ class _SongArtwork extends StatelessWidget {
           );
     final local = item.localItem;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(size > 40 ? 8 : 4),
+      borderRadius: BorderRadius.circular(
+        size == materialRowCoverSize && materialPhoneLayout(context)
+            ? materialRowCoverRadius
+            : size > 40
+            ? 8
+            : 4,
+      ),
       child: SizedBox.square(
         dimension: size,
         child: TrackArtworkThumbnail(

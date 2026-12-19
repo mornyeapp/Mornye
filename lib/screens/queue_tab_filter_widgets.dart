@@ -26,8 +26,11 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     List<Widget> actions,
   ) {
     final edge = 16 + wideListInset(context);
+    // A phone's 48dp plain icons end where the rows' play buttons end; the
+    // row keeps the 60dp of the button group it replaces.
+    final phone = materialPhoneLayout(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
+      padding: EdgeInsets.fromLTRB(edge, 8, edge, phone ? 4 : 8),
       child: Row(
         children: [
           Text(
@@ -47,6 +50,20 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         ],
       ),
     );
+  }
+
+  /// Room under a phone grid cell's square cover: the 8dp gap, a
+  /// `bodyMedium` title, a `bodySmall` line and 4dp to spare.
+  double? _phoneGridCaption(BuildContext context) {
+    if (!materialPhoneLayout(context)) return null;
+    final text = Theme.of(context).textTheme;
+    final scaler = MediaQuery.textScalerOf(context);
+    double line(TextStyle? style) {
+      final size = style?.fontSize ?? 14;
+      return scaler.scale(size) * (style?.height ?? 1.4);
+    }
+
+    return 8 + line(text.bodyMedium) + line(text.bodySmall) + 4;
   }
 
   DownloadHistoryItem? _lookupCompletionBridgeHistory(
@@ -505,8 +522,13 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       final item = filteredUnifiedItems[index];
       final measure = PinnedSectionSliverList.measurementsOf(rowContext);
       if (!_isSelectionMode && measure != null) {
+        // The geometry of _buildUnifiedLibraryItem's row.
+        final plain = materialPhoneLayout(context);
         return TrackCard.measureLibraryRow(
           title: item.trackName,
+          style: plain ? TrackCardStyle.flat : TrackCardStyle.filled,
+          dense: plain,
+          leadingSize: plain ? materialRowCoverSize : null,
           subtitle: _librarySongSubtitle(
             context,
             item,
@@ -693,9 +715,12 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               extentScale: 1.45,
               minExtent: 150,
               maxExtent: 300,
-              mainAxisSpacing: 12,
+              // A phone's square covers leave the air between rows to the
+              // spacing.
+              mainAxisSpacing: materialPhoneLayout(context) ? 20 : 12,
               crossAxisSpacing: 12,
               childAspectRatio: 0.72,
+              captionExtent: _phoneGridCaption(context),
               delegate: SliverChildBuilderDelegate((context, index) {
                 return switch (orderedAlbums[index]) {
                   final _GroupedAlbum album => KeyedSubtree(
@@ -746,15 +771,21 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                   maintainSize: true,
                   maintainAnimation: true,
                   maintainState: true,
-                  child: ExpressiveButton(
-                    text: true,
-                    onPressed: () => _showCreatePlaylistDialog(context),
-                    icon: const Icon(Icons.add, size: 20),
-                    style: TextButton.styleFrom(
-                      visualDensity: VisualDensity.compact,
-                    ),
-                    child: Text(context.l10n.collectionCreatePlaylist),
-                  ),
+                  child: materialPhoneLayout(context)
+                      ? AppIconButton(
+                          tooltip: context.l10n.collectionCreatePlaylist,
+                          onPressed: () => _showCreatePlaylistDialog(context),
+                          icon: const AppIcon(Icons.add),
+                        )
+                      : ExpressiveButton(
+                          text: true,
+                          onPressed: () => _showCreatePlaylistDialog(context),
+                          icon: const Icon(Icons.add, size: 20),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          child: Text(context.l10n.collectionCreatePlaylist),
+                        ),
                 ),
               ],
             ),
@@ -767,9 +798,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               extentScale: 1.45,
               minExtent: 150,
               maxExtent: 300,
-              mainAxisSpacing: 12,
+              mainAxisSpacing: materialPhoneLayout(context) ? 20 : 12,
               crossAxisSpacing: 12,
               childAspectRatio: 0.72,
+              captionExtent: _phoneGridCaption(context),
               delegate: SliverChildBuilderDelegate(
                 playlistGridCell,
                 childCount: gridCount,
@@ -1364,81 +1396,142 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         ),
         child: GestureDetector(
           onTap: onTap,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Expanded(
-                child: Stack(
+          child: materialPhoneLayout(context)
+              ? _phoneAlbumCell(
+                  context,
+                  albumName: albumName,
+                  artistName: artistName,
+                  coverUrl: coverUrl,
+                  completeness: completeness,
+                  cover: coverWidget ?? _albumPlaceholder(colorScheme),
+                )
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ClipRRect(
-                      borderRadius: BorderRadius.circular(12),
-                      child: coverWidget ?? _albumPlaceholder(colorScheme),
-                    ),
-                    PositionedDirectional(
-                      end: 8,
-                      bottom: 8,
-                      child: Tooltip(
-                        message:
-                            completenessLabel ??
-                            context.l10n.tracksCount(trackCount),
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 8,
-                            vertical: 4,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colorScheme.surfaceContainerHighest,
+                    Expanded(
+                      child: Stack(
+                        children: [
+                          ClipRRect(
                             borderRadius: BorderRadius.circular(12),
+                            child:
+                                coverWidget ?? _albumPlaceholder(colorScheme),
                           ),
-                          child: Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              AppIcon(
-                                badgeIcon,
-                                size: 12,
-                                color: colorScheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(width: 4),
-                              Text(
-                                completeness?.badge ?? '$trackCount',
-                                style: TextStyle(
-                                  color: colorScheme.onSurfaceVariant,
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
+                          PositionedDirectional(
+                            end: 8,
+                            bottom: 8,
+                            child: Tooltip(
+                              message:
+                                  completenessLabel ??
+                                  context.l10n.tracksCount(trackCount),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 4,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: colorScheme.surfaceContainerHighest,
+                                  borderRadius: BorderRadius.circular(12),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AppIcon(
+                                      badgeIcon,
+                                      size: 12,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Text(
+                                      completeness?.badge ?? '$trackCount',
+                                      style: TextStyle(
+                                        color: colorScheme.onSurfaceVariant,
+                                        fontSize: 12,
+                                        fontWeight: FontWeight.bold,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                            ],
+                            ),
                           ),
-                        ),
+                          DesktopHoverPlayButton(
+                            tooltip: context.l10n.tooltipPlay,
+                            onPlay: onPlay,
+                          ),
+                        ],
                       ),
                     ),
-                    DesktopHoverPlayButton(
-                      tooltip: context.l10n.tooltipPlay,
-                      onPlay: onPlay,
+                    const SizedBox(height: 8),
+                    Text(
+                      albumName,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    ClickableArtistName(
+                      artistName: artistName,
+                      coverUrl: coverUrl,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
                   ],
                 ),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                albumName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(
-                  context,
-                ).textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-              ),
-              ClickableArtistName(
-                artistName: artistName,
-                coverUrl: coverUrl,
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ],
-          ),
         ),
       ),
+    );
+  }
+
+  /// An album cell on a Material phone: a square cover with no overlay, the
+  /// title and the artist under it. An album checked for missing songs adds
+  /// its count after the artist.
+  Widget _phoneAlbumCell(
+    BuildContext context, {
+    required String albumName,
+    required String artistName,
+    required String? coverUrl,
+    required AlbumCompleteness? completeness,
+    required Widget cover,
+  }) {
+    final theme = Theme.of(context);
+    final supporting = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        AspectRatio(
+          aspectRatio: 1,
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(materialTileCoverRadius),
+            child: SizedBox.expand(child: cover),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          albumName,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyMedium?.copyWith(
+            fontWeight: FontWeight.w600,
+          ),
+        ),
+        Row(
+          children: [
+            Flexible(
+              child: ClickableArtistName(
+                artistName: artistName,
+                coverUrl: coverUrl,
+                style: supporting,
+              ),
+            ),
+            if (completeness != null)
+              Text(' · ${completeness.badge}', style: supporting),
+          ],
+        ),
+      ],
     );
   }
 

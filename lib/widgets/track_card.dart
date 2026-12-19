@@ -6,6 +6,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
@@ -27,6 +28,23 @@ enum TrackCardStyle {
 /// mix): flat in both styles, so the rows sit straight on the page.
 TrackCardStyle collectionTrackCardStyle(BuildContext context) =>
     TrackCardStyle.flat;
+
+/// Whether the Material phone layout applies: plain rows on the page, page
+/// pills and quiet tools. Mornye, computers and tablets (shortest side 600
+/// or more) keep their own layout.
+bool materialPhoneLayout(BuildContext context) =>
+    !context.isMornye &&
+    !isDesktopPlatform &&
+    MediaQuery.sizeOf(context).shortestSide < 600;
+
+/// Side of a song row's cover on a Material phone.
+const double materialRowCoverSize = 52;
+
+/// Corner radius of that cover.
+const double materialRowCoverRadius = 10;
+
+/// Corner radius of a grid tile's cover on a Material phone.
+const double materialTileCoverRadius = 16;
 
 /// Whether an album's song row leaves [artist] out: Mornye names the
 /// album's own artist once, in the header, and keeps such rows to one line.
@@ -139,6 +157,8 @@ class TrackCard extends StatelessWidget {
     this.leadingArtwork = false,
     this.leadingWidth,
     this.queueSwipe,
+    this.dense = false,
+    this.leadingRadius,
   });
 
   /// Track number, cover art, or anything else that identifies the row.
@@ -208,9 +228,48 @@ class TrackCard extends StatelessWidget {
   /// where the menu has none. Selection mode turns it off.
   final QueueSwipeActions? queueSwipe;
 
+  /// A flat row 8dp above and below its content instead of 12: the plain
+  /// Library rows of a Material phone.
+  final bool dense;
+
+  /// Corners of a square [leading] artwork, which the current row rounds
+  /// toward a circle. Defaults to the thumbnail radius.
+  final BorderRadius? leadingRadius;
+
   static EdgeInsets _filledMargin(BuildContext context, AppTokens tokens) =>
       TrackCardSegment.marginOf(context) ??
       EdgeInsets.symmetric(horizontal: tokens.gapLg, vertical: tokens.gapXs);
+
+  /// Flat Material rows keep their content on the 16dp page margin, so the
+  /// current or selected fill reaches 12dp past it on either side.
+  static EdgeInsets _flatMargin(BuildContext context, AppTokens tokens) =>
+      EdgeInsets.symmetric(
+        horizontal: context.isMornye ? tokens.gapSm : tokens.gapXs,
+        vertical: 2,
+      );
+
+  static EdgeInsetsDirectional _contentPadding(
+    BuildContext context,
+    AppTokens tokens,
+    TrackCardStyle style, {
+    required bool singleLine,
+    required bool dense,
+  }) {
+    if (style == TrackCardStyle.filled) {
+      return EdgeInsetsDirectional.all(tokens.gapMd);
+    }
+    final vertical = singleLine
+        ? 0.0
+        : dense
+        ? tokens.gapSm
+        : tokens.gapMd;
+    return EdgeInsetsDirectional.fromSTEB(
+      tokens.gapMd,
+      vertical,
+      context.isMornye ? 6 : tokens.gapMd,
+      vertical,
+    );
+  }
 
   static const _subtitleGap = SizedBox(height: 2);
 
@@ -229,28 +288,42 @@ class TrackCard extends StatelessWidget {
     ),
   );
 
-  /// Measures a filled Library row that will be discarded during layout.
-  /// Keep the actual text and its available width, without mounting a card,
-  /// artwork, controls or a player subscription for every skipped song.
+  /// Measures a Library row that will be discarded during layout. Keep the
+  /// actual text and its available width, without mounting a card, artwork,
+  /// controls or a player subscription for every skipped song. Pass the
+  /// row's own [style], [dense] and [leadingSize] (default the list cover).
   static Widget measureLibraryRow({
     required String title,
     required Widget subtitle,
+    TrackCardStyle style = TrackCardStyle.filled,
+    bool dense = false,
+    double? leadingSize,
   }) => Builder(
     builder: (context) {
       final tokens = context.tokens;
-      final margin = _filledMargin(context, tokens);
-      final cover = tokens.coverList;
+      final margin = style == TrackCardStyle.filled
+          ? _filledMargin(context, tokens)
+          : _flatMargin(context, tokens);
+      final padding = _contentPadding(
+        context,
+        tokens,
+        style,
+        singleLine: false,
+        dense: dense,
+      );
+      final cover = leadingSize ?? tokens.coverList;
       final button = tokens.minTouchTarget;
-      final padding = tokens.gapMd;
       final divider = context.isMornye
           ? DividerTheme.of(context).space ?? 16
           : 0.0;
       return Padding(
+        // Only the sum across matters for the text width, so the
+        // directional insets need not be resolved.
         padding: EdgeInsets.fromLTRB(
-          margin.left + padding + cover + tokens.gapMd,
-          margin.top + padding,
-          margin.right + padding + button + tokens.gapSm,
-          margin.bottom + padding + divider,
+          margin.left + padding.start + cover + tokens.gapMd,
+          margin.top + padding.top,
+          margin.right + padding.end + button + tokens.gapSm,
+          margin.bottom + padding.bottom + divider,
         ),
         child: ConstrainedBox(
           constraints: BoxConstraints(
@@ -292,22 +365,23 @@ class TrackCard extends StatelessWidget {
         (filled ? TrackCardSegment.radiusOf(context) : null) ??
         tokens.borderRadiusCover;
     // The two styles carry their own outer margin so no call site has to
-    // repeat it: flat rows sit tight inside a Mornye list and at the page
-    // margin in Material, filled cards get the Material list margin.
+    // repeat it: flat rows sit tight inside a Mornye list and keep their
+    // content on the page margin in Material, filled cards get the Material
+    // list margin.
     final cardMargin =
         margin ??
         (filled
             ? _filledMargin(context, tokens)
-            : EdgeInsets.symmetric(
-                horizontal: material ? tokens.gapLg : tokens.gapSm,
-                vertical: 2,
-              ));
+            : _flatMargin(context, tokens));
     // A Mornye row of one line is as tall as its trailing control.
     final singleLine = !material && subtitle == null;
-    final flatInset = singleLine ? 0.0 : tokens.gapMd;
-    final contentPadding = style == TrackCardStyle.flat
-        ? EdgeInsetsDirectional.fromSTEB(tokens.gapMd, flatInset, 6, flatInset)
-        : EdgeInsetsDirectional.all(tokens.gapMd);
+    final contentPadding = _contentPadding(
+      context,
+      tokens,
+      style,
+      singleLine: singleLine,
+      dense: dense,
+    );
 
     // Material selection and the current track use solid roles. A selected
     // current row keeps the selection fill and shows its state through the
@@ -386,7 +460,7 @@ class TrackCard extends StatelessWidget {
         ? morph(
             leading,
             from: RoundedRectangleBorder(
-              borderRadius: tokens.borderRadiusThumb,
+              borderRadius: leadingRadius ?? tokens.borderRadiusThumb,
             ),
             to: const CircleBorder(),
           )

@@ -50,7 +50,8 @@ import 'package:mornye/widgets/library_playlist_drag_source.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/create_playlist_sheet.dart';
 import 'package:mornye/widgets/tool_button_group.dart';
-import 'package:flutter/rendering.dart' show RenderSliver;
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, RenderSliver;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart' show DateFormat;
@@ -1303,6 +1304,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         widget.librarySection != null &&
         !songsTable;
     final listInset = wideListInset(context);
+    final phonePills = materialPhoneLayout(context);
     if (!searchingLibrary) {
       _scheduleBlankLibraryRepair(
         hasQueueItems: hasQueueItems,
@@ -1441,14 +1443,20 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                 // must stay reachable before any songs are downloaded or scanned.
                 if (!searchingLibrary && widget.librarySection == null)
                   SliverToBoxAdapter(
+                    // A phone's pills scroll out to the screen edges.
                     child: Padding(
-                      padding: EdgeInsets.fromLTRB(
-                        16 + listInset,
-                        12,
-                        16 + listInset,
-                        4,
-                      ),
+                      padding: phonePills
+                          ? const EdgeInsets.only(top: 8)
+                          : EdgeInsets.fromLTRB(
+                              16 + listInset,
+                              12,
+                              16 + listInset,
+                              4,
+                            ),
                       child: _LibraryPageTabs(
+                        pills: phonePills,
+                        pager: _filterPageController,
+                        pillInset: 16 + listInset,
                         selectedIndex: _pageIndexFor(historyFilterMode),
                         onSelected: _animateToFilterPage,
                         tabs: [

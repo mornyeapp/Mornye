@@ -131,6 +131,10 @@ extension _QueueTabItemWidgets on _QueueTabState {
         child: context.isMornye && isDesktopPlatform
             ? _buildDesktopQueueRow(context, item, colorScheme)
             : TrackCard(
+                // A phone's queue sits on the page as the songs under it.
+                style: materialPhoneLayout(context)
+                    ? TrackCardStyle.flat
+                    : TrackCardStyle.filled,
                 onTap: isCompleted
                     ? songRowTap(
                         ref,
@@ -995,6 +999,21 @@ extension _QueueTabItemWidgets on _QueueTabState {
   }
 
   Widget _buildFilterButton(BuildContext context) {
+    if (materialPhoneLayout(context)) {
+      // A plain icon on a phone; the badge counts the active filters.
+      return GestureDetector(
+        onLongPress: _activeFilterCount > 0 ? _resetFilters : null,
+        child: AppIconButton(
+          tooltip: context.l10n.libraryFilterTitle,
+          onPressed: () => _showFilterSheet(context),
+          icon: Badge(
+            isLabelVisible: _activeFilterCount > 0,
+            label: Text('$_activeFilterCount'),
+            child: const AppIcon(Icons.filter_list),
+          ),
+        ),
+      );
+    }
     return GestureDetector(
       onLongPress: _activeFilterCount > 0 ? _resetFilters : null,
       child: ExpressiveButton(
@@ -1017,6 +1036,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     UnifiedLibraryItem item,
     ColorScheme colorScheme, [
     double? size,
+    double radius = 8,
   ]) {
     final isDownloaded = item.source == LibraryItemSource.downloaded;
     // Grid badges line up with the card's other corner overlays.
@@ -1027,7 +1047,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       artist: item.artistName,
       album: item.albumName,
       size: size,
-      radius: size == null ? 0 : 8,
+      radius: size == null ? 0 : radius,
       child: child,
     );
 
@@ -1044,6 +1064,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
               colorScheme,
               isDownloaded,
               size,
+              radius,
             ),
           ),
         ),
@@ -1054,7 +1075,13 @@ extension _QueueTabItemWidgets on _QueueTabState {
       item: item,
       inset: badgeInset,
       child: artwork(
-        _buildUnifiedCoverImageInner(item, colorScheme, isDownloaded, size),
+        _buildUnifiedCoverImageInner(
+          item,
+          colorScheme,
+          isDownloaded,
+          size,
+          radius,
+        ),
       ),
     );
   }
@@ -1064,7 +1091,9 @@ extension _QueueTabItemWidgets on _QueueTabState {
     ColorScheme colorScheme,
     bool isDownloaded, [
     double? size,
+    double radius = 8,
   ]) {
+    final corners = BorderRadius.circular(radius);
     final cacheSize = size != null ? (size * 2).toInt() : 200;
     final iconSize = size != null ? size * 0.4 : 32.0;
 
@@ -1076,7 +1105,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         final recovered = _resolveDownloadedEmbeddedCoverPath(item.filePath);
         if (recovered != null) {
           return ClipRRect(
-            borderRadius: BorderRadius.circular(8),
+            borderRadius: corners,
             child: Image.file(
               File(recovered),
               width: size,
@@ -1099,10 +1128,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         width: size,
         height: size,
         decoration: size != null
-            ? BoxDecoration(
-                color: bgColor,
-                borderRadius: BorderRadius.circular(8),
-              )
+            ? BoxDecoration(color: bgColor, borderRadius: corners)
             : null,
         color: size != null ? null : bgColor,
         child: Center(
@@ -1145,7 +1171,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       );
       if (embeddedCoverPath != null) {
         return ClipRRect(
-          borderRadius: BorderRadius.circular(8),
+          borderRadius: corners,
           child: Image.file(
             File(embeddedCoverPath),
             width: size,
@@ -1176,7 +1202,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         width: size,
         height: size,
         memCacheWidth: cacheSize,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: corners,
         placeholder: (context, url) => buildPlaceholder(),
         errorWidget: (context, url, error) => buildPlaceholder(),
       );
@@ -1184,7 +1210,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
 
     if (item.localCoverPath != null && item.localCoverPath!.isNotEmpty) {
       return ClipRRect(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: corners,
         child: Image.file(
           File(item.localCoverPath!),
           width: size,
@@ -1203,10 +1229,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
     if (size != null) {
       return buildPlaceholder();
     }
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(8),
-      child: buildPlaceholder(),
-    );
+    return ClipRRect(borderRadius: corners, child: buildPlaceholder());
   }
 
   /// A tap on a library song outside selection mode: opens its metadata, or
@@ -1518,6 +1541,18 @@ extension _QueueTabItemWidgets on _QueueTabState {
       builder: (context) {
         final textColor = DefaultTextStyle.of(context).style.color;
         final status = offlineAvailabilityLabel(context, item);
+        if (materialPhoneLayout(context)) {
+          return _plainLibrarySongSubtitle(
+            context,
+            item,
+            textColor: textColor,
+            details: [
+              if (quality != null && quality.isNotEmpty) quality,
+              ?status,
+            ].join(' · '),
+            measure: measure,
+          );
+        }
         // Artist lookups use the user's search provider, independent of the
         // history service the audio was downloaded from.
         Widget artist() => ClickableArtistName(
@@ -1593,6 +1628,46 @@ extension _QueueTabItemWidgets on _QueueTabState {
     );
   }
 
+  /// The one supporting line of a Material phone's song row: the artist,
+  /// then [details] (quality, status) as plain text after a middle dot. The
+  /// month headers already carry the date.
+  Widget _plainLibrarySongSubtitle(
+    BuildContext context,
+    UnifiedLibraryItem item, {
+    required Color? textColor,
+    required String details,
+    PinnedRowMeasurements? measure,
+  }) {
+    final style = Theme.of(
+      context,
+    ).textTheme.bodyMedium?.copyWith(color: textColor);
+    Widget line() => LayoutBuilder(
+      builder: (context, constraints) => Row(
+        children: [
+          Flexible(
+            child: ClickableArtistName(
+              artistName: item.artistName,
+              coverUrl: item.coverUrl,
+              style: style,
+            ),
+          ),
+          if (details.isNotEmpty)
+            // The artist keeps at least half the line.
+            ConstrainedBox(
+              constraints: BoxConstraints(maxWidth: constraints.maxWidth / 2),
+              child: Text(
+                ' · $details',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: style,
+              ),
+            ),
+        ],
+      ),
+    );
+    return measure?.reuse((item.artistName, details), line) ?? line();
+  }
+
   Widget _buildUnifiedLibraryItem(
     BuildContext context,
     UnifiedLibraryItem item,
@@ -1618,14 +1693,23 @@ extension _QueueTabItemWidgets on _QueueTabState {
       localNavigationIndex: localNavigationIndex,
     );
     final playbackKey = _libraryPlaybackKey(item);
+    // A Material phone draws the row plain on the page.
+    final plain = materialPhoneLayout(context);
     final leading = Hero(
       tag: 'cover_lib_${item.id}',
       transitionOnUserGestures: heroFollowsBackSwipe(context),
-      child: _buildUnifiedCoverImage(
-        item,
-        colorScheme,
-        context.tokens.coverList,
-      ),
+      child: plain
+          ? _buildUnifiedCoverImage(
+              item,
+              colorScheme,
+              materialRowCoverSize,
+              materialRowCoverRadius,
+            )
+          : _buildUnifiedCoverImage(
+              item,
+              colorScheme,
+              context.tokens.coverList,
+            ),
     );
     final subtitle = _librarySongSubtitle(context, item, colorScheme);
     void play() => _playLibraryItem(item, libraryItems);
@@ -1653,13 +1737,20 @@ extension _QueueTabItemWidgets on _QueueTabState {
             onOpenDetails: open,
           );
         }
+        final missing = AppIcon(
+          Icons.error_outline,
+          color: colorScheme.error,
+          size: 20,
+        );
         return Tooltip(
           message: context.l10n.queueDownloadedFileMissing,
-          child: AppIcon(
-            Icons.error_outline,
-            color: colorScheme.error,
-            size: 20,
-          ),
+          // In line with the play controls of the other rows.
+          child: plain
+              ? SizedBox.square(
+                  dimension: context.tokens.minTouchTarget,
+                  child: Center(child: missing),
+                )
+              : missing,
         );
       },
     );
@@ -1668,6 +1759,11 @@ extension _QueueTabItemWidgets on _QueueTabState {
       bool playing = false,
       QueueSwipeActions? swipe,
     }) => TrackCard(
+      style: plain ? TrackCardStyle.flat : TrackCardStyle.filled,
+      dense: plain,
+      leadingRadius: plain
+          ? BorderRadius.circular(materialRowCoverRadius)
+          : null,
       isSelectionMode: _isSelectionMode,
       isSelected: isSelected,
       isCurrent: current,
