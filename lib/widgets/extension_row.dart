@@ -153,6 +153,10 @@ class ExtensionRow extends StatelessWidget {
       ],
     );
 
+    // A Material phone keeps the 20 dp edge of the settings rows around it.
+    final edge = desktop || materialPhoneLayout(context)
+        ? tokens.rowPaddingH
+        : tokens.gapLg;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -160,7 +164,7 @@ class ExtensionRow extends StatelessWidget {
           onTap: onTap,
           child: Padding(
             padding: EdgeInsets.symmetric(
-              horizontal: desktop ? tokens.rowPaddingH : tokens.gapLg,
+              horizontal: edge,
               vertical: desktop ? tokens.rowPaddingV : tokens.gapMd,
             ),
             child: trailing == null || trailingWidth == null
@@ -186,12 +190,10 @@ class ExtensionRow extends StatelessWidget {
           Divider(
             height: 1,
             thickness: 1,
-            indent: desktop
-                ? tokens.rowPaddingH
-                : avatar == null
-                ? tokens.gapLg
-                : ExtensionAvatar.size + tokens.gapLg * 2,
-            endIndent: desktop ? tokens.rowPaddingH : tokens.gapLg,
+            indent: desktop || avatar == null
+                ? edge
+                : edge + ExtensionAvatar.size + tokens.gapLg,
+            endIndent: edge,
             color: colorScheme.outlineVariant.withValues(alpha: 0.3),
           ),
       ],
