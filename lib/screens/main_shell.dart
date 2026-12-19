@@ -144,7 +144,7 @@ class _MainShellState extends ConsumerState<MainShell>
     _tabExitController,
   );
   late final Animation<double> _tabJumpScale = Tween<double>(
-    begin: 0.92,
+    begin: MaterialTabTransition.enterScale,
     end: 1,
   ).animate(_tabJumpScaleCurve);
   bool _hasCheckedUpdate = false;

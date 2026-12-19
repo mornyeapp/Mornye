@@ -308,9 +308,45 @@ void main() {
     expect(find.text('during'), findsNothing);
   });
 
+  testWidgets('a wide pane grows into place by a phone\'s few dp', (
+    tester,
+  ) async {
+    Future<double> startsAt(double width) async {
+      await tester.pumpWidget(
+        Theme(
+          data: material,
+          child: Center(
+            child: SizedBox(
+              width: width,
+              height: 400,
+              child: MaterialTabTransition(
+                scale: const AlwaysStoppedAnimation(
+                  MaterialTabTransition.enterScale,
+                ),
+                opacity: kAlwaysCompleteAnimation,
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      );
+      return tester
+          .widget<Transform>(find.byType(Transform))
+          .transform
+          .entry(0, 0);
+    }
+
+    // A phone's page starts at 0.92; a wider pane's edges move 36 dp.
+    expect(await startsAt(412), closeTo(0.92, 0.0001));
+    expect(700 * (1 - await startsAt(700)), closeTo(36, 0.01));
+  });
+
   testWidgets('low-end Material tabs fade through the solid shell color', (
     tester,
   ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
     const color = Color(0xff123456);
     final opacity = AnimationController(vsync: tester, value: 0.25);
     addTearDown(opacity.dispose);
