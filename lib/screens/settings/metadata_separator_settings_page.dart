@@ -131,7 +131,18 @@ class MetadataSeparatorSettingsPage extends ConsumerWidget {
                     )
                   : Padding(
                       padding: const EdgeInsets.fromLTRB(24, 12, 24, 20),
-                      child: Text(context.l10n.metadataSeparatorsDescription),
+                      child: Text(
+                        context.l10n.metadataSeparatorsDescription,
+                        // A quiet intro on a Material phone, as on the
+                        // other pages that open with one.
+                        style: materialPhoneLayout(context)
+                            ? Theme.of(context).textTheme.bodyMedium?.copyWith(
+                                color: Theme.of(
+                                  context,
+                                ).colorScheme.onSurfaceVariant,
+                              )
+                            : null,
+                      ),
                     ),
             ),
             SliverToBoxAdapter(

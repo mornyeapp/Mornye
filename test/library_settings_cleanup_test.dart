@@ -175,6 +175,15 @@ void main() {
         find.textContaining('Library could not be loaded'),
         findsOneWidget,
       );
+      // A Material phone shows the failure as a settings row, not a banner.
+      expect(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is SettingsItem &&
+              widget.title.startsWith('Library could not be loaded'),
+        ),
+        mornye ? findsNothing : findsOneWidget,
+      );
       expect(find.text('Saved music'), findsOneWidget);
       await tester.tap(find.text('Retry'));
       await tester.pumpAndSettle();

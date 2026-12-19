@@ -55,6 +55,38 @@ class AppearanceSettingsPage extends ConsumerWidget {
       ),
     );
 
+    final typeAndMotion = <Widget>[
+      SettingsSwitchItem(
+        icon: Icons.font_download_outlined,
+        title: context.l10n.appearanceUseSystemFont,
+        subtitle: context.l10n.appearanceUseSystemFontSubtitle,
+        value: themeSettings.useSystemFont,
+        onChanged: ref.read(themeProvider.notifier).setUseSystemFont,
+      ),
+      SettingsSwitchItem(
+        icon: Icons.animation,
+        title: context.l10n.appearanceHeroAnimations,
+        subtitle: context.l10n.appearanceHeroAnimationsSubtitle,
+        value: settings.heroAnimationsEnabled,
+        onChanged: (value) =>
+            ref.read(settingsProvider.notifier).setHeroAnimationsEnabled(value),
+      ),
+      const _AnimationSpeedSlider(),
+      const CustomFontSetting(),
+      SettingsSwitchItem(
+        icon: Icons.blur_on,
+        title: context.l10n.appearanceForceBlur,
+        subtitle: context.l10n.appearanceForceBlurSubtitle,
+        value: settings.forceBackdropBlur,
+        onChanged: (value) =>
+            ref.read(settingsProvider.notifier).setForceBackdropBlur(value),
+        showDivider: false,
+      ),
+    ];
+    // A Material phone runs them on under Theme instead of in an unlabelled
+    // box of their own.
+    final joinTheme = materialPhoneLayout(context);
+
     return PopScope(
       canPop: true,
       child: Scaffold(
@@ -196,48 +228,16 @@ class AppearanceSettingsPage extends ConsumerWidget {
                     value: themeSettings.useAmoled,
                     onChanged: (value) =>
                         ref.read(themeProvider.notifier).setUseAmoled(value),
-                    showDivider: false,
+                    showDivider: joinTheme,
                   ),
+                if (joinTheme) ...typeAndMotion,
               ],
             ),
 
-            SliverToBoxAdapter(
-              child: SettingsGroup(
-                connected: true,
-                children: [
-                  SettingsSwitchItem(
-                    icon: Icons.font_download_outlined,
-                    title: context.l10n.appearanceUseSystemFont,
-                    subtitle: context.l10n.appearanceUseSystemFontSubtitle,
-                    value: themeSettings.useSystemFont,
-                    onChanged: ref
-                        .read(themeProvider.notifier)
-                        .setUseSystemFont,
-                  ),
-                  SettingsSwitchItem(
-                    icon: Icons.animation,
-                    title: context.l10n.appearanceHeroAnimations,
-                    subtitle: context.l10n.appearanceHeroAnimationsSubtitle,
-                    value: settings.heroAnimationsEnabled,
-                    onChanged: (value) => ref
-                        .read(settingsProvider.notifier)
-                        .setHeroAnimationsEnabled(value),
-                  ),
-                  const _AnimationSpeedSlider(),
-                  const CustomFontSetting(),
-                  SettingsSwitchItem(
-                    icon: Icons.blur_on,
-                    title: context.l10n.appearanceForceBlur,
-                    subtitle: context.l10n.appearanceForceBlurSubtitle,
-                    value: settings.forceBackdropBlur,
-                    onChanged: (value) => ref
-                        .read(settingsProvider.notifier)
-                        .setForceBackdropBlur(value),
-                    showDivider: false,
-                  ),
-                ],
+            if (!joinTheme)
+              SliverToBoxAdapter(
+                child: SettingsGroup(connected: true, children: typeAndMotion),
               ),
-            ),
 
             ...settingsSectionSlivers(
               title: context.l10n.sectionLanguage,

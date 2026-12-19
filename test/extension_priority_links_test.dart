@@ -260,6 +260,21 @@ void main() {
           .getSize(find.byWidget(target(label), skipOffstage: false))
           .width;
       expect(width('Primary Provider'), width('Default Search Tab'));
+      if (!mornye) {
+        // A Material phone titles both like the rows around them.
+        final body = Theme.of(
+          tester.element(find.byType(DownloadSettingsPage)),
+        ).textTheme.bodyLarge!;
+        for (final title in ['Primary Provider', 'Default Search Tab']) {
+          final text = tester.widget<Text>(find.text(title));
+          expect(text.style?.fontSize, body.fontSize);
+          expect(text.style?.fontWeight, body.fontWeight);
+        }
+        expect(
+          tester.getTopLeft(find.text('Primary Provider')).dx,
+          tester.getTopLeft(find.text('Default Search Tab')).dx,
+        );
+      }
       // The reason has its own line; the choice is not cut off.
       expect(find.text('Auto'), findsOneWidget);
       expect(

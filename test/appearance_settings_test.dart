@@ -758,6 +758,17 @@ void main() {
       }
       final neighbour = await left('Use system font');
       expect(styleRow, neighbour);
+      if (style == AppThemeStyle.material) {
+        // A Material phone keeps type and motion in the Theme group.
+        final group = find.ancestor(
+          of: find.text('Use system font'),
+          matching: find.byType(SettingsGroup),
+        );
+        expect(
+          find.descendant(of: group, matching: find.text('Light')),
+          findsWidgets,
+        );
+      }
       expect(await left('Custom font'), neighbour);
       expect(await left('App Language'), neighbour);
       if (style == AppThemeStyle.mornye) {
