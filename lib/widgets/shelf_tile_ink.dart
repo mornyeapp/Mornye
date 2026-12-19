@@ -13,10 +13,14 @@ class ShelfTileInk extends StatelessWidget {
     required this.borderRadius,
     required this.child,
     this.onLongPress,
+    this.onHighlightChanged,
   });
 
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+
+  /// For a press response around the tile, such as `ExpressivePressable`.
+  final ValueChanged<bool>? onHighlightChanged;
   final BorderRadius borderRadius;
   final Widget child;
 
@@ -26,6 +30,7 @@ class ShelfTileInk extends StatelessWidget {
     return InkWell(
       onTap: onTap,
       onLongPress: quiet ? null : onLongPress,
+      onHighlightChanged: onHighlightChanged,
       borderRadius: borderRadius,
       hoverColor: quiet ? Colors.transparent : null,
       highlightColor: quiet ? Colors.transparent : null,

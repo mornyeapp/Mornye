@@ -6,9 +6,11 @@ import 'package:material_3_expressive/material_3_expressive.dart'
         M3EButtonSize,
         M3EButtonStyle;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/track_card.dart' show materialPhoneLayout;
 
@@ -156,30 +158,30 @@ class LibraryPill extends StatelessWidget {
           excludeFromSemantics: true,
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
-            child: Material(
+            // Pressed, its ends square off a little, as a pressed button's.
+            child: ExpressivePressable(
               color: Color.lerp(
                 colors.surfaceContainerLow,
                 colors.onSurface,
                 selection,
               ),
               shape: shape,
-              clipBehavior: Clip.antiAlias,
-              child: InkWell(
-                onTap: onTap,
-                customBorder: shape,
-                child: Container(
-                  constraints: const BoxConstraints(minHeight: 36),
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  alignment: Alignment.center,
-                  child: Text(
-                    label,
-                    maxLines: 1,
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: Color.lerp(
-                        colors.onSurfaceVariant,
-                        colors.surface,
-                        selection,
-                      ),
+              pressedShape: RoundedRectangleBorder(
+                borderRadius: context.tokens.borderRadiusCover,
+              ),
+              onTap: onTap,
+              child: Container(
+                constraints: const BoxConstraints(minHeight: 36),
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                alignment: Alignment.center,
+                child: Text(
+                  label,
+                  maxLines: 1,
+                  style: theme.textTheme.labelLarge?.copyWith(
+                    color: Color.lerp(
+                      colors.onSurfaceVariant,
+                      colors.surface,
+                      selection,
                     ),
                   ),
                 ),
