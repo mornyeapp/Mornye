@@ -14,6 +14,8 @@ import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart'
+    show WideMenuTransition;
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
@@ -606,7 +608,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a wide screen keeps the package menu and chip', (tester) async {
+  testWidgets('a wide screen takes the wide menu and keeps the package chip', (
+    tester,
+  ) async {
     await tester.pumpWidget(
       _host(
         Column(
@@ -628,6 +632,50 @@ void main() {
     final popup = tester.widget<M3EMenuPopup<Object>>(
       find.byWidgetPredicate((widget) => widget is M3EMenuPopup<Object>),
     );
-    expect(popup.themeOverride, isNull);
+    // One family with the right-click menu: it opens at once and grows out
+    // of its anchor through the wide transition.
+    expect(popup.themeOverride?.openInstantly, isTrue);
+    expect(find.byType(WideMenuTransition), findsOneWidget);
+  });
+
+  testWidgets('a wide menu fades out before it goes, and a pick lands', (
+    tester,
+  ) async {
+    final picked = <String>[];
+    for (final popup in [false, true]) {
+      await tester.pumpWidget(
+        _host(
+          popup
+              ? Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () async {
+                      final value = await showAppMenuPopup<String>(
+                        context: context,
+                        items: const [
+                          AppMenuItem(value: 'choose', label: 'Choose item'),
+                        ],
+                      );
+                      if (value != null) picked.add(value);
+                    },
+                    child: const Text('Options'),
+                  ),
+                )
+              : _menu(onSelected: picked.add),
+          theme: AppTheme.dark(),
+        ),
+      );
+      await tester.tap(popup ? find.text('Options') : findByTooltip('Options'));
+      await tester.pumpAndSettle();
+      expect(find.byType(WideMenuTransition), findsOneWidget);
+      await tester.tap(find.text('Choose item'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      // Still there, fading and letting clicks through.
+      expect(find.byType(WideMenuTransition), findsOneWidget, reason: '$popup');
+      await tester.pumpAndSettle();
+      expect(find.byType(WideMenuTransition), findsNothing, reason: '$popup');
+      expect(picked, ['choose'], reason: '$popup');
+      picked.clear();
+    }
   });
 }
