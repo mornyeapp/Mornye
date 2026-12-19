@@ -146,13 +146,18 @@ class _HomeStatusPart extends StatelessWidget {
         child: text,
       );
     }
+    // A Material phone gives each part a full touch target.
+    final phone = _homeMaterialPhone(context);
     return Semantics(
       button: true,
       child: InkWell(
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: phone ? null : BorderRadius.circular(8),
+        customBorder: phone ? const StadiumBorder() : null,
         onTap: onTap,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 32),
+          constraints: BoxConstraints(
+            minHeight: phone ? context.tokens.minTouchTarget : 32,
+          ),
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Align(

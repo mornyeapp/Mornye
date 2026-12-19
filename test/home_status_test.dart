@@ -479,7 +479,7 @@ void main() {
       if (!mornye) {
         expect(
           tester.getRect(find.text('Downloads')).top,
-          lessThan(tester.getRect(find.text('Shortcuts')).top),
+          lessThan(tester.getRect(find.text('Network storage')).top),
         );
       }
 

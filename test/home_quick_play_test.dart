@@ -47,6 +47,7 @@ UnifiedLibraryItem _song(String name, {String? album, String? artist}) =>
 final _nine = [for (var index = 1; index <= 9; index++) _song('Quick $index')];
 
 const _grid = ValueKey('home-quick-play-grid');
+const _box9Key = ValueKey('home-quick-play-local_Quick 9');
 const _home = HomeTab(mode: HomeTabMode.browse);
 const _noFeed = AppSettings(homeFeedProvider: AppSettings.homeFeedProviderOff);
 
@@ -380,44 +381,58 @@ void main() {
       });
     }
 
-    testWidgets('shows nine covers in three rows under Shortcuts', (
+    testWidgets('a phone shows six songs in two columns under the shortcuts', (
       tester,
     ) async {
       await _open(tester, _home);
       expect(tester.takeException(), isNull);
       expect(
         _top(tester, 'Continue listening'),
-        lessThan(_top(tester, 'Shortcuts')),
+        lessThan(_top(tester, 'Shuffle library')),
       );
-      expect(_top(tester, 'Shortcuts'), lessThan(_top(tester, 'Quick play')));
+      expect(
+        _top(tester, 'Shuffle library'),
+        lessThan(_top(tester, 'Quick play')),
+      );
       expect(find.byKey(_grid), findsOneWidget);
 
       Rect box(int index) => _box(tester, index);
-      for (final row in [1, 4, 7]) {
+      for (final row in [1, 3, 5]) {
         expect(box(row).top, box(row + 1).top);
-        expect(box(row).top, box(row + 2).top);
         expect(box(row).left, box(1).left);
         expect(box(row + 1).left, box(2).left);
-        expect(box(row + 2).left, box(3).left);
       }
-      // Square boxes four apart, across and down, from the page margin.
-      expect(box(1).width, box(1).height);
-      expect(box(2).left - box(1).right, 4);
-      expect(box(3).left - box(2).right, 4);
-      expect(box(4).top - box(1).bottom, 4);
-      expect(box(7).top - box(4).bottom, 4);
+      // Tiles as tall as a cover, eight apart, from the page margin.
+      expect(box(1).height, 56);
+      expect(box(1).width, box(2).width);
+      expect(box(2).left - box(1).right, 8);
+      expect(box(3).top - box(1).bottom, 8);
+      expect(box(5).top - box(3).bottom, 8);
       expect(box(1).left, 16);
-      expect(box(3).right, moreOrLessEquals(384, epsilon: 1));
-      // Each title sits inside its box; the grid names the songs only.
-      for (var index = 1; index <= 9; index++) {
+      expect(box(2).right, moreOrLessEquals(384, epsilon: 1));
+      expect(find.text('Quick 7'), findsNothing);
+      // The cover is flush with the tile's start; the title sits beside it.
+      for (var index = 1; index <= 6; index++) {
         final title = tester.getRect(find.text('Quick $index'));
         expect(box(index).contains(title.topLeft), isTrue);
-        expect(
-          box(index).contains(title.bottomRight - const Offset(1, 1)),
-          isTrue,
-        );
+        expect(title.left, greaterThanOrEqualTo(box(index).left + 56));
       }
       expect(find.text('Artist of Quick 1'), findsNothing);
+      // Quiet fills, rounded at 14.
+      final tile = tester.widget<Material>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('home-quick-play-local_Quick 1')),
+              matching: find.byType(Material),
+            )
+            .first,
+      );
+      final scheme = Theme.of(tester.element(find.byKey(_grid))).colorScheme;
+      expect(tile.color, scheme.surfaceContainerLow);
+      expect(
+        (tile.shape! as RoundedRectangleBorder).borderRadius,
+        BorderRadius.circular(14),
+      );
     });
 
     testWidgets('a tap plays that song with the others after it', (
@@ -436,27 +451,26 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(player.starts, [4]);
       expect(player.paths, ['/music/Quick 5.flac']);
+      // The queue is the six songs a phone shows.
       expect(player.queues.single, [
-        for (var index = 1; index <= 9; index++) '/music/Quick $index.flac',
+        for (var index = 1; index <= 6; index++) '/music/Quick $index.flac',
       ]);
     });
 
     testWidgets('fewer songs leave the last row short', (tester) async {
-      await _open(tester, _home, songs: _nine.take(4).toList());
+      await _open(tester, _home, songs: _nine.take(3).toList());
       expect(tester.takeException(), isNull);
-      expect(find.text('Quick 4'), findsOneWidget);
-      expect(find.text('Quick 5'), findsNothing);
-      expect(
-        tester.getTopLeft(find.text('Quick 4')).dx,
-        tester.getTopLeft(find.text('Quick 1')).dx,
-      );
+      expect(find.text('Quick 3'), findsOneWidget);
+      expect(find.text('Quick 4'), findsNothing);
+      expect(_box(tester, 3).left, _box(tester, 1).left);
+      expect(_box(tester, 3).width, _box(tester, 1).width);
     });
 
     testWidgets('no songs, no section', (tester) async {
       await _open(tester, _home, songs: const []);
       expect(tester.takeException(), isNull);
       expect(find.text('Quick play'), findsNothing);
-      expect(find.text('Shortcuts'), findsOneWidget);
+      expect(find.text('Shuffle library'), findsOneWidget);
     });
 
     testWidgets('a hidden section is not read either', (tester) async {
@@ -498,6 +512,12 @@ void main() {
       );
       expect(_box(tester, 1).top, _box(tester, 2).top);
       expect(_box(tester, 2).left - _box(tester, 1).right, 4);
+      // Mornye keeps nine square covers, three across.
+      expect(_box(tester, 3).top, _box(tester, 1).top);
+      expect(_box(tester, 4).top, greaterThan(_box(tester, 1).bottom));
+      expect(_box(tester, 1).width, _box(tester, 1).height);
+      expect(find.byKey(_box9Key), findsOneWidget);
+      expect(find.byKey(const ValueKey('home-shortcut-pills')), findsNothing);
     });
 
     testWidgets('a wide page lays the songs out as a shelf', (tester) async {

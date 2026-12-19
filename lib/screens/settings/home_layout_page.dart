@@ -284,9 +284,15 @@ class _SectionRow extends ConsumerWidget {
             child: Row(
               children: [
                 if (!context.isMornye) ...[
+                  // A phone keeps the glyphs plain; the switch shows the state.
                   AppIcon(
                     icon,
-                    color: shown
+                    color:
+                        shown &&
+                            (isDesktopPlatform ||
+                                MediaQuery.navigationModeOf(context) ==
+                                    NavigationMode.directional ||
+                                MediaQuery.sizeOf(context).shortestSide >= 600)
                         ? colorScheme.primary
                         : colorScheme.onSurfaceVariant,
                   ),

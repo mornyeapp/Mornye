@@ -1,5 +1,9 @@
 part of 'home_tab.dart';
 
+/// A recent's cover on a Material phone, as the Search result rows.
+const _homeRecentPhoneCoverSize = 52.0;
+const _homeRecentPhoneCoverRadius = 10.0;
+
 extension _HomeTabRecentUI on _HomeTabState {
   /// The Mornye desktop Search page lays recents out as a horizontal card shelf.
   bool get _recentAccessAsCards =>
@@ -29,8 +33,11 @@ extension _HomeTabRecentUI on _HomeTabState {
           )
         else if (view.uniqueItems.isNotEmpty)
           SliverPadding(
+            // Material phone rows reach the page edges; they pad themselves.
             padding:
-                const EdgeInsets.fromLTRB(16, 0, 16, 8) +
+                (_homeMaterialPhone(context)
+                    ? const EdgeInsets.only(bottom: 8)
+                    : const EdgeInsets.fromLTRB(16, 0, 16, 8)) +
                 EdgeInsets.symmetric(horizontal: homeContentInset(context)),
             sliver: SliverList.builder(
               itemCount: view.uniqueItems.length,
@@ -103,9 +110,17 @@ extension _HomeTabRecentUI on _HomeTabState {
       );
     }
 
+    // A Material phone: the section heading style and a quiet Clear all;
+    // the rows below pad 6 of the 12 under the heading.
+    final phone = _homeMaterialPhone(context);
     return Padding(
       padding:
-          EdgeInsets.fromLTRB(16, 8, 16, uniqueItems.isEmpty ? 8 : 0) +
+          EdgeInsets.fromLTRB(
+            16,
+            8,
+            phone ? 4 : 16,
+            uniqueItems.isEmpty ? 8 : 0,
+          ) +
           EdgeInsets.symmetric(horizontal: homeContentInset(context)),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -113,15 +128,30 @@ extension _HomeTabRecentUI on _HomeTabState {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Semantics(
-                header: true,
-                child: Text(
-                  context.l10n.homeRecent,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+              if (phone)
+                Flexible(
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      context.l10n.homeRecent,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                  ),
+                )
+              else
+                Semantics(
+                  header: true,
+                  child: Text(
+                    context.l10n.homeRecent,
+                    style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
               if (uniqueItems.isNotEmpty)
                 ExpressiveButton(
                   text: true,
@@ -129,13 +159,15 @@ extension _HomeTabRecentUI on _HomeTabState {
                   child: Text(
                     context.l10n.dialogClearAll,
                     style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                      color: colorScheme.primary,
+                      color: phone
+                          ? colorScheme.onSurfaceVariant
+                          : colorScheme.primary,
                     ),
                   ),
                 ),
             ],
           ),
-          const SizedBox(height: 8),
+          SizedBox(height: phone ? 6 : 8),
           if (uniqueItems.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
@@ -245,8 +277,9 @@ extension _HomeTabRecentUI on _HomeTabState {
     Map<String, String> downloadFilePathByRecentKey, {
     required IconData fallbackIcon,
     required double radius,
+    double? size,
   }) {
-    final size = context.tokens.coverList;
+    size ??= context.tokens.coverList;
     return DownloadableCover(
       coverUrl: item.imageUrl,
       baseName: item.subtitle == null
@@ -335,6 +368,16 @@ extension _HomeTabRecentUI on _HomeTabState {
     final (typeIcon, typeLabel) = _recentAccessType(item);
     final isDownloaded = item.providerId == 'download';
 
+    if (_homeMaterialPhone(context)) {
+      return _buildRecentAccessPhoneRow(
+        item,
+        colorScheme,
+        downloadFilePathByRecentKey,
+        typeIcon: typeIcon,
+        typeLabel: typeLabel,
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: InkWell(
@@ -392,6 +435,73 @@ extension _HomeTabRecentUI on _HomeTabState {
               ),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// A recent on a Material phone: a plain row on the page with a 52dp
+  /// cover, one quiet supporting line and Dismiss as its one control.
+  Widget _buildRecentAccessPhoneRow(
+    RecentAccessItem item,
+    ColorScheme colorScheme,
+    Map<String, String> downloadFilePathByRecentKey, {
+    required IconData typeIcon,
+    required String typeLabel,
+  }) {
+    final textTheme = Theme.of(context).textTheme;
+    return InkWell(
+      onTap: () => _navigateToRecentItem(
+        item,
+        filePath: downloadFilePathByRecentKey[_recentKey(item)],
+      ),
+      child: Padding(
+        padding: const EdgeInsetsDirectional.fromSTEB(16, 6, 4, 6),
+        child: Row(
+          children: [
+            _buildRecentAccessCover(
+              item,
+              colorScheme,
+              downloadFilePathByRecentKey,
+              fallbackIcon: typeIcon,
+              radius: _homeRecentPhoneCoverRadius,
+              size: _homeRecentPhoneCoverSize,
+            ),
+            SizedBox(width: context.tokens.gapMd),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    item.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodyLarge?.copyWith(
+                      fontWeight: FontWeight.w500,
+                      color: colorScheme.onSurface,
+                    ),
+                  ),
+                  Text(
+                    _recentAccessSubtitle(item, typeLabel),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            AppIconButton(
+              tooltip: context.l10n.actionDismiss,
+              icon: Icon(
+                Icons.close,
+                size: 20,
+                color: colorScheme.onSurfaceVariant,
+              ),
+              onPressed: () => _removeRecentAccessItem(item),
+            ),
+          ],
         ),
       ),
     );
