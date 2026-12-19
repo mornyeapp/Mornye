@@ -440,11 +440,6 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      // A Material phone keeps the formats in the File Names part.
-      if (!mornye) {
-        await tester.tap(find.text('File Names'));
-        await tester.pumpAndSettle();
-      }
       await tester.tap(find.text('Filename Format'));
       await tester.pumpAndSettle();
       final input = find.byType(EditableText);

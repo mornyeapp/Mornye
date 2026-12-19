@@ -9208,7 +9208,7 @@
   },
   "filesNamesTitle": "File Names",
   "@filesNamesTitle": {
-    "description": "Files & Folders on a phone: the part with the filename formats"
+    "description": "Files & Folders on a phone: header of the group with the filename formats"
   },
   "filesPreviewSingle": "Single Name",
   "@filesPreviewSingle": {

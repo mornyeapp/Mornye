@@ -206,6 +206,8 @@ void main() {
       l10n.networkDownloadDestination,
       l10n.networkUseLocalDownloads,
       l10n.filesNamesTitle,
+      l10n.downloadFilenameFormat,
+      l10n.downloadSingleFilenameFormat,
       l10n.downloadFolderOrganization,
       l10n.reorganizeLibraryTitle,
       l10n.removeEmptyFoldersTitle,
@@ -219,10 +221,10 @@ void main() {
     }
     expect(find.text('Download/Music'), findsOneWidget);
     expect(find.text('Shared music'), findsOneWidget);
-    // The formats and folder rows moved into the parts.
+    // The folder rows moved into their part; the formats stay here.
     expect(
-      find.text(l10n.downloadFilenameFormat, skipOffstage: false),
-      findsNothing,
+      find.byType(SettingsCategoryRow, skipOffstage: false),
+      findsOneWidget,
     );
     expect(
       find.text(l10n.downloadSeparateSinglesFolder, skipOffstage: false),
@@ -252,33 +254,59 @@ void main() {
     expect(find.text(l10n.allFilesAccess, skipOffstage: false), findsNothing);
   });
 
-  testWidgets('both parts open from the landing and come back', (tester) async {
+  testWidgets('Folder Organization opens from the landing and comes back', (
+    tester,
+  ) async {
     await _pump(tester, const FilesSettingsPage());
-    for (final (title, section) in [
-      (l10n.filesNamesTitle, FilesSettingsSection.names),
-      (l10n.downloadFolderOrganization, FilesSettingsSection.folders),
-    ]) {
-      final row = find.widgetWithText(SettingsCategoryRow, title);
-      final page = find.byWidgetPredicate(
-        (widget) => widget is FilesSettingsPage && widget.section == section,
-        skipOffstage: false,
-      );
-      await tester.tap(row);
-      await tester.pumpAndSettle();
-      expect(page, findsOneWidget, reason: title);
-      await pageBack(tester);
-      await tester.pumpAndSettle();
-      expect(page, findsNothing, reason: title);
-    }
+    final row = find.widgetWithText(
+      SettingsCategoryRow,
+      l10n.downloadFolderOrganization,
+    );
+    final page = find.byWidgetPredicate(
+      (widget) =>
+          widget is FilesSettingsPage &&
+          widget.section == FilesSettingsSection.folders,
+      skipOffstage: false,
+    );
+    await tester.tap(row);
+    await tester.pumpAndSettle();
+    expect(page, findsOneWidget);
+    await pageBack(tester);
+    await tester.pumpAndSettle();
+    expect(page, findsNothing);
+  });
+
+  testWidgets('the names group follows Download Location on the landing', (
+    tester,
+  ) async {
+    await _pump(tester, const FilesSettingsPage());
+    double top(String text) =>
+        tester.getRect(find.text(text, skipOffstage: false)).top;
+    expect(
+      top(l10n.filesNamesTitle),
+      greaterThan(top(l10n.networkDownloadDestination)),
+    );
+    expect(
+      top(l10n.downloadFilenameFormat),
+      greaterThan(top(l10n.filesNamesTitle)),
+    );
+    final organization = find.widgetWithText(
+      SettingsCategoryRow,
+      l10n.downloadFolderOrganization,
+      skipOffstage: false,
+    );
+    expect(
+      tester.getRect(organization).top,
+      greaterThan(top(l10n.downloadSingleFilenameFormat)),
+    );
+    expect(filesSectionFor(l10n, l10n.downloadFilenameFormat), isNull);
+    expect(filesSectionFor(l10n, l10n.downloadSingleFilenameFormat), isNull);
   });
 
   testWidgets('the names drawing shows the names the formats make', (
     tester,
   ) async {
-    final container = await _pump(
-      tester,
-      const FilesSettingsPage(section: FilesSettingsSection.names),
-    );
+    final container = await _pump(tester, const FilesSettingsPage());
     expect(_treeNames(tester), [
       'Track - Artist Name.flac',
       'Single Name - Artist Name.flac',

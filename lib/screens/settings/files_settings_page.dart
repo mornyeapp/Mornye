@@ -58,16 +58,13 @@ part 'files_settings_page_reorganize.dart';
 int? debugFilesAndroidSdkOverride;
 
 /// A part of Files & Folders that a phone shows as a page of its own.
-enum FilesSettingsSection { names, folders }
+enum FilesSettingsSection { folders }
 
 /// The phone part holding the row a Settings search result names by
 /// [label], or null for a row on the Files & Folders list itself.
 FilesSettingsSection? filesSectionFor(AppLocalizations l10n, String label) {
-  const names = FilesSettingsSection.names;
   const folders = FilesSettingsSection.folders;
   return <String, FilesSettingsSection>{
-    l10n.downloadFilenameFormat: names,
-    l10n.downloadSingleFilenameFormat: names,
     l10n.downloadSeparateSinglesFolder: folders,
     l10n.downloadAlbumFolderStructure: folders,
     l10n.downloadFolderOrganization: folders,
@@ -574,13 +571,11 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
             AppSliverHeader.page(
               title: switch (section) {
                 null => l10n.settingsFiles,
-                FilesSettingsSection.names => l10n.filesNamesTitle,
                 FilesSettingsSection.folders => l10n.downloadFolderOrganization,
               },
             ),
             ...switch (section) {
               null => _landingSlivers(),
-              FilesSettingsSection.names => _namesSlivers(),
               FilesSettingsSection.folders => _folderSlivers(),
             },
             const SliverToBoxAdapter(child: SizedBox(height: 32)),
@@ -633,16 +628,11 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
         ),
       ),
       if (_safAccessLostShown) SliverToBoxAdapter(child: _safAccessLostCard()),
+      ..._namesSlivers(),
       SliverToBoxAdapter(
         child: SettingsGroup(
           connected: true,
           children: [
-            SettingsCategoryRow(
-              icon: Icons.text_fields,
-              title: l10n.filesNamesTitle,
-              description: settings.filenameFormat,
-              onTap: () => _openSection(FilesSettingsSection.names),
-            ),
             SettingsCategoryRow(
               icon: Icons.folder_copy_outlined,
               title: l10n.downloadFolderOrganization,
@@ -802,6 +792,9 @@ class _FilesSettingsPageState extends ConsumerState<FilesSettingsPage> {
     _resolveSamples();
     final samples = _samples;
     return [
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: context.l10n.filesNamesTitle),
+      ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
