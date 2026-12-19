@@ -17,20 +17,12 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+export 'package:mornye/utils/extension_session_callback.dart'
+    show isExtensionVerificationRequired;
+
 final _log = AppLogger('ExtensionAuthLauncher');
 
 const extensionVerificationGrantTimeout = Duration(minutes: 3);
-
-bool isExtensionVerificationRequired(Object error) {
-  final message = error.toString().toLowerCase();
-  return message.contains('verify_required') ||
-      message.contains('verification_required') ||
-      message.contains('verification required') ||
-      message.contains('needsverification') ||
-      message.contains('needs verification') ||
-      message.contains('session is not authenticated') ||
-      message.contains('signed session expired');
-}
 
 Future<T> runExtensionOperationWithVerificationRetry<T>({
   required String extensionId,

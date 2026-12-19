@@ -38,6 +38,99 @@ class PreparedCollectionTrackBatch {
   }
 }
 
+/// Reserve provider IDs before assigning interchangeable ISRC copies.
+/// Otherwise a shared ISRC can take the only match for a track with no code.
+class PlaylistOccurrenceMatch {
+  final _remaining = <String, int>{};
+  final _positions = <String, List<int>>{};
+  final _matched = <int>{};
+  final _inspect = <String>{};
+
+  bool get needsProviderIds => _inspect.isNotEmpty;
+  bool needsProviderId(String key) =>
+      _inspect.contains(playlistOccurrenceIdentity(key));
+
+  void matchLocal(Track track) =>
+      _match(trackCollectionKey(track), _providerId(track));
+
+  static String _providerId(Track track) =>
+      libraryTrackCollectionKey(id: track.id, source: track.source);
+
+  void _match(String identity, String providerId) {
+    final positions = _positions[providerId];
+    final remaining = _remaining[identity] ?? 0;
+    if (remaining == 0 || positions == null || positions.isEmpty) return;
+    _matched.add(positions.removeLast());
+    _remaining[identity] = remaining - 1;
+  }
+
+  Set<int> finish(List<Track> tracks) {
+    for (var i = 0; i < tracks.length; i++) {
+      if (_matched.contains(i)) continue;
+      final base = trackCollectionKey(tracks[i]);
+      final count = _remaining[base] ?? 0;
+      if (count > 0) {
+        _matched.add(i);
+        _remaining[base] = count - 1;
+      }
+    }
+    return _matched;
+  }
+}
+
+/// A null result means membership alone already covers the entire source.
+Future<PlaylistOccurrenceMatch?> matchPlaylistOccurrences(
+  Set<String> keys,
+  List<Track> tracks,
+) async {
+  PlaylistOccurrenceMatch? compare() {
+    final result = PlaylistOccurrenceMatch();
+    final local = result._remaining;
+    for (final key in keys) {
+      final base = playlistOccurrenceIdentity(key);
+      local[base] = (local[base] ?? 0) + 1;
+    }
+    final demand = <String, int>{};
+    for (final track in tracks) {
+      final base = trackCollectionKey(track);
+      demand[base] = (demand[base] ?? 0) + 1;
+    }
+    final missing = demand.keys.where(
+      (key) => demand[key]! > (local[key] ?? 0),
+    );
+    if (missing.isEmpty) return null;
+
+    // Only an unrecognised provider key can require looking inside an
+    // otherwise fully matched ISRC group. Keep ordinary lazy checks cheap.
+    final missingId = missing.any((key) => !key.startsWith('isrc:'));
+    for (final entry in local.entries) {
+      if (entry.key.startsWith('isrc:') &&
+          (missingId || entry.value > (demand[entry.key] ?? 0))) {
+        result._inspect.add(entry.key);
+      }
+    }
+    // Pop uncoded occurrences first: unlike coded copies they cannot
+    // match a second provider ID via ISRC. Preserve order within each set.
+    for (final coded in [true, false]) {
+      for (var i = tracks.length - 1; i >= 0; i--) {
+        final track = tracks[i];
+        final hasCode = track.isrc?.trim().isNotEmpty == true;
+        if (hasCode != coded) continue;
+        final id = PlaylistOccurrenceMatch._providerId(track);
+        (result._positions[id] ??= []).add(i);
+      }
+    }
+    for (final key in keys) {
+      final base = playlistOccurrenceIdentity(key);
+      if (!base.startsWith('isrc:')) result._match(base, base);
+    }
+    return result;
+  }
+
+  if (keys.length + tracks.length < _workerThreshold) return compare();
+  return Isolate.run(compare);
+}
+
 /// Deduplication and encoding share one worker. Large native batches return a
 /// file path instead of transferring thousands of JSON maps back through UI.
 Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
@@ -45,6 +138,7 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
   required Set<String> existingKeys,
   required DateTime addedAt,
   bool preserveOccurrences = false,
+  Set<int>? matchedPositions,
   bool? useNative,
   Directory? temporaryDirectory,
 }) async {
@@ -65,6 +159,7 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
         addedAt,
         inputDirectory,
         preserveOccurrences,
+        matchedPositions,
       );
     }
     return await Isolate.run(
@@ -74,6 +169,7 @@ Future<PreparedCollectionTrackBatch> prepareCollectionTrackBatch({
         addedAt,
         inputDirectory,
         preserveOccurrences,
+        matchedPositions,
       ),
     );
   } catch (_) {
@@ -88,15 +184,24 @@ PreparedCollectionTrackBatch _prepare(
   DateTime addedAt,
   String? inputDirectory,
   bool preserveOccurrences,
+  Set<int>? matchedPositions,
 ) {
   final keys = <String>{};
   final entries = <CollectionTrackEntry>[];
   var duplicates = 0;
   final importKeys = preserveOccurrences
-      ? playlistImportKeys(tracks).iterator
+      ? playlistImportKeys(
+          tracks,
+          occupied: existingKeys,
+          matchedPositions: matchedPositions,
+        ).iterator
       : null;
-  for (final track in tracks) {
+  for (final (index, track) in tracks.indexed) {
     importKeys?.moveNext();
+    if (matchedPositions?.contains(index) == true) {
+      duplicates++;
+      continue;
+    }
     final key = importKeys?.current ?? trackCollectionKey(track);
     if (existingKeys.contains(key) || !keys.add(key)) {
       duplicates++;
@@ -153,11 +258,13 @@ Future<void> publishPlaylistBatch({
   required String updatedAt,
   required String rowsPath,
   required int expectedCount,
+  Future<void> Function(Transaction)? beforeWrite,
   Future<Map<String, dynamic>> Function(Map<String, dynamic>)? nativeJobRunner,
   Directory? temporaryDirectory,
 }) => _publishTrackBatch(
   database: database,
   playlistId: playlistId,
+  beforeWrite: beforeWrite,
   updatedAt: updatedAt,
   rowsPath: rowsPath,
   expectedCount: expectedCount,
@@ -188,6 +295,7 @@ Future<void> _publishTrackBatch({
   required String updatedAt,
   required String rowsPath,
   required int expectedCount,
+  Future<void> Function(Transaction)? beforeWrite,
   required Future<Map<String, dynamic>> Function(Map<String, dynamic>)?
   nativeJobRunner,
   required Directory? temporaryDirectory,
@@ -217,6 +325,7 @@ Future<void> _publishTrackBatch({
     var committed = false;
     try {
       await sqlite.transactionWithBusyRetry(database, (txn) async {
+        await beforeWrite?.call(txn);
         if (playlistId == null) {
           await txn.execute(
             'INSERT OR REPLACE INTO main.loved_tracks '
@@ -227,8 +336,10 @@ Future<void> _publishTrackBatch({
           );
           return;
         }
+        // Sync must roll back on a conflicting external writer.
+        final insert = beforeWrite == null ? 'INSERT OR REPLACE' : 'INSERT';
         await txn.execute(
-          'INSERT OR REPLACE INTO main.playlist_tracks '
+          '$insert INTO main.playlist_tracks '
           '(playlist_id,track_key,track_json,added_at) '
           'SELECT ?,track_key,track_json,? FROM $alias.playlist_additions '
           'ORDER BY position',

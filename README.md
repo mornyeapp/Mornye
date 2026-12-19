@@ -283,6 +283,34 @@ file.
 </details>
 
 <details>
+<summary><b>How do I keep a local playlist up to date?</b></summary>
+<br>
+
+Open a playlist you created in Library, tap **More > Link external playlist**
+and paste a full playlist URL. Preview the name and track count, then tap
+**Link playlist**. The enabled metadata extension must support reading the
+playlist by ID and return a complete list. A partial result leaves your
+playlist unchanged.
+
+Mornye checks when you open the app and again on returning after 15 minutes.
+Use **More > Linked playlist** to see the last successful check, sync now
+or unlink. Each sync appends missing tracks in source order. Repeated tracks
+count separately. Mornye never downloads audio, changes the source or
+rearranges your local tracks during sync.
+
+If you remove a track locally and it is still in the source, the next sync
+adds it back. Removing a track from the source never deletes it locally.
+To keep a track out of your local playlist, unlink before removing it.
+Unlinking keeps all local tracks.
+
+**Library collections** backups include playlist links and the last successful
+sync time. Enable the matching metadata extension to resume syncing after
+restore. Older backups restore playlists without links. Mornye Link transfers
+playlist tracks but leaves external links on each device.
+
+</details>
+
+<details>
 <summary><b>Can I play music I already have?</b></summary>
 <br>
 
