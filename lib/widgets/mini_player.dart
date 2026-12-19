@@ -1054,7 +1054,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final gen = ++_dragSettleGen;
     final spring = context.isMornye
         ? MornyeMotion.standardSpring
-        : MotionPace.spring(M3EMotion.spatialDefault.toDescription());
+        : AppMotion.returnSpring;
     controller
         .animateWith(
           SpringSimulation(
@@ -1116,7 +1116,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     final travel = _dragUp;
     _dragUp = 0;
     final velocity = -(details.primaryVelocity ?? 0);
-    if (!_dragCancelled && (velocity > 300 || (velocity >= 0 && travel > 48))) {
+    if (!_dragCancelled &&
+        (velocity > NowPlayingRoute.flickSpeed ||
+            (velocity >= 0 && travel > 48))) {
       final progress = _dragOverlay != null
           ? (_dragController?.value ?? 0).clamp(
               0.0,
