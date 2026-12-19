@@ -16,6 +16,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/page_back.dart';
@@ -119,10 +120,13 @@ void main() {
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
       );
       final l10n = lookupAppLocalizations(const Locale('en'));
+      // Material lists the categories as category rows at every size.
       double top(String title) => tester
           .getTopLeft(
             find.byWidgetPredicate(
-              (widget) => widget is SettingsItem && widget.title == title,
+              (widget) =>
+                  (widget is SettingsItem && widget.title == title) ||
+                  (widget is SettingsCategoryRow && widget.title == title),
             ),
           )
           .dy;

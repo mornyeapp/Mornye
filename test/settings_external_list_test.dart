@@ -278,7 +278,9 @@ void main() {
 
   for (final (label, mornye, size, subtitles) in [
     ('Material phone', false, const Size(400, 2400), false),
-    ('Material tablet', false, const Size(900, 2400), true),
+    // A tablet used to keep the subtitles; it now lists titles as a phone.
+    ('Material tablet', false, const Size(900, 2400), false),
+    ('Material tablet in portrait', false, const Size(800, 2400), false),
     ('Mornye phone', true, const Size(400, 2400), false),
   ]) {
     testWidgets('$label: category rows ${subtitles ? 'keep' : 'drop'} '
@@ -290,7 +292,8 @@ void main() {
         size: size,
       );
       final l10n = _l10n(tester);
-      expect(find.text(l10n.settingsAppearance), findsOneWidget);
+      // Beside the categories, the open Appearance page repeats the name.
+      expect(find.text(l10n.settingsAppearance), findsWidgets);
       expect(
         find.text(l10n.settingsAppearanceSubtitle),
         subtitles ? findsOneWidget : findsNothing,
