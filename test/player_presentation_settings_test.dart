@@ -146,7 +146,9 @@ void main() {
                 : AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.playerScreen,
+            ),
           ),
         ),
       );
@@ -203,7 +205,9 @@ void main() {
                 : AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.playerScreen,
+            ),
           ),
         ),
       );
@@ -252,7 +256,9 @@ void main() {
                 : AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.playerScreen,
+            ),
           ),
         ),
       );
@@ -303,11 +309,19 @@ void main() {
     expect(restored.copyWith(locale: 'id').playerCoverSize, 0.7);
   });
 
-  for (final style in ['default', 'fullscreen']) {
+  for (final (style, phone) in [
+    ('default', true),
+    ('fullscreen', true),
+    ('fullscreen', false),
+  ]) {
     testWidgets('the Cover size slider saves on release and is off for a '
-        'full screen cover ($style)', (tester) async {
+        'full screen cover ($style, ${phone ? 'phone' : 'tablet'})', (
+      tester,
+    ) async {
       SharedPreferences.setMockInitialValues({});
-      tester.view.physicalSize = const Size(390, 844);
+      tester.view.physicalSize = phone
+          ? const Size(390, 844)
+          : const Size(1200, 1600);
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final container = ProviderContainer(
@@ -325,11 +339,25 @@ void main() {
             theme: AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.playerScreen,
+            ),
           ),
         ),
       );
       final slider = find.byKey(const ValueKey('player-cover-size-slider'));
+      if (phone && style == 'fullscreen') {
+        // A phone hides the size until the card cover is chosen.
+        await tester.pumpAndSettle();
+        expect(
+          find.byKey(
+            const ValueKey('player-cover-size-slider'),
+            skipOffstage: false,
+          ),
+          findsNothing,
+        );
+        return;
+      }
       await tester.scrollUntilVisible(
         slider,
         200,
@@ -409,7 +437,9 @@ void main() {
           theme: AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const PlaybackSettingsPage(),
+          home: const PlaybackSettingsPage(
+            section: PlaybackSettingsSection.playerScreen,
+          ),
         ),
       ),
     );
@@ -465,7 +495,9 @@ void main() {
                   : AppTheme.light(),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
-              home: const PlaybackSettingsPage(),
+              home: const PlaybackSettingsPage(
+                section: PlaybackSettingsSection.playerScreen,
+              ),
             ),
           ),
         );
@@ -541,7 +573,9 @@ void main() {
               data: MediaQuery.of(context).copyWith(accessibleNavigation: true),
               child: child!,
             ),
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.playerScreen,
+            ),
           ),
         ),
       );
