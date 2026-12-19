@@ -338,16 +338,11 @@ class TrackListSkeleton extends StatelessWidget {
         ),
       );
     }
+    // The loaded rows' compact cover, on a phone too.
     return _MaterialTrackSkeletonRun(
       itemCount: itemCount,
       underHeader: underHeader,
-      leading: materialPhoneLayout(context)
-          ? const SkeletonBox(
-              width: materialRowCoverSize,
-              height: materialRowCoverSize,
-              borderRadius: materialRowCoverRadius,
-            )
-          : const SkeletonBox(width: 48, height: 48, borderRadius: 8),
+      leading: const SkeletonBox(width: 48, height: 48, borderRadius: 8),
     );
   }
 }
@@ -386,7 +381,7 @@ class _MaterialTrackSkeletonRun extends StatelessWidget {
 
 /// One Material track row with leading art or number, two text lines and
 /// the preview and options buttons: a filled row of a connected list, as
-/// dense as a phone's [TrackCard] there. Only the placeholders shimmer.
+/// tall as the loaded [TrackCard] there. Only the placeholders shimmer.
 class _MaterialTrackSkeleton extends StatelessWidget {
   const _MaterialTrackSkeleton({
     required this.index,
@@ -406,21 +401,16 @@ class _MaterialTrackSkeleton extends StatelessWidget {
     final last = index == count - 1;
     final fill = settingsGroupColor(context);
     return Container(
-      // The margin, fill and corners of a [TrackCardSegment] row, with a
-      // phone's dense padding.
+      // The margin, fill, corners and padding of a [TrackCardSegment] row; a
+      // phone's is as tall as its loaded row, 72dp.
       margin: EdgeInsets.fromLTRB(
         tokens.gapLg,
         first ? tokens.gapXs : 1,
         tokens.gapLg,
         last ? tokens.gapXs : 1,
       ),
-      padding: plain
-          ? EdgeInsets.symmetric(
-              horizontal: tokens.gapMd,
-              vertical: tokens.gapSm,
-            )
-          : EdgeInsets.all(tokens.gapMd),
-      height: plain ? materialRowCoverSize + 2 * tokens.gapSm : null,
+      padding: EdgeInsets.all(tokens.gapMd),
+      height: plain ? tokens.minTouchTarget + 2 * tokens.gapMd : null,
       decoration: BoxDecoration(
         color: fill,
         borderRadius: connectedRowRadius(context, first: first, last: last),
@@ -643,6 +633,19 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
       );
     }
 
+    Widget rowBody(int index) => SizedBox(
+      height: lineHeight > TrackTableLayout.rowMinHeightFor(context)
+          ? lineHeight
+          : TrackTableLayout.rowMinHeightFor(context),
+      child: Row(
+        children: TrackTableLayout.layout(
+          columns: columns,
+          hasTrailing: true,
+          cell: (column) => cell(column, index),
+        ),
+      ),
+    );
+
     Widget row(int index) {
       if (albumLayout) {
         return Padding(
@@ -726,46 +729,84 @@ class _DesktopTrackListSkeleton extends StatelessWidget {
           horizontal: tokens.gapXs * 2,
           vertical: 1,
         ),
-        child: SizedBox(
-          height: lineHeight > TrackTableLayout.rowMinHeightFor(context)
-              ? lineHeight
-              : TrackTableLayout.rowMinHeightFor(context),
-          child: Row(
-            children: TrackTableLayout.layout(
-              columns: columns,
-              hasTrailing: true,
-              cell: (column) => cell(column, index),
-            ),
+        child: rowBody(index),
+      );
+    }
+
+    final header = SizedBox(
+      height: TrackTableLayout.headerHeightFor(context),
+      child: Padding(
+        padding: EdgeInsets.symmetric(horizontal: tokens.gapSm),
+        child: Row(
+          children: TrackTableLayout.layout(
+            columns: columns,
+            hasTrailing: true,
+            cell: (column) => cell(column, 0, header: true),
+          ),
+        ),
+      ),
+    );
+    final rows = [for (var index = 0; index < itemCount; index++) row(index)];
+    if (!context.isMornye && !albumLayout) {
+      // A Material table's rows sit on the loaded table's surfaces, inset
+      // in the pane; the surfaces themselves do not shimmer.
+      final fill = settingsGroupColor(context);
+      Widget filled(Widget child, BorderRadius radius) => DecoratedBox(
+        decoration: BoxDecoration(color: fill, borderRadius: radius),
+        child: ShimmerLoading(surface: fill, child: child),
+      );
+      final boxed =
+          TrackTableLayout.materialRowSurface == TrackTableRowSurface.boxed;
+      return ExcludeSemantics(
+        child: SingleChildScrollView(
+          physics: const NeverScrollableScrollPhysics(),
+          padding: EdgeInsets.symmetric(
+            horizontal:
+                wideListInset(context) + TrackTableLayout.materialMargin,
+          ),
+          child: Column(
+            children: [
+              ShimmerLoading(child: header),
+              if (boxed)
+                for (var index = 0; index < itemCount; index++)
+                  Padding(
+                    key: ValueKey('track-table-skeleton-row-$index'),
+                    padding: EdgeInsets.symmetric(
+                      horizontal: tokens.gapXs,
+                      vertical: 1,
+                    ),
+                    child: filled(
+                      Padding(
+                        padding: EdgeInsets.symmetric(horizontal: tokens.gapXs),
+                        child: rowBody(index),
+                      ),
+                      connectedRowRadius(
+                        context,
+                        first: index == 0,
+                        last: index == itemCount - 1,
+                      ),
+                    ),
+                  )
+              else
+                filled(
+                  Padding(
+                    padding: EdgeInsets.symmetric(vertical: tokens.gapXs),
+                    child: Column(children: rows),
+                  ),
+                  BorderRadius.circular(tokens.radiusCard),
+                ),
+            ],
           ),
         ),
       );
     }
-
     return ExcludeSemantics(
       child: ShimmerLoading(
         child: SingleChildScrollView(
           physics: const NeverScrollableScrollPhysics(),
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
-            child: Column(
-              children: [
-                if (!albumLayout)
-                  SizedBox(
-                    height: TrackTableLayout.headerHeightFor(context),
-                    child: Padding(
-                      padding: EdgeInsets.symmetric(horizontal: tokens.gapSm),
-                      child: Row(
-                        children: TrackTableLayout.layout(
-                          columns: columns,
-                          hasTrailing: true,
-                          cell: (column) => cell(column, 0, header: true),
-                        ),
-                      ),
-                    ),
-                  ),
-                for (var index = 0; index < itemCount; index++) row(index),
-              ],
-            ),
+            child: Column(children: [if (!albumLayout) header, ...rows]),
           ),
         ),
       ),

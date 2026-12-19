@@ -34,7 +34,11 @@ Future<ProviderContainer> _pumpPage(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const PlaybackSettingsPage(),
+        // Material keeps the queue rows in Up next at every size; Mornye
+        // has one page.
+        home: PlaybackSettingsPage(
+          section: mornye ? null : PlaybackSettingsSection.upNext,
+        ),
       ),
     ),
   );

@@ -11,6 +11,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/extension_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 class _LoadingRepo extends RepoNotifier {
   @override
@@ -79,6 +80,73 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
   }
+
+  testWidgets('a Material phone loads song rows as tall as its loaded ones', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    // A collection's loaded song row: the compact cover and two lines.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Column(
+            children: [
+              for (var index = 0; index < 3; index++)
+                TrackCardSegment.at(
+                  index: index,
+                  count: 3,
+                  child: TrackCard(
+                    style: TrackCardStyle.filled,
+                    leading: const SizedBox.square(dimension: 48),
+                    leadingArtwork: true,
+                    title: 'Song',
+                    subtitle: const Text('Artist'),
+                    trailing: IconButton(
+                      onPressed: () {},
+                      icon: const Icon(Icons.more_vert),
+                    ),
+                    onTap: () {},
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    final loaded = tester
+        .getSize(
+          find
+              .descendant(
+                of: find.byType(TrackCard).at(1),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .height;
+    expect(loaded, 72);
+    for (final skeleton in const <Widget>[
+      TrackListSkeleton(itemCount: 3),
+      AlbumTrackListSkeleton(itemCount: 3),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(body: skeleton),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      for (final (rect, _) in _filledRows(tester, skeleton.runtimeType)) {
+        expect(rect.height, loaded);
+      }
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('a Material tablet loads rows as tall as its loaded ones', (
     tester,

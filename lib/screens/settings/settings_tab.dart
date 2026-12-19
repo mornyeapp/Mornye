@@ -202,12 +202,20 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   /// Settings first opens.
   bool _fadeDetail = false;
 
-  bool get _supportsListDetail => isDesktopPlatform && !widget.asPage;
+  /// A computer, and a Material tablet, show the categories beside the open
+  /// page once the window has room for both.
+  bool _supportsListDetail(BuildContext context) =>
+      !widget.asPage && (isDesktopPlatform || materialWideLayout(context));
+
+  /// The narrowest Settings area that holds both panes: a computer from
+  /// [listDetailMinWidth], a touch screen from Material's expanded width.
+  double _listDetailWidth() =>
+      isDesktopPlatform ? listDetailMinWidth : listDetailMinTouchWidth;
 
   @override
-  void initState() {
-    super.initState();
-    if (_supportsListDetail) {
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_supportsListDetail(context)) {
       ShellNavigationService.registerSettingsDetailNavigator(
         owner: this,
         navigator: () => _detailNavigatorKey.currentState,
@@ -649,9 +657,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       showIconInMornye: true,
       title: destination.title,
       titleTrailing: destination.beta ? const BetaBadge() : null,
-      // A phone lists the categories as one short run of titles; search
+      // Material lists the categories as one short run of titles; search
       // still matches what the subtitles name.
-      subtitle: context.isMornye || materialPhoneLayout(context)
+      subtitle: context.isMornye || materialRefreshedLayout(context)
           ? null
           : destination.subtitle,
       showDivider: showDivider,
@@ -709,6 +717,14 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
   /// beside the selected page.
   static const double listDetailMinWidth = 720;
 
+  /// The same on a tablet: Material's expanded window class, so a portrait
+  /// tablet keeps one pane and a landscape one shows two.
+  static const double listDetailMinTouchWidth = 840;
+
+  /// The widest a Material page beside the categories runs: past it the
+  /// page's own rows would center, so the spare room goes to the far end.
+  static const double detailColumnWidth = desktopMaterialContentMaxWidth;
+
   @override
   Widget build(BuildContext context) {
     // The list and its search leave out built-in player settings while
@@ -720,12 +736,12 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     if (!builtInPlayer) ref.watch(settingsLinkInUseProvider);
     // Settings keeps the desktop scrollbar: without a wheel, a mouse has no
     // other way to reach the lower categories and rows.
-    if (!_supportsListDetail) return _buildList(context);
+    if (!_supportsListDetail(context)) return _buildList(context);
     Widget? wide;
     bool? wideMornye;
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.maxWidth >= listDetailMinWidth) {
+        if (constraints.maxWidth >= _listDetailWidth()) {
           final mornye = context.isMornye;
           if (wide == null || wideMornye != mornye) {
             wideMornye = mornye;
@@ -842,7 +858,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                 child: ClipRect(
                   child: Builder(
                     builder: (context) {
-                      final detailChild = Semantics(
+                      Widget detailChild = Semantics(
                         container: true,
                         child: _detailFade(
                           context,
@@ -860,12 +876,28 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                           ),
                         ),
                       );
+                      // A tablet's back gesture closes the pane's pages
+                      // first, while Settings is the tab shown.
+                      if (!isDesktopPlatform) {
+                        final pane = detailChild;
+                        detailChild = Builder(
+                          builder: (context) => NavigatorPopHandler<Object?>(
+                            enabled: TickerMode.of(context),
+                            onPopWithResult: (_) =>
+                                _detailNavigatorKey.currentState?.maybePop(),
+                            child: pane,
+                          ),
+                        );
+                      }
                       return LayoutBuilder(
                         builder: (context, constraints) {
                           final mediaQuery = MediaQuery.of(context);
                           // A computer's page fills the pane up to a column
-                          // width, centered beyond it.
-                          final width = MornyeSettingsTheme.desktopList(context)
+                          // width. Mornye centers it beyond that; Material
+                          // keeps it beside the categories.
+                          final width = !mornye
+                              ? min(constraints.maxWidth, detailColumnWidth)
+                              : MornyeSettingsTheme.desktopList(context)
                               ? min(
                                   constraints.maxWidth,
                                   MornyeSettingsTheme.desktopColumnWidth,
@@ -873,6 +905,9 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                               : constraints.maxWidth;
                           // Pages measure the detail pane, not the window.
                           return Align(
+                            alignment: mornye
+                                ? Alignment.center
+                                : AlignmentDirectional.centerStart,
                             child: SizedBox(
                               width: width,
                               child: MediaQuery(
@@ -982,14 +1017,17 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
 
     if (query.isEmpty) {
       for (final group in groups) {
+        // Material names each group, as the phone list does.
         children.add(
-          SizedBox(
-            height: MornyeSettingsTheme.desktopList(context)
-                ? 10
-                : mornye
-                ? 16
-                : 12,
-          ),
+          !mornye && group.title != null
+              ? _CategoryHeading(title: group.title!)
+              : SizedBox(
+                  height: MornyeSettingsTheme.desktopList(context)
+                      ? 10
+                      : mornye
+                      ? 16
+                      : 12,
+                ),
         );
         final last = group.destinations.length - 1;
         for (final (index, destination) in group.destinations.indexed) {
@@ -1073,9 +1111,11 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
 
     final List<Widget> body;
     if (query.isEmpty) {
-      final phone = materialPhoneLayout(context);
+      // Every Material size names its groups; a tablet in portrait and a
+      // narrow window keep the phone's one column.
+      final refreshed = materialRefreshedLayout(context);
       Widget card(_Group group) {
-        if (phone) {
+        if (refreshed) {
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
@@ -1191,7 +1231,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                   context,
                   ref.watch(profileTraitsProvider).value ?? const [],
                 );
-                if (materialPhoneLayout(context)) {
+                if (materialRefreshedLayout(context)) {
                   return _QuietProfileCard(
                     margin: margin,
                     name: profile?.name ?? '',
@@ -1475,6 +1515,34 @@ class _CategoryRow extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// The name of a group of categories in the Material list beside a page,
+/// lined up with the row titles below it.
+class _CategoryHeading extends StatelessWidget {
+  const _CategoryHeading({required this.title});
+
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+      child: Semantics(
+        header: true,
+        child: Text(
+          title,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.titleSmall?.copyWith(
+            color: theme.colorScheme.primary,
+            fontWeight: FontWeight.w700,
           ),
         ),
       ),

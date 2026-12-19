@@ -8,13 +8,16 @@ import 'package:flutter/gestures.dart' show HorizontalDragGestureRecognizer;
 import 'package:flutter/physics.dart'
     show Simulation, SpringSimulation, Tolerance;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/routes/material_card_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// A card whose tap opens a page with [pushCardPage]. In the Mornye style on
-/// phones and tablets that page zooms out of this card.
+/// phones and tablets that page zooms out of this card, and on a Material
+/// Android phone it grows out of it.
 class MornyeZoomSource extends StatefulWidget {
   const MornyeZoomSource({super.key, this.radius = 0, required this.child});
 
@@ -71,8 +74,9 @@ TappedCard takeTappedCard() {
 }
 
 /// The route a card opens its page on: a zoom out of the [MornyeZoomSource]
-/// just tapped (or [card]) in the Mornye style on phones and tablets, and
-/// the usual push elsewhere or when no card was tapped.
+/// just tapped (or [card]) in the Mornye style on phones and tablets, a page
+/// growing out of it on a Material Android phone, and the usual push
+/// elsewhere or when no card on screen was tapped.
 PageRoute<T> cardPageRoute<T>(
   NavigatorState navigator,
   WidgetBuilder builder, {
@@ -82,15 +86,43 @@ PageRoute<T> cardPageRoute<T>(
   if (source == null ||
       isDesktopPlatform ||
       source.bounds == null ||
-      !source.context.isMornye ||
       !identical(Navigator.maybeOf(source.context), navigator)) {
     return SteadyPageRoute<T>(builder: builder);
+  }
+  if (!source.context.isMornye) {
+    return _materialGrows(source, navigator)
+        ? MaterialCardPageRoute<T>(
+            builder: builder,
+            cardBounds: () => source.bounds,
+            cardRadius: source.widget.radius,
+          )
+        : SteadyPageRoute<T>(builder: builder);
   }
   return MornyeZoomPageRoute<T>(
     builder: builder,
     cardBounds: () => source.bounds,
     cardRadius: source.widget.radius,
   );
+}
+
+/// Whether a Material page grows out of [source]: on an Android phone, whose
+/// pages follow the system back swipe, and only from a card on screen.
+bool _materialGrows(_MornyeZoomSourceState source, NavigatorState navigator) {
+  final context = source.context;
+  if (!materialPhoneLayout(context) ||
+      Theme.of(context).platform != TargetPlatform.android) {
+    return false;
+  }
+  final space = navigator.overlay?.context.findRenderObject();
+  final card = source.bounds;
+  if (space is! RenderBox || !space.hasSize || card == null) return false;
+  final shown = MatrixUtils.transformRect(
+    space.getTransformTo(null),
+    Offset.zero & space.size,
+  );
+  // Most of it in sight: a card mostly scrolled away opens the usual way.
+  final seen = card.intersect(shown);
+  return !seen.isEmpty && seen.height >= card.height / 2;
 }
 
 /// Pushes [builder]'s page on [cardPageRoute].

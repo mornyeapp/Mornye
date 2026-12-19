@@ -198,7 +198,8 @@ void main() {
             }
             // Cover placeholders belong to the real desktop header, so a
             // phone-sized duplicate must not push the rows down while loading.
-            expect(placeholder.top, lessThan(60));
+            // A Material group box adds its 4dp inset above the first row.
+            expect(placeholder.top, lessThan(64));
             expect(tester.takeException(), isNull);
             await tester.pumpWidget(const SizedBox.shrink());
           },
