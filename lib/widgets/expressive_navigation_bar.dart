@@ -96,6 +96,32 @@ class FloatingChrome extends StatelessWidget {
   }
 }
 
+/// Where the shell's floating chrome sits across the window, so a message
+/// can line up with it. Above every phone and tablet shell, in both styles.
+class FloatingChromeFrame extends InheritedWidget {
+  const FloatingChromeFrame({
+    super.key,
+    this.start = 0,
+    this.maxWidth,
+    required super.child,
+  });
+
+  /// From the window's leading edge to the pane the shapes float over, as
+  /// past a landscape tablet's rail.
+  final double start;
+
+  /// The widest the shapes grow, side margins included, centred in the
+  /// pane; null where they span it, as on a phone or in the Mornye style.
+  final double? maxWidth;
+
+  static FloatingChromeFrame? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<FloatingChromeFrame>();
+
+  @override
+  bool updateShouldNotify(FloatingChromeFrame oldWidget) =>
+      start != oldWidget.start || maxWidth != oldWidget.maxWidth;
+}
+
 /// Fades the page into [color] over the top [fadeHeight] of the chrome,
 /// solid from there through the gesture area. With a [solidTail] the page
 /// only dims down to that last stretch, which alone turns solid.
