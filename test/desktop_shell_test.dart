@@ -502,6 +502,41 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('Now Playing can follow how far it has opened ($mornye)', (
+      tester,
+    ) async {
+      addTearDown(() => desktopNowPlayingOpen.value = false);
+      Animation<double>? progress;
+      await pumpShell(
+        tester,
+        mornye: mornye,
+        width: 1400,
+        nowPlaying: Builder(
+          builder: (context) {
+            progress = DesktopNowPlayingProgress.of(context);
+            return const ColoredBox(color: Colors.black);
+          },
+        ),
+      );
+
+      desktopNowPlayingOpen.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(progress, isNotNull);
+      expect(progress!.value, inExclusiveRange(0, 1));
+      expect(progress!.status, AnimationStatus.forward);
+      await tester.pumpAndSettle();
+      expect(progress!.value, 1);
+
+      desktopNowPlayingOpen.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 50));
+      expect(progress!.status, AnimationStatus.reverse);
+      await tester.pumpAndSettle();
+      expect(progress!.value, 0);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('Esc during the Now Playing entrance fades out from where it '
         'is ($mornye)', (tester) async {
       addTearDown(() => desktopNowPlayingOpen.value = false);
@@ -796,6 +831,9 @@ void main() {
         expect(indicator(ShellTab.home), findsOneWidget);
         expect(indicator(ShellTab.library), findsNothing);
         final full = tester.getRect(indicator(ShellTab.home));
+        // The fill covers the row expanded and the M3 indicator collapsed.
+        expect(full.height, extended ? 56 : 32);
+        expect(full.width, extended ? desktopSidebarWidth - 40 : 56);
 
         selected.value = ShellTab.library;
         await tester.pump();

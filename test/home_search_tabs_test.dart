@@ -178,13 +178,20 @@ void main() {
 
     showPlayer.value = false;
     await tester.pump();
-    final resting = tester.getTopLeft(find.text('Network storage')).dy;
-    // Midway through the space closing, the sections must not sink.
-    await tester.pump(const Duration(milliseconds: 120));
-    expect(tester.getTopLeft(find.text('Network storage')).dy, resting);
+    final shown = tester.getTopLeft(find.text('Network storage')).dy;
+    // As the card folds away the sections under it rise, never sinking.
+    var previous = shown;
+    for (var frame = 0; frame < 30; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      final top = tester.getTopLeft(find.text('Network storage')).dy;
+      expect(top, lessThanOrEqualTo(previous + 0.5));
+      previous = top;
+    }
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Continue listening'), findsNothing);
-    expect(tester.getTopLeft(find.text('Network storage')).dy, resting);
+    final resting = tester.getTopLeft(find.text('Network storage')).dy;
+    expect(resting, lessThan(shown - 50));
+    expect(previous, moreOrLessEquals(resting, epsilon: 0.5));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));

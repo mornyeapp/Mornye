@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -313,6 +315,32 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text('Recently added'), findsNothing);
+      expect(find.text('Edit Home'), findsOneWidget);
+    });
+
+    testWidgets('a phone shows Edit Home once the Library shelves are in, '
+        'not waiting for the network', (tester) async {
+      final added = Completer<HomeRecentlyAdded>();
+      await _open(
+        tester,
+        ProviderScope(
+          overrides: [
+            homeQuickSongsProvider.overrideWith((ref) async => [_song]),
+            homeRecentlyAddedProvider.overrideWith((ref) => added.future),
+            homeRecommendationsProvider.overrideWith(
+              (ref) => Completer<List<Track>>().future,
+            ),
+          ],
+          child: _home,
+        ),
+      );
+      // Quick play is in, so Edit Home would stand right under it.
+      expect(find.text('Quick play'), findsOneWidget);
+      expect(find.text('Edit Home'), findsNothing);
+      added.complete((items: [_song], trackCount: 1));
+      await _settle(tester);
+      expect(tester.takeException(), isNull);
+      expect(find.text('Recently added'), findsOneWidget);
       expect(find.text('Edit Home'), findsOneWidget);
     });
 

@@ -12,8 +12,11 @@ import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowActive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
-import 'package:mornye/widgets/motion/mark_title_intro.dart';
+import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/app_bar_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -38,6 +41,7 @@ class AppSliverHeader extends StatelessWidget {
     this.alignToContent = false,
     this.contentInset,
     this.desktopToolbar,
+    this.markTitle,
   }) : leading = null,
        onBack = null,
        desktopBand = false,
@@ -57,6 +61,7 @@ class AppSliverHeader extends StatelessWidget {
        titleTrailing = null,
        titleTrailingWidth = null,
        desktopToolbar = null,
+       markTitle = null,
        _showLeading = true;
 
   final String title;
@@ -95,6 +100,12 @@ class AppSliverHeader extends StatelessWidget {
   /// title, which scrolls away under it.
   final Widget? desktopToolbar;
 
+  /// A Material phone's Home: the app's mark starts the top row, with
+  /// [titleTrailing] at its end, and turns into this word in the bar once
+  /// the page is scrolled; [title] is a large line under the row that
+  /// leaves with the page. Other layouts show [title] as usual.
+  final String? markTitle;
+
   final bool _showLeading;
 
   /// Left inset of the collapsed title when a leading button is present: enough
@@ -106,6 +117,9 @@ class AppSliverHeader extends StatelessWidget {
 
   /// Square slot for [titleTrailing]: a 44pt avatar in a 56pt touch target.
   static const double _titleTrailingExtent = 56;
+
+  /// [titleTrailing]'s size beside [markTitle]'s word.
+  static const double _trailingLatchedScale = 0.9;
 
   /// Air between the status bar and a Mornye tab root's large title.
   static const double _tabRootTopGap = 6;
@@ -505,54 +519,71 @@ class AppSliverHeader extends StatelessWidget {
               ),
       );
     }
+    final leadingButton = showLeading
+        ? Padding(
+            padding: EdgeInsetsDirectional.only(
+              start: barGlass ? tokens.gapLg : edgeInset,
+            ),
+            child: _onBarGlass(
+              barGlass,
+              leading ??
+                  (context.isMornye
+                      ? AppIconButton(
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).backButtonTooltip,
+                          icon: const AppIcon.adaptive(Icons.arrow_back),
+                          onPressed: onBack ?? () => Navigator.pop(context),
+                        )
+                      // Expressive app bars hold navigation in a tonal circle.
+                      : AppIconButton.filledTonal(
+                          tooltip: MaterialLocalizations.of(
+                            context,
+                          ).backButtonTooltip,
+                          icon: const AppIcon(Icons.arrow_back),
+                          style: ButtonStyle(
+                            backgroundColor: WidgetStatePropertyAll(
+                              colorScheme.surfaceContainerHighest,
+                            ),
+                            foregroundColor: WidgetStatePropertyAll(
+                              colorScheme.onSurface,
+                            ),
+                          ),
+                          onPressed: onBack ?? () => Navigator.pop(context),
+                        )),
+            ),
+          )
+        : null;
+    // A Material phone's page passes under its bar, which frosts it.
+    final phone = materialPhoneLayout(context);
+    if (phone && !isShortWindow(screenSize)) {
+      return _latchHeader(
+        context,
+        maxHeight: maxHeight,
+        titleStyle: Theme.of(
+          context,
+        ).textTheme.titleLarge!.merge(wideTitleStyle),
+        contentMargin: contentMargin,
+        edgeInset: edgeInset,
+        trailingInset: trailingInset,
+        leading: leadingButton,
+      );
+    }
     final header = SliverAppBar(
       expandedHeight: maxHeight,
       collapsedHeight: kToolbarHeight,
       floating: false,
       pinned: true,
-      backgroundColor: colorScheme.surface,
+      backgroundColor: phone ? Colors.transparent : colorScheme.surface,
       surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: phone ? 0 : null,
       automaticallyImplyLeading: false,
       leadingWidth: !showLeading
           ? null
           : barGlass
           ? tokens.gapLg + _barButton
           : kToolbarHeight + edgeInset,
-      leading: showLeading
-          ? Padding(
-              padding: EdgeInsetsDirectional.only(
-                start: barGlass ? tokens.gapLg : edgeInset,
-              ),
-              child: _onBarGlass(
-                barGlass,
-                leading ??
-                    (context.isMornye
-                        ? AppIconButton(
-                            tooltip: MaterialLocalizations.of(
-                              context,
-                            ).backButtonTooltip,
-                            icon: const AppIcon.adaptive(Icons.arrow_back),
-                            onPressed: onBack ?? () => Navigator.pop(context),
-                          )
-                        // Expressive app bars hold navigation in a tonal circle.
-                        : AppIconButton.filledTonal(
-                            tooltip: MaterialLocalizations.of(
-                              context,
-                            ).backButtonTooltip,
-                            icon: const AppIcon(Icons.arrow_back),
-                            style: ButtonStyle(
-                              backgroundColor: WidgetStatePropertyAll(
-                                colorScheme.surfaceContainerHighest,
-                              ),
-                              foregroundColor: WidgetStatePropertyAll(
-                                colorScheme.onSurface,
-                              ),
-                            ),
-                            onPressed: onBack ?? () => Navigator.pop(context),
-                          )),
-              ),
-            )
-          : null,
+      leading: leadingButton,
       actionsPadding: EdgeInsetsDirectional.only(
         end: barGlass ? tokens.gapLg : edgeInset,
       ),
@@ -606,16 +637,11 @@ class AppSliverHeader extends StatelessWidget {
             fontWeight: FontWeight.bold,
             color: colorScheme.onSurface,
           );
-          // Home's mark turns into its greeting here after a launch, at
-          // whatever size the title is drawn.
-          final introTitle = MarkTitleIntro.decoratorOf(context);
-          Widget titleText(TextStyle style) => introTitle(
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: style,
-            ),
+          Widget titleText(TextStyle style) => Text(
+            title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: style,
           );
           // Render crisp native glyphs at both resting states and picture-scale
           // the expanded title during intermediate collapse frames so scrolling
@@ -683,7 +709,8 @@ class AppSliverHeader extends StatelessWidget {
                     trailingButton(fontSize / expandedTitleSize),
                   ],
                 );
-          // A Material phone's bar stays on the page colour when collapsed.
+          if (phone) return FrostedBarSpace(behind: true, child: bar);
+          // A tablet's bar stays on the page colour when collapsed.
           if (context.isMornye || materialPhone) return bar;
           // Collapsed desktop bars sit on a container tone, like a
           // scrolled-under app bar, and fade back to the surface on expand.
@@ -703,6 +730,169 @@ class AppSliverHeader extends StatelessWidget {
     return barGlass && titleTrailing == null
         ? BackdropGroup(child: header)
         : header;
+  }
+
+  /// A Material phone's header: the large [title] leaves with the page,
+  /// under the pinned row, and once its middle has passed under the row the
+  /// row's word comes into focus on the latch's spring. With a [markTitle]
+  /// the app's mark holds that place at rest and turns into that word.
+  /// [titleTrailing] ends the row, after [actions].
+  Widget _latchHeader(
+    BuildContext context, {
+    required double maxHeight,
+    required TextStyle titleStyle,
+    required double contentMargin,
+    required double edgeInset,
+    required double trailingInset,
+    required Widget? leading,
+  }) {
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final band = MediaQuery.paddingOf(context).top;
+    final markTitle = this.markTitle;
+    final wordStyle = theme.textTheme.titleLarge!.merge(
+      TextStyle(
+        fontSize: tokens.headerCollapsedTitleSize,
+        fontWeight: FontWeight.bold,
+        color: colorScheme.onSurface,
+      ),
+    );
+    final trailing = titleTrailing;
+    final trailingWidth = titleTrailingWidth ?? _titleTrailingExtent;
+    // A shrunk long line keeps the same line height.
+    final lineHeight = _titleLineHeight(context, title, titleStyle);
+    // Scrolled this far, the large line's middle is under the row.
+    final latchAt = maxHeight - kToolbarHeight - tokens.gapLg - lineHeight / 2;
+    return SliverLayoutInfoBuilder<bool>(
+      select: (constraints) =>
+          constraints.scrollOffset > 0 && constraints.scrollOffset >= latchAt,
+      builder: (context, latched) => MarkTitleLatch(
+        latched: latched,
+        builder: (context, progress) => SliverAppBar(
+          expandedHeight: maxHeight,
+          collapsedHeight: kToolbarHeight,
+          pinned: true,
+          backgroundColor: Colors.transparent,
+          surfaceTintColor: Colors.transparent,
+          scrolledUnderElevation: 0,
+          automaticallyImplyLeading: false,
+          // The large line is the page's one heading.
+          excludeHeaderSemantics: true,
+          leadingWidth: leading == null ? null : kToolbarHeight + edgeInset,
+          leading: leading,
+          centerTitle: false,
+          titleSpacing: leading == null ? contentMargin : 0,
+          title: ExcludeSemantics(
+            child: MarkTitle(
+              progress: progress,
+              mark: markTitle != null,
+              child: Text(
+                markTitle ?? title,
+                style: wordStyle,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+          ),
+          actionsPadding: EdgeInsetsDirectional.only(
+            end: trailing == null ? edgeInset : trailingInset,
+          ),
+          actions: [
+            ...?actions,
+            if (trailing != null)
+              // A picture gives way slightly to the word.
+              ScaleTransition(
+                scale: progress.drive(
+                  Tween(begin: 1.0, end: _trailingLatchedScale),
+                ),
+                child: SizedBox(
+                  width: trailingWidth,
+                  height: _titleTrailingExtent,
+                  child: Align(
+                    alignment: titleTrailingWidth == null
+                        ? Alignment.center
+                        : AlignmentDirectional.centerEnd,
+                    child: trailing,
+                  ),
+                ),
+              ),
+          ],
+          flexibleSpace: LayoutBuilder(
+            builder: (context, constraints) {
+              // A long line shrinks toward the bar's size before it
+              // ellipsizes.
+              final room = constraints.maxWidth - contentMargin - tokens.gapLg;
+              final width = room > 0
+                  ? _titleExtent(context, title, titleStyle).width
+                  : 0.0;
+              final fontSize = width > room
+                  ? math.max(
+                      tokens.headerCollapsedTitleSize,
+                      (_materialTitleSize * room / width).floorToDouble(),
+                    )
+                  : _materialTitleSize;
+              final style = fontSize == _materialTitleSize
+                  ? titleStyle
+                  : titleStyle.copyWith(
+                      fontSize: fontSize,
+                      height: _materialTitleLineHeight / fontSize,
+                    );
+              final bar = band + kToolbarHeight;
+              // The line fades as it passes under the row, so it never
+              // stands behind the row's word.
+              final under =
+                  bar - (constraints.maxHeight - tokens.gapLg - lineHeight);
+              final shown = (1 - (under / lineHeight - 0.25) / 0.65).clamp(
+                0.0,
+                1.0,
+              );
+              // The large line passes under the bar's frost too.
+              return FrostedBarSpace(
+                lead: tokens.gapLg + lineHeight,
+                child: Stack(
+                  children: [
+                    Positioned(
+                      top: bar,
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: ColoredBox(color: colorScheme.surface),
+                    ),
+                    PositionedDirectional(
+                      start: contentMargin,
+                      end: tokens.gapLg,
+                      bottom: tokens.gapLg,
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Semantics(
+                          header: true,
+                          namesRoute: switch (theme.platform) {
+                            TargetPlatform.iOS || TargetPlatform.macOS => false,
+                            _ => true,
+                          },
+                          child: Opacity(
+                            opacity: shown,
+                            // Still the page's heading for a screen reader.
+                            alwaysIncludeSemantics: true,
+                            child: Text(
+                              title,
+                              style: style,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ),
+      ),
+    );
   }
 }
 

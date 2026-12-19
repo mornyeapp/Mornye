@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +10,8 @@ import 'package:mornye/screens/folder_playlist_screen.dart';
 import 'package:mornye/services/folder_playlists.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/playable_media.dart';
+import 'package:mornye/widgets/animation_utils.dart'
+    show AlbumTrackListSkeleton;
 
 class _Player extends PlaybackController {
   int? _start;
@@ -71,5 +75,58 @@ void main() {
     await tester.tap(find.text('First').last);
     expect(player._start, 2);
     expect(player._paths, [a.source, b.source, a.source]);
+  });
+
+  testWidgets('a phone sets the songs as an album: numbered in one column', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    const file = FolderPlaylist(
+      LocalLibrarySource(id: 'disk', path: '/music', displayName: 'Disk'),
+      'set.m3u',
+      '/music/set.m3u',
+      {},
+    );
+    final songs = [
+      for (var i = 0; i < 10; i++)
+        PlayableMedia(
+          id: 'song$i',
+          source: '/music/$i.flac',
+          title: 'Song $i',
+          artist: 'Band',
+        ),
+    ];
+    final reading = Completer<FolderPlaylistContents>();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          folderPlaylistContentsProvider((
+            sourceId: 'disk',
+            relativePath: 'set.m3u',
+          )).overrideWith((ref) => reading.future),
+          playbackProvider.overrideWith(_Player.new),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const FolderPlaylistScreen(playlist: file),
+        ),
+      ),
+    );
+    await tester.pump();
+    // Loading shows the album's numbered rows, not a lone spinner.
+    expect(find.byType(AlbumTrackListSkeleton), findsOneWidget);
+
+    reading.complete((tracks: songs, missing: 0, ambiguous: 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlbumTrackListSkeleton), findsNothing);
+    // One title column whatever the number's width.
+    final first = tester.getTopLeft(find.text('Song 0')).dx;
+    expect(tester.getTopLeft(find.text('Song 9')).dx, first);
+    final count = tester.widget<Text>(find.text('10 tracks'));
+    final context = tester.element(find.text('10 tracks'));
+    expect(count.style?.color, Theme.of(context).colorScheme.onSurfaceVariant);
   });
 }

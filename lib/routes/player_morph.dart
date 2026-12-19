@@ -32,16 +32,16 @@ const _coverInPlace = 'now-playing-artwork-in-place';
 /// What a part of the phone player does while the player grows out of the
 /// mini player, and the reverse as it shrinks back.
 enum PlayerMorphRole {
-  /// Rides the surface's top edge at the mini player's cover size, then
-  /// grows into the room that opens above its own bottom edge.
+  /// From the mini player's cover slot to its own place and size, evenly as
+  /// the surface grows.
   cover,
 
-  /// The title and artist: from the mini player's lines to their own place
-  /// and size, as the cover grows.
+  /// The title and artist: from beside the cover, at the mini player's size,
+  /// to under it at their own.
   title,
 
-  /// Seek bar, controls and footer: they rise with the surface's top edge,
-  /// just below the mini player's row, until they reach their place.
+  /// Seek bar, controls and footer: just under the title as it is drawn,
+  /// fading as they pass under the surface's bottom edge.
   band,
 
   /// The top bar: on the surface's top edge, fading in over the second
@@ -117,33 +117,129 @@ class PlayerMorphFrame {
 
   final Set<RenderPlayerMorphPart> _parts;
 
-  /// Where the mini player's [rect] is as it rides the surface's top edge.
-  Rect _riding(Rect rect) =>
-      rect.translate(window.left - from.card.left, window.top - from.card.top);
+  /// How far the page's parts have come from the mini player's places to
+  /// their own: none until the hand-over, then evenly with the surface.
+  late final double grown =
+      ((open - playerMorphHandOver) / (1 - playerMorphHandOver)).clamp(
+        0.0,
+        1.0,
+      );
 
-  Rect? _placeOf(PlayerMorphRole role) {
+  /// How far the mini player's places have ridden with the surface's top
+  /// edge: with it until the hand-over, where the page's parts leave them.
+  late final Offset _ride = () {
+    final ride = window.topLeft - from.card.topLeft;
+    return open <= playerMorphHandOver
+        ? ride
+        : ride * (playerMorphHandOver / open);
+  }();
+
+  RenderPlayerMorphPart? _partOf(PlayerMorphRole role) {
     for (final part in _parts) {
-      if (part.role == role) {
-        final place = part._place(shift);
-        if (place != null) return place;
-      }
+      if (part.role == role && part._place(shift) != null) return part;
     }
     return null;
   }
 
-  late final Rect? _cover = _placeOf(PlayerMorphRole.cover);
+  late final Rect? _cover = _partOf(PlayerMorphRole.cover)?._place(shift);
 
-  late final Rect? _title = _placeOf(PlayerMorphRole.title);
+  late final RenderPlayerMorphPart? _titlePart = _partOf(PlayerMorphRole.title);
+
+  late final Rect? _title = _titlePart?._place(shift);
 
   /// Where a growing cover's square bottom edge stays: clear of the title,
   /// which may sit on its faded foot, until it lands.
   double _floor(Rect cover) {
-    final floor = cover.bottom - _coverLift;
     final title = _title;
-    return title == null ? floor : math.min(floor, title.top - _coverLift);
+    if (title == null || title.top >= cover.bottom) return cover.bottom;
+    return math.min(cover.bottom, title.top) - _coverLift;
   }
 
-  late final double? _bandTop = () {
+  /// The cover's box, from the mini player's slot to its own [place] in step
+  /// with the surface; onto its faded foot only as it lands.
+  ({Rect box, double floor}) _coverBox(Rect place) {
+    final start = from.cover.shift(_ride);
+    final floor = _floor(place);
+    final edge = lerpDouble(start.bottom, floor, grown)!;
+    return (
+      box: Rect.fromLTRB(
+        lerpDouble(start.left, place.left, grown)!,
+        lerpDouble(start.top, place.top, grown)!,
+        lerpDouble(start.right, place.right, grown)!,
+        lerpDouble(edge, place.bottom, math.pow(grown, 3).toDouble())!,
+      ),
+      floor: edge,
+    );
+  }
+
+  /// Where the title [part] at [place] is drawn, and how large: beside the
+  /// cover as in the mini player, then under it as it grows.
+  ({double left, double top, double scale}) _titleSpot(
+    RenderPlayerMorphPart part,
+    Rect place,
+  ) {
+    final own = part._fontSize > 0 ? part._fontSize : place.height;
+    final mini =
+        from.title ??
+        (
+          bounds: Rect.fromLTWH(
+            from.cover.right + 12,
+            from.cover.top + 2,
+            0,
+            0,
+          ),
+          fontSize: own * 0.67,
+          baseline: (part._baseline ?? own) * 0.67,
+        );
+    final small = (mini.fontSize / own).clamp(0.2, 1.0);
+    final scale = lerpDouble(small, 1, grown)!;
+    final width = place.width * scale;
+    // Its first line sits on the mini player's baseline.
+    final baseline = part._baseline;
+    final lineUp = baseline == null ? 0.0 : mini.baseline - baseline * small;
+    final start = mini.bounds.shift(_ride);
+    final rtl = part._textDirection == TextDirection.rtl;
+    final edge = rtl
+        ? lerpDouble(start.right, place.right, grown)!
+        : lerpDouble(start.left, place.left, grown)!;
+    final coverPlace = _cover;
+    if (coverPlace == null) {
+      return (
+        left: rtl ? edge - width : edge,
+        top: lerpDouble(start.top + lineUp, place.top, grown)!,
+        scale: scale,
+      );
+    }
+    final slot = from.cover.shift(_ride);
+    final cover = _coverBox(coverPlace);
+    // From beside the cover to under it over the first part of the way:
+    // down past its edge first, then across under it.
+    double step(double from, double to) => Curves.easeInOut.transform(
+      ((grown - from * _tuckBy) / ((to - from) * _tuckBy)).clamp(0.0, 1.0),
+    );
+    final beside = cover.box.top + start.top + lineUp - slot.top;
+    final gap = place.top - _floor(coverPlace);
+    final below = cover.floor + lerpDouble(_coverLift, gap, grown)!;
+    final aside = rtl
+        ? cover.box.left - (slot.left - start.right)
+        : cover.box.right + (start.left - slot.right);
+    final side = lerpDouble(aside, edge, step(0.3, 1))!;
+    return (
+      left: rtl ? side - width : side,
+      top: lerpDouble(beside, below, step(0, 0.6))!,
+      scale: scale,
+    );
+  }
+
+  /// How far below its place the band is drawn: just under the title as it
+  /// is drawn, else just under the mini player's row.
+  late final double _bandDrop = () {
+    final part = _titlePart;
+    final place = _title;
+    if (part != null && place != null) {
+      final spot = _titleSpot(part, place);
+      return spot.top + place.height * spot.scale - place.bottom;
+    }
     double? top;
     for (final part in _parts) {
       if (part.role != PlayerMorphRole.band) continue;
@@ -151,22 +247,18 @@ class PlayerMorphFrame {
       if (place == null) continue;
       top = top == null ? place.top : math.min(top, place.top);
     }
-    return top;
+    return top == null
+        ? 0.0
+        : math.max(0.0, window.top + from.card.height - top);
   }();
-
-  /// How far the cover has grown, from the mini player's size (0) to its
-  /// own (1): as far as the room above [floor] reaches past the mini
-  /// player's cover, which rides the surface's top edge until then.
-  double _grown(double floor) {
-    final inset = from.cover.bottom - from.card.top;
-    final span = floor - inset;
-    if (span <= 0) return 1;
-    return ((span - window.top) / span).clamp(0.0, 1.0);
-  }
 }
 
-/// How far a growing cover's square edge stays above its own bottom and the
-/// title until it lands, when its faded foot shows.
+/// How far into its growth the title has gone from beside the cover to
+/// under it.
+const _tuckBy = 0.25;
+
+/// How far a growing cover's square edge stays above a title on its faded
+/// foot until it lands, and the gap under a cover still small.
 const _coverLift = 12.0;
 
 /// How a part is drawn in one frame: moved and scaled by [transform], in
@@ -382,20 +474,8 @@ class RenderPlayerMorphPart extends RenderProxyBox {
   }
 
   _Look _coverLook(PlayerMorphFrame frame, Rect place) {
-    final mini = frame._riding(frame.from.cover);
-    final bottom = frame._floor(place);
-    final grown = frame._grown(bottom);
-    // It widens ahead of its height, so it soon spans the surface.
-    final wide = 1 - (1 - grown) * (1 - grown);
-    final shown = grown <= 0
-        ? mini
-        : Rect.fromLTRB(
-            lerpDouble(mini.left, place.left, wide)!,
-            lerpDouble(bottom - mini.height, place.top, grown)!,
-            lerpDouble(mini.right, place.right, wide)!,
-            // Down past the title only as it lands, onto its faded foot.
-            lerpDouble(bottom, place.bottom, math.pow(grown, 3).toDouble())!,
-          );
+    final shown = frame._coverBox(place).box;
+    final grown = frame.grown;
     // The page's own cover fills the shown box, from its top: a cover across
     // the page keeps its crop, and its faded foot stays below the box.
     final scale = math.max(
@@ -420,41 +500,12 @@ class RenderPlayerMorphPart extends RenderProxyBox {
   }
 
   _Look _titleLook(PlayerMorphFrame frame, Rect place) {
+    final spot = frame._titleSpot(this, place);
     final own = _fontSize > 0 ? _fontSize : place.height;
-    final mini =
-        frame.from.title ??
-        (
-          bounds: Rect.fromLTWH(
-            frame.from.cover.right + 12,
-            frame.from.cover.top + 2,
-            0,
-            0,
-          ),
-          fontSize: own * 0.67,
-          baseline: (_baseline ?? own) * 0.67,
-        );
-    // Beside the cover while it rides the edge, then under it as it grows.
-    final cover = frame._cover;
-    final grown = frame._grown(
-      cover == null ? place.top - _coverLift : frame._floor(cover),
-    );
-    final riding = frame._riding(mini.bounds);
-    final small = (mini.fontSize / own).clamp(0.2, 1.0);
-    final scale = lerpDouble(small, 1, grown)!;
-    // Its first line sits on the mini player's baseline.
     final baseline = _baseline;
-    final lineUp = baseline == null ? 0.0 : mini.baseline - baseline * small;
-    final top = math.max(
-      place.top,
-      lerpDouble(riding.top + lineUp, place.top, grown)!,
-    );
-    final width = place.width * scale;
-    final left = _textDirection == TextDirection.rtl
-        ? lerpDouble(riding.right, place.right, grown)! - width
-        : lerpDouble(riding.left, place.left, grown)!;
     return _Look(
-      Matrix4.translationValues(left - place.left, top - place.top, 0)
-        ..scaleByDouble(scale, scale, 1, 1),
+      Matrix4.translationValues(spot.left - place.left, spot.top - place.top, 0)
+        ..scaleByDouble(spot.scale, spot.scale, 1, 1),
       opacity: frame.handedOver ? 1 : 0,
       // The lines under the first, where the copy's artist line was, come
       // in after the copy has gone.
@@ -463,10 +514,16 @@ class RenderPlayerMorphPart extends RenderProxyBox {
     );
   }
 
+  /// Under the title, and folding away as it slides under the surface's
+  /// bottom edge: the lowest part first.
   _Look _bandLook(PlayerMorphFrame frame, Rect place) {
-    final top = frame._bandTop ?? place.top;
-    final lift = math.max(0.0, frame.window.top + frame.from.card.height - top);
-    return _Look(Matrix4.translationValues(0, lift, 0));
+    final drop = frame._bandDrop;
+    final top = place.top + drop;
+    final inside = (frame.window.bottom - top) / place.height;
+    return _Look(
+      Matrix4.translationValues(0, drop, 0),
+      opacity: inside.clamp(0.0, 1.0),
+    );
   }
 
   @override
