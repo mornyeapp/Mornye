@@ -175,6 +175,7 @@ class PodcastsSettingsPage extends ConsumerWidget {
               children: [
                 if (phone)
                   SettingsPreviewRow(
+                    height: RadioTabPreview.height,
                     child: RadioTabPreview(on: settings.showRadioTab),
                   ),
                 SettingsSwitchItem(
@@ -200,7 +201,7 @@ class PodcastsSettingsPage extends ConsumerWidget {
             children: [
               if (phone)
                 SettingsPreviewRow(
-                  height: 80,
+                  height: EpisodesPreview.height,
                   child: EpisodesPreview(
                     check: settings.podcastAutoRefresh,
                     notify: settings.podcastNewEpisodeNotice,
