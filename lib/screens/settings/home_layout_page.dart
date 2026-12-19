@@ -227,7 +227,7 @@ class _HomeLayoutPreview extends ConsumerWidget {
       ),
     );
     return SettingsPreviewRow(
-      height: 120,
+      height: 128,
       child: HomePreview(
         order: sections,
         shows: (section) => shown & 1 << section.index != 0,

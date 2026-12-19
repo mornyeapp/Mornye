@@ -1,5 +1,4 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -13,7 +12,6 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/models/theme_settings.dart';
-import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_slider.dart';
@@ -35,7 +33,6 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
 import 'package:mornye/widgets/custom_font_setting.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
-import 'package:mornye/widgets/slider_value_header.dart';
 
 part 'appearance_settings_page_widgets.dart';
 
@@ -333,29 +330,13 @@ class AppearanceSettingsPage extends ConsumerWidget {
   }
 }
 
-/// Appearance on a Material phone: short groups, each led by a drawing that
-/// follows its options. Type and motion wait behind Advanced.
-class _AppearancePhonePage extends ConsumerStatefulWidget {
+/// Appearance on a Material phone: short groups, led by a drawing where the
+/// option shows somewhere else. Type and motion wait behind Advanced.
+class _AppearancePhonePage extends ConsumerWidget {
   const _AppearancePhonePage();
 
   @override
-  ConsumerState<_AppearancePhonePage> createState() =>
-      _AppearancePhonePageState();
-}
-
-class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
-  /// The interface size while its slider moves, so the drawing follows the
-  /// finger before the app takes the new size.
-  final _sizeDraft = ValueNotifier<double?>(null);
-
-  @override
-  void dispose() {
-    _sizeDraft.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final theme = ref.watch(themeProvider);
     final themes = ref.read(themeProvider.notifier);
@@ -370,18 +351,10 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
           usesBuiltInPlayer: s.usesBuiltInPlayer,
           homeContinueListening: s.homeContinueListening,
           homeRecommendations: s.homeRecommendations,
-          interfaceScale: s.interfaceScale,
         ),
       ),
     );
     final notifier = ref.read(settingsProvider.notifier);
-    final mornye = theme.style == AppThemeStyle.mornye;
-    // The font the app is drawn in, named under its sample.
-    final fontName = theme.customFontId.isNotEmpty
-        ? theme.customFontName
-        : theme.useSystemFont
-        ? null
-        : AppTheme.bundledFontFamily;
     SliverToBoxAdapter box(Widget child) => SliverToBoxAdapter(child: child);
     SliverToBoxAdapter header(String title) =>
         box(SettingsSectionHeader(title: title));
@@ -394,10 +367,6 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
           box(
             SettingsRevealGroup(
               children: [
-                SettingsPreviewRow(
-                  height: 112,
-                  child: AppStylePreview(mornye: mornye),
-                ),
                 for (final style in AppThemeStyle.values)
                   SettingsItem(
                     title: style == AppThemeStyle.mornye
@@ -423,13 +392,6 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
           box(
             SettingsRevealGroup(
               children: [
-                SettingsPreviewRow(
-                  height: 104,
-                  child: ThemeModePreview(
-                    mode: theme.themeMode,
-                    black: theme.useAmoled,
-                  ),
-                ),
                 _ThemeModeSelector(
                   currentMode: theme.themeMode,
                   onChanged: themes.setThemeMode,
@@ -488,24 +450,13 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
               ],
             ),
           ),
+          // Size and the status bar change this page itself, so only the
+          // Library, another tab, gets a drawing.
           header(l10n.sectionLayout),
           box(
             SettingsRevealGroup(
               children: [
-                SettingsPreviewRow(
-                  // At 100% its phones match the App Style phones.
-                  height: 132,
-                  child: ValueListenableBuilder<double?>(
-                    valueListenable: _sizeDraft,
-                    builder: (context, draft, _) => LayoutPreview(
-                      size: draft ?? settings.interfaceScale,
-                      applied: settings.interfaceScale,
-                      statusBar: !settings.hideStatusBar,
-                      grid: settings.historyViewMode == 'grid',
-                    ),
-                  ),
-                ),
-                _PhoneInterfaceSize(draft: _sizeDraft),
+                const _InterfaceSizeSlider(short: true),
                 SettingsSwitchItem(
                   key: const ValueKey('hide-status-bar'),
                   icon: Icons.fullscreen,
@@ -513,6 +464,19 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
                   subtitle: l10n.appearanceHideStatusBarSubtitle,
                   value: settings.hideStatusBar,
                   onChanged: notifier.setHideStatusBar,
+                ),
+              ],
+            ),
+          ),
+          header(l10n.navLibrary),
+          box(
+            SettingsRevealGroup(
+              children: [
+                SettingsPreviewRow(
+                  height: 128,
+                  child: LibraryViewPreview(
+                    grid: settings.historyViewMode == 'grid',
+                  ),
                 ),
                 _HistoryViewSelector(
                   currentMode: settings.historyViewMode,
@@ -526,7 +490,7 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
             SettingsRevealGroup(
               children: [
                 const SettingsPreviewRow(
-                  height: 120,
+                  height: 128,
                   child: _HomeSectionsPreview(),
                 ),
                 if (settings.usesBuiltInPlayer)
@@ -562,27 +526,17 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
           box(
             SettingsRevealGroup(
               advancedLabels: [
-                l10n.appearanceUseSystemFont,
                 l10n.appearanceCustomFont,
                 l10n.appearanceAnimationSpeed,
                 l10n.appearanceForceBlur,
               ],
               advanced: [
-                _WithPreview(
-                  preview: SettingsPreviewRow(
-                    height: 44,
-                    child: FontSamplePreview(
-                      sample: l10n.appearanceFontSample,
-                      name: fontName,
-                    ),
-                  ),
-                  child: SettingsSwitchItem(
-                    icon: Icons.font_download_outlined,
-                    title: l10n.appearanceUseSystemFont,
-                    subtitle: l10n.appearanceUseSystemFontSubtitle,
-                    value: theme.useSystemFont,
-                    onChanged: themes.setUseSystemFont,
-                  ),
+                SettingsSwitchItem(
+                  icon: Icons.font_download_outlined,
+                  title: l10n.appearanceUseSystemFont,
+                  subtitle: l10n.appearanceUseSystemFontSubtitle,
+                  value: theme.useSystemFont,
+                  onChanged: themes.setUseSystemFont,
                 ),
                 const CustomFontSetting(),
                 SettingsSwitchItem(
@@ -595,7 +549,7 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
                 const _PhoneAnimationSpeed(),
                 _WithPreview(
                   preview: SettingsPreviewRow(
-                    height: 56,
+                    height: 112,
                     child: BlurPreview(
                       frosted: ref.watch(backdropBlurEnabledProvider),
                     ),

@@ -5,15 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/theme/app_theme.dart';
-import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/theme/material_symbols.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 
 /// The colours a small phone screen is drawn in, from one [ColorScheme].
 @immutable
 class _Ink {
-  _Ink.of(ColorScheme scheme, {Color? page})
-    : page = page ?? scheme.surface,
+  _Ink.of(ColorScheme scheme)
+    : page = scheme.surface,
       accent = scheme.primary,
       soft = scheme.primaryContainer,
       fill = scheme.surfaceContainerHighest,
@@ -26,6 +25,9 @@ class _Ink {
   final Color fill;
   final Color text;
   final Color quiet;
+
+  /// A cover's colour, so neighbours differ.
+  Color art(int index) => index.isEven ? accent : soft;
 
   @override
   bool operator ==(Object other) =>
@@ -91,21 +93,47 @@ void _square(Canvas canvas, Rect rect, Paint paint, [double radius = 2.5]) =>
       paint,
     );
 
-/// A small phone: its [page], [screen] drawn clipped inside [bounds], and
-/// an outline that turns to the chosen colour as [use] reaches 1.
+/// Paints what follows at [alpha], or as it is when that is whole.
+void _fade(Canvas canvas, double alpha, void Function() paint) {
+  if (alpha <= 0.01) return;
+  final layer = alpha < 0.99;
+  if (layer) {
+    canvas.saveLayer(null, Paint()..color = Color.fromRGBO(0, 0, 0, alpha));
+  }
+  paint();
+  if (layer) canvas.restore();
+}
+
+/// A phone screen's width in points. Screens are drawn in points and
+/// scaled down whole, so their parts keep the app's proportions.
+const double _screenWidth = 393;
+
+/// Every small phone in this file, so they agree in size.
+const Size _phoneSize = Size(57, 128);
+
+/// The foot of a phone screen, close enough to see its bars.
+const Size _closeUpSize = Size(264, 112);
+
+/// A small phone at [bounds]: its page, [screen] painted in screen points
+/// for a screen of the given height, and an outline that turns to the
+/// chosen colour as [use] reaches 1.
 void _phone(
   Canvas canvas,
   Rect bounds, {
-  required Color page,
+  required _Ink ink,
   required _Outline outline,
   required double use,
-  required void Function(Rect screen) screen,
+  double radius = 10,
+  required void Function(double height) screen,
 }) {
-  final outer = RRect.fromRectAndRadius(bounds, const Radius.circular(10));
-  canvas.drawRRect(outer, Paint()..color = page);
+  final outer = RRect.fromRectAndRadius(bounds, Radius.circular(radius));
+  canvas.drawRRect(outer, Paint()..color = ink.page);
   canvas.save();
   canvas.clipRRect(outer);
-  screen(bounds);
+  final scale = bounds.width / _screenWidth;
+  canvas.translate(bounds.left, bounds.top);
+  canvas.scale(scale);
+  screen(bounds.height / scale);
   canvas.restore();
   canvas.drawRRect(
     outer.deflate(0.75),
@@ -116,459 +144,609 @@ void _phone(
   );
 }
 
-/// A Material bottom bar across the foot of [s], with the pill on [tab].
-void _bottomBar(
-  Canvas canvas,
-  Rect s,
-  _Ink ink, {
-  double height = 0.14,
-  int tab = 0,
-  double alpha = 1,
-}) {
-  final top = s.bottom - s.height * height;
-  canvas.drawRect(
-    Rect.fromLTRB(s.left, top, s.right, s.bottom),
-    _fill(ink.fill, alpha),
+/// The system's status bar: the time, and the battery at the far end.
+void _statusBar(Canvas canvas, _Ink ink) {
+  _line(canvas, const Offset(32, 22), 28, ink.quiet, width: 12);
+  _square(canvas, const Rect.fromLTWH(334, 15, 32, 14), _fill(ink.quiet), 4);
+}
+
+/// The bar's destinations on a phone, in order.
+enum _BarTab { home, library, radio, repo, search }
+
+/// The bar a drawing shows when it is not about the bar.
+const List<double> _usualBar = [1, 1, 0, 1, 1];
+const List<double> _onHome = [1, 0, 0, 0, 0];
+const List<double> _onLibrary = [0, 1, 0, 0, 0];
+
+typedef _Chrome = ({RRect mini, RRect bar});
+
+/// The mini player card and the bar floating at the foot of a screen
+/// [height] points tall, [inset] above the bottom edge.
+_Chrome _chromeOf(double height, {double inset = 16}) {
+  final bottom = height - inset - 8;
+  return (
+    mini: RRect.fromLTRBR(
+      12,
+      bottom - 136,
+      381,
+      bottom - 72,
+      const Radius.circular(20),
+    ),
+    bar: RRect.fromLTRBR(
+      12,
+      bottom - 64,
+      381,
+      bottom,
+      const Radius.circular(32),
+    ),
   );
-  final center = top + (s.bottom - top) / 2;
-  for (var index = 0; index < 4; index++) {
-    final dot = Offset(s.left + s.width * (0.125 + index * 0.25), center);
-    if (index == tab) {
-      canvas.drawRRect(
-        RRect.fromRectAndRadius(
-          Rect.fromCenter(
-            center: dot,
-            width: s.width * 0.2,
-            height: (s.bottom - top) * 0.42,
-          ),
-          Radius.circular(s.height),
-        ),
-        _fill(ink.soft, alpha),
-      );
-    }
-    canvas.drawCircle(
-      dot,
-      2.2,
-      _fill(index == tab ? ink.accent : ink.quiet, 0.85 * alpha),
-    );
-  }
 }
 
-/// The two app styles as small phones, the one in use outlined: Material
-/// with its full width bottom bar, Mornye with a large title over an inset
-/// list and a floating tab bar.
-class AppStylePreview extends StatelessWidget {
-  const AppStylePreview({super.key, required this.mornye});
+/// Where the page turns solid above the chrome.
+double _chromeTop(_Chrome chrome) => chrome.mini.top - 8;
 
-  final bool mornye;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return SettingsPreviewMotion<double>(
-      value: mornye ? 1 : 0,
-      lerp: (a, b, t) => lerpDouble(a, b, t)!,
-      builder: (context, value) => CustomPaint(
-        size: Size.infinite,
-        painter: _StylePainter(
-          mornye: value,
-          ink: _Ink.of(scheme),
-          outline: _Outline.of(scheme),
-        ),
-      ),
-    );
-  }
+/// The mini player card above the bar. The bar holds [present]
+/// destinations, [chosen] in the inverse pill with its label. [glyphs]
+/// draws the bar's icons; on a phone too small for them, dots stand in.
+void _chrome(
+  Canvas canvas,
+  _Chrome chrome,
+  _Ink ink, {
+  List<double> present = _usualBar,
+  required List<double> chosen,
+  bool glyphs = false,
+  double opacity = 1,
+}) {
+  final surface = _fill(ink.fill, opacity);
+  canvas.drawRRect(chrome.mini, surface);
+  canvas.drawRRect(chrome.bar, surface);
+  _miniPlayer(canvas, chrome.mini.outerRect, ink);
+  _barRow(canvas, chrome.bar.outerRect, ink, present, chosen, glyphs: glyphs);
 }
 
-class _StylePainter extends CustomPainter {
-  _StylePainter({
-    required this.mornye,
-    required this.ink,
-    required this.outline,
-  });
-
-  /// 0 for Material, 1 for Mornye.
-  final double mornye;
-  final _Ink ink;
-  final _Outline outline;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final height = size.height;
-    final width = height * 0.5;
-    const gap = 28.0;
-    final left = (size.width - width * 2 - gap) / 2;
-    _material(canvas, Rect.fromLTWH(left, 0, width, height), 1 - mornye);
-    _mornye(
-      canvas,
-      Rect.fromLTWH(left + width + gap, 0, width, height),
-      mornye,
-    );
-  }
-
-  void _material(Canvas canvas, Rect bounds, double use) {
-    final e = 0.35 + 0.65 * use;
-    _phone(
-      canvas,
-      bounds,
-      page: ink.page,
-      outline: outline,
-      use: use,
-      screen: (s) {
-        final w = s.width, h = s.height;
-        double x(double f) => s.left + w * f;
-        double y(double f) => s.top + h * f;
-        _line(
-          canvas,
-          Offset(x(0.16), y(0.13)),
-          w * 0.44,
-          ink.text.withValues(alpha: 0.8 * e),
-          width: 4,
-        );
-        // Shortcuts as pills, then quick play tiles with their covers.
-        for (final (from, to) in [(0.12, 0.5), (0.56, 0.94)]) {
-          canvas.drawRRect(
-            RRect.fromLTRBR(
-              x(from),
-              y(0.21),
-              x(to),
-              y(0.27),
-              Radius.circular(h),
-            ),
-            _fill(ink.fill, e),
-          );
-        }
-        for (var row = 0; row < 2; row++) {
-          for (var column = 0; column < 2; column++) {
-            final tile = Rect.fromLTWH(
-              x(0.12 + column * 0.42),
-              y(0.34 + row * 0.1),
-              w * 0.38,
-              h * 0.075,
-            );
-            _square(canvas, tile, _fill(ink.fill, e));
-            _square(
-              canvas,
-              Rect.fromLTWH(tile.left, tile.top, tile.height, tile.height),
-              _fill(ink.accent, 0.85 * e),
-            );
-          }
-        }
-        for (var index = 0; index < 3; index++) {
-          _square(
-            canvas,
-            Rect.fromLTWH(x(0.12 + index * 0.265), y(0.58), w * 0.23, w * 0.23),
-            _fill(index == 0 ? ink.accent : ink.soft, e),
-            3,
-          );
-        }
-        _bottomBar(canvas, s, ink, alpha: e);
-      },
-    );
-  }
-
-  void _mornye(Canvas canvas, Rect bounds, double use) {
-    final e = 0.35 + 0.65 * use;
-    _phone(
-      canvas,
-      bounds,
-      page: ink.page,
-      outline: outline,
-      use: use,
-      screen: (s) {
-        final w = s.width, h = s.height;
-        double x(double f) => s.left + w * f;
-        double y(double f) => s.top + h * f;
-        // A large bold title over an inset list of rows.
-        _line(
-          canvas,
-          Offset(x(0.15), y(0.14)),
-          w * 0.5,
-          ink.text.withValues(alpha: 0.85 * e),
-          width: 5.5,
-        );
-        final list = Rect.fromLTRB(x(0.1), y(0.24), x(0.9), y(0.64));
-        _square(canvas, list, _fill(ink.fill, e), 7);
-        final rowHeight = list.height / 3;
-        for (var row = 0; row < 3; row++) {
-          final top = list.top + row * rowHeight;
-          final cover = rowHeight * 0.52;
-          final start = list.left + w * 0.06;
-          _square(
-            canvas,
-            Rect.fromLTWH(start, top + (rowHeight - cover) / 2, cover, cover),
-            _fill(row == 0 ? ink.accent : ink.soft, e),
-            2,
-          );
-          _line(
-            canvas,
-            Offset(start + cover + 5, top + rowHeight / 2),
-            w * 0.3,
-            ink.text.withValues(alpha: 0.7 * e),
-            width: 2.5,
-          );
-          if (row > 0) {
-            canvas.drawLine(
-              Offset(start + cover + 3, top),
-              Offset(list.right, top),
-              Paint()
-                ..color = ink.quiet.withValues(alpha: 0.3 * e)
-                ..strokeWidth = 0.8,
-            );
-          }
-        }
-        // The tab bar floats above the bottom edge as one capsule.
-        final bar = Rect.fromLTRB(x(0.14), y(0.82), x(0.86), y(0.92));
-        _square(canvas, bar, _fill(ink.fill, e), bar.height);
-        for (var tab = 0; tab < 3; tab++) {
-          canvas.drawCircle(
-            Offset(bar.left + bar.width * (0.22 + tab * 0.28), bar.center.dy),
-            2.2,
-            _fill(tab == 0 ? ink.accent : ink.quiet, 0.85 * e),
-          );
-        }
-      },
-    );
-  }
-
-  @override
-  bool shouldRepaint(_StylePainter old) =>
-      old.mornye != mornye || old.ink != ink || old.outline != outline;
-}
-
-/// A plain app screen in [ink]: the status line, a title, three rows with
-/// covers and the bottom bar.
-void _themeScreen(Canvas canvas, Rect s, _Ink ink) {
-  final w = s.width, h = s.height;
-  double x(double f) => s.left + w * f;
-  double y(double f) => s.top + h * f;
-  _line(canvas, Offset(x(0.14), y(0.06)), w * 0.14, ink.quiet, width: 2);
+/// The card's cover, its title over the artist, then play and next.
+void _miniPlayer(Canvas canvas, Rect card, _Ink ink) {
   _square(
     canvas,
-    Rect.fromLTRB(x(0.72), y(0.045), x(0.86), y(0.075)),
-    _fill(ink.quiet),
-    1,
+    Rect.fromLTWH(card.left + 10, card.top + 10, 44, 44),
+    _fill(ink.accent),
+    10,
   );
-  _line(canvas, Offset(x(0.14), y(0.16)), w * 0.46, ink.text, width: 4);
-  for (var row = 0; row < 3; row++) {
-    final top = y(0.25 + row * 0.15);
-    final cover = w * 0.22;
+  _line(
+    canvas,
+    Offset(card.left + 73, card.top + 23),
+    110,
+    ink.text,
+    width: 14,
+  );
+  _line(
+    canvas,
+    Offset(card.left + 72, card.top + 42),
+    56,
+    ink.quiet,
+    width: 11,
+  );
+  final mid = card.center.dy;
+  final paint = _fill(ink.text);
+  final play = card.right - 76;
+  canvas.drawPath(
+    Path()
+      ..moveTo(play - 7, mid - 10)
+      ..lineTo(play + 10, mid)
+      ..lineTo(play - 7, mid + 10)
+      ..close(),
+    paint,
+  );
+  final next = card.right - 28;
+  canvas.drawPath(
+    Path()
+      ..moveTo(next - 9, mid - 8)
+      ..lineTo(next + 3, mid)
+      ..lineTo(next - 9, mid + 8)
+      ..close(),
+    paint,
+  );
+  canvas.drawRect(Rect.fromLTWH(next + 4, mid - 8, 3.5, 16), paint);
+}
+
+IconData _barIcon(_BarTab tab, {required bool selected}) => switch (tab) {
+  _BarTab.home => selected ? Icons.home : Icons.home_outlined,
+  _BarTab.library =>
+    selected ? Icons.library_music : Icons.library_music_outlined,
+  _BarTab.radio => selected ? Icons.radio : Icons.radio_outlined,
+  _BarTab.repo => selected ? Icons.extension : Icons.extension_outlined,
+  _BarTab.search => Icons.search,
+};
+
+/// The bar's row as the app lays it out: the chosen destination takes a
+/// pill wide enough for its label, the others share what is left.
+void _barRow(
+  Canvas canvas,
+  Rect bar,
+  _Ink ink,
+  List<double> present,
+  List<double> chosen, {
+  required bool glyphs,
+}) {
+  const pill = 112.0;
+  var count = 0.0;
+  var picked = 0.0;
+  for (var i = 0; i < present.length; i++) {
+    count += present[i];
+    picked += present[i] * chosen[i];
+  }
+  final rest = count - picked > 0.01
+      ? (bar.width - 16 - pill * picked) / (count - picked)
+      : 0.0;
+  final lefts = <double>[];
+  final widths = <double>[];
+  var x = bar.left + 8;
+  for (var i = 0; i < present.length; i++) {
+    final width = present[i] * (chosen[i] * pill + (1 - chosen[i]) * rest);
+    lefts.add(x);
+    widths.add(width);
+    x += width;
+  }
+  var pillLeft = 0.0;
+  for (var i = 0; i < chosen.length; i++) {
+    pillLeft += chosen[i] * lefts[i];
+  }
+  final mid = bar.center.dy;
+  canvas.drawRRect(
+    RRect.fromLTRBR(
+      pillLeft,
+      mid - 24,
+      pillLeft + pill,
+      mid + 24,
+      const Radius.circular(24),
+    ),
+    _fill(ink.text),
+  );
+  for (final tab in _BarTab.values) {
+    final i = tab.index;
+    if (present[i] <= 0.01) continue;
+    final weight = chosen[i].clamp(0.0, 1.0);
+    final color = Color.lerp(
+      ink.quiet,
+      ink.page,
+      weight,
+    )!.withValues(alpha: present[i].clamp(0.0, 1.0));
+    final center = Offset(
+      lefts[i] + lerpDouble(widths[i] / 2, 28, weight)!,
+      mid,
+    );
+    if (glyphs) {
+      _glyph(canvas, _barIcon(tab, selected: weight > 0.5), center, 24, color);
+    } else {
+      canvas.drawCircle(center, 10, _fill(color));
+    }
+    _line(
+      canvas,
+      Offset(lefts[i] + 55, mid),
+      34 * weight,
+      ink.page.withValues(alpha: weight),
+      width: 14,
+    );
+  }
+}
+
+/// [icon] as the Material theme draws it, centred on [center].
+void _glyph(
+  Canvas canvas,
+  IconData icon,
+  Offset center,
+  double size,
+  Color color,
+) {
+  final symbol = materialSymbolFor(icon);
+  final glyph = symbol?.icon ?? icon;
+  final painter = TextPainter(
+    textDirection: TextDirection.ltr,
+    text: TextSpan(
+      text: String.fromCharCode(glyph.codePoint),
+      style: TextStyle(
+        inherit: false,
+        color: color,
+        fontSize: size,
+        height: 1,
+        fontFamily: glyph.fontFamily,
+        package: glyph.fontPackage,
+        fontFamilyFallback: glyph.fontFamilyFallback,
+        fontVariations: [
+          FontVariation('FILL', (symbol?.filled ?? true) ? 1 : 0),
+          FontVariation('opsz', size.clamp(20, 48).toDouble()),
+        ],
+      ),
+    ),
+  )..layout();
+  painter.paint(canvas, center - Offset(painter.width / 2, painter.height / 2));
+  painter.dispose();
+}
+
+/// A tab's large title at the top of its page.
+void _pageTitle(Canvas canvas, _Ink ink, double length) =>
+    _line(canvas, const Offset(41, 126), length, ink.text, width: 26);
+
+/// A section's title over its content.
+void _sectionTitle(Canvas canvas, _Ink ink, double top, {double f = 1}) =>
+    _line(canvas, Offset(36, top + 10 * f), 140, ink.text, width: 16 * f);
+
+void _searchField(Canvas canvas, _Ink ink, {required double top}) {
+  _square(canvas, Rect.fromLTWH(16, top, 361, 56), _fill(ink.fill), 28);
+  canvas.drawCircle(Offset(44, top + 28), 9, _fill(ink.quiet));
+  _line(canvas, Offset(76, top + 28), 140, ink.quiet, width: 12);
+}
+
+/// A row of chips, the first one chosen.
+void _chips(
+  Canvas canvas,
+  _Ink ink, {
+  required double top,
+  required List<double> widths,
+  double height = 36,
+}) {
+  var x = 16.0;
+  for (final (index, width) in widths.indexed) {
     _square(
       canvas,
-      Rect.fromLTWH(x(0.12), top, cover, cover),
-      _fill(row == 0 ? ink.accent : ink.soft),
+      Rect.fromLTWH(x, top, width, height),
+      _fill(index == 0 ? ink.text : ink.fill),
+      height / 2,
     );
-    _line(
-      canvas,
-      Offset(x(0.12) + cover + 5, top + cover * 0.3),
-      w * 0.36,
-      ink.text.withValues(alpha: 0.8),
-      width: 2.5,
-    );
-    _line(
-      canvas,
-      Offset(x(0.12) + cover + 5, top + cover * 0.75),
-      w * 0.22,
-      ink.quiet,
-      width: 2,
-    );
+    x += width + 8;
   }
-  _bottomBar(canvas, s, ink);
 }
 
-/// What a [ThemeModePreview] animates: how much each of the system, light
-/// and dark phones is the one in use, and how black the dark page is.
-@immutable
-class _ModeValues {
-  const _ModeValues(this.use, this.black);
-
-  final List<double> use;
-  final double black;
-
-  static _ModeValues lerp(_ModeValues a, _ModeValues b, double t) =>
-      _ModeValues(_lerpList(a.use, b.use, t), lerpDouble(a.black, b.black, t)!);
-}
-
-/// Three small screens: one that follows the phone (light over dark), one
-/// light and one dark, the chosen one outlined. With [black] the dark pages
-/// turn pure black.
-class ThemeModePreview extends StatelessWidget {
-  const ThemeModePreview({super.key, required this.mode, required this.black});
-
-  final ThemeMode mode;
-  final bool black;
-
-  /// The scheme of [brightness] from the same accent, on the neutral
-  /// surfaces the app's phone themes use.
-  static ColorScheme _other(ColorScheme scheme, Brightness brightness) =>
-      AppTheme.neutralSurfaces(
-        ColorScheme.fromSeed(seedColor: scheme.primary, brightness: brightness),
-      );
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final dark = scheme.brightness == Brightness.dark;
-    final light = dark ? _other(scheme, Brightness.light) : scheme;
-    final night = dark ? scheme : _other(scheme, Brightness.dark);
-    return SettingsPreviewMotion<_ModeValues>(
-      value: _ModeValues([
-        for (final each in [ThemeMode.system, ThemeMode.light, ThemeMode.dark])
-          each == mode ? 1 : 0,
-      ], black ? 1 : 0),
-      lerp: _ModeValues.lerp,
-      builder: (context, values) => CustomPaint(
-        size: Size.infinite,
-        painter: _ThemeModePainter(
-          values: values,
-          light: _Ink.of(light),
-          dark: _Ink.of(night),
-          // The scheme's own tone 0, the black an AMOLED page uses.
-          black: night.shadow,
-          outline: _Outline.of(scheme),
-        ),
+/// Rows in one box with 20 point outer corners, as the app lists songs: a
+/// cover, a title over a second line, and a play button when [play].
+void _boxedRows(
+  Canvas canvas,
+  _Ink ink, {
+  required double top,
+  required int count,
+  required bool play,
+}) {
+  for (var index = 0; index < count; index++) {
+    final row = Rect.fromLTWH(16, top + index * 70, 361, 68);
+    final upper = Radius.circular(index == 0 ? 20 : 4);
+    final lower = Radius.circular(index == count - 1 ? 20 : 4);
+    canvas.drawRRect(
+      RRect.fromRectAndCorners(
+        row,
+        topLeft: upper,
+        topRight: upper,
+        bottomLeft: lower,
+        bottomRight: lower,
       ),
+      _fill(ink.fill),
     );
+    _square(
+      canvas,
+      Rect.fromLTWH(28, row.top + 8, 52, 52),
+      _fill(ink.art(index)),
+      12,
+    );
+    _line(canvas, Offset(102, row.top + 25), 116, ink.text, width: 13);
+    _line(canvas, Offset(101, row.top + 45), 76, ink.quiet, width: 11);
+    if (play) {
+      canvas.drawCircle(Offset(341, row.center.dy), 24, _fill(ink.soft));
+    } else {
+      _square(
+        canvas,
+        Rect.fromCenter(
+          center: Offset(353, row.center.dy),
+          width: 5,
+          height: 18,
+        ),
+        _fill(ink.quiet),
+      );
+    }
   }
 }
 
-class _ThemeModePainter extends CustomPainter {
-  _ThemeModePainter({
-    required this.values,
-    required this.light,
-    required this.dark,
-    required this.black,
-    required this.outline,
-  });
+/// Home's greeting with the profile picture at its end.
+void _homeHeader(Canvas canvas, _Ink ink) {
+  _line(canvas, const Offset(41, 156), 180, ink.text, width: 26);
+  canvas.drawCircle(const Offset(355, 156), 22, _fill(ink.soft));
+}
 
-  final _ModeValues values;
-  final _Ink light;
-  final _Ink dark;
-  final Color black;
-  final _Outline outline;
+/// Where Home's sections begin under the greeting.
+const double _homeStart = 184;
 
-  @override
-  void paint(Canvas canvas, Size size) {
-    final height = size.height;
-    final width = height * 0.5;
-    const gap = 22.0;
-    final left = (size.width - width * 3 - gap * 2) / 2;
-    final night = Color.lerp(dark.page, black, values.black)!;
-    for (var index = 0; index < 3; index++) {
-      final use = values.use[index];
-      final bounds = Rect.fromLTWH(
-        left + index * (width + gap),
-        0,
+/// One Home section in [r], which runs the width of the page; [f] squeezes
+/// it down when a drawing has more Home than room.
+void _homeSection(
+  Canvas canvas,
+  HomeSection section,
+  Rect r,
+  double f,
+  _Ink ink,
+) {
+  final top = r.top + 34 * f;
+  void title() => _sectionTitle(canvas, ink, r.top, f: f);
+  void tiles(int rows, {required bool icon}) {
+    final height = (r.bottom - top - (rows - 1) * 8 * f) / rows;
+    final width = (r.width - 8) / 2;
+    for (var index = 0; index < rows * 2; index++) {
+      final tile = Rect.fromLTWH(
+        r.left + (index % 2) * (width + 8),
+        top + (index ~/ 2) * (height + 8 * f),
         width,
         height,
       );
-      // The phones not in use step back a little.
-      final scale = 0.9 + 0.1 * use.clamp(0, 1);
-      canvas.save();
-      canvas.translate(bounds.center.dx, bounds.bottom);
-      canvas.scale(scale);
-      canvas.translate(-bounds.center.dx, -bounds.bottom);
-      _phone(
+      _square(canvas, tile, _fill(ink.fill), 12 * f);
+      final cover = icon
+          ? Rect.fromLTWH(
+              tile.left + 8 * f,
+              tile.top + 8 * f,
+              height - 16 * f,
+              height - 16 * f,
+            )
+          : Rect.fromLTWH(tile.left, tile.top, height, height);
+      _square(
         canvas,
-        bounds,
-        page: index == 1 ? light.page : night,
-        outline: outline,
-        use: use,
-        screen: (s) {
-          if (index == 1) {
-            _themeScreen(canvas, s, light);
-            return;
-          }
-          if (index == 0) {
-            // Follows the phone: light above the diagonal, dark below it.
-            canvas.drawRect(s, Paint()..color = light.page);
-            _themeScreen(canvas, s, light);
-            canvas.clipPath(
-              Path()
-                ..moveTo(s.right, s.top)
-                ..lineTo(s.right, s.bottom)
-                ..lineTo(s.left, s.bottom)
-                ..close(),
-            );
-            canvas.drawRect(s, Paint()..color = night);
-          }
-          _themeScreen(canvas, s, dark);
-        },
+        cover,
+        _fill(icon ? ink.soft : ink.art(index + index ~/ 2)),
+        (icon ? 10 : 12) * f,
       );
-      canvas.restore();
+      _line(
+        canvas,
+        Offset(cover.right + 20, tile.center.dy),
+        72,
+        ink.text,
+        width: 12 * f,
+      );
     }
   }
 
-  @override
-  bool shouldRepaint(_ThemeModePainter old) =>
-      !listEquals(old.values.use, values.use) ||
-      old.values.black != values.black ||
-      old.light != light ||
-      old.dark != dark ||
-      old.black != black ||
-      old.outline != outline;
-}
-
-/// What a [LayoutPreview] animates.
-@immutable
-class _LayoutValues {
-  const _LayoutValues({
-    required this.size,
-    required this.statusBar,
-    required this.grid,
-  });
-
-  /// The interface size being chosen.
-  final double size;
-
-  /// 1 while the status bar shows, 0 once it is hidden.
-  final double statusBar;
-
-  /// 1 for the grid, 0 for the list.
-  final double grid;
-
-  static _LayoutValues lerp(_LayoutValues a, _LayoutValues b, double t) =>
-      _LayoutValues(
-        size: lerpDouble(a.size, b.size, t)!,
-        statusBar: lerpDouble(a.statusBar, b.statusBar, t)!,
-        grid: lerpDouble(a.grid, b.grid, t)!,
+  void shelf({bool mosaic = false}) {
+    title();
+    final side = 141 * f;
+    for (var index = 0; index < 4; index++) {
+      final cover = Rect.fromLTWH(
+        r.left + index * (side + 12),
+        top,
+        side,
+        side,
       );
+      if (mosaic) {
+        canvas.save();
+        canvas.clipRRect(
+          RRect.fromRectAndRadius(cover, Radius.circular(16 * f)),
+        );
+        for (var part = 0; part < 4; part++) {
+          canvas.drawRect(
+            Rect.fromLTWH(
+              cover.left + (part % 2) * side / 2,
+              cover.top + (part ~/ 2) * side / 2,
+              side / 2,
+              side / 2,
+            ),
+            _fill(ink.art(index + part + part ~/ 2)),
+          );
+        }
+        canvas.restore();
+      } else {
+        _square(canvas, cover, _fill(ink.art(index)), 16 * f);
+      }
+      _line(
+        canvas,
+        Offset(cover.left + 6, cover.bottom + 16 * f),
+        side * 0.55,
+        ink.text,
+        width: 12 * f,
+      );
+      _line(
+        canvas,
+        Offset(cover.left + 5, cover.bottom + 32 * f),
+        side * 0.35,
+        ink.quiet,
+        width: 10 * f,
+      );
+    }
+  }
+
+  switch (section) {
+    case HomeSection.shortcuts:
+      var x = r.left;
+      for (final width in const [140.0, 120.0, 130.0]) {
+        _square(
+          canvas,
+          Rect.fromLTWH(x, r.top, width, r.height),
+          _fill(ink.fill),
+          r.height / 2,
+        );
+        canvas.drawCircle(Offset(x + 26, r.center.dy), 9 * f, _fill(ink.text));
+        _line(
+          canvas,
+          Offset(x + 52, r.center.dy),
+          width - 74,
+          ink.text,
+          width: 12 * f,
+        );
+        x += width + 8;
+      }
+    case HomeSection.continueListening || HomeSection.link:
+      title();
+      final card = Rect.fromLTRB(r.left, top, r.right, r.bottom);
+      _square(canvas, card, _fill(ink.fill), 20 * f);
+      final side = card.height - 24 * f;
+      final cover = Rect.fromLTWH(
+        card.left + 12,
+        card.top + 12 * f,
+        side,
+        side,
+      );
+      if (section == HomeSection.link) {
+        canvas.drawOval(cover, _fill(ink.accent));
+      } else {
+        _square(canvas, cover, _fill(ink.accent), 12 * f);
+        canvas.drawCircle(
+          Offset(card.right - 16 - 24 * f, card.center.dy),
+          24 * f,
+          _fill(ink.soft),
+        );
+      }
+      _line(
+        canvas,
+        Offset(cover.right + 22, card.center.dy - 10 * f),
+        120,
+        ink.text,
+        width: 14 * f,
+      );
+      _line(
+        canvas,
+        Offset(cover.right + 21, card.center.dy + 12 * f),
+        80,
+        ink.quiet,
+        width: 11 * f,
+      );
+    case HomeSection.quickPlay:
+      title();
+      tiles(3, icon: false);
+    case HomeSection.stations:
+      title();
+      tiles(2, icon: true);
+    case HomeSection.unfinished || HomeSection.downloads:
+      title();
+      final height = (r.bottom - top - 2 * f) / 2;
+      for (var index = 0; index < 2; index++) {
+        final row = Rect.fromLTWH(
+          r.left,
+          top + index * (height + 2 * f),
+          r.width,
+          height,
+        );
+        _square(canvas, row, _fill(ink.fill), (index == 0 ? 20 : 4) * f);
+        final side = height - 16 * f;
+        _square(
+          canvas,
+          Rect.fromLTWH(row.left + 12, row.top + 8 * f, side, side),
+          _fill(ink.art(index)),
+          12 * f,
+        );
+        _line(
+          canvas,
+          Offset(row.left + side + 34, row.center.dy),
+          section == HomeSection.downloads ? 180 : 140,
+          section == HomeSection.downloads ? ink.accent : ink.text,
+          width: 12 * f,
+        );
+      }
+    case HomeSection.mixes:
+      shelf(mosaic: true);
+    default:
+      shelf();
+  }
 }
 
-/// The Library as two small phones, a list and a grid, the chosen view
-/// outlined. Rows and type grow with [size], the interface size being
-/// chosen, and the status bar slides away while [statusBar] is off.
-/// [applied] is the size the app is drawn at now: the phones keep their
-/// size on screen while everything around them scales.
-class LayoutPreview extends StatelessWidget {
-  const LayoutPreview({
-    super.key,
-    required this.size,
-    required this.applied,
-    required this.statusBar,
-    required this.grid,
-  });
+/// The Library's Songs page, its songs as boxed rows or as a grid.
+void _libraryScreen(Canvas canvas, _Ink ink, {required bool grid}) {
+  _square(canvas, const Rect.fromLTWH(349, 58, 26, 20), _fill(ink.quiet), 4);
+  _pageTitle(canvas, ink, 86);
+  _searchField(canvas, ink, top: 168);
+  _chips(canvas, ink, top: 238, widths: const [72, 81, 75, 79, 70]);
+  _line(canvas, const Offset(22, 312), 56, ink.quiet, width: 12);
+  _square(canvas, const Rect.fromLTWH(233, 290, 144, 44), _fill(ink.fill), 22);
+  if (!grid) {
+    _line(canvas, const Offset(34, 370), 92, ink.quiet, width: 12);
+    _boxedRows(canvas, ink, top: 388, count: 6, play: true);
+    return;
+  }
+  for (var index = 0; index < 9; index++) {
+    final cover = Rect.fromLTWH(
+      16 + (index % 3) * 123.0,
+      340 + (index ~/ 3) * 182.0,
+      115,
+      115,
+    );
+    _square(canvas, cover, _fill(ink.art(index)), 12);
+    canvas.drawCircle(
+      cover.bottomRight - const Offset(23, 23),
+      18,
+      _fill(ink.text),
+    );
+    _line(
+      canvas,
+      Offset(cover.left + 6, cover.bottom + 16),
+      66,
+      ink.text,
+      width: 12,
+    );
+    _line(
+      canvas,
+      Offset(cover.left + 5, cover.bottom + 32),
+      48,
+      ink.quiet,
+      width: 10,
+    );
+  }
+}
 
-  final double size;
-  final double applied;
-  final bool statusBar;
+void _radioScreen(Canvas canvas, _Ink ink) {
+  _pageTitle(canvas, ink, 66);
+  _chips(canvas, ink, top: 173, widths: const [97, 93, 112]);
+  _square(canvas, const Rect.fromLTWH(16, 228, 252, 56), _fill(ink.fill), 28);
+  for (final x in const [304.0, 356.0]) {
+    canvas.drawCircle(Offset(x, 256), 24, _fill(ink.fill));
+  }
+  _homeSection(
+    canvas,
+    HomeSection.stations,
+    const Rect.fromLTWH(16, 320, 361, 162),
+    1,
+    ink,
+  );
+  _sectionTitle(canvas, ink, 522);
+  for (var index = 0; index < 3; index++) {
+    _square(
+      canvas,
+      Rect.fromLTWH(16 + index * 162.0, 556, 150, 150),
+      _fill(ink.art(index)),
+      16,
+    );
+  }
+}
+
+void _searchScreen(Canvas canvas, _Ink ink) {
+  _pageTitle(canvas, ink, 84);
+  _searchField(canvas, ink, top: 170);
+  _sectionTitle(canvas, ink, 254);
+  _boxedRows(canvas, ink, top: 291, count: 5, play: false);
+}
+
+/// Home at its top, as a phone opens it.
+void _homeScreen(Canvas canvas, _Ink ink) {
+  _homeHeader(canvas, ink);
+  var y = _homeStart;
+  for (final section in const [
+    HomeSection.shortcuts,
+    HomeSection.quickPlay,
+    HomeSection.recentlyAdded,
+  ]) {
+    final height = HomePreview._height(section);
+    _homeSection(canvas, section, Rect.fromLTWH(16, y, 361, height), 1, ink);
+    y += height + HomePreview._gap;
+  }
+}
+
+/// The Library's songs on two small phones, boxed rows and a grid of
+/// covers, the view in use outlined.
+class LibraryViewPreview extends StatelessWidget {
+  const LibraryViewPreview({super.key, required this.grid});
+
   final bool grid;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return SettingsPreviewMotion<_LayoutValues>(
-      value: _LayoutValues(
-        size: size,
-        statusBar: statusBar ? 1 : 0,
-        grid: grid ? 1 : 0,
-      ),
-      lerp: _LayoutValues.lerp,
-      builder: (context, values) => CustomPaint(
+    return SettingsPreviewMotion<double>(
+      value: grid ? 1 : 0,
+      lerp: (a, b, t) => lerpDouble(a, b, t)!,
+      builder: (context, value) => CustomPaint(
         size: Size.infinite,
-        painter: _LayoutPainter(
-          values: values,
-          applied: applied,
+        painter: _LibraryViewPainter(
+          grid: value,
           ink: _Ink.of(scheme),
           outline: _Outline.of(scheme),
         ),
@@ -577,148 +755,49 @@ class LayoutPreview extends StatelessWidget {
   }
 }
 
-class _LayoutPainter extends CustomPainter {
-  _LayoutPainter({
-    required this.values,
-    required this.applied,
+class _LibraryViewPainter extends CustomPainter {
+  _LibraryViewPainter({
+    required this.grid,
     required this.ink,
     required this.outline,
   });
 
-  final _LayoutValues values;
-  final double applied;
+  final double grid;
   final _Ink ink;
   final _Outline outline;
 
   @override
   void paint(Canvas canvas, Size size) {
-    // Full height at the smallest size, so a larger app keeps the phones
-    // the same size on screen.
-    final height =
-        size.height *
-        minInterfaceScale /
-        applied.clamp(minInterfaceScale, maxInterfaceScale);
-    final width = height * 0.5;
     const gap = 28.0;
-    final left = (size.width - width * 2 - gap) / 2;
-    final top = (size.height - height) / 2;
-    for (final grid in [false, true]) {
-      final use = grid ? values.grid : 1 - values.grid;
+    final left = (size.width - _phoneSize.width * 2 - gap) / 2;
+    final top = (size.height - _phoneSize.height) / 2;
+    for (final (index, shows) in [(0, false), (1, true)]) {
+      final use = (shows ? grid : 1 - grid).clamp(0.0, 1.0);
       _phone(
         canvas,
-        Rect.fromLTWH(left + (grid ? width + gap : 0), top, width, height),
-        page: ink.page,
+        Offset(left + index * (_phoneSize.width + gap), top) & _phoneSize,
+        ink: ink,
         outline: outline,
         use: use,
-        screen: (s) => _library(canvas, s, grid: grid, e: 0.35 + 0.65 * use),
-      );
-    }
-  }
-
-  void _library(
-    Canvas canvas,
-    Rect s, {
-    required bool grid,
-    required double e,
-  }) {
-    // A design unit of a 100 tall phone, at the chosen interface size.
-    final u = s.height / 100 * values.size;
-    final w = s.width;
-    // The status bar belongs to the system: it keeps its size.
-    final status = s.height * 0.08 * values.statusBar;
-    if (values.statusBar > 0) {
-      final mid = s.top + status / 2;
-      _line(
-        canvas,
-        Offset(s.left + w * 0.14, mid),
-        w * 0.14,
-        ink.quiet.withValues(alpha: values.statusBar * e),
-        width: 2,
-      );
-      _square(
-        canvas,
-        Rect.fromLTRB(
-          s.left + w * 0.72,
-          mid - 1.5,
-          s.left + w * 0.86,
-          mid + 1.5,
-        ),
-        _fill(ink.quiet, values.statusBar * e),
-        1,
-      );
-    }
-    final edge = s.left + 6 * u;
-    var y = s.top + status + 5 * u;
-    _line(
-      canvas,
-      Offset(edge, y + 2 * u),
-      (w - 12 * u) * 0.55,
-      ink.text.withValues(alpha: 0.85 * e),
-      width: 3.5 * u,
-    );
-    y += 9 * u;
-    final bar = 11 * u;
-    if (grid) {
-      final columns = ((w / u - 12) / 20).floor().clamp(2, 4);
-      final cell = (w - 12 * u - (columns - 1) * 4 * u) / columns;
-      for (var row = 0; y < s.bottom - bar; row++) {
-        for (var column = 0; column < columns; column++) {
-          final x = edge + column * (cell + 4 * u);
-          _square(
-            canvas,
-            Rect.fromLTWH(x, y, cell, cell),
-            _fill((row + column).isEven ? ink.accent : ink.soft, e),
-            2 * u,
+        // The view not in use steps back.
+        screen: (height) => _fade(canvas, 0.35 + 0.65 * use, () {
+          final chrome = _chromeOf(height);
+          canvas.save();
+          canvas.clipRect(
+            Rect.fromLTRB(0, 0, _screenWidth, _chromeTop(chrome)),
           );
-          _line(
-            canvas,
-            Offset(x + 0.5 * u, y + cell + 3 * u),
-            cell * 0.6,
-            ink.text.withValues(alpha: 0.7 * e),
-            width: 1.8 * u,
-          );
-        }
-        y += cell + 8 * u;
-      }
-    } else {
-      for (var row = 0; y < s.bottom - bar; row++) {
-        final cover = 9 * u;
-        _square(
-          canvas,
-          Rect.fromLTWH(edge, y, cover, cover),
-          _fill(row.isEven ? ink.accent : ink.soft, e),
-          1.5 * u,
-        );
-        final start = edge + cover + 4 * u;
-        final room = s.right - 6 * u - start;
-        _line(
-          canvas,
-          Offset(start, y + cover * 0.3),
-          room * 0.8,
-          ink.text.withValues(alpha: 0.75 * e),
-          width: 2.2 * u,
-        );
-        _line(
-          canvas,
-          Offset(start, y + cover * 0.78),
-          room * 0.45,
-          ink.quiet.withValues(alpha: 0.8 * e),
-          width: 1.8 * u,
-        );
-        y += cover + 4 * u;
-      }
+          _libraryScreen(canvas, ink, grid: shows);
+          canvas.restore();
+          _statusBar(canvas, ink);
+          _chrome(canvas, chrome, ink, chosen: _onLibrary);
+        }),
+      );
     }
-    _bottomBar(canvas, s, ink, height: bar / s.height, tab: 1, alpha: e);
   }
 
   @override
-  bool shouldRepaint(_LayoutPainter old) =>
-      old.values.size != values.size ||
-      old.values.statusBar != values.statusBar ||
-      old.values.grid != values.grid ||
-      old.applied != applied ||
-      old.ink != ink ||
-      old.outline != outline;
+  bool shouldRepaint(_LibraryViewPainter old) =>
+      old.grid != grid || old.ink != ink || old.outline != outline;
 }
 
 /// What a [HomePreview] animates: each section's place down Home and how
@@ -739,8 +818,8 @@ class _HomeValues {
       );
 }
 
-/// Home in small, over two phones: its top, then further down. The
-/// sections of [order] that [shows] stack as Home stacks them.
+/// Home over two small phones: its top under the greeting, then further
+/// down. The sections of [order] that [shows] stack as Home stacks them.
 class HomePreview extends StatelessWidget {
   const HomePreview({super.key, required this.order, required this.shows});
 
@@ -748,18 +827,17 @@ class HomePreview extends StatelessWidget {
   final List<HomeSection> order;
   final bool Function(HomeSection section) shows;
 
+  /// A section's height on a phone, in points.
   static double _height(HomeSection section) => switch (section) {
-    HomeSection.shortcuts => 7,
-    HomeSection.continueListening || HomeSection.link => 13,
-    HomeSection.quickPlay => 27,
-    HomeSection.mixes || HomeSection.topPicks => 25,
-    HomeSection.unfinished ||
-    HomeSection.downloads ||
-    HomeSection.stations => 18,
-    _ => 20,
+    HomeSection.shortcuts => 48,
+    HomeSection.continueListening || HomeSection.link => 120,
+    HomeSection.quickPlay => 206,
+    HomeSection.unfinished || HomeSection.downloads => 164,
+    HomeSection.stations => 162,
+    _ => 213,
   };
 
-  static const _gap = 7.0;
+  static const _gap = 32.0;
 
   _HomeValues _values() {
     final count = HomeSection.values.length;
@@ -805,202 +883,72 @@ class _HomePainter extends CustomPainter {
   final _Ink ink;
   final _Outline outline;
 
-  static const _header = 24.0;
-  static const _bar = 0.12;
+  /// Where the second phone's page begins, under the status bar.
+  static const _resume = 48.0;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final height = size.height;
-    final width = height * 0.5;
     const gap = 28.0;
-    final left = (size.width - width * 2 - gap) / 2;
-    final barHeight = height * _bar;
-    // The first phone shows Home under its greeting, the second carries on
-    // from where the first one's bar begins.
-    final first = height - barHeight - _header;
-    final capacity = first + height - barHeight - 6;
-    final scale = values.length <= 0
-        ? 1.0
-        : (capacity / values.length).clamp(0.4, 1.0);
-    for (final (index, offset) in [(0, _header), (1, 6 - first)]) {
+    final left = (size.width - _phoneSize.width * 2 - gap) / 2;
+    final top = (size.height - _phoneSize.height) / 2;
+    final height = _phoneSize.height * _screenWidth / _phoneSize.width;
+    final end = _chromeTop(_chromeOf(height));
+    // The second phone carries on where the first one's chrome begins.
+    final first = end - _homeStart;
+    final room = first + end - _resume;
+    final f = values.length <= 0 ? 1.0 : (room / values.length).clamp(0.4, 1.0);
+    for (final (index, from) in [(0, _homeStart), (1, _resume - first)]) {
       _phone(
         canvas,
-        Rect.fromLTWH(left + index * (width + gap), 0, width, height),
-        page: ink.page,
+        Offset(left + index * (_phoneSize.width + gap), top) & _phoneSize,
+        ink: ink,
         outline: outline,
         // Both phones are the same Home: nothing here is chosen.
         use: 0,
-        screen: (s) {
-          if (index == 0) {
-            _line(
-              canvas,
-              Offset(s.left + 6, s.top + 10),
-              s.width * 0.6,
-              ink.text,
-              width: 4.5,
-            );
-            _line(
-              canvas,
-              Offset(s.left + 6, s.top + 17),
-              s.width * 0.38,
-              ink.quiet,
-              width: 2,
-            );
-          }
+        screen: (height) {
+          final chrome = _chromeOf(height);
           canvas.save();
           canvas.clipRect(
             Rect.fromLTRB(
-              s.left,
-              s.top + (index == 0 ? _header - 2 : 0),
-              s.right,
-              s.bottom - barHeight,
+              0,
+              index == 0 ? _homeStart - 8 : _resume,
+              _screenWidth,
+              _chromeTop(chrome),
             ),
           );
           for (final section in HomeSection.values) {
             final shown = values.shown[section.index];
             if (shown <= 0.01) continue;
             final rect = Rect.fromLTWH(
-              s.left + 5,
-              s.top + offset + values.top[section.index] * scale,
-              s.width - 10,
-              HomePreview._height(section) * scale,
+              16,
+              from + values.top[section.index] * f,
+              361,
+              HomePreview._height(section) * f,
             );
-            if (rect.bottom < s.top || rect.top > s.bottom) continue;
+            if (rect.bottom < 0 || rect.top > height) continue;
             canvas.save();
             // A section leaving folds up as it fades.
             canvas.clipRect(
               Rect.fromLTWH(
-                s.left,
+                0,
                 rect.top,
-                s.width,
-                (rect.height + HomePreview._gap * scale) * shown,
+                _screenWidth,
+                (rect.height + HomePreview._gap * f) * shown,
               ),
             );
-            _section(canvas, section, rect, scale, shown);
+            _fade(
+              canvas,
+              shown,
+              () => _homeSection(canvas, section, rect, f, ink),
+            );
             canvas.restore();
           }
           canvas.restore();
-          _bottomBar(canvas, s, ink, height: _bar);
+          if (index == 0) _homeHeader(canvas, ink);
+          _statusBar(canvas, ink);
+          _chrome(canvas, chrome, ink, chosen: _onHome);
         },
       );
-    }
-  }
-
-  void _section(
-    Canvas canvas,
-    HomeSection section,
-    Rect r,
-    double f,
-    double alpha,
-  ) {
-    Paint fill(Color color) => _fill(color, alpha);
-    void title() => _line(
-      canvas,
-      Offset(r.left + 1, r.top + 1.5 * f),
-      r.width * 0.45,
-      ink.text.withValues(alpha: 0.85 * alpha),
-      width: 2.5 * f,
-    );
-    final body = Rect.fromLTRB(r.left, r.top + 5 * f, r.right, r.bottom);
-    switch (section) {
-      case HomeSection.shortcuts:
-        var x = r.left;
-        for (final share in [0.42, 0.36, 0.42]) {
-          final width = r.width * share;
-          _square(
-            canvas,
-            Rect.fromLTWH(x, r.top, width, r.height),
-            fill(ink.fill),
-            r.height,
-          );
-          x += width + 3;
-        }
-      case HomeSection.continueListening || HomeSection.link:
-        _square(canvas, r, fill(ink.fill), 3 * f);
-        final cover = r.height - 4 * f;
-        final round = section == HomeSection.link;
-        _square(
-          canvas,
-          Rect.fromLTWH(r.left + 2 * f, r.top + 2 * f, cover, cover),
-          fill(ink.accent),
-          round ? cover : 2 * f,
-        );
-        _line(
-          canvas,
-          Offset(r.left + cover + 6 * f, r.center.dy - 1.5 * f),
-          r.width * 0.4,
-          ink.text.withValues(alpha: 0.8 * alpha),
-          width: 2 * f,
-        );
-        _line(
-          canvas,
-          Offset(r.left + cover + 6 * f, r.center.dy + 2.5 * f),
-          r.width * 0.25,
-          ink.quiet.withValues(alpha: 0.8 * alpha),
-          width: 1.6 * f,
-        );
-      case HomeSection.quickPlay:
-        title();
-        final tile = (body.height - 4 * f) / 3;
-        final width = (body.width - 3) / 2;
-        for (var row = 0; row < 3; row++) {
-          for (var column = 0; column < 2; column++) {
-            final rect = Rect.fromLTWH(
-              body.left + column * (width + 3),
-              body.top + row * (tile + 2 * f),
-              width,
-              tile,
-            );
-            _square(canvas, rect, fill(ink.fill), 1.5 * f);
-            _square(
-              canvas,
-              Rect.fromLTWH(rect.left, rect.top, tile, tile),
-              fill((row + column).isEven ? ink.accent : ink.soft),
-              1.5 * f,
-            );
-          }
-        }
-      case HomeSection.unfinished || HomeSection.downloads:
-        title();
-        final row = (body.height - 2 * f) / 2;
-        for (var index = 0; index < 2; index++) {
-          final top = body.top + index * (row + 2 * f);
-          _square(
-            canvas,
-            Rect.fromLTWH(body.left, top, row, row),
-            fill(index == 0 ? ink.accent : ink.soft),
-            1.5 * f,
-          );
-          _line(
-            canvas,
-            Offset(body.left + row + 4 * f, top + row / 2),
-            body.width * (section == HomeSection.downloads ? 0.5 : 0.4),
-            (section == HomeSection.downloads ? ink.accent : ink.text)
-                .withValues(alpha: 0.75 * alpha),
-            width: 1.8 * f,
-          );
-        }
-      case HomeSection.stations:
-        title();
-        final side = body.height;
-        for (var index = 0; index < 4; index++) {
-          canvas.drawCircle(
-            Offset(body.left + side / 2 + index * (side + 3), body.center.dy),
-            side / 2,
-            fill(index == 0 ? ink.accent : ink.soft),
-          );
-        }
-      default:
-        title();
-        final side = body.height;
-        for (var index = 0; index < 4; index++) {
-          _square(
-            canvas,
-            Rect.fromLTWH(body.left + index * (side + 3), body.top, side, side),
-            fill(index == 0 ? ink.accent : ink.soft),
-            2.5 * f,
-          );
-        }
     }
   }
 
@@ -1012,9 +960,6 @@ class _HomePainter extends CustomPainter {
       old.ink != ink ||
       old.outline != outline;
 }
-
-/// The bar's destinations on a phone, in order.
-enum _BarTab { home, library, radio, repo, search }
 
 /// What a [StartupTabPreview] animates: how much each destination is in the
 /// bar and how much it is the one the app opens on, in [_BarTab] order.
@@ -1031,9 +976,9 @@ class _BarValues {
   );
 }
 
-/// A small phone screen ending in the bottom bar: Home, Library, Radio
-/// while it is a tab, the Repo while [repo] shows it, and Search. The tab
-/// the app opens on carries the pill, and its screen sits above the bar.
+/// A small phone on the page the app opens on, under the mini player and
+/// the bar: Home, Library, Radio while it is a tab, the Repo while [repo]
+/// shows it, and Search. The page opened on holds the bar's pill.
 class StartupTabPreview extends StatelessWidget {
   const StartupTabPreview({
     super.key,
@@ -1045,14 +990,6 @@ class StartupTabPreview extends StatelessWidget {
   final StartupTab tab;
   final bool radio;
   final bool repo;
-
-  static (IconData, IconData) _icons(_BarTab tab) => switch (tab) {
-    _BarTab.home => (Icons.home_outlined, Icons.home),
-    _BarTab.library => (Icons.library_music_outlined, Icons.library_music),
-    _BarTab.radio => (Icons.radio_outlined, Icons.radio),
-    _BarTab.repo => (Icons.extension_outlined, Icons.extension),
-    _BarTab.search => (Icons.search, Icons.search),
-  };
 
   @override
   Widget build(BuildContext context) {
@@ -1076,243 +1013,85 @@ class StartupTabPreview extends StatelessWidget {
         [for (final each in _BarTab.values) each == opens ? 1 : 0],
       ),
       lerp: _BarValues.lerp,
-      builder: (context, values) => LayoutBuilder(
-        builder: (context, constraints) {
-          final width = constraints.maxWidth.clamp(0.0, 300.0);
-          const barHeight = 46.0;
-          final total = values.present.fold<double>(
-            0,
-            (sum, each) => sum + each,
-          );
-          final centers = <double>[];
-          var start = 0.0;
-          for (final each in values.present) {
-            centers.add((start + each / 2) / total * width);
-            start += each;
-          }
-          var pill = 0.0;
-          for (final (index, weight) in values.chosen.indexed) {
-            pill += weight * centers[index];
-          }
-          return Center(
-            child: Container(
-              width: width,
-              decoration: BoxDecoration(
-                color: scheme.surface,
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: scheme.outlineVariant, width: 1.5),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    bottom: barHeight,
-                    child: CustomPaint(
-                      painter: _TabScreenPainter(
-                        chosen: values.chosen,
-                        ink: _Ink.of(scheme),
-                      ),
-                    ),
-                  ),
-                  Positioned(
-                    left: 0,
-                    right: 0,
-                    bottom: 0,
-                    height: barHeight,
-                    child: ColoredBox(color: scheme.surfaceContainerHighest),
-                  ),
-                  Positioned(
-                    left: pill - 22,
-                    bottom: 17,
-                    width: 44,
-                    height: 24,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: scheme.primaryContainer,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                  ),
-                  for (final (index, each) in _BarTab.values.indexed)
-                    if (values.present[index] > 0.01)
-                      Positioned(
-                        left: centers[index] - 20,
-                        bottom: 0,
-                        width: 40,
-                        height: barHeight,
-                        child: Opacity(
-                          opacity: values.present[index].clamp(0.0, 1.0),
-                          child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              AppIcon(
-                                values.chosen[index] > 0.5
-                                    ? _icons(each).$2
-                                    : _icons(each).$1,
-                                size: 18,
-                                color: values.chosen[index] > 0.5
-                                    ? scheme.onSurface
-                                    : scheme.onSurfaceVariant,
-                              ),
-                              const SizedBox(height: 6),
-                              Container(
-                                width: 14,
-                                height: 2,
-                                decoration: BoxDecoration(
-                                  color: scheme.onSurfaceVariant,
-                                  borderRadius: BorderRadius.circular(1),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                ],
-              ),
-            ),
-          );
-        },
+      builder: (context, values) => CustomPaint(
+        size: Size.infinite,
+        painter: _StartupPainter(
+          values: values,
+          ink: _Ink.of(scheme),
+          outline: _Outline.of(scheme),
+        ),
       ),
     );
   }
 }
 
-/// The screen each destination opens on, faded by how [chosen] it is.
-class _TabScreenPainter extends CustomPainter {
-  _TabScreenPainter({required this.chosen, required this.ink});
+class _StartupPainter extends CustomPainter {
+  _StartupPainter({
+    required this.values,
+    required this.ink,
+    required this.outline,
+  });
 
-  final List<double> chosen;
+  final _BarValues values;
   final _Ink ink;
+  final _Outline outline;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final w = size.width, h = size.height;
-    const edge = 14.0;
-    for (final tab in _BarTab.values) {
-      final a = chosen[tab.index];
-      if (a <= 0.01) continue;
-      Paint fill(Color color) => _fill(color, a);
-      void title(double y) => _line(
-        canvas,
-        Offset(edge, y),
-        w * 0.3,
-        ink.text.withValues(alpha: a),
-        width: 5,
-      );
-      void rows(double from) {
-        for (var row = 0; row < 2; row++) {
-          final top = from + row * 18;
-          _square(
-            canvas,
-            Rect.fromLTWH(edge, top, 13, 13),
-            fill(row == 0 ? ink.accent : ink.soft),
-          );
-          _line(
-            canvas,
-            Offset(edge + 20, top + 4),
-            w * 0.34,
-            ink.text.withValues(alpha: 0.75 * a),
-            width: 2.5,
-          );
-          _line(
-            canvas,
-            Offset(edge + 20, top + 10),
-            w * 0.2,
-            ink.quiet.withValues(alpha: a),
-            width: 2,
-          );
+    _phone(
+      canvas,
+      Rect.fromCenter(
+        center: size.center(Offset.zero),
+        width: _phoneSize.width,
+        height: _phoneSize.height,
+      ),
+      ink: ink,
+      outline: outline,
+      use: 0,
+      screen: (height) {
+        final chrome = _chromeOf(height);
+        canvas.save();
+        canvas.clipRect(Rect.fromLTRB(0, 0, _screenWidth, _chromeTop(chrome)));
+        for (final tab in _BarTab.values) {
+          _fade(canvas, values.chosen[tab.index], () {
+            switch (tab) {
+              case _BarTab.home:
+                _homeScreen(canvas, ink);
+              case _BarTab.library:
+                _libraryScreen(canvas, ink, grid: false);
+              case _BarTab.radio:
+                _radioScreen(canvas, ink);
+              case _BarTab.search:
+                _searchScreen(canvas, ink);
+              case _BarTab.repo:
+                break;
+            }
+          });
         }
-      }
-
-      switch (tab) {
-        case _BarTab.home:
-          title(h * 0.22);
-          var x = edge;
-          for (final width in [62.0, 48.0, 62.0]) {
-            _square(
-              canvas,
-              Rect.fromLTWH(x, h * 0.38, width, 10),
-              fill(ink.fill),
-              5,
-            );
-            x += width + 6;
-          }
-          for (var index = 0; index < 8; index++) {
-            _square(
-              canvas,
-              Rect.fromLTWH(edge + index * 36, h * 0.56, 28, 28),
-              fill(index == 0 ? ink.accent : ink.soft),
-              6,
-            );
-          }
-        case _BarTab.library:
-          title(h * 0.22);
-          var x = edge;
-          for (final width in [30.0, 38.0, 30.0]) {
-            _square(
-              canvas,
-              Rect.fromLTWH(x, h * 0.36, width, 9),
-              fill(ink.fill),
-              4.5,
-            );
-            x += width + 5;
-          }
-          rows(h * 0.54);
-        case _BarTab.radio:
-          title(h * 0.22);
-          for (var index = 0; index < 5; index++) {
-            canvas.drawCircle(
-              Offset(edge + 15 + index * 38, h * 0.52),
-              15,
-              fill(index == 0 ? ink.accent : ink.soft),
-            );
-          }
-          _line(
-            canvas,
-            Offset(edge, h * 0.86),
-            w * 0.4,
-            ink.text.withValues(alpha: 0.75 * a),
-            width: 2.5,
-          );
-        case _BarTab.search:
-          _square(
-            canvas,
-            Rect.fromLTWH(edge, h * 0.14, w - edge * 2, 18),
-            fill(ink.fill),
-            9,
-          );
-          canvas.drawCircle(
-            Offset(edge + 12, h * 0.14 + 9),
-            3.5,
-            fill(ink.quiet),
-          );
-          final tile = (w - edge * 2 - 8) / 2;
-          for (var index = 0; index < 4; index++) {
-            _square(
-              canvas,
-              Rect.fromLTWH(
-                edge + (index % 2) * (tile + 8),
-                h * 0.42 + (index ~/ 2) * 21,
-                tile,
-                16,
-              ),
-              fill(index == 0 ? ink.accent : ink.soft),
-              6,
-            );
-          }
-        case _BarTab.repo:
-          break;
-      }
-    }
+        canvas.restore();
+        _statusBar(canvas, ink);
+        _chrome(
+          canvas,
+          chrome,
+          ink,
+          present: values.present,
+          chosen: values.chosen,
+        );
+      },
+    );
   }
 
   @override
-  bool shouldRepaint(_TabScreenPainter old) =>
-      !listEquals(old.chosen, chosen) || old.ink != ink;
+  bool shouldRepaint(_StartupPainter old) =>
+      !listEquals(old.values.present, values.present) ||
+      !listEquals(old.values.chosen, values.chosen) ||
+      old.ink != ink ||
+      old.outline != outline;
 }
 
-/// One cover that makes one trip along a track each time [speed] changes,
-/// at that speed, and then rests. Reduced motion places it at once.
+/// One cover that makes one trip between two places each time [speed]
+/// changes, at that speed, and then rests. Reduced motion places it at
+/// once.
 class AnimationSpeedPreview extends StatefulWidget {
   const AnimationSpeedPreview({super.key, required this.speed});
 
@@ -1349,7 +1128,6 @@ class _AnimationSpeedPreviewState extends State<AnimationSpeedPreview> {
         painter: _TripPainter(
           at: value.clamp(0.0, 1.0),
           track: scheme.outlineVariant,
-          ends: scheme.onSurfaceVariant,
           cover: scheme.primary,
         ),
       ),
@@ -1358,50 +1136,53 @@ class _AnimationSpeedPreviewState extends State<AnimationSpeedPreview> {
 }
 
 class _TripPainter extends CustomPainter {
-  _TripPainter({
-    required this.at,
-    required this.track,
-    required this.ends,
-    required this.cover,
-  });
+  _TripPainter({required this.at, required this.track, required this.cover});
 
   final double at;
   final Color track;
-  final Color ends;
   final Color cover;
 
   @override
   void paint(Canvas canvas, Size size) {
-    final side = (size.height * 0.6).clamp(16.0, 24.0);
-    final y = size.height / 2;
+    final side = size.height;
+    final y = side / 2;
     final from = side / 2;
     final to = size.width - side / 2;
-    _line(canvas, Offset(from, y), to - from, track, width: 4);
+    final radius = Radius.circular(side / 4);
+    _line(canvas, Offset(side + 8, y), to - from - side - 16, track, width: 4);
+    // Both places the cover rests, so the drawing sits even in its box.
     for (final x in [from, to]) {
-      canvas.drawCircle(Offset(x, y), 3, Paint()..color = ends);
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(
+          Rect.fromCenter(center: Offset(x, y), width: side, height: side),
+          radius,
+        ).deflate(0.75),
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 1.5
+          ..color = track,
+      );
     }
-    _square(
-      canvas,
-      Rect.fromCenter(
-        center: Offset(lerpDouble(from, to, at)!, y),
-        width: side,
-        height: side,
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(
+        Rect.fromCenter(
+          center: Offset(lerpDouble(from, to, at)!, y),
+          width: side,
+          height: side,
+        ),
+        radius,
       ),
       Paint()..color = cover,
-      side * 0.25,
     );
   }
 
   @override
   bool shouldRepaint(_TripPainter old) =>
-      old.at != at ||
-      old.track != track ||
-      old.ends != ends ||
-      old.cover != cover;
+      old.at != at || old.track != track || old.cover != cover;
 }
 
-/// List rows passing under a bottom bar that is either frosted, the rows
-/// blurred through it, or solid.
+/// The foot of a phone: covers passing under the mini player and the bar,
+/// which either frost them or stand solid over a page that turns solid.
 class BlurPreview extends StatelessWidget {
   const BlurPreview({super.key, required this.frosted});
 
@@ -1410,135 +1191,100 @@ class BlurPreview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final ink = _Ink.of(scheme);
     return SettingsPreviewMotion<double>(
       value: frosted ? 1 : 0,
       lerp: (a, b, t) => lerpDouble(a, b, t)!,
-      builder: (context, value) {
-        final frost = value.clamp(0.0, 1.0);
-        final bar = ColoredBox(
-          color: scheme.surfaceContainerHighest.withValues(
-            alpha: lerpDouble(1, 0.55, frost)!,
-          ),
-          child: CustomPaint(painter: _BarDotsPainter(ink: ink)),
-        );
-        return ClipRRect(
-          borderRadius: BorderRadius.circular(12),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              CustomPaint(painter: _RowsPainter(ink: ink)),
-              Positioned(
-                left: 0,
-                right: 0,
-                bottom: 0,
-                height: 26,
-                child: ClipRect(
-                  child: frost > 0.01
-                      ? BackdropFilter(
-                          filter: ImageFilter.blur(
-                            sigmaX: 6 * frost,
-                            sigmaY: 6 * frost,
-                          ),
-                          child: bar,
-                        )
-                      : bar,
-                ),
-              ),
-            ],
-          ),
+      builder: (context, value) => CustomPaint(
+        size: Size.infinite,
+        painter: _FrostPainter(
+          frost: value.clamp(0.0, 1.0),
+          ink: _Ink.of(scheme),
+          outline: _Outline.of(scheme),
+        ),
+      ),
+    );
+  }
+}
+
+class _FrostPainter extends CustomPainter {
+  _FrostPainter({
+    required this.frost,
+    required this.ink,
+    required this.outline,
+  });
+
+  final double frost;
+  final _Ink ink;
+  final _Outline outline;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    _phone(
+      canvas,
+      Rect.fromCenter(
+        center: size.center(Offset.zero),
+        width: _closeUpSize.width,
+        height: _closeUpSize.height,
+      ),
+      ink: ink,
+      outline: outline,
+      use: 0,
+      radius: 16,
+      screen: (height) {
+        final chrome = _chromeOf(height, inset: 0);
+        void page() {
+          for (var index = 0; index < 6; index++) {
+            final cover = Rect.fromLTWH(
+              16 + (index % 3) * 123.0,
+              -75 + (index ~/ 3) * 182.0,
+              115,
+              115,
+            );
+            _square(canvas, cover, _fill(ink.art(index)), 12);
+            _line(
+              canvas,
+              Offset(cover.left + 6, cover.bottom + 16),
+              66,
+              ink.text,
+              width: 12,
+            );
+          }
+          // Without the frost the page turns solid under the chrome.
+          canvas.drawRect(
+            Rect.fromLTRB(0, _chromeTop(chrome), _screenWidth, height),
+            _fill(ink.page, 1 - frost),
+          );
+        }
+
+        page();
+        final sigma = 24 * frost;
+        if (sigma > 0.1) {
+          for (final shape in [chrome.mini, chrome.bar]) {
+            canvas.save();
+            canvas.clipRRect(shape);
+            canvas.saveLayer(
+              shape.outerRect.inflate(sigma * 3),
+              Paint()
+                ..imageFilter = ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+            );
+            page();
+            canvas.restore();
+            canvas.restore();
+          }
+        }
+        _chrome(
+          canvas,
+          chrome,
+          ink,
+          chosen: _onHome,
+          glyphs: true,
+          opacity: lerpDouble(1, 0.76, frost)!,
         );
       },
     );
   }
-}
-
-class _RowsPainter extends CustomPainter {
-  _RowsPainter({required this.ink});
-
-  final _Ink ink;
 
   @override
-  void paint(Canvas canvas, Size size) {
-    canvas.drawRect(Offset.zero & size, Paint()..color = ink.page);
-    const cover = 16.0;
-    for (var row = 0; row * 22 < size.height; row++) {
-      final top = 6.0 + row * 22;
-      _square(
-        canvas,
-        Rect.fromLTWH(12, top, cover, cover),
-        Paint()..color = row.isEven ? ink.accent : ink.soft,
-        3,
-      );
-      _line(canvas, Offset(36, top + 5), size.width * 0.42, ink.text, width: 3);
-      _line(
-        canvas,
-        Offset(36, top + 12),
-        size.width * 0.24,
-        ink.quiet,
-        width: 2.5,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_RowsPainter old) => old.ink != ink;
-}
-
-class _BarDotsPainter extends CustomPainter {
-  _BarDotsPainter({required this.ink});
-
-  final _Ink ink;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    for (var tab = 0; tab < 4; tab++) {
-      canvas.drawCircle(
-        Offset(size.width * (0.125 + tab * 0.25), size.height / 2),
-        3,
-        Paint()..color = tab == 0 ? ink.accent : ink.quiet,
-      );
-    }
-  }
-
-  @override
-  bool shouldRepaint(_BarDotsPainter old) => old.ink != ink;
-}
-
-/// Large letters in the font the app is drawn in now, beside its [name].
-class FontSamplePreview extends StatelessWidget {
-  const FontSamplePreview({super.key, required this.sample, this.name});
-
-  final String sample;
-  final String? name;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Row(
-      children: [
-        Text(
-          sample,
-          style: theme.textTheme.displaySmall?.copyWith(
-            color: theme.colorScheme.onSurface,
-            fontWeight: FontWeight.w500,
-            height: 1,
-          ),
-        ),
-        if (name case final name?) ...[
-          const SizedBox(width: 16),
-          Expanded(
-            child: Text(
-              name,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        ],
-      ],
-    );
-  }
+  bool shouldRepaint(_FrostPainter old) =>
+      old.frost != frost || old.ink != ink || old.outline != outline;
 }
