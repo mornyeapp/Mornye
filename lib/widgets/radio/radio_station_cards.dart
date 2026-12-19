@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -107,6 +108,38 @@ class RadioPresetTile extends ConsumerWidget {
         : colors.onSecondaryContainer;
     void menu(Offset position) =>
         showRadioStationMenu(context, ref, station, position: position);
+    void tap() => playOrToggleRadioStation(
+      context,
+      ref,
+      station,
+      among: among,
+      current: current,
+    );
+    void hold() => menu(contextMenuOriginOf(context) ?? Offset.zero);
+    Widget content(Color foreground) => Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 12, 8),
+      child: Row(
+        children: [
+          RadioStationArtwork(station: station, size: _presetArt),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              station.name,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleSmall?.copyWith(
+                color: foreground,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ),
+          if (current) ...[
+            const SizedBox(width: 8),
+            NowPlayingIndicator(playing: playback.isPlaying, color: foreground),
+          ],
+        ],
+      ),
+    );
     return Semantics(
       button: true,
       selected: current,
@@ -114,48 +147,61 @@ class RadioPresetTile extends ConsumerWidget {
       excludeSemantics: true,
       child: _StationMenuRegion(
         menu: menu,
-        child: Material(
-          color: fill,
-          borderRadius: _presetRadius(context),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: () => playOrToggleRadioStation(
-              context,
-              ref,
-              station,
-              among: among,
-              current: current,
-            ),
-            onLongPress: () =>
-                menu(contextMenuOriginOf(context) ?? Offset.zero),
-            child: Padding(
-              padding: const EdgeInsetsDirectional.fromSTEB(8, 8, 12, 8),
-              child: Row(
-                children: [
-                  RadioStationArtwork(station: station, size: _presetArt),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      station.name,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: foreground,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                  ),
-                  if (current) ...[
-                    const SizedBox(width: 8),
-                    NowPlayingIndicator(
-                      playing: playback.isPlaying,
-                      color: foreground,
-                    ),
-                  ],
-                ],
+        child: materialPhoneLayout(context)
+            ? _PhonePresetSurface(
+                current: current,
+                onTap: tap,
+                onLongPress: hold,
+                builder: content,
+              )
+            : Material(
+                color: fill,
+                borderRadius: _presetRadius(context),
+                clipBehavior: Clip.antiAlias,
+                child: InkWell(
+                  onTap: tap,
+                  onLongPress: hold,
+                  child: content(foreground),
+                ),
               ),
-            ),
-          ),
+      ),
+    );
+  }
+}
+
+/// A preset on a Material phone: it gives under a press as the shelf tiles
+/// do, and eases into and out of its on-air fill.
+class _PhonePresetSurface extends StatelessWidget {
+  const _PhonePresetSurface({
+    required this.current,
+    required this.onTap,
+    required this.onLongPress,
+    required this.builder,
+  });
+
+  final bool current;
+  final VoidCallback onTap;
+  final VoidCallback onLongPress;
+  final Widget Function(Color foreground) builder;
+
+  @override
+  Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
+    final ease = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: current ? 1 : 0),
+      duration: ease.duration,
+      curve: ease.curve,
+      builder: (context, lit, _) => ExpressivePressable(
+        color: Color.lerp(_presetFill(context), colors.secondaryContainer, lit),
+        shape: RoundedRectangleBorder(borderRadius: _presetRadius(context)),
+        onTap: onTap,
+        onLongPress: onLongPress,
+        child: builder(
+          Color.lerp(colors.onSurface, colors.onSecondaryContainer, lit)!,
         ),
       ),
     );

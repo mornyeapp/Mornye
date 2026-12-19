@@ -105,6 +105,17 @@ void main() {
     },
   );
 
+  test('a profile read before the first frame is there at once', () {
+    UserProfileNotifier.preloaded = const UserProfile(name: 'Listener');
+    final container = ProviderContainer(
+      overrides: [userProfileStoreProvider.overrideWithValue(store)],
+    );
+    addTearDown(container.dispose);
+    expect(container.read(userProfileProvider).value?.name, 'Listener');
+    // Taken once: a later rebuild reads the store again.
+    expect(UserProfileNotifier.preloaded, isNull);
+  });
+
   test('stored photo follows relocated documents directory', () async {
     final profile = await store.save(
       name: 'Listener',

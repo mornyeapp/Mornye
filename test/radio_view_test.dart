@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoIcons;
+import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -181,9 +184,11 @@ Future<void> _pump(
   List<Uri>? probed,
   _Files? files,
   MediaItem? current,
+  Stream<MediaItem?>? playing,
   bool showHeader = true,
   double width = 390,
   bool inTab = false,
+  bool motion = false,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = Size(width, 1400);
@@ -207,7 +212,7 @@ Future<void> _pump(
         }),
         radioStationFilesProvider.overrideWithValue(files ?? _Files('')),
         currentMediaItemProvider.overrideWithBuild(
-          (ref, notifier) => Stream.value(current),
+          (ref, notifier) => playing ?? Stream.value(current),
         ),
         playbackPlayingProvider.overrideWith((ref) => true),
         playbackLoadingProvider.overrideWith((ref) => false),
@@ -218,7 +223,7 @@ Future<void> _pump(
         supportedLocales: AppLocalizations.supportedLocales,
         // Still skeletons and indicators, so the tree settles.
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(context).copyWith(disableAnimations: true),
+          data: MediaQuery.of(context).copyWith(disableAnimations: !motion),
           child: child!,
         ),
         home: inTab
@@ -783,6 +788,102 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Japan'), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  group('Material phone press', () {
+    /// The drawn width of [text] over its laid out width.
+    double scale(WidgetTester tester, Finder text) =>
+        tester.getRect(text).width /
+        tester.renderObject<RenderBox>(text).size.width;
+
+    Color? fill(WidgetTester tester) => tester
+        .widget<Material>(
+          find
+              .descendant(
+                of: find.byType(RadioPresetTile),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color;
+
+    testWidgets('a saved station gives under a press and eases into its '
+        'on-air fill', (tester) async {
+      final playing = StreamController<MediaItem?>();
+      addTearDown(playing.close);
+      final radio = _Radio(favorites: [_a]);
+      await _pump(
+        tester,
+        mornye: false,
+        radio: radio,
+        directory: _Directory(),
+        playing: playing.stream,
+        motion: true,
+      );
+      final name = find.descendant(
+        of: find.byType(RadioPresetTile),
+        matching: find.text('Station A'),
+      );
+      final colors = Theme.of(tester.element(name)).colorScheme;
+      final idle = fill(tester);
+      expect(idle, isNot(colors.secondaryContainer));
+
+      final gesture = await tester.startGesture(tester.getCenter(name));
+      await tester.pump(kPressTimeout);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(scale(tester, name), lessThan(1));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(scale(tester, name), 1);
+      expect(radio.played, hasLength(1));
+
+      playing.add(
+        MediaItem(
+          id: _a.id,
+          title: _a.name,
+          extras: {'kind': 'radio', 'collectionId': _a.id},
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      // Part of the way there, not swapped.
+      expect(fill(tester), isNot(idle));
+      expect(fill(tester), isNot(colors.secondaryContainer));
+      await tester.pump(const Duration(seconds: 1));
+      expect(fill(tester), colors.secondaryContainer);
+    });
+
+    testWidgets('a heading that opens its list gives under a press', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      var opened = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: MediaSectionHeading(
+              title: 'Popular',
+              onShowAll: () => opened++,
+            ),
+          ),
+        ),
+      );
+      final title = find.text('Popular');
+      final gesture = await tester.startGesture(tester.getCenter(title));
+      await tester.pump(kPressTimeout);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(scale(tester, title), lessThan(1));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(scale(tester, title), 1);
+      expect(opened, 1);
+    });
   });
 
   group('Mornye computer', () {

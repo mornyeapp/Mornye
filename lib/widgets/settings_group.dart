@@ -29,6 +29,16 @@ bool materialPhoneLayout(BuildContext context) =>
     !isAndroidTv &&
     MediaQuery.sizeOf(context).shortestSide < 600;
 
+/// Whether the refreshed Material look applies at any size: the Material
+/// style on a phone, a tablet or a computer, never a television.
+bool materialRefreshedLayout(BuildContext context) =>
+    !context.isMornye && !isAndroidTv;
+
+/// The refreshed Material look on a tablet or a computer, where a page has
+/// room a phone lacks and may be driven by a pointer and a keyboard.
+bool materialWideLayout(BuildContext context) =>
+    materialRefreshedLayout(context) && !materialPhoneLayout(context);
+
 /// Marks content drawn on a sheet's raised surface, where a group needs a
 /// stronger step than on the page to stand out.
 class SettingsGroupOnSheet extends InheritedWidget {

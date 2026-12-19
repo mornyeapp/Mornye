@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,6 +9,7 @@ import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/audiobooks/audiobook_folders_screen.dart';
+import 'package:mornye/screens/audiobooks/audiobook_screen.dart';
 import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
@@ -523,6 +525,41 @@ void main() {
     harness.books.scan(AudiobookScanProgress.idle);
     await tester.pumpAndSettle();
     expect(find.text('Reading 12 of 40'), findsNothing);
+  });
+
+  _forBothStyles('a book in the grid answers a press on a phone', (
+    tester,
+    mornye,
+  ) async {
+    await _pump(
+      tester,
+      mornye: mornye,
+      state: AudiobooksState(
+        isLoaded: true,
+        folders: [_folder],
+        books: [_book('Novel')],
+      ),
+    );
+    await tester.pumpAndSettle();
+    final title = find.text('Novel').last;
+    final width = tester.getRect(title).width;
+    final gesture = await tester.startGesture(tester.getCenter(title));
+    await tester.pump(kPressTimeout);
+    await tester.pump(const Duration(milliseconds: 200));
+    final pressed = tester.getRect(title).width / width;
+    final inked = find.ancestor(of: title, matching: find.byType(InkWell));
+    if (mornye) {
+      // Mornye keeps its plain tile.
+      expect(pressed, 1);
+      expect(inked, findsNothing);
+    } else {
+      expect(pressed, lessThan(1));
+      expect(inked, findsOneWidget);
+    }
+    await gesture.up();
+    await _step(tester);
+    // The tap still opens the book.
+    expect(find.byType(AudiobookScreen), findsOneWidget);
   });
 
   _forBothStyles('More rescans and opens the folders page', (
