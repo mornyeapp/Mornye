@@ -7,6 +7,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopScopeCapsule;
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// A single tonal selection inside a sheet, without a second glass layer.
 class AppChoiceChip extends StatelessWidget {
@@ -31,14 +32,44 @@ class AppChoiceChip extends StatelessWidget {
   Widget build(BuildContext context) {
     if (materialExpressiveEnabled(context) && label is Text) {
       final text = label as Text;
+      final colors = Theme.of(context).colorScheme;
+      final phone = materialPhoneLayout(context);
       return MaterialExpressiveScope(
-        child: M3EChip(
-          label: text.data ?? text.textSpan?.toPlainText() ?? '',
-          leading: icon == null ? null : symbolIconWidget(icon!),
-          trailing: count == null ? null : Text('$count'),
-          type: M3EChipType.filter,
-          selected: selected,
-          onPressed: onSelected == null ? null : () => onSelected!(!selected),
+        child: Builder(
+          builder: (context) {
+            final chip = M3EChip(
+              label: text.data ?? text.textSpan?.toPlainText() ?? '',
+              leading: icon == null ? null : symbolIconWidget(icon!),
+              trailing: count == null ? null : Text('$count'),
+              type: M3EChipType.filter,
+              selected: selected,
+              // On phones an unselected chip takes the elevated chip's
+              // neutral fill in place of the outline.
+              elevated: phone && !selected,
+              onPressed: onSelected == null
+                  ? null
+                  : () => onSelected!(!selected),
+            );
+            if (!phone) return chip;
+            // The theme's pill, as the reduced-motion chip draws it: inverse
+            // when selected, else a quiet neutral fill; no outline or shadow.
+            final m3e = M3ETheme.of(context);
+            return M3ETheme(
+              data: m3e.copyWith(
+                colorScheme: m3e.colorScheme.copyWith(
+                  secondaryContainer: colors.onSurface,
+                  onSecondaryContainer: colors.surface,
+                  surfaceContainerLow: colors.surfaceContainerLow,
+                  primary: colors.onSurfaceVariant,
+                ),
+                chipTheme: m3e.chipTheme.copyWith(
+                  cornerRadius: m3e.chipTheme.height / 2,
+                  elevatedElevation: 0,
+                ),
+              ),
+              child: chip,
+            );
+          },
         ),
       );
     }
