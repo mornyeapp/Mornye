@@ -1,6 +1,392 @@
 part of 'setup_screen.dart';
 
+/// What each page of setup asks, in the order the pages run.
+enum _SetupStep { welcome, language, storage, notification, nearby, folder }
+
 extension _SetupScreenSteps on _SetupScreenState {
+  /// The steps this device shows, as the page view lists them.
+  List<_SetupStep> get _steps => [
+    _SetupStep.welcome,
+    _SetupStep.language,
+    if (!_isDesktop && !isAndroidTv) _SetupStep.storage,
+    if (_androidSdkVersion >= 33 && !isAndroidTv) _SetupStep.notification,
+    if (_asksNearby) _SetupStep.nearby,
+    _SetupStep.folder,
+  ];
+
+  /// The step count in a ring that fills on a spring as setup goes on.
+  Widget _buildStepRing(ColorScheme colorScheme) {
+    final progress = (_currentStep + 1) / _totalSteps;
+    final stepMotion = AppMotion.spatial(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    return SizedBox(
+      width: 48,
+      height: 48,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          // Expressive steps fill on a spring around a wavy
+          // ring; the fallback jumps straight to the step.
+          TweenAnimationBuilder<double>(
+            tween: Tween(end: progress),
+            duration: stepMotion.duration,
+            curve: stepMotion.curve,
+            builder: (context, value, _) => AppProgressIndicator.circular(
+              wavy: false,
+              value: value,
+              strokeWidth: 4,
+              trackColor: colorScheme.surfaceContainerHighest,
+              color: colorScheme.primary,
+              strokeCap: StrokeCap.round,
+            ),
+          ),
+          Center(
+            child: Text(
+              '${_currentStep + 1}/$_totalSteps',
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.bold,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  /// Setup on a Material phone: back and the step ring at the top, the
+  /// step's large title and its one decision, and the step's action as the
+  /// one filled button at the foot.
+  Widget _buildMaterialPhone(ColorScheme colorScheme) {
+    final steps = _steps;
+    final tokens = context.tokens;
+    return Column(
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(
+            tokens.gapMd,
+            tokens.gapSm,
+            tokens.gapLg,
+            0,
+          ),
+          child: Row(
+            children: [
+              if (_currentStep > 0)
+                OnboardingBackButton(onPressed: _prevPage)
+              else
+                SizedBox.square(dimension: tokens.minTouchTarget),
+              const Spacer(),
+              _buildStepRing(colorScheme),
+            ],
+          ),
+        ),
+        Expanded(
+          child: PageView(
+            controller: _pageController,
+            physics: const NeverScrollableScrollPhysics(),
+            children: [for (final step in steps) _phoneStep(step, colorScheme)],
+          ),
+        ),
+        _phoneActionBar(steps[_currentStep.clamp(0, steps.length - 1)]),
+      ],
+    );
+  }
+
+  Widget _phoneStep(_SetupStep step, ColorScheme colorScheme) {
+    final l10n = context.l10n;
+    OnboardingRowContent granted(String text) => OnboardingRowContent(
+      icon: Icons.check_circle_rounded,
+      iconColor: colorScheme.primary,
+      text: text,
+      emphasis: true,
+    );
+    return switch (step) {
+      _SetupStep.welcome => _phoneWelcome(colorScheme),
+      _SetupStep.language => _phoneLanguage(colorScheme),
+      _SetupStep.storage => _phoneStepPage(
+        icon: Icons.folder_rounded,
+        title: l10n.setupStorageRequired,
+        description: l10n.setupStorageDescription,
+        status: _storagePermissionGranted
+            ? granted(l10n.setupStorageGranted)
+            : null,
+      ),
+      _SetupStep.notification => _phoneStepPage(
+        icon: Icons.notifications_rounded,
+        title: l10n.setupNotificationEnable,
+        description: l10n.setupNotificationBackgroundDescription,
+        status: _notificationPermissionGranted
+            ? granted(l10n.setupNotificationGranted)
+            : _notificationPermissionSkipped
+            ? OnboardingRowContent(
+                icon: Icons.notifications_off_outlined,
+                text: l10n.setupNotificationSkipped,
+              )
+            : null,
+      ),
+      // No Skip: Android 17 blocks Link and network storage without it. A
+      // refusal still lets setup go on and leaves a way to ask again.
+      _SetupStep.nearby => _phoneStepPage(
+        icon: Icons.devices_rounded,
+        title: l10n.setupNearbyEnable,
+        description: l10n.setupNearbyDescription,
+        status: _nearbyGranted ? granted(l10n.setupNearbyGranted) : null,
+        extra: _nearbyRefused && !_nearbyGranted
+            ? Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: ExpressiveButton(
+                  tonal: true,
+                  onPressed: _requestNearbyDevicesOnce,
+                  child: Text(l10n.setupNearbyEnable),
+                ),
+              )
+            : null,
+      ),
+      _SetupStep.folder => _phoneStepPage(
+        icon: Icons.create_new_folder_rounded,
+        title: l10n.setupFolderChoose,
+        description: _platform == TargetPlatform.android
+            ? l10n.storageDownloadFolderHint
+            : l10n.setupFolderDescription,
+        status: _selectedDirectory == null
+            ? null
+            : OnboardingRowContent(
+                icon: Icons.folder_rounded,
+                text: _selectedDirectory!,
+                trailing: AppIconButton(
+                  tooltip: l10n.setupChangeFolderTooltip,
+                  icon: const AppIcon(Icons.edit_outlined),
+                  onPressed: _selectDirectory,
+                ),
+              ),
+        extra: const ExtensionStorageSetting(),
+      ),
+    };
+  }
+
+  /// A step's page: the heading, then what this step has settled so far.
+  Widget _phoneStepPage({
+    required IconData icon,
+    required String title,
+    required String description,
+    OnboardingRowContent? status,
+    Widget? extra,
+  }) {
+    final tokens = context.tokens;
+    final fade = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 200), Curves.easeOut),
+    );
+    return ScrollEdgeFade(
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          tokens.gapLg,
+          tokens.gapLg,
+          tokens.gapLg,
+          tokens.gapXl,
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            OnboardingHeading(
+              icon: icon,
+              title: title,
+              description: description,
+            ),
+            AnimatedSwitcher(
+              duration: fade.duration,
+              switchInCurve: fade.curve,
+              switchOutCurve: fade.leaving,
+              child: status == null
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      key: ValueKey(status.text),
+                      padding: const EdgeInsets.only(top: 32),
+                      child: OnboardingRowBox(
+                        first: true,
+                        last: true,
+                        child: status,
+                      ),
+                    ),
+            ),
+            if (extra != null) ...[SizedBox(height: tokens.gapLg), extra],
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// The app mark and name in the middle of the first page.
+  Widget _phoneWelcome(ColorScheme colorScheme) {
+    final theme = Theme.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) => SingleChildScrollView(
+        padding: EdgeInsets.symmetric(horizontal: context.tokens.gapLg),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: constraints.maxHeight),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Image.asset(
+                'assets/images/logo-transparent.png',
+                width: 96,
+                height: 96,
+                cacheWidth: (96 * MediaQuery.devicePixelRatioOf(context))
+                    .ceil()
+                    .clamp(64, 512),
+                color: colorScheme.primary,
+                fit: BoxFit.contain,
+              ),
+              SizedBox(height: context.tokens.gapXl),
+              Semantics(
+                header: true,
+                child: Text(
+                  context.l10n.appName,
+                  textAlign: TextAlign.center,
+                  style: onboardingTitleStyle(context),
+                ),
+              ),
+              SizedBox(height: context.tokens.gapMd),
+              Text(
+                context.l10n.setupDownloadInFlac,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyLarge?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                  height: 1.45,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// The heading over the languages as one connected run; the chosen row
+  /// takes the selected fill and a check.
+  Widget _phoneLanguage(ColorScheme colorScheme) {
+    final languages = supportedLanguageChoices;
+    final tokens = context.tokens;
+    final textTheme = Theme.of(context).textTheme;
+    final last = languages.length - 1;
+    return ScrollEdgeFade(
+      child: Scrollbar(
+        controller: _languageScrollController,
+        child: ListView.builder(
+          controller: _languageScrollController,
+          padding: EdgeInsets.fromLTRB(
+            tokens.gapLg,
+            tokens.gapLg,
+            tokens.gapLg,
+            tokens.gapXl,
+          ),
+          itemCount: languages.length + 1,
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return Padding(
+                padding: const EdgeInsets.only(bottom: 32),
+                child: OnboardingHeading(
+                  icon: Icons.translate_rounded,
+                  title: context.l10n.setupLanguageTitle,
+                  description: context.l10n.setupLanguageDescription,
+                ),
+              );
+            }
+            final (code, name, _) = languages[index - 1];
+            final selected = _selectedLocale == code;
+            return Padding(
+              padding: EdgeInsets.only(top: index > 1 ? 2 : 0),
+              child: Semantics(
+                selected: selected,
+                inMutuallyExclusiveGroup: true,
+                child: OnboardingRowBox(
+                  first: index == 1,
+                  last: index - 1 == last,
+                  selected: selected,
+                  onTap: () => _onLanguageSelected(code),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          code == 'system'
+                              ? context.l10n.setupLanguageSystemDefault
+                              : name,
+                          style: textTheme.bodyLarge?.copyWith(
+                            fontWeight: selected ? FontWeight.w600 : null,
+                            color: selected
+                                ? colorScheme.onSecondaryContainer
+                                : colorScheme.onSurface,
+                          ),
+                        ),
+                      ),
+                      if (selected)
+                        AppIcon(
+                          Icons.check_rounded,
+                          size: 24,
+                          color: colorScheme.onSecondaryContainer,
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  /// The foot of a step: its action until the step is settled, then Next,
+  /// and on the last step Get Started once a folder is chosen.
+  Widget _phoneActionBar(_SetupStep step) {
+    final l10n = context.l10n;
+    if (step == _SetupStep.folder) {
+      return _selectedDirectory == null
+          ? OnboardingActionBar(
+              label: l10n.setupSelectFolder,
+              onPressed: _selectDirectory,
+            )
+          : OnboardingActionBar(
+              label: l10n.setupGetStarted,
+              loading: _isLoading,
+              onPressed: () {
+                if (!_isLoading) unawaited(_completeSetup());
+              },
+            );
+    }
+    if (_isStepCompleted(_currentStep)) {
+      return OnboardingActionBar(label: l10n.setupNext, onPressed: _nextPage);
+    }
+    return switch (step) {
+      _SetupStep.storage => OnboardingActionBar(
+        label: l10n.setupGrantPermission,
+        onPressed: _requestStoragePermission,
+      ),
+      _SetupStep.notification => OnboardingActionBar(
+        label: l10n.setupEnableNotifications,
+        onPressed: _requestNotificationPermission,
+        secondaryLabel: l10n.setupSkipForNow,
+        onSecondary: () async {
+          _setState(() => _notificationPermissionSkipped = true);
+          await _saveProgress();
+        },
+      ),
+      _SetupStep.nearby => OnboardingActionBar(
+        label: l10n.setupNearbyEnable,
+        onPressed: _requestNearbyDevicesOnce,
+      ),
+      _ => OnboardingActionBar(label: l10n.setupNext, onPressed: _nextPage),
+    };
+  }
+
+  /// Asks for Nearby devices unless a request is already running.
+  void _requestNearbyDevicesOnce() {
+    if (!_isLoading) unawaited(_requestNearbyDevices());
+  }
+
   /// Expressive FABs keep their icon leading and show loading in its place.
   Widget _buildExpressiveFab(ColorScheme colorScheme) {
     final isLastStep = _currentStep >= _totalSteps - 1;
