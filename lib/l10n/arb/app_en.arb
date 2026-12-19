@@ -2961,6 +2961,10 @@
   "@updateDownloadInstall": {
     "description": "Update button - download and install"
   },
+  "updateInstall": "Install",
+  "@updateInstall": {
+    "description": "Update button - open the system installer again for an update that has already been downloaded"
+  },
   "updateDontRemind": "Don't remind",
   "@updateDontRemind": {
     "description": "Update button - skip this version"
