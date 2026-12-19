@@ -831,6 +831,9 @@ void main() {
         expect(indicator(ShellTab.home), findsOneWidget);
         expect(indicator(ShellTab.library), findsNothing);
         final full = tester.getRect(indicator(ShellTab.home));
+        // The fill covers the row expanded and the M3 indicator collapsed.
+        expect(full.height, extended ? 56 : 32);
+        expect(full.width, extended ? desktopSidebarWidth - 40 : 56);
 
         selected.value = ShellTab.library;
         await tester.pump();

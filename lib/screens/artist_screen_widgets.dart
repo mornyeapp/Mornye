@@ -418,180 +418,184 @@ extension _ArtistScreenSections on _ArtistScreenState {
         overflow: TextOverflow.ellipsis,
       ),
     );
+    // A phone's list passes under the bar, which frosts it.
+    final phone = materialPhoneLayout(context);
+    final Widget space = FlexibleSpaceBar(
+      collapseMode: CollapseMode.none,
+      background: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (hasMotionBanner)
+            MotionHeaderBanner(
+              videoUrl: headerVideoUrl!,
+              fallback: hasValidImage
+                  ? DownloadableCover(
+                      coverUrl: imageUrl,
+                      baseName: widget.artistName,
+                      child: CachedCoverImage(
+                        imageUrl: imageUrl!,
+                        fit: BoxFit.cover,
+                        alignment: Alignment.topCenter,
+                        memCacheWidth: 800,
+                        placeholder: (context, url) => Container(
+                          color: colorScheme.surfaceContainerHighest,
+                        ),
+                        errorWidget: (context, url, error) => Container(
+                          color: colorScheme.surfaceContainerHighest,
+                          child: Icon(
+                            Icons.person,
+                            size: 80,
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    )
+                  : Container(
+                      color: colorScheme.surfaceContainerHighest,
+                      child: Icon(
+                        Icons.person,
+                        size: 80,
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+            )
+          else if (hasValidImage)
+            DownloadableCover(
+              coverUrl: imageUrl,
+              baseName: widget.artistName,
+              child: CachedCoverImage(
+                imageUrl: imageUrl!,
+                fit: BoxFit.cover,
+                alignment: Alignment.topCenter,
+                memCacheWidth: 800,
+                placeholder: (context, url) =>
+                    Container(color: colorScheme.surfaceContainerHighest),
+                errorWidget: (context, url, error) => Container(
+                  color: colorScheme.surfaceContainerHighest,
+                  child: Icon(
+                    Icons.person,
+                    size: 80,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            )
+          else
+            Container(
+              color: colorScheme.surfaceContainerHighest,
+              child: Icon(
+                Icons.person,
+                size: 80,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ),
+          Container(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                // Ends on the page colour, so the list starts with no edge.
+                colors: [
+                  headerScheme.surface.withValues(alpha: 0),
+                  headerScheme.surface.withValues(alpha: 0.35),
+                  headerScheme.surface.withValues(alpha: 0.75),
+                  colorScheme.surface,
+                ],
+                stops: const [0.0, 0.5, 0.75, 1.0],
+              ),
+            ),
+          ),
+          Positioned(
+            left: 16 + edgeInset,
+            right: 16 + edgeInset,
+            bottom: 16,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (_concerts.isNotEmpty && !isSelectionMode) ...[
+                  _concertsButton(),
+                  const SizedBox(height: 8),
+                ],
+                Text(
+                  widget.artistName,
+                  style: Theme.of(context).textTheme.headlineLarge?.copyWith(
+                    fontWeight: FontWeight.bold,
+                    color: headerScheme.onSurface,
+                  ),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                if (listenersText != null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    listenersText,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: headerScheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+                // Download Discography is the page's one filled
+                // action; Favorite is a round tonal button beside it,
+                // as on the collection headers.
+                if (!isSelectionMode) ...[
+                  const SizedBox(height: 16),
+                  // A wide screen keeps the row at a collection header's
+                  // Play row width instead of stretching the action.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxWidth: materialWideLayout(context)
+                          ? 460
+                          : double.infinity,
+                    ),
+                    child: Row(
+                      spacing: 8,
+                      children: [
+                        if (hasDiscography)
+                          Expanded(
+                            child: HeaderFilledButton(
+                              icon: Icons.download_rounded,
+                              label: context.l10n.discographyDownload,
+                              onPressed: () => _showDiscographyOptions(
+                                context,
+                                colorScheme,
+                                albums,
+                              ),
+                            ),
+                          ),
+                        HeaderCircleButton(
+                          icon: isFavoriteArtist
+                              ? Icons.favorite
+                              : Icons.favorite_border,
+                          selected: isFavoriteArtist,
+                          iconColor: isFavoriteArtist
+                              ? headerScheme.error
+                              : null,
+                          tooltip: isFavoriteArtist
+                              ? context.l10n.artistOptionRemoveFromFavorites
+                              : context.l10n.artistOptionAddToFavorites,
+                          onPressed: () => _toggleFavoriteArtist(context),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ),
+      stretchModes: const [StretchMode.zoomBackground],
+    );
     return SliverAppBar(
       expandedHeight: hasDiscography ? 420 : 380,
       pinned: true,
       stretch: true,
-      backgroundColor: colorScheme.surface,
+      backgroundColor: phone ? Colors.transparent : colorScheme.surface,
       surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: phone ? 0 : null,
       title: toolbarTitle,
-      flexibleSpace: FlexibleSpaceBar(
-        collapseMode: CollapseMode.none,
-        background: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (hasMotionBanner)
-              MotionHeaderBanner(
-                videoUrl: headerVideoUrl!,
-                fallback: hasValidImage
-                    ? DownloadableCover(
-                        coverUrl: imageUrl,
-                        baseName: widget.artistName,
-                        child: CachedCoverImage(
-                          imageUrl: imageUrl!,
-                          fit: BoxFit.cover,
-                          alignment: Alignment.topCenter,
-                          memCacheWidth: 800,
-                          placeholder: (context, url) => Container(
-                            color: colorScheme.surfaceContainerHighest,
-                          ),
-                          errorWidget: (context, url, error) => Container(
-                            color: colorScheme.surfaceContainerHighest,
-                            child: Icon(
-                              Icons.person,
-                              size: 80,
-                              color: colorScheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ),
-                      )
-                    : Container(
-                        color: colorScheme.surfaceContainerHighest,
-                        child: Icon(
-                          Icons.person,
-                          size: 80,
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-              )
-            else if (hasValidImage)
-              DownloadableCover(
-                coverUrl: imageUrl,
-                baseName: widget.artistName,
-                child: CachedCoverImage(
-                  imageUrl: imageUrl!,
-                  fit: BoxFit.cover,
-                  alignment: Alignment.topCenter,
-                  memCacheWidth: 800,
-                  placeholder: (context, url) =>
-                      Container(color: colorScheme.surfaceContainerHighest),
-                  errorWidget: (context, url, error) => Container(
-                    color: colorScheme.surfaceContainerHighest,
-                    child: Icon(
-                      Icons.person,
-                      size: 80,
-                      color: colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              )
-            else
-              Container(
-                color: colorScheme.surfaceContainerHighest,
-                child: Icon(
-                  Icons.person,
-                  size: 80,
-                  color: colorScheme.onSurfaceVariant,
-                ),
-              ),
-            Container(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  // Ends on the page colour, so the list starts with no edge.
-                  colors: [
-                    headerScheme.surface.withValues(alpha: 0),
-                    headerScheme.surface.withValues(alpha: 0.35),
-                    headerScheme.surface.withValues(alpha: 0.75),
-                    colorScheme.surface,
-                  ],
-                  stops: const [0.0, 0.5, 0.75, 1.0],
-                ),
-              ),
-            ),
-            Positioned(
-              left: 16 + edgeInset,
-              right: 16 + edgeInset,
-              bottom: 16,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (_concerts.isNotEmpty && !isSelectionMode) ...[
-                    _concertsButton(),
-                    const SizedBox(height: 8),
-                  ],
-                  Text(
-                    widget.artistName,
-                    style: Theme.of(context).textTheme.headlineLarge?.copyWith(
-                      fontWeight: FontWeight.bold,
-                      color: headerScheme.onSurface,
-                    ),
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                  if (listenersText != null) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      listenersText,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: headerScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
-                  // Download Discography is the page's one filled
-                  // action; Favorite is a round tonal button beside it,
-                  // as on the collection headers.
-                  if (!isSelectionMode) ...[
-                    const SizedBox(height: 16),
-                    // A wide screen keeps the row at a collection header's
-                    // Play row width instead of stretching the action.
-                    ConstrainedBox(
-                      constraints: BoxConstraints(
-                        maxWidth: materialWideLayout(context)
-                            ? 460
-                            : double.infinity,
-                      ),
-                      child: Row(
-                        spacing: 8,
-                        children: [
-                          if (hasDiscography)
-                            Expanded(
-                              child: HeaderFilledButton(
-                                icon: Icons.download_rounded,
-                                label: context.l10n.discographyDownload,
-                                onPressed: () => _showDiscographyOptions(
-                                  context,
-                                  colorScheme,
-                                  albums,
-                                ),
-                              ),
-                            ),
-                          HeaderCircleButton(
-                            icon: isFavoriteArtist
-                                ? Icons.favorite
-                                : Icons.favorite_border,
-                            selected: isFavoriteArtist,
-                            iconColor: isFavoriteArtist
-                                ? headerScheme.error
-                                : null,
-                            tooltip: isFavoriteArtist
-                                ? context.l10n.artistOptionRemoveFromFavorites
-                                : context.l10n.artistOptionAddToFavorites,
-                            onPressed: () => _toggleFavoriteArtist(context),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ],
-        ),
-        stretchModes: const [StretchMode.zoomBackground],
-      ),
+      flexibleSpace: phone ? FrostedBarSpace(child: space) : space,
       leadingWidth: kToolbarHeight + edgeInset,
       leading: Padding(
         padding: EdgeInsetsDirectional.only(start: edgeInset),
