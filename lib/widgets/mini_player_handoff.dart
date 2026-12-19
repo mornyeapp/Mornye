@@ -152,6 +152,9 @@ class MiniPlayerHandoff extends ChangeNotifier {
   Duration? _settledAt;
   bool _ended = false;
 
+  /// Whether this cover is still carried, waiting on its card or flying.
+  bool get underway => identical(_active, this);
+
   /// Whether the cover has left its card for the mini player.
   @visibleForTesting
   bool get flying => _flightStart != null;

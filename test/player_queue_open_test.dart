@@ -9,6 +9,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 
 class _Settings extends SettingsNotifier {
@@ -43,8 +44,14 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
   WidgetTester tester, {
   required int playing,
   bool sheet = false,
+  bool phone = false,
   List<MediaItem>? queue,
 }) async {
+  if (phone) {
+    tester.view.physicalSize = const Size(412, 915);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+  }
   final songs = queue ?? _defaultQueue;
   final current = StreamController<MediaItem?>();
   addTearDown(current.close);
@@ -226,6 +233,59 @@ void main() {
     expect(corners(2).bottomLeft.x, greaterThan(corners(2).topLeft.x));
     expect(tester.takeException(), isNull);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('on a phone the song that starts playing eases into a pill', (
+    tester,
+  ) async {
+    final (_, current) = await _pump(
+      tester,
+      playing: 2,
+      phone: true,
+      queue: _defaultQueue.sublist(0, 8),
+    );
+    Material surface(int index) => tester.widget<Material>(
+      find.ancestor(of: _row(index), matching: find.byType(Material)).first,
+    );
+    final rest = surface(5).color;
+    final playing = surface(2).color;
+    expect(surface(2).shape, isA<StadiumBorder>());
+    expect(surface(5).shape, isA<RoundedRectangleBorder>());
+    // Each row gives under the finger.
+    expect(
+      find.ancestor(of: _row(5), matching: find.byType(ExpressivePressable)),
+      findsOneWidget,
+    );
+
+    current.add(_defaultQueue[5]);
+    await tester.pump();
+    // The move starts with the next frame.
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 50));
+    // Midway the fill is between the two and the corners still moving.
+    for (final index in [2, 5]) {
+      expect(surface(index).color, isNot(anyOf(rest, playing)));
+      expect(surface(index).shape, isNot(isA<StadiumBorder>()));
+      expect(surface(index).shape, isNot(isA<RoundedRectangleBorder>()));
+    }
+
+    await tester.pumpAndSettle();
+    expect(surface(5).shape, isA<StadiumBorder>());
+    expect(surface(5).color, playing);
+    expect(surface(2).shape, isA<RoundedRectangleBorder>());
+    expect(surface(2).color, rest);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a larger screen keeps the queue rows as they were', (
+    tester,
+  ) async {
+    await _pump(tester, playing: 2, queue: _defaultQueue.sublist(0, 8));
+    expect(find.byType(ExpressivePressable), findsNothing);
+    final surface = tester.widget<Material>(
+      find.ancestor(of: _row(2), matching: find.byType(Material)).first,
+    );
+    expect(surface.shape, isA<RoundedRectangleBorder>());
   });
 
   testWidgets('the Now Playing sheet opens at the playing song and scrolls '

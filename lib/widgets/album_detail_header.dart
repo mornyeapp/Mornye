@@ -36,6 +36,7 @@ import 'package:mornye/widgets/separated_wrap.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// Material phone header: gap between the cover and the title, and the room
 /// under the actions before the list starts.
@@ -546,15 +547,19 @@ class AlbumDetailHeader extends StatelessWidget {
       );
     }
 
+    // A phone's list passes under the bar, which frosts it.
+    final phone = material && materialPhoneLayout(context);
     Widget appBar({bool docked = false}) => SliverAppBar(
       expandedHeight: headerHeight,
       pinned: true,
       stretch: true,
       // Material: the page colour, so no tinted hairline shows where the
       // faded backdrop meets the list.
-      backgroundColor:
-          backgroundColor ?? (material ? pageColor : headerScheme.surface),
+      backgroundColor: phone
+          ? Colors.transparent
+          : backgroundColor ?? (material ? pageColor : headerScheme.surface),
       surfaceTintColor: Colors.transparent,
+      scrolledUnderElevation: phone ? 0 : null,
       title: headerToolbarTitle(
         showTitleListenable,
         showTitleInAppBar,
@@ -613,7 +618,9 @@ class AlbumDetailHeader extends StatelessWidget {
             actions: actions,
           );
 
-          return FlexibleSpaceBar(
+          // The bar's own fade takes the backdrop away as it docks, so the
+          // list shows under a phone's bar.
+          final space = FlexibleSpaceBar(
             collapseMode: CollapseMode.pin,
             background: Stack(
               fit: StackFit.expand,
@@ -693,6 +700,11 @@ class AlbumDetailHeader extends StatelessWidget {
               ],
             ),
             stretchModes: const [StretchMode.zoomBackground],
+          );
+          if (!phone) return space;
+          return FrostedBarSpace(
+            color: backgroundColor ?? pageColor,
+            child: space,
           );
         },
       ),

@@ -349,6 +349,26 @@ abstract final class AppMotion {
     return context.isMornye ? MornyeMotion.standard : materialPage;
   }
 
+  static final _grow = M3EMotion.expressiveSpatialDefault.toDescription();
+  static final _shrink = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: M3EMotion.expressiveSpatialFast.stiffness,
+    ratio: 1,
+  );
+  static final _return = M3EMotion.spatialDefault.toDescription();
+
+  /// A Material surface growing out of a smaller one, as the phone player out
+  /// of its mini player: the expressive default spatial spring, [spatial]'s.
+  static SpringDescription get growSpring => MotionPace.spring(_grow);
+
+  /// The same surface shrinking back into the smaller one: critically damped
+  /// at the fast spatial stiffness, about 330 ms, so it never passes it.
+  static SpringDescription get shrinkSpring => MotionPace.spring(_shrink);
+
+  /// A held surface let go short of either end, back where it was:
+  /// Material's standard spatial spring, which stops at its end.
+  static SpringDescription get returnSpring => MotionPace.spring(_return);
+
   static AppMotionSpec _resolve(
     BuildContext context,
     AppMotionSpec fallback,
