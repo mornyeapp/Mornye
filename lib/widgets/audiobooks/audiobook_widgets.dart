@@ -13,7 +13,8 @@ import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show MediaSectionHeading;
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// A listening length in words: "3 h 12 min", or "42 min" under an hour.
 String audiobookLength(BuildContext context, Duration length) {
@@ -54,8 +55,8 @@ class AudiobookCover extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    // A phone draws the neutral placeholder of the other media covers.
-    final neutral = materialPhoneLayout(context);
+    // The refreshed look draws the neutral placeholder of the other covers.
+    final neutral = materialRefreshedLayout(context);
     Widget glyph(BuildContext context) => ColoredBox(
       color: neutral
           ? colorScheme.surfaceContainerHighest
@@ -103,8 +104,8 @@ class AudiobookProgressLine extends StatelessWidget {
       wavy: false,
       minHeight: 4,
       borderRadius: BorderRadius.circular(2),
-      // A phone takes the episode line's neutral track.
-      trackColor: context.isMornye || materialPhoneLayout(context)
+      // The refreshed look takes the episode line's neutral track.
+      trackColor: context.isMornye || materialRefreshedLayout(context)
           ? colorScheme.onSurface.withValues(alpha: 0.12)
           : colorScheme.secondaryContainer,
       semanticsLabel: context.l10n.audiobookListened((value * 100).round()),
@@ -162,8 +163,8 @@ class AudiobookSectionTitle extends StatelessWidget {
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     if (context.isMornye && isDesktopPlatform) return _desktop(context);
-    // A phone sets it as the Radio tab's other headings.
-    if (materialPhoneLayout(context)) {
+    // The refreshed look sets it as the Radio tab's other headings.
+    if (materialRefreshedLayout(context)) {
       return MediaSectionHeading(title: title, trailing: trailing);
     }
     final start = (context.isMornye ? 20.0 : tokens.gapLg + 4) + inset;
@@ -233,11 +234,11 @@ class AudiobookSectionTitle extends StatelessWidget {
   return (columns: columns, extent: extent, spacing: spacing);
 }
 
-/// The corners of a cover in the book grid: 16 on a Material phone, as the
-/// other shelf and grid covers there.
+/// The corners of a cover in the book grid: 16 in the refreshed Material
+/// look, as the other shelf and grid covers there.
 double audiobookGridRadius(BuildContext context) => context.isMornye
     ? 8
-    : materialPhoneLayout(context)
+    : materialRefreshedLayout(context)
     ? 16
     : context.tokens.radiusCover;
 

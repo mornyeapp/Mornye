@@ -18,6 +18,8 @@ import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/hover_play_button.dart'
+    show DesktopCoverHover;
 import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_details.dart';
@@ -140,6 +142,11 @@ class PodcastEpisodeRow extends ConsumerWidget {
         ),
       );
     }
+    final artwork = PodcastArtwork(
+      url: view.episode.imageUrl ?? view.show.imageUrl,
+      size: mediaRowCoverSize(context),
+      borderRadius: mediaRowCoverRadius(context),
+    );
     return Builder(
       builder: (rowContext) => TrackCard(
         style: mediaRowStyle(context),
@@ -149,11 +156,20 @@ class PodcastEpisodeRow extends ConsumerWidget {
         isSelected: selecting && selection!.selected,
         leadingArtwork: true,
         leadingRadius: mediaRowCoverRadius(context),
-        leading: PodcastArtwork(
-          url: view.episode.imageUrl ?? view.show.imageUrl,
-          size: mediaRowCoverSize(context),
-          borderRadius: mediaRowCoverRadius(context),
-        ),
+        // A Material computer's pointer finds Play over the cover, as on
+        // the song rows.
+        leading: materialWideLayout(context) && isDesktopPlatform && !selecting
+            ? Stack(
+                children: [
+                  artwork,
+                  DesktopCoverHover(
+                    borderRadius: mediaRowCoverRadius(context),
+                    playTooltip: context.l10n.tooltipPlay,
+                    onPlay: isCurrent ? null : play,
+                  ),
+                ],
+              )
+            : artwork,
         title: view.episode.title,
         subtitle: PodcastEpisodeSubtitle(
           view: view,
