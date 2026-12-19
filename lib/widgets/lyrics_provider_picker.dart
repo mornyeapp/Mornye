@@ -138,7 +138,7 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
   List<String>? _providers;
   final _results = <String, LyricsProviderResult>{};
 
-  /// The provider picked on a Material phone, checked until the sheet
+  /// The provider picked in the Material style, checked until the sheet
   /// closes.
   String? _chosen;
 
@@ -233,8 +233,8 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
       padding: const EdgeInsets.only(bottom: 16),
       children: [
         SettingsGroup(
-          // A phone wraps each row in its easing, still one row each.
-          connected: materialPhoneLayout(context) ? true : null,
+          // Material wraps each row in its easing, still one row each.
+          connected: materialRefreshedLayout(context) ? true : null,
           children: [
             for (var index = 0; index < providers.length; index++)
               _tile(
@@ -376,11 +376,11 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
     final preview = result == null || result.kind == LyricsResultKind.none
         ? const <String>[]
         : lyricsPreviewLines(result.lyrics);
-    // A Material phone row applies on tap, so it has no page arrow: the
-    // spinner gives way to an empty slot, which takes the check when picked.
-    final phone = materialPhoneLayout(context);
+    // A Material row applies on tap, so it has no page arrow: the spinner
+    // gives way to an empty slot, which takes the check when picked.
+    final refreshed = materialRefreshedLayout(context);
     final Widget? trailing;
-    if (phone) {
+    if (refreshed) {
       final swap = AppMotion.effectsFast(context, _still);
       trailing = AnimatedSwitcher(
         duration: swap.duration,
@@ -418,7 +418,7 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
               ),
             ),
       trailing: trailing,
-      selected: phone && result != null && result.usable
+      selected: refreshed && result != null && result.usable
           ? _chosen == provider
           : null,
       onTap: result != null && result.usable
@@ -426,7 +426,7 @@ class _LyricsProviderPickerState extends ConsumerState<LyricsProviderPicker>
           : null,
       showDivider: !last,
     );
-    if (phone) {
+    if (refreshed) {
       // An answer grows the row and a provider without lyrics dims, both
       // eased, so the list settles instead of jumping as results come in.
       final dim = AppMotion.effects(context, _still);

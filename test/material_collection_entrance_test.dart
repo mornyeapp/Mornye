@@ -9,6 +9,7 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -146,9 +147,24 @@ void main() {
     await _finish(tester);
   });
 
-  testWidgets('a Material tablet page comes in at once', (tester) async {
+  testWidgets('a Material tablet page waits for its header as a phone does', (
+    tester,
+  ) async {
     final cover = (await tester.runAsync(() => _writeCover(dir, 'tablet')))!;
     final route = await _push(tester, const Size(1280, 800), cover);
+    await _frames(tester, 6);
+    expect(route.animation!.value, 0);
+    await _decode(tester);
+    await _frames(tester, 1);
+    expect(route.animation!.value, greaterThan(0));
+    await _finish(tester);
+  });
+
+  testWidgets('a TV page comes in at once', (tester) async {
+    debugAndroidTvOverride = true;
+    addTearDown(() => debugAndroidTvOverride = null);
+    final cover = (await tester.runAsync(() => _writeCover(dir, 'tv')))!;
+    final route = await _push(tester, const Size(960, 540), cover);
     await _frames(tester, 2);
     expect(route.animation!.value, greaterThan(0));
     await _finish(tester);

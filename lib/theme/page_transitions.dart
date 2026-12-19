@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter/services.dart' show PredictiveBackEvent;
 import 'package:material_ui/material_ui.dart';
@@ -5,6 +7,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 
 // Every map avoids Flutter's Android default,
 // PredictiveBackPageTransitionsBuilder: its gesture detector mis-routes the
@@ -295,12 +298,15 @@ class MaterialPhonePageTransitionsBuilder extends PageTransitionsBuilder {
   static const Duration _duration = Duration(milliseconds: 350);
 
   /// Where the arriving page starts and how far the covered page moves, as
-  /// fractions of the width.
+  /// fractions of the width, no further than on a large phone.
   static const double _enterShift = 1 / 3;
   static const double _coveredShift = 0.25;
+  static const double _enterReach = 160;
+  static const double _coveredReach = 120;
 
   /// The leaving card at the moment it slides away.
   static const double _cardScale = 0.88;
+  static const double _cardInset = 32;
   static const double _cardRadius = 28;
 
   static const double _scrim = 0.32;
@@ -489,12 +495,30 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
         : MaterialPhonePageTransitionsBuilder._move.animate(cover);
   }
 
+  /// The way in on a wide screen, which starts no further than [_enterReach].
+  Animation<Offset>? _widePosition;
+  double? _wideShift;
+
+  Animation<Offset> _positionFor(double width) {
+    const third = MaterialPhonePageTransitionsBuilder._enterShift;
+    final reach = MaterialPhonePageTransitionsBuilder._enterReach / width;
+    if (width <= 0 || reach >= third || isAndroidTv) return _position;
+    if (_wideShift != reach) {
+      _wideShift = reach;
+      _widePosition = Tween<Offset>(
+        begin: Offset(reach, 0),
+        end: Offset.zero,
+      ).chain(MaterialPhonePageTransitionsBuilder._move).animate(_enter);
+    }
+    return _widePosition!;
+  }
+
   @override
   Widget build(BuildContext context) {
     return FadeTransition(
       opacity: _opacity,
       child: SlideTransition(
-        position: _position,
+        position: _positionFor(MediaQuery.sizeOf(context).width),
         textDirection: Directionality.of(context),
         child: _LeavingCard(
           progress: _leave,
@@ -607,11 +631,19 @@ class _LeavingCard extends AnimatedWidget {
     final time = (listenable as Animation<double>).value;
     final drawnIn = Easing.standard.transform(time);
     final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    // A wide card draws in by no more than a large phone's does.
+    final width = MediaQuery.sizeOf(context).width;
+    var shrink = 1 - MaterialPhonePageTransitionsBuilder._cardScale;
+    if (width > 0 && !isAndroidTv) {
+      shrink = math.min(
+        shrink,
+        MaterialPhonePageTransitionsBuilder._cardInset * 2 / width,
+      );
+    }
     return FractionalTranslation(
       translation: Offset(Curves.easeInCubic.transform(time) * direction, 0),
       child: Transform.scale(
-        scale:
-            1 - (1 - MaterialPhonePageTransitionsBuilder._cardScale) * drawnIn,
+        scale: 1 - shrink * drawnIn,
         filterQuality: drawnIn > 0 ? PageScalePolicy.filterFor(context) : null,
         // Always in the tree, so the page keeps its state when it leaves.
         child: ClipRRect(
@@ -638,6 +670,13 @@ class _CoveredPage extends AnimatedWidget {
   Widget build(BuildContext context) {
     final amount = (listenable as Animation<double>).value;
     final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
+    final width = MediaQuery.sizeOf(context).width;
+    final reach = width > 0 && !isAndroidTv
+        ? MaterialPhonePageTransitionsBuilder._coveredReach / width
+        : 1.0;
+    final shift = reach < MaterialPhonePageTransitionsBuilder._coveredShift
+        ? reach
+        : MaterialPhonePageTransitionsBuilder._coveredShift;
     return ColoredBox(
       color: amount > 0
           ? Theme.of(context).scaffoldBackgroundColor
@@ -650,12 +689,7 @@ class _CoveredPage extends AnimatedWidget {
           ),
         ),
         child: FractionalTranslation(
-          translation: Offset(
-            -MaterialPhonePageTransitionsBuilder._coveredShift *
-                amount *
-                direction,
-            0,
-          ),
+          translation: Offset(-shift * amount * direction, 0),
           child: child,
         ),
       ),

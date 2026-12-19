@@ -81,18 +81,23 @@ void main() {
     expect(opacity(tester, 11), 1);
   });
 
-  testWidgets('a list with its own stagger and a tablet keep theirs', (
-    tester,
-  ) async {
+  testWidgets('a list with its own stagger keeps it', (tester) async {
     await pumpRows(tester, staggerDelay: const Duration(milliseconds: 100));
     expect(opacity(tester, 10), isNull);
     await tester.pump(const Duration(milliseconds: 460));
     expect(opacity(tester, 9), lessThan(1));
     await tester.pumpAndSettle();
-    await tester.pumpWidget(const SizedBox());
+  });
 
+  testWidgets('a Material tablet reveals its taller screenful the same way', (
+    tester,
+  ) async {
     await pumpRows(tester, view: const Size(800, 1200));
-    expect(opacity(tester, 10), isNull);
+    // Rows past the phone's twelve rise too, with the last steps together.
+    expect(opacity(tester, 13), isNotNull);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(opacity(tester, 13), opacity(tester, 5));
     await tester.pumpAndSettle();
+    expect(opacity(tester, 13), 1);
   });
 }
