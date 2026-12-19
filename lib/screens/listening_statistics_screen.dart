@@ -840,7 +840,23 @@ class _ListeningStatisticsScreenState
           ),
         ),
       ),
-      if (data.tracks.isEmpty)
+      if (data.tracks.isEmpty && materialPhoneLayout(context))
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+            child: EmptyState(
+              inline: true,
+              icon: recording ? Icons.insights : Icons.pause_circle_outline,
+              title: recording
+                  ? context.l10n.listeningStatsEmptyTitle
+                  : context.l10n.listeningStatsRecordingOffTitle,
+              message: recording
+                  ? context.l10n.listeningStatsEmpty
+                  : context.l10n.listeningStatsRecordingOff,
+            ),
+          ),
+        )
+      else if (data.tracks.isEmpty)
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.all(24),

@@ -190,7 +190,6 @@ extension _QueueTabFilterSheet on _QueueTabState {
             child: Text(context.l10n.libraryFilterReset),
           );
           if (materialPhoneLayout(context)) {
-            final colors = Theme.of(context).colorScheme;
             return AppBottomSheet(
               title: context.l10n.libraryFilterTitle,
               titleTrailing: resetButton,
@@ -207,19 +206,10 @@ extension _QueueTabFilterSheet on _QueueTabState {
                         tokens.gapXl,
                         tokens.gapSm,
                       ),
-                      // A phone chip's quiet fill is the sheet's own colour;
-                      // here it takes the next tonal step so each chip shows.
-                      child: Theme(
-                        data: Theme.of(context).copyWith(
-                          colorScheme: colors.copyWith(
-                            surfaceContainerLow: colors.surfaceContainerHighest,
-                          ),
-                        ),
-                        child: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: sections,
-                        ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: sections,
                       ),
                     ),
                   ),

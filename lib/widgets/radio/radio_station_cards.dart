@@ -12,6 +12,7 @@ import 'package:mornye/widgets/cover_caption.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
@@ -329,87 +330,95 @@ class RadioStationCard extends ConsumerWidget {
       excludeSemantics: true,
       child: _StationMenuRegion(
         menu: menu,
-        child: ShelfTileInk(
-          borderRadius: radius,
-          onTap: () => playOrToggleRadioStation(
-            context,
-            ref,
-            station,
-            among: among,
-            current: current,
-          ),
-          onLongPress: () => menu(contextMenuOriginOf(context) ?? Offset.zero),
-          child: SizedBox(
-            width: size,
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Stack(
-                  children: [
-                    RadioStationArtwork(
-                      station: station,
-                      size: size,
-                      borderRadius: radius,
-                    ),
-                    if (current)
-                      PositionedDirectional(
-                        start: 8,
-                        bottom: 8,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: colors.surface.withValues(alpha: 0.9),
-                            shape: BoxShape.circle,
-                          ),
-                          child: Padding(
-                            padding: const EdgeInsets.all(8),
-                            child: NowPlayingIndicator(
-                              playing: playback.isPlaying,
-                              color: colors.primary,
+        child: PhonePressable(
+          builder: (_, pressed) => ShelfTileInk(
+            onHighlightChanged: pressed,
+            borderRadius: radius,
+            onTap: () => playOrToggleRadioStation(
+              context,
+              ref,
+              station,
+              among: among,
+              current: current,
+            ),
+            onLongPress: () =>
+                menu(contextMenuOriginOf(context) ?? Offset.zero),
+            child: SizedBox(
+              width: size,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Stack(
+                    children: [
+                      RadioStationArtwork(
+                        station: station,
+                        size: size,
+                        borderRadius: radius,
+                      ),
+                      if (current)
+                        PositionedDirectional(
+                          start: 8,
+                          bottom: 8,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: colors.surface.withValues(alpha: 0.9),
+                              shape: BoxShape.circle,
+                            ),
+                            child: Padding(
+                              padding: const EdgeInsets.all(8),
+                              child: NowPlayingIndicator(
+                                playing: playback.isPlaying,
+                                color: colors.primary,
+                              ),
                             ),
                           ),
                         ),
-                      ),
-                  ],
-                ),
-                SizedBox(height: coverCaptionGap(context)),
-                Text(
-                  station.name,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: coverCaptionStyle(
-                    context,
-                    materialPhoneLayout(context)
-                        // Home's phone caption.
-                        ? theme.textTheme.bodyMedium?.copyWith(
-                            color: current ? colors.primary : colors.onSurface,
-                            fontWeight: FontWeight.w600,
-                          )
-                        : theme.textTheme.labelLarge?.copyWith(
-                            color: current ? colors.primary : colors.onSurface,
-                            // Small regular type under a cover in Mornye, as
-                            // on Home.
-                            fontSize: context.isMornye ? 13 : null,
-                            fontWeight: current
-                                ? FontWeight.w600
-                                : context.isMornye
-                                ? FontWeight.w400
-                                : null,
-                          ),
+                    ],
                   ),
-                ),
-                Text(
-                  subtitle,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: coverCaptionStyle(
-                    context,
-                    theme.textTheme.bodySmall?.copyWith(
-                      color: colors.onSurfaceVariant,
+                  SizedBox(height: coverCaptionGap(context)),
+                  Text(
+                    station.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: coverCaptionStyle(
+                      context,
+                      materialPhoneLayout(context)
+                          // Home's phone caption.
+                          ? theme.textTheme.bodyMedium?.copyWith(
+                              color: current
+                                  ? colors.primary
+                                  : colors.onSurface,
+                              fontWeight: FontWeight.w600,
+                            )
+                          : theme.textTheme.labelLarge?.copyWith(
+                              color: current
+                                  ? colors.primary
+                                  : colors.onSurface,
+                              // Small regular type under a cover in Mornye, as
+                              // on Home.
+                              fontSize: context.isMornye ? 13 : null,
+                              fontWeight: current
+                                  ? FontWeight.w600
+                                  : context.isMornye
+                                  ? FontWeight.w400
+                                  : null,
+                            ),
                     ),
                   ),
-                ),
-              ],
+                  Text(
+                    subtitle,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: coverCaptionStyle(
+                      context,
+                      theme.textTheme.bodySmall?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
           ),
         ),

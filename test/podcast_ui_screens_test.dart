@@ -264,12 +264,17 @@ void main() {
         expect(find.text('Podcasts'), findsWidgets);
         expect(find.text('Search shows or paste a feed link'), findsOneWidget);
         // One line of help, not a page of it: the shows to pick come next.
+        // A Material phone boxes it in one row with a short title.
         expect(find.byType(EmptyState), findsNothing);
         expect(
           find.text(
             'Search above or paste a feed link to find shows to follow.',
           ),
           findsOneWidget,
+        );
+        expect(
+          find.text('No shows yet'),
+          mornye ? findsNothing : findsOneWidget,
         );
         expect(find.text('Continue listening'), findsNothing);
         expect(find.text('New episodes'), findsNothing);

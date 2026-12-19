@@ -22,6 +22,7 @@ import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/tool_button_group.dart';
@@ -1175,6 +1176,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
                       8,
                     ),
                     child: ErrorCard(
+                      inline: true,
                       error: context.l10n.searchFeedLoadFailed,
                       colorScheme: colorScheme,
                       onRetry: () =>
@@ -1720,6 +1722,20 @@ class _HomeTabState extends ConsumerState<HomeTab>
         actionIcon: Icons.extension_outlined,
         actionLabel: context.l10n.searchGetExtensions,
         onAction: () => pushPage<void>(context, (_) => const ExtensionsPage()),
+      );
+    }
+    if (materialPhoneLayout(context)) {
+      return EmptyState(
+        icon: Icons.extension_outlined,
+        title: context.l10n.homeEmptyTitle,
+        message: context.l10n.homeEmptySubtitle,
+        action: ExpressiveButton(
+          tonal: true,
+          onPressed: () =>
+              pushPage<void>(context, (_) => const ExtensionsPage()),
+          icon: const Icon(Icons.extension_outlined),
+          child: Text(context.l10n.searchGetExtensions),
+        ),
       );
     }
     return Column(

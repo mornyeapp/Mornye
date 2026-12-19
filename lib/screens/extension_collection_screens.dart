@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -62,6 +63,9 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
   final String? coverUrl;
   final Widget? albumPreview;
 
+  /// What could not open, in plain words, shown on a phone before any detail.
+  final String? failedMessage;
+
   const _LoadingOrErrorScaffold({
     required this.title,
     required this.isLoading,
@@ -71,6 +75,7 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
     this.collectionHeader = false,
     this.coverUrl,
     this.albumPreview,
+    this.failedMessage,
   });
 
   @override
@@ -264,13 +269,36 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
     // A phone keeps the large title of the page it failed to open, with the
     // notice under it.
     if (materialPhoneLayout(context)) {
+      final raw = error ?? '';
+      // A rate limit keeps the card's own words; any other failure leads with
+      // what could not open, not the extension's message.
+      final limited = RegExp(
+        r'429|rate limit|too many requests',
+        caseSensitive: false,
+      ).hasMatch(raw);
+      final Widget notice = raw == context.l10n.errorNoTracksFound
+          ? EmptyState(
+              icon: Icons.music_off_outlined,
+              title: raw,
+              action: ExpressiveButton(
+                tonal: true,
+                icon: const Icon(Icons.refresh),
+                onPressed: onRetry,
+                child: Text(context.l10n.dialogRetry),
+              ),
+            )
+          : ErrorCard(
+              error: limited || failedMessage == null ? raw : failedMessage!,
+              colorScheme: Theme.of(context).colorScheme,
+              onRetry: onRetry,
+            );
       return Scaffold(
         body: CustomScrollView(
           slivers: [
             AppSliverHeader.page(title: title),
             SliverPadding(
               padding: const EdgeInsets.all(16),
-              sliver: SliverToBoxAdapter(child: card),
+              sliver: SliverToBoxAdapter(child: notice),
             ),
           ],
         ),
@@ -721,6 +749,7 @@ class _ExtensionAlbumScreenState extends ConsumerState<ExtensionAlbumScreen> {
         albumPreview: preview,
         isLoading: _isLoading,
         error: _error,
+        failedMessage: context.l10n.extensionAlbumOpenFailed,
         loadingBody: AlbumTrackListSkeleton(
           itemCount: 10,
           showCoverHeader: preview == null,
@@ -858,6 +887,7 @@ class _ExtensionPlaylistScreenState
           coverUrl: widget.coverUrl,
           isLoading: _isLoading,
           error: _error,
+          failedMessage: context.l10n.extensionPlaylistOpenFailed,
           loadingBody: const TrackListSkeleton(
             itemCount: 8,
             showCoverHeader: true,
@@ -1032,6 +1062,7 @@ class _ExtensionArtistScreenState extends ConsumerState<ExtensionArtistScreen>
           title: widget.artistName,
           isLoading: false,
           error: _error,
+          failedMessage: context.l10n.extensionArtistOpenFailed,
           loadingBody: const SizedBox.shrink(),
           onRetry: _fetchArtist,
         ),

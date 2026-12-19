@@ -9,6 +9,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/lyrics_provider_priority_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
@@ -98,6 +99,58 @@ void main() {
           matching: find.byType(MornyeGlassPanel),
         ),
         mornye ? findsOneWidget : findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('a phone priority page shows its style\'s back button and '
+        'note edge (Mornye: $mornye)', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(430, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            initialSettingsProvider.overrideWithValue(const AppSettings()),
+            extensionProvider.overrideWith(_Extensions.new),
+          ],
+          child: MaterialApp(
+            theme: mornye
+                ? MornyeTheme.build(Brightness.dark)
+                : AppTheme.light(),
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const LyricsProviderPriorityPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final page = tester.element(find.byType(LyricsProviderPriorityPage));
+      final back = tester.widget<AppIconButton>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is AppIconButton &&
+              widget.tooltip ==
+                  MaterialLocalizations.of(page).backButtonTooltip,
+        ),
+      );
+      // Material's round tonal button, as on the other settings pages.
+      expect(
+        back.style?.backgroundColor?.resolve({}),
+        mornye ? isNull : Theme.of(page).colorScheme.surfaceContainerHighest,
+      );
+      // Material's note starts under the page title.
+      expect(
+        tester
+            .getTopLeft(
+              find.text(AppLocalizations.of(page).lyricsProvidersDescription),
+            )
+            .dx,
+        mornye ? 16 : 24,
       );
       expect(tester.takeException(), isNull);
     });

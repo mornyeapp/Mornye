@@ -83,10 +83,7 @@ class CrossExtensionShareSheet extends ConsumerStatefulWidget {
     return showAppBottomSheet<void>(
       context: context,
       useRootNavigator: true,
-      // A phone keeps the sheet's own colour, on which its rows show.
-      backgroundColor: materialPhoneLayout(context)
-          ? null
-          : colorScheme.surfaceContainerHigh,
+      backgroundColor: colorScheme.surfaceContainerHigh,
       title: share
           ? context.l10n.shareSongLink
           : context.l10n.openInOtherServices,

@@ -236,6 +236,7 @@ class _HomeIncompleteAlbumsPage extends ConsumerWidget {
               padding: EdgeInsets.symmetric(horizontal: inset),
               sliver: SliverToBoxAdapter(
                 child: ErrorCard(
+                  title: l10n.libraryAlbumsLoadFailed,
                   error: '${albums.error}',
                   colorScheme: Theme.of(context).colorScheme,
                   onRetry: retry,

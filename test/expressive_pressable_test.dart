@@ -233,4 +233,55 @@ void main() {
       closeTo(took[1.0]!.inMilliseconds * 2, 40),
     );
   });
+
+  testWidgets('a phone pressable gives on a phone and is the bare surface '
+      'elsewhere', (tester) async {
+    for (final (name, mornye, view, phone) in [
+      ('phone', false, const Size(400, 800), true),
+      ('Mornye', true, const Size(400, 800), false),
+      ('tablet', false, const Size(800, 1200), false),
+    ]) {
+      tester.view.physicalSize = view;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      ValueChanged<bool>? handed;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: mornye
+              ? MornyeTheme.build(Brightness.light)
+              : AppTheme.light(),
+          home: Scaffold(
+            body: Center(
+              child: PhonePressable(
+                builder: (context, onHighlightChanged) {
+                  handed = onHighlightChanged;
+                  return InkWell(
+                    onTap: () {},
+                    onHighlightChanged: onHighlightChanged,
+                    child: const SizedBox(key: _box, width: 200, height: 100),
+                  );
+                },
+              ),
+            ),
+          ),
+        ),
+      );
+      expect(
+        find.byType(ExpressivePressable),
+        phone ? findsOneWidget : findsNothing,
+        reason: name,
+      );
+      expect(handed != null, phone, reason: name);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(_box)),
+      );
+      await tester.pump(kPressTimeout);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(scale(tester), phone ? lessThan(1) : 1, reason: name);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(scale(tester), 1, reason: name);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 }

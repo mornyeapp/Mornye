@@ -266,8 +266,13 @@ void main() {
         await _pump(tester, mornye: mornye, radio: _Radio());
         expect(find.text('Live radio'), findsWidgets);
         expect(find.text('Your stations'), findsOneWidget);
-        // One line of help, not a page of it: the stations come next.
+        // One line of help, not a page of it: the stations come next. A
+        // Material phone boxes it in one row with a short title.
         expect(find.textContaining('Tap the heart'), findsOneWidget);
+        expect(
+          find.text('No saved stations yet'),
+          mornye ? findsNothing : findsOneWidget,
+        );
         expect(find.byType(EmptyState), findsNothing);
         expect(find.text('Recently played'), findsNothing);
         expect(find.text('Popular near you'), findsOneWidget);
@@ -486,17 +491,18 @@ void main() {
           radio: _Radio(),
           directory: directory,
         );
+        // A Material phone says it in the shared notice: what failed, then why.
         expect(find.text('Could not load stations'), findsOneWidget);
-        expect(
-          find.text('You are offline. Connect to the internet and try again.'),
-          findsOneWidget,
-        );
+        expect(find.byType(ErrorCard), mornye ? findsNothing : findsOneWidget);
+        const offline =
+            'You are offline. Connect to the internet and try again.';
+        expect(find.text(offline), findsOneWidget);
         expect(find.text('Station A'), findsNothing);
 
         directory.failure = null;
-        await tester.tap(find.text('Try again'));
+        await tester.tap(find.text(mornye ? 'Try again' : 'Retry'));
         await tester.pumpAndSettle();
-        expect(find.text('Could not load stations'), findsNothing);
+        expect(find.text(offline), findsNothing);
         expect(find.text('Station A'), findsOneWidget);
       });
 

@@ -48,6 +48,9 @@ class _AudiobookNetworkFolderScreenState
   final _trail = <NetworkEntry>[];
   List<NetworkEntry>? _folders;
   bool _failed = false;
+
+  /// Why the folder could not be listed, for a phone's notice.
+  Object? _listError;
   int _generation = 0;
 
   NetworkStorageService get _service =>
@@ -97,11 +100,12 @@ class _AudiobookNetworkFolderScreenState
             if (entry.directory) entry,
         ];
       });
-    } catch (_) {
+    } catch (error) {
       if (!mounted || generation != _generation) return;
       setState(() {
         _folders = const [];
         _failed = true;
+        _listError = error;
       });
     }
   }
@@ -396,6 +400,27 @@ class _AudiobookNetworkFolderScreenState
       ),
       if (folders == null)
         const SliverToBoxAdapter(child: _RowsSkeleton())
+      else if (_failed && materialPhoneLayout(context))
+        // A phone says why, such as a refused sign-in, with one Retry.
+        SliverToBoxAdapter(
+          child: EmptyState(
+            icon: Icons.cloud_off_outlined,
+            title: context.l10n.audiobookNetworkLoadFailed,
+            message: _listError == null
+                ? null
+                : networkStorageErrorMessage(
+                    context,
+                    _listError!,
+                    protocol: _connection?.protocol,
+                  ),
+            action: ExpressiveButton(
+              tonal: true,
+              icon: const Icon(Icons.refresh),
+              onPressed: _list,
+              child: Text(context.l10n.dialogRetry),
+            ),
+          ),
+        )
       else if (_failed)
         SliverToBoxAdapter(
           child: EmptyState(
@@ -407,6 +432,13 @@ class _AudiobookNetworkFolderScreenState
               onPressed: _list,
               child: Text(context.l10n.dialogRetry),
             ),
+          ),
+        )
+      else if (folders.isEmpty && materialPhoneLayout(context))
+        SliverToBoxAdapter(
+          child: EmptyState(
+            icon: Icons.folder_open_outlined,
+            title: context.l10n.audiobookNetworkNoFolders,
           ),
         )
       else if (folders.isEmpty)

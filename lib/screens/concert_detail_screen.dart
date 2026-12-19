@@ -923,6 +923,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
                   child: ErrorCard(
                     error: context.l10n.concertDetailsUnavailable,
+                    inline: true,
                     colorScheme: scheme,
                     onRetry: _load,
                   ),

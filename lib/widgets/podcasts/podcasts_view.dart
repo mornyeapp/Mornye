@@ -32,7 +32,7 @@ import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
-    show mediaRowCoverSize, mediaRowStyle, radioDesktopShift, radioHeadingInset;
+    show MediaEmptyNote, mediaRowCoverSize, mediaRowStyle, radioDesktopShift;
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -423,16 +423,20 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
             itemBuilder: null,
           ),
         )
+      else if (!hasShows && materialPhoneLayout(context))
+        // A phone sets the hint in one boxed row, as the episode rows.
+        SliverToBoxAdapter(
+          child: MediaEmptyNote(
+            icon: Icons.podcasts,
+            title: l10n.podcastEmptyTitle,
+            message: l10n.podcastEmptyMessage,
+          ),
+        )
       else if (!hasShows)
         // One quiet line: the page goes on to the shows to pick from.
         SliverToBoxAdapter(
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              // Under the heading's text, at the title's 24 on a phone.
-              horizontal: materialPhoneLayout(context)
-                  ? radioHeadingInset(context)
-                  : inset,
-            ),
+            padding: EdgeInsets.symmetric(horizontal: inset),
             child: Text(
               l10n.podcastEmptyMessage,
               style: Theme.of(context).textTheme.bodyMedium?.copyWith(

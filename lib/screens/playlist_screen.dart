@@ -571,6 +571,9 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: ErrorCard(
+            title: _error == context.l10n.errorNoTracksFound
+                ? null
+                : context.l10n.collectionPlaylistLoadError,
             error: _error!,
             colorScheme: colorScheme,
             onRetry: _fetchTracksIfNeeded,
@@ -579,6 +582,14 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
       );
     }
 
+    if (_tracks.isEmpty && materialPhoneLayout(context)) {
+      return SliverToBoxAdapter(
+        child: EmptyState(
+          icon: Icons.queue_music,
+          title: context.l10n.errorNoTracksFound,
+        ),
+      );
+    }
     if (_tracks.isEmpty) {
       return SliverToBoxAdapter(
         child: Padding(

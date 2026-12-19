@@ -435,6 +435,55 @@ void main() {
       }
     });
 
+    testWidgets('a chosen settings chip takes the neutral inverse fill on a '
+        'phone and keeps its container on a tablet', (tester) async {
+      addTearDown(tester.view.reset);
+      tester.view.devicePixelRatio = 1;
+      for (final (size, phone) in [
+        (const Size(400, 800), true),
+        (const Size(900, 1200), false),
+      ]) {
+        tester.view.physicalSize = size;
+        final theme = AppTheme.dark();
+        final scheme = theme.colorScheme;
+        await tester.pumpWidget(
+          _host(
+            SettingsChoiceChip(
+              label: 'Auto',
+              icon: Icons.auto_awesome,
+              isSelected: true,
+              onTap: () {},
+            ),
+            theme: theme,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final chip = tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byType(SettingsChoiceChip),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        final label = tester.widget<Text>(find.text('Auto')).style;
+        expect(
+          chip.color,
+          phone ? scheme.onSurface : scheme.primaryContainer,
+          reason: '$size',
+        );
+        expect(
+          label?.color,
+          phone ? scheme.surface : scheme.onPrimaryContainer,
+          reason: '$size',
+        );
+        expect(
+          _contrast(chip.color!, label!.color!),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
+    });
+
     testWidgets('Mornye info cards keep their soft fills', (tester) async {
       final theme = MornyeTheme.build(Brightness.light);
       final scheme = theme.colorScheme;

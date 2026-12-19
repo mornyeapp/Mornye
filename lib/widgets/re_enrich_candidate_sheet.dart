@@ -26,10 +26,7 @@ Future<Map<String, dynamic>?> showReEnrichCandidateSheet(
 }) => showAppBottomSheet<Map<String, dynamic>>(
   context: context,
   useRootNavigator: true,
-  // A phone keeps the sheet's own colour, on which its groups show.
-  backgroundColor: materialPhoneLayout(context)
-      ? null
-      : Theme.of(context).colorScheme.surfaceContainerHigh,
+  backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
   title: title,
   subtitle: subtitle,
   maxHeightFactor: 0.82,

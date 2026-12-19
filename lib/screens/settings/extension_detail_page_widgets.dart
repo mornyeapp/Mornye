@@ -1148,6 +1148,8 @@ class _ExtensionPhoneOverview extends StatelessWidget {
         if (hasError && extension.errorMessage != null) ...[
           const SizedBox(height: 16),
           ErrorCard(
+            inline: true,
+            title: context.l10n.extensionsErrorLoading,
             error: context.friendlyError(
               extension.errorMessage,
               fallback: context.l10n.extensionsErrorLoading,

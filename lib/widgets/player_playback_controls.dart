@@ -47,6 +47,36 @@ const _desktopModeIconSize = 24.0;
 Widget _mornyeClock(Widget time, {required bool plain}) =>
     plain ? time : MornyeTimelineText(child: time);
 
+/// The Material phone player's control shapes: a veil of the text colour
+/// keeps the same step from whatever backdrop the cover gives.
+Color playerControlFill(ColorScheme scheme) =>
+    scheme.onSurface.withValues(alpha: 0.16);
+
+/// [scheme] with the phone footer's pill colours: [playerControlFill] at
+/// rest, and a deeper veil of the accent when selected, short of the play
+/// button's solid fill.
+ColorScheme playerControlScheme(ColorScheme scheme) {
+  final selected = scheme.primary.withValues(alpha: 0.4);
+  // A gray cover's white accent turns the veil pale in dark mode; the icon
+  // that reads best on it there is the accent's dark one.
+  final plain = Color.alphaBlend(selected, scheme.surface);
+  return scheme.copyWith(
+    surfaceContainerHigh: playerControlFill(scheme),
+    primaryContainer: selected,
+    onPrimaryContainer:
+        _contrast(scheme.onSurface, plain) >=
+            _contrast(scheme.onPrimaryContainer, plain)
+        ? scheme.onSurface
+        : scheme.onPrimaryContainer,
+  );
+}
+
+double _contrast(Color a, Color b) {
+  final x = a.computeLuminance() + 0.05;
+  final y = b.computeLuminance() + 0.05;
+  return x > y ? x / y : y / x;
+}
+
 class PlayerPlaybackControls extends ConsumerWidget {
   final String mediaId;
   final Duration duration;
@@ -79,8 +109,8 @@ class PlayerPlaybackControls extends ConsumerWidget {
     this.kind = MediaKind.song,
   });
 
-  /// The Material phone player: the transport at its resting size, centred,
-  /// and pills under the timeline without a solid fill.
+  /// The Material phone player: the transport across the content column and
+  /// pills under the timeline without a solid fill.
   final bool phoneLayout;
 
   /// What plays. A station shows a Live mark in place of the timeline and
@@ -112,6 +142,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
     // Over the artwork the pills take a veil of the text colour, not a
     // solid fill; the tempo pill reads its fill from the scheme it is given.
     final quietPill = colorScheme.onSurface.withValues(alpha: 0.08);
+    final controlFill = phone ? playerControlFill(colorScheme) : null;
     final qualityBadges = Row(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -121,6 +152,7 @@ class PlayerPlaybackControls extends ConsumerWidget {
             colorScheme: colorScheme,
             plain: desktopMornye,
             fill: phone ? quietPill : null,
+            showsSource: phone,
           ),
         ),
         PlaybackTempoBadge(
@@ -405,13 +437,17 @@ class PlayerPlaybackControls extends ConsumerWidget {
             )
           else if (!mornye && materialExpressiveEnabled(context))
             Padding(
-              padding: EdgeInsets.symmetric(horizontal: edgeAligned ? 0 : 16),
+              // A phone's group spans the column of the title, the times
+              // and the footer.
+              padding: EdgeInsets.symmetric(
+                horizontal: edgeAligned ? 0 : (phone ? 28 : 16),
+              ),
               child: ExpressivePlaybackTransport(
                 colorScheme: colorScheme,
                 playing: isPlaying,
                 loading: isLoading,
                 compact: compact,
-                centred: phone,
+                sideFill: controlFill,
                 // Shuffle and repeat line up with the timeline's ends. Without
                 // them, the full-size transport spans the timeline alone.
                 fill:
@@ -441,11 +477,13 @@ class PlayerPlaybackControls extends ConsumerWidget {
                         colorScheme: colorScheme,
                       )
                     : spoken
-                    // Quieter fills than the seconds skips, like the footer's.
+                    // Quieter fills than the seconds skips, like the footer's;
+                    // a phone gives all of them its one veil.
                     ? ExpressiveIconButton(
                         key: const ValueKey('spoken-previous'),
                         foregroundColor: colorScheme.onSurfaceVariant,
-                        backgroundColor: colorScheme.surfaceContainerHigh,
+                        backgroundColor:
+                            controlFill ?? colorScheme.surfaceContainerHigh,
                         tooltip: previousTooltip,
                         icon: const Icon(Icons.skip_previous),
                         onPressed: controller.previous,
@@ -460,7 +498,8 @@ class PlayerPlaybackControls extends ConsumerWidget {
                     ? ExpressiveIconButton(
                         key: const ValueKey('spoken-next'),
                         foregroundColor: colorScheme.onSurfaceVariant,
-                        backgroundColor: colorScheme.surfaceContainerHigh,
+                        backgroundColor:
+                            controlFill ?? colorScheme.surfaceContainerHigh,
                         tooltip: nextTooltip,
                         icon: const Icon(Icons.skip_next),
                         onPressed: controller.next,
@@ -938,11 +977,16 @@ class _QualityBadge extends ConsumerWidget {
   /// Material's pill fill in place of `surfaceContainerHigh`.
   final Color? fill;
 
+  /// The sheet names where a network song comes from, as the phone player
+  /// leaves that line off its face.
+  final bool showsSource;
+
   const _QualityBadge({
     required this.metadata,
     required this.colorScheme,
     this.plain = false,
     this.fill,
+    this.showsSource = false,
   });
 
   @override
@@ -1044,6 +1088,7 @@ class _QualityBadge extends ConsumerWidget {
                 context,
                 listen: false,
               ).read(linkSourceNamesProvider),
+              showsSource: showsSource,
             ),
             // A pointer needs no 44 pt band; the plain label stays on its line.
             child: plain ? badge : PlayerTimelinePillBox(child: badge),

@@ -88,6 +88,15 @@ class _ProviderPriorityListPageState
                     icon: Icons.extension_outlined,
                     message: widget.emptyTitle(context),
                   )
+                : materialPhoneLayout(context)
+                ? Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: EmptyState(
+                      inline: true,
+                      icon: Icons.extension_outlined,
+                      title: widget.emptyTitle(context),
+                    ),
+                  )
                 : EmptyState(
                     icon: Icons.extension_outlined,
                     title: widget.emptyTitle(context),

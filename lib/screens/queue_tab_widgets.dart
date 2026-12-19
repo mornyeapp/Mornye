@@ -111,8 +111,6 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
     }
     if (widget.selectedIndex != _controller.index) {
       final page = _pagerPage();
-      // A tapped pill's pager passes the pages between, each reported as
-      // selected, while the controller still moves; it moves on from there.
       if (widget.pills &&
           !_controller.indexIsChanging &&
           page != null &&
@@ -120,6 +118,12 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
         // A swipe crossed into the page: the pills keep following it.
         _controller.index = widget.selectedIndex;
         _controller.offset = (page - widget.selectedIndex).clamp(-1.0, 1.0);
+        return;
+      }
+      if (widget.pills) {
+        // A picked page fades in past no other, so the two pills crossfade
+        // (LibraryPill eases the jump) and the pills between stay as they are.
+        _controller.index = widget.selectedIndex;
         return;
       }
       // The indicator moves to the selection on the default spatial

@@ -10,10 +10,12 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/link/link_source_names.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_playback_time.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
@@ -30,6 +32,7 @@ void main() {
     required String mode,
     required bool mornye,
     bool phoneLayout = false,
+    MediaItem? playing,
   }) async {
     SharedPreferences.setMockInitialValues({});
     final metadata = PlayerMetadataController(
@@ -58,6 +61,14 @@ void main() {
             ),
           ),
           playbackStateProvider.overrideWith((ref) => const Stream.empty()),
+          if (playing != null) ...[
+            currentMediaItemProvider.overrideWithBuild(
+              (ref, notifier) => Stream.value(playing),
+            ),
+            linkSourceNamesProvider.overrideWithValue(const {
+              'studio': 'Studio PC',
+            }),
+          ],
         ],
         child: MaterialApp(
           theme: theme,
@@ -231,6 +242,60 @@ void main() {
     expect(await fill(phone: false), scheme.surfaceContainerHigh);
     expect(await fill(phone: true), scheme.onSurface.withValues(alpha: 0.08));
     expect(find.textContaining('FLAC'), findsOneWidget);
+  });
+
+  testWidgets('a Material phone names a network song\'s source in the Audio '
+      'info sheet', (tester) async {
+    Future<String?> subtitle(MediaItem playing, {required bool phone}) async {
+      await pumpControls(
+        tester,
+        file: cd,
+        mode: AppSettings.libraryQualityLabelBitDepthOnly,
+        mornye: false,
+        phoneLayout: phone,
+        playing: playing,
+      );
+      await tester.tap(find.textContaining('FLAC'));
+      await tester.pumpAndSettle();
+      final sheet = find.ancestor(
+        of: find.text('Audio info'),
+        matching: find.byType(AppBottomSheet),
+      );
+      final value = tester.widget<AppBottomSheet>(sheet).subtitle;
+      await tester.pumpWidget(const SizedBox());
+      return value;
+    }
+
+    const quality = 'FLAC  ·  16-bit  ·  44.1 kHz';
+    const streamed = MediaItem(
+      id: 'song',
+      title: 'Song',
+      extras: {'source': 'network://studio/song.flac'},
+    );
+    const offline = MediaItem(
+      id: 'song',
+      title: 'Song',
+      extras: {
+        'source': '/music/song.flac',
+        'originSource': 'network://studio/song.flac',
+      },
+    );
+    const local = MediaItem(
+      id: 'song',
+      title: 'Song',
+      extras: {'source': '/music/song.flac'},
+    );
+    expect(
+      await subtitle(streamed, phone: true),
+      '$quality\nStreaming from Studio PC',
+    );
+    expect(
+      await subtitle(offline, phone: true),
+      '$quality\nPlaying from this device',
+    );
+    // Only for songs that have a source, and only where the face drops it.
+    expect(await subtitle(local, phone: true), quality);
+    expect(await subtitle(streamed, phone: false), quality);
   });
 
   testWidgets('Material keeps a lossless song\'s figures', (tester) async {

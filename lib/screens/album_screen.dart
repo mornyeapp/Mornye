@@ -552,6 +552,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             child: Padding(
               padding: const EdgeInsets.all(16),
               child: ErrorCard(
+                title: context.l10n.albumLoadFailedTitle,
                 error: _error!,
                 colorScheme: colorScheme,
                 onRetry: _fetchTracks,

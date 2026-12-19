@@ -115,15 +115,26 @@ class MaterialPlayerLayout extends StatelessWidget {
                         final resting =
                             !ref.watch(playbackPlayingProvider) &&
                             !ref.watch(playbackLoadingProvider);
+                        // Flying to or from a floating card, the cover takes
+                        // its resting size on the way, so it fills the slot.
+                        final flight = PlayerCoverFlight.toPlayerOf(context);
                         // The cover is as large as a panel, so it settles
                         // on the slow spatial spring, which stops at its
                         // size; reduced motion changes it at once.
-                        final motion = AppMotion.spatialSlow(
-                          context,
-                          const AppMotionSpec(Duration.zero, Curves.linear),
-                        );
+                        final motion = flight != null
+                            ? const AppMotionSpec(Duration.zero, Curves.linear)
+                            : AppMotion.spatialSlow(
+                                context,
+                                const AppMotionSpec(
+                                  Duration.zero,
+                                  Curves.linear,
+                                ),
+                              );
+                        final restingScale = resting ? 0.9 : 1.0;
                         return AnimatedScale(
-                          scale: resting ? 0.9 : 1,
+                          scale: flight == null
+                              ? restingScale
+                              : 1 + (restingScale - 1) * flight,
                           duration: motion.duration,
                           curve: motion.curve,
                           child: TweenAnimationBuilder<double>(
@@ -446,7 +457,8 @@ class MaterialPlayerLayout extends StatelessWidget {
                 ? Theme.of(context).textTheme.bodyLarge
                 : Theme.of(context).textTheme.titleMedium)
             ?.copyWith(color: colorScheme.onSurfaceVariant);
-    final sourceLabel = showSourceLabel
+    // A phone names the source in its Audio info sheet instead.
+    final sourceLabel = showSourceLabel && !phone
         ? PlaybackSourceLabel(
             item: mediaItem,
             color: colorScheme.onSurfaceVariant,
@@ -493,7 +505,7 @@ class MaterialPlayerLayout extends StatelessWidget {
                               maxLines: compact ? 1 : 2,
                             ),
                             SizedBox(height: compact ? 4 : 6),
-                            if (!phone) ?sourceLabel,
+                            ?sourceLabel,
                             if (!kind.isSong)
                               PlayerKindSubtitle(
                                 item: mediaItem,
@@ -521,10 +533,6 @@ class MaterialPlayerLayout extends StatelessWidget {
                                   );
                                 },
                               ),
-                            // Where a network song comes from, quietly
-                            // under the artist; the status line names only
-                            // where the sound goes.
-                            if (phone) ?sourceLabel,
                           ],
                         ),
                       ),

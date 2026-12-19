@@ -493,13 +493,21 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
               SliverToBoxAdapter(
                 child: Padding(
                   padding: const EdgeInsets.all(16),
-                  child: ErrorCard(
-                    error: context.l10n.cacheLoadFailed(
-                      context.friendlyError(_loadError),
-                    ),
-                    colorScheme: colorScheme,
-                    onRetry: _refreshOverview,
-                  ),
+                  // A phone says the failure first and keeps the cause under it.
+                  child: materialPhoneLayout(context)
+                      ? ErrorCard(
+                          title: context.l10n.cacheLoadFailedTitle,
+                          error: context.friendlyError(_loadError),
+                          colorScheme: colorScheme,
+                          onRetry: _refreshOverview,
+                        )
+                      : ErrorCard(
+                          error: context.l10n.cacheLoadFailed(
+                            context.friendlyError(_loadError),
+                          ),
+                          colorScheme: colorScheme,
+                          onRetry: _refreshOverview,
+                        ),
                 ),
               )
             else if (overview == null)

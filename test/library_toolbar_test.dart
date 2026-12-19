@@ -42,6 +42,7 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/error_card.dart' show StateBadge;
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
@@ -50,6 +51,7 @@ import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
+import 'package:mornye/widgets/shared_axis_page_switch.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -1651,6 +1653,141 @@ void main() {
     expect(pagerPhysics(), isA<ClampingScrollPhysics>());
   });
 
+  group('a picked Library page', () {
+    Finder pagerOf() => find.descendant(
+      of: find.byType(QueueTab),
+      matching: find.byType(PageView),
+    );
+    double page(WidgetTester tester) =>
+        tester.widget<PageView>(pagerOf()).controller!.page!;
+
+    /// The pages shown each frame for 640 ms after [pick].
+    Future<List<double>> pagesAfter(
+      WidgetTester tester,
+      Future<void> Function() pick,
+    ) async {
+      await pick();
+      final pages = <double>[];
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        pages.add(page(tester));
+      }
+      return pages;
+    }
+
+    testWidgets('a Material phone fades to it past no other page, while '
+        'swipes drag and song rows keep their swipe', (tester) async {
+      await pumpLibrary(tester, size: const Size(390, 844));
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(QueueTab)),
+      );
+      ScrollPhysics? physics() => tester.widget<PageView>(pagerOf()).physics;
+      double shown() => tester
+          .widget<FadeTransition>(
+            find
+                .descendant(
+                  of: find.byType(SharedAxisPageSwitch),
+                  matching: find.byType(FadeTransition),
+                )
+                .first,
+          )
+          .opacity
+          .value;
+      Future<List<double>> pick(int index) => pagesAfter(tester, () async {
+        // The pill row keeps the selected pill in view, not every pill.
+        final pill = find.byKey(ValueKey('library-page-pill-$index'));
+        await tester.ensureVisible(pill);
+        await tester.pump();
+        await tester.tap(pill);
+      });
+      bool onlyOn(List<double> pages, int from, int to) => pages.every(
+        (page) => (page - from).abs() < 1e-6 || (page - to).abs() < 1e-6,
+      );
+
+      // Song rows swipe to queue, so on Songs the pager takes no swipe.
+      expect(container.read(settingsProvider).swipeToQueue, isTrue);
+      expect(physics(), isA<NeverScrollableScrollPhysics>());
+
+      // Songs to Artists fades through, never showing Albums between.
+      await tester.tap(find.byKey(const ValueKey('library-page-pill-2')));
+      var faintest = 1.0;
+      final toArtists = <double>[];
+      final colors = Theme.of(tester.element(pagerOf())).colorScheme;
+      Color? fill(int index) => tester
+          .widget<Material>(
+            find
+                .descendant(
+                  of: find.byKey(ValueKey('library-page-pill-$index')),
+                  matching: find.byType(Material),
+                )
+                .first,
+          )
+          .color;
+      final artistsFills = <Color?>[];
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        toArtists.add(page(tester));
+        if (shown() < faintest) faintest = shown();
+        artistsFills.add(fill(2));
+        // The pill between stays unselected: the two picked crossfade.
+        expect(fill(1), colors.surfaceContainerLow);
+      }
+      expect(
+        artistsFills.where(
+          (fill) =>
+              fill != colors.surfaceContainerLow && fill != colors.onSurface,
+        ),
+        isNotEmpty,
+      );
+      expect(artistsFills.last, colors.onSurface);
+      expect(onlyOn(toArtists, 0, 2), isTrue, reason: '$toArtists');
+      expect(toArtists.last, 2);
+      expect(faintest, lessThan(0.2));
+      expect(shown(), 1);
+      expect(container.read(settingsProvider).historyFilterMode, 'artists');
+      // The resting page followed: Artists has no song rows, so it swipes.
+      expect(physics(), isA<ClampingScrollPhysics>());
+
+      // A swipe still drags the pages under the finger.
+      final drag = await tester.startGesture(tester.getCenter(pagerOf()));
+      await drag.moveBy(const Offset(-30, 0));
+      await drag.moveBy(const Offset(-60, 0));
+      await tester.pump();
+      expect(page(tester), inExclusiveRange(2, 3));
+      await drag.moveBy(const Offset(90, 0));
+      await drag.up();
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(page(tester), 2);
+
+      // Back to Songs, again past nothing, where the rows hold the pager.
+      final toSongs = await pick(0);
+      expect(onlyOn(toSongs, 2, 0), isTrue, reason: '$toSongs');
+      expect(toSongs.last, 0);
+      expect(container.read(settingsProvider).historyFilterMode, 'all');
+      expect(physics(), isA<NeverScrollableScrollPhysics>());
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a tablet scrolls to it as before', (tester) async {
+      await pumpLibrary(tester);
+      final l10n = l10nOf(tester);
+      final pages = await pagesAfter(
+        tester,
+        () => tester.tap(
+          find.descendant(
+            of: find.byType(TabBar),
+            matching: find.text(l10n.searchArtists),
+          ),
+        ),
+      );
+      expect(pages.any((page) => page > 0.5 && page < 1.5), isTrue);
+      expect(pages.last, 2);
+      expect(tester.takeException(), isNull);
+    });
+  });
+
   testWidgets('the Folders page swipes while it lists folders only', (
     tester,
   ) async {
@@ -2115,6 +2252,30 @@ void main() {
 
       expect(find.text(l10n.libraryScanFailedEmpty), findsOneWidget);
       expect(find.text(l10n.libraryOpenSettings).hitTestable(), findsOneWidget);
+      expect(find.text(l10n.queueEmptyHistory), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final local in [true, false]) {
+    testWidgets('an empty Library on a Material phone offers one way to fill '
+        'it (local Library: $local)', (tester) async {
+      await pumpLibrary(
+        tester,
+        size: const Size(390, 844),
+        dates: const [],
+        withQueueItem: false,
+        settings: local
+            ? localLibrarySettings
+            : localLibrarySettings.copyWith(localLibraryEnabled: false),
+      );
+      final l10n = l10nOf(tester);
+
+      expect(find.text(l10n.libraryEmptySongsTitle), findsOneWidget);
+      expect(find.text(l10n.libraryEmptySongsMessage), findsOneWidget);
+      expect(find.byType(StateBadge).hitTestable(), findsOneWidget);
+      final action = local ? l10n.libraryOpenSettings : l10n.mornyeSearch;
+      expect(find.text(action).hitTestable(), findsOneWidget);
       expect(find.text(l10n.queueEmptyHistory), findsNothing);
       expect(tester.takeException(), isNull);
     });

@@ -31,6 +31,7 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -344,6 +345,48 @@ void main() {
       findsOneWidget,
     );
     await tester.pumpAndSettle(const Duration(seconds: 5));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material phone says why a folder failed, then retries', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final service = _NetworkFixture()
+      ..error = const HttpException('server returned 401');
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: ThemeData(useMaterial3: true),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: NetworkStorageScreen(
+            service: service,
+            connection: const NetworkConnection(
+              id: 'nas',
+              name: 'NAS',
+              protocol: NetworkProtocol.webdav,
+              address: 'https://nas.test/music/',
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // What failed, why, and one way out, where the rows would be.
+    expect(find.byType(EmptyState), findsOneWidget);
+    expect(find.text('This folder could not be opened'), findsOneWidget);
+    expect(
+      find.textContaining('The server rejected the sign-in'),
+      findsOneWidget,
+    );
+    service.error = null;
+    await tester.tap(find.text('Retry'));
+    await tester.pumpAndSettle();
+    expect(find.text('This folder could not be opened'), findsNothing);
+    expect(find.text('Album'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
