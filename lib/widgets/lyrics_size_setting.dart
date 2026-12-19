@@ -23,6 +23,18 @@ import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
+/// A slider row's padding; a Material phone keeps the rows' 20 dp edge.
+EdgeInsetsGeometry _sliderRowPadding(BuildContext context) =>
+    settingsRowPadding(
+      context,
+      materialPhoneLayout(context)
+          ? EdgeInsets.symmetric(
+              horizontal: context.tokens.rowPaddingH,
+              vertical: 16,
+            )
+          : const EdgeInsets.all(16),
+    );
+
 class LyricsSizeSetting extends ConsumerWidget {
   const LyricsSizeSetting({super.key});
 
@@ -39,7 +51,7 @@ class LyricsSizeSetting extends ConsumerWidget {
       icon: const Icon(Icons.restart_alt),
     );
     return Padding(
-      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
+      padding: _sliderRowPadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -262,7 +274,7 @@ class _LyricsOffsetSlider extends StatelessWidget {
       return _desktop(context, value, semanticLabel, format);
     }
     return Padding(
-      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
+      padding: _sliderRowPadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -457,7 +469,7 @@ class LyricsBlurSetting extends ConsumerWidget {
     final style = Theme.of(context).textTheme.headlineSmall;
     final sigma = strength * 2.4;
     return Padding(
-      padding: settingsRowPadding(context, const EdgeInsets.all(16)),
+      padding: _sliderRowPadding(context),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
