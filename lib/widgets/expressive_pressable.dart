@@ -74,6 +74,23 @@ class ExpressivePressable extends StatefulWidget {
   State<ExpressivePressable> createState() => _ExpressivePressableState();
 }
 
+/// [ExpressivePressable.builder] on a Material phone. Elsewhere [builder]'s
+/// surface is built as it is, with no press, so its tree does not change.
+class PhonePressable extends StatelessWidget {
+  const PhonePressable({super.key, required this.builder});
+
+  final Widget Function(
+    BuildContext context,
+    ValueChanged<bool>? onHighlightChanged,
+  )
+  builder;
+
+  @override
+  Widget build(BuildContext context) => materialPhoneLayout(context)
+      ? ExpressivePressable.builder(builder: builder)
+      : builder(context, null);
+}
+
 class _ExpressivePressableState extends State<ExpressivePressable>
     with SingleTickerProviderStateMixin {
   // In on the expressive buttons' shape spring, out on the press spring.
