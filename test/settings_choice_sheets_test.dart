@@ -111,7 +111,11 @@ void main() {
   for (final mornye in [false, true]) {
     for (final (page, sheet) in [
       for (final sheet in _library) (const LibrarySettingsPage(), sheet),
-      (const LyricsSettingsPage(), _lyrics),
+      // A phone keeps Lyrics Mode in its Downloads part.
+      (
+        const LyricsSettingsPage(section: LyricsSettingsSection.downloads),
+        _lyrics,
+      ),
     ]) {
       final (row, values, icons, setting) = sheet;
       final current = setting(_settings);

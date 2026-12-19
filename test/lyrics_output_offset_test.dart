@@ -373,7 +373,8 @@ void main() {
           locale: const Locale('en'),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: const LyricsSettingsPage(),
+          // A phone lists the outputs in its Lyrics view part.
+          home: const LyricsSettingsPage(section: LyricsSettingsSection.view),
         ),
       ),
     );
