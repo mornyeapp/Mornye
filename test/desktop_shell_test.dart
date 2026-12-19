@@ -324,6 +324,25 @@ void main() {
   /// The Material rail's selection fill.
   final railIndicator = find.byKey(const ValueKey('desktop-rail-indicator'));
 
+  /// The selection fills centred on [row], a rail destination or row.
+  Finder fillOn(WidgetTester tester, Finder row) =>
+      find.byElementPredicate((element) {
+        if (!railIndicator.evaluate().contains(element)) return false;
+        final box = element.renderObject! as RenderBox;
+        final centre = box.localToGlobal(box.size.center(Offset.zero));
+        return tester.getRect(row).contains(centre);
+      });
+
+  /// The selection fills over [tab]'s rail destination.
+  Finder fillFinder(WidgetTester tester, ShellTab tab) =>
+      fillOn(tester, find.byKey(ValueKey('desktop-rail:${tab.name}')));
+
+  /// The colour of the one selection fill over [tab].
+  Color fillOver(WidgetTester tester, ShellTab tab) =>
+      (tester.widget<DecoratedBox>(fillFinder(tester, tab)).decoration
+              as ShapeDecoration)
+          .color!;
+
   /// The page shown in the content pane.
   Finder contentPage() => find
       .ancestor(of: find.text('content'), matching: find.byType(Center))
@@ -817,48 +836,81 @@ void main() {
     }
 
     for (final extended in [true, false]) {
-      testWidgets('the rail selection grows from its centre and fades in '
-          '(${extended ? 'expanded' : 'collapsed'})', (tester) async {
+      final mode = extended ? 'expanded' : 'collapsed';
+      testWidgets('the rail selection travels within a group ($mode)', (
+        tester,
+      ) async {
         final selected = await pumpRail(tester, extended: extended);
-        Finder indicator(ShellTab tab) => find.descendant(
-          of: find.byKey(ValueKey('desktop-rail:${tab.name}')),
-          matching: railIndicator,
-        );
-        Color fill(ShellTab tab) =>
-            (tester.widget<DecoratedBox>(indicator(tab)).decoration
-                    as ShapeDecoration)
-                .color!;
-        expect(indicator(ShellTab.home), findsOneWidget);
-        expect(indicator(ShellTab.library), findsNothing);
-        final full = tester.getRect(indicator(ShellTab.home));
+        Rect row(ShellTab tab) =>
+            tester.getRect(find.byKey(ValueKey('desktop-rail:${tab.name}')));
+        expect(railIndicator, findsOneWidget);
+        final full = tester.getRect(railIndicator);
         // The fill covers the row expanded and the M3 indicator collapsed.
         expect(full.height, extended ? 56 : 32);
         expect(full.width, extended ? desktopSidebarWidth - 40 : 56);
+        expect(full.center.dy, closeTo(row(ShellTab.home).center.dy, 0.5));
 
+        // Down: one solid fill stretches, its lower edge in front.
         selected.value = ShellTab.library;
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 16));
-        final growing = tester.getRect(indicator(ShellTab.library));
+        expect(railIndicator, findsOneWidget);
+        final down = tester.getRect(railIndicator);
+        expect(down.width, full.width);
+        expect(down.height, greaterThan(full.height));
+        expect(down.top, greaterThanOrEqualTo(full.top));
+        expect(
+          (tester.widget<DecoratedBox>(railIndicator).decoration
+                  as ShapeDecoration)
+              .color!
+              .a,
+          1,
+        );
+        await tester.pumpAndSettle();
+        final library = tester.getRect(railIndicator);
+        expect(library.size, full.size);
+        expect(library.center.dy, closeTo(row(ShellTab.library).center.dy, 1));
+        expect(tester.binding.transientCallbackCount, 0);
+
+        // Up: the upper edge leads.
+        selected.value = ShellTab.home;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        final up = tester.getRect(railIndicator);
+        expect(up.top, lessThan(library.top));
+        expect(up.bottom, lessThanOrEqualTo(library.bottom));
+        await tester.pumpAndSettle();
+        expect(tester.getRect(railIndicator), full);
+      });
+
+      testWidgets('the rail selection grows into another group ($mode)', (
+        tester,
+      ) async {
+        final selected = await pumpRail(tester, extended: extended);
+        final full = tester.getRect(railIndicator);
+
+        // Settings sits apart at the bottom: the fill fades out over Home
+        // and grows from its centre over Settings.
+        selected.value = ShellTab.settings;
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(railIndicator, findsNWidgets(2));
+        final settings = tester.getRect(
+          find.byKey(const ValueKey('desktop-rail:settings')),
+        );
+        final growing = tester.getRect(fillFinder(tester, ShellTab.settings));
         expect(growing.width, inExclusiveRange(full.width / 2, full.width));
         expect(growing.height, full.height);
-        // Centred on the pill it grows into.
-        final library = tester.getRect(
-          find.byKey(const ValueKey('desktop-rail:library')),
-        );
         expect(growing.center.dx, closeTo(full.center.dx, 0.5));
-        expect(growing.center.dy, closeTo(library.center.dy, 0.5));
-        expect(fill(ShellTab.library).a, inExclusiveRange(0, 1));
-        // The old pill keeps its width and fades out.
-        expect(tester.getRect(indicator(ShellTab.home)).width, full.width);
-        expect(fill(ShellTab.home).a, inExclusiveRange(0, 1));
+        expect(growing.center.dy, closeTo(settings.center.dy, 0.5));
+        expect(fillOver(tester, ShellTab.settings).a, inExclusiveRange(0, 1));
+        expect(tester.getRect(fillFinder(tester, ShellTab.home)), full);
+        expect(fillOver(tester, ShellTab.home).a, inExclusiveRange(0, 1));
 
         await tester.pumpAndSettle();
-        expect(indicator(ShellTab.home), findsNothing);
-        expect(
-          tester.getRect(indicator(ShellTab.library)).width,
-          closeTo(full.width, 0.01),
-        );
-        expect(fill(ShellTab.library).a, 1);
+        expect(railIndicator, findsOneWidget);
+        expect(tester.getRect(railIndicator).width, closeTo(full.width, 0.01));
+        expect(fillOver(tester, ShellTab.settings).a, 1);
       });
     }
 
@@ -876,28 +928,26 @@ void main() {
       tester,
     ) async {
       final selected = await pumpRail(tester, extended: true);
-      Finder indicator(ShellTab tab) => find.descendant(
-        of: find.byKey(ValueKey('desktop-rail:${tab.name}')),
-        matching: railIndicator,
-      );
+      Finder indicator(ShellTab tab) => fillFinder(tester, tab);
       final full = tester.getRect(indicator(ShellTab.home)).width;
 
-      selected.value = ShellTab.library;
+      // Settings is in the other group, so its pill grows.
+      selected.value = ShellTab.settings;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 60));
-      final growing = tester.getRect(indicator(ShellTab.library)).width;
+      final growing = tester.getRect(indicator(ShellTab.settings)).width;
       expect(growing, inExclusiveRange(full / 2, full));
 
-      // Back to Home before Library's pill has grown.
+      // Back to Home before Settings' pill has grown.
       selected.value = ShellTab.home;
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 20));
-      expect(indicator(ShellTab.library), findsOneWidget);
-      expect(tester.getRect(indicator(ShellTab.library)).width, growing);
+      expect(indicator(ShellTab.settings), findsOneWidget);
+      expect(tester.getRect(indicator(ShellTab.settings)).width, growing);
 
       // Once the fade ends nothing keeps animating.
       await tester.pump(const Duration(milliseconds: 200));
-      expect(indicator(ShellTab.library), findsNothing);
+      expect(indicator(ShellTab.settings), findsNothing);
       await tester.pump(const Duration(milliseconds: 16));
       expect(tester.binding.transientCallbackCount, 0);
       expect(tester.getRect(indicator(ShellTab.home)).width, full);
@@ -1227,13 +1277,24 @@ void main() {
         selected: ShellTab.library,
         onOpenLibraryLink: opened.add,
       );
-      bool selectedFill(Finder finder) =>
-          tester.any(find.descendant(of: finder, matching: railIndicator));
+      bool selectedFill(Finder finder) => tester.any(fillOn(tester, finder));
       final mix = find.byKey(const ValueKey('desktop-rail-link:playlist:mix'));
       expect(selectedFill(mix), isFalse);
       desktopSidebarLink.value = 'playlist:mix';
       await tester.pumpAndSettle();
       expect(selectedFill(mix), isTrue);
+      // Between two playlist rows the one fill travels.
+      desktopSidebarLink.value = DesktopSidebarLink.allPlaylistsId;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(railIndicator, findsOneWidget);
+      expect(tester.getRect(railIndicator).height, greaterThan(44));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(railIndicator).height, 44);
+      expect(
+        selectedFill(find.byKey(const ValueKey('desktop-rail-link:playlists'))),
+        isTrue,
+      );
 
       // Collapsed, only the destinations show.
       desktopSidebarCollapsed.value = true;
@@ -1270,10 +1331,7 @@ void main() {
       // A new open playlist still reaches the rows.
       desktopSidebarLink.value = 'playlist:mix';
       await tester.pumpAndSettle();
-      expect(
-        tester.any(find.descendant(of: row, matching: railIndicator)),
-        isTrue,
-      );
+      expect(tester.any(fillOn(tester, row)), isTrue);
     });
 
     testWidgets('the rail spring keeps the destination icons and menu', (

@@ -624,6 +624,9 @@ class ExpressiveNavigationRail extends StatelessWidget {
     required this.backgroundColor,
   });
 
+  /// The collapsed Material 3 Expressive rail's width.
+  static const double width = 96;
+
   final List<NavigationDestination> destinations;
   final int selectedIndex;
   final ValueChanged<int> onDestinationSelected;
