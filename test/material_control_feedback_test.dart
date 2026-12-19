@@ -10,8 +10,10 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -651,6 +653,56 @@ void main() {
         _view(tester, size);
         await tester.pumpWidget(_host(card(onTap: () {}), theme: theme));
         expect(find.byType(ExpressivePressable), findsNothing, reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
+  group('AppIconButton', () {
+    Widget heart(bool loved) => Center(
+      child: AppIconButton(
+        icon: const Icon(Icons.favorite_border),
+        selectedIcon: const Icon(Icons.favorite),
+        isSelected: loved,
+        selectedSwap: GlyphSwapKind.love,
+        tooltip: 'Love',
+        onPressed: () {},
+      ),
+    );
+
+    int glyphs(WidgetTester tester) => find
+        .descendant(of: find.byType(GlyphSwap), matching: find.byType(Icon))
+        .evaluate()
+        .length;
+
+    testWidgets('a phone button swaps its glyph on a spring, and at once with '
+        'reduced motion', (tester) async {
+      _view(tester, _phone);
+      for (final reduced in [false, true]) {
+        await tester.pumpWidget(_host(heart(false), reduceMotion: reduced));
+        expect(glyphs(tester), 1);
+        await tester.pumpWidget(_host(heart(true), reduceMotion: reduced));
+        await tester.pump(const Duration(milliseconds: 16));
+        // Both glyphs show while the swap runs; reduced motion has one.
+        expect(glyphs(tester), reduced ? 1 : 2, reason: '$reduced');
+        await tester.pumpAndSettle();
+        expect(glyphs(tester), 1, reason: '$reduced');
+        expect(tester.binding.transientCallbackCount, 0);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('a tablet and Mornye button keep their old tree', (
+      tester,
+    ) async {
+      for (final (name, size, theme) in [
+        ('tablet', _tablet, AppTheme.dark()),
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
+      ]) {
+        _view(tester, size);
+        await tester.pumpWidget(_host(heart(false), theme: theme));
+        await tester.pumpWidget(_host(heart(true), theme: theme));
+        expect(find.byType(GlyphSwap), findsNothing, reason: name);
         await tester.pumpWidget(const SizedBox());
       }
     });
