@@ -7,8 +7,10 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_color_utilities/material_color_utilities.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/theme_provider.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _dark = {
@@ -128,14 +130,22 @@ Future<(ThemeData, ThemeData)> _wrapperThemes(
 }
 
 void main() {
-  group('applyNeutralSurfaces', () {
+  group('neutralSurfaces', () {
+    test('AppTheme on a phone builds the neutral ladder itself', () {
+      expect(_surfaces(AppTheme.light().colorScheme), _light);
+      expect(_surfaces(AppTheme.dark().colorScheme), _dark);
+      // A scheme handed in is used as it is: the wrapper prepares it.
+      final seed = ColorScheme.fromSeed(seedColor: Colors.blue);
+      expect(AppTheme.light(dynamicScheme: seed).colorScheme, seed);
+    });
+
     test('a seed scheme takes the neutral ladder and keeps its accents', () {
       for (final brightness in Brightness.values) {
         final seed = ColorScheme.fromSeed(
           seedColor: Colors.blue,
           brightness: brightness,
         );
-        _expectNeutral(DynamicColorWrapper.applyNeutralSurfaces(seed), seed);
+        _expectNeutral(AppTheme.neutralSurfaces(seed), seed);
       }
     });
 
@@ -147,10 +157,7 @@ void main() {
           brightness: brightness,
           dynamicSchemeVariant: DynamicSchemeVariant.vibrant,
         ).copyWith(primary: const Color(0xFFC6F192));
-        _expectNeutral(
-          DynamicColorWrapper.applyNeutralSurfaces(wallpaper),
-          wallpaper,
-        );
+        _expectNeutral(AppTheme.neutralSurfaces(wallpaper), wallpaper);
       }
     });
   });
@@ -249,6 +256,72 @@ void main() {
         MornyeTheme.build(Brightness.dark).colorScheme.surface,
       );
       expect(dark.colorScheme.surface, isNot(_dark['surface']));
+    });
+  });
+
+  group('a Material computer keeps the previous look', () {
+    setUp(() => debugDesktopPlatformOverride = true);
+    tearDown(() => debugDesktopPlatformOverride = null);
+
+    testWidgets('the wrapper keeps the tinted seed schemes', (tester) async {
+      final (light, dark) = await _wrapperThemes(
+        tester,
+        const ThemeSettings(
+          useDynamicColor: false,
+          style: AppThemeStyle.material,
+        ),
+      );
+      for (final (theme, brightness) in [
+        (light, Brightness.light),
+        (dark, Brightness.dark),
+      ]) {
+        final seed = ColorScheme.fromSeed(
+          seedColor: const Color(kDefaultSeedColor),
+          brightness: brightness,
+        );
+        expect(theme.colorScheme, seed);
+      }
+    });
+
+    test('AppTheme keeps the previous type and components', () {
+      final plain = ThemeData(
+        useMaterial3: true,
+        fontFamily: AppTheme.bundledFontFamily,
+      ).textTheme;
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        final scheme = theme.colorScheme;
+        expect(
+          scheme,
+          ColorScheme.fromSeed(
+            seedColor: AppTheme.defaultSeedColor,
+            brightness: scheme.brightness,
+          ),
+        );
+        final text = theme.textTheme;
+        for (final (style, base) in [
+          (text.headlineSmall, plain.headlineSmall),
+          (text.titleLarge, plain.titleLarge),
+          (text.titleMedium, plain.titleMedium),
+        ]) {
+          expect(style!.fontSize, base!.fontSize);
+          expect(style.fontWeight, base.fontWeight);
+          expect(style.letterSpacing, base.letterSpacing);
+        }
+        expect(theme.chipTheme.selectedColor, scheme.secondaryContainer);
+        expect(theme.chipTheme.shape, isA<RoundedRectangleBorder>());
+        expect(theme.popupMenuTheme.color, scheme.surfaceContainerLow);
+        expect(
+          theme.navigationBarTheme.indicatorColor,
+          scheme.secondaryContainer,
+        );
+        expect(theme.appBarTheme.scrolledUnderElevation, 3);
+        expect(theme.bottomSheetTheme.backgroundColor, isNull);
+        expect(theme.cardTheme.surfaceTintColor, scheme.surfaceTint);
+      }
+      // Imported fonts keep the theme's default text roles.
+      final imported = AppTheme.light(fontFamily: 'Imported').textTheme;
+      expect(imported.titleLarge!.fontWeight, isNull);
+      expect(imported.titleLarge!.fontSize, isNull);
     });
   });
 }

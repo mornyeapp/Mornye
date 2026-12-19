@@ -50,11 +50,13 @@ class AppChoiceChip extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [label, const SizedBox(width: 6), Text('$count')],
             );
-      // The icon follows the label of the theme's inverse pill.
+      // The icon follows the label of the refreshed theme's inverse pill.
       final colors = Theme.of(context).colorScheme;
-      final iconTheme = IconThemeData(
-        color: selected ? colors.surface : colors.onSurfaceVariant,
-      );
+      final iconTheme = isDesktopPlatform
+          ? null
+          : IconThemeData(
+              color: selected ? colors.surface : colors.onSurfaceVariant,
+            );
       if (singleChoice) {
         return ChoiceChip(
           label: content,

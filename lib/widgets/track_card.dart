@@ -6,6 +6,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
@@ -26,9 +27,12 @@ enum TrackCardStyle {
 }
 
 /// The style of a song row under a collection's header (album, playlist,
-/// mix): flat in both styles, so the rows sit straight on the page.
+/// mix): flat, straight on the page, except on a Material computer, where a
+/// [TrackCardSegment] joins filled rows as in the Library.
 TrackCardStyle collectionTrackCardStyle(BuildContext context) =>
-    TrackCardStyle.flat;
+    !context.isMornye && isDesktopPlatform
+    ? TrackCardStyle.filled
+    : TrackCardStyle.flat;
 
 /// Side of a song row's cover on a Material phone.
 const double materialRowCoverSize = 52;
@@ -233,11 +237,15 @@ class TrackCard extends StatelessWidget {
       TrackCardSegment.marginOf(context) ??
       EdgeInsets.symmetric(horizontal: tokens.gapLg, vertical: tokens.gapXs);
 
+  /// Mornye and computers keep the flat row they always had.
+  static bool _classicFlat(BuildContext context) =>
+      context.isMornye || isDesktopPlatform;
+
   /// Flat Material rows keep their content on the 16dp page margin, so the
   /// current or selected fill reaches 12dp past it on either side.
   static EdgeInsets _flatMargin(BuildContext context, AppTokens tokens) =>
       EdgeInsets.symmetric(
-        horizontal: context.isMornye ? tokens.gapSm : tokens.gapXs,
+        horizontal: _classicFlat(context) ? tokens.gapSm : tokens.gapXs,
         vertical: 2,
       );
 
@@ -259,7 +267,7 @@ class TrackCard extends StatelessWidget {
     return EdgeInsetsDirectional.fromSTEB(
       tokens.gapMd,
       vertical,
-      context.isMornye ? 6 : tokens.gapMd,
+      _classicFlat(context) ? 6 : tokens.gapMd,
       vertical,
     );
   }

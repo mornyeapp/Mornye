@@ -60,17 +60,17 @@ String _paintFingerprint(WidgetTester tester) {
 /// under the status bar and the desktop search bar cleared the title bar.
 /// The Mornye phone and tablet values were re-recorded for the reference
 /// phone's 20pt margin, 44pt search field and higher tab title.
-/// The Material phone values were re-recorded when Material phones drew
-/// plain result rows under bold section headings.
+/// The Material phone, landscape and tablet values were re-recorded for the
+/// refreshed look's neutral surfaces, bold type, pills and plain result rows.
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': '2e7dbf78ab32c378e9477fe6bde3c012ec2d5a20',
+  'phone Material': 'd291251720294b2484ddbafee3145be975bed19e',
   'phone Mornye': '369a1e52dab54be7c111c77ca4a8492835e977df',
-  'landscape phone Material': '954ffd89436b2d35248d8bac92d415aa07a5bd16',
+  'landscape phone Material': '648002649cd66ed27895f569315a04ffc2b29b18',
   'landscape phone Mornye': '4de032059aa7e963f099582911381f895a73f210',
-  'portrait tablet Material': '748e753957c7b4d253afdd6e2ba6e97310b05640',
+  'portrait tablet Material': '85a50606984c6ceead36d1887bdc47d91d2c5499',
   'portrait tablet Mornye': '527db0c4d98ad9d1f0ab3aa0b72916f44ee5714e',
   'narrow desktop window Material': 'c8382dbf1a9de137e68eb17799561f71ddcb3045',
   'narrow desktop window Mornye': 'e851920fd474f7aedab6ef95098845b178f96dd6',
