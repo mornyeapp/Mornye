@@ -1197,10 +1197,14 @@ class SettingsChoiceChip extends StatelessWidget {
     final unselectedColor = context.isMornye
         ? Colors.transparent
         : colorScheme.surfaceContainerHigh;
+    // A phone marks the choice with the chips' neutral inverse fill.
+    final inverse = materialPhoneLayout(context);
     final foreground = !enabled
         ? colorScheme.onSurface.withValues(alpha: 0.38)
         : context.isMornye && isSelected
         ? colorScheme.primary
+        : isSelected && inverse
+        ? colorScheme.surface
         : isSelected
         ? colorScheme.onPrimaryContainer
         : colorScheme.onSurfaceVariant;
@@ -1250,6 +1254,8 @@ class SettingsChoiceChip extends StatelessWidget {
           ? colorScheme.onSurface.withValues(alpha: 0.12)
           : context.isMornye
           ? colorScheme.surfaceContainerHighest
+          : inverse
+          ? colorScheme.onSurface
           : colorScheme.primaryContainer,
       borderRadius: borderRadius,
       child: Semantics(
