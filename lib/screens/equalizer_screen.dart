@@ -7,7 +7,6 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/equalizer_settings.dart';
@@ -16,7 +15,6 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -25,6 +23,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
@@ -40,12 +39,14 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_level_slider.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
 part 'equalizer_widgets.dart';
@@ -171,81 +172,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
     useRootNavigator: true,
     title: context.l10n.equalizerPresets,
     maxHeightFactor: 0.85,
-    builder: (sheetContext) => Consumer(
-      builder: (context, ref, _) {
-        final state = ref.watch(equalizerProvider);
-        final selected = _matchingPreset(state);
-        final mornye = context.isMornye;
-        return SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AppSheetOptions(
-                children: [
-                  for (final preset in [
-                    ...EqualizerPreset.builtIn,
-                    ...state.presets,
-                  ])
-                    AppSheetOption(
-                      title: Text(preset.name),
-                      selected: preset == selected,
-                      // iOS lists mark the choice with a trailing checkmark.
-                      leading: mornye
-                          ? null
-                          : preset == selected
-                          ? const AppIcon(Icons.check)
-                          : const AppIcon(Icons.graphic_eq),
-                      trailing:
-                          (mornye && preset == selected) ||
-                              state.presets.contains(preset)
-                          ? Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (mornye && preset == selected)
-                                  AppIcon(
-                                    Icons.check,
-                                    color: Theme.of(
-                                      context,
-                                    ).colorScheme.primary,
-                                  ),
-                                if (state.presets.contains(preset))
-                                  IconButton(
-                                    tooltip: context.l10n.equalizerDeletePreset,
-                                    icon: const AppIcon(Icons.delete_outline),
-                                    onPressed: () async {
-                                      final delete = await showAppConfirmDialog(
-                                        context,
-                                        title: context.l10n
-                                            .equalizerDeletePresetTitle(
-                                              preset.name,
-                                            ),
-                                        confirmLabel: context.l10n.dialogDelete,
-                                        destructive: true,
-                                      );
-                                      if (!delete) return;
-                                      ref
-                                          .read(equalizerProvider.notifier)
-                                          .deletePreset(preset.name);
-                                    },
-                                  ),
-                              ],
-                            )
-                          : null,
-                      onTap: () {
-                        ref
-                            .read(equalizerProvider.notifier)
-                            .applyPreset(preset);
-                        Navigator.pop(sheetContext);
-                      },
-                    ),
-                ],
-              ),
-              const SizedBox(height: 16),
-            ],
-          ),
-        );
-      },
-    ),
+    builder: (sheetContext) => const _PresetSheet(),
   );
 
   Future<void> _reset() async {
