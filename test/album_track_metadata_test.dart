@@ -329,12 +329,9 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(
-      find.text(
-        "Couldn't open this album. Check your connection and try again.",
-      ),
-      findsOneWidget,
-    );
+    // The shared notice leads with what failed and puts the advice under it.
+    expect(find.text("Couldn't open this album"), findsOneWidget);
+    expect(find.text('Check your connection and try again.'), findsOneWidget);
     expect(find.textContaining('getProviderMetadata'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
     expect(tester.takeException(), isNull);
