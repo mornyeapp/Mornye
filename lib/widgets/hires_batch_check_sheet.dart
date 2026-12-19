@@ -26,6 +26,8 @@ import 'package:mornye/widgets/hires_check_card.dart';
 import 'package:mornye/widgets/hires_report_content.dart';
 import 'package:mornye/widgets/hires_report_view.dart';
 import 'package:mornye/widgets/settings_form.dart' show SettingsFormPushButton;
+import 'package:mornye/widgets/settings_group.dart'
+    show ConnectedGroupRow, materialPhoneLayout;
 import 'package:share_plus/share_plus.dart';
 
 /// The songs among [items] the check can read: FLAC and WAV files.
@@ -306,13 +308,22 @@ class _HiResBatchCheckState extends State<HiResBatchCheck> {
           ),
         SliverList.builder(
           itemCount: _entries.length,
-          itemBuilder: (context, index) => Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: info
-                ? _desktopRow(context, index, _entries[index])
-                : _row(context, index, _entries[index]),
-          ),
+          itemBuilder: (context, index) {
+            final row = Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: info
+                  ? _desktopRow(context, index, _entries[index])
+                  : _row(context, index, _entries[index]),
+            );
+            // A phone boxes the songs as one connected run, report and all.
+            if (!materialPhoneLayout(context)) return row;
+            return ConnectedGroupRow(
+              index: index,
+              count: _entries.length,
+              child: row,
+            );
+          },
         ),
         if (_done && _entries.any((entry) => entry.result != null))
           SliverToBoxAdapter(

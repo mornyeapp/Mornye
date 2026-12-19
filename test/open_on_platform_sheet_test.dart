@@ -123,4 +123,46 @@ void main() {
     expect(find.text(notice), findsOneWidget);
     expect(find.byType(SnackBar), findsNothing);
   });
+
+  testWidgets('a Material phone keeps the sheet colour behind the links', (
+    tester,
+  ) async {
+    const channel = MethodChannel('com.zarz.mornye/backend');
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(
+      channel,
+      (_) async => {
+        'platforms': {'exampleService': 'https://example.test/one'},
+      },
+    );
+    addTearDown(() => messenger.setMockMethodCallHandler(channel, null));
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () =>
+                  OpenOnPlatformSheet.show(context, isrc: 'XX0000000001'),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    expect(find.text('Example Service'), findsOneWidget);
+    final sheet = find.byType(BottomSheet);
+    // The rows' own colour as the sheet colour would hide them.
+    expect(
+      tester.widget<BottomSheet>(sheet).backgroundColor,
+      Theme.of(tester.element(sheet)).colorScheme.surfaceContainerLow,
+    );
+  });
 }

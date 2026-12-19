@@ -8,6 +8,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 final _tracks = [
   for (var i = 1; i <= 3; i++)
@@ -71,6 +72,26 @@ void main() {
       tester.getTopRight(buttons.last).dx,
       greaterThan(tester.getTopRight(buttons.first).dx),
     );
+  });
+
+  testWidgets('a Material phone lists the tracks as one boxed run', (
+    tester,
+  ) async {
+    tester.view
+      ..physicalSize = const Size(390, 844)
+      ..devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await pumpSheet(tester, desktop: false, mornye: false);
+    // Plain gray numbers in place of tinted discs, each track a group row.
+    expect(find.byType(CircleAvatar), findsNothing);
+    expect(find.text('1'), findsOneWidget);
+    expect(find.byType(ConnectedGroupRow), findsNWidgets(3));
+    expect(find.byType(ExpressiveButton), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.byType(ExpressiveButton)).dy,
+      greaterThan(tester.getBottomLeft(find.text('Track 3')).dy),
+    );
+    expect(tester.takeException(), isNull);
   });
 
   for (final (desktop, mornye) in [(false, true), (true, false)]) {

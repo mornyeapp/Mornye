@@ -177,6 +177,33 @@ void main() {
     expect((await picked)?['id'], '4');
   });
 
+  testWidgets('a Material phone keeps the sheet colour behind the results', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _host(
+        (context) => showReEnrichCandidateSheet(
+          context,
+          candidates: [_candidate('1', 'exact')],
+          title: 'Re-enrich',
+          providerName: (id) => id,
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+    final sheet = find.byType(BottomSheet);
+    // The groups' own colour as the sheet colour would hide them.
+    expect(
+      tester.widget<BottomSheet>(sheet).backgroundColor,
+      Theme.of(tester.element(sheet)).colorScheme.surfaceContainerLow,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final computer in [true, false]) {
     testWidgets(
       computer
