@@ -256,7 +256,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final box = find.byKey(const ValueKey('album-description-phone'));
+    final box = find.byKey(const ValueKey('album-description-box'));
     expect(box, findsOneWidget);
     // A box in the rows' fill, not a rule under loose text.
     expect(find.byType(Divider), findsNothing);
@@ -278,7 +278,7 @@ void main() {
     await tester.pumpAndSettle();
     // The reading sheet takes the app's sheet title and keeps Close.
     expect(
-      find.byKey(const ValueKey('album-description-phone-sheet')),
+      find.byKey(const ValueKey('album-description-sheet')),
       findsOneWidget,
     );
     expect(find.byType(HeaderCircleButton), findsNothing);
@@ -288,14 +288,14 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('under a sheet edge the text adds no space above itself', (
-    tester,
-  ) async {
-    // A tablet's preview; a phone boxes the notes.
-    tester.view.physicalSize = const Size(900, 700);
+  testWidgets('a wide window keeps the notes box on the list column, and '
+      'under a sheet edge it adds no space above itself', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1440, 700);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
-    Future<({double top, double height})> text({required bool edge}) async {
+    Future<Rect> box({required bool edge}) async {
       await tester.pumpWidget(
         MaterialApp(
           theme: ThemeData(),
@@ -312,16 +312,24 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final rect = tester.getRect(find.text('A short description.'));
-      return (top: rect.top, height: rect.height);
+      return tester.getRect(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey('album-description-box')),
+              matching: find.byType(ExpressivePressable),
+            )
+            .first,
+      );
     }
 
-    final plain = await text(edge: false);
-    final tight = await text(edge: true);
+    final plain = await box(edge: false);
+    final tight = await box(edge: true);
     expect(plain.top, 8);
-    // No padding above, and the first line gives up its own space above.
     expect(tight.top, 0);
-    expect(tight.height, lessThan(plain.height));
+    // The list's centred 1280 dp column and its 16 dp row margin.
+    expect(plain.left, 80 + 16);
+    expect(plain.right, 1440 - 80 - 16);
+    expect(find.byType(Divider), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
