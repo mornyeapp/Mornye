@@ -15,6 +15,7 @@ import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/shared_axis_page_switch.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/swipe_delete_dismissible.dart';
 import 'package:mornye/widgets/download_state_switcher.dart';
@@ -833,11 +834,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       context,
       const AppMotionSpec(Duration(milliseconds: 300), Curves.easeOutCubic),
     );
-    _filterPageController?.animateToPage(
-      index,
-      duration: motion.duration,
-      curve: motion.curve,
-    );
+    if (_filterPageController case final controller?) {
+      SharedAxisPageSwitch.animateToPage(controller, index, motion: motion);
+    }
   }
 
   void _setAlbumsShowSingles(bool singles) {
@@ -1528,51 +1527,57 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                         }
                         return false;
                       },
-                      child: PageView.builder(
+                      child: SharedAxisPageSwitch(
                         controller: _filterPageController!,
-                        // On a page of song rows that swipe to queue, the
-                        // tabs alone change pages, so the two sideways
-                        // swipes never compete.
-                        physics:
-                            queueSwipeEnabled(ref) &&
-                                _pageHasSongRows(_restingPage, historyViewMode)
-                            ? const NeverScrollableScrollPhysics()
-                            : const ClampingScrollPhysics(),
-                        onPageChanged: _onFilterPageChanged,
-                        itemCount: _filterModes.length,
-                        itemBuilder: (context, index) {
-                          if (_filterModes[index] == 'artists') {
-                            return _buildArtistsPage(context, colorScheme);
-                          }
-                          if (_filterModes[index] == 'genres') {
-                            return _buildGenresPage(context, colorScheme);
-                          }
-                          if (_filterModes[index] == 'folders') {
-                            return const LibraryDirectoryView(
-                              showHeader: false,
+                        child: PageView.builder(
+                          controller: _filterPageController!,
+                          // On a page of song rows that swipe to queue, the
+                          // tabs alone change pages, so the two sideways
+                          // swipes never compete.
+                          physics:
+                              queueSwipeEnabled(ref) &&
+                                  _pageHasSongRows(
+                                    _restingPage,
+                                    historyViewMode,
+                                  )
+                              ? const NeverScrollableScrollPhysics()
+                              : const ClampingScrollPhysics(),
+                          onPageChanged: _onFilterPageChanged,
+                          itemCount: _filterModes.length,
+                          itemBuilder: (context, index) {
+                            if (_filterModes[index] == 'artists') {
+                              return _buildArtistsPage(context, colorScheme);
+                            }
+                            if (_filterModes[index] == 'genres') {
+                              return _buildGenresPage(context, colorScheme);
+                            }
+                            if (_filterModes[index] == 'folders') {
+                              return const LibraryDirectoryView(
+                                showHeader: false,
+                              );
+                            }
+                            final filterMode = _modeForPage(index);
+                            final filterData = getFilterData(filterMode);
+                            return _buildFilterContent(
+                              context: context,
+                              colorScheme: colorScheme,
+                              filterMode: filterMode,
+                              historyViewMode: historyViewMode,
+                              hasQueueItems: hasQueueItems,
+                              notCompletedItemIds: notCompletedItemIds,
+                              listeningStatisticsEnabled:
+                                  listeningStatisticsEnabled,
+                              filterData: filterData,
+                              folderPlaylists: folderPlaylists,
+                              collectionState: collectionState,
+                              hasMoreLibrary: filterMode == historyFilterMode
+                                  ? hasMoreLibrary
+                                  : false,
+                              isPageLoading: isLibraryPageLoading,
+                              inMemoryHistoryItems: inMemoryHistoryItems,
                             );
-                          }
-                          final filterMode = _modeForPage(index);
-                          final filterData = getFilterData(filterMode);
-                          return _buildFilterContent(
-                            context: context,
-                            colorScheme: colorScheme,
-                            filterMode: filterMode,
-                            historyViewMode: historyViewMode,
-                            hasQueueItems: hasQueueItems,
-                            notCompletedItemIds: notCompletedItemIds,
-                            listeningStatisticsEnabled:
-                                listeningStatisticsEnabled,
-                            filterData: filterData,
-                            folderPlaylists: folderPlaylists,
-                            collectionState: collectionState,
-                            hasMoreLibrary: filterMode == historyFilterMode
-                                ? hasMoreLibrary
-                                : false,
-                            isPageLoading: isLibraryPageLoading,
-                            inMemoryHistoryItems: inMemoryHistoryItems,
-                          );
-                        },
+                          },
+                        ),
                       ),
                     ),
             ),
