@@ -182,6 +182,13 @@ void main() {
       );
       await tester.tap(find.byType(TrackCollectionQuickActions));
       await tester.pumpAndSettle();
+      if (!mornye) {
+        // Material keeps the copy choices one tap away.
+        await tester.ensureVisible(find.text('Copy'));
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Copy'));
+        await tester.pumpAndSettle();
+      }
       final action = find.text('Copy Deezer link');
       await tester.ensureVisible(action);
       await tester.tap(action);
@@ -191,6 +198,82 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('Material track menu leads with actions and folds Copy', (
+    tester,
+  ) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'Clipboard.setData') {
+          copied = (call.arguments as Map)['text'] as String?;
+        }
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    await tester.pumpWidget(
+      _app(
+        const TrackCollectionQuickActions(track: _track),
+        _Collections(),
+        brightness: Brightness.dark,
+        mornye: false,
+      ),
+    );
+    await tester.tap(find.byType(TrackCollectionQuickActions));
+    await tester.pumpAndSettle();
+
+    final titles = [
+      for (final item in tester.widgetList<SettingsItem>(
+        find.byType(SettingsItem),
+      ))
+        item.title,
+    ];
+    expect(titles, [
+      'Download',
+      'Add to Loved',
+      'Add to Wishlist',
+      'Add to playlist',
+      'Go to Album',
+      'Go to Artist',
+      'Copy',
+    ]);
+    // Four kinds, four connected groups.
+    expect(find.byType(SettingsGroup), findsNWidgets(4));
+    expect(find.text('Copy track name'), findsNothing);
+    // Rows that act at once draw no page arrow; Copy opens its choices.
+    for (final item in tester.widgetList<SettingsItem>(
+      find.byType(SettingsItem),
+    )) {
+      expect(item.showChevron, item.title == 'Copy', reason: item.title);
+    }
+
+    await tester.ensureVisible(find.text('Copy'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Copy'));
+    await tester.pumpAndSettle();
+    for (final label in [
+      'Copy track name',
+      'Copy artist',
+      'Copy album',
+      'Copy track and artist',
+    ]) {
+      expect(find.text(label), findsOneWidget);
+    }
+    await tester.tap(find.text('Copy album'));
+    await tester.pumpAndSettle();
+    expect(copied, 'Example album');
+    // The choice closes both sheets.
+    expect(find.byType(AppScrollableSheet), findsNothing);
+    expect(find.text('Copy artist'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final (label, message) in [
     ('Add to Loved', '"Example track" added to Loved'),
@@ -293,13 +376,13 @@ void main() {
     );
 
     // A drag up grows the sheet, the next one reaches the last row.
-    await tester.drag(find.text('Copy track name'), const Offset(0, -100));
+    await tester.drag(find.text('Download'), const Offset(0, -100));
     await tester.pumpAndSettle();
-    await tester.drag(find.text('Copy track name'), const Offset(0, -300));
+    await tester.drag(find.text('Add to Loved'), const Offset(0, -300));
     await tester.pumpAndSettle();
     expect(rows.position.pixels, greaterThan(0));
-    expect(find.text('Add to playlist').hitTestable(), findsOneWidget);
-    // The rows are one connected group under the song, which stays put.
+    expect(find.text('Copy').hitTestable(), findsOneWidget);
+    // The rows are connected groups under the song, which stays put.
     expect(
       find.descendant(
         of: find.byType(SettingsGroup),
@@ -309,10 +392,10 @@ void main() {
     );
     expect(find.text('Example track').hitTestable(), findsOneWidget);
 
-    await tester.drag(find.text('Add to playlist'), const Offset(0, 300));
+    await tester.drag(find.text('Copy'), const Offset(0, 300));
     await tester.pumpAndSettle();
     expect(rows.position.pixels, 0);
-    await tester.drag(find.text('Copy track name'), const Offset(0, 400));
+    await tester.drag(find.text('Download'), const Offset(0, 400));
     await tester.pumpAndSettle();
     expect(find.byType(AppScrollableSheet), findsNothing);
   });
