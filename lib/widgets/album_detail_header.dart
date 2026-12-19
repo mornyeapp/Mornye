@@ -34,7 +34,7 @@ import 'package:mornye/widgets/mornye_bar_anchor.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout;
+    show materialPhoneLayout, materialRefreshedLayout;
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
