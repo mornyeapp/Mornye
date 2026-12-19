@@ -393,11 +393,12 @@ class _SectionHeader extends StatelessWidget {
         child: DesktopSheetHeading(title),
       );
     }
+    // On the row text: the group's inset plus its rows' 16.
     return Padding(
       padding: EdgeInsets.symmetric(
-        horizontal: _groupInset(context) - context.tokens.gapLg,
+        horizontal: _groupInset(context) + context.tokens.gapLg,
       ),
-      child: SettingsSectionHeader(title: title),
+      child: SettingsSectionHeader(title: title, horizontalInset: false),
     );
   }
 }

@@ -713,6 +713,33 @@ void main() {
     expect(style.fontWeight, FontWeight.w700);
   });
 
+  testWidgets('a section label can leave its side inset to the caller', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const Scaffold(
+          body: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SettingsSectionHeader(title: 'Inset'),
+              SettingsSectionHeader(title: 'Flush', horizontalInset: false),
+            ],
+          ),
+        ),
+      ),
+    );
+    // A page's label starts on the row text; the flush one at the edge,
+    // with the same space above and below.
+    expect(tester.getTopLeft(find.text('Inset')).dx, 32);
+    expect(tester.getTopLeft(find.text('Flush')).dx, 0);
+    expect(
+      tester.getSize(find.byType(SettingsSectionHeader).last).height,
+      tester.getSize(find.byType(SettingsSectionHeader).first).height,
+    );
+  });
+
   testWidgets('a dark phone page group sits one quiet step above the page, '
       'a sheet group one step above the sheet', (tester) async {
     tester.view.physicalSize = const Size(400, 800);

@@ -1071,7 +1071,15 @@ class SettingsSwitchItem extends StatelessWidget {
 class SettingsSectionHeader extends StatelessWidget {
   final String title;
 
-  const SettingsSectionHeader({super.key, required this.title});
+  /// False drops the side inset, for a sheet that lines the label up with
+  /// its own content.
+  final bool horizontalInset;
+
+  const SettingsSectionHeader({
+    super.key,
+    required this.title,
+    this.horizontalInset = true,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1102,9 +1110,10 @@ class SettingsSectionHeader extends StatelessWidget {
     // Aligned with the row content of the groups below at any width.
     final content = LayoutBuilder(
       builder: (context, constraints) {
-        final inset =
-            settingsHorizontalInset(context, constraints.maxWidth) +
-            (desktop ? context.tokens.rowPaddingH : 16);
+        final inset = !horizontalInset
+            ? 0.0
+            : settingsHorizontalInset(context, constraints.maxWidth) +
+                  (desktop ? context.tokens.rowPaddingH : 16);
         return Padding(
           padding: EdgeInsets.fromLTRB(inset, desktop ? 22 : 24, inset, 8),
           child: Semantics(header: true, child: label),
