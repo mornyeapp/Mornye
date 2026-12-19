@@ -80,6 +80,45 @@ void main() {
     });
   }
 
+  testWidgets('a Material tablet loads rows as tall as its loaded ones', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    for (final skeleton in const <Widget>[
+      TrackListSkeleton(itemCount: 3),
+      AlbumTrackListSkeleton(itemCount: 3),
+      ArtistScreenSkeleton(showCoverHeader: false),
+    ]) {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(body: skeleton),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 100));
+      final rows = _filledRows(tester, skeleton.runtimeType);
+      // A song row around its 48dp play target or cover; the artist's
+      // Popular rows are a phone's, with no rank before the cover.
+      final popular = skeleton is ArtistScreenSkeleton;
+      for (final (rect, _) in rows) {
+        expect(rect.height, popular ? 64 : 72);
+      }
+      if (popular) {
+        final cover = find.descendant(
+          of: find.byType(skeleton.runtimeType),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is SkeletonBox && widget.width == 48,
+          ),
+        );
+        expect(tester.getRect(cover.first).left, 16 + 12);
+      }
+      expect(tester.takeException(), isNull);
+    }
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   for (final width in [320.0, 1024.0]) {
     for (final brightness in Brightness.values) {
       testWidgets('Material loading rows fit at $width in $brightness', (

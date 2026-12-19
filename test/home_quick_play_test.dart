@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -27,7 +28,9 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -520,8 +523,10 @@ void main() {
       expect(find.byKey(const ValueKey('home-shortcut-pills')), findsNothing);
     });
 
-    testWidgets('a wide page lays the songs out as a shelf', (tester) async {
-      await _open(tester, _home, width: 900);
+    testWidgets('a phone on its side lays the songs out as a shelf', (
+      tester,
+    ) async {
+      await _open(tester, _home, width: 900, height: 400);
       expect(tester.takeException(), isNull);
       expect(find.text('Quick play'), findsOneWidget);
       expect(find.byKey(_grid), findsNothing);
@@ -530,6 +535,55 @@ void main() {
         tester.getTopLeft(find.text('Quick 4')).dy,
       );
       expect(find.text('Artist of Quick 1'), findsOneWidget);
+    });
+
+    for (final (width, columns, shown) in [(800.0, 3, 9), (1280.0, 4, 8)]) {
+      testWidgets('a tablet ${width.round()} wide sets $shown songs in '
+          '$columns columns of compact tiles', (tester) async {
+        await _open(tester, _home, width: width);
+        expect(tester.takeException(), isNull);
+        expect(find.byKey(_grid), findsOneWidget);
+        expect(find.text('Quick $shown'), findsOneWidget);
+        expect(find.text('Quick ${shown + 1}'), findsNothing);
+        // Rows of [columns] tiles, eight apart, from margin to margin.
+        expect(_box(tester, columns).top, _box(tester, 1).top);
+        expect(_box(tester, columns + 1).left, _box(tester, 1).left);
+        expect(_box(tester, columns + 1).top - _box(tester, 1).bottom, 8);
+        expect(_box(tester, 2).left - _box(tester, 1).right, 8);
+        expect(_box(tester, 1).left, 16);
+        expect(
+          _box(tester, columns).right,
+          moreOrLessEquals(width - 16, epsilon: 1),
+        );
+        // The phone's quiet tile, as tall as its cover, gains the artist.
+        expect(_box(tester, 1).height, 56);
+        expect(find.text('Artist of Quick 1'), findsOneWidget);
+        final tile = tester.widget<Material>(
+          find
+              .descendant(
+                of: find.byKey(const ValueKey('home-quick-play-local_Quick 1')),
+                matching: find.byType(Material),
+              )
+              .first,
+        );
+        final scheme = Theme.of(tester.element(find.byKey(_grid))).colorScheme;
+        expect(tile.color, scheme.surfaceContainerLow);
+        expect(
+          (tile.shape! as RoundedRectangleBorder).borderRadius,
+          BorderRadius.circular(14),
+        );
+      });
+    }
+
+    testWidgets('a computer sets the compact tiles across its pane', (
+      tester,
+    ) async {
+      await _open(tester, _home, desktop: true, width: 1280);
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(_grid), findsOneWidget);
+      expect(_box(tester, 4).top, _box(tester, 1).top);
+      expect(_box(tester, 5).top, greaterThan(_box(tester, 1).bottom));
+      expect(find.text('Quick 9'), findsNothing);
     });
 
     testWidgets('the desktop top stays above it', (tester) async {
@@ -564,6 +618,91 @@ void main() {
         _top(tester, 'Shortcuts'),
         moreOrLessEquals(_top(tester, 'Continue listening')),
       );
+    });
+  });
+
+  group('wide Home', () {
+    final recommended = homeRecommendationsProvider.overrideWith(
+      (ref) async => [for (final song in _nine) song.toTrack()],
+    );
+    Finder tileOf(String title) =>
+        find.ancestor(of: find.text(title), matching: find.byType(InkWell));
+    double radiusOf(WidgetTester tester, String title) =>
+        (tester
+                    .widget<ClipRRect>(
+                      find
+                          .descendant(
+                            of: tileOf(title).first,
+                            matching: find.byType(ClipRRect),
+                          )
+                          .first,
+                    )
+                    .borderRadius
+                as BorderRadius)
+            .topLeft
+            .x;
+
+    for (final (device, desktop, cover) in [
+      ('tablet', false, 148.0),
+      ('computer', true, 168.0),
+    ]) {
+      testWidgets('a Material $device takes the phone headings, shelves and '
+          'quiet Edit', (tester) async {
+        await _open(
+          tester,
+          ProviderScope(overrides: [recommended], child: _home),
+          desktop: desktop,
+          width: 1280,
+          saved: false,
+        );
+        expect(tester.takeException(), isNull);
+        final theme = Theme.of(tester.element(find.text('Quick play')));
+        expect(
+          tester.widget<Text>(find.text('Quick play')).style?.fontSize,
+          theme.textTheme.titleLarge?.fontSize,
+        );
+        // A heading that opens a page gives under a press.
+        expect(
+          find.ancestor(
+            of: find.text('Recommended for you'),
+            matching: find.byType(ExpressivePressable),
+          ),
+          findsOneWidget,
+        );
+        expect(tester.getSize(tileOf('Newest').first).width, cover);
+        expect(radiusOf(tester, 'Newest'), 16);
+        await tester.ensureVisible(find.text('Edit Home'));
+        expect(
+          tester
+              .renderObject<RenderParagraph>(find.text('Edit Home'))
+              .text
+              .style
+              ?.color,
+          theme.colorScheme.onSurfaceVariant,
+        );
+      });
+    }
+
+    testWidgets('TV keeps its shelf, tiles and grid of shortcuts', (
+      tester,
+    ) async {
+      debugAndroidTvOverride = true;
+      addTearDown(() => debugAndroidTvOverride = null);
+      await _open(tester, _home, width: 1280, saved: false);
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(_grid), findsNothing);
+      expect(find.byKey(const ValueKey('home-shortcut-pills')), findsNothing);
+      expect(find.text('Shortcuts'), findsOneWidget);
+      expect(tester.getSize(tileOf('Newest').first).width, 120);
+      expect(radiusOf(tester, 'Newest'), 20);
+    });
+
+    testWidgets('Mornye on a tablet keeps its own shelves', (tester) async {
+      await _open(tester, _home, width: 1280, mornye: true, saved: false);
+      expect(tester.takeException(), isNull);
+      expect(find.byKey(const ValueKey('home-shortcut-pills')), findsNothing);
+      expect(tester.getSize(tileOf('Newest').first).width, 160);
+      expect(radiusOf(tester, 'Newest'), 10);
     });
   });
 

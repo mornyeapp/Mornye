@@ -5,6 +5,8 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart'
+    show ExpressiveNavigationRail;
 import 'package:mornye/widgets/motion/eased_place.dart';
 
 /// A shell whose bottom chrome takes its room at once, as the floating mini
@@ -141,6 +143,35 @@ void main() {
     await _frames(tester, 40);
     expect(_messageBottom(tester), moreOrLessEquals(before - 72));
     expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  for (final (label, size, paneLeft) in [
+    ('portrait', const Size(800, 1280), 0.0),
+    ('landscape', const Size(1280, 800), ExpressiveNavigationRail.width),
+  ]) {
+    testWidgets('a $label tablet message takes the chrome\'s width over the '
+        'pane', (tester) async {
+      await _pumpShell(tester, size: size);
+      final message = tester.getRect(
+        find
+            .ancestor(of: find.text('Saved'), matching: find.byType(Material))
+            .first,
+      );
+      expect(message.width, moreOrLessEquals(560));
+      final paneWidth = size.width - paneLeft;
+      expect(message.center.dx, moreOrLessEquals(paneLeft + paneWidth / 2));
+    });
+  }
+
+  testWidgets('a phone message keeps its own margins', (tester) async {
+    await _pumpShell(tester);
+    final message = tester.getRect(
+      find
+          .ancestor(of: find.text('Saved'), matching: find.byType(Material))
+          .first,
+    );
+    expect(message.left, moreOrLessEquals(15));
+    expect(message.right, moreOrLessEquals(393 - 15.0));
   });
 
   for (final (label, mornye, tv, size) in [

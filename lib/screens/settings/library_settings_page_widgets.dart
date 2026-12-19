@@ -330,9 +330,6 @@ class _LibraryHeroCard extends StatelessWidget {
   final int scannedFiles;
   final DateTime? lastScannedAt;
 
-  /// Each folder's share of the songs, when two or more folders hold some.
-  final List<double> folderShares;
-
   const _LibraryHeroCard({
     required this.itemCount,
     required this.excludedDownloadedCount,
@@ -344,7 +341,6 @@ class _LibraryHeroCard extends StatelessWidget {
     required this.scanTotalFiles,
     required this.scannedFiles,
     this.lastScannedAt,
-    this.folderShares = const [],
   });
 
   String _formatLastScanned(BuildContext context) {
@@ -481,8 +477,8 @@ class _LibraryHeroCard extends StatelessWidget {
     );
   }
 
-  /// A Material phone's summary: the count, the folders' shares and the scan
-  /// line in one group box, as Storage & Cache heads its page.
+  /// A Material phone's summary: the count and the scan line in one group
+  /// box, as Storage & Cache heads its page.
   Widget _buildPhone(
     BuildContext context, {
     required int displayCount,
@@ -580,10 +576,6 @@ class _LibraryHeroCard extends StatelessWidget {
                     style: note,
                   ),
               ] else ...[
-                if (folderShares.length > 1) ...[
-                  StorageShareBar(shares: folderShares),
-                  const SizedBox(height: 12),
-                ],
                 Row(
                   children: [
                     AppIcon(

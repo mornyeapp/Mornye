@@ -100,8 +100,19 @@ void main() {
             final choiceIcons = tester
                 .widgetList<Icon>(icons('Choice'))
                 .toList();
-            expect(choiceIcons.length, selected ? 2 : 1);
-            for (var i = 0; i < choiceIcons.length; i++) {
+            // Material keeps the check's place in every choice row, hidden
+            // where it is not chosen, so a pick can ease it across.
+            expect(choiceIcons.length, selected || !mornye ? 2 : 1);
+            if (!mornye && !selected) {
+              final mark = tester.widget<AnimatedOpacity>(
+                find.descendant(
+                  of: row('Choice'),
+                  matching: find.byType(AnimatedOpacity),
+                ),
+              );
+              expect(mark.opacity, 0);
+            }
+            for (var i = 0; i < legacyIcons.length; i++) {
               expect(choiceIcons[i].icon, legacyIcons[i].icon);
               expect(choiceIcons[i].color, legacyIcons[i].color);
               expect(

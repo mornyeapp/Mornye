@@ -11,6 +11,7 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/motion/selection_shift.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -515,80 +516,87 @@ class TrackCard extends StatelessWidget {
             constraints: singleLine
                 ? BoxConstraints(minHeight: tokens.minTouchTarget)
                 : null,
-            child: Row(
-              children: [
-                if (isSelectionMode) ...[
-                  Semantics(
-                    checked: isSelected,
-                    label: isSelected
-                        ? context.l10n.a11yDeselectTrack
-                        : context.l10n.a11ySelectTrack,
-                    child: AnimatedSelectionCheckbox(
-                      selected: isSelected,
-                      colorScheme: colorScheme,
-                      size: 24,
+            child: SelectionShift(
+              selecting: isSelectionMode,
+              width: 24 + tokens.gapMd,
+              child: Row(
+                children: [
+                  if (isSelectionMode) ...[
+                    Semantics(
+                      checked: isSelected,
+                      label: isSelected
+                          ? context.l10n.a11yDeselectTrack
+                          : context.l10n.a11ySelectTrack,
+                      child: AnimatedSelectionCheckbox(
+                        selected: isSelected,
+                        colorScheme: colorScheme,
+                        size: 24,
+                      ),
                     ),
+                    SizedBox(width: tokens.gapMd),
+                  ],
+                  DefaultTextStyle.merge(
+                    style: supportingStyle,
+                    child: rowLeading,
                   ),
                   SizedBox(width: tokens.gapMd),
-                ],
-                DefaultTextStyle.merge(
-                  style: supportingStyle,
-                  child: rowLeading,
-                ),
-                SizedBox(width: tokens.gapMd),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (titleBadges.isEmpty && durationLabel == null)
-                        titleText
-                      else
-                        Row(
-                          children: [
-                            Flexible(child: titleText),
-                            for (final badge in titleBadges) ...[
-                              const SizedBox(width: 6),
-                              badge,
-                            ],
-                            if (durationLabel case final label?) ...[
-                              SizedBox(width: tokens.gapSm),
-                              Text(
-                                label,
-                                style: theme.textTheme.bodySmall?.copyWith(
-                                  color: supportingStyle.color,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (titleBadges.isEmpty && durationLabel == null)
+                          titleText
+                        else
+                          Row(
+                            children: [
+                              Flexible(child: titleText),
+                              for (final badge in titleBadges) ...[
+                                const SizedBox(width: 6),
+                                badge,
+                              ],
+                              if (durationLabel case final label?) ...[
+                                SizedBox(width: tokens.gapSm),
+                                Text(
+                                  label,
+                                  style: theme.textTheme.bodySmall?.copyWith(
+                                    color: supportingStyle.color,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
-                              ),
+                              ],
                             ],
-                          ],
-                        ),
-                      if (subtitle != null) ...[
-                        _subtitleGap,
-                        DefaultTextStyle.merge(
-                          style: supportingStyle,
-                          child: subtitle!,
-                        ),
+                          ),
+                        if (subtitle != null) ...[
+                          _subtitleGap,
+                          DefaultTextStyle.merge(
+                            style: supportingStyle,
+                            child: subtitle!,
+                          ),
+                        ],
                       ],
-                    ],
+                    ),
                   ),
-                ),
-                if (current) ...[
-                  SizedBox(width: tokens.gapSm),
-                  NowPlayingIndicator(playing: isPlaying, color: contentColor),
+                  if (current) ...[
+                    SizedBox(width: tokens.gapSm),
+                    NowPlayingIndicator(
+                      playing: isPlaying,
+                      color: contentColor,
+                    ),
+                  ],
+                  if (trailing != null && !isSelectionMode) ...[
+                    SizedBox(width: tokens.gapSm),
+                    // Mornye rows never fill with a content colour and keep
+                    // their ambient theme.
+                    if (material)
+                      Theme(data: trailingTheme, child: trailing!)
+                    else
+                      trailing!,
+                  ],
                 ],
-                if (trailing != null && !isSelectionMode) ...[
-                  SizedBox(width: tokens.gapSm),
-                  // Mornye rows never fill with a content colour and keep
-                  // their ambient theme.
-                  if (material)
-                    Theme(data: trailingTheme, child: trailing!)
-                  else
-                    trailing!,
-                ],
-              ],
+              ),
             ),
           ),
         ],
