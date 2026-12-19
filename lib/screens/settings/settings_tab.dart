@@ -1274,12 +1274,12 @@ class _QuietProfileCard extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tokens = context.tokens;
-    final radius = BorderRadius.circular(24);
+    // The fill and corner of the groups below, so the card reads as one of them.
     return Padding(
       padding: margin,
       child: Material(
-        color: scheme.surfaceContainerLow,
-        borderRadius: radius,
+        color: settingsGroupColor(context),
+        borderRadius: tokens.borderRadiusCard,
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onTap,
