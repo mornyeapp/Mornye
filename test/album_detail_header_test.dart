@@ -145,6 +145,37 @@ void main() {
     expect(891 - listTop, greaterThan(3 * 72));
   });
 
+  testWidgets('a Material header keeps its full height for a backdrop shown '
+      'whole, as a moving cover is', (tester) async {
+    _phone(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.light(),
+        home: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              AlbumDetailHeader(
+                title: 'Album',
+                expandedHeight: 534,
+                showTitleInAppBar: false,
+                squareArtwork: false,
+                blurAndScrimBackground: false,
+                background: RawImage(image: _cover, fit: BoxFit.cover),
+              ),
+              const SliverToBoxAdapter(
+                child: SizedBox(key: _list, height: 2000),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    // The backdrop fills the header, and the list starts under all of it.
+    expect(tester.getSize(find.byType(RawImage)).height, 534);
+    expect(tester.getTopLeft(find.byKey(_list)).dy, 534);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('docking and leaving the toolbar keep the header and its '
       'settled blur', (tester) async {
     _phone(tester);
