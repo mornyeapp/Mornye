@@ -137,18 +137,17 @@ class AppAnnouncementDialog extends StatelessWidget {
       ),
     );
 
-    // A Material phone gives the title the full width and puts Close with
-    // the link at the foot, where the thumb is.
+    // A Material phone shows the notice as a prompt sheet: the badge, the
+    // message in the sheet's scroll, and Close with the link at the foot.
     if (materialPhoneLayout(context)) {
       return PopScope(
         canPop: false,
-        child: AppAlertDialog(
-          icon: AppIcon.adaptive(
-            isUrgent ? Icons.priority_high_rounded : Icons.campaign_rounded,
-            color: isUrgent ? colorScheme.error : colorScheme.primary,
-          ),
-          title: Text(announcement.title),
-          content: message,
+        child: PromptSheet(
+          icon: isUrgent ? Icons.priority_high_rounded : Icons.campaign_rounded,
+          error: isUrgent,
+          title: announcement.title,
+          message: announcement.message,
+          showHandle: false,
           actions: [
             if (showCloseButton)
               AppDialogAction(
@@ -200,6 +199,16 @@ Future<void> showAppAnnouncementDialog(
   required RemoteAnnouncement announcement,
   required VoidCallback onDismiss,
 }) {
+  if (materialPhoneLayout(context)) {
+    return showPromptSheet<void>(
+      context: context,
+      dismissible: false,
+      builder: (context) => AppAnnouncementDialog(
+        announcement: announcement,
+        onDismiss: onDismiss,
+      ),
+    );
+  }
   return showAppDialog<void>(
     context: context,
     barrierDismissible: false,
