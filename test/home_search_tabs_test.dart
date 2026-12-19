@@ -683,8 +683,9 @@ void main() {
       addTearDown(tester.view.reset);
       await checkOpeningCover(
         tester,
-        // At 390dp the square is 133dp and the editorial card is 342dp.
-        cacheWidth: fromSong ? 96 : (featured ? 684 : 266),
+        // At 390dp a Material phone's square is 148dp and the editorial
+        // card is 342dp.
+        cacheWidth: fromSong ? 96 : (featured ? 684 : 296),
         pendingTitle: fromSong,
         open: (cover) async {
           final extensions = _StartupExtensions();

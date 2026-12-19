@@ -27,6 +27,14 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/extension_icon_image.dart';
 
+/// Material on a phone, where headings are plain text and badges neutral.
+/// Mornye, tablets, TV (directional navigation) and desktop keep theirs.
+bool _plainDetails(BuildContext context) =>
+    !context.isMornye &&
+    !isDesktopPlatform &&
+    MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+    MediaQuery.sizeOf(context).shortestSide < 600;
+
 class ExtensionDetailsScreen extends ConsumerStatefulWidget {
   final RepoExtension extension;
 
@@ -623,11 +631,16 @@ class _ExtensionDetailsScreenState
                       color: colorScheme.surfaceContainerHighest,
                       textColor: colorScheme.onSurfaceVariant,
                     ),
+                    // Material phones keep the accent for the page's action.
                     if (ext.isInstalled)
                       _Badge(
                         label: context.l10n.storeInstalled,
-                        color: colorScheme.primaryContainer,
-                        textColor: colorScheme.onPrimaryContainer,
+                        color: _plainDetails(context)
+                            ? colorScheme.surfaceContainerHighest
+                            : colorScheme.primaryContainer,
+                        textColor: _plainDetails(context)
+                            ? colorScheme.onSurface
+                            : colorScheme.onPrimaryContainer,
                         icon: Icons.check,
                       ),
                   ],
@@ -716,6 +729,23 @@ class _ExtensionDetailsScreenState
     IconData icon,
     ColorScheme colorScheme,
   ) {
+    // Material phones: the plain section heading, without a tinted glyph.
+    if (_plainDetails(context)) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 24, 16, 8),
+          child: Semantics(
+            header: true,
+            child: Text(
+              title,
+              style: Theme.of(
+                context,
+              ).textTheme.titleLarge?.copyWith(color: colorScheme.onSurface),
+            ),
+          ),
+        ),
+      );
+    }
     return SliverToBoxAdapter(
       child: Padding(
         padding:
@@ -749,8 +779,12 @@ class _ExtensionDetailsScreenState
   ) {
     return SliverToBoxAdapter(
       child: Padding(
+        // Material phones start the text where the plain heading does.
         padding:
-            const EdgeInsets.symmetric(horizontal: 24, vertical: 8) +
+            EdgeInsets.symmetric(
+              horizontal: _plainDetails(context) ? 16 : 24,
+              vertical: 8,
+            ) +
             EdgeInsets.symmetric(horizontal: wideListInset(context)),
         child: Text(
           ext.description,

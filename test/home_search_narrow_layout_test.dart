@@ -60,13 +60,15 @@ String _paintFingerprint(WidgetTester tester) {
 /// under the status bar and the desktop search bar cleared the title bar.
 /// The Mornye phone and tablet values were re-recorded for the reference
 /// phone's 20pt margin, 44pt search field and higher tab title.
+/// The Material phone values were re-recorded when Material phones drew
+/// plain result rows under bold section headings.
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
 const _baseFingerprints = {
-  'phone Material': '204a86619c8ca221608ac2b91683b7c6058df265',
+  'phone Material': '2e7dbf78ab32c378e9477fe6bde3c012ec2d5a20',
   'phone Mornye': '369a1e52dab54be7c111c77ca4a8492835e977df',
-  'landscape phone Material': '48da310e2d21f007e96f312b2f8086afc93a7a37',
+  'landscape phone Material': '954ffd89436b2d35248d8bac92d415aa07a5bd16',
   'landscape phone Mornye': '4de032059aa7e963f099582911381f895a73f210',
   'portrait tablet Material': '748e753957c7b4d253afdd6e2ba6e97310b05640',
   'portrait tablet Mornye': '527db0c4d98ad9d1f0ab3aa0b72916f44ee5714e',

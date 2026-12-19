@@ -285,7 +285,10 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                       for (final (category, label) in categories)
                         _CategoryChip(
                           label: label,
-                          icon: category == null
+                          // Material phones set label-only pills.
+                          icon: _plainStoreRows(context)
+                              ? null
+                              : category == null
                               ? Icons.apps
                               : _getCategoryIcon(category),
                           isSelected: selectedCategory == category,
@@ -331,9 +334,12 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                       context.l10n.storeExtensionsCount(
                         filteredExtensions.length,
                       ),
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
+                      // Quiet supporting text over the plain rows.
+                      style:
+                          (_plainStoreRows(context)
+                                  ? Theme.of(context).textTheme.bodySmall
+                                  : Theme.of(context).textTheme.bodyMedium)
+                              ?.copyWith(color: colorScheme.onSurfaceVariant),
                     ),
                   ),
                 ),
@@ -373,11 +379,13 @@ class _RepoTabState extends ConsumerState<RepoTab> {
     required bool showRepository,
   }) {
     final buttonWidth = _storeButtonWidth(context);
+    final plain = _plainStoreRows(context);
     Widget row(BuildContext context, int index) {
       final ext = extensions[index];
       return _ExtensionItem(
         extension: ext,
-        showDivider: index < extensions.length - 1,
+        // Plain rows separate by space alone.
+        showDivider: !plain && index < extensions.length - 1,
         showRepository: showRepository,
         isDownloading: downloadingId == ext.id,
         trailingWidth: buttonWidth,
@@ -387,7 +395,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
       );
     }
 
-    if (context.isMornye) {
+    if (context.isMornye || plain) {
       return SliverPadding(
         padding: EdgeInsets.symmetric(horizontal: edge - context.tokens.gapLg),
         sliver: SliverList.builder(
@@ -1059,7 +1067,7 @@ class _DesktopCategoryControl extends StatelessWidget {
 
 class _CategoryChip extends ConsumerWidget {
   final String label;
-  final IconData icon;
+  final IconData? icon;
   final bool isSelected;
   final VoidCallback onTap;
 
@@ -1078,7 +1086,7 @@ class _CategoryChip extends ConsumerWidget {
     }
     return AppChoiceChip(
       label: Text(label),
-      icon: Icon(icon, size: 18),
+      icon: icon == null ? null : Icon(icon, size: 18),
       singleChoice: true,
       selected: isSelected,
       onSelected: (_) => onTap(),
@@ -1148,13 +1156,16 @@ class _RepoListSkeleton extends StatelessWidget {
   Widget build(BuildContext context) {
     if (context.isMornye && isDesktopPlatform) return _buildDesktop(context);
     final tokens = context.tokens;
+    final plain = _plainStoreRows(context);
     // Placeholders keep their contrast on the Material group surface.
-    final surface = context.isMornye ? null : settingsGroupColor(context);
+    final surface = context.isMornye || plain
+        ? null
+        : settingsGroupColor(context);
     final buttonWidth = _storeButtonWidth(context);
     final rows = [
       for (var index = 0; index < _count; index++)
         ExtensionRow(
-          showDivider: index < _count - 1,
+          showDivider: !plain && index < _count - 1,
           avatar: ShimmerLoading(
             surface: surface,
             child: const SkeletonBox(
@@ -1178,7 +1189,10 @@ class _RepoListSkeleton extends StatelessWidget {
                   ),
                 ),
                 SizedBox(width: tokens.gapSm),
-                const SkeletonBox(width: 44, height: 18, borderRadius: 6),
+                // The plain version is short text, not a pill.
+                plain
+                    ? const SkeletonBox(width: 36, height: 12, borderRadius: 4)
+                    : const SkeletonBox(width: 44, height: 18, borderRadius: 6),
               ],
             ),
           ),
@@ -1216,11 +1230,11 @@ class _RepoListSkeleton extends StatelessWidget {
           ),
         ),
     ];
-    if (context.isMornye) {
+    if (context.isMornye || plain) {
       return Padding(
         padding: EdgeInsets.fromLTRB(
           edge - tokens.gapLg,
-          12,
+          plain ? 8 : 12,
           edge - tokens.gapLg,
           4,
         ),
@@ -1233,6 +1247,14 @@ class _RepoListSkeleton extends StatelessWidget {
     );
   }
 }
+
+/// Whether the store draws plain rows on the page: Material on a phone.
+/// Mornye, tablets, TV (directional navigation) and desktop keep theirs.
+bool _plainStoreRows(BuildContext context) =>
+    !context.isMornye &&
+    !isDesktopPlatform &&
+    MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+    MediaQuery.sizeOf(context).shortestSide < 600;
 
 /// The widest store button in the current language and text size: the
 /// longest of the Install, Update and Installed labels, the last with its
@@ -1335,6 +1357,7 @@ class _ExtensionItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final tokens = context.tokens;
+    if (_plainStoreRows(context)) return _buildPlain(context);
 
     return ExtensionRow(
       showDivider: showDivider,
@@ -1437,6 +1460,119 @@ class _ExtensionItem extends StatelessWidget {
               ),
             )
           : _mornyeAction(context),
+    );
+  }
+
+  /// The Material phone row: a neutral icon tile, the name with its version
+  /// as plain text, and one action, a tonal Install or Update or a quiet
+  /// Installed.
+  Widget _buildPlain(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final tokens = context.tokens;
+    final settled = extension.isInstalled && !extension.hasUpdate;
+    final supporting = theme.textTheme.bodySmall?.copyWith(
+      color: colorScheme.onSurfaceVariant,
+    );
+    return ExtensionRow(
+      showDivider: showDivider,
+      onTap: onTap,
+      avatar: ExtensionAvatar(
+        imageUrl: extension.iconUrl,
+        fallbackIcon: _getCategoryIcon(extension.category),
+        background: colorScheme.surfaceContainerHigh,
+        foreground: colorScheme.onSurfaceVariant,
+      ),
+      title: Row(
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        children: [
+          Flexible(
+            child: Text(
+              extension.displayName,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+          SizedBox(width: tokens.gapSm),
+          Text('v${extension.version}', style: supporting),
+        ],
+      ),
+      subtitle: _withRepository(
+        context,
+        extension.requiresNewerApp
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.warning_amber_rounded,
+                    size: 14,
+                    color: colorScheme.error,
+                  ),
+                  SizedBox(width: tokens.gapXs),
+                  Flexible(
+                    child: Text(
+                      context.l10n.storeRequiresVersion(
+                        extension.minAppVersion ?? '',
+                      ),
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: colorScheme.error,
+                      ),
+                    ),
+                  ),
+                ],
+              )
+            : Text(
+                extension.description,
+                style: supporting,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+      ),
+      trailingWidth: trailingWidth ?? _storeButtonWidth(context),
+      trailing: isDownloading
+          ? const AppLoadingIndicator(size: 24)
+          : settled
+          ? Semantics(
+              label: context.l10n.storeInstalled,
+              excludeSemantics: true,
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(
+                      Icons.check,
+                      size: 18,
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                    SizedBox(width: tokens.gapXs),
+                    Text(
+                      context.l10n.storeInstalled,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            )
+          // A compact tonal pill: 36 dp to see, 48 dp to touch.
+          : FilledButton.tonal(
+              onPressed: extension.hasUpdate ? onUpdate : onInstall,
+              style: FilledButton.styleFrom(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                minimumSize: const Size(64, 36),
+                tapTargetSize: MaterialTapTargetSize.padded,
+                shape: const StadiumBorder(),
+              ),
+              child: Text(
+                extension.hasUpdate
+                    ? context.l10n.storeUpdate
+                    : context.l10n.storeInstall,
+              ),
+            ),
     );
   }
 

@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/explore_provider.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
@@ -17,17 +19,30 @@ class ExploreFeaturedSection extends StatelessWidget {
   final ExploreSection section;
   final ExploreItemTap onItemTap;
 
+  /// Opens the feed, where the plain heading sits closer to the field.
+  final bool first;
+
   const ExploreFeaturedSection({
     super.key,
     required this.section,
     required this.onItemTap,
+    this.first = false,
   });
+
+  /// Material phones set the plain Search heading and a neutral kicker;
+  /// Mornye, tablets, TV (directional navigation) and desktop keep theirs.
+  static bool _plain(BuildContext context) =>
+      !context.isMornye &&
+      !isDesktopPlatform &&
+      MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+      MediaQuery.sizeOf(context).shortestSide < 600;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final scaler = MediaQuery.textScalerOf(context);
+    final plain = _plain(context);
     // The title and first card start where Home's other shelves do; the
     // cards still scroll edge to edge.
     final inset = 16 + homeContentInset(context);
@@ -47,12 +62,21 @@ class ExploreFeaturedSection extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Padding(
-              padding: EdgeInsets.fromLTRB(inset, 20, inset, 12),
+              padding: EdgeInsets.fromLTRB(
+                inset,
+                plain && !first ? 32 : (plain ? 16 : 20),
+                inset,
+                12,
+              ),
               child: Text(
                 section.title,
-                style: theme.textTheme.headlineSmall?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: plain
+                    ? theme.textTheme.titleLarge?.copyWith(
+                        color: colors.onSurface,
+                      )
+                    : theme.textTheme.headlineSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
               ),
             ),
             SizedBox(
@@ -119,7 +143,9 @@ class ExploreFeaturedSection extends StatelessWidget {
                                         fontSize: 12,
                                         height: 1.5,
                                         fontWeight: FontWeight.w600,
-                                        color: colors.primary,
+                                        color: plain
+                                            ? colors.onSurfaceVariant
+                                            : colors.primary,
                                       ),
                                     ),
                                   ),
@@ -151,7 +177,9 @@ class ExploreFeaturedSection extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 8),
                                   ClipRRect(
-                                    borderRadius: BorderRadius.circular(12),
+                                    borderRadius: BorderRadius.circular(
+                                      plain ? 16 : 12,
+                                    ),
                                     child: SizedBox(
                                       width: width,
                                       height: imageHeight,
