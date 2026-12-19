@@ -7,11 +7,16 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopHairline, DesktopTextAction;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
     show DesktopSheetButtons;
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show connectedRowRadius, materialPhoneLayout, settingsGroupColor;
 
 /// A short editorial preview below the album controls, with a full reading sheet.
 class AlbumDescription extends StatefulWidget {
@@ -113,6 +118,7 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
         if (context.isMornye && isDesktopPlatform) {
           return _desktopPanel(context, text);
         }
+        if (materialPhoneLayout(context)) return _phoneSheet(context, text);
         // As tall as the text, up to most of the screen.
         return ConstrainedBox(
           constraints: BoxConstraints(
@@ -215,6 +221,40 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  /// A Material phone's reading sheet: the app's sheet title, with its
+  /// close button, over the text.
+  Widget _phoneSheet(BuildContext context, TextSpan text) {
+    final theme = Theme.of(context);
+    final tokens = context.tokens;
+    return AppBottomSheet(
+      key: const ValueKey('album-description-phone-sheet'),
+      title: widget.title,
+      titleTrailing: AppIconButton(
+        icon: const AppIcon(Icons.close_rounded),
+        tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+        onPressed: () => Navigator.of(context).pop(),
+      ),
+      maxHeightFactor: 0.9,
+      child: SingleChildScrollView(
+        padding: EdgeInsets.fromLTRB(
+          tokens.gapXl,
+          tokens.gapSm,
+          tokens.gapXl,
+          tokens.gapXl,
+        ),
+        child: SelectionArea(
+          child: Text.rich(
+            text,
+            style: theme.textTheme.bodyLarge?.copyWith(
+              height: 1.45,
+              color: theme.colorScheme.onSurface,
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -374,6 +414,72 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     );
   }
 
+  /// A Material phone's preview: the notes in a box of the rows below,
+  /// which gives under a press and opens the full text.
+  Widget _phonePreview(BuildContext context, TextSpan text, String more) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tokens = context.tokens;
+    final style = theme.textTheme.bodyMedium?.copyWith(
+      color: colors.onSurfaceVariant,
+    );
+    return Padding(
+      key: const ValueKey('album-description-phone'),
+      // The rows below keep their own gap to it.
+      padding: EdgeInsets.fromLTRB(
+        tokens.gapLg,
+        widget.underSheetEdge ? 0 : tokens.gapSm,
+        tokens.gapLg,
+        0,
+      ),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          final hasMore = _measureHasMore(
+            context,
+            constraints.maxWidth - 2 * tokens.gapLg,
+            style,
+          );
+          return ExpressivePressable(
+            color: settingsGroupColor(context),
+            shape: RoundedRectangleBorder(
+              borderRadius: connectedRowRadius(
+                context,
+                first: true,
+                last: true,
+              ),
+            ),
+            onTap: hasMore ? () => _showFullDescription(context, text) : null,
+            child: Padding(
+              padding: EdgeInsets.all(tokens.gapLg),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Expanded(
+                    child: Text.rich(
+                      text,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: style,
+                    ),
+                  ),
+                  if (hasMore) ...[
+                    SizedBox(width: tokens.gapSm),
+                    Text(
+                      more,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onSurface,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+  }
+
   /// A painter laid out as a [Text] here would be, for measuring.
   TextPainter _painter(
     BuildContext context,
@@ -432,6 +538,7 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
     final theme = Theme.of(context);
     final more = MaterialLocalizations.of(context).moreButtonTooltip;
     if (widget.inHeader) return _headerPreview(context, text, more);
+    if (materialPhoneLayout(context)) return _phonePreview(context, text, more);
     final desktop = context.isMornye && isDesktopPlatform;
     final previewStyle = desktop
         ? theme.textTheme.bodyMedium?.copyWith(

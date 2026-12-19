@@ -2126,6 +2126,10 @@
   "@dialogClear": {
     "description": "Dialog button - clear items"
   },
+  "choiceRecommended": "Recommended",
+  "@choiceRecommended": {
+    "description": "Spoken and shown as a tooltip on the star that marks a chip or option as the recommended choice"
+  },
   "dialogDone": "Done",
   "@dialogDone": {
     "description": "Dialog button - action completed"

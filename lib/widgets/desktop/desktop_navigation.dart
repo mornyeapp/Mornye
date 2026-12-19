@@ -380,6 +380,27 @@ class DesktopShellLayout extends ConsumerWidget {
   }
 }
 
+/// How far the computer's Now Playing has opened, from 0 (closed) to 1
+/// (open), so its own parts can move with the window's transition.
+class DesktopNowPlayingProgress extends InheritedWidget {
+  const DesktopNowPlayingProgress({
+    super.key,
+    required this.progress,
+    required super.child,
+  });
+
+  final Animation<double> progress;
+
+  /// The transition's progress, or null outside the shell.
+  static Animation<double>? of(BuildContext context) => context
+      .dependOnInheritedWidgetOfExactType<DesktopNowPlayingProgress>()
+      ?.progress;
+
+  @override
+  bool updateShouldNotify(DesktopNowPlayingProgress oldWidget) =>
+      progress != oldWidget.progress;
+}
+
 /// Opens and closes the full-window Now Playing over [shell]. Material fades
 /// it in on the effects spring while it rises 24dp on the slow spatial
 /// spring, which is critically damped, and exits with a shorter eased fade.
@@ -502,7 +523,10 @@ class _NowPlayingTransitionState extends State<_NowPlayingTransition>
     final nowPlayingChild = RepaintBoundary(
       child: KeyedSubtree(
         key: const ValueKey('desktop-now-playing'),
-        child: widget.nowPlaying,
+        child: DesktopNowPlayingProgress(
+          progress: _controller,
+          child: widget.nowPlaying,
+        ),
       ),
     );
     return AnimatedBuilder(
@@ -1191,6 +1215,9 @@ class _RailIndicatorState extends State<_RailIndicator>
                 child: Center(
                   child: FractionallySizedBox(
                     widthFactor: 0.5 + grow.transform(growController.value) / 2,
+                    // Center loosens the height, which a childless box
+                    // would take as zero.
+                    heightFactor: 1,
                     child: DecoratedBox(
                       key: const ValueKey('desktop-rail-indicator'),
                       decoration: ShapeDecoration(

@@ -284,4 +284,144 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
   });
+
+  group('a control that keeps its own ink', () {
+    /// A plain button inside the tracking form, [width] by [height].
+    Future<List<String>> pumpTracked(
+      WidgetTester tester, {
+      double width = 200,
+      double height = 100,
+      bool enabled = true,
+      Size view = const Size(400, 800),
+      bool scrolls = false,
+    }) async {
+      tester.view.physicalSize = view;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final taps = <String>[];
+      final button = PhonePressGive(
+        enabled: enabled,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: enabled ? () => taps.add('tap') : null,
+          child: SizedBox(key: _box, width: width, height: height),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: scrolls
+                ? ListView(
+                    children: [
+                      Center(child: button),
+                      const SizedBox(height: 2000),
+                    ],
+                  )
+                : Center(child: button),
+          ),
+        ),
+      );
+      return taps;
+    }
+
+    double drawnScale(WidgetTester tester, double width) =>
+        tester.getRect(find.byKey(_box)).width / width;
+
+    testWidgets('a held press gives about 6 dp and springs back, and the '
+        'control keeps its tap', (tester) async {
+      final taps = await pumpTracked(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(_box)),
+      );
+      await tester.pump(kPressTimeout);
+      await tester.pump(const Duration(milliseconds: 200));
+      final width = tester.getRect(find.byKey(_box)).width;
+      expect(200 - width, closeTo(ExpressivePressable.defaultPressedGive, 0.1));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(drawnScale(tester, 200), 1);
+      expect(taps, ['tap']);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('a quick tap still dips', (tester) async {
+      await pumpTracked(tester);
+      await tester.tap(find.byKey(_box));
+      await tester.pump();
+      var low = 1.0;
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 8));
+        low = math.min(low, drawnScale(tester, 200));
+      }
+      expect(low, lessThan(0.995));
+      await tester.pumpAndSettle();
+      expect(drawnScale(tester, 200), 1);
+    });
+
+    testWidgets('a wide row and a small button give the same few dp, and '
+        'the smallest stop at the nav bar depth', (tester) async {
+      for (final (width, height) in [(360.0, 68.0), (90.0, 32.0)]) {
+        await pumpTracked(tester, width: width, height: height);
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.byKey(_box)),
+        );
+        await tester.pump(kPressTimeout);
+        await tester.pump(const Duration(milliseconds: 300));
+        final drawn = tester.getRect(find.byKey(_box)).width;
+        expect(width - drawn, closeTo(6, 0.1), reason: '$width');
+        await gesture.up();
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+      }
+      await pumpTracked(tester, width: 40, height: 40);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(_box)),
+      );
+      await tester.pump(kPressTimeout);
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(
+        drawnScale(tester, 40),
+        closeTo(ExpressivePressable.smallestGiveScale, 0.001),
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a finger that scrolls away lets go, and a disabled control '
+        'does not give', (tester) async {
+      final taps = await pumpTracked(tester, scrolls: true);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(_box)),
+      );
+      await tester.pump(kPressTimeout);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(drawnScale(tester, 200), lessThan(1));
+      await gesture.moveBy(const Offset(0, -40));
+      await tester.pump();
+      await tester.pumpAndSettle();
+      expect(drawnScale(tester, 200), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, isEmpty);
+      await tester.pumpWidget(const SizedBox());
+
+      await pumpTracked(tester, enabled: false);
+      final held = await tester.startGesture(
+        tester.getCenter(find.byKey(_box)),
+      );
+      await tester.pump(kPressTimeout);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(drawnScale(tester, 200), 1);
+      await held.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('off a phone the control is returned as it is', (tester) async {
+      await pumpTracked(tester, view: const Size(800, 1200));
+      expect(find.byType(ExpressivePressable), findsNothing);
+      expect(find.byType(PressTracker), findsNothing);
+    });
+  });
 }
