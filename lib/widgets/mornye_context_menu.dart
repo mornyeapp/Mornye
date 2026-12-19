@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -333,9 +334,8 @@ class _MenuGeometry {
 
 /// Pours the glass out of its control like water: a drop at the control runs
 /// down into a tall oval, then spreads to the menu's width and settles with a
-/// subtle Liquid Glass spring overshoot. The panel really changes size, so its
-/// lens, rim and corners stay true on every frame, while the rows wait in place
-/// and fade up inside.
+/// subtle Liquid Glass spring overshoot. The panel changes size with its rim
+/// and corners while the rows wait in place and fade up inside.
 class _LiquidMenuGlass extends StatefulWidget {
   const _LiquidMenuGlass({
     required this.flight,
@@ -415,6 +415,9 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
     final unrolls = widget.flight.unrolls;
     final closeCurve = MornyeMotion.fast.curve;
     final fadeCurve = MornyeMotion.effectsFast.curve;
+    final lightGlassWhileMoving =
+        defaultTargetPlatform == TargetPlatform.android &&
+        Theme.of(context).brightness == Brightness.light;
     return AnimatedBuilder(
       animation: animation,
       child: RepaintBoundary(child: widget.child),
@@ -453,6 +456,22 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
             Curves.easeInCubic.transform(width.clamp(0.0, 1.0)),
           )!,
         );
+        final surface = widget.glass(
+          radius,
+          _MenuContent(
+            geometry: _geometry,
+            width: width,
+            height: height,
+            dropSize: dropSize,
+            // The rows keep their full width. Reveal them when that width
+            // fits inside the glass, so a label never starts halfway across.
+            child: Opacity(
+              opacity:
+                  fade * const Interval(0.94, 1).transform(width.clamp(0, 1)),
+              child: content,
+            ),
+          ),
+        );
         return IgnorePointer(
           ignoring:
               animation.value < _pressableFrom ||
@@ -476,16 +495,12 @@ class _LiquidMenuGlassState extends State<_LiquidMenuGlass> {
               width: width,
               height: height,
               dropSize: dropSize,
-              child: widget.glass(
-                radius,
-                _MenuContent(
-                  geometry: _geometry,
-                  width: width,
-                  height: height,
-                  dropSize: dropSize,
-                  child: Opacity(opacity: fade, child: content),
-                ),
-              ),
+              child: lightGlassWhileMoving
+                  ? MornyeMovingGlass(
+                      moving: animation.status.isAnimating,
+                      child: surface,
+                    )
+                  : surface,
             ),
           ),
         );

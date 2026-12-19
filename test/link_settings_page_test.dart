@@ -473,6 +473,21 @@ void main() {
           expect(find.text(_l10n.linkHideDisconnectedNeedsSongs), findsNothing);
           expect(find.text(_l10n.linkHideDisconnectedSubtitle), findsOneWidget);
 
+          // Lossless unless the listener asks for smaller copies.
+          final compress = find.text(_l10n.linkCompressUploadsTitle);
+          await tester.ensureVisible(compress);
+          await tester.pump();
+          expect(
+            prefs.getBool(LinkPhoneOptionsNotifier.compressUploadsKey),
+            isNull,
+          );
+          await tester.tap(compress);
+          await _settle(tester);
+          expect(
+            prefs.getBool(LinkPhoneOptionsNotifier.compressUploadsKey),
+            isTrue,
+          );
+
           final follow = find.text(_l10n.linkFollowDesktopTitle);
           await tester.ensureVisible(follow);
           await tester.pump();
@@ -951,6 +966,31 @@ void main() {
       final session = harness.sessions.single
         ..publicOrigin = Uri.parse('https://music.example.net')
         ..usingSystemTrust = true;
+      session.emit(LinkConnectionState.connecting);
+      session.emit(LinkConnectionState.connected);
+      await _settle(tester);
+      expect(
+        find.text('${_l10n.linkStateConnectedInternet} · music.example.net'),
+        findsOneWidget,
+      );
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump();
+    });
+
+    testWidgets('a public address on the pairing certificate is the internet', (
+      tester,
+    ) async {
+      final harness = await pumpPage(tester);
+      await ProviderScope.containerOf(
+            tester.element(find.byType(LinkSettingsPage)),
+          )
+          .read(linkClientControllerProvider.notifier)
+          .pair(linkTestTarget('a'), '123456');
+      await _settle(tester);
+      // A port forward hands TLS to the computer: no CA trust involved.
+      final session = harness.sessions.single
+        ..publicOrigin = Uri.parse('https://music.example.net')
+        ..usingSystemTrust = false;
       session.emit(LinkConnectionState.connecting);
       session.emit(LinkConnectionState.connected);
       await _settle(tester);

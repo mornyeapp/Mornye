@@ -1,10 +1,14 @@
-use cap_std::fs::Dir;
+use super::StagedFile;
+use cap_std::fs::{Dir, MetadataExt, OpenOptions, OpenOptionsExt};
 use rustix::io::Errno;
 use std::ffi::OsStr;
-use std::io;
+use std::io::{self, Read, Seek, Write};
 
-pub(super) fn publish_new(parent: &Dir, name: &str, target: &OsStr) -> io::Result<()> {
-    publish_new_with(parent, name, target, || {
+pub(super) fn publish_new(
+    stage: &mut StagedFile,
+    check: &dyn Fn() -> Result<(), String>,
+) -> io::Result<()> {
+    publish_new_with(stage, check, |parent, name, target| {
         rustix::fs::renameat_with(
             parent,
             name,
@@ -16,27 +20,72 @@ pub(super) fn publish_new(parent: &Dir, name: &str, target: &OsStr) -> io::Resul
 }
 
 fn publish_new_with(
-    parent: &Dir,
-    name: &str,
-    target: &OsStr,
-    rename: impl FnOnce() -> Result<(), Errno>,
+    stage: &mut StagedFile,
+    check: &dyn Fn() -> Result<(), String>,
+    rename: impl FnOnce(&Dir, &str, &OsStr) -> Result<(), Errno>,
 ) -> io::Result<()> {
-    match rename() {
+    match rename(&stage.parent, &stage.name, &stage.target) {
         Ok(()) => Ok(()),
         Err(error)
             if [Errno::INVAL, Errno::NOSYS, Errno::OPNOTSUPP, Errno::NOTSUP].contains(&error) =>
         {
             // Some mounted filesystems cannot rename with NOREPLACE. Linking
             // the completed stage is also atomic and refuses an existing name.
-            // Both names belong to the same open parent, so no copy is needed.
-            parent.hard_link(name, parent, target)?;
+            if let Err(error) = stage
+                .parent
+                .hard_link(&stage.name, &stage.parent, &stage.target)
+            {
+                let unsupported = [Errno::NOTSUP, Errno::OPNOTSUPP, Errno::PERM, Errno::NOSYS];
+                if !unsupported
+                    .iter()
+                    .any(|code| Some(code.raw_os_error()) == error.raw_os_error())
+                {
+                    return Err(error);
+                }
+                copy_new(stage, check)?;
+            }
             // Publication has succeeded. A cleanup failure must not turn a
             // completed download into a failure or remove the published file.
-            let _ = parent.remove_file(name);
+            let _ = stage.parent.remove_file(&stage.name);
             Ok(())
         }
         Err(error) => Err(error.into()),
     }
+}
+
+// FAT and exFAT can lack both operations. An exclusive create reserves the
+// final name even when another download is trying to publish it.
+fn copy_new(stage: &mut StagedFile, check: &dyn Fn() -> Result<(), String>) -> io::Result<()> {
+    stage.file.rewind()?;
+    let mut target = stage.parent.open_with(
+        &stage.target,
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(stage.file.metadata()?.mode() & 0o666),
+    )?;
+    let result = (|| {
+        let mut buffer = [0; 64 * 1024];
+        loop {
+            check().map_err(io::Error::other)?;
+            let count = stage.file.read(&mut buffer)?;
+            if count == 0 {
+                return target.sync_all();
+            }
+            target.write_all(&buffer[..count])?;
+        }
+    })();
+    if result.is_err()
+        && let (Ok(created), Ok(current)) = (
+            target.metadata(),
+            stage.parent.symlink_metadata(&stage.target),
+        )
+        && created.dev() == current.dev()
+        && created.ino() == current.ino()
+    {
+        let _ = stage.parent.remove_file(&stage.target);
+    }
+    result
 }
 
 #[cfg(test)]
@@ -62,7 +111,7 @@ mod tests {
             let original = stage.file.metadata().unwrap();
             let staging_path = path.absolute.parent().unwrap().join(&stage.name);
 
-            publish_new_with(&stage.parent, &stage.name, &stage.target, || Err(error)).unwrap();
+            publish_new_with(&mut stage, &|| Ok(()), |_, _, _| Err(error)).unwrap();
             drop(stage);
 
             assert_eq!(std::fs::read(&path.absolute).unwrap(), b"complete audio");
@@ -90,7 +139,7 @@ mod tests {
             let mut stage = path.stage().unwrap();
             stage.file.write_all(b"new audio").unwrap();
             std::fs::write(root.path().join("existing.flac"), b"existing audio").unwrap();
-            let error = publish_new_with(&stage.parent, &stage.name, &stage.target, || {
+            let error = publish_new_with(&mut stage, &|| Ok(()), |_, _, _| {
                 match kind {
                     "file" => std::fs::write(&path.absolute, b"other publisher").unwrap(),
                     "directory" => std::fs::create_dir(&path.absolute).unwrap(),
@@ -131,9 +180,9 @@ mod tests {
                 .extension(root.path())
                 .unwrap();
             let path = files.resolve("track.flac").unwrap();
-            let stage = path.stage().unwrap();
-            let actual = publish_new_with(&stage.parent, &stage.name, &stage.target, || Err(error))
-                .unwrap_err();
+            let mut stage = path.stage().unwrap();
+            let actual =
+                publish_new_with(&mut stage, &|| Ok(()), |_, _, _| Err(error)).unwrap_err();
             assert_eq!(actual.raw_os_error(), Some(error.raw_os_error()));
             drop(stage);
             assert!(!path.absolute.exists());
@@ -153,10 +202,7 @@ mod tests {
         std::fs::rename(root.path().join("album"), root.path().join("moved")).unwrap();
         std::fs::create_dir(root.path().join("album")).unwrap();
 
-        publish_new_with(&stage.parent, &stage.name, &stage.target, || {
-            Err(Errno::INVAL)
-        })
-        .unwrap();
+        publish_new_with(&mut stage, &|| Ok(()), |_, _, _| Err(Errno::INVAL)).unwrap();
         drop(stage);
 
         assert_eq!(
@@ -175,5 +221,31 @@ mod tests {
                 .count(),
             0
         );
+    }
+
+    #[test]
+    fn no_link_copy_preserves_collisions_and_cleans_cancelled_output() {
+        let root = tempfile::tempdir().unwrap();
+        let files = Arc::new(FileRegistry::default())
+            .extension(root.path())
+            .unwrap();
+        let path = files.resolve("Album/track.flac").unwrap();
+        let mut stage = path.stage().unwrap();
+        stage.file.write_all(b"complete audio").unwrap();
+        let cancel_after_write = || {
+            if path.metadata().unwrap().len() > 0 {
+                return Err("cancelled".into());
+            }
+            Ok(())
+        };
+        assert!(copy_new(&mut stage, &cancel_after_write).is_err());
+        assert!(!path.absolute.exists());
+        copy_new(&mut stage, &|| Ok(())).unwrap();
+        stage.file.write_all(b"second").unwrap();
+        assert_eq!(
+            copy_new(&mut stage, &|| Ok(())).unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        assert_eq!(std::fs::read(&path.absolute).unwrap(), b"complete audio");
     }
 }

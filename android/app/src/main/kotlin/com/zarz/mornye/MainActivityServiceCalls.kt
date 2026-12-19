@@ -44,13 +44,13 @@ internal fun MainActivity.handleStartBackgroundWork(call: MethodCall, result: Me
 }
 
 internal fun MainActivity.handleUpdateBackgroundWork(call: MethodCall, result: MethodChannel.Result) {
-    BackgroundWorkService.update(
+    val active = BackgroundWorkService.update(
         call.argument<String>("kind") ?: "",
         call.argument<String>("title") ?: "",
         call.argument<String>("text") ?: "",
         call.argument<Int>("progress") ?: -1,
     )
-    result.success(null)
+    result.success(active)
 }
 
 internal fun MainActivity.handleStartNativeDownloadWorker(call: MethodCall, result: MethodChannel.Result) {

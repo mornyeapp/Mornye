@@ -1,10 +1,12 @@
 import 'dart:io';
 
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/controllers/queue_library_refresh_policy.dart';
 import 'package:mornye/services/library_database.dart';
+import 'package:mornye/widgets/pinned_section_sliver_list.dart';
 
 void main() {
   const empty = QueueLibraryCounts(
@@ -232,6 +234,114 @@ void main() {
       expect(result.value.path, '/music/completed.flac');
     },
   );
+
+  testWidgets('library file cache skips rows discarded during a jump', (
+    tester,
+  ) async {
+    final checks = <String>[];
+    final cache = LibraryFileAvailabilityCache(
+      pathExists: (path) async {
+        checks.add(path);
+        return path != '100';
+      },
+      normalizePath: (path) => path ?? '',
+      retryDelays: const [],
+    );
+    addTearDown(cache.dispose);
+    final scroll = ScrollController();
+    addTearDown(scroll.dispose);
+    await tester.pumpWidget(
+      Directionality(
+        textDirection: TextDirection.ltr,
+        child: CustomScrollView(
+          controller: scroll,
+          scrollCacheExtent: const ScrollCacheExtent.pixels(0),
+          slivers: [
+            PinnedSectionSliverList(
+              headerIndexes: const [],
+              delegate: SliverChildBuilderDelegate((_, index) {
+                return ValueListenableBuilder<bool>(
+                  valueListenable: cache.listenable('$index', forRow: true),
+                  builder: (_, found, _) => SizedBox(
+                    height: 50,
+                    child: Text(found ? 'Song $index' : 'Missing $index'),
+                  ),
+                );
+              }, childCount: 300),
+            ),
+          ],
+        ),
+      ),
+    );
+    await tester.pump(Duration.zero);
+    expect(checks, contains('0'));
+    checks.clear();
+    scroll.jumpTo(12000);
+    await tester.pump();
+    await tester.pump(Duration.zero);
+    expect(checks, contains('240'));
+    final mounted = find.byType(
+      ValueListenableBuilder<bool>,
+      skipOffstage: false,
+    );
+    expect(checks.length, mounted.evaluate().length);
+    expect(checks.length, lessThan(20));
+    expect(checks, isNot(contains('100')));
+
+    scroll.jumpTo(5000);
+    await tester.pump();
+    await tester.pump(Duration.zero);
+    expect(checks, contains('100'));
+    expect(find.text('Missing 100'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('explicit file checks survive a discarded row', (tester) async {
+    final checks = <String>[];
+    final cache = LibraryFileAvailabilityCache(
+      pathExists: (path) async {
+        checks.add(path);
+        return false;
+      },
+      normalizePath: (path) => path ?? '',
+      retryDelays: const [],
+    );
+    addTearDown(cache.dispose);
+    final shared = cache.listenable('shared', forRow: true);
+    expect(cache.listenable('shared'), same(shared));
+    final direct = cache.listenable('direct');
+    expect(cache.listenable('direct', forRow: true), same(direct));
+    final updated = cache.listenable('updated', forRow: true);
+    cache.refreshForPath('updated');
+    await tester.pump(Duration.zero);
+    expect(checks, unorderedEquals(['shared', 'direct', 'updated']));
+    expect([shared.value, direct.value, updated.value], everyElement(isFalse));
+  });
+
+  testWidgets('library file cache keeps a shared row and publication retries', (
+    tester,
+  ) async {
+    var checks = 0;
+    final cache = LibraryFileAvailabilityCache(
+      pathExists: (_) async => ++checks == 2,
+      normalizePath: (path) => path ?? '',
+      retryDelays: const [Duration(milliseconds: 15)],
+    );
+    addTearDown(cache.dispose);
+    final first = cache.listenable('track', forRow: true);
+    final second = cache.listenable('track', forRow: true);
+    void watchFirst() {}
+    void watchSecond() {}
+    first.addListener(watchFirst);
+    second.addListener(watchSecond);
+    first.removeListener(watchFirst);
+    await tester.pump(Duration.zero);
+    expect(checks, 1);
+    second.removeListener(watchSecond);
+    await tester.pump(const Duration(milliseconds: 20));
+    expect(checks, 2);
+    expect(second.value, isTrue);
+  });
 
   test('library file cache hides transient publication misses', () async {
     var checks = 0;

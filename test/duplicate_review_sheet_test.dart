@@ -9,6 +9,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
@@ -26,7 +27,10 @@ class _Library extends LocalLibraryNotifier {
 /// Fails every delete, as a file the app may not remove does.
 class _StuckLeftovers implements SongLeftovers {
   @override
-  Future<bool> delete(String? source) async => false;
+  Future<bool> deleteDuplicate(
+    String source,
+    Future<bool> Function() verify,
+  ) async => false;
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -67,6 +71,23 @@ void main() {
       await tester.tap(find.text('Keep best for all'));
       // The button spins while the question is open.
       await tester.pump(const Duration(milliseconds: 400));
+      expect(find.textContaining('Deletion is permanent'), findsOneWidget);
+      final preview = find.descendant(
+        of: find.byType(AppAlertDialog),
+        matching: find.byType(ListView),
+      );
+      await tester.drag(preview, const Offset(0, -210));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('Keep'), findsWidgets);
+      for (final copy in [0, 1]) {
+        expect(
+          find.descendant(
+            of: preview,
+            matching: find.textContaining('100% Hits/$copy/Track 0.flac'),
+          ),
+          findsOneWidget,
+        );
+      }
       await tester.tap(find.text('Delete').last);
       await tester.pumpAndSettle();
       expect(

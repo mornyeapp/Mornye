@@ -12,9 +12,11 @@ image.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sha2.workspace = true
-regex.workspace = true
+regex = { workspace = true, features = ["unicode-age"] }
 unicode-normalization.workspace = true
 unicode-general-category.workspace = true
+chardetng.workspace = true
+encoding_rs.workspace = true
 chrono.workspace = true
 claxon.workspace = true
 md-5.workspace = true

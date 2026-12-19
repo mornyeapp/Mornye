@@ -749,7 +749,7 @@ impl StagedFile {
         self.file.sync_all()?;
         check().map_err(io::Error::other)?;
         #[cfg(any(target_vendor = "apple", target_os = "linux", target_os = "android"))]
-        unix::publish_new(&self.parent, &self.name, &self.target)?;
+        unix::publish_new(&mut self, check)?;
         #[cfg(windows)]
         windows::publish_new(&self.parent, &self.name, &self.target)?;
         #[cfg(not(any(

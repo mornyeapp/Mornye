@@ -364,7 +364,9 @@ extension _DownloadQueueFinalization on DownloadQueueNotifier {
       totalTracks: historyTotalTracks,
       discNumber: historyDiscNumber,
       totalDiscs: historyTotalDiscs,
-      duration: trackToDownload.duration,
+      duration:
+          readPositiveInt(result['actual_duration']) ??
+          trackToDownload.duration,
       releaseDate: historyReleaseDate,
       quality: quality,
       bitDepth: bitDepth,
@@ -687,15 +689,15 @@ extension _DownloadQueueFinalization on DownloadQueueNotifier {
     String? downloadTreeUri,
     String? safRelativeDir,
     String? fileName,
+    Map<String, dynamic>? metadata,
     bool collisionOnly = false,
   }) async {
     if (!item.preserveQualityVariant || result['already_exists'] == true) {
       return _QualityVariantFileOutcome(filePath: filePath, fileName: fileName);
     }
 
-    Map<String, dynamic>? metadata;
     try {
-      metadata = await PlatformBridge.readFileMetadata(filePath);
+      metadata ??= await PlatformBridge.readFileMetadata(filePath);
       if (metadata['error'] != null) metadata = null;
     } catch (e) {
       _log.d('Quality variant metadata probe failed for $filePath: $e');

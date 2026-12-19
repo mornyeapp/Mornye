@@ -96,10 +96,13 @@ extension _DownloadQueueConnectivity on DownloadQueueNotifier {
     final settings = ref.read(settingsProvider);
     if (settings.downloadNetworkMode != 'wifi_only') return;
 
-    if (results.contains(ConnectivityResult.wifi)) {
+    if (DownloadConnectivityPolicy.allowsWifiOnly(
+      results,
+      desktop: isDesktopPlatform,
+    )) {
       if (_networkPausedByWifiOnly && state.isPaused) {
         _networkPausedByWifiOnly = false;
-        _log.i('WiFi restored, resuming network-paused queue');
+        _log.i('Download connection restored, resuming network-paused queue');
         resumeQueue();
       }
       return;
@@ -107,7 +110,7 @@ extension _DownloadQueueConnectivity on DownloadQueueNotifier {
 
     if (state.isProcessing && !state.isPaused) {
       _networkPausedByWifiOnly = true;
-      _log.w('WiFi connection lost, pausing active queue');
+      _log.w('Download connection lost, pausing active queue');
       pauseQueue(persistAcrossRestarts: false);
     }
   }

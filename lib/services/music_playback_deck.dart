@@ -40,9 +40,30 @@ class UsbVolumeState {
       minDb = (data['minDb'] as num?)?.toDouble() ?? -90,
       maxDb = (data['maxDb'] as num?)?.toDouble() ?? 0,
       currentDb = (data['currentDb'] as num?)?.toDouble() ?? 0,
+      stepDb = (data['stepDb'] as num?)?.toDouble(),
       token = (data['token'] as num?)?.toInt() ?? 0;
   final bool available;
   final double minDb, maxDb, currentDb;
+  final double? stepDb;
+  int? get intervals {
+    final step = stepDb;
+    if (!available ||
+        step == null ||
+        !step.isFinite ||
+        step <= 0 ||
+        maxDb <= minDb) {
+      return null;
+    }
+    final count = ((maxDb - minDb) / step).round();
+    return count > 0 ? count : null;
+  }
+
+  double snap(double fraction) {
+    final count = intervals;
+    final value = fraction.clamp(0.0, 1.0);
+    return count == null ? value : (value * count).round() / count;
+  }
+
   final int token;
   double get fraction => available && maxDb > minDb
       ? ((currentDb - minDb) / (maxDb - minDb)).clamp(0, 1)
@@ -60,7 +81,10 @@ Future<void> adjustUsbHardwareVolume(int direction) async {
   final db = previous != null && previous.token == state.token
       ? previous.db
       : state.currentDb;
-  final target = (db + direction.sign * 2).clamp(state.minDb, state.maxDb);
+  final target = (db + direction.sign * (state.stepDb ?? 2)).clamp(
+    state.minDb,
+    state.maxDb,
+  );
   if (target != db) await _writeUsbVolume(state, target.toDouble());
 }
 
@@ -69,7 +93,7 @@ Future<void> setUsbHardwareVolume(double fraction) async {
   if (state == null || !state.available) return;
   await _writeUsbVolume(
     state,
-    state.minDb + fraction.clamp(0, 1) * (state.maxDb - state.minDb),
+    state.minDb + state.snap(fraction) * (state.maxDb - state.minDb),
   );
 }
 
@@ -83,7 +107,9 @@ Future<void> _writeUsbVolume(UsbVolumeState state, double db) async {
           'db': db,
         });
     if (usbHardwareVolume.value?.token != state.token) return;
-    if (result != null && result['token'] == state.token) {
+    if (_requestedUsbVolume == request &&
+        result != null &&
+        result['token'] == state.token) {
       usbHardwareVolume.value = UsbVolumeState(result);
     }
   } on PlatformException {
@@ -351,6 +377,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   bool _equalizerDisposed = false;
   static const _effects = MethodChannel('xyz.luan/audioplayers');
   bool _equalizerSent = false;
+  bool get appliesEqualizer => !_direct && equalizerApplied(_ordinary.playerId);
   Timer? _equalizerTimer;
   Future<void> _equalizerWrite = Future.value();
 
@@ -407,6 +434,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
           .timeout(const Duration(seconds: 3));
       if (_disposed || _equalizerDisposed) return;
       _equalizerSent = true;
+      reportAppliedEqualizer(_ordinary.playerId, own.enabled ? settings : null);
       reportEqualizerError(_ordinary.playerId, null);
       await _setBoost(boosted.boostDb);
     } catch (error) {
@@ -432,6 +460,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   /// The raise last sent, and the one the equalizer stage carries.
   double _boostAsked = 0;
   double _boostDb = 0;
+  double get maximumAppliedGain => math.pow(10, _boostDb / 20).toDouble();
   bool _boostRefused = false;
 
   Future<void> _setBoost(double db) async {
@@ -1173,6 +1202,7 @@ class AudioplayersPlaybackDeck implements PlaybackDeck {
   @override
   Future<void> dispose() async {
     _equalizerDisposed = true;
+    reportAppliedEqualizer(_ordinary.playerId, null);
     playbackEqualizer.removeListener(_equalizerChanged);
     playbackOutputVolume.removeListener(_outputVolumeChanged);
     playbackSpatialAudio.removeListener(_spatialAudioChanged);

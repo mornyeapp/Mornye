@@ -4,7 +4,8 @@ part of 'music_player_service.dart';
 /// on a second deck shortly before the current one ends and starts it the
 /// moment the current one completes,
 /// chained natively where the engine can (see [PlaybackDeck.setNextDeck]).
-/// AutoMix replaces it while on. Repeat one and USB output
+/// AutoMix replaces it while on, except before the next track of the same
+/// album ([_MusicAutoMix.playsAlbumStraight]). Repeat one and USB output
 /// keep the ordinary transition, which loads the next song after the end.
 class _MusicGapless {
   _MusicGapless(this.handler);
@@ -17,6 +18,7 @@ class _MusicGapless {
   final _pins = <String>{};
   PlaybackDeck? _prepared;
   PlaybackDeck? _queuedDeck;
+  Object? _queuedRead;
   PlayableMedia? _next;
   String? _nextPath;
   Duration? _nextDuration;
@@ -37,7 +39,10 @@ class _MusicGapless {
     final cue = handler._playsCueTrack;
     return settings.gaplessPlayback &&
         !handler._cast.active &&
-        (!settings.autoMix || playbackExclusiveOutput.value || cue) &&
+        (!settings.autoMix ||
+            playbackExclusiveOutput.value ||
+            cue ||
+            _albumStraight) &&
         !settings.usbBitPerfect &&
         // Exclusive devices must be fed by their existing output instance.
         (!playbackExclusiveOutput.value || _canQueue || cue) &&
@@ -48,6 +53,11 @@ class _MusicGapless {
         !handler._sleepAtEndOfSong &&
         handler._repeatMode != AudioServiceRepeatMode.one;
   }
+
+  /// AutoMix skips the next track of the same album; it joins here once a
+  /// mix under way has finished.
+  bool get _albumStraight =>
+      !handler._autoMix.crossfading && handler._autoMix.playsAlbumStraight;
 
   bool get _canQueue =>
       handler._player is QueuedPlaybackDeck &&
@@ -114,9 +124,13 @@ class _MusicGapless {
         : -1;
     PlaybackDeck? deck;
     ContentUriPlaybackLease? lease;
+    final read = Object();
     try {
       if (index < 0 || nextIndex < 0 || nextIndex == index) return;
       final next = handler._media[nextIndex];
+      // A prepared song plays at the current one's speed and pitch; one
+      // keeping others loads after the ordinary transition, at its own.
+      if (!handler._sameTempo(handler._media[index], next)) return;
       final nextCue = await handler._cue.resolve(next.source);
       if (!_current(generation)) return;
       // A sheet that cannot be read is reported by the ordinary transition.
@@ -149,13 +163,7 @@ class _MusicGapless {
         if (!_current(generation)) return;
       }
       if (handler._dependencies.isAndroid && audio.isContentUri) {
-        try {
-          lease = await PlatformBridge.openContentUriPlaybackLease(
-            audio.source,
-          );
-        } catch (error) {
-          _log.w('Gapless SAF lease unavailable: $error');
-        }
+        lease = await handler._openPlaybackLease(audio, read);
         if (!_current(generation)) return;
       }
       final path = lease?.path ?? await handler._formats.resolve(audio);
@@ -176,6 +184,9 @@ class _MusicGapless {
         final output = handler._player;
         _rememberSourceFormat(output, path, audio);
         _queuedDeck = output;
+        final queuedRead = Object();
+        safPlayerLyrics.retain(read, queuedRead);
+        _queuedRead = queuedRead;
         _next = next;
         _nextIndex = nextIndex;
         _nextPath = path;
@@ -204,9 +215,14 @@ class _MusicGapless {
             return;
           }
         } finally {
-          if (!accepted && identical(_queuedDeck, output)) {
+          if (!accepted && identical(_queuedRead, queuedRead)) {
             _queuedDeck = null;
-            await (output as QueuedPlaybackDeck).clearNextSource();
+            _queuedRead = null;
+            try {
+              await (output as QueuedPlaybackDeck).clearNextSource();
+            } finally {
+              safPlayerLyrics.release(queuedRead);
+            }
           }
         }
         // The native queue declined. Ordinary completion loads the next song.
@@ -242,6 +258,7 @@ class _MusicGapless {
         return;
       }
       _prepared = deck;
+      safPlayerLyrics.transfer(read, deck);
       deck = null;
       _next = next;
       _nextIndex = nextIndex;
@@ -259,6 +276,7 @@ class _MusicGapless {
         await PlatformBridge.closeContentUriPlaybackLease(lease.token);
       }
       if (deck != null) await handler._disposeDeck(deck);
+      safPlayerLyrics.release(read);
       if (generation == _generation) {
         _preparing = false;
         if (_prepared == null && _queuedDeck == null) _pins.clear();
@@ -359,6 +377,10 @@ class _MusicGapless {
     }
     final outgoing = handler._player;
     final path = _nextPath;
+    if (_queuedRead case final read?) {
+      safPlayerLyrics.transfer(read, incoming);
+      _queuedRead = null;
+    }
     // A natively queued start skips the completion that saves the end.
     if (queued != null) {
       handler._saveProgress(handler._current, Duration.zero, finished: true);
@@ -426,12 +448,18 @@ class _MusicGapless {
     _attempt = null;
     final prepared = _prepared;
     final queued = _queuedDeck;
+    final read = _queuedRead;
+    _queuedRead = null;
     _prepared = null;
     _queuedDeck = null;
     _next = null;
     _nextPath = null;
     _pins.clear();
-    if (queued is QueuedPlaybackDeck) await queued.clearNextSource();
+    try {
+      if (queued is QueuedPlaybackDeck) await queued.clearNextSource();
+    } finally {
+      if (read != null) safPlayerLyrics.release(read);
+    }
     if (prepared == null) return;
     try {
       await handler._player.setNextDeck(null);

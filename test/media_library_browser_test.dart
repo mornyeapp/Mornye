@@ -14,6 +14,8 @@ import 'package:mornye/services/library_search.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:path/path.dart' as p;
 
+import 'support/playback_library_rows.dart';
+
 const _added = '2026-01-01T00:00:00.000Z';
 
 Map<String, dynamic> _download(
@@ -47,7 +49,7 @@ Map<String, dynamic> _scanned(String id, {int? track}) => {
   'trackNumber': ?track,
 };
 
-class _Library implements LibraryDatabase {
+class _Library with PlaybackLibraryRows {
   _Library({
     this.songs = const [],
     this.albums = const [],
@@ -58,6 +60,7 @@ class _Library implements LibraryDatabase {
     this.filesByTitle = const {},
   });
 
+  @override
   final List<Map<String, dynamic>> songs;
   final List<Map<String, dynamic>> albums;
   final List<Map<String, dynamic>> artists;
@@ -66,14 +69,6 @@ class _Library implements LibraryDatabase {
   final Map<String, Map<String, dynamic>> byId;
   final Map<String, String> filesByTitle;
   final albumRequests = <QueueLibraryDbQuery>[];
-
-  @override
-  Future<QueueLibraryDbPage> getQueueTrackPageResult(
-    QueueLibraryDbQuery request,
-  ) async => QueueLibraryDbPage(
-    rows: songs.skip(request.offset).take(request.limit).toList(),
-    nextCursor: null,
-  );
 
   @override
   Future<QueueLibraryDbPage> getQueueAlbumPageResult(
@@ -109,6 +104,8 @@ class _Library implements LibraryDatabase {
     required String query,
     required LibrarySearchKind kind,
     required bool includeLocal,
+    String? source,
+    String? sourceId,
     int limit = 40,
     int offset = 0,
     bool typosOnly = false,
@@ -242,7 +239,8 @@ void main() {
               ? {'source': 'downloaded', 'item': _download('d$i')}
               : {'source': 'local', 'item': _scanned('l$i')},
       ];
-      final browser = _browser(library: _Library(songs: songs));
+      final library = _Library(songs: songs);
+      final browser = _browser(library: library);
 
       final items = await browser.children(MediaLibraryBrowser.songsId);
       expect(items.first.id, MediaLibraryBrowser.shuffleId);
@@ -269,7 +267,9 @@ void main() {
           'Song ${i.isEven ? 'd' : 'l'}$i',
       ]);
 
+      expect(library.playbackRequests, isEmpty);
       final queue = (await browser.queueFor(listed.last.id))!;
+      expect(library.playbackRequests.single.includeLocal, isTrue);
       expect(queue.items, hasLength(MediaLibraryBrowser.listLimit + 1));
       expect(queue.index, MediaLibraryBrowser.listLimit - 1);
       expect(queue.shuffle, isFalse);
@@ -288,6 +288,19 @@ void main() {
       expect(shuffled.items, hasLength(MediaLibraryBrowser.listLimit + 1));
     },
   );
+
+  test('full Library shuffle respects a disabled local Library', () async {
+    final library = _Library(
+      songs: [
+        {'source': 'local', 'item': _scanned('local')},
+        {'source': 'downloaded', 'item': _download('download')},
+      ],
+    );
+    final browser = _browser(library: library, includeLocal: false);
+    final queued = (await browser.queueFor(MediaLibraryBrowser.shuffleId))!;
+    expect(library.playbackRequests.single.includeLocal, isFalse);
+    expect(queued.items.single.id, 'download');
+  });
 
   test('an empty Songs tab has no playback action', () async {
     expect(await _browser().children(MediaLibraryBrowser.songsId), isEmpty);

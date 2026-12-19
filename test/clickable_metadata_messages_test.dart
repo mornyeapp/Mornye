@@ -31,6 +31,26 @@ Widget _app(
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  testWidgets('keeps a band intact when artist IDs arrive or change', (
+    tester,
+  ) async {
+    for (final ids in [null, 'group', 'group,guest']) {
+      final credit = ids == 'group,guest'
+          ? 'Above & Beyond, Zoë Johnston'
+          : 'Above & Beyond';
+      await tester.pumpWidget(
+        Directionality(
+          textDirection: TextDirection.ltr,
+          child: ClickableArtistName(artistName: credit, artistId: ids),
+        ),
+      );
+      expect(
+        tester.widget<RichText>(find.byType(RichText)).text.toPlainText(),
+        credit,
+      );
+    }
+  });
+
   testWidgets('an album that cannot be found names it in the app language', (
     tester,
   ) async {

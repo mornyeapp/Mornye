@@ -61,6 +61,9 @@ class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
   Uri get activeOrigin => publicOrigin ?? Uri.parse(server.address);
 
   @override
+  bool get activeOriginIsPublic => publicOrigin != null;
+
+  @override
   bool get activeOriginUsesSystemTrust => usingSystemTrust;
 
   void emit(LinkConnectionState state, [LinkSessionIssue? reason]) {
@@ -106,6 +109,22 @@ class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
 
   @override
   void reconnectNow() => calls.add('reconnect');
+
+  /// What [networkChanged] was told, in order.
+  final localNetworks = <bool>[];
+
+  @override
+  void networkChanged({required bool localNetwork}) {
+    localNetworks.add(localNetwork);
+    // Only changes after [start] reconnect; the first tells the network.
+    if (calls.isNotEmpty) calls.add('network');
+  }
+
+  /// What [holdRoute] was told last.
+  bool routeHeld = false;
+
+  @override
+  void holdRoute(bool hold) => routeHeld = hold;
 
   @override
   void updateServer(LinkServerRecord server) {
@@ -326,12 +345,22 @@ class LinkClientHarness {
     this.platform = 'android',
     this.networkChanges = const Stream<void>.empty(),
     this.updateBackgroundConnection,
+    this.createSession,
   });
 
   final bool supported;
   final String platform;
   final Stream<void> networkChanges;
   final Future<void> Function(String?)? updateBackgroundConnection;
+
+  /// Builds the sessions instead of [FakeLinkSession], which then stays
+  /// out of [sessions].
+  final LinkSession Function(
+    LinkServerRecord server,
+    String apiKey,
+    LinkDeviceIdentity device,
+  )?
+  createSession;
   final backgroundConnections = <String?>[];
   final browser = FakeLinkBrowser();
   final bridge = FakeLinkBridge();
@@ -349,6 +378,9 @@ class LinkClientHarness {
         appVersion: '5.3.0',
         createBrowser: () => browser,
         createSession: (server, apiKey, device) {
+          if (createSession case final create?) {
+            return create(server, apiKey, device);
+          }
           final session = FakeLinkSession(server, apiKey);
           sessions.add(session);
           return session;

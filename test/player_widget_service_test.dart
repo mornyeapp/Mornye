@@ -28,6 +28,24 @@ class _Player extends BaseAudioHandler {
 
   @override
   Future<void> skipToPrevious() async => actions.add('previous');
+
+  @override
+  Future<void> setShuffleMode(AudioServiceShuffleMode shuffleMode) async {
+    actions.add('shuffle ${shuffleMode.name}');
+    playbackState.add(playbackState.value.copyWith(shuffleMode: shuffleMode));
+  }
+
+  @override
+  Future<void> setRepeatMode(AudioServiceRepeatMode repeatMode) async {
+    actions.add('repeat ${repeatMode.name}');
+    playbackState.add(playbackState.value.copyWith(repeatMode: repeatMode));
+  }
+
+  @override
+  Future<dynamic> customAction(
+    String name, [
+    Map<String, dynamic>? extras,
+  ]) async => actions.add(name);
 }
 
 class _WidgetService extends PlayerWidgetService {
@@ -173,11 +191,16 @@ void main() {
       await settle();
       final count = updates.length;
       final publishes = service.publishes;
+      // Ticks that keep pace with the clock: the widget moves on alone.
+      final started = player.playbackState.value;
       for (var second = 1; second < 20; second++) {
         player.playbackState.add(
-          player.playbackState.value.copyWith(
+          PlaybackState(
+            playing: true,
+            processingState: AudioProcessingState.ready,
+            controls: [...started.controls],
             updatePosition: Duration(seconds: second),
-            controls: [...player.playbackState.value.controls],
+            updateTime: started.updateTime.add(Duration(seconds: second)),
           ),
         );
       }
@@ -401,4 +424,119 @@ void main() {
       expect(player.actions, ['play', 'pause']);
     },
   );
+
+  test('a seek, a pause or a new song moves the progress line', () async {
+    player.mediaItem.add(
+      item('one').copyWith(duration: const Duration(minutes: 3)),
+    );
+    final start = DateTime(2026, 12, 11, 9);
+    PlaybackState at(int seconds, {bool playing = true, int? clock}) =>
+        PlaybackState(
+          playing: playing,
+          processingState: AudioProcessingState.ready,
+          updatePosition: Duration(seconds: seconds),
+          updateTime: start.add(Duration(seconds: clock ?? seconds)),
+        );
+    player.playbackState.add(at(0));
+    await settle();
+    expect(updates.last['duration'], 180000);
+    expect(updates.last['position'], 0);
+    expect(updates.last['positionAt'], start.millisecondsSinceEpoch);
+    expect(updates.last['speed'], 1.0);
+
+    player.playbackState.add(at(5));
+    await settle();
+    final steady = updates.length;
+    // Ninety seconds in after five on the clock: a seek.
+    player.playbackState.add(at(90, clock: 6));
+    await settle();
+    expect(updates.length, steady + 1);
+    expect(updates.last['position'], 90000);
+
+    player.playbackState.add(at(91, playing: false, clock: 7));
+    await settle();
+    expect(updates.last['playing'], isFalse);
+    expect(updates.last['speed'], 0.0);
+    expect(updates.last['position'], 91000);
+  });
+
+  test('the largest widget learns the next song, Loved and quality', () async {
+    var loved = false;
+    service.bind(player, isLoved: (media) => loved && media.id == 'one');
+    final one = item('one').copyWith(
+      extras: const {
+        'source': '/private/music.flac',
+        'format': 'flac',
+        'bit_depth': 24,
+        'sample_rate': 96000,
+      },
+    );
+    player.queue.add([one, item('two')]);
+    player.mediaItem.add(one);
+    player.playbackState.add(PlaybackState(queueIndex: 0));
+    await settle();
+    expect(updates.last['song'], isTrue);
+    expect(updates.last['loved'], isFalse);
+    expect(updates.last['quality'], 'FLAC 24-bit/96kHz');
+    expect(updates.last['nextTitle'], 'Track two');
+    expect(updates.last['nextArtist'], 'Example Artist');
+    expect(updates.last['repeat'], 'none');
+    expect(updates.last['shuffle'], isFalse);
+    expect(updates.last.toString(), isNot(contains('/private/music.flac')));
+
+    // A star changed elsewhere reaches the widget with the next state.
+    loved = true;
+    player.playbackState.add(player.playbackState.value.copyWith());
+    await settle();
+    expect(updates.last['loved'], isTrue);
+
+    player.playbackState.add(
+      player.playbackState.value.copyWith(queueIndex: 1),
+    );
+    await settle();
+    expect(updates.last['nextTitle'], isEmpty);
+  });
+
+  test('shuffle, repeat and the star use the handler', () async {
+    player.mediaItem.add(item('one'));
+    await service.initialize(
+      (action) => PlayerWidgetService.control(player, action),
+    );
+    await command('shuffle');
+    expect(updates.last['shuffle'], isTrue);
+    await command('shuffle');
+    for (var i = 0; i < 3; i++) {
+      await command('repeat');
+    }
+    await command('favorite');
+    expect(player.actions, [
+      'shuffle all',
+      'shuffle none',
+      'repeat all',
+      'repeat one',
+      'repeat none',
+      PlaybackNotification.favoriteAction,
+    ]);
+  });
+
+  test('quality reads lossless detail, lossy bitrate or the format', () {
+    MediaItem tagged(Map<String, dynamic> extras) =>
+        MediaItem(id: 'x', title: 'X', extras: extras);
+    expect(
+      playerWidgetQuality(tagged({'format': 'mp3', 'bitrate': 320})),
+      'MP3 320kbps',
+    );
+    expect(
+      playerWidgetQuality(
+        tagged({'format': 'alac', 'bit_depth': 16, 'sample_rate': 44100}),
+      ),
+      'ALAC 16-bit/44.1kHz',
+    );
+    // A lossless file's bitrate says little; the format stands alone.
+    expect(
+      playerWidgetQuality(tagged({'format': 'flac', 'bitrate': 900})),
+      'FLAC',
+    );
+    expect(playerWidgetQuality(tagged({})), isEmpty);
+  });
 }

@@ -249,6 +249,10 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   /// The [LibraryMixScreen.allArtists] artists, each with its albums.
   List<ArtistAlbumGroup> _groups = const [];
 
+  /// Where each of [_sections] starts in [_shown]. All Artists lists an
+  /// album credited to two artists under both, so an id can show twice.
+  final _sectionStarts = Map<ArtistAlbumSection, int>.identity();
+
   /// The row a click marked, shared by every album's songs.
   final _markedRow = ValueNotifier<String?>(null);
 
@@ -321,6 +325,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     _orderedItems = _items;
     _orderedSort = sort;
     _desktopRows.clear();
+    _sectionStarts.clear();
     if (sort == null) {
       _shown = _items;
     } else {
@@ -330,11 +335,22 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       } else {
         _sections = artistAlbumSections(_items, sort: sort);
       }
-      _shown = [for (final section in _sections) ...section.items];
+      final shown = <UnifiedLibraryItem>[];
+      for (final section in _sections) {
+        _sectionStarts[section] = shown.length;
+        shown.addAll(section.items);
+      }
+      _shown = shown;
     }
-    slideSelectIds = [for (final item in _shown) item.id];
+    // Selection counts each song once, wherever it shows.
+    slideSelectIds = {for (final item in _shown) item.id}.toList();
     _validIds = null;
   }
+
+  /// The place in [_shown] of the row [id] of [section].
+  int _shownIndex(ArtistAlbumSection section, String id) =>
+      (_sectionStarts[section] ?? 0) +
+      max(0, section.items.indexWhere((item) => item.id == id));
 
   Widget _buildPage(BuildContext context) {
     final sectioned = widget.albumSections;
@@ -347,7 +363,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
       onClearSelection: isSelectionMode ? exitSelectionMode : null,
       onDelete: isSelectionMode ? _deleteSelected : null,
       onActivate: () {
-        final index = ids.indexOf(selectionAnchorId ?? '');
+        final anchor = selectionAnchorId;
+        final index = _shown.indexWhere((item) => item.id == anchor);
         if (index >= 0) _play(index);
       },
       child: CollectionScaffold(
@@ -420,8 +437,8 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
           else
             _buildTrackList(context),
         ],
-        selectionBar: showsSelectionBar
-            ? _buildSelectionBar(context, ids)
+        selectionBarBuilder: showsSelectionBar
+            ? _selectionBarBuilder(context, ids)
             : null,
       ),
     );
@@ -429,7 +446,10 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
 
   /// The Library selection bar of the album pages: playback, FLAC upgrade,
   /// re-enrich, convert, ReplayGain and delete.
-  Widget _buildSelectionBar(BuildContext context, List<String> ids) {
+  CollectionSelectionBarBuilder _selectionBarBuilder(
+    BuildContext context,
+    List<String> ids,
+  ) {
     final items = _selectedItems;
     final allSelected = ids.isNotEmpty && selectedIds.length == ids.length;
     final flacEligible = items.every((item) => item.localItem != null)
@@ -441,12 +461,12 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 item.localItem!,
           ]
         : const <LocalLibraryItem>[];
-    return LibraryTrackSelectionBar(
+    return (bottomPadding) => LibraryTrackSelectionBar(
       selectedCount: selectedIds.length,
       allSelected: allSelected,
       onClose: exitSelectionMode,
       onToggleSelectAll: allSelected ? exitSelectionMode : () => selectAll(ids),
-      bottomPadding: MediaQuery.paddingOf(context).bottom,
+      bottomPadding: bottomPadding,
       playbackActions: LibrarySelectionPlaybackActions(
         items: items,
         onClose: exitSelectionMode,
@@ -836,7 +856,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 context,
                 ref,
                 items: section.items,
-                onPlay: () => _play(ids.indexOf(section.items.first.id)),
+                onPlay: () => _play(_sectionStarts[section] ?? 0),
                 playlistName: album.name,
               );
               if (groups.isNotEmpty) {
@@ -905,7 +925,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
         albumArtist: albumArtist ?? widget.artist,
         markedRow: _markedRow,
         onSelect: applyDesktopClick,
-        onActivate: (id) => _play(ids.indexOf(id)),
+        onActivate: (id) => _play(_shownIndex(section, id)),
         onContextMenu: (id, position) {
           showSelectionMenu(
             id,
@@ -916,7 +936,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
                 context,
                 ref,
                 items: _selectedItems,
-                onPlay: () => _play(ids.indexOf(id)),
+                onPlay: () => _play(_shownIndex(section, id)),
                 onDone: exitSelectionMode,
                 onReEnrich: _reEnrichSelected,
                 onConvert: () => _convertSelected(this.context),
@@ -1076,10 +1096,32 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
     ];
   }
 
+  /// [songs] of [_shown] with each song once: where it first shows from
+  /// [from] on, else where it first shows.
+  List<(int, PlayableMedia)> _onceEach(
+    List<(int, PlayableMedia)> songs,
+    int from,
+  ) {
+    final kept = <String, int>{};
+    for (final (position, (index, _)) in songs.indexed) {
+      final id = _shown[index].id;
+      final previous = kept[id];
+      if (previous == null || (songs[previous].$1 < from && index >= from)) {
+        kept[id] = position;
+      }
+    }
+    if (kept.length == songs.length) return songs;
+    final keep = kept.values.toSet();
+    return [
+      for (final (position, song) in songs.indexed)
+        if (keep.contains(position)) song,
+    ];
+  }
+
   /// Plays the mix as the queue, from the song at [index] or the nearest
   /// playable one after it.
   Future<void> _play(int index) async {
-    final songs = await _playable();
+    final songs = _onceEach(await _playable(), index);
     if (!mounted) return;
     final start = songs.indexWhere((song) => song.$1 >= index);
     if (start < 0) {
@@ -1100,7 +1142,7 @@ class _LibraryMixScreenState extends ConsumerState<LibraryMixScreen>
   }
 
   Future<void> _shuffle() async {
-    final songs = await _playable();
+    final songs = _onceEach(await _playable(), 0);
     if (!mounted) return;
     if (songs.isEmpty) {
       showAppSnackBar(

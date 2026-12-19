@@ -8,7 +8,12 @@
             <FrameLayout android:id="@+id/config_preview" android:layout_width="match_parent" android:layout_height="148dp" android:layout_marginTop="20dp" android:importantForAccessibility="noHideDescendants"/>
             <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="24dp" android:fontFamily="sans-serif-medium" android:text="@string/player_widget_style" android:textColor="@color/widgetAccent" android:textSize="14sp"/>
             <LinearLayout android:id="@+id/config_themes" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="12dp" android:orientation="horizontal"/>
-            <LinearLayout android:id="@+id/config_artist_row" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="12dp" android:gravity="center_vertical" android:orientation="horizontal">
+            <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_marginTop="20dp" android:gravity="center_vertical" android:orientation="horizontal">
+                <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="sans-serif" android:labelFor="@+id/config_transparency" android:text="@string/player_widget_transparency" android:textColor="@color/widgetTextPrimary" android:textSize="16sp"/>
+                <TextView android:id="@+id/config_transparency_value" android:layout_width="wrap_content" android:layout_height="wrap_content" android:fontFamily="sans-serif-medium" android:textColor="@color/widgetTextSecondary" android:textSize="14sp"/>
+            </LinearLayout>
+            <SeekBar android:id="@+id/config_transparency" android:layout_width="match_parent" android:layout_height="40dp" android:layout_marginStart="-12dp" android:layout_marginTop="4dp" android:layout_marginEnd="-12dp" android:max="20"/>
+            <LinearLayout android:id="@+id/config_artist_row" android:layout_width="match_parent" android:layout_height="56dp" android:layout_marginTop="4dp" android:gravity="center_vertical" android:orientation="horizontal">
                 <TextView android:layout_width="0dp" android:layout_height="wrap_content" android:layout_weight="1" android:fontFamily="sans-serif" android:text="@string/player_widget_show_artist" android:textColor="@color/widgetTextPrimary" android:textSize="16sp"/>
                 <Switch android:id="@+id/config_artist" android:layout_width="wrap_content" android:layout_height="wrap_content"/>
             </LinearLayout>

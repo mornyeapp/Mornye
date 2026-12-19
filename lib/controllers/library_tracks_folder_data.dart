@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
 import 'package:mornye/models/track.dart';
 import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
@@ -31,6 +32,8 @@ class LibraryTracksFolderData {
   final _history = TrackHistorySnapshot();
   HistoryBatchLookupRequest get historyRequest => _history.request;
   List<String> get historyLookupKeys => _history.lookupKeys;
+  ProviderListenable<bool> Function(int index) get historyForRows =>
+      _history.historyFor(tracks);
   List<Track>? _newestFirstTracks;
   List<String>? _resolvedIds;
   List<String?>? _resolvedCovers;

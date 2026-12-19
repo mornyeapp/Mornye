@@ -236,6 +236,72 @@ class _ThemePreviewCard extends StatelessWidget {
   }
 }
 
+/// The theme card and the glass sample draw their own backgrounds. Move
+/// each as a picture so the card's shadows and the sample's backdrop are
+/// rendered once per slide. The controls around them stay live.
+Widget _appearancePreview(
+  WidgetRef ref, {
+  bool enabled = true,
+  required Widget child,
+}) {
+  if (!enabled ||
+      !usesMornyePhoneGlassSettings ||
+      !ref.watch(lowEndDeviceProvider)) {
+    return child;
+  }
+  return _SlidingPreview(child: child);
+}
+
+class _SlidingPreview extends StatefulWidget {
+  const _SlidingPreview({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SlidingPreview> createState() => _SlidingPreviewState();
+}
+
+class _SlidingPreviewState extends State<_SlidingPreview> {
+  final _picture = TransitionSnapshotController(watchVideo: false);
+  Animation<double>? _slide;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final slide = ModalRoute.of(context)?.animation;
+    if (slide != _slide) {
+      _slide?.removeStatusListener(_statusChanged);
+      _slide = slide;
+      _slide?.addStatusListener(_statusChanged);
+    }
+    _picture.active = slide?.isAnimating ?? false;
+  }
+
+  @override
+  void didUpdateWidget(_SlidingPreview oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_picture.allowSnapshotting) _picture.clear();
+  }
+
+  void _statusChanged(AnimationStatus status) =>
+      _picture.active = status.isAnimating;
+
+  @override
+  void dispose() {
+    _slide?.removeStatusListener(_statusChanged);
+    _picture.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => SnapshotWidget(
+    controller: _picture,
+    mode: SnapshotMode.permissive,
+    autoresize: true,
+    child: widget.child,
+  );
+}
+
 class _MornyeGlassClaritySlider extends ConsumerWidget {
   const _MornyeGlassClaritySlider();
 
@@ -251,7 +317,24 @@ class _MornyeGlassClaritySlider extends ConsumerWidget {
     final contrastBlocked = ref.watch(
       mornyeGlassContrastBlockedProvider(MediaQuery.highContrastOf(context)),
     );
-    final adjustable = !contrastBlocked && ref.watch(mornyeBlurEnabledProvider);
+    final phoneGlassLevel = MornyeGlass.phoneChromeLevel;
+    final adjustable =
+        !contrastBlocked &&
+        (phoneGlassLevel != null || ref.watch(mornyeBlurEnabledProvider));
+    final sample = MornyeGlassPanel(
+      radius: 22,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 14),
+        child: Row(
+          children: [
+            const AppIcon.adaptive(Icons.music_note_rounded),
+            const SizedBox(width: 12),
+            Expanded(child: Text('Mornye', style: theme.textTheme.titleMedium)),
+            const AppIcon.adaptive(Icons.play_arrow_rounded),
+          ],
+        ),
+      ),
+    );
     return Padding(
       padding: settingsRowPadding(
         context,
@@ -283,49 +366,43 @@ class _MornyeGlassClaritySlider extends ConsumerWidget {
             ),
           ],
           const SizedBox(height: 16),
-          ExcludeSemantics(
-            child: ClipRRect(
-              borderRadius: BorderRadius.circular(20),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [
-                      for (final color in [
-                        theme.colorScheme.primary,
-                        const Color(0xff277f94),
-                        const Color(0xffc69756),
-                      ])
-                        // Preview light glass over a light backdrop, as in the
-                        // app. Dense sample colors make white glass look gray.
-                        theme.brightness == Brightness.light
-                            ? Color.lerp(Colors.white, color, 0.4)!
-                            : color,
-                    ],
-                  ),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(18),
-                  child: MornyeGlassPanel(
-                    radius: 22,
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 18,
-                        vertical: 14,
-                      ),
-                      child: Row(
-                        children: [
-                          const AppIcon.adaptive(Icons.music_note_rounded),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              'Mornye',
-                              style: theme.textTheme.titleMedium,
-                            ),
-                          ),
-                          const AppIcon.adaptive(Icons.play_arrow_rounded),
-                        ],
-                      ),
+          _appearancePreview(
+            ref,
+            enabled: !contrastBlocked,
+            child: ExcludeSemantics(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(20),
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      colors: [
+                        for (final color in [
+                          theme.colorScheme.primary,
+                          const Color(0xff277f94),
+                          const Color(0xffc69756),
+                        ])
+                          // Preview light glass over a light backdrop, as in the
+                          // app. Dense sample colors make white glass look gray.
+                          theme.brightness == Brightness.light
+                              ? Color.lerp(Colors.white, color, 0.4)!
+                              : color,
+                      ],
                     ),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(18),
+                    child: phoneGlassLevel == null
+                        ? sample
+                        : MornyeMovingGlass(
+                            moving: false,
+                            glassLevel: phoneGlassLevel,
+                            alwaysAdaptiveBlur: !ref.watch(
+                              themeProvider.select(
+                                (settings) => settings.mornyeFullLiquidGlass,
+                              ),
+                            ),
+                            child: sample,
+                          ),
                   ),
                 ),
               ),

@@ -14,6 +14,19 @@ const RECORDING: &str = r#"{"recordings":[{"tags":[{"name":"rock","count":1}],"r
 const CATALOG: &str = r#"{"id":7,"album":{"id":9},"genres":{"data":[{"name":"Jazz"}]},"label":"Label","copyright":"Copyright"}"#;
 
 #[test]
+fn excluded_download_tags_override_provider_and_request_fields() {
+    let request = DownloadRequest::parse(r#"{"track_name":"Song","genre":"Rock","comment":"old","excluded_download_tags":["genre","comment","title"]}"#).unwrap();
+    let tags = download_metadata_fields(
+        &request,
+        &json!({"genre":"Jazz","comment":"new","composer":"Writer"}),
+    );
+    assert_eq!(tags["GENRE"], "");
+    assert_eq!(tags["COMMENT"], "");
+    assert_eq!(tags["TITLE"], "Song");
+    assert_eq!(tags["COMPOSER"], "Writer");
+}
+
+#[test]
 fn contributor_annotations_allow_verified_cross_catalog_durations() {
     let request = DownloadRequest {
         track_name: "Signal (with Guest Artist)".into(),
@@ -123,6 +136,7 @@ fn source_catalog_can_download_as_a_fallback_and_failures_count_distinct_provide
                 if (!storage.get('available') || id !== 'source-track') {
                     return {success:false,error_message:'Track not found'};
                 }
+                path = path.replace(/\\/g, '/');
                 file.writeBytes(path,'SUQzZXhhbXBsZSBhdWRpbw==');
                 return {success:true,file_path:path,actual_extension:'.mp3'};
             }
@@ -195,6 +209,130 @@ fn source_catalog_can_download_as_a_fallback_and_failures_count_distinct_provide
         std::fs::read(text(&recovered, "file_path")).unwrap(),
         b"ID3example audio"
     );
+    backend.shutdown();
+}
+
+#[test]
+fn fallback_uses_all_allowed_download_providers_even_with_incomplete_priority() {
+    let directory = tempfile::tempdir().unwrap();
+    let sources = directory.path().join("sources");
+    let ids = ["example.a", "example.b", "example.c", "example.d"];
+    for id in ids {
+        let root = sources.join(id);
+        std::fs::create_dir_all(&root).unwrap();
+        std::fs::write(
+            root.join("manifest.json"),
+            json!({
+                "name":id, "version":"1", "description":"Generic download fixture",
+                "type":["download_provider"], "permissions":{"storage":true,"file":true},
+                "skipMetadataEnrichment":true
+            })
+            .to_string(),
+        )
+        .unwrap();
+        std::fs::write(
+            root.join("index.js"),
+            r#"registerExtension({
+                setMode(mode){ storage.set('mode',mode); },
+                checkAvailability(){
+                    const mode = storage.get('mode');
+                    if (mode === 'verify') throw new Error('verification_required');
+                    if (mode === 'match' || mode === 'verifyDownload' || mode === 'limited') {
+                        return {available:true,track_id:'track'};
+                    }
+                    return {available:false,reason:'Track not found',skip_fallback:mode === 'stop'};
+                },
+                download(id,quality,path){
+                    if (storage.get('mode') === 'limited') {
+                        return {success:false,error_type:'rate_limit',error_message:'Rate limit',retry_after_seconds:45};
+                    }
+                    if (storage.get('mode') === 'verifyDownload') {
+                        return {success:false,error_type:'verification_required',error_message:'Verify'};
+                    }
+                    file.writeBytes(path,'SUQzZXhhbXBsZSBhdWRpbw==');
+                    return {success:true,file_path:path,actual_extension:'.mp3'};
+                }
+            });"#,
+        )
+        .unwrap();
+    }
+    let backend = Backend::new(
+        &sources,
+        &directory.path().join("data"),
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=",
+        "1",
+        RuntimeLimits::default(),
+    )
+    .unwrap();
+    backend.load_all().unwrap();
+    for id in ids {
+        backend.set_enabled(id, true).unwrap();
+    }
+    let output = directory.path().join("output");
+    std::fs::create_dir_all(&output).unwrap();
+    backend
+        .environment()
+        .set_allowed_download_directories(std::slice::from_ref(&output))
+        .unwrap();
+    let mode = |id: &str, value: &str| {
+        backend
+            .call(id, "setMode", &json!([value]).to_string(), None, 1000)
+            .unwrap();
+    };
+    let download = |fallback: bool| -> Value {
+        let request = json!({
+            "service":ids[0], "use_extensions":true, "use_fallback":fallback,
+            "track_name":"Signal", "quality":"best", "output_dir":output
+        });
+        let raw = backend
+            .download_by_strategy(&request.to_string(), &|| Ok(()))
+            .unwrap();
+        serde_json::from_str(&raw).unwrap()
+    };
+
+    assert_eq!(download(true)["providers_tried"], 4);
+    backend
+        .set_provider_priority("download", vec![ids[2].into(), ids[0].into()])
+        .unwrap();
+    let missing = download(true);
+    assert_eq!(missing["providers_tried"], 4);
+    assert_eq!(missing["service"], ids[3]);
+    assert_eq!(download(false)["providers_tried"], 1);
+    // An empty fallback catalog must not hide a failed stream resolution.
+    mode(ids[0], "limited");
+    let limited = download(true);
+    assert_eq!(limited["providers_tried"], 4);
+    assert_eq!(limited["service"], ids[0]);
+    assert_eq!(limited["error_type"], "rate_limit");
+    assert_eq!(limited["retry_after_seconds"], 45);
+    mode(ids[0], "miss");
+    backend.set_enabled(ids[3], false).unwrap();
+    assert_eq!(download(true)["providers_tried"], 3);
+    backend.set_enabled(ids[3], true).unwrap();
+    backend
+        .set_fallback_providers(Some(vec![ids[1].into()]))
+        .unwrap();
+    let limited = download(true);
+    assert_eq!(limited["providers_tried"], 2);
+    assert_eq!(limited["service"], ids[1]);
+    backend.set_fallback_providers(None).unwrap();
+
+    mode(ids[2], "stop");
+    assert_eq!(download(true)["providers_tried"], 2);
+    // Preserve the first challenge when every other provider is unavailable.
+    mode(ids[2], "verify");
+    mode(ids[1], "verifyDownload");
+    let pending = download(true);
+    assert_eq!(pending["error_type"], "verification_required", "{pending}");
+    assert_eq!(pending["service"], ids[2]);
+    assert_eq!(pending["providers_tried"], 4);
+    mode(ids[3], "match");
+    mode(ids[0], "verify");
+    assert_eq!(download(true)["service"], ids[0]);
+    mode(ids[0], "miss");
+    let recovered = download(true);
+    assert_eq!(recovered["success"], true, "{recovered}");
+    assert_eq!(recovered["service"], ids[3]);
     backend.shutdown();
 }
 
@@ -374,6 +512,7 @@ fn download_preserves_source_artist_credits_in_response_and_embedded_tags() {
 
 fn network() -> (Arc<NetworkService>, Arc<rustls::ServerConfig>) {
     let certificate = rcgen::generate_simple_self_signed(vec!["127.0.0.1".into()]).unwrap();
+    #[allow(deprecated)]
     let config = rustls::ServerConfig::builder_with_provider(Arc::new(
         rustls::crypto::ring::default_provider(),
     ))

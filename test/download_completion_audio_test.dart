@@ -130,13 +130,47 @@ void main() {
     });
   }
 
-  test('unsupported local output skips final audio probing', () async {
+  test('duration check rejects a different recording in either direction', () {
+    for (final duration in [190, 240]) {
+      expect(
+        () => checkDownloadDuration(229, {'duration': duration}),
+        throwsA(isA<DownloadDurationMismatch>()),
+      );
+    }
+    checkDownloadDuration(229, {'duration': 219});
+    checkDownloadDuration(229, {'duration': 239});
+    checkDownloadDuration(0, {'duration': 190});
+  });
+
+  test('duration check ignores estimates and unreadable audio', () {
+    for (final metadata in <Map<String, dynamic>?>[
+      null,
+      {'duration': 0},
+      {'duration': 190, 'duration_estimated': true},
+      {'duration': 190, 'error': 'probe failed'},
+      {'duration': 190, 'isVideo': true},
+    ]) {
+      expect(measuredAudioDuration(metadata), isNull);
+      checkDownloadDuration(229, metadata);
+    }
+  });
+
+  test('WAV completion reads the converted audio duration', () async {
     final audio = await resolve(
       path: '/music/track.wav',
       result: {},
-      probe: (_) async => fail('Unsupported path must not trigger a probe'),
+      probe: (_) async => {'duration': '190'},
     );
     expect(audio.format, 'wav');
+    expect(measuredAudioDuration(audio.metadata), 190);
+  });
+
+  test('unsupported local output skips final audio probing', () async {
+    final audio = await resolve(
+      path: '/music/track.bin',
+      result: {},
+      probe: (_) async => fail('Unsupported path must not trigger a probe'),
+    );
     expect(audio.metadata, isNull);
     expect(audio.quality, 'requested quality');
   });

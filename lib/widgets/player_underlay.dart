@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
-import 'package:mornye/widgets/motion_header_banner.dart';
+import 'package:mornye/widgets/transition_snapshot.dart';
 
 /// The page under the full player and animated modal overlays. While a route
 /// moves over it, the page is drawn as one picture, so its glass and lists are
@@ -43,9 +43,35 @@ class PlayerUnderlay extends StatefulWidget {
 
 /// Holds a [PlayerUnderlay] snapshot while this route animates or follows an
 /// interactive gesture, collapsing underlying glass layers into a single pass.
-mixin OverlayUnderlayRoute<T> on TransitionRoute<T> {
+mixin OverlayUnderlayRoute<T> on ModalRoute<T> {
   VoidCallback? _releaseOverlayMotion;
   bool _forcedOverlayMotion = false;
+
+  /// Limit dimming to the exposed part of a page under an opaque sheet.
+  /// The barrier itself always covers the full route for taps and semantics.
+  Rect Function(Size)? barrierTintBounds(BuildContext context) => null;
+
+  @override
+  Widget buildModalBarrier() {
+    final barrier = super.buildModalBarrier();
+    if (barrier is! AnimatedModalBarrier) return barrier;
+    // Follow the route's own colour animation in paint. The dismissal
+    // gestures and accessibility actions stay in place between ticks.
+    final dismissal = ModalBarrier(
+      dismissible: barrier.dismissible,
+      onDismiss: barrier.onDismiss,
+      semanticsLabel: barrier.semanticsLabel,
+      barrierSemanticsDismissible: barrier.barrierSemanticsDismissible,
+      clipDetailsNotifier: barrier.clipDetailsNotifier,
+      semanticsOnTapHint: barrier.semanticsOnTapHint,
+    );
+    return Builder(
+      builder: (context) => CustomPaint(
+        painter: _BarrierTint(barrier.color, barrierTintBounds(context)),
+        child: dismissal,
+      ),
+    );
+  }
 
   /// Forces the underlay snapshot on during an interactive drag or predictive
   /// back preview even while the animation controller is stationary.
@@ -85,12 +111,31 @@ mixin OverlayUnderlayRoute<T> on TransitionRoute<T> {
   }
 }
 
-class _PlayerUnderlayState extends State<PlayerUnderlay> {
-  final _picture = SnapshotController();
+class _BarrierTint extends CustomPainter {
+  _BarrierTint(this.color, this.bounds) : super(repaint: color);
 
-  // The page was touched, or moved itself, during this move and is painted
-  // live until it ends.
-  bool _touched = false;
+  final Animation<Color?> color;
+  final Rect Function(Size)? bounds;
+  final _paint = Paint();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final value = color.value;
+    if (value == null || value.a == 0) return;
+    canvas.drawRect(
+      bounds?.call(size) ?? Offset.zero & size,
+      _paint..color = value,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_BarrierTint oldDelegate) =>
+      color != oldDelegate.color || bounds != oldDelegate.bounds;
+}
+
+class _PlayerUnderlayState extends State<PlayerUnderlay> {
+  final _picture = TransitionSnapshotController();
+  final _painter = NativeSnapshotPainter();
 
   @override
   void initState() {
@@ -99,7 +144,6 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
     NowPlayingRoute.coverLanding.addListener(_retake);
     NowPlayingRoute.landingDip.addListener(_dip);
     PlayerUnderlay._overlayMotions.addListener(_follow);
-    MotionHeaderBanner.activeVideoCount.addListener(_follow);
     _follow();
   }
 
@@ -115,19 +159,14 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
     NowPlayingRoute.coverLanding.removeListener(_retake);
     NowPlayingRoute.landingDip.removeListener(_dip);
     PlayerUnderlay._overlayMotions.removeListener(_follow);
-    MotionHeaderBanner.activeVideoCount.removeListener(_follow);
     _picture.dispose();
+    _painter.dispose();
     super.dispose();
   }
 
   void _follow() {
     final moving = NowPlayingRoute.moving.value || PlayerUnderlay.overlayMoving;
-    if (!moving) _touched = false;
-    _picture.allowSnapshotting =
-        widget.enabled &&
-        moving &&
-        !_touched &&
-        !MotionHeaderBanner.hasActiveVideo;
+    _picture.active = widget.enabled && moving;
   }
 
   // The mini player hides or shows its cover under the picture.
@@ -135,17 +174,13 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
 
   // A landing player moves the mini player, which a picture would hold still.
   void _dip() {
-    if (_touched || NowPlayingRoute.landingDip.value == 0) return;
-    _touched = true;
-    _follow();
+    if (NowPlayingRoute.landingDip.value != 0) _picture.release();
   }
 
   // A closing player lets touches through to this page. A scrolled list
   // under a still picture would look stuck until the player is gone.
   void _touch(PointerDownEvent event) {
-    if (!_picture.allowSnapshotting) return;
-    _touched = true;
-    _follow();
+    _picture.release();
   }
 
   @override
@@ -154,6 +189,7 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
     onPointerDown: _touch,
     child: SnapshotWidget(
       controller: _picture,
+      painter: _painter,
       mode: SnapshotMode.permissive,
       autoresize: true,
       child: _UnderlayScope(child: widget.child),

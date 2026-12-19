@@ -360,6 +360,43 @@ void main() {
   });
 
   test(
+    'metadata priority wins over search for missing artist sources',
+    () async {
+      final scope = _scope();
+      final container = scope.container;
+      container.read(libraryCollectionsProvider);
+      container.read(extensionProvider);
+      scope.collections.publish(
+        (s) => s.copyWith(
+          favoriteArtists: [_artist('legacy', providerId: 'missing')],
+        ),
+      );
+      final provider = weeklyReleasesProvider(true);
+      final subscription = container.listen(provider, (_, _) {});
+      addTearDown(subscription.close);
+      expect(
+        (await container.read(provider.future)).releases.single.providerId,
+        'provider-a',
+      );
+      scope.extensions.publish(
+        (s) =>
+            s.copyWith(metadataProviderPriority: ['provider-b', 'provider-a']),
+      );
+      expect(
+        (await container.read(provider.future)).releases.single.providerId,
+        'provider-b',
+      );
+      scope.collections.publish(
+        (s) => s.copyWith(favoriteArtists: [_artist('direct')]),
+      );
+      expect(
+        (await container.read(provider.future)).releases.single.providerId,
+        'provider-a',
+      );
+    },
+  );
+
+  test(
     'extension list and search preference reload legacy favorites',
     () async {
       final scope = _scope();

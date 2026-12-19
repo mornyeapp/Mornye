@@ -755,6 +755,55 @@ void main() {
     expect(harness.browser.started, 2);
   });
 
+  test('returning to the app starts one connect, not two', () async {
+    var connects = 0;
+    final harness = LinkClientHarness(
+      platform: 'ios',
+      createSession: (server, apiKey, device) => LinkClientSession(
+        server: server,
+        apiKey: apiKey,
+        device: device,
+        ensureAccess: (_) async {},
+        // The computer never answers, so each attempt stays connecting.
+        connectSocket: (_, _, _) {
+          connects++;
+          return Completer<LinkSocket>().future;
+        },
+      ),
+    );
+    addTearDown(harness.container.dispose);
+    await harness.start();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    expect(connects, 1);
+
+    await _lifecycle([AppLifecycleState.hidden, AppLifecycleState.paused]);
+    await _lifecycle([
+      AppLifecycleState.hidden,
+      AppLifecycleState.inactive,
+      AppLifecycleState.resumed,
+    ]);
+    expect(connects, 2);
+    expect(harness.state.connection, LinkConnectionState.connecting);
+  });
+
+  test('what keeps the session connected also holds its route', () async {
+    final harness = await _started();
+    harness.keepConnected(true);
+    await pumpEventQueue();
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    final session = harness.sessions.single;
+    expect(session.routeHeld, isTrue);
+
+    harness.keepConnected(false);
+    await pumpEventQueue();
+    expect(session.routeHeld, isFalse);
+    harness.keepConnected(true);
+    await pumpEventQueue();
+    expect(session.routeHeld, isTrue);
+  });
+
   test('the session stays connected in the background when asked', () async {
     final harness = await _started(platform: 'ios');
     await harness.controller.pair(linkTestTarget('a'), '123456');
@@ -990,9 +1039,36 @@ void main() {
       changes.add(null);
       await pumpEventQueue();
       expect(harness.browser.started, started + 1);
-      expect(harness.sessions.single.calls.last, 'reconnect');
+      // The session reconnects at once on its own when it is disconnected.
+      expect(harness.sessions.single.calls.last, 'network');
     },
   );
+
+  test('the session hears when Wi-Fi comes and goes', () async {
+    final changes = StreamController<void>.broadcast();
+    addTearDown(changes.close);
+    final harness = await _started(networkChanges: changes.stream);
+    await harness.controller.pair(linkTestTarget('a'), '123456');
+    await pumpEventQueue();
+    final session = harness.sessions.single;
+    session.emit(LinkConnectionState.connected);
+    await pumpEventQueue();
+    expect(session.localNetworks, [true]);
+
+    // Wi-Fi to mobile data: the session can go public at once.
+    harness.onWifi = false;
+    changes.add(null);
+    await pumpEventQueue();
+    expect(session.localNetworks, [true, false]);
+
+    // Home again, and a move between two Wi-Fi networks, are told too.
+    harness.onWifi = true;
+    changes.add(null);
+    await pumpEventQueue();
+    changes.add(null);
+    await pumpEventQueue();
+    expect(session.localNetworks, [true, false, true, true]);
+  });
 
   test('returning from Control Centre refreshes discovery', () async {
     final harness = await _started();
@@ -1020,7 +1096,8 @@ void main() {
       await pumpEventQueue();
       changes.add(null);
       await pumpEventQueue();
-      expect(session.calls, ['start']);
+      // The session checks its route itself; the socket is not dropped here.
+      expect(session.calls, ['start', 'network']);
       expect(harness.state.connection, LinkConnectionState.connected);
       expect(harness.state.discovery, LinkDiscoveryStatus.searching);
 
@@ -1058,7 +1135,7 @@ void main() {
     await tester.pump(const Duration(seconds: 31));
     expect(harness.state.discovery, LinkDiscoveryStatus.idle);
     expect(harness.state.connection, LinkConnectionState.connected);
-    expect(session.calls, ['start']);
+    expect(session.calls, ['start', 'network']);
   });
 
   testWidgets('an unreachable desktop gets a fresh address resolution', (

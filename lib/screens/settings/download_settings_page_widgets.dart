@@ -145,14 +145,10 @@ class _ServiceSelector extends ConsumerWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final extState = ref.watch(extensionProvider);
 
-    final extensionProviders = extState.extensions
-        .where((e) => e.enabled && e.hasDownloadProvider)
-        .toList();
-
-    final effectiveService =
-        extensionProviders.any((extension) => extension.id == currentService)
-        ? currentService
-        : '';
+    final extensionProviders = extState.downloadProviders();
+    final effectiveService = currentService.isEmpty
+        ? ''
+        : resolveEffectiveDownloadService(currentService, extState);
 
     // The desktop form: a note on its column, or a pop-up of the services
     // that reads Not set until one is chosen.
@@ -265,7 +261,7 @@ class _MetadataSourceSelector extends ConsumerWidget {
     final extState = ref.watch(extensionProvider);
 
     final rawSearchProvider = settings.searchProvider?.trim() ?? '';
-    final primarySearchExtension = defaultSearchExtension(extState.extensions);
+    final primarySearchExtension = resolveSearchExtension(extState.extensions);
     // With no search extension the reason goes under the description: it
     // is too long for the chip.
     final defaultProviderLabel = primarySearchExtension == null

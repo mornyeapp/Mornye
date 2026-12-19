@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
@@ -5,6 +6,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/cover_palette.dart';
+import 'package:mornye/widgets/cached_cover_image.dart';
+
+import 'support/player_surface.dart';
 
 void main() {
   ByteData pixels(List<(Color, int)> runs) {
@@ -113,6 +117,51 @@ void main() {
           await directory.delete(recursive: true);
         }
       });
+    },
+  );
+
+  test(
+    'a decode finishing off screen waits for a fresh surface to read pixels',
+    () async {
+      await startPlayerSurface(displayed: true);
+      const url = 'https://example.com/surface-cover.png';
+      final sample = ResizeImage(
+        cachedCoverImageProvider(url),
+        width: 112,
+        height: 112,
+        policy: ResizeImagePolicy.fit,
+      );
+      final key = await sample.obtainKey(ImageConfiguration.empty);
+      final cache = PaintingBinding.instance.imageCache;
+      addTearDown(() => cache.evict(key));
+      Future<ImageInfo> solid(Color color) async {
+        final recorder = ui.PictureRecorder();
+        Canvas(recorder).drawColor(color, BlendMode.src);
+        final picture = recorder.endRecording();
+        final image = await picture.toImage(1, 1);
+        picture.dispose();
+        return ImageInfo(image: image);
+      }
+
+      final pending = Completer<ImageInfo>();
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(pending.future),
+      );
+      final color = CoverPalette.resolveSourceColor(url);
+      await Future<void>.delayed(Duration.zero);
+      await displayPlayerSurface(false);
+      pending.complete(await solid(Colors.red));
+      await Future<void>.delayed(Duration.zero);
+
+      // A new surface can have a different decoded image for the same key.
+      cache.evict(key);
+      cache.putIfAbsent(
+        key,
+        () => OneFrameImageStreamCompleter(solid(Colors.blue)),
+      );
+      await displayPlayerSurface(true);
+      expect((await color)?.toARGB32(), Colors.blue.toARGB32());
     },
   );
 

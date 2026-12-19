@@ -376,17 +376,16 @@ List<UnifiedLibraryItem> linkPhoneSongItemsOf(
 IconData linkSendToHostIcon(LinkClientApi client) =>
     client.server.isPhone ? Icons.send_to_mobile : Icons.computer;
 
-/// The app bar actions of a Library album: "Send to (desktop)" when [items]
-/// hold this phone's own songs and "Save to this phone" when they hold the
-/// paired desktop's, while that desktop is connected. Empty otherwise. Call
-/// it in a build: it watches the connection.
+/// Offer to send the phone's songs or save the desktop's songs. Watch the
+/// connection during build, but resolve the album only while connected.
 List<ContextMenuAction> linkTransferActions(
   BuildContext context,
   WidgetRef ref,
-  List<UnifiedLibraryItem> items,
+  List<UnifiedLibraryItem> Function() albumItems,
 ) {
   final client = ref.watch(linkPhoneClientProvider);
   if (client == null || !_watchConnected(ref)) return const [];
+  final items = albumItems();
   final phoneSongs = linkPhoneSongItemsOf(items);
   final desktopSongs = linkOfflineSongs([
     for (final item in items) ?item.localItem,

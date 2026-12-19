@@ -11,6 +11,8 @@ import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _external = AppSettings(playerMode: 'external');
@@ -189,11 +191,99 @@ void main() {
       );
 
       expect(find.text(l10n.lyricsKeepScreenOn), findsNothing);
+      expect(find.text(l10n.lyricsLockScreenPreference), findsNothing);
       expect(find.text(l10n.lyricsPlayerPreview), findsNothing);
       expect(find.text(l10n.lyricsRomanize), findsNothing);
       expect(find.text(l10n.lyricsAiTranslation), findsOneWidget);
       expect(find.text(l10n.optionsEmbedLyrics), findsOneWidget);
     });
+
+    for (final mornye in [false, true]) {
+      testWidgets(
+        'preferred lyrics follow the lock screen switch (Mornye: $mornye)',
+        (tester) async {
+          const page = LyricsSettingsPage();
+          await _pump(
+            tester,
+            page,
+            settings: const AppSettings(),
+            mornye: mornye,
+          );
+          final l10n = tester.element(find.byWidget(page)).l10n;
+          final master = find.text(l10n.lyricsLockScreen);
+          final row = find.text(l10n.lyricsLockScreenPreference);
+          final item = find.ancestor(
+            of: row,
+            matching: find.byType(SettingsItem),
+          );
+          final keep = find.text(l10n.lyricsLockScreenKeepTitle);
+          expect(
+            tester.getTopLeft(master).dy,
+            lessThan(tester.getTopLeft(row).dy),
+          );
+          expect(
+            tester.getTopLeft(row).dy,
+            lessThan(tester.getTopLeft(keep).dy),
+          );
+          expect(tester.widget<SettingsItem>(item).onTap, isNull);
+          expect(
+            tester.widget<SettingsItem>(item).subtitle,
+            contains(l10n.lyricsSettingNeedsSwitch(l10n.lyricsLockScreen)),
+          );
+          expect(
+            find.text(l10n.lyricsLockScreenNotification),
+            mornye ? findsNothing : findsOneWidget,
+          );
+          await tester.tap(master);
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<SettingsItem>(item).subtitle,
+            l10n.lyricsOriginal,
+          );
+          await tester.tap(row);
+          await tester.pumpAndSettle();
+          expect(
+            find.text(l10n.lyricsLockScreenPreferenceDescription),
+            findsOneWidget,
+          );
+          final options = tester.widgetList<AppSheetOption>(
+            find.byType(AppSheetOption),
+          );
+          expect(options.map((option) => option.selected), [
+            true,
+            false,
+            false,
+          ]);
+          expect(find.text(l10n.lyricsAiSectionTranslation), findsOneWidget);
+          await tester.tap(find.text(l10n.lyricsRomanization));
+          await tester.pumpAndSettle();
+          expect(
+            tester.widget<SettingsItem>(item).subtitle,
+            l10n.lyricsRomanization,
+          );
+          await tester.tap(master);
+          await tester.pumpAndSettle();
+          expect(tester.widget<SettingsItem>(item).onTap, isNull);
+          expect(
+            tester.widget<SettingsItem>(item).subtitle,
+            contains(l10n.lyricsRomanization),
+          );
+        },
+        variant: TargetPlatformVariant.only(
+          mornye ? TargetPlatform.iOS : TargetPlatform.android,
+        ),
+      );
+    }
+
+    testWidgets('desktop hides lock screen lyrics', (tester) async {
+      await _pump(
+        tester,
+        const LyricsSettingsPage(),
+        settings: const AppSettings(),
+      );
+      final l10n = tester.element(find.byType(LyricsSettingsPage)).l10n;
+      expect(find.text(l10n.lyricsLockScreenPreference), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.windows));
 
     testWidgets('the built-in player keeps its lyrics view settings', (
       tester,

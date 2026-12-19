@@ -8,6 +8,35 @@ import org.junit.Test
 
 class NativeFinalizationPolicyTest {
     @Test
+    fun downloadTagSelectionClearsOnlyExcludedTagsAndAliases() {
+        val fields = listOf(
+            "title" to "Song", "comment" to "Provider", "genre" to "Rock",
+            "organization" to "Publisher", "BARCODE" to "123", "track" to "0",
+        )
+        val defaults = NativeFinalizationPolicy.DownloadTagSelection(emptyList())
+        assertEquals(fields.dropLast(1), defaults.ffmpegFields(fields))
+        val tags = NativeFinalizationPolicy.DownloadTagSelection(listOf("title", "comment", "label", "upc"))
+        assertEquals(setOf("comment", "label", "upc"), tags.excluded)
+        assertEquals(
+            mapOf(
+                "title" to "Song", "genre" to "Rock", "comment" to "", "label" to "",
+                "organization" to "", "publisher" to "", "upc" to "", "barcode" to "",
+            ),
+            tags.ffmpegFields(fields).toMap(),
+        )
+    }
+
+    @Test
+    fun measuredDurationAllowsSmallDifferencesAndUnknownLengths() {
+        assertTrue(NativeFinalizationPolicy.durationMismatch(229, 190))
+        assertTrue(NativeFinalizationPolicy.durationMismatch(190, 229))
+        assertFalse(NativeFinalizationPolicy.durationMismatch(291, 288))
+        assertFalse(NativeFinalizationPolicy.durationMismatch(229, 219))
+        assertFalse(NativeFinalizationPolicy.durationMismatch(229, 0))
+        assertFalse(NativeFinalizationPolicy.durationMismatch(0, 229))
+    }
+
+    @Test
     fun metadataCoverUsesEnrichedResultBeforeTheOriginalThumbnail() {
         val fullSize = "https://example.test/cover/3000.jpg"
         val thumbnail = "https://example.test/cover/300.jpg"
@@ -33,6 +62,13 @@ class NativeFinalizationPolicyTest {
     @Test
     fun primaryArtistModeKeepsTheFirstCreditedArtist() {
         for ((input, expected) in listOf(
+            "Above & Beyond & Guest" to "Above & Beyond",
+            "Simon & Garfunkel" to "Simon & Garfunkel",
+            "Earth, Wind & Fire feat. Guest" to "Earth, Wind & Fire",
+            "Crosby, Stills, Nash & Young" to "Crosby, Stills, Nash & Young",
+            "Mumford & Sons, Guest" to "Mumford & Sons",
+            "Simon & Garfunkelish" to "Simon",
+            "R&B" to "R&B",
             "Calle 24, Chino Pacas" to "Calle 24",
             "Calle 24 & Chino Pacas" to "Calle 24",
             "Artist A; Artist B" to "Artist A",

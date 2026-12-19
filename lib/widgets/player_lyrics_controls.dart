@@ -1,5 +1,63 @@
+import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
+
+/// Tells [extent] how far the screen goes on under the top of the player's
+/// footer: the footer's height plus [below]. Mornye's lyrics run that far
+/// behind the footer while it is hidden.
+class PlayerFooterExtent extends SingleChildRenderObjectWidget {
+  const PlayerFooterExtent({
+    super.key,
+    required this.extent,
+    this.below = 0,
+    required Widget super.child,
+  });
+
+  final ValueNotifier<double> extent;
+
+  /// The room under the footer, down to the edge of the screen.
+  final double below;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderPlayerFooterExtent(extent, below);
+
+  @override
+  void updateRenderObject(BuildContext context, RenderObject renderObject) =>
+      (renderObject as _RenderPlayerFooterExtent)
+        ..extent = extent
+        ..below = below;
+}
+
+class _RenderPlayerFooterExtent extends RenderProxyBox {
+  _RenderPlayerFooterExtent(this.extent, this._below);
+
+  ValueNotifier<double> extent;
+  double _below;
+  bool _scheduled = false;
+
+  set below(double value) {
+    if (_below == value) return;
+    _below = value;
+    _report();
+  }
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    _report();
+  }
+
+  // Listeners lay themselves out again, which has to wait for this frame.
+  void _report() {
+    if (_scheduled || !hasSize || extent.value == size.height + _below) return;
+    _scheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _scheduled = false;
+      if (attached && hasSize) extent.value = size.height + _below;
+    });
+  }
+}
 
 /// Material's immersive lyrics: fades the controls and folds their height
 /// away, sliding them down, so the lyrics take the room they leave. The

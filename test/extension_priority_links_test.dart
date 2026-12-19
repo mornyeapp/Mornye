@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/extension_provider.dart';
@@ -53,6 +54,53 @@ void main() {
     ),
   ];
   for (final mornye in [false, true]) {
+    testWidgets('Search Provider keeps Auto selectable ($mornye)', (
+      tester,
+    ) async {
+      SharedPreferences.setMockInitialValues({});
+      tester.view.physicalSize = const Size(540, 1400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(
+              () => FixedSettingsNotifier(
+                const AppSettings(searchProvider: 'example.music'),
+              ),
+            ),
+            extensionProvider.overrideWith(
+              () => _Extensions(
+                extension.copyWith(
+                  searchBehavior: const SearchBehavior(
+                    enabled: true,
+                    primary: true,
+                  ),
+                ),
+              ),
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.dark) : ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ExtensionsPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(ExtensionsPage)),
+      );
+      await tester.tap(find.text('Search Provider'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Auto').hitTestable());
+      await tester.pumpAndSettle();
+      expect(container.read(settingsProvider).searchProvider, isNull);
+      expect(find.text('Auto (Example Music)'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
     for (final (enabled, download, metadata) in [
       (true, true, true),
       (false, true, true),

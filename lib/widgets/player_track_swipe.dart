@@ -317,6 +317,9 @@ class PlayerTrackSwipeTitles extends StatelessWidget {
         .dependOnInheritedWidgetOfExactType<_SwipeScope>()
         ?.state;
     if (state == null) return builder(current);
+    // Folding the navigation bar changes the available width on each frame.
+    // The title and artist marquees already handle viewport changes in layout.
+    final title = ClipRect(child: builder(current));
     return PlayerTrackSwipeRegion(
       child: LayoutBuilder(
         builder: (context, constraints) {
@@ -328,7 +331,7 @@ class PlayerTrackSwipeTitles extends StatelessWidget {
           return ClipRect(
             child: AnimatedBuilder(
               animation: state._offset,
-              child: ClipRect(child: builder(current)),
+              child: title,
               builder: (context, child) {
                 final offset = state._offset.value;
                 final next = state._neighbor(offset);

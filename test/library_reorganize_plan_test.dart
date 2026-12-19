@@ -17,6 +17,7 @@ import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/library_reorganizer.dart';
+import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -223,7 +224,7 @@ void main() {
     return file.writeAsString('audio');
   }
 
-  Future<DownloadQueueNotifier> queueWith(AppSettings settings) async {
+  ProviderContainer containerWith(AppSettings settings) {
     final container = ProviderContainer(
       overrides: [
         settingsProvider.overrideWith(() => FixedSettingsNotifier(settings)),
@@ -233,8 +234,44 @@ void main() {
     addTearDown(container.dispose);
     final queue = container.read(downloadQueueProvider.notifier);
     addTearDown(queue.flushQueuePersistence);
-    return queue;
+    return container;
   }
+
+  Future<DownloadQueueNotifier> queueWith(AppSettings settings) async =>
+      containerWith(settings).read(downloadQueueProvider.notifier);
+
+  test(
+    'incoming Link transfers use the receiver folder and filename rules',
+    () async {
+      final source = await write('received/phone-id.flac');
+      final item = DownloadHistoryItem(
+        id: 'link-song',
+        trackName: 'Song',
+        artistName: 'Artist',
+        albumName: 'Album',
+        trackNumber: 7,
+        filePath: source.path,
+        service: 'Mornye Link',
+        downloadedAt: DateTime(2026),
+      );
+      for (final organized in [false, true]) {
+        final settings = AppSettings(
+          downloadDirectory: root.path,
+          folderOrganization: organized ? 'artist_album' : 'none',
+          filenameFormat: '{track:02} {title}',
+        );
+        final downloads = containerWith(
+          settings,
+        ).read(linkTransferDownloadsProvider);
+        final saved = await downloads.store(item);
+        final dir = organized
+            ? p.join(root.path, 'Artist', 'Album')
+            : root.path;
+        expect(saved.filePath, p.join(dir, '07 Song.flac'));
+        expect(await File(saved.filePath).readAsString(), 'audio');
+      }
+    },
+  );
 
   test(
     'reorganization rejects overlapping runs and releases the queue gate',

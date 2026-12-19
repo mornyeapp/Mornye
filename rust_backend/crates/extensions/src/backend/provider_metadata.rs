@@ -35,6 +35,9 @@ impl Backend {
             ],
         );
         result.insert("extension_id".into(), id.into());
+        if value["type"] == "podcast_episode" {
+            result.extend(strings(&value, &["episode_url", "episode_date"]));
+        }
         if let Some(value) = value.get("track").filter(|value| !value.is_null()) {
             result.insert("track".into(), track(value, "", 0));
         }

@@ -228,6 +228,13 @@ void main() {
       container.read(settingsProvider.notifier).setGaplessPlayback(true);
       container.read(settingsProvider.notifier).setAutoMix(true);
       await tester.pumpAndSettle();
+      // Albums played straight through still join gapless.
+      expect(item().enabled, isTrue);
+      expect(item().value, isTrue);
+      expect(item().subtitle, contains('an album that plays straight through'));
+
+      container.read(settingsProvider.notifier).setAutoMixAlbumsStraight(false);
+      await tester.pumpAndSettle();
       expect(item().enabled, isFalse);
       expect(item().value, isFalse);
       expect(tester.takeException(), isNull);

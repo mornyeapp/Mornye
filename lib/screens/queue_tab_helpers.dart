@@ -88,10 +88,8 @@ class _FilterContentData {
       filteredGroupedAlbums.length + filteredGroupedLocalAlbums.length;
 }
 
-class _QueueLibraryPageRequest
-    implements QueueLibraryPageKey<_QueueLibraryPageRequest> {
+class _QueueLibraryPageRequest implements QueueLibraryPageKey {
   final String filterMode;
-  @override
   final int limit;
   @override
   final int offset;
@@ -101,6 +99,7 @@ class _QueueLibraryPageRequest
   final String? filterFormat;
   final String? filterMetadata;
   final String sortMode;
+  final String favoriteKeysJson;
   final bool localLibraryEnabled;
   final QueueLibraryDbCursor? cursor;
 
@@ -114,6 +113,7 @@ class _QueueLibraryPageRequest
     required this.filterFormat,
     required this.filterMetadata,
     required this.sortMode,
+    required this.favoriteKeysJson,
     required this.localLibraryEnabled,
     this.cursor,
   });
@@ -124,11 +124,13 @@ class _QueueLibraryPageRequest
     offset: offset,
     filterMode: filterMode,
     searchQuery: searchQuery,
-    source: filterSource,
+    source: LibrarySource.kind(filterSource),
+    sourceId: LibrarySource.folderId(filterSource),
     quality: filterQuality,
     format: filterFormat,
     metadata: filterMetadata,
     sortMode: sortMode,
+    favoriteKeysJson: favoriteKeysJson,
     includeLocal: localLibraryEnabled,
     cursor: cursor,
   );
@@ -136,7 +138,7 @@ class _QueueLibraryPageRequest
   bool get allowsInMemoryHistoryFallback =>
       offset == 0 &&
       searchQuery.trim().isEmpty &&
-      filterSource != 'local' &&
+      LibrarySource.kind(filterSource) != LibrarySource.local &&
       filterQuality == null &&
       filterFormat == null &&
       filterMetadata == null &&
@@ -146,47 +148,31 @@ class _QueueLibraryPageRequest
           filterMode == 'singles');
 
   @override
-  bool hasSamePageScope(_QueueLibraryPageRequest other) =>
-      filterMode == other.filterMode &&
-      limit == other.limit &&
-      searchQuery == other.searchQuery &&
-      filterSource == other.filterSource &&
-      filterQuality == other.filterQuality &&
-      filterFormat == other.filterFormat &&
-      filterMetadata == other.filterMetadata &&
-      sortMode == other.sortMode &&
-      localLibraryEnabled == other.localLibraryEnabled;
+  QueueLibraryPageScope get pageScope => (
+    filterMode: filterMode,
+    filters: (
+      limit,
+      searchQuery,
+      filterSource,
+      filterQuality,
+      filterFormat,
+      filterMetadata,
+      sortMode,
+      favoriteKeysJson,
+      localLibraryEnabled,
+    ),
+  );
 
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
       other is _QueueLibraryPageRequest &&
-          filterMode == other.filterMode &&
-          limit == other.limit &&
           offset == other.offset &&
-          searchQuery == other.searchQuery &&
-          filterSource == other.filterSource &&
-          filterQuality == other.filterQuality &&
-          filterFormat == other.filterFormat &&
-          filterMetadata == other.filterMetadata &&
-          sortMode == other.sortMode &&
-          localLibraryEnabled == other.localLibraryEnabled &&
+          pageScope == other.pageScope &&
           cursor == other.cursor;
 
   @override
-  int get hashCode => Object.hash(
-    filterMode,
-    limit,
-    offset,
-    searchQuery,
-    filterSource,
-    filterQuality,
-    filterFormat,
-    filterMetadata,
-    sortMode,
-    localLibraryEnabled,
-    cursor,
-  );
+  int get hashCode => Object.hash(pageScope, offset, cursor);
 }
 
 class _QueueLibraryPageData implements QueueLibraryPageContent {
@@ -445,17 +431,11 @@ Future<_QueueLibraryPageData> _readQueueLibraryPage(
   final historyItems = <DownloadHistoryItem>[];
   final localItems = <LocalLibraryItem>[];
   for (final row in rows) {
-    final source = row['source'] as String? ?? '';
-    final itemJson = Map<String, dynamic>.from(row['item'] as Map);
-    if (source == 'local') {
-      final item = LocalLibraryItem.fromJson(itemJson);
-      localItems.add(item);
-      items.add(UnifiedLibraryItem.fromLocalLibrary(item));
-    } else if (source == 'downloaded') {
-      final item = DownloadHistoryItem.fromJson(itemJson);
-      historyItems.add(item);
-      items.add(UnifiedLibraryItem.fromDownloadHistory(item));
-    }
+    final item = UnifiedLibraryItem.fromQueueRow(row);
+    if (item == null) continue;
+    items.add(item);
+    if (item.localItem case final local?) localItems.add(local);
+    if (item.historyItem case final history?) historyItems.add(history);
   }
   return _QueueLibraryPageData(
     items: items,

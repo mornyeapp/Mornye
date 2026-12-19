@@ -99,6 +99,46 @@ Widget _app(
 );
 
 void main() {
+  testWidgets('a collection end uses the latest data and stays mounted', (
+    tester,
+  ) async {
+    final controller = ScrollController(initialScrollOffset: 2100);
+    addTearDown(controller.dispose);
+    final builds = <String>[];
+    Widget page(String collection, String value) => Directionality(
+      textDirection: TextDirection.ltr,
+      child: CustomScrollView(
+        controller: controller,
+        slivers: [
+          const SliverToBoxAdapter(child: SizedBox(height: 2000)),
+          CollectionEndSliver(
+            key: ValueKey(collection),
+            builder: (_) {
+              builds.add(value);
+              return const [SliverToBoxAdapter(child: SizedBox(height: 900))];
+            },
+          ),
+        ],
+      ),
+    );
+    // A restored offset can already be inside this section.
+    await tester.pumpWidget(page('first', 'restored'));
+    expect(controller.offset, 2100);
+    controller.jumpTo(0);
+    await tester.pump();
+    controller.jumpTo(1900);
+    await tester.pump();
+    expect(builds, ['restored']);
+    controller.jumpTo(0);
+    await tester.pump();
+    await tester.pumpWidget(page('second', 'old'));
+    await tester.pumpWidget(page('second', 'updated'));
+    expect(builds, ['restored']);
+    controller.jumpTo(1900);
+    await tester.pump();
+    expect(builds, ['restored', 'updated']);
+  });
+
   for (final desktop in [false, true]) {
     for (final mornye in [false, true]) {
       testWidgets(

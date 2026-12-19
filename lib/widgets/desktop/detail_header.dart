@@ -78,6 +78,7 @@ TextStyle desktopDetailSubtitleStyle(BuildContext context) {
 List<Widget> desktopDetailHeaderSlivers(
   BuildContext context, {
   required String title,
+  Widget? titlePlaceholder,
   required Widget Function(BuildContext context, double size)? artwork,
   String? paletteSource,
   bool circularArtwork = false,
@@ -134,26 +135,27 @@ List<Widget> desktopDetailHeaderSlivers(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
-        Text(
-          title,
-          maxLines: 3,
-          overflow: TextOverflow.ellipsis,
-          // Measured: the title and artist are 26pt with capitals 18.5pt
-          // tall, one line apart, the details' baseline 22 under the artist.
-          style: mornye
-              ? Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontSize: compact != null ? 22 : 26,
-                  fontWeight: FontWeight.w700,
-                  height: 1.2,
-                )
-              // The text theme keeps the app's on-surface color, so the
-              // title reads the header scheme directly.
-              : Theme.of(context).textTheme.headlineMedium?.copyWith(
-                  color: Theme.of(context).colorScheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                ),
-        ),
+        titlePlaceholder ??
+            Text(
+              title,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              // Measured: the title and artist are 26pt with capitals 18.5pt
+              // tall, one line apart, the details' baseline 22 under the artist.
+              style: mornye
+                  ? Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontSize: compact != null ? 22 : 26,
+                      fontWeight: FontWeight.w700,
+                      height: 1.2,
+                    )
+                  // The text theme keeps the app's on-surface color, so the
+                  // title reads the header scheme directly.
+                  : Theme.of(context).textTheme.headlineMedium?.copyWith(
+                      color: Theme.of(context).colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+            ),
         if (subtitle != null) ...[
           SizedBox(height: compact != null ? 2 : (mornye ? 0 : 2)),
           subtitle,

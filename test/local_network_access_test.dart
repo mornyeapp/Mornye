@@ -101,6 +101,19 @@ void main() {
     expect(requests, 0);
   });
 
+  test('hasAccess checks without ever requesting', () async {
+    final access = LocalNetworkAccess(
+      isAndroid: true,
+      lookup: (_) async => [InternetAddress('8.8.8.8')],
+    );
+    expect(await access.hasAccess(Uri.parse('https://192.168.1.2/')), isFalse);
+    expect(await access.hasAccess(Uri.parse('https://nas.local/')), isFalse);
+    expect(await access.hasAccess(Uri.parse('https://example.test/')), isTrue);
+    granted = true;
+    expect(await access.hasAccess(Uri.parse('https://192.168.1.2/')), isTrue);
+    expect(requests, 0);
+  });
+
   test('isGranted reports the Android grant without requesting', () async {
     final access = LocalNetworkAccess(isAndroid: true);
     expect(await access.isGranted(), isFalse);

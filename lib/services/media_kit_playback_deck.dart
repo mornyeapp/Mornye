@@ -812,6 +812,26 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
     }
   }
 
+  /// Waits until libmpv has closed its audio output after [stop], which it
+  /// does once idle, so another engine can open a device this deck held in
+  /// exclusive mode. False when the output was still open after [timeout].
+  Future<bool> outputClosed({
+    Duration timeout = const Duration(seconds: 2),
+  }) async {
+    final watch = Stopwatch()..start();
+    try {
+      while (!_disposed &&
+          (await _engine.getProperty('current-ao')).isNotEmpty) {
+        if (watch.elapsed >= timeout) return false;
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+      return true;
+    } catch (error) {
+      _log.w('Waiting for the audio output to close: $error');
+      return false;
+    }
+  }
+
   @override
   void startPositionUpdates(Duration interval, {bool Function()? wanted}) {
     _positionInterval = interval;
@@ -1355,6 +1375,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
       _setPitchFailed(pitchFailed);
       await _applyTempo(tempo);
       await _applyChainGain(chain);
+      reportAppliedEqualizer(playerId, settings);
       reportEqualizerError(playerId, _missingFeatures(settings));
     } catch (error) {
       _appliedSpec = null;
@@ -1371,6 +1392,7 @@ class MediaKitPlaybackDeck implements PlaybackDeck, QueuedPlaybackDeck {
   Future<void> dispose() async {
     if (_disposed) return;
     playbackEqualizer.removeListener(_equalizerChanged);
+    reportAppliedEqualizer(playerId, null);
     playbackSpeed.removeListener(_equalizerChanged);
     playbackPitch.removeListener(_equalizerChanged);
     playbackOutputVolume.removeListener(_outputVolumeChanged);

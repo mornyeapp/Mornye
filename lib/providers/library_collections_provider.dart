@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show compute, mapEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:path/path.dart' as p;
 import 'package:sqflite/sqflite.dart' show Transaction;
@@ -13,6 +14,8 @@ import 'package:mornye/services/autoplay_personalization.dart'
 import 'package:mornye/services/library_collections_database.dart';
 import 'package:mornye/services/external_playlist_store.dart';
 import 'package:mornye/services/library_collections_hydration.dart';
+import 'package:mornye/services/library_database.dart';
+import 'package:mornye/services/playlist_sources.dart';
 import 'package:mornye/services/collection_track_batch.dart';
 import 'package:mornye/services/playlist_cover_store.dart';
 import 'package:mornye/utils/logger.dart';
@@ -22,6 +25,61 @@ export 'package:mornye/models/library_collections.dart';
 part 'library_collections_external.dart';
 
 final _log = AppLogger('LibraryCollections');
+
+typedef _FolderChange = ({
+  String id,
+  String? source,
+  LibraryFolder folder,
+  Map<String, String> previous,
+});
+
+/// Match paths off the UI thread. An unchanged folder needs no tag reads.
+List<_FolderChange> _changedFolders(
+  (
+    List<Map<String, Object?>>,
+    List<LibraryFilePathRow>,
+    List<LocalLibrarySource>,
+  )
+  input,
+) {
+  final (bindings, rows, sources) = input;
+  final changes = <_FolderChange>[];
+  for (final binding in bindings) {
+    final path = binding['path'] as String;
+    final source = binding['source_id'] as String?;
+    // A directory browsed above several roots must not lose songs just
+    // because one drive is disconnected or hidden from the Library.
+    final roots = sources.where(
+      (item) => source != null
+          ? item.id == source
+          : p.equals(item.path, path) ||
+                p.isWithin(path, item.path) ||
+                p.isWithin(item.path, path),
+    );
+    if (roots.isEmpty ||
+        roots.any(
+          (root) =>
+              !root.enabled || !root.available || root.lastScanError != null,
+        )) {
+      continue;
+    }
+    final folder = folderTreeOfRows(path, rows, sourceId: source);
+    final previous = Map<String, String>.from(
+      jsonDecode(binding['members'] as String) as Map<String, dynamic>,
+    );
+    if (previous.length == folder.ids.length &&
+        previous.values.toSet().containsAll(folder.ids)) {
+      continue;
+    }
+    changes.add((
+      id: binding['playlist_id'] as String,
+      source: source,
+      folder: folder,
+      previous: previous,
+    ));
+  }
+  return changes;
+}
 
 class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
   LibraryCollectionsNotifier({LibraryCollectionsDatabase? database})
@@ -455,6 +513,98 @@ class LibraryCollectionsNotifier extends Notifier<LibraryCollectionsState> {
     state = state.copyWith(playlists: [playlist, ...state.playlists]);
     _invalidatePlaylistPickerSummaries();
     return id;
+  });
+
+  Future<int> linkPlaylistFolder(
+    String id,
+    LibraryFolder folder,
+    List<Track> tracks,
+  ) => _syncFolder(id, folder.sourceId, folder.path, const {}, tracks);
+
+  Future<void> refreshPlaylistFolders(
+    String sourceId,
+    LibraryDatabase library,
+  ) async {
+    final bindings = await _db.playlistFolders(sourceId);
+    if (bindings.isEmpty || !ref.mounted) return;
+    final changes = await compute(_changedFolders, (
+      bindings,
+      await library.getFilePathRows(),
+      await library.getSources(),
+    ));
+    for (final change in changes) {
+      if (!ref.mounted) return;
+      final folder = change.folder;
+      final tracks = await libraryFolderTreeTracks(folder, library);
+      if (!ref.mounted || tracks.length != folder.ids.length) continue;
+      await _syncFolder(
+        change.id,
+        change.source,
+        folder.path,
+        change.previous,
+        tracks,
+      );
+    }
+  }
+
+  Future<int> _syncFolder(
+    String id,
+    String? sourceId,
+    String path,
+    Map<String, String> previous,
+    List<Track> tracks,
+  ) => _mutate(() async {
+    final playlist = state.playlistById(id);
+    if (playlist == null) return 0;
+    final members = <String, String>{};
+    for (final track in tracks) {
+      members.putIfAbsent(trackCollectionKey(track), () => track.id);
+    }
+    if (previous.isNotEmpty && mapEquals(previous, members)) return 0;
+    await ensurePlaylistLoaded(id);
+    if (!ref.mounted) return 0;
+    final current = state.playlistById(id)!;
+    final removed = {
+      for (final entry in current.tracks)
+        if (previous[entry.key] == entry.track.id &&
+            members[entry.key] != entry.track.id)
+          entry.key,
+    };
+    // Keep manual additions, removals and custom ordering across scans.
+    final now = DateTime.now();
+    final batch = await prepareCollectionTrackBatch(
+      tracks: tracks.where((track) {
+        final key = trackCollectionKey(track);
+        return previous[key] != members[key];
+      }),
+      existingKeys: current.trackKeys.difference(removed),
+      addedAt: now,
+      useNative: false,
+    );
+    await _db.applyPlaylistFolder(
+      playlistId: id,
+      sourceId: sourceId,
+      path: path,
+      members: members,
+      removed: removed.toList(),
+      added: batch.rows,
+      updatedAt: now.toIso8601String(),
+    );
+    if (removed.isNotEmpty || batch.entries.isNotEmpty) {
+      _replacePlaylistById(
+        id,
+        (playlist) => playlist.copyWith(
+          updatedAt: now,
+          tracks: [
+            for (final entry in playlist.tracks)
+              if (!removed.contains(entry.key)) entry,
+            ...batch.entries,
+          ],
+        ),
+      );
+      _invalidatePlaylistPickerSummaries();
+    }
+    return batch.entries.length;
   });
 
   Future<void> renamePlaylist(String playlistId, String newName) =>
@@ -1016,6 +1166,14 @@ final libraryCollectionsProvider =
     NotifierProvider<LibraryCollectionsNotifier, LibraryCollectionsState>(
       LibraryCollectionsNotifier.new,
     );
+
+/// Encode once per change while a Songs list is ordered by its stars.
+final libraryFavoriteSortKeysProvider = Provider.autoDispose<String>((ref) {
+  final keys = ref.watch(
+    libraryCollectionsProvider.select((s) => s.lovedKeysView),
+  );
+  return jsonEncode(keys.toList(growable: false));
+});
 
 final libraryPlaylistPickerSummariesProvider = FutureProvider.autoDispose
     .family<List<PlaylistPickerSummary>, PlaylistPickerSummaryRequest>((

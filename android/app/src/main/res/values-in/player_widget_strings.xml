@@ -10,7 +10,16 @@
     <string name="player_widget_light">Terang</string>
     <string name="player_widget_dark">Gelap</string>
     <string name="player_widget_show_artist">Tampilkan nama artis</string>
+    <string name="player_widget_transparency">Transparansi</string>
     <string name="player_widget_save">Simpan widget</string>
     <string name="player_widget_customize">Pilih tampilan widget ini di layar utama.</string>
     <string name="player_widget_style">Gaya</string>
+    <string name="player_widget_shuffle_on">Acak hidup</string>
+    <string name="player_widget_shuffle_off">Putar berurutan</string>
+    <string name="player_widget_repeat_off">Ulangi mati</string>
+    <string name="player_widget_repeat_all">Ulangi semua</string>
+    <string name="player_widget_repeat_one">Ulangi ini</string>
+    <string name="player_widget_favorite">Tambah ke Disukai</string>
+    <string name="player_widget_unfavorite">Hapus dari Disukai</string>
+    <string name="player_widget_up_next">Selanjutnya: %1$s</string>
 </resources>

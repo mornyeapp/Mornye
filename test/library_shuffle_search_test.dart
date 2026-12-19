@@ -367,7 +367,8 @@ void main() {
           librarySongListProvider.overrideWith((ref, request) async {
             lists.add(request);
             return [
-              for (final id in ['a', 'b', 'c', 'd']) song(id),
+              for (final id in ['a', 'b', 'c', 'd'])
+                libraryPlaybackSong(song(id)),
             ];
           }),
         ],

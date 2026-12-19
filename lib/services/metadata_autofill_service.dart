@@ -303,33 +303,8 @@ class MetadataAutofillService {
   static bool lyricsOnly(Set<String> fields) =>
       fields.length == 1 && fields.contains('lyrics');
 
-  List<Extension> lyricsProviders(ExtensionState state) =>
-      [
-        for (final extension in state.extensions)
-          if (extension.enabled && extension.hasLyricsProvider) extension,
-      ]..sort(
-        (a, b) =>
-            a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
-      );
-
-  List<Extension> orderedProviders(ExtensionState state) {
-    final providersById = <String, Extension>{
-      for (final extension in state.extensions)
-        if (extension.enabled && extension.hasMetadataProvider)
-          extension.id: extension,
-    };
-    final ordered = <Extension>[];
-    for (final id in state.metadataProviderPriority) {
-      final extension = providersById.remove(id);
-      if (extension != null) ordered.add(extension);
-    }
-    final remaining = providersById.values.toList()
-      ..sort(
-        (a, b) =>
-            a.displayName.toLowerCase().compareTo(b.displayName.toLowerCase()),
-      );
-    return [...ordered, ...remaining];
-  }
+  List<Extension> orderedProviders(ExtensionState state) =>
+      state.metadataProviders();
 
   String normalizeText(String value) {
     final collapsed = value

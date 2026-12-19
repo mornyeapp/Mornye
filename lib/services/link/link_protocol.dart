@@ -53,6 +53,16 @@ final _fileId = RegExp(r'^[0-9a-f]{32}$');
 /// Whether [value] is a [TrackRef.fileId]: 32 lowercase hex characters.
 bool isLinkFileId(String? value) => value != null && _fileId.hasMatch(value);
 
+/// The extension of the smaller copy a phone sends instead of a lossless
+/// song; the phone never converts a song with this extension.
+const linkUploadCopyExtension = 'mp4';
+
+/// Whether the received [file] (`<fileId>.<ext>`) is a smaller copy of the
+/// song named [name], rather than the song itself.
+bool isLinkUploadCopy(String file, String name) =>
+    file.endsWith('.$linkUploadCopyExtension') &&
+    !name.endsWith('.$linkUploadCopyExtension');
+
 /// A normalized HTTPS origin entered by the person or suggested by a host.
 /// Public Link endpoints deliberately accept no path, query or fragment.
 String? linkPublicUrl(Object? value) {
@@ -192,7 +202,8 @@ abstract final class LinkMessageTypes {
   static const lyricsTranslationRequest = 'lyrics.translation.request';
 
   /// Desktop to phone: send the song `{"name"}` (`<fileId>.<suffix>` of a
-  /// [LinkPhoneSong]) to `PUT <linkFilesPath>`.
+  /// [LinkPhoneSong]) to `PUT <linkFilesPath>`, or keep `held`, its copy,
+  /// which a phone still sending copies answers with `"held": true`.
   static const filesRequest = 'files.request';
 
   /// Desktop to phone: read embedded lyrics of a catalog song by

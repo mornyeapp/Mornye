@@ -146,6 +146,50 @@ pub fn embed_flac_metadata(
     cover: Option<&[u8]>,
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<(), String> {
+    embed_flac(
+        source,
+        output,
+        fields,
+        FlacEmbed::Enrich(artist_tag_mode),
+        cover,
+        check,
+    )
+}
+
+/// New downloads can explicitly clear provider tags. Re-enrichment of an
+/// existing file must preserve its values when a lookup returns empty text.
+pub fn embed_flac_download(
+    source: &mut (impl Read + Seek),
+    output: &mut impl Write,
+    fields: &Fields,
+    artist_tag_mode: &str,
+    cover: Option<&[u8]>,
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<(), String> {
+    embed_flac(
+        source,
+        output,
+        fields,
+        FlacEmbed::Download(artist_tag_mode),
+        cover,
+        check,
+    )
+}
+
+#[derive(Clone, Copy)]
+enum FlacEmbed<'a> {
+    Enrich(&'a str),
+    Download(&'a str),
+}
+
+fn embed_flac(
+    source: &mut (impl Read + Seek),
+    output: &mut impl Write,
+    fields: &Fields,
+    mode: FlacEmbed<'_>,
+    cover: Option<&[u8]>,
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<(), String> {
     check()?;
     validate_fields(fields)?;
     let mut source = BufReader::new(CheckedReader {
@@ -157,7 +201,7 @@ pub fn embed_flac_metadata(
         &mut source,
         fields,
         cover.filter(|data| !data.is_empty()),
-        Some(artist_tag_mode),
+        Some(mode),
         check,
     )?;
     write_sections(&mut source, output, vec![section], check)
@@ -304,7 +348,7 @@ fn flac_header(
     source: &mut (impl Read + Seek),
     fields: &Fields,
     cover: Option<&[u8]>,
-    embed_mode: Option<&str>,
+    embed_mode: Option<FlacEmbed<'_>>,
     check: &dyn Fn() -> Result<(), String>,
 ) -> Result<Section, String> {
     let start = super::containers::flac_start(source)?;
@@ -346,7 +390,26 @@ fn flac_header(
     } else {
         (b"Mornye".to_vec(), Vec::new())
     };
-    if let Some(mode) = embed_mode {
+    if let Some(embedding) = embed_mode {
+        if matches!(embedding, FlacEmbed::Download(_)) {
+            for (key, aliases) in [
+                ("COMMENT", &["DESCRIPTION"][..]),
+                ("GENRE", &[][..]),
+                ("COMPOSER", &[][..]),
+                ("ORGANIZATION", &["LABEL", "PUBLISHER"][..]),
+                ("COPYRIGHT", &[][..]),
+                ("ISRC", &[][..]),
+                ("BARCODE", &["UPC"][..]),
+            ] {
+                if fields.get(key).is_some_and(String::is_empty) {
+                    set_comment(&mut comments, key, "");
+                    for alias in aliases {
+                        set_comment(&mut comments, alias, "");
+                    }
+                }
+            }
+        }
+        let (FlacEmbed::Enrich(mode) | FlacEmbed::Download(mode)) = embedding;
         for (key, value) in fields.iter().filter(|(_, value)| !value.is_empty()) {
             if key.ends_with("_separator") {
                 continue;
@@ -500,6 +563,15 @@ fn get_comment(comments: &[Vec<u8>], key: &str) -> String {
 }
 
 fn edit_comments(comments: &mut Vec<Vec<u8>>, fields: &Fields) {
+    // Drop FFmpeg's alias when replacing a legacy comment. Keep a distinct
+    // description if the file already carries both tags.
+    if let Some(value) = fields.get("comment") {
+        let previous = get_comment(comments, "COMMENT");
+        let description = get_comment(comments, "DESCRIPTION");
+        if previous.trim().is_empty() || previous == description || *value == description {
+            set_comment(comments, "DESCRIPTION", "");
+        }
+    }
     for (field, key) in [
         ("title", "TITLE"),
         ("album", "ALBUM"),

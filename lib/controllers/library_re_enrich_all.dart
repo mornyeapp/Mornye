@@ -3,7 +3,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/unified_library_item.dart';
-import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/library_database.dart';
@@ -34,16 +33,7 @@ Future<List<UnifiedLibraryItem>> loadReEnrichableLibraryItems({
       ),
     );
     for (final row in page.rows) {
-      final json = Map<String, dynamic>.from(row['item'] as Map);
-      final item = switch (row['source']) {
-        'local' => UnifiedLibraryItem.fromLocalLibrary(
-          LocalLibraryItem.fromJson(json),
-        ),
-        'downloaded' => UnifiedLibraryItem.fromDownloadHistory(
-          DownloadHistoryItem.fromJson(json),
-        ),
-        _ => null,
-      };
+      final item = UnifiedLibraryItem.fromQueueRow(row);
       if (item == null || !isReEnrichableLibraryPath(item.filePath)) continue;
       if (seen.add(item.id)) items.add(item);
     }

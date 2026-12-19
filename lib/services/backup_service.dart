@@ -23,6 +23,16 @@ import 'package:mornye/utils/native_platform_name.dart';
 typedef BackupHistoryPageLoader =
     Future<List<Map<String, dynamic>>> Function(int limit, int offset);
 
+/// How a restore treats the download history already on this device. The
+/// names are the native import job's modes.
+enum HistoryRestoreMode {
+  /// Keeps current downloads; backup entries replace those with their id.
+  merge,
+
+  /// Clears current downloads first.
+  replace,
+}
+
 Future<void> _writeBackupMetadataInBackground(
   String path,
   Map<String, dynamic> metadata,
@@ -423,8 +433,14 @@ class BackupService {
 
   /// Called inside the history notifier's write queue. Native work uses a
   /// private database; the live SQLite owner publishes the complete result.
-  static Future<void> restoreHistory(BackupBundle bundle) async {
+  /// [mode] merge keeps current downloads; backup entries replace same ids.
+  static Future<void> restoreHistory(
+    BackupBundle bundle, {
+    HistoryRestoreMode mode = HistoryRestoreMode.merge,
+  }) async {
     if (!bundle.hasHistory) return;
+    // Another device's document URIs only match local files, so this path
+    // always merges.
     if (!Platform.isAndroid &&
         await bundle.streamHistory().any(
           (item) => isContentUri(item['filePath'] as String?),
@@ -436,11 +452,13 @@ class BackupService {
     final database = await HistoryDatabase.instance.database;
     if (PlatformBridge.supportsCoreBackend &&
         bundle._historyNdjsonPath != null) {
-      await restoreNativeHistory(database, bundle);
+      await restoreNativeHistory(database, bundle, mode: mode);
       return;
     }
     // Desktop and legacy in-memory callers retain the established codec.
-    await HistoryDatabase.instance.clearAll();
+    if (mode == HistoryRestoreMode.replace) {
+      await HistoryDatabase.instance.clearAll();
+    }
     var batch = <Map<String, dynamic>>[];
     await for (final item in bundle.streamHistory()) {
       batch.add(item);
@@ -584,18 +602,20 @@ class BackupService {
   @visibleForTesting
   static Future<void> restoreNativeHistory(
     Database database,
-    BackupBundle bundle,
-  ) async {
+    BackupBundle bundle, {
+    HistoryRestoreMode mode = HistoryRestoreMode.merge,
+  }) async {
     final staging = await Directory.systemTemp.createTemp('history-restore-');
     var detached = true;
     try {
       final snapshotPath = p.join(staging.path, 'history.db');
+      // A merge starts from the current rows; the snapshot is published whole.
       await createNativeSqliteSnapshot(
         database,
         snapshotPath,
         tables: const ['history', 'history_path_keys'],
         version: HistoryDatabase.schemaVersion,
-        copyRows: false,
+        copyRows: mode == HistoryRestoreMode.merge,
       );
       final result = await PlatformBridge.runNativeDataJob({
         'operation': 'backup_history_import',
@@ -604,7 +624,7 @@ class BackupService {
         if (bundle._historyCount != null)
           'expected_count': bundle._historyCount,
         'platform': nativePlatformName(),
-        'mode': 'replace',
+        'mode': mode.name,
       });
       if (result['committed'] != true) {
         throw const FormatException('Incomplete native history restore');

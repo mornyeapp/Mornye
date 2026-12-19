@@ -108,10 +108,16 @@ cover caches. Playback and Lyrics share in-flight reads and cache results for
 five minutes. Large HTTP files require server byte-range support; a tag read
 failure leaves playback available with filename/folder artwork fallbacks.
 
-An SMB connection keeps up to three logons while it is read: the first serves
-folder listings and file details, and two more, opened after it succeeds, serve
-file reads, so two files stream side by side. A server that refuses the extra
-logons is read over the first alone.
+Playback uses its own SMB session or up to two WebDAV connections per server
+account. Scans and analysis cannot use those connections or evict playback
+URLs. Analysis and metadata edits stream the original file directly to a
+temporary file, skipping the playback proxy.
+
+Background SMB reads keep up to three logons. One serves folder listings and
+file details, and two more open after it succeeds for parallel file reads. If
+the NAS reports that it is busy when opening a second session, playback and
+background work share the available session until it closes. Long transfers
+start with 64 KiB and adjust the read size up to 1 MiB as the server responds.
 
 Library songs can be saved for offline playback from their song menu, selection
 toolbar, album, playlist or folder. This copies the original audio file into the

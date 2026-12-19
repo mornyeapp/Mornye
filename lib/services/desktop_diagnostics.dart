@@ -1,7 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
-import 'dart:ui' show AppExitResponse;
+import 'dart:ui' show AppExitResponse, FrameTiming;
 
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
@@ -62,6 +62,7 @@ class DesktopDiagnostics {
   /// error to explain an unclean exit.
   static const runtimeErrorExitWindow = Duration(seconds: 10);
   static const _panicTailBytes = 16 * 1024;
+  static final _frameLog = AppLogger('DesktopFrames');
 
   final Directory directory;
   final int maxLogBytes;
@@ -71,6 +72,7 @@ class DesktopDiagnostics {
   RandomAccessFile? _log;
   int _logBytes = 0;
   DateTime? _sessionStart;
+  String? _pendingReportId;
   AppLifecycleListener? _lifecycle;
   Timer? _markerRestore;
 
@@ -119,6 +121,7 @@ class DesktopDiagnostics {
           return AppExitResponse.exit;
         },
       );
+      WidgetsBinding.instance.addTimingsCallback(_recordFrameTimings);
       return _instance = diagnostics;
     } catch (error) {
       debugPrint('Desktop diagnostics unavailable: $error');
@@ -128,6 +131,33 @@ class DesktopDiagnostics {
 
   static String _deviceDescription() =>
       '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
+
+  static void _recordFrameTimings(List<FrameTiming> timings) {
+    if (!LogBuffer.loggingEnabled ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) {
+      return;
+    }
+    final message = slowFrameSummary(timings);
+    if (message != null) _frameLog.w(message);
+  }
+
+  /// At most one line per batch. Idle time between frames is irrelevant.
+  @visibleForTesting
+  static String? slowFrameSummary(List<FrameTiming> timings) {
+    FrameTiming? worst;
+    for (final frame in timings) {
+      final span = frame.totalSpan;
+      if (span >= const Duration(seconds: 1) &&
+          (worst == null || span > worst.totalSpan)) {
+        worst = frame;
+      }
+    }
+    if (worst == null) return null;
+    return 'Slow frame ${worst.totalSpan.inMilliseconds} ms '
+        '(vsync delay ${worst.vsyncOverhead.inMilliseconds} ms, '
+        'build ${worst.buildDuration.inMilliseconds} ms, '
+        'raster ${worst.rasterDuration.inMilliseconds} ms)';
+  }
 
   /// [beginSession] for [initialize]: the OS crash report folder, which can
   /// be large, is read with async I/O instead of blocking the UI isolate.
@@ -156,11 +186,13 @@ class DesktopDiagnostics {
   ) {
     final start = _now();
     _sessionStart = start;
+    _pendingReportId = null;
     var endedWithoutCrash = false;
     if (previous != null && previous['pid'] != _pid) {
       final report = _buildReport(previous, device, osCrashSince);
       if (report != null) {
         _writeJson(_report, report);
+        _pendingReportId = report['id'] as String;
       } else {
         endedWithoutCrash = true;
       }
@@ -284,8 +316,14 @@ class DesktopDiagnostics {
   }
 
   Map<String, dynamic>? pendingCrash() {
+    // A report saved for the diagnostics page can be many launches old.
+    if (_pendingReportId == null) return null;
     final report = _readJson(_report);
-    if (report == null || report['shown'] == true) return null;
+    if (report == null ||
+        report['id'] != _pendingReportId ||
+        report['shown'] == true) {
+      return null;
+    }
     return report;
   }
 
@@ -307,14 +345,20 @@ class DesktopDiagnostics {
     required String error,
     required String stack,
     required String logs,
+    bool handled = false,
   }) {
-    _writeJson(_runtimeError, {
-      'error': error,
-      'stack': stack,
-      'logs': logs,
-      'timestamp': _now().millisecondsSinceEpoch,
-    });
-    _writeLine('${_now().toIso8601String()} [FATAL] [Runtime] $error\n$stack');
+    // Retain caught framework errors in the log without flushing a crash
+    // record on the UI thread or overwriting an earlier fatal error.
+    if (!handled) {
+      _writeJson(_runtimeError, {
+        'error': error,
+        'stack': stack,
+        'logs': logs,
+        'timestamp': _now().millisecondsSinceEpoch,
+      });
+    }
+    final level = handled ? 'ERROR' : 'FATAL';
+    _writeLine('${_now().toIso8601String()} [$level] [Runtime] $error\n$stack');
   }
 
   /// [LogBuffer.fileSink]: entries are already redacted and filtered by the

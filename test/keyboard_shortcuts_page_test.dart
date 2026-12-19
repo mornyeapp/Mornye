@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -5,9 +6,11 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/keyboard_shortcuts_page.dart';
+import 'package:mornye/services/linux_global_shortcuts.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 class _Settings extends SettingsNotifier {
   @override
@@ -20,6 +23,82 @@ class _ExternalSettings extends SettingsNotifier {
 }
 
 void main() {
+  test('Wayland suggestions use XDG modifiers and key names', () {
+    expect(
+      LinuxGlobalShortcuts.trigger(
+        const SingleActivator(
+          LogicalKeyboardKey.arrowLeft,
+          control: true,
+          alt: true,
+        ),
+      ),
+      'CTRL+ALT+Left',
+    );
+    expect(
+      LinuxGlobalShortcuts.trigger(
+        const SingleActivator(LogicalKeyboardKey.keyL, shift: true, meta: true),
+      ),
+      'SHIFT+LOGO+l',
+    );
+  });
+
+  testWidgets('record, clear, restore and reset a local binding', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final prefs = await SharedPreferences.getInstance();
+    tester.view.physicalSize = const Size(1200, 2800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() async {
+      await prefs.clear();
+      desktopBindings.restore(prefs);
+    });
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [settingsProvider.overrideWith(_Settings.new)],
+        child: MaterialApp(
+          theme: MornyeTheme.build(Brightness.light),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const KeyboardShortcutsPage(platform: TargetPlatform.windows),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    Future<void> tap(String text) async {
+      await tester.tap(find.text(text));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('Play/Pause');
+    await tester.sendKeyEvent(LogicalKeyboardKey.f7);
+    await tester.pumpAndSettle();
+    await tap('Save');
+    const action = DesktopCommand.playPause;
+    expect(desktopCommandShortcut(action)?.trigger, LogicalKeyboardKey.f7);
+    expect(desktopBindings.recording, isFalse);
+    await tap('Play/Pause');
+    await tap('Clear');
+    expect(desktopCommandShortcut(action), isNull);
+    desktopBindings.restore(prefs);
+    expect(desktopCommandShortcut(action), isNull);
+    await tester.pumpAndSettle();
+    await tap('Play/Pause');
+    await tap('Reset');
+    expect(desktopCommandShortcut(action)?.trigger, LogicalKeyboardKey.space);
+    await tap('Global hotkeys');
+    expect(
+      find.text('Unassigned'),
+      findsNWidgets(desktopPlayerCommands.length),
+    );
+    await tap('Play/Pause');
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(desktopBindings.recording, isFalse);
+    expect(desktopBindings.globalKey(action), isNull);
+  });
+
   testWidgets('another app leaves out the keys of the player', (tester) async {
     tester.view.physicalSize = const Size(1200, 3000);
     tester.view.devicePixelRatio = 1;

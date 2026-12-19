@@ -26,6 +26,25 @@ impl Seek for CountingReader {
 #[test]
 fn split_artist_credits_recognize_variants_without_splitting_band_words() {
     assert_eq!(
+        split_artists("One & ABOVE & BEYOND feat. Guest"),
+        vec!["One", "ABOVE & BEYOND", "Guest"]
+    );
+    assert_eq!(split_artists("R&B, Malcolm X"), vec!["R&B", "Malcolm X"]);
+    assert_eq!(split_artists("One & Two"), vec!["One", "Two"]);
+    assert_eq!(
+        split_artists("Earth, Wind & Fire feat. 50 Cent & Mumford & Sons"),
+        vec!["Earth, Wind & Fire", "50 Cent", "Mumford & Sons"]
+    );
+    assert_eq!(
+        split_artists("Tyler, The Creator, U2"),
+        vec!["Tyler, The Creator", "U2"]
+    );
+    assert_eq!(
+        split_artists("Simon & Garfunkelish"),
+        vec!["Simon", "Garfunkelish"]
+    );
+    assert_eq!(split_artists("AC/DC / Jay-Z"), vec!["AC/DC / Jay-Z"]);
+    assert_eq!(
         split_artists("One Featured Two; Three"),
         vec!["One", "Two", "Three"]
     );
@@ -43,6 +62,15 @@ fn split_artist_credits_recognize_variants_without_splitting_band_words() {
 #[test]
 fn primary_artist_uses_the_shared_separator_set() {
     for (input, expected) in [
+        ("Above & Beyond & Guest", "Above & Beyond"),
+        ("Simon & Garfunkel", "Simon & Garfunkel"),
+        ("Earth, Wind & Fire feat. Guest", "Earth, Wind & Fire"),
+        (
+            "Crosby, Stills, Nash & Young",
+            "Crosby, Stills, Nash & Young",
+        ),
+        ("Mumford & Sons, Guest", "Mumford & Sons"),
+        ("R&B", "R&B"),
         ("Calle 24, Chino Pacas", "Calle 24"),
         ("Calle 24 & Chino Pacas", "Calle 24"),
         ("Artist A; Artist B", "Artist A"),
@@ -188,6 +216,89 @@ fn flac_comment_list(data: &[u8]) -> Vec<String> {
 
 fn read_flac(data: &[u8]) -> crate::tags::AudioMetadata {
     crate::tags::read_audio_tags(&mut Cursor::new(data), "flac", &|| Ok(())).unwrap()
+}
+
+#[test]
+fn flac_comments_round_trip_ffmpeg_description_and_keep_the_release_barcode() {
+    let input = flac_with_comments(&["DESCRIPTION=Notes 音楽", "BARCODE=001234567890"]);
+    assert_eq!(read_flac(&input).comment, "Notes 音楽");
+    let mut output = Vec::new();
+    rewrite_audio_tags(
+        &mut Cursor::new(&input),
+        &mut output,
+        "flac",
+        &Fields::from([("comment".into(), "Notes 音楽".into())]),
+        None,
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(
+        flac_comment_list(&output),
+        ["BARCODE=001234567890", "COMMENT=Notes 音楽"]
+    );
+    assert_eq!(read_flac(&output).upc, "001234567890");
+    assert_eq!(read_flac(&output).comment, "Notes 音楽");
+    assert_eq!(output[output.len() - 4..], input[input.len() - 4..]);
+}
+
+#[test]
+fn flac_comments_prefer_explicit_comment_and_allow_clearing_legacy_description() {
+    let both = flac_with_comments(&["description=Other text", "COMMENT=Notes"]);
+    assert_eq!(read_flac(&both).comment, "Notes");
+    let input = flac_with_comments(&["description=Legacy notes", "CUSTOM=Keep"]);
+    let mut output = Vec::new();
+    rewrite_audio_tags(
+        &mut Cursor::new(input),
+        &mut output,
+        "flac",
+        &Fields::from([("comment".into(), String::new())]),
+        None,
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert!(read_flac(&output).comment.is_empty());
+    assert_eq!(flac_comment_list(&output), ["CUSTOM=Keep"]);
+}
+
+#[test]
+fn flac_downloads_clear_excluded_provider_tags_only() {
+    let input = flac_with_comments(&[
+        "TITLE=Example",
+        "GENRE=Jazz",
+        "COMMENT=Source",
+        "DESCRIPTION=Source",
+        "PUBLISHER=Original",
+        "UPC=100",
+        "CUSTOM=Keep",
+    ]);
+    let fields = Fields::from([
+        ("GENRE".into(), String::new()),
+        ("COMMENT".into(), String::new()),
+        ("ORGANIZATION".into(), String::new()),
+        ("BARCODE".into(), String::new()),
+    ]);
+    let mut output = Vec::new();
+    embed_flac_metadata(
+        &mut Cursor::new(&input),
+        &mut output,
+        &fields,
+        "",
+        None,
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(flac_comment_list(&output), flac_comment_list(&input));
+    output.clear();
+    embed_flac_download(
+        &mut Cursor::new(&input),
+        &mut output,
+        &fields,
+        "",
+        None,
+        &|| Ok(()),
+    )
+    .unwrap();
+    assert_eq!(flac_comment_list(&output), ["CUSTOM=Keep", "TITLE=Example"]);
 }
 
 #[test]

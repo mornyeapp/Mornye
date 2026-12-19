@@ -132,10 +132,8 @@ class NetworkFileDownload {
         );
         _smb = smb;
         _check();
-        final stat = await smb.stat().timeout(NetworkStorageService.timeout);
-        if (!stat.isFile) throw const HttpException('Not an audio file');
-        total = stat.size;
-        bytes = smb.read(0, stat.size).timeout(NetworkStorageService.timeout);
+        total = await smb.readSize().timeout(NetworkStorageService.timeout);
+        bytes = smb.read(0, total).timeout(NetworkStorageService.timeout);
       } else {
         final client = storage._client();
         _http = client;

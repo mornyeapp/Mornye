@@ -3,24 +3,32 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/controllers/queue_library_pager.dart';
 
-class _Request implements QueueLibraryPageKey<_Request> {
-  const _Request(this.offset, {this.scope = 'all'});
+class _Request implements QueueLibraryPageKey {
+  const _Request(
+    this.offset, {
+    this.scope = 'all',
+    this.sort = 'latest',
+    this.cursor,
+  });
 
   @override
   final int offset;
-  @override
-  int get limit => 2;
   final String scope;
+  final String sort;
+  final int? cursor;
 
   @override
-  bool hasSamePageScope(_Request other) => other.scope == scope;
+  QueueLibraryPageScope get pageScope => (filterMode: scope, filters: sort);
 
   @override
   bool operator ==(Object other) =>
-      other is _Request && other.offset == offset && other.scope == scope;
+      other is _Request &&
+      other.offset == offset &&
+      other.pageScope == pageScope &&
+      other.cursor == cursor;
 
   @override
-  int get hashCode => Object.hash(offset, scope);
+  int get hashCode => Object.hash(offset, pageScope, cursor);
 }
 
 class _Page implements QueueLibraryPageContent {
@@ -166,6 +174,59 @@ void main() {
     expect(combines, count + 1);
   });
 
+  test('a new cursor replaces one page and invalidates its combined list', () {
+    const first = _Request(0);
+    const second = _Request(2, cursor: 1);
+    const third = _Request(4, cursor: 2);
+    pager.replaceLoadedPages('all', const [
+      (first, _Page(['a', 'b'])),
+      (second, _Page(['c', 'd'])),
+      (third, _Page(['e'])),
+    ]);
+    final original = pager.resolvePageData(null, third);
+    final loading = pager.resolvePageData(
+      const AsyncLoading<_Page>(),
+      const _Request(6),
+    );
+    expect(loading, same(original));
+    expect(combines, 1);
+
+    const revised = _Page(['C', 'D']);
+    pager.replaceLoadedPages('all', const [(_Request(2, cursor: 9), revised)]);
+    expect(pager.cachedPageAt(second, 2), same(revised));
+    expect(pager.resolvePageData(null, third).rows, ['a', 'b', 'C', 'D', 'e']);
+    expect(combines, 2);
+  });
+
+  test('a different sort keeps a separate snapshot of the same filter', () {
+    const latest = _Request(0);
+    const title = _Request(0, sort: 'a-z');
+    const recent = _Page(['b', 'a']);
+    const alphabetic = _Page(['a', 'b']);
+    pager.resolvePageData(const AsyncData(recent), latest);
+    expect(pager.resolvePageData(null, title).isEmpty, isTrue);
+    pager.resolvePageData(const AsyncData(alphabetic), title);
+    expect(pager.resolvePageData(null, latest), same(recent));
+    expect(pager.resolvePageData(null, title), same(alphabetic));
+  });
+
+  test('trimming other scopes keeps every page of a long active list', () {
+    const old = _Request(0, scope: 'old');
+    pager.resolvePageData(const AsyncData(_Page(['old'])), old);
+    final pages = [
+      for (var i = 0; i < 110; i++) (_Request(i * 2), _Page(['song-$i'])),
+    ];
+    pager.replaceLoadedPages('all', pages);
+    final combined = pager.resolvePageData(
+      AsyncData(pages.last.$2),
+      pages.last.$1,
+    );
+    expect(combined.rows, [for (var i = 0; i < 110; i++) 'song-$i']);
+    expect(pager.cachedPageAt(old, 0), isNull);
+    expect(pager.resolvePageData(null, old).rows, isEmpty);
+    expect(pager.resolvePageData(null, pages.last.$1), same(combined));
+  });
+
   // Scrolls [mode] to its end, which asks for one more page.
   Future<void> reachEnd(WidgetTester tester, String mode) async {
     await tester.pumpWidget(const SizedBox());
@@ -214,6 +275,48 @@ void main() {
       'c',
       'D',
     ]);
+  });
+
+  testWidgets(
+    'refreshing another list preserves the active pages until a switch',
+    (tester) async {
+      const first = _Request(0);
+      const second = _Request(2);
+      const page = _Page(['c', 'd']);
+      pager.resolvePageData(const AsyncData(_Page(['a', 'b'])), first);
+      await reachEnd(tester, 'all');
+      final active = pager.resolvePageData(const AsyncData(page), second);
+      final other = [
+        for (var i = 0; i < 96; i++)
+          (_Request(i * 2, scope: 'albums'), _Page(['album-$i'])),
+      ];
+      pager.replaceLoadedPages('albums', other);
+      expect(pager.resolvePageData(null, second), same(active));
+      expect(pager.pageOffsetFor('all'), 2);
+
+      final albums = pager.resolvePageData(
+        AsyncData(other.last.$2),
+        other.last.$1,
+      );
+      expect(albums.rows, hasLength(96));
+      expect(pager.pageOffsetFor('all'), 0);
+      expect(pager.cachedPageAt(first, 0), isNull);
+      expect(pager.cachedPageAt(second, 2), isNull);
+    },
+  );
+
+  testWidgets('an empty first page clears later pages and their offset', (
+    tester,
+  ) async {
+    pager.resolvePageData(
+      const AsyncData(_Page(['a', 'b'])),
+      const _Request(0),
+    );
+    await reachEnd(tester, 'all');
+    pager.resolvePageData(const AsyncData(_Page(['c'])), const _Request(2));
+    pager.replaceLoadedPages('all', const [(_Request(0), _Page([]))]);
+    expect(pager.pageOffsetFor('all'), 0);
+    expect(pager.resolvePageData(null, const _Request(2)).isEmpty, isTrue);
   });
 
   testWidgets('a refresh that finds the list shorter ends it there', (

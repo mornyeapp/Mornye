@@ -907,6 +907,7 @@ void main() {
       final client = HttpClient();
       addTearDown(() => client.close(force: true));
       for (final (range, status, contentRange, body) in [
+        ('bytes=0-', 206, 'bytes 0-9/10', List.generate(10, (i) => i)),
         ('bytes=0-1', 206, 'bytes 0-1/10', [0, 1]),
         ('bytes=2-7', 206, 'bytes 2-7/10', [2, 3, 4, 5, 6, 7]),
         ('bytes=8-', 206, 'bytes 8-9/10', [8, 9]),
@@ -1271,6 +1272,7 @@ void main() {
     );
     final url = await service.resolve(
       NetworkStorageService.source(c.id, 'A B.wav'),
+      playback: true,
     );
     expect(Uri.parse(url).path, endsWith('.wav'));
     final client = HttpClient();

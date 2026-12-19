@@ -369,22 +369,48 @@ void main() {
       },
     );
 
+    test('the setting keeps Dolby songs on libmpv', () async {
+      playbackWindowsDolbyEngine.value = false;
+      await deck.setFileSource('/atmos.m4a');
+      expect(deck.activeDeck, same(mpv));
+      expect(windows, isEmpty);
+      expect(mpv.calls.last, 'file /atmos.m4a');
+    });
+
     test(
-      'the setting and exclusive output keep Dolby songs on libmpv',
+      'with exclusive output Dolby songs still play through Windows',
       () async {
-        playbackWindowsDolbyEngine.value = false;
-        await deck.setFileSource('/atmos.m4a');
+        playbackExclusiveOutput.value = true;
+        await deck.setFileSource('/song.flac');
         expect(deck.activeDeck, same(mpv));
 
-        playbackWindowsDolbyEngine.value = true;
+        await deck.setFileSource('/atmos.m4a');
+        expect(deck.activeDeck, same(windows.single));
+        expect(windows.single.calls, contains('file /atmos.m4a'));
+        // libmpv stopped, so it lets go of the exclusive device.
+        expect(mpv.calls, contains('stop'));
+
+        await deck.setFileSource('/song.flac');
+        expect(deck.activeDeck, same(mpv));
+        expect(windows.single.disposed, isTrue);
+      },
+    );
+
+    test(
+      'a device libmpv still holds plays that song through libmpv once',
+      () async {
         playbackExclusiveOutput.value = true;
+        windowsLoadError = const WindowsOutputBusy();
         await deck.setFileSource('/atmos.m4a');
         expect(deck.activeDeck, same(mpv));
-        expect(windows, isEmpty);
-        expect(
-          mpv.calls.where((call) => call == 'file /atmos.m4a'),
-          hasLength(2),
-        );
+        expect(mpv.calls.last, 'file /atmos.m4a');
+        expect(windows.single.disposed, isTrue);
+
+        // Windows gets the song again next time.
+        windowsLoadError = null;
+        await deck.setFileSource('/atmos.m4a');
+        expect(deck.activeDeck, same(windows.last));
+        expect(windows, hasLength(2));
       },
     );
 
@@ -501,6 +527,61 @@ void main() {
         'queue /next.flac',
       ]);
       expect(started, 0);
+    });
+  });
+
+  group('WindowsMediaPlaybackDeck output', () {
+    const channel = MethodChannel('com.zarz.mornye/windows_media_player');
+    late List<String> calls;
+    late int waits;
+    late bool closed;
+    late WindowsMediaPlaybackDeck deck;
+
+    setUp(() {
+      calls = [];
+      waits = 0;
+      closed = true;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, (call) async {
+            calls.add(call.method);
+            return null;
+          });
+      deck = WindowsMediaPlaybackDeck(
+        playerId: 'test',
+        beforeOutput: () async {
+          waits++;
+          return closed;
+        },
+      );
+    });
+
+    tearDown(() async {
+      await deck.dispose();
+      playbackExclusiveOutput.value = false;
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+          .setMockMethodCallHandler(channel, null);
+    });
+
+    test('waits for libmpv only with exclusive output on', () async {
+      await deck.configureOutput();
+      expect(waits, 0);
+      expect(calls, contains('create'));
+
+      playbackExclusiveOutput.value = true;
+      await deck.configureOutput();
+      expect(waits, 1);
+    });
+
+    test('a device libmpv still holds fails the next song', () async {
+      playbackExclusiveOutput.value = true;
+      closed = false;
+      await deck.configureOutput();
+      expect(calls, isEmpty);
+      await expectLater(
+        deck.setFileSource('/atmos.m4a'),
+        throwsA(isA<WindowsOutputBusy>()),
+      );
+      expect(calls, isNot(contains('setSource')));
     });
   });
 }

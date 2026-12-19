@@ -343,6 +343,93 @@ void main() {
   );
 
   test(
+    'Songs column sorts use numeric legacy quality and offline stars',
+    () async {
+      await db.execute('''
+      UPDATE history_db.history SET bit_depth = NULL,
+        quality = CASE id WHEN 'h1' THEN '24-bit/96kHz'
+                          WHEN 'h2' THEN '96 kbps' ELSE '320 kbps' END,
+        sample_rate = CASE id WHEN 'h2' THEN 48000 ELSE 44100 END
+    ''');
+      await db.execute('''
+      UPDATE history_db.history SET service = 'Mornye Link',
+        origin_file_path = '/offline/file', spotify_id = 'origin'
+      WHERE id = 'single'
+    ''');
+      final quality = await store.trackPage(
+        const QueueLibraryDbQuery(
+          source: 'downloaded',
+          sortMode: 'quality-asc',
+        ),
+      );
+      expect(_tracks(quality), [
+        'downloaded:h2',
+        'downloaded:single',
+        'downloaded:h1',
+      ]);
+      final stars = await store.trackPage(
+        const QueueLibraryDbQuery(
+          source: 'downloaded',
+          sortMode: 'favorite-asc',
+          favoriteKeysJson: '["local:origin","example-provider:h2"]',
+        ),
+      );
+      expect(_tracks(stars), [
+        'downloaded:h2',
+        'downloaded:single',
+        'downloaded:h1',
+      ]);
+    },
+  );
+
+  test('Songs column sorts agree across pages and playback', () async {
+    await db.execute('''
+      UPDATE history_db.history SET
+        duration = CASE id WHEN 'h1' THEN 90 WHEN 'h2' THEN 300 END,
+        bit_depth = CASE id WHEN 'h1' THEN 24 WHEN 'h2' THEN 16 END,
+        sample_rate = CASE id WHEN 'h1' THEN 96000 WHEN 'h2' THEN 44100 END,
+        isrc = CASE id WHEN 'h1' THEN ' xx123 ' END
+    ''');
+    await db.execute('''
+      UPDATE library SET
+        duration = CASE id WHEN 'l1' THEN 120 ELSE 45 END,
+        bit_depth = CASE id WHEN 'l1' THEN 24 ELSE 0 END,
+        sample_rate = CASE id WHEN 'l1' THEN 48000 ELSE 0 END,
+        bitrate = CASE id WHEN 'l2' THEN 320 ELSE 0 END
+    ''');
+    for (final (mode, ids) in [
+      ('duration-asc', ['l2', 'h1', 'l1', 'h2', 'single']),
+      ('duration-desc', ['h2', 'l1', 'h1', 'l2', 'single']),
+      ('quality-asc', ['l2', 'h2', 'l1', 'h1', 'single']),
+      ('quality-desc', ['h1', 'l1', 'h2', 'l2', 'single']),
+      ('favorite-asc', ['h1', 'l2', 'h2', 'single', 'l1']),
+      ('favorite-desc', ['h2', 'single', 'l1', 'h1', 'l2']),
+    ]) {
+      QueueLibraryDbQuery query([QueueLibraryDbCursor? cursor]) =>
+          QueueLibraryDbQuery(
+            sortMode: mode,
+            favoriteKeysJson: '["isrc:XX123","local:l2"]',
+            searchQuery: 'Song',
+            limit: 2,
+            cursor: cursor,
+          );
+      final paged = <String>[];
+      QueueLibraryDbCursor? cursor;
+      do {
+        final page = await store.trackPage(query(cursor));
+        paged.addAll(_tracks(page).map((key) => key.split(':').last));
+        cursor = page.nextCursor;
+      } while (cursor != null && paged.length <= ids.length);
+      expect(paged, ids, reason: mode);
+      expect(
+        await store.playbackTracks(query(), (row) => row['id'] as String),
+        ids,
+        reason: mode,
+      );
+    }
+  });
+
+  test(
     'track cursors match offset ordering across source ties for every sort',
     () async {
       for (final sort in [
@@ -360,6 +447,12 @@ void main() {
         'year-desc',
         'genre-asc',
         'genre-desc',
+        'duration-asc',
+        'duration-desc',
+        'quality-asc',
+        'quality-desc',
+        'favorite-asc',
+        'favorite-desc',
       ]) {
         final expected = _tracks(
           await store.trackPage(QueueLibraryDbQuery(sortMode: sort)),

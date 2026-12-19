@@ -1131,6 +1131,7 @@ class DownloadService : Service() {
         finalizerMutex: Mutex,
         rateLimitAttempts: ConcurrentHashMap<String, Int>,
     ) {
+        var requestJson = request.requestJson
         while (!nativeWorkerCancelRequested && generation == nativeWorkerGeneration) {
             nativeWorkerSignal.awaitUntil {
                 !NativeWorkerPolicy.shouldWorkerWait(
@@ -1148,7 +1149,7 @@ class DownloadService : Service() {
             nativeWorkerBusyCount.incrementAndGet()
             try {
                 onNativeWorkerStateChanged()
-                directoryScope = coreBackend.openDownloadDirectoryForRequest(request.requestJson)
+                directoryScope = coreBackend.openDownloadDirectoryForRequest(requestJson)
                 // Acquire the provider permit first. If several requests from
                 // one provider are queued, they must not occupy every global
                 // network slot while waiting for that provider's lower limit.
@@ -1191,7 +1192,7 @@ class DownloadService : Service() {
                         }
                         failureStage = "downloading"
                         try {
-                            SafDownloadHandler.handle(this, request.requestJson, coreBackend)
+                            SafDownloadHandler.handle(this, requestJson, coreBackend)
                         } finally {
                             updateNativeWorkerItemProgress(request.itemId)
                             try {
@@ -1227,7 +1228,7 @@ class DownloadService : Service() {
                         NativeDownloadFinalizer.finalize(
                             this,
                             request.itemId,
-                            request.requestJson,
+                            requestJson,
                             request.itemJson,
                             result,
                             settingsJson,
@@ -1259,7 +1260,13 @@ class DownloadService : Service() {
                     result.put("failure_stage", failureStage)
                     val errorType = result.optString("error_type")
                     val errorMessage = result.optString("error")
-                    if (errorType == "cancelled" &&
+                    val excluded = result.optJSONArray("duration_retry_exclude")
+                    if (errorType == "duration_mismatch" && excluded != null &&
+                        excluded.length() > (JSONObject(requestJson).optJSONArray("duration_retry_exclude")?.length() ?: 0)
+                    ) {
+                        requestJson = JSONObject(requestJson).put("duration_retry_exclude", excluded).toString()
+                        retryCurrentRequest = true
+                    } else if (errorType == "cancelled" &&
                         isNativeWorkerPaused() &&
                         !nativeWorkerCancelRequested
                     ) {

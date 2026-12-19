@@ -242,6 +242,73 @@ void main() {
   });
 
   testWidgets(
+    'album rows share a scan check and retry after a clear or failure',
+    (tester) async {
+      final preview = await playerPreview(tester);
+      expect(preview, isNotNull);
+      final valid = audio.statSync();
+      final missing = scannedCover.statSync();
+      final checks = <Completer<FileStat>>[];
+      Future<void> rows(int batch) => tester.pumpWidget(
+        app(
+          Column(
+            key: ValueKey(batch),
+            children: [
+              for (var index = 0; index < 12; index++)
+                LocalLibraryArtworkBuilder(
+                  coverPath: index.isEven
+                      ? '  ${scannedCover.path}  '
+                      : scannedCover.uri.toString(),
+                  filePath: index.isEven ? audio.path : null,
+                  builder: (_, path) =>
+                      Text(path ?? 'placeholder', maxLines: 1),
+                ),
+            ],
+          ),
+        ),
+      );
+      await IOOverrides.runZoned(
+        () async {
+          await rows(0);
+          expect(checks, hasLength(1));
+          DownloadedEmbeddedCoverResolver.announcePreviewsCleared();
+          expect(checks, hasLength(2));
+          // A late success for the deleted thumbnail must not fill the cache.
+          checks.first.complete(valid);
+          await tester.pump();
+          checks.last.complete(missing);
+          await tester.pumpAndSettle();
+          expect(find.text(preview!), findsNWidgets(6));
+          expect(find.text('placeholder'), findsNWidgets(6));
+
+          await rows(1);
+          expect(checks, hasLength(3));
+          checks.last.completeError(
+            const FileSystemException('Transient failure'),
+          );
+          await tester.pumpAndSettle();
+          expect(find.text(preview), findsNWidgets(6));
+          expect(find.text('placeholder'), findsNWidgets(6));
+
+          await rows(2);
+          expect(checks, hasLength(4));
+          checks.last.complete(valid);
+          await tester.pump();
+          await rows(3);
+          expect(checks, hasLength(4));
+          expect(find.text(scannedCover.path), findsNWidgets(12));
+        },
+        stat: (path) {
+          expect(path, scannedCover.path);
+          final check = Completer<FileStat>();
+          checks.add(check);
+          return check.future;
+        },
+      );
+    },
+  );
+
+  testWidgets(
     'late scan validation cannot replace another album or update after dispose',
     (tester) async {
       final nextCover = await tester.runAsync(

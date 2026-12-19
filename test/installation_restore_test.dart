@@ -107,6 +107,11 @@ void main() {
       localLibraryBookmark: 'library-bookmark',
       localLibraryAutoScan: 'daily',
       hasCompletedTutorial: true,
+      autoBackupEnabled: true,
+      autoBackupFrequency: 'weekly',
+      autoBackupFolder: 'content://tree/backups',
+      autoBackupFolderLabel: 'Backups',
+      autoBackupFolderBookmark: 'backup-bookmark',
     );
 
     test('resets installation-bound fields and keeps portable preferences', () {
@@ -123,6 +128,12 @@ void main() {
       expect(sanitized.localLibraryPath, isEmpty);
       expect(sanitized.localLibraryBookmark, isEmpty);
       expect(sanitized.localLibraryAutoScan, 'off');
+      // A folder grant does not survive a new install.
+      expect(sanitized.autoBackupEnabled, isFalse);
+      expect(sanitized.autoBackupFolder, isEmpty);
+      expect(sanitized.autoBackupFolderLabel, isEmpty);
+      expect(sanitized.autoBackupFolderBookmark, isEmpty);
+      expect(sanitized.autoBackupFrequency, 'weekly');
       expect(sanitized.defaultService, restored.defaultService);
       expect(sanitized.audioQuality, restored.audioQuality);
       expect(sanitized.locale, restored.locale);

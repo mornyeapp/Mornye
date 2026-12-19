@@ -39,11 +39,7 @@ class _DownloadFallbackExtensionsPageState
     final extState = ref.read(extensionProvider);
     final settings = ref.read(settingsProvider);
 
-    _extensions = extState.extensions
-        .where(
-          (extension) => extension.enabled && extension.hasDownloadProvider,
-        )
-        .toList();
+    _extensions = extState.downloadProviders();
 
     final savedIds = settings.downloadFallbackExtensionIds;
     if (savedIds == null) {

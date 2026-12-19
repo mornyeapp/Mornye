@@ -4,7 +4,7 @@ AC-4 MP4 stream copying uses containr (https://github.com/ml-rust/containr)
 and mp4-atom (https://github.com/kixelated/mp4-atom), under the Apache
 License, Version 2.0. The license is included with Oboe in this app.
 
-rusqlite 0.40.2
+rusqlite 0.44.0
 Source: https://github.com/rusqlite/rusqlite
 
 Copyright (c) 2014 The rusqlite developers
@@ -28,7 +28,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 
 
-roxmltree 0.21.1
+roxmltree 0.21.3
 Source: https://github.com/RazrFalcon/roxmltree
 Distributed under the MIT license alternative.
 

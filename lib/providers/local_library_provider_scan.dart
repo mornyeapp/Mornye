@@ -644,6 +644,18 @@ extension _LocalLibraryScan on LocalLibraryNotifier {
       lastScannedAt: now,
       excludedDownloadedCount: skippedDownloads,
     );
+    if (ref.mounted &&
+        failures.count == 0 &&
+        state.scanErrorCount == 0 &&
+        !_scanCancelRequested) {
+      try {
+        await ref
+            .read(libraryCollectionsProvider.notifier)
+            .refreshPlaylistFolders(sourceId, _db);
+      } catch (error, stack) {
+        _log.e('Failed to refresh folder playlists', error, stack);
+      }
+    }
     if (!ref.mounted) return;
     state = state.copyWith(
       isScanning: false,

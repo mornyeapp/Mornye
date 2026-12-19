@@ -8,11 +8,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/file_access_check.dart';
-import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/music_player_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/music_player_automix_harness.dart';
+import 'support/playback_library_rows.dart';
 
 class _SessionStore implements AppStateDatabase {
   List<Map<String, dynamic>> songs = [];
@@ -61,11 +61,9 @@ class _SessionStore implements AppStateDatabase {
 
 /// A Library without songs, so play with nothing queued has nothing to
 /// shuffle.
-class _EmptyLibrary implements LibraryDatabase {
+class _EmptyLibrary with PlaybackLibraryRows {
   @override
-  Future<QueueLibraryDbPage> getQueueTrackPageResult(
-    QueueLibraryDbQuery request,
-  ) async => const QueueLibraryDbPage(rows: [], nextCursor: null);
+  List<Map<String, dynamic>> get songs => const [];
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -342,6 +340,28 @@ void main() {
       p.handler.playbackState.value.processingState,
       AudioProcessingState.error,
     );
+  });
+
+  test('a missing search result waits for its list before skipping', () async {
+    final gone = await song('gone.flac');
+    final next = await song('next.flac');
+    await File(gone.source).delete();
+    native.sourceFailures.add(gone.source);
+    final p = await player(android: true, avPlayer: false);
+    final ready = Completer<void>();
+    final playing = p.handler.playWithQueue(gone, (_) async {
+      await ready.future;
+      return (items: [gone, next], index: 0);
+    });
+    await waitUntil(() => p.handler.mediaItem.value?.id == gone.id);
+    await pumpEventQueue();
+    expect(p.missing, isEmpty);
+    ready.complete();
+    await playing;
+    await waitUntil(() => native.resumedSources.isNotEmpty);
+    expect(native.resumedSources, [next.source]);
+    expect(p.missing, [gone.title]);
+    expect(p.handler.queue.value.single.id, next.id);
   });
 
   test('a missing file skips without an unsupported format notice', () async {

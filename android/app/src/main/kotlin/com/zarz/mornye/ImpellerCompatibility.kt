@@ -62,7 +62,25 @@ internal fun hasKnownImpellerRasterCrash(sdk: Int, manufacturer: String, model: 
         (sdk == 36 && manufacturer.equals("samsung", ignoreCase = true) &&
             model.equals("SM-S711B", ignoreCase = true)) ||
         (sdk == 33 && manufacturer.equals("sony", ignoreCase = true) &&
-            model.equals("SOG04", ignoreCase = true))
+            model.equals("SOG04", ignoreCase = true)) ||
+        // Mornye #1131: Mali crashed during a Vulkan image readback.
+        (sdk == 36 && manufacturer.equals("infinix", ignoreCase = true) &&
+            model.equals("Infinix X6876", ignoreCase = true)) ||
+        // Mornye #1106: Mali aborted while signaling a destroyed fence.
+        (sdk == 37 && manufacturer.equals("google", ignoreCase = true) &&
+            model.equals("Pixel 9a", ignoreCase = true))
+
+// Mornye 5.5.1 reported ANRs in FlutterJNI.nativeSurfaceDestroyed when
+// Android hid the window on these devices.
+internal fun hasReportedImpellerSurfaceAnr(sdk: Int, manufacturer: String, model: String): Boolean =
+    (sdk == 34 && manufacturer.equals("xiaomi", ignoreCase = true) &&
+        model.equals("22071219CG", ignoreCase = true)) ||
+        // Mornye #1131: surface teardown waited for a Mali GLES snapshot.
+        (sdk == 31 && manufacturer.equals("infinix", ignoreCase = true) &&
+            model.equals("Infinix X676C", ignoreCase = true)) ||
+        // Mornye #1122: AudioService timed out while the main thread was in surface teardown.
+        (sdk == 37 && manufacturer.equals("google", ignoreCase = true) &&
+            model.equals("Pixel 10 Pro", ignoreCase = true))
 
 internal fun flutterRendererShellArgs(): Array<String> =
     if (shouldDisableImpeller()) arrayOf("--enable-impeller=false") else emptyArray()
@@ -74,10 +92,11 @@ internal fun shouldDisableImpeller(): Boolean {
     val device = Build.DEVICE.lowercase(Locale.ROOT)
     val manufacturer = Build.MANUFACTURER.lowercase(Locale.ROOT)
 
-    // Reported Impeller crashes in SaveLayer, Vulkan submission and GLES snapshots.
-    // Keep these workarounds scoped to the reported device and Android version.
-    if (hasKnownImpellerRasterCrash(Build.VERSION.SDK_INT, manufacturer, model)) {
-        android.util.Log.i("Mornye", "Using Skia for a known Impeller raster crash on $model")
+    // Keep renderer workarounds scoped to the reported device and Android version.
+    if (hasKnownImpellerRasterCrash(Build.VERSION.SDK_INT, manufacturer, model) ||
+        hasReportedImpellerSurfaceAnr(Build.VERSION.SDK_INT, manufacturer, model)
+    ) {
+        android.util.Log.i("Mornye", "Using Skia for a reported renderer issue on $model")
         return true
     }
 

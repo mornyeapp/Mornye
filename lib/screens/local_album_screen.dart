@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/foundation.dart' show mapEquals;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/cover_palette.dart';
@@ -38,6 +39,7 @@ import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/collection_suggestions_section.dart';
 import 'package:mornye/widgets/album_related_shelves.dart';
@@ -62,14 +64,12 @@ import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/network_upload_actions.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
-import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/song_share_sheet.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
-import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 class LocalAlbumScreen extends ConsumerStatefulWidget {
@@ -99,12 +99,14 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
   late AlbumTrackOrder<LocalLibraryItem> _trackOrder;
   Map<String, int>? _trackRanks;
   List<LocalLibraryItem> get _sortedTracksCache => _trackOrder.tracks;
-  Map<int, List<LocalLibraryItem>> get _discGroupsCache =>
-      _trackOrder.discGroups;
   List<LocalLibraryItem>? _loadedTracks;
   bool _loadingTracks = false;
   Object? _loadError;
   int _loadGeneration = 0;
+  Animation<double>? _entrance;
+  bool _entranceFinished = false;
+  List<UnifiedLibraryItem>? _albumItemsCache;
+  List<Track>? _albumTracksCache;
 
   /// Songs deleted from this page; the songs it was given still hold them.
   final Set<String> _deletedIds = {};
@@ -126,8 +128,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     );
   }
 
-  List<int> get _sortedDiscNumbersCache => _trackOrder.discNumbers;
-  bool get _hasMultipleDiscsCache => _trackOrder.discGroups.length > 1;
   String? _commonQualityCache;
   String? _commonQualityModeCache;
 
@@ -136,6 +136,39 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     super.initState();
     _rebuildTrackCaches();
     _loadTracks();
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_entranceFinished) return;
+    final Object? route = context.isMornye && !isDesktopPlatform
+        ? ModalRoute.of(context)
+        : null;
+    final animation = route is SteadyStartRoute<dynamic>
+        ? route.entranceAnimation
+        : null;
+    if (animation == null || animation.isCompleted) {
+      _entrance?.removeStatusListener(_onEntranceStatus);
+      _entrance = null;
+      _entranceFinished = true;
+    } else if (!identical(_entrance, animation)) {
+      _entrance?.removeStatusListener(_onEntranceStatus);
+      _entrance = animation..addStatusListener(_onEntranceStatus);
+    }
+  }
+
+  void _onEntranceStatus(AnimationStatus status) {
+    if (status != AnimationStatus.completed) return;
+    _entrance?.removeStatusListener(_onEntranceStatus);
+    _entrance = null;
+    setState(() => _entranceFinished = true);
+  }
+
+  @override
+  void dispose() {
+    _entrance?.removeStatusListener(_onEntranceStatus);
+    super.dispose();
   }
 
   Future<void> _loadTracks() async {
@@ -181,6 +214,8 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       trackName: (track) => track.trackName,
       ranks: _trackRanks,
     );
+    _albumItemsCache = null;
+    _albumTracksCache = null;
     _commonQualityCache = null;
     _commonQualityModeCache = null;
   }
@@ -334,9 +369,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
         ),
       ),
     );
-    final bottomPadding = isSelectionMode
-        ? MediaQuery.paddingOf(context).bottom
-        : 0.0;
     final ranks = ref.watch(albumTrackRanksProvider(_sortKey));
     if (!mapEquals(ranks, _trackRanks)) {
       _trackRanks = ranks;
@@ -353,6 +385,10 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
 
     slideSelectIds = [for (final track in tracks) track.id];
     pruneSelection(slideSelectIds.toSet());
+    // Recommendations and related albums can do database and network work.
+    // Keep it out of the entrance, including when the songs arrive quickly.
+    final showRelated =
+        !_loadingTracks && !showsSelectionBar && _entranceFinished;
 
     final scaffold = CollectionScaffold(
       scrollController: scrollController,
@@ -394,39 +430,60 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
                       ),
                     ),
                   )
-                : _buildTrackList(context, colorScheme, tracks),
-          ),
-          if (!_loadingTracks && context.isMornye)
-            buildTrackListFooter(context, colorScheme, [
-              for (final item in _albumItems()) item.toTrack(),
-            ], albumLayout: true),
-          if (!_loadingTracks && !showsSelectionBar)
-            CollectionSuggestionsSliver(
-              albumLayout: true,
-              collectionKey:
-                  'local-album:${widget.artistName}:${widget.albumName}',
-              tracks: [
-                for (final item in tracks)
-                  Track(
-                    id: item.id,
-                    name: item.trackName,
-                    artistName: item.artistName,
-                    albumName: item.albumName,
-                    duration: item.duration ?? 0,
-                    isrc: item.isrc,
+                : isDesktopPlatform
+                ? _buildDesktopTable(context, tracks)
+                : buildLibraryAlbumTrackList(
+                    context,
+                    order: _trackOrder,
+                    id: (track) => track.id,
+                    discNumber: (track) => track.discNumber,
+                    animate: widget.loadTracks == null,
+                    itemBuilder: (context, track, _) =>
+                        _buildTrackItem(context, track),
                   ),
+          ),
+          if (!_loadingTracks)
+            CollectionEndSliver(
+              key: ValueKey((widget.albumName, widget.artistName)),
+              builder: (context) => [
+                if (context.isMornye)
+                  buildTrackListFooter(
+                    context,
+                    colorScheme,
+                    _albumTracks,
+                    albumLayout: true,
+                  ),
+                if (showRelated) ...[
+                  CollectionSuggestionsSliver(
+                    albumLayout: true,
+                    collectionKey:
+                        'local-album:${widget.artistName}:${widget.albumName}',
+                    tracks: [
+                      for (final item in tracks)
+                        Track(
+                          id: item.id,
+                          name: item.trackName,
+                          artistName: item.artistName,
+                          albumName: item.albumName,
+                          duration: item.duration ?? 0,
+                          isrc: item.isrc,
+                        ),
+                    ],
+                  ),
+                  LibraryAlbumRelatedShelves(
+                    albumName: widget.albumName,
+                    artistName: widget.artistName,
+                    tracks: _albumTracks,
+                    genres: [for (final item in tracks) item.genre],
+                  ),
+                ],
               ],
-            ),
-          if (!_loadingTracks && !showsSelectionBar)
-            LibraryAlbumRelatedShelves(
-              albumName: widget.albumName,
-              artistName: widget.artistName,
-              tracks: [for (final item in _albumItems()) item.toTrack()],
-              genres: [for (final item in tracks) item.genre],
             ),
         ],
       ],
-      selectionBar: _buildSelectionBottomBar(tracks, bottomPadding),
+      selectionBarBuilder: showsSelectionBar
+          ? _selectionBarBuilder(tracks)
+          : null,
     );
     return DesktopListScope(
       onSelectAll: tracks.isEmpty
@@ -518,19 +575,25 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       paletteSource: coverPath,
       blurAndScrimBackground: coverPath != null,
       coverBuilder: (context, coverSize) => coverPath != null
-          ? Image.file(
-              File(coverPath),
-              fit: BoxFit.cover,
-              width: coverSize,
-              height: coverSize,
-              cacheWidth: cacheWidth,
-              gaplessPlayback: true,
-              errorBuilder: (_, _, _) => Container(
-                color: colorScheme.surfaceContainerHighest,
-                child: Icon(
-                  Icons.album,
-                  size: 48,
-                  color: colorScheme.onSurfaceVariant,
+          ? CoverViewerTap(
+              cover: coverPath,
+              songFile: _sortedTracksCache.firstOrNull?.filePath,
+              title: widget.albumName,
+              artist: widget.artistName,
+              child: Image.file(
+                File(coverPath),
+                fit: BoxFit.cover,
+                width: coverSize,
+                height: coverSize,
+                cacheWidth: cacheWidth,
+                gaplessPlayback: true,
+                errorBuilder: (_, _, _) => Container(
+                  color: colorScheme.surfaceContainerHighest,
+                  child: Icon(
+                    Icons.album,
+                    size: 48,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
                 ),
               ),
             )
@@ -575,7 +638,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
               return [
                 ?networkOfflineItemsAction(context, ref, items),
                 ?networkUploadAction(context, ref, items),
-                ...linkTransferActions(context, ref, items),
+                ...linkTransferActions(context, ref, () => items),
               ];
             },
           )
@@ -584,11 +647,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
           // More.
           Consumer(
             builder: (toolbar, ref, _) {
-              final transfers = linkTransferActions(
-                toolbar,
-                ref,
-                _albumItems(),
-              );
+              final transfers = linkTransferActions(toolbar, ref, _albumItems);
               return HeaderShareMore(
                 onShare: () => showSongShare(
                   context,
@@ -622,11 +681,13 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       actions: Consumer(
         builder: (context, ref, _) {
           final isCurrent = ref.watch(
-            currentMediaItemProvider.select(
-              (state) => _sortedTracksCache.any(
-                (track) => _isCurrentTrack(state.value, track),
-              ),
-            ),
+            currentMediaItemProvider.select((state) {
+              final item = state.value;
+              return item != null &&
+                  _sortedTracksCache.any(
+                    (track) => _isCurrentTrack(item, track),
+                  );
+            }),
           );
           final isPlaying = isCurrent && ref.watch(playbackPlayingProvider);
           return AlbumPlayActions(
@@ -645,7 +706,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             onAddToPlaylist: () => showAddTracksToPlaylistSheet(
               Navigator.of(context, rootNavigator: true).context,
               ref,
-              [for (final item in _albumItems()) item.toTrack()],
+              _albumTracks,
               playlistNamePrefill: albumPlaylistName(
                 album: widget.albumName,
                 artist: widget.artistName,
@@ -790,10 +851,13 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       (album: widget.albumName, artist: widget.artistName);
 
   /// Every song of the album, for the header's album-wide actions.
-  List<UnifiedLibraryItem> _albumItems() => [
+  List<UnifiedLibraryItem> _albumItems() => _albumItemsCache ??= [
     for (final track in _sortedTracksCache)
       UnifiedLibraryItem.fromLocalLibrary(track),
   ];
+
+  List<Track> get _albumTracks =>
+      _albumTracksCache ??= [for (final item in _albumItems()) item.toTrack()];
 
   Widget _buildLocalHeaderMeta(BuildContext context, String qualityLabelMode) {
     final tracks = _sortedTracksCache;
@@ -863,55 +927,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       if (label(track) != firstQuality) return null;
     }
     return firstQuality;
-  }
-
-  Widget _buildTrackList(
-    BuildContext context,
-    ColorScheme colorScheme,
-    List<LocalLibraryItem> tracks,
-  ) {
-    if (isDesktopPlatform) return _buildDesktopTable(context, tracks);
-    final discGroups = _discGroupsCache;
-    final hasMultipleDiscs = _hasMultipleDiscsCache;
-
-    final slivers = <Widget>[];
-
-    for (final discNumber in _sortedDiscNumbersCache) {
-      final discTracks = discGroups[discNumber]!;
-
-      if (hasMultipleDiscs) {
-        slivers.add(
-          SliverToBoxAdapter(child: DiscSeparatorChip(discNumber: discNumber)),
-        );
-      }
-
-      slivers.add(
-        SliverList(
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final track = discTracks[index];
-            // Material joins the rows of a disc into one connected list.
-            return TrackCardSegment.at(
-              key: ValueKey(track.id),
-              index: index,
-              count: discTracks.length,
-              child: StaggeredListItem(
-                index: index,
-                animate: widget.loadTracks == null,
-                child: _buildTrackItem(context, track),
-              ),
-            );
-          }, childCount: discTracks.length),
-        ),
-      );
-    }
-
-    return SliverPadding(
-      // A disc label brings its own space above the first run.
-      padding: EdgeInsets.symmetric(
-        horizontal: wideListInset(context),
-      ).copyWith(top: hasMultipleDiscs ? 0 : collectionRunTopGap(context)),
-      sliver: SliverMainAxisGroup(slivers: slivers),
-    );
   }
 
   /// The desktop song table: a click plays (in Mornye a click marks the row
@@ -1133,9 +1148,9 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
             onOpen: () => _openMetadata(track),
             onEnterSelectionMode: () => holdToSelect(track.id),
             onPlay: play,
-            queueSwipe: libraryItemQueueSwipe(
+            queueSwipe: resolvedLibraryItemQueueSwipe(
               ref,
-              UnifiedLibraryItem.fromLocalLibrary(track),
+              () async => UnifiedLibraryItem.fromLocalLibrary(track),
             ),
           );
         },
@@ -1191,15 +1206,14 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     ];
   }
 
-  Widget _buildSelectionBottomBar(
+  CollectionSelectionBarBuilder _selectionBarBuilder(
     List<LocalLibraryItem> tracks,
-    double bottomPadding,
   ) {
     final allSelected =
         selectedIds.length == tracks.length && tracks.isNotEmpty;
     final selectedUnified = _selectedUnifiedItems(tracks);
 
-    return LibraryTrackSelectionBar(
+    return (bottomPadding) => LibraryTrackSelectionBar(
       selectedCount: selectedIds.length,
       allSelected: allSelected,
       onClose: exitSelectionMode,

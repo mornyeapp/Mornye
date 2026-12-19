@@ -171,7 +171,9 @@ class LibraryFileAvailabilityCache {
        _missingRecheckAfter = missingRecheckAfter,
        _maxEntries = maxEntries;
 
-  ValueListenable<bool> listenable(String? filePath) {
+  /// A row listens during build. If it was only laid out to reach a later
+  /// song, it will be gone before the pending checks reach storage.
+  ValueListenable<bool> listenable(String? filePath, {bool forRow = false}) {
     final path = _normalizePath(filePath);
     if (path.isEmpty || _disposed) return _alwaysMissingNotifier;
 
@@ -182,11 +184,11 @@ class LibraryFileAvailabilityCache {
         existingNotifier.value = cached;
       }
       if (cached == null) {
-        _beginProbe(path);
+        _beginProbe(path, forRow: forRow);
       } else if (!cached && _confirmedMissIsStale(path)) {
         // Keep showing the confirmed state while the background recheck runs;
         // it will flip to playable as soon as storage reports the file.
-        _beginProbe(path, force: true);
+        _beginProbe(path, force: true, forRow: forRow);
       }
       return existingNotifier;
     }
@@ -195,9 +197,9 @@ class LibraryFileAvailabilityCache {
     final notifier = _LibraryFileAvailabilityNotifier(cached ?? true);
     _notifiers[path] = notifier;
     if (cached == null) {
-      _beginProbe(path);
+      _beginProbe(path, forRow: forRow);
     } else if (cached ? _foundIsStale(path) : _confirmedMissIsStale(path)) {
-      _beginProbe(path, force: true);
+      _beginProbe(path, force: true, forRow: forRow);
     } else {
       _touchCachedResult(path, cached);
     }
@@ -259,9 +261,20 @@ class LibraryFileAvailabilityCache {
         DateTime.now().difference(checkedAt) >= _foundRecheckAfter;
   }
 
-  void _beginProbe(String path, {bool force = false, bool optimistic = false}) {
-    if (_disposed || (!force && _probingPaths.contains(path))) return;
+  void _beginProbe(
+    String path, {
+    bool force = false,
+    bool optimistic = false,
+    bool forRow = false,
+  }) {
+    if (_disposed) return;
+    if (!force && _probingPaths.contains(path)) {
+      // A direct request for the same file takes precedence over a row.
+      if (!forRow) _notifiers[path]?.onlyForRow = false;
+      return;
+    }
 
+    _notifiers[path]?.onlyForRow = forRow;
     final generation = (_generations[path] ?? 0) + 1;
     _generations[path] = generation;
     _retryTimers.remove(path)?.cancel();
@@ -300,6 +313,15 @@ class LibraryFileAvailabilityCache {
     final singleEntries = <MapEntry<String, ({int generation, int attempt})>>[];
     for (final entry in batch.entries) {
       if (_generations[entry.key] != entry.value.generation) continue;
+      final notifier = _notifiers[entry.key];
+      if (entry.value.attempt == 0 &&
+          notifier != null &&
+          notifier.onlyForRow &&
+          !notifier.hasActiveListeners) {
+        // Leave the path uncached so a returning row will check it again.
+        _probingPaths.remove(entry.key);
+        continue;
+      }
       if (canBatchSaf && isContentUri(entry.key)) {
         safEntries.add(entry);
       } else {
@@ -461,6 +483,7 @@ class LibraryFileAvailabilityCache {
 class _LibraryFileAvailabilityNotifier extends ValueNotifier<bool> {
   _LibraryFileAvailabilityNotifier(super.value);
 
+  bool onlyForRow = false;
   bool get hasActiveListeners => hasListeners;
 }
 

@@ -1,6 +1,6 @@
 import 'package:sqflite/sqflite.dart';
+import 'package:mornye/services/library_artist_counts.dart';
 import 'package:mornye/services/library_shadow_sql.dart';
-import 'package:mornye/services/sqlite_helpers.dart' show libraryArtistLabelSql;
 import 'package:mornye/utils/library_artist_name.dart';
 
 part 'library_search_typos.dart';
@@ -152,16 +152,20 @@ class LibrarySearchStore {
   final bool shadowSnapshot;
 
   /// The Library requests [typosOnly] only after the normal search is empty
-  /// across all the result categories it is displaying.
+  /// across all the result categories it is displaying. [source] and
+  /// [sourceId] narrow the search as they narrow a `QueueLibraryDbQuery`.
   Future<List<LibrarySearchHit>> search({
     required String query,
     required LibrarySearchKind kind,
     required bool includeLocal,
+    String? source,
+    String? sourceId,
     int limit = 40,
     int offset = 0,
     bool typosOnly = false,
     bool Function()? isCancelled,
   }) async {
+    assert(sourceId == null || source == 'local');
     final search = LibrarySearchQuery(
       kind == LibrarySearchKind.artists ? libraryArtistName(query) : query,
     );
@@ -170,23 +174,23 @@ class LibrarySearchStore {
     final typos = typosOnly ? _LibraryTypoQuery(search.text) : null;
     final args = <Object?>[];
     final parts = <String>[];
-    for (final local in [false, if (includeLocal) true]) {
+    for (final local in [
+      if (source != 'local') false,
+      if (includeLocal && source != 'downloaded') true,
+    ]) {
       final alias = local ? 'l' : 'h';
-      final source = local ? 'local' : 'downloaded';
+      final origin = local ? 'local' : 'downloaded';
       final table = local ? 'library_visible' : 'history_db.history';
       final artist = local ? 'album_artist_norm' : 'sort_album_artist';
       final album = local ? 'album_name_norm' : 'sort_album';
       final title = local ? 'track_name_norm' : 'sort_track';
-      final albumArtist = kind == LibrarySearchKind.artists
-          ? libraryArtistLabelSql(alias)
-          : "COALESCE(NULLIF($alias.album_artist, ''), $alias.artist_name)";
       final where = <String>[
         if (local) libraryNotShadowedSql('l', snapshot: shadowSnapshot),
       ];
       final column = switch (kind) {
-        LibrarySearchKind.songs => '$alias.search_text',
+        LibrarySearchKind.songs ||
+        LibrarySearchKind.artists => '$alias.search_text',
         LibrarySearchKind.albums => "$alias.$album || ' ' || $alias.$artist",
-        LibrarySearchKind.artists => '$alias.$artist',
         LibrarySearchKind.playlists => throw StateError('Not a track index'),
       };
       final fts = local
@@ -200,51 +204,67 @@ class LibrarySearchStore {
               // Views do not expose their underlying table's implicit rowid.
               rowId: local ? '$alias.id' : '$alias.rowid',
               ftsContentTable: local ? 'library' : null,
-              // search_text includes album and artist tokens, so FTS5 narrows
-              // candidates before verifying the target column on albums/artists.
+              // Artists are checked against each individual credit below.
               ftsTable: fts,
-              ftsPreFilterOnly: kind != LibrarySearchKind.songs,
+              ftsPreFilterOnly: kind == LibrarySearchKind.albums,
             ),
       );
+      if (source == 'on-device') {
+        where.add("$alias.file_path NOT LIKE 'network://%'");
+      }
+      if (local && sourceId != null) {
+        where.add('l.source_id = ?');
+        args.add(sourceId);
+      }
+      final from = 'FROM $table $alias WHERE ${where.join(' AND ')}';
+      if (kind == LibrarySearchKind.artists) {
+        parts.add(
+          'SELECT ${LibraryArtistCounts.columns(alias, local: local)} $from',
+        );
+        continue;
+      }
       parts.add('''
-        SELECT '$source' AS source, $alias.id, $alias.track_name AS title,
+        SELECT '$origin' AS source, $alias.id, $alias.track_name AS title,
           $alias.artist_name AS artist, $alias.album_name AS album,
-          $albumArtist AS album_artist,
+          COALESCE(NULLIF($alias.album_artist, ''), $alias.artist_name) AS album_artist,
           $alias.album_key, $alias.$title AS title_key,
-          $alias.$album AS album_sort, $alias.$artist AS artist_key,
+          $alias.$album AS album_sort,
           ${local ? '$alias.cover_path' : '$alias.cover_url'} AS cover,
           $alias.file_path AS sample_path
-        FROM $table $alias WHERE ${where.join(' AND ')}
+        $from
       ''');
     }
-    final rows = '(${parts.join(' UNION ALL ')})';
+    // Scanned songs alone were asked for while scanning is off.
+    if (parts.isEmpty) return [];
+    final union = parts.join(' UNION ALL ');
+    if (kind == LibrarySearchKind.artists) {
+      return _artistPage(
+        union,
+        args,
+        search,
+        typos,
+        limit: limit,
+        offset: offset,
+        isCancelled: isCancelled,
+      );
+    }
+    final rows = '($union)';
     // Album predicates use only album-level fields, preserving full track
     // counts. Keep downloaded/local albums separate, as their detail screens
-    // resolve tracks from different stores. Artists merge both sources.
-    final select = switch (kind) {
-      LibrarySearchKind.songs => 'SELECT *, 1 AS track_count FROM $rows',
-      LibrarySearchKind.albums =>
-        '''
+    // resolve tracks from different stores.
+    final select = kind == LibrarySearchKind.songs
+        ? 'SELECT *, 1 AS track_count FROM $rows'
+        : '''
         SELECT source, album_key AS id, MIN(album) AS title,
           MIN(album_artist) AS artist, MAX(NULLIF(cover, '')) AS cover,
           MAX(sample_path) AS sample_path, COUNT(*) AS track_count,
           MIN(album_sort) AS title_key
-        FROM $rows WHERE album_sort != '' GROUP BY source, album_key''',
-      LibrarySearchKind.artists =>
-        '''
-        SELECT '' AS source, artist_key AS id, MIN(album_artist) AS title,
-          MIN(album_artist) AS artist, MAX(NULLIF(cover, '')) AS cover,
-          MAX(sample_path) AS sample_path, COUNT(*) AS track_count,
-          artist_key AS title_key
-        FROM $rows WHERE artist_key != '' GROUP BY artist_key''',
-      LibrarySearchKind.playlists => throw StateError('Not a track index'),
-    };
+        FROM $rows WHERE album_sort != '' GROUP BY source, album_key''';
     if (typos != null) {
       return typos.page(
         db,
         select,
         args,
-        kind,
         limit: limit,
         offset: offset,
         isCancelled: isCancelled,
@@ -260,5 +280,49 @@ class LibrarySearchStore {
       [...args, limit, offset],
     );
     return result.map((row) => LibrarySearchHit.fromRow(kind, row)).toList();
+  }
+
+  /// Search both tags, then verify each name separately. A query must not
+  /// match words belonging to different artists on the same song.
+  Future<List<LibrarySearchHit>> _artistPage(
+    String union,
+    List<Object?> args,
+    LibrarySearchQuery search,
+    _LibraryTypoQuery? typos, {
+    required int limit,
+    required int offset,
+    bool Function()? isCancelled,
+  }) async {
+    if (limit <= 0 || isCancelled?.call() == true) return [];
+    final artists = LibraryArtistCounts.ranked(offset + limit, (key) {
+      if (typos != null) return typos._score(key, null);
+      return search.matches(key) ? search.rank(key) : null;
+    });
+
+    final cursor = await db.rawQueryCursor(
+      LibraryArtistCounts.groupedSql(union),
+      args,
+      bufferSize: 128,
+    );
+    try {
+      while (await cursor.moveNext()) {
+        if (isCancelled?.call() == true) return [];
+        artists.add(cursor.current);
+      }
+    } finally {
+      await cursor.close();
+    }
+    return [
+      for (final row in artists.sorted().skip(offset))
+        LibrarySearchHit(
+          kind: LibrarySearchKind.artists,
+          id: row['artist_key'] as String,
+          title: row['artist_name'] as String,
+          artist: row['artist_name'] as String,
+          cover: (row['cover_path'] ?? row['cover_url']) as String?,
+          samplePath: row['sample_file_path'] as String? ?? '',
+          trackCount: row['track_count'] as int,
+        ),
+    ];
   }
 }

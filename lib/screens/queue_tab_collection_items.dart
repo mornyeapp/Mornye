@@ -42,42 +42,11 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
             ),
           if (isDownloading || isFinalizing || isQueued)
             Center(
-              child: isDownloading && progress > 0
-                  ? SmoothedProgressBuilder(
-                      builder: (context, visualProgress, child) => Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          SizedBox(
-                            width: 34,
-                            height: 34,
-                            child: AppProgressIndicator.circular(
-                              value: visualProgress,
-                              strokeWidth: 3,
-                              color: Colors.white,
-                              trackColor: Colors.white.withValues(alpha: 0.25),
-                            ),
-                          ),
-                          const SizedBox(height: 6),
-                          Text(
-                            '${(visualProgress * 100).round()}%',
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 14,
-                            ),
-                          ),
-                        ],
-                      ),
-                    )
-                  : SizedBox(
-                      width: 34,
-                      height: 34,
-                      child: AppProgressIndicator.circular(
-                        strokeWidth: 3,
-                        color: Colors.white,
-                        trackColor: Colors.white.withValues(alpha: 0.25),
-                      ),
-                    ),
+              child: _DownloadCoverProgress(
+                size: 34,
+                grid: true,
+                determinate: isDownloading && progress > 0,
+              ),
             ),
           if (isFailed)
             PositionedDirectional(
@@ -262,9 +231,16 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
               );
             },
           );
+    void openMenu(Offset position) => _showDownloadItemMenu(
+      context,
+      item,
+      position: position,
+      completed: historyItem,
+    );
     if (!grid) {
       return TrackCard(
         onTap: onTap,
+        onContextMenu: openMenu,
         leading: Hero(
           tag: heroTag,
           transitionOnUserGestures: heroFollowsBackSwipe(context),
@@ -303,6 +279,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     return TrackGridCard(
       semanticLabel: context.l10n.a11yTrackByArtist(trackName, artistName),
       onTap: onTap,
+      onContextMenu: openMenu,
       cover: Hero(
         tag: heroTag,
         transitionOnUserGestures: heroFollowsBackSwipe(context),

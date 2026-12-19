@@ -136,10 +136,21 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
 
   @override
   Widget build(BuildContext context) {
-    final (isLoaded, summary) = ref.watch(
+    final (isLoaded, followed) = ref.watch(
       podcastsProvider.select((state) => (state.isLoaded, _followed(state))),
     );
     if (!isLoaded) return _placeholderPage(context);
+    final preview = followed == null
+        ? ref.watch(podcastPreviewProvider(widget.feedUrl))
+        : null;
+    final resolvedId = preview?.value?.show.id;
+    final summary =
+        followed ??
+        (resolvedId == null
+            ? null
+            : ref.watch(
+                podcastsProvider.select((state) => state.byId(resolvedId)),
+              ));
     if (summary != null) {
       final show = summary.show;
       final all = ref.watch(podcastEpisodesProvider(show.id));
@@ -156,16 +167,16 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
           context,
           show: show,
           followed: true,
+          feed: preview?.value,
           episodeCount: summary.episodes,
           all: all.value ?? const [],
           listed: listed,
         ),
       );
     }
-    final preview = ref.watch(podcastPreviewProvider(widget.feedUrl));
-    final feed = preview.value;
+    final feed = preview?.value;
     if (feed == null) {
-      if (preview.hasError) {
+      if (preview != null && preview.hasError) {
         return _errorPage(
           context,
           preview.error,
@@ -247,8 +258,20 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     PodcastFeed? feed,
   }) {
     final colorScheme = Theme.of(context).colorScheme;
+    final linkedId = feed?.linkedEpisode?.id;
+    if (linkedId != null &&
+        _filter == PodcastEpisodeFilter.all &&
+        _sort == PodcastEpisodeSort.newest) {
+      listed = listed.whenData((views) {
+        final index = views.indexWhere((view) => view.id == linkedId);
+        if (index <= 0) return views;
+        return [views[index], ...views.take(index), ...views.skip(index + 1)];
+      });
+    }
     final visible = listed.value ?? const <PodcastEpisodeView>[];
-    final target = podcastPlayTarget(all);
+    final target = linkedId == null
+        ? podcastPlayTarget(all)
+        : all.where((view) => view.id == linkedId).firstOrNull;
     final ids = [for (final view in visible) view.id];
     slideSelectIds = ids;
     // Selecting from the menu starts empty, so pruning keeps the mode.
@@ -264,7 +287,9 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
         isSelectionMode: isSelectionMode,
         onExitSelectionMode: exitSelectionMode,
         backgroundColor: colorScheme.surface,
-        selectionBar: _selectionBar(context, visible, followed: followed),
+        selectionBarBuilder: isSelectionMode
+            ? _selectionBarBuilder(visible, followed: followed)
+            : null,
         appBar: _header(
           context,
           show: show,
@@ -296,18 +321,18 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     );
   }
 
-  Widget _selectionBar(
-    BuildContext context,
+  CollectionSelectionBarBuilder _selectionBarBuilder(
     List<PodcastEpisodeView> visible, {
     required bool followed,
   }) {
     final allSelected =
         visible.isNotEmpty && selectedIds.length == visible.length;
-    return PodcastSelectionBar(
-      selected: [
-        for (final view in visible)
-          if (selectedIds.contains(view.id)) view,
-      ],
+    final selected = [
+      for (final view in visible)
+        if (selectedIds.contains(view.id)) view,
+    ];
+    return (bottomPadding) => PodcastSelectionBar(
+      selected: selected,
       allSelected: allSelected,
       followed: followed,
       onClose: exitSelectionMode,
@@ -317,7 +342,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
       onDownload: _downloadSelected,
       onRemoveDownloads: (views) =>
           ignorePodcastFuture(_removeSelectedDownloads(views)),
-      bottomPadding: isSelectionMode ? MediaQuery.paddingOf(context).bottom : 0,
+      bottomPadding: bottomPadding,
     );
   }
 
@@ -775,26 +800,42 @@ class _FeedError extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => context.isMornye && isDesktopPlatform
-      ? NetworkDesktopNote(
-          message: context.l10n.podcastFeedErrorTitle,
-          detail: podcastFeedErrorText(context, error),
-          action: NetworkDesktopCapsule(
-            label: context.l10n.podcastTryAgain,
-            onPressed: onRetry,
-          ),
-        )
-      : EmptyState(
-          icon: Icons.cloud_off_outlined,
-          title: context.l10n.podcastFeedErrorTitle,
-          message: podcastFeedErrorText(context, error),
-          action: ExpressiveButton(
-            tonal: true,
-            onPressed: onRetry,
-            icon: const AppIcon(Icons.refresh),
-            child: Text(context.l10n.podcastTryAgain),
-          ),
-        );
+  Widget build(BuildContext context) {
+    final missing = error is PodcastShowWithoutFeed
+        ? error as PodcastShowWithoutFeed
+        : null;
+    final title = missing?.title ?? context.l10n.podcastFeedErrorTitle;
+    final label = missing == null
+        ? context.l10n.podcastTryAgain
+        : context.l10n.podcastOpenWebsite;
+    final action = missing == null
+        ? onRetry
+        : () => ignorePodcastFuture(
+            launchUrl(
+              missing.page,
+              mode: LaunchMode.externalApplication,
+            ).then((_) {}),
+          );
+    return context.isMornye && isDesktopPlatform
+        ? NetworkDesktopNote(
+            message: title,
+            detail: podcastFeedErrorText(context, error),
+            action: NetworkDesktopCapsule(label: label, onPressed: action),
+          )
+        : EmptyState(
+            icon: missing == null ? Icons.cloud_off_outlined : Icons.podcasts,
+            title: title,
+            message: podcastFeedErrorText(context, error),
+            action: ExpressiveButton(
+              tonal: true,
+              onPressed: action,
+              icon: AppIcon(
+                missing == null ? Icons.refresh : Icons.open_in_new_rounded,
+              ),
+              child: Text(label),
+            ),
+          );
+  }
 }
 
 /// Play (or Resume) and Follow under a show's title. Play is the one

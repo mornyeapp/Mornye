@@ -7,6 +7,8 @@ import 'package:mornye/utils/logger.dart';
 import 'package:flutter/foundation.dart'
     show ValueListenable, listEquals, setEquals;
 import 'package:material_ui/material_ui.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassBackdropGroup;
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_content_card.dart';
@@ -28,6 +30,7 @@ import 'package:mornye/widgets/pinned_section_sliver_list.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/album_detail_header.dart'
@@ -37,6 +40,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/library_artist_picture.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/library_search_results.dart';
+import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
@@ -53,8 +57,12 @@ import 'package:intl/intl.dart' show DateFormat;
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/library_genres_provider.dart';
 import 'package:mornye/providers/library_counts_provider.dart';
+import 'package:mornye/providers/folder_playlists_provider.dart';
+import 'package:mornye/services/folder_playlists.dart';
+import 'package:mornye/screens/folder_playlist_screen.dart';
 import 'package:mornye/providers/library_directory_provider.dart';
 import 'package:mornye/providers/library_search_provider.dart';
+import 'package:mornye/providers/library_source_provider.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/widgets/app_shape.dart';
 import 'package:mornye/widgets/library_fast_scroller.dart';
@@ -65,10 +73,12 @@ import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/library_format_filters.dart';
+import 'package:mornye/utils/library_source_options.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
 import 'package:mornye/utils/saf_download_tree.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/home_pin.dart';
+import 'package:mornye/models/library_source.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
@@ -120,6 +130,7 @@ import 'package:mornye/widgets/two_finger_pinch_listener.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
@@ -296,7 +307,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       _completionBridgeTracker.addedAt;
   Set<String> get _bridgePrecacheStarted =>
       _completionBridgeTracker.precacheStarted;
-  String? _filterSource;
+
+  /// The Library's source choice, which Albums, Artists and the search
+  /// share with this page.
+  String? get _filterSource => ref.read(librarySourceProvider);
   String? _filterQuality;
   String? _filterFormat;
   String? _filterMetadata;
@@ -304,6 +318,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     final settings = ref.read(settingsProvider);
     final mode = settings.historySortMode;
     final section = widget.librarySection ?? settings.historyFilterMode;
+    if (librarySongColumnSortModes.contains(mode) &&
+        (!isDesktopPlatform || (section != 'all' && section != 'singles'))) {
+      return 'latest';
+    }
     // Playlists have no size or release year. Keep the saved song order.
     return section == 'playlists' &&
             (mode.startsWith('size-') || mode.startsWith('year-'))
@@ -517,6 +535,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   }
 
   void _clearSearch() {
+    _searchFocusNode.unfocus();
     _searchDebounce?.cancel();
     if (_searchQuery.isEmpty) return;
     setState(() {
@@ -684,10 +703,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       clearTooltip: context.l10n.dialogClear,
       samplesBackdrop: false,
       onChanged: _onSearchChanged,
-      onClear: () {
-        _clearSearch();
-        FocusScope.of(context).unfocus();
-      },
+      onClear: _clearSearch,
     ),
   );
 
@@ -711,6 +727,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     filterFormat: _filterFormat,
     filterMetadata: _filterMetadata,
     sortMode: _sortMode,
+    favoriteKeysJson: _sortMode.startsWith('favorite-')
+        ? ref.read(libraryFavoriteSortKeysProvider)
+        : '[]',
     localLibraryEnabled: localLibraryEnabled,
     cursor: cursor,
   );
@@ -908,8 +927,8 @@ class _QueueTabState extends ConsumerState<QueueTab> {
 
   /// Clears the filters and keeps the chosen sort.
   void _clearFilters() {
+    ref.read(librarySourceProvider.notifier).choose(null);
     setState(() {
-      _filterSource = null;
       _filterQuality = null;
       _filterFormat = null;
       _filterMetadata = null;
@@ -937,6 +956,12 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     _initializePageController();
     _applyDefaultLibraryViewOnTabVisible();
     ref.watch(settingsProvider.select((s) => s.historySortMode));
+    if (_sortMode.startsWith('favorite-')) {
+      // A star can move a song across page boundaries. Discard old cursors.
+      ref.listen(libraryFavoriteSortKeysProvider, (_, _) {
+        setState(_resetLibraryPaging);
+      });
+    }
     _desktopSongsTable = ref.watch(
       settingsProvider.select((s) => s.desktopSongsTable),
     );
@@ -993,6 +1018,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                 ? _buildDesktopQueueToolbar(context)
                 : null,
           ),
+          const SliverToBoxAdapter(child: MinimizedBatchList()),
           _buildQueueHeaderSliver(context, colors),
           // The rows share the header's centered column on wide windows.
           SliverPadding(
@@ -1084,6 +1110,11 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       settingsProvider.select((s) => s.libraryQualityLabelMode),
     );
     final colorScheme = Theme.of(context).colorScheme;
+    // A source chosen on another Library page starts these lists over.
+    ref.listen(librarySourceProvider, (_, _) {
+      if (mounted) setState(_resetLibraryPaging);
+    });
+    ref.watch(librarySourceProvider);
     final countsRequest = LibraryCountsRequest(
       searchQuery: _searchQuery,
       filterSource: _filterSource,
@@ -1246,7 +1277,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         (localLibraryEnabled && localLibraryTotalCount > 0);
     final hasActiveSearch =
         _searchQuery.isNotEmpty || _searchController.text.trim().isNotEmpty;
+    final folderCatalog =
+        (widget.librarySection == null || historyFilterMode == 'playlists') &&
+            localLibraryEnabled
+        ? ref.watch(folderPlaylistsProvider)
+        : const AsyncData(<FolderPlaylist>[]);
+    final folderPlaylists = folderCatalog.value ?? const <FolderPlaylist>[];
     final hasCollections =
+        folderPlaylists.isNotEmpty ||
         collectionState.playlistCount > 0 ||
         collectionState.wishlistCount > 0 ||
         collectionState.lovedCount > 0 ||
@@ -1277,22 +1315,27 @@ class _QueueTabState extends ConsumerState<QueueTab> {
     final selectionItems = getFilterData(
       historyFilterMode,
     ).filteredUnifiedItems;
-    if (_isSelectionMode || _isPlaylistSelectionMode) {
-      final bottomPadding = MediaQuery.paddingOf(context).bottom;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (_isSelectionMode) {
-          _syncSelectionOverlay(
-            items: selectionItems,
-            bottomPadding: bottomPadding,
-          );
-        }
-        if (_isPlaylistSelectionMode) {
-          _syncPlaylistSelectionOverlay(
-            playlists: collectionState.playlists,
-            bottomPadding: bottomPadding,
-          );
-        }
-      });
+
+    // The back and search lenses share one backdrop read. The group needs
+    // a box around the header slivers. Keep scrolling content out of it, as
+    // it can pass behind either button.
+    Widget libraryScrollView({
+      required NestedScrollViewHeaderSliversBuilder headerSliverBuilder,
+      required Widget body,
+    }) {
+      final groupToolbar =
+          widget.librarySection != null &&
+          context.isMornye &&
+          !isDesktopPlatform;
+      final scroll = NestedScrollView(
+        key: _libraryScrollKey,
+        controller: _libraryScrollController,
+        headerSliverBuilder: headerSliverBuilder,
+        body: groupToolbar
+            ? GlassBackdropGroup(enabled: false, child: body)
+            : body,
+      );
+      return groupToolbar ? GlassBackdropGroup(child: scroll) : scroll;
     }
 
     final page = PopScope(
@@ -1317,9 +1360,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             behavior: ScrollConfiguration.of(
               context,
             ).copyWith(overscroll: false),
-            child: NestedScrollView(
-              key: _libraryScrollKey,
-              controller: _libraryScrollController,
+            child: libraryScrollView(
               headerSliverBuilder: (context, innerBoxIsScrolled) => [
                 if (widget.librarySection == null)
                   AppSliverHeader.tabRoot(
@@ -1370,6 +1411,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     ],
                   ),
 
+                const SliverToBoxAdapter(child: MinimizedBatchList()),
                 if (showSearchField && !songsTable && !toolbarSearch)
                   SliverToBoxAdapter(
                     key: _searchFieldKey,
@@ -1389,10 +1431,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           clearTooltip: context.l10n.dialogClear,
                           samplesBackdrop: false,
                           onChanged: _onSearchChanged,
-                          onClear: () {
-                            _clearSearch();
-                            FocusScope.of(context).unfocus();
-                          },
+                          onClear: _clearSearch,
                         ),
                       ),
                     ),
@@ -1425,8 +1464,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           (
                             context.l10n.searchPlaylists,
                             _getVisibleCollectionEntries(
-                              collectionState,
-                            ).length,
+                                  collectionState,
+                                ).length +
+                                folderPlaylists.length,
                           ),
                           (context.l10n.libraryFolders, null),
                         ],
@@ -1440,6 +1480,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       slivers: [
                         LibrarySearchResults(
                           query: _searchQuery,
+                          source: _filterSource,
                           songList: _searchSongList(),
                           onOpenArtist: (artist) => pushPage<void>(
                             context,
@@ -1457,6 +1498,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                       historyViewMode: 'list',
                       hasQueueItems: false,
                       filterData: getFilterData(historyFilterMode),
+                      folderPlaylists: folderPlaylists,
                       collectionState: collectionState,
                       hasMoreLibrary: hasMoreLibrary,
                       isPageLoading: isLibraryPageLoading,
@@ -1513,6 +1555,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                             listeningStatisticsEnabled:
                                 listeningStatisticsEnabled,
                             filterData: filterData,
+                            folderPlaylists: folderPlaylists,
                             collectionState: collectionState,
                             hasMoreLibrary: filterMode == historyFilterMode
                                 ? hasMoreLibrary
@@ -1554,7 +1597,29 @@ class _QueueTabState extends ConsumerState<QueueTab> {
             .firstOrNull;
         if (anchor != null) _playLibraryItem(anchor, selectionItems);
       },
-      child: page,
+      // Keep the padding dependency off QueueTab. It would otherwise stay
+      // subscribed even after selection ends and rebuild every visible row.
+      child: Builder(
+        builder: (context) {
+          if (!_isSelectionMode && !_isPlaylistSelectionMode) return page;
+          final bottomPadding = MediaQuery.paddingOf(context).bottom;
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!context.mounted) return;
+            if (_isSelectionMode) {
+              _syncSelectionOverlay(
+                items: selectionItems,
+                bottomPadding: bottomPadding,
+              );
+            } else if (_isPlaylistSelectionMode) {
+              _syncPlaylistSelectionOverlay(
+                playlists: collectionState.playlists,
+                bottomPadding: bottomPadding,
+              );
+            }
+          });
+          return page;
+        },
+      ),
     );
   }
 

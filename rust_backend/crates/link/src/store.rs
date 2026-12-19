@@ -199,6 +199,50 @@ impl Store {
         Ok(record)
     }
 
+    /// Adds `device_id` with a new key unless it is already paired: `None`
+    /// then, and the existing record and key stay.
+    pub(crate) fn insert_new(
+        &self,
+        device_id: &str,
+        name: &str,
+        platform: &str,
+    ) -> Result<Option<DeviceRecord>, String> {
+        let now = now_ms();
+        let record = DeviceRecord {
+            device_id: device_id.to_owned(),
+            name: name.to_owned(),
+            platform: platform.to_owned(),
+            api_key: new_api_key()?,
+            paired_ms: now,
+            last_seen_ms: Some(now),
+        };
+        let _saving = self.saving.lock().expect("link devices file");
+        let mut devices = self.devices.lock().expect("link devices");
+        if devices
+            .records
+            .iter()
+            .any(|existing| existing.device_id == device_id)
+        {
+            return Ok(None);
+        }
+        let mut updated = devices.records.clone();
+        updated.push(record.clone());
+        self.save(&updated)?;
+        devices.records = updated;
+        devices.unsaved = false;
+        Ok(Some(record))
+    }
+
+    /// Whether `device_id` is paired.
+    pub(crate) fn contains(&self, device_id: &str) -> bool {
+        self.devices
+            .lock()
+            .expect("link devices")
+            .records
+            .iter()
+            .any(|record| record.device_id == device_id)
+    }
+
     /// Removes `device_id`. Returns whether it existed.
     pub(crate) fn remove(&self, device_id: &str) -> Result<bool, String> {
         let _saving = self.saving.lock().expect("link devices file");
@@ -441,6 +485,17 @@ mod tests {
         assert!(reopened.remove("phone").unwrap());
         assert!(!reopened.remove("phone").unwrap());
         assert!(stored_devices(dir.path()).unwrap().is_empty());
+    }
+
+    #[test]
+    fn insert_new_keeps_a_paired_device() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(dir.path()).unwrap();
+        assert!(!store.contains("phone"));
+        let record = store.insert_new("phone", "Phone", "ios").unwrap().unwrap();
+        assert!(store.contains("phone"));
+        assert_eq!(store.insert_new("phone", "Other", "android"), Ok(None));
+        assert_eq!(store.devices(), vec![record]);
     }
 
     #[cfg(unix)]

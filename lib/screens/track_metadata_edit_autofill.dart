@@ -192,10 +192,8 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
     bool isCurrent() => mounted && _form.isCurrent(generation);
     final currentValues = _form.values;
     final fields = Set<String>.of(_form.autoFillFields);
-    final settingsNotifier = ProviderScope.containerOf(
-      context,
-      listen: false,
-    ).read(settingsProvider.notifier);
+    final container = ProviderScope.containerOf(context, listen: false);
+    final settingsNotifier = container.read(settingsProvider.notifier);
 
     try {
       final title = currentValues['title']!.trim();
@@ -205,10 +203,7 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
       final searchArtist = primaryArtistName(artist, albumArtist: albumArtist);
       final currentIsrc = currentValues['isrc']!.trim().toUpperCase();
       final configuredProviderId = _selectedMetadataProviderId?.trim();
-      final extensionState = ProviderScope.containerOf(
-        context,
-        listen: false,
-      ).read(extensionProvider);
+      final extensionState = container.read(extensionProvider);
       final selectedProvider = configuredProviderId == null
           ? null
           : extensionState.extensions
@@ -227,8 +222,10 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
           configuredProviderId == null ||
               !MetadataAutofillService.lyricsOnly(fields)
           ? null
-          : _autofill
-                .lyricsProviders(extensionState)
+          : extensionState
+                .lyricsExtensions(
+                  container.read(settingsProvider).lyricsProviders,
+                )
                 .where((extension) => extension.id == configuredProviderId)
                 .firstOrNull
                 ?.id;
@@ -498,7 +495,11 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
               final extensionState = ref.watch(extensionProvider);
               final providers =
                   MetadataAutofillService.lyricsOnly(_form.autoFillFields)
-                  ? _autofill.lyricsProviders(extensionState)
+                  ? extensionState.lyricsExtensions(
+                      ref.watch(
+                        settingsProvider.select((s) => s.lyricsProviders),
+                      ),
+                    )
                   : _autofill.orderedProviders(extensionState);
               final selectedId =
                   providers.any(
@@ -611,7 +612,11 @@ extension _EditMetadataSheetAutoFill on _EditMetadataSheetState {
               final extensionState = ref.watch(extensionProvider);
               final providers =
                   MetadataAutofillService.lyricsOnly(_form.autoFillFields)
-                  ? _autofill.lyricsProviders(extensionState)
+                  ? extensionState.lyricsExtensions(
+                      ref.watch(
+                        settingsProvider.select((s) => s.lyricsProviders),
+                      ),
+                    )
                   : _autofill.orderedProviders(extensionState);
               final selectedProviderIsAvailable = providers.any(
                 (extension) => extension.id == _selectedMetadataProviderId,

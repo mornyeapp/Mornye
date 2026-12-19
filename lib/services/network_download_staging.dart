@@ -19,12 +19,16 @@ class NetworkDownloadStaging {
   final Future<Directory> Function() _directory;
 
   Future<Directory> workDirectory(String id) async => Directory(
-    '${(await _directory()).path}/network_downloads/${sha256.convert(utf8.encode(id))}',
+    p.join(
+      (await _directory()).path,
+      'network_downloads',
+      sha256.convert(utf8.encode(id)).toString(),
+    ),
   ).create(recursive: true);
 
   Future<Map<String, dynamic>?> read(String id) async {
     final dir = await workDirectory(id);
-    final journal = File('${dir.path}/ready.json');
+    final journal = File(p.join(dir.path, 'ready.json'));
     if (!await journal.exists()) return null;
     final data = Map<String, dynamic>.from(
       jsonDecode(await journal.readAsString()) as Map,
@@ -101,9 +105,9 @@ class NetworkDownloadStaging {
       }
       data = {...data, 'localPath': owned};
     }
-    final temp = File('${dir.path}/ready.json.tmp');
+    final temp = File(p.join(dir.path, 'ready.json.tmp'));
     await temp.writeAsString(jsonEncode(data), flush: true);
-    await temp.rename('${dir.path}/ready.json');
+    await temp.rename(p.join(dir.path, 'ready.json'));
   }
 
   Future<String> publish(

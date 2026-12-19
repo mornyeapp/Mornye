@@ -26,6 +26,7 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
+import 'package:path/path.dart' as p;
 import 'package:go_router/go_router.dart';
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
@@ -632,7 +633,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
   Future<String> _getDefaultDirectory() async {
     if (isAndroidTv) {
       final appDir = await getApplicationDocumentsDirectory();
-      return '${appDir.path}/Mornye';
+      return p.join(appDir.path, desktopOutputFolderName);
     }
     if (_platform == TargetPlatform.android) {
       final downloadDir = Directory('/storage/emulated/0/Download/Mornye');
@@ -646,7 +647,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
       }
     }
     final appDir = await getApplicationDocumentsDirectory();
-    return '${appDir.path}/Mornye';
+    return p.join(appDir.path, desktopOutputFolderName);
   }
 
   Future<void> _completeSetup() async {

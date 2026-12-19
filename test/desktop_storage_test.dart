@@ -136,7 +136,7 @@ void main() {
         await resolveDesktopDefaultOutputDirectory(
           operatingSystem: 'windows',
           environment: const {},
-          windowsMusicFolder: () async => r'C:\Users\test\Music',
+          windowsMusicFolder: () async => r'C:\Users/test/Music',
         ),
         r'C:\Users\test\Music\Mornye',
       );
@@ -159,6 +159,24 @@ void main() {
   });
 
   group('desktop picker initial directory', () {
+    test(
+      'late album names stay inside the selected Windows download folder',
+      () {
+        String scope(String root, String output) =>
+            desktopAlbumDownloadScope(root, output, context: p.windows);
+        expect(
+          scope(r'C:\Music', r'C:\Music\Artist\Unknown'),
+          r'C:\Music\Artist',
+        );
+        expect(
+          scope(r'\\nas\share\Music', r'\\nas\share\Music\Unknown'),
+          r'\\nas\share\Music',
+        );
+        expect(scope(r'C:\Music', r'D:\Temp\item'), r'D:\Temp\item');
+        expect(scope('C:\\', r'C:\Unknown'), r'C:\Unknown');
+      },
+    );
+
     late Directory root;
 
     setUp(() async {

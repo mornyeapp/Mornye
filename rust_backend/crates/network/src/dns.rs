@@ -340,6 +340,7 @@ mod tests {
     /// A resolver whose DoH answer for `HOST` is already cached, so no test
     /// reaches the network.
     fn dns(doh: Vec<IpAddr>) -> (Arc<System>, Dns) {
+        #[allow(deprecated)]
         let tls = rustls::ClientConfig::builder_with_provider(Arc::new(
             rustls::crypto::ring::default_provider(),
         ))

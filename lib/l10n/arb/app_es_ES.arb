@@ -1,4 +1,6 @@
 {
+  "podcastNoPublicFeed": "Mornye no ha encontrado un canal RSS público para este pódcast. Puedes escucharlo en su sitio web.",
+  "podcastEpisodeNotFound": "Mornye no ha podido identificar este episodio en el canal RSS público. Puedes escucharlo en la página del episodio.",
   "extensionsUnsecuredStorage": "Use unsecured extension storage",
   "extensionsUnsecuredStorageDescription": "Run extensions without a Linux keyring. The key is saved locally, so anyone with access to your app files can read extension credentials. Off uses the system keyring.",
   "extensionsStorageKeyringRequired": "Existing extension data needs its original key. Unlock the system keyring once, then enable unsecured storage again. Your data has been preserved.",
@@ -7067,6 +7069,27 @@
   "@nowPlayingTabPlayer": {
     "description": "Tab label for the player view"
   },
+  "nowPlayingTranscript": "Transcripción",
+  "transcriptImport": "Importar subtítulos",
+  "transcriptEmpty": "Abre un archivo SRT, VTT o LRC, o crea una transcripción en este dispositivo.",
+  "transcriptFailed": "No se pudo leer la transcripción. Comprueba el archivo o inténtalo de nuevo.",
+  "transcriptOptions": "Opciones de la transcripción",
+  "transcriptDownloading": "Descargando Whisper Base, {percent} %",
+  "transcriptTranscribing": "Transcribiendo, {percent} %",
+  "transcriptTranslating": "Traduciendo, {percent} %",
+  "transcriptGenerate": "Transcribir en el dispositivo",
+  "transcriptGenerateInfo": "Whisper transcribirá este episodio o parte del libro en el dispositivo. Puede tardar y consumir batería. El resultado sustituirá la transcripción seleccionada sin modificar tus archivos.",
+  "transcriptDownload": "Descargar Whisper Base (60 MB)",
+  "transcriptDownloadInfo": "Descarga el modelo de voz opcional desde Hugging Face. El audio se queda en el dispositivo. Puedes eliminar el modelo cuando quieras.",
+  "transcriptRemove": "Eliminar Whisper Base",
+  "transcriptRemoveInfo": "Libera 60 MB y conserva todas las transcripciones guardadas.",
+  "transcriptModelError": "No se pudo descargar o verificar el modelo. Comprueba la conexión y el espacio disponible.",
+  "transcriptSpeechError": "No se pudo transcribir el audio. Si se reproduce en línea, prueba a descargarlo primero.",
+  "transcriptAppearance": "Tamaño y sincronización del texto",
+  "transcriptTiming": "Sincronización de subtítulos",
+  "transcriptTranslateInfo": "Envía el texto a {provider} para traducirlo. El proveedor puede cobrar por el servicio.",
+  "transcriptReset": "Usar subtítulos originales",
+  "transcriptResetInfo": "Elimina la copia importada o generada y vuelve a buscar subtítulos locales o del editor.",
   "nowPlayingTabLyrics": "Letra de la canción",
   "@nowPlayingTabLyrics": {
     "description": "Tab label for the lyrics view"
@@ -9064,6 +9087,8 @@
   },
   "desktopVolumeUp": "Increase volume",
   "desktopVolumeDown": "Decrease volume",
+  "desktopTableAutoFitAllColumns": "Autoajustar todas las columnas",
+  "desktopTableResetColumnWidths": "Restablecer ancho de las columnas",
   "desktopTableSortedAscending": "{column}, sorted ascending",
   "@desktopTableSortedAscending": {
     "description": "Screen reader label of a song table column header that sorts the table A to Z",
@@ -10398,6 +10423,10 @@
   "reorganizeLibraryMoving": "Moving files",
   "@reorganizeLibraryMoving": {
     "description": "Title of the progress dialog while files are moved"
+  },
+  "batchRunInBackground": "Ejecutar en segundo plano",
+  "@batchRunInBackground": {
+    "description": "Button of a batch progress dialog: hides the dialog while the work goes on; Library lists the work until it ends"
   },
   "reorganizeLibraryDone": "Moved {moved} of {total} {total, plural, =1{file} other{files}}",
   "@reorganizeLibraryDone": {

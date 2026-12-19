@@ -27,6 +27,7 @@ void main() {
     bool disableAnimations = false,
     bool tickersEnabled = true,
     bool playing = true,
+    bool revealOverflowOnly = false,
     int? maxCycles,
     TextDirection direction = TextDirection.ltr,
     CustomPainter? foregroundPainter,
@@ -48,6 +49,7 @@ void main() {
                     resetKey: title,
                     playing: playing,
                     maxCycles: maxCycles,
+                    revealOverflowOnly: revealOverflowOnly,
                     child: CustomPaint(
                       foregroundPainter: foregroundPainter,
                       child: ExplicitTrackTitle(
@@ -319,6 +321,97 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets(
+    'a Mornye reveal follows a folding viewport without extra frames',
+    (tester) async {
+      final width = ValueNotifier(180.0);
+      addTearDown(width.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Center(
+            child: ValueListenableBuilder(
+              valueListenable: width,
+              builder: (_, value, child) =>
+                  SizedBox(width: value, child: child),
+              child: const OverflowMarquee(
+                resetKey: 'title',
+                revealOverflowOnly: true,
+                maxCycles: 1,
+                child: SizedBox(width: 140, height: 24),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final scroll = controller(tester);
+      // Both a fitting title and an overflowing one have their final extent
+      // at the end of layout. Only the fold should ask for the next frame.
+      for (final next in [160.0, 120.0, 100.0]) {
+        width.value = next;
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(scroll.offset, 0);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      }
+      await startScrolling(tester);
+      expect(scroll.offset, closeTo(28, 0.1));
+      width.value = 110;
+      await tester.pump();
+      await tester.pump();
+      expect(scroll.offset, 0);
+      await tester.pump(const Duration(seconds: 2));
+      expect(scroll.offset, 0);
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 2));
+      expect(scroll.offset, closeTo(30, 0.1));
+      await tester.pumpWidget(const SizedBox.shrink());
+    },
+    // Isolate the marquee's work. Scrollable independently requests a
+    // semantics update when the viewport changes for a screen reader.
+    semanticsEnabled: false,
+  );
+
+  testWidgets('a short reveal stops scheduling frames at the end of the text', (
+    tester,
+  ) async {
+    const title = 'A track title';
+    await pumpTitle(tester, title: title, playing: false);
+    final lineWidth = tester
+        .getSize(find.byType(ExplicitTrackTitle).first)
+        .width;
+    const overflow = 21.0;
+    final width = lineWidth - overflow;
+    await pumpTitle(
+      tester,
+      title: title,
+      width: width,
+      revealOverflowOnly: true,
+      maxCycles: 1,
+    );
+    final scroll = controller(tester);
+    expect(find.byType(ExplicitTrackTitle), findsOneWidget);
+    expect(scroll.position.maxScrollExtent, closeTo(overflow, 0.1));
+    await startScrolling(tester);
+    expect(scroll.offset, closeTo(overflow, 0.1));
+    expect(tester.binding.transientCallbackCount, 0);
+
+    // Pausing playback still lets the reveal already in flight reset.
+    await pumpTitle(
+      tester,
+      title: title,
+      width: width,
+      playing: false,
+      revealOverflowOnly: true,
+      maxCycles: 1,
+    );
+    expect(scroll.offset, closeTo(overflow, 0.1));
+    await tester.pump(const Duration(seconds: 2));
+    expect(scroll.offset, 0);
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('bounded marquee rests at the start after its passes', (
     tester,
   ) async {
@@ -570,7 +663,7 @@ void main() {
           for (final view in scrollViews) {
             expect(view.controller!.offset, greaterThan(0));
           }
-          expect(find.byType(ExplicitBadge), findsNWidgets(2));
+          expect(find.byType(ExplicitBadge), findsNWidgets(mornye ? 1 : 2));
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
         },

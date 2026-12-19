@@ -1,6 +1,29 @@
 import 'package:mornye/models/track.dart';
 import 'package:mornye/utils/string_utils.dart';
 
+/// Go to Album can start with only an ID. A song can also belong to a
+/// different edition, so only borrow its album name when the IDs match.
+String? resolveCatalogAlbumName({
+  required String albumId,
+  required String initialName,
+  required Map<String, dynamic>? albumInfo,
+  required List<dynamic> tracks,
+}) {
+  final name =
+      normalizeOptionalString(albumInfo?['name']?.toString()) ??
+      normalizeOptionalString(albumInfo?['album_name']?.toString()) ??
+      normalizeOptionalString(initialName);
+  if (name != null || albumId.isEmpty) return name;
+  for (final song in tracks.whereType<Map<String, dynamic>>()) {
+    if (song['album_id']?.toString() != albumId) continue;
+    final title = normalizeOptionalString(
+      (song['album_name'] ?? song['album'])?.toString(),
+    );
+    if (title != null) return title;
+  }
+  return null;
+}
+
 /// A song of a catalog album, from [data] as [albumTrackMetadata] gives it.
 /// The fallbacks fill what the song leaves out with what the album says.
 Track albumTrackFromMetadata(

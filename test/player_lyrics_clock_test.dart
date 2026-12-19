@@ -13,6 +13,209 @@ import 'package:mornye/utils/lyrics_parser.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
 
 void main() {
+  group('Mornye line changes', () {
+    const lineSynced = ParsedLyrics(
+      synced: true,
+      wordSynced: false,
+      plainText: '',
+      lines: [
+        LyricLine(time: Duration(seconds: 1), text: 'First phrase'),
+        LyricLine(time: Duration(seconds: 4), text: 'Second phrase'),
+        LyricLine(time: Duration(seconds: 7), text: 'Third phrase'),
+      ],
+    );
+    late StreamController<PlaybackState> playback;
+    late ValueNotifier<Duration?> preview;
+
+    Future<void> pumpLyrics(
+      WidgetTester tester,
+      ParsedLyrics lyrics, {
+      bool reducedMotion = false,
+    }) async {
+      playback = StreamController<PlaybackState>.broadcast();
+      preview = ValueNotifier<Duration?>(null);
+      addTearDown(playback.close);
+      addTearDown(preview.dispose);
+      final theme = MornyeTheme.build(Brightness.dark);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            playbackStateProvider.overrideWith((ref) => playback.stream),
+          ],
+          child: MaterialApp(
+            theme: theme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(disableAnimations: reducedMotion),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: SyncedLyricsView(
+                lyrics: lyrics,
+                seekPreview: preview,
+                colorScheme: theme.colorScheme,
+                isActive: true,
+                showPronunciation: false,
+                showTranslation: false,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    Future<void> report(
+      WidgetTester tester,
+      int milliseconds, {
+      bool playing = true,
+    }) async {
+      playback.add(
+        PlaybackState(
+          playing: playing,
+          processingState: AudioProcessingState.ready,
+          updatePosition: Duration(milliseconds: milliseconds),
+        ),
+      );
+      await tester.pump();
+      await tester.pump();
+    }
+
+    double emphasis(WidgetTester tester, String phrase) => tester
+        .widget<AnimatedOpacity>(
+          find.ancestor(
+            of: find.text(phrase),
+            matching: find.byType(AnimatedOpacity),
+          ),
+        )
+        .opacity;
+
+    testWidgets('a line is half way into its ease as it is sung', (
+      tester,
+    ) async {
+      final now = DateTime(2026);
+      await withClock(Clock(() => now), () async {
+        await pumpLyrics(tester, lineSynced);
+        // 33 ms for the frame at 60 Hz and 210 ms, half the ease.
+        await report(tester, 4000 - 243 - 5);
+        expect(emphasis(tester, 'First phrase'), 1);
+        expect(emphasis(tester, 'Second phrase'), lessThan(1));
+        await report(tester, 4000 - 243 + 1);
+        expect(emphasis(tester, 'Second phrase'), 1);
+        expect(emphasis(tester, 'First phrase'), lessThan(1));
+
+        // Pausing after the change began keeps the line.
+        await report(tester, 3800, playing: false);
+        expect(emphasis(tester, 'Second phrase'), 1);
+        expect(emphasis(tester, 'First phrase'), lessThan(1));
+
+        // A scrub shows the line its position is in.
+        preview.value = const Duration(milliseconds: 3900);
+        await tester.pump();
+        expect(emphasis(tester, 'First phrase'), 1);
+        expect(emphasis(tester, 'Second phrase'), lessThan(1));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+
+    testWidgets('a song that has not started lights no line', (tester) async {
+      final now = DateTime(2026);
+      await withClock(Clock(() => now), () async {
+        await pumpLyrics(
+          tester,
+          const ParsedLyrics(
+            synced: true,
+            wordSynced: false,
+            plainText: '',
+            lines: [
+              LyricLine(
+                time: Duration(milliseconds: 100),
+                text: 'First phrase',
+              ),
+              LyricLine(time: Duration(seconds: 4), text: 'Second phrase'),
+            ],
+          ),
+        );
+        await report(tester, 0, playing: false);
+        expect(emphasis(tester, 'First phrase'), lessThan(1));
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+
+    testWidgets('lyrics with a word sweep change on time', (tester) async {
+      final now = DateTime(2026);
+      await withClock(Clock(() => now), () async {
+        await pumpLyrics(
+          tester,
+          const ParsedLyrics(
+            synced: true,
+            wordSynced: true,
+            plainText: '',
+            lines: [
+              LyricLine(
+                time: Duration(seconds: 1),
+                end: Duration(seconds: 4),
+                text: 'First phrase',
+                words: [
+                  LyricWord(time: Duration(seconds: 1), text: 'First '),
+                  LyricWord(time: Duration(seconds: 2), text: 'phrase'),
+                ],
+              ),
+              LyricLine(
+                time: Duration(seconds: 4),
+                end: Duration(seconds: 7),
+                text: 'Second phrase',
+                words: [
+                  LyricWord(time: Duration(seconds: 4), text: 'Second '),
+                  LyricWord(time: Duration(seconds: 5), text: 'phrase'),
+                ],
+              ),
+            ],
+          ),
+        );
+        // Inside the 243 ms a line-synced song would already have changed.
+        await report(tester, 3900);
+        expect(emphasis(tester, 'Second phrase'), lessThan(1));
+        // The frame's 33 ms still applies.
+        await report(tester, 4000 - 33 + 1);
+        expect(emphasis(tester, 'Second phrase'), 1);
+        expect(emphasis(tester, 'First phrase'), lessThan(1));
+        // The sung line sharpens at once, as it brightens; the line before
+        // eases out of focus.
+        Curve focus(String phrase) => tester
+            .widget<TweenAnimationBuilder<double>>(
+              find.ancestor(
+                of: find.text(phrase),
+                matching: find.byType(TweenAnimationBuilder<double>),
+              ),
+            )
+            .curve;
+        expect(focus('Second phrase'), Curves.easeOutCubic);
+        expect(focus('First phrase'), Curves.easeInOutCubic);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+
+    testWidgets('reduced motion changes a line on time', (tester) async {
+      final now = DateTime(2026);
+      await withClock(Clock(() => now), () async {
+        await pumpLyrics(tester, lineSynced, reducedMotion: true);
+        await report(tester, 3900);
+        expect(emphasis(tester, 'First phrase'), 1);
+        expect(emphasis(tester, 'Second phrase'), lessThan(1));
+        await report(tester, 4000 - 33 + 1);
+        expect(emphasis(tester, 'Second phrase'), 1);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+      });
+    });
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('a late position report keeps the line ($mornye)', (
       tester,
@@ -147,10 +350,13 @@ void main() {
             ),
           ),
         );
+        // Mornye starts a line change half its 420 ms ease early.
         PlaybackState at(int milliseconds) => PlaybackState(
           playing: true,
           processingState: AudioProcessingState.ready,
-          updatePosition: Duration(milliseconds: milliseconds),
+          updatePosition: Duration(
+            milliseconds: milliseconds - (mornye ? 210 : 0),
+          ),
         );
         double emphasis(String phrase) => tester
             .widget<AnimatedOpacity>(
@@ -261,7 +467,8 @@ void main() {
               .opacity;
 
           // Two frames at this refresh rate: 33 ms at 60 Hz, 17 ms at 120 Hz.
-          final lead = (2000 / refreshRate).ceil();
+          // Mornye also starts the change half its 420 ms ease early.
+          final lead = (2000 / refreshRate).ceil() + (mornye ? 210 : 0);
           await report(4000 - lead - 5, playing: true);
           expect(emphasis('First phrase'), 1);
           await report(4000 - lead + 1, playing: true);

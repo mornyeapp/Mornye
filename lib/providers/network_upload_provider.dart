@@ -7,10 +7,10 @@ import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/network_offline_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/batch_work.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/network_library_upload.dart';
 import 'package:mornye/services/network_storage_service.dart';
-import 'package:mornye/services/notification_service.dart';
 
 /// The saved connections that accept uploads. Invalidate it after a
 /// connection is added, edited or removed.
@@ -74,19 +74,21 @@ class NetworkUploadNotifier extends Notifier<NetworkUploadStatus?> {
     final cancel = LinkOfflineCancel();
     _cancel = cancel;
     final storage = ref.read(networkOfflineStorageProvider);
-    final notices = NotificationService();
     final settings = ref.read(settingsProvider);
     final queue = ref.read(downloadQueueProvider.notifier);
     final l10n = appLocalizationsFor(settings.locale);
+    final work = BatchWork(
+      l10n: l10n,
+      total: uploadable.length,
+      title: l10n.networkUploading,
+      single: true,
+      onCancel: cancel.cancel,
+    );
     state = NetworkUploadStatus(
       LinkOfflineProgress(done: 0, total: uploadable.length, title: ''),
     );
     var lastProgressAt = DateTime.fromMillisecondsSinceEpoch(0);
-    try {
-      await notices.beginBackgroundWork(
-        'network_upload',
-        title: l10n.networkUploading,
-      );
+    Future<NetworkUploadResult> transfer() async {
       // The folders downloads get on this device, from the songs' tags.
       final songs = await networkUploadSongs(
         uploadable,
@@ -110,6 +112,11 @@ class NetworkUploadNotifier extends Notifier<NetworkUploadStatus?> {
                       now.difference(lastProgressAt).inMilliseconds >= 120)) {
                 lastProgressAt = now;
                 state = NetworkUploadStatus(progress);
+                work.update(
+                  current: progress.done + 1,
+                  detail: progress.title,
+                  fraction: progress.fraction,
+                );
               }
             },
           );
@@ -124,7 +131,18 @@ class NetworkUploadNotifier extends Notifier<NetworkUploadStatus?> {
         );
         if (result.uploaded.isNotEmpty) _rescan(result.uploaded);
       }
+      if (result.cancelled) work.markStopped();
+      work.failed = result.failed == songs.length;
+      work.summary = l10n.networkUploadResult(
+        result.saved,
+        result.skipped,
+        result.failed,
+      );
       return result;
+    }
+
+    try {
+      return await work.run(transfer);
     } on Object catch (error) {
       if (ref.mounted) {
         state = NetworkUploadStatus(
@@ -135,11 +153,7 @@ class NetworkUploadNotifier extends Notifier<NetworkUploadStatus?> {
       }
       rethrow;
     } finally {
-      try {
-        await notices.endBackgroundWork('network_upload');
-      } finally {
-        _cancel = null;
-      }
+      _cancel = null;
     }
   }
 

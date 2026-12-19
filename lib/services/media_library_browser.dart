@@ -273,7 +273,7 @@ class MediaLibraryBrowser {
       'audiobooks' => await _spoken.bookItems(),
       'songs' => _trackItems(
         songsId,
-        await _librarySongs(limit: min(start + count + 1, listLimit)),
+        await _firstLibrarySongs(min(start + count + 1, listLimit)),
       ),
       'albums' || 'artist' => await _albumItems(
         artist: uri.path == 'artist' ? query['name'] ?? '' : null,
@@ -502,24 +502,27 @@ class MediaLibraryBrowser {
 
   /// Every Library song in Library order, downloads and enabled scanned
   /// sources alike.
-  Future<List<PlayableMedia>> librarySongs() => _librarySongs();
+  Future<List<PlayableMedia>> librarySongs() => library.readPlaybackTracks(
+    QueueLibraryDbQuery(includeLocal: includeLocal()),
+    playableFromQueueRow,
+  );
 
-  /// The Library songs in Library order, or the first [limit] of them.
-  Future<List<PlayableMedia>> _librarySongs({int? limit}) async {
-    final size = min(limit ?? 1000, 1000);
+  /// Browsing a folder only needs a short prefix, even in a large Library.
+  Future<List<PlayableMedia>> _firstLibrarySongs(int limit) async {
     final songs = <PlayableMedia>[];
     QueueLibraryDbCursor? cursor;
-    for (var offset = 0; ; offset += size) {
+    for (var offset = 0; ; offset += limit) {
       final page = await library.getQueueTrackPageResult(
         QueueLibraryDbQuery(
           includeLocal: includeLocal(),
-          limit: size,
+          limit: limit,
           offset: offset,
+          playbackOnly: true,
           cursor: cursor,
         ),
       );
       for (final row in page.rows) {
-        final item = Map<String, dynamic>.from(row['item'] as Map);
+        final item = row['item'] as Map<String, dynamic>;
         final media = switch (row['source']) {
           'local' => playableFromLocal(LocalLibraryItem.fromJson(item)),
           'downloaded' => playableFromHistory(
@@ -531,7 +534,7 @@ class MediaLibraryBrowser {
         songs.add(media);
         if (songs.length == limit) return songs;
       }
-      if (page.rows.length < size) break;
+      if (page.rows.length < limit) break;
       cursor = page.nextCursor;
     }
     return songs;

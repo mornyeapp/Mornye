@@ -7,7 +7,30 @@ abstract final class ExtensionLinkResolver {
   static const attempts = 3;
   static const retryDelay = Duration(milliseconds: 500);
 
-  /// Whether [result] names a track with a title, a collection or an artist.
+  /// A podcast handler supplies a feed or an external listening page as its id.
+  static String? podcastUrl(Map<String, dynamic>? result) {
+    final type = result?['type'];
+    if (type == 'podcast_episode') {
+      final title = result?['name'];
+      if (title is! String || title.trim().isEmpty) return null;
+    } else if (type != 'podcast' && type != 'podcast_website') {
+      return null;
+    }
+    return webUrl(result?['id'])?.toString();
+  }
+
+  static Uri? webUrl(Object? value) {
+    if (value is! String) return null;
+    final url = Uri.tryParse(value);
+    if (url == null ||
+        url.host.isEmpty ||
+        !(url.isScheme('https') || url.isScheme('http'))) {
+      return null;
+    }
+    return url;
+  }
+
+  /// Whether the handler supplied enough information to open its result.
   static bool isComplete(Map<String, dynamic>? result) =>
       switch (result?['type']) {
         'track' => switch (result?['track']) {
@@ -16,6 +39,9 @@ abstract final class ExtensionLinkResolver {
           _ => false,
         },
         'album' || 'playlist' || 'artist' => true,
+        'podcast' ||
+        'podcast_episode' ||
+        'podcast_website' => podcastUrl(result) != null,
         _ => false,
       };
 

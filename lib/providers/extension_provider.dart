@@ -219,6 +219,7 @@ class ExtensionNotifier extends Notifier<ExtensionState> {
         loadProviderPriority(),
         loadMetadataProviderPriority(),
       ]);
+      _reconcileDefaultDownloadService();
       if (Platform.isAndroid || isDesktopPlatform) {
         // Exchange a cold-start browser callback before restored downloads can
         // bootstrap a replacement challenge and invalidate its original state.
@@ -299,7 +300,8 @@ class ExtensionNotifier extends Notifier<ExtensionState> {
       final extensions = list.map((e) => Extension.fromJson(e)).toList();
       state = state.copyWith(extensions: extensions);
       await _reconcileDownloadProviderPriority();
-      await _reconcileDefaultDownloadService();
+      // At startup the saved priority is loaded after this refresh.
+      if (state.isInitialized) _reconcileDefaultDownloadService();
       await _reconcileMetadataProviderPriority();
       _reconcileSearchProvider();
       _scheduleExtensionHealthRefresh(extensions);
@@ -560,10 +562,6 @@ class ExtensionNotifier extends Notifier<ExtensionState> {
       await PlatformBridge.setExtensionEnabled(extensionId, enabled);
       _log.d('Set extension $extensionId enabled: $enabled');
 
-      final ext = state.extensions
-          .where((e) => e.id == extensionId)
-          .firstOrNull;
-
       final extensions = state.extensions.map((e) {
         if (e.id == extensionId) {
           return e.copyWith(enabled: enabled);
@@ -573,7 +571,7 @@ class ExtensionNotifier extends Notifier<ExtensionState> {
 
       state = state.copyWith(extensions: extensions);
       await _reconcileDownloadProviderPriority();
-      await _reconcileDefaultDownloadService();
+      _reconcileDefaultDownloadService();
       await _reconcileMetadataProviderPriority();
       _reconcileSearchProvider();
 
@@ -582,30 +580,6 @@ class ExtensionNotifier extends Notifier<ExtensionState> {
           .firstOrNull;
       if (enabled && updatedExt?.hasServiceHealth == true) {
         unawaited(checkExtensionHealth(extensionId, force: true));
-      }
-
-      if (!enabled && ext != null) {
-        final settings = ref.read(settingsProvider);
-
-        if (settings.searchProvider == extensionId) {
-          ref.read(settingsProvider.notifier).setSearchProvider(null);
-          _log.d(
-            'Cleared search provider because extension $extensionId was disabled',
-          );
-        }
-
-        if (ext.hasDownloadProvider && settings.defaultService == extensionId) {
-          final fallbackService =
-              _firstEnabledExtensionDownloadProviderId() ?? '';
-          ref
-              .read(settingsProvider.notifier)
-              .setDefaultService(fallbackService);
-          _log.d(
-            fallbackService.isEmpty
-                ? 'Cleared default service because extension $extensionId was disabled'
-                : 'Reset default service to $fallbackService because extension $extensionId was disabled',
-          );
-        }
       }
     } catch (e) {
       _log.e('Failed to set extension enabled: $e');

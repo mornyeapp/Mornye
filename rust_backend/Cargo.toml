@@ -43,9 +43,9 @@ serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["float_roundtrip", "raw_value"] }
 thiserror = "2.0"
 uniffi = { version = "=0.33.0", default-features = false }
-tokio = { version = "=1.54.1", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros"] }
-hyper-util = { version = "=0.1.21", features = ["client-legacy", "http1", "http2", "tokio"] }
-hyper-rustls = { version = "=0.27.10", default-features = false, features = ["http1", "http2", "ring", "tls12"] }
+tokio = { version = "=1.54.2", features = ["rt-multi-thread", "net", "time", "sync", "io-util", "macros"] }
+hyper-util = { version = "=0.1.22", features = ["client-legacy", "http1", "http2", "tokio"] }
+hyper-rustls = { version = "=0.27.11", default-features = false, features = ["http1", "http2", "ring", "tls12"] }
 rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 rustls-native-certs = "=0.8.5"
 rustls-platform-verifier = "=0.7.1"
@@ -64,33 +64,34 @@ regex = { version = "=1.13.2", default-features = false, features = ["std", "per
 scraper = { version = "=0.29.0", default-features = false }
 # Keep the parser compatible with scraper's HtmlTreeSink implementation.
 html5ever = "=0.40.1"
-# Match the Unicode 15 tables used by the Go backend's title/artist matching.
-unicode-normalization = "=0.1.22"
-unicode-general-category = "=0.6.0"
+# Lyrics matching limits input to the original Unicode 15 repertoire.
+unicode-normalization = "=0.1.26"
+unicode-general-category = "=1.1.0"
+chardetng = "=1.0.0"
+encoding_rs = "=0.8.44"
 time = { version = "=0.3.55", features = ["parsing"] }
 # Pure-Rust FLAC decoder for the Hi-Res authenticity check.
 claxon = "=0.4.3"
-chrono = { version = "=0.4.45", default-features = false, features = ["clock"] }
+chrono = { version = "=0.4.46", default-features = false, features = ["clock"] }
 tz-rs = "=0.7.3"
-httpdate = "=1.0.3"
+httpdate = "=1.0.4"
 cap-std = "=4.0.3"
 rustix = { version = "=1.1.6", features = ["fs"] }
-roxmltree = "=0.21.2"
-rusqlite = { version = "=0.43.0", features = ["bundled", "modern_sqlite"] }
+roxmltree = "=0.21.3"
+rusqlite = { version = "=0.44.0", features = ["bundled", "modern_sqlite"] }
 libc = "=0.2.191"
-windows-sys = "0.61"
+windows-sys = "0.101"
 # Desktop library folder watching (crates/desktop).
 notify = "=9.0.0"
 # Mornye Link server (crates/link): HTTPS, WebSocket, mDNS, certificates.
 mornye-link = { path = "crates/link" }
-hyper = { version = "=1.13.0", features = ["server", "http1"] }
+hyper = { version = "=1.13.1", features = ["server", "http1"] }
 tokio-rustls = { version = "=0.26.6", default-features = false, features = ["ring", "tls12"] }
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
-mdns-sd = "=0.22.0"
-rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "ring", "pem"] }
-# Already in the tree through mdns-sd and tokio: interface addresses and a
-# dual-stack listener.
-if-addrs = "=0.15.0"
+mdns-sd = "=0.23.0"
+rcgen = { version = "=0.14.12", default-features = false, features = ["crypto", "ring", "pem"] }
+# Interface discovery and dual-stack listeners for Cast and Mornye Link.
+if-addrs = "=0.16.0"
 socket2 = "0.6"
 
 [workspace.lints.rust]

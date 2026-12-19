@@ -447,10 +447,14 @@ internal class UsbDirectPlayback(private val context: Context, private val emit:
         worker.post(pump)
     }
 
-    private fun volumeMap(volume: UsbHardwareVolume): Map<String, Any> = mapOf(
-        "available" to volume.available, "minDb" to volume.minDb,
-        "maxDb" to volume.maxDb, "currentDb" to volume.currentDb, "token" to token,
-    )
+    private fun volumeMap(volume: UsbHardwareVolume): Map<String, Any> = buildMap {
+        put("available", volume.available)
+        put("minDb", volume.minDb)
+        put("maxDb", volume.maxDb)
+        put("currentDb", volume.currentDb)
+        put("token", token)
+        volume.stepDb?.let { put("stepDb", it) }
+    }
 
     private fun fill() {
         val f = requireNotNull(format)

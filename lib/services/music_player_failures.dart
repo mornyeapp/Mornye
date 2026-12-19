@@ -18,7 +18,7 @@ class _MusicFailures {
   void started(PlayableMedia media, String? path) {
     // A receiver can take a song and fail it at play: a run of such skips
     // goes on counting.
-    if (!handler._cast.active) _failures = 0;
+    if (!handler._cast.active && !_networkLibrarySource(media)) _failures = 0;
     _startedMedia = media;
     _startedPath = path;
   }
@@ -56,6 +56,7 @@ class _MusicFailures {
         resolved,
         generation,
         startPaused: startPaused,
+        sourceFailed: error is! UsbOutputUnavailable,
       )) {
         return;
       }
@@ -74,16 +75,35 @@ class _MusicFailures {
     }
   }
 
-  /// After source recovery and opening failed, only confirmed absence of
-  /// the local song permits skipping. An unavailable server, lost access or
-  /// missing temporary SAF copy does not mean the song itself is gone.
+  static bool _networkLibrarySource(PlayableMedia media) =>
+      media.source.startsWith('network://') ||
+      media.originSource?.startsWith('network://') == true ||
+      (Platform.isWindows &&
+          windowsPathIdentity(media.source)?.startsWith('//') == true);
+
+  /// Skip an unavailable network song in place. Only confirmed absence of a
+  /// local file permits removing its queue entries.
   Future<bool> skipMissing(
     PlayableMedia media,
     String? resolved,
     int generation, {
     required bool startPaused,
+    bool sourceFailed = true,
   }) async {
+    if (handler._pendingQueue != null && !await handler._ensureQueue()) {
+      return true;
+    }
     if (!handler._isCurrentPlayRequest(generation, media)) return true;
+    if (_networkLibrarySource(media)) {
+      if (handler._cast.active ||
+          !sourceFailed ||
+          !canSkip(generation, startPaused: startPaused)) {
+        return false;
+      }
+      _log.w('Skipping unavailable network audio: ${media.title}');
+      playNext();
+      return true;
+    }
     // A null local resolution can mean recovery from a paired device failed.
     // It is not evidence that the remotely recoverable song should be removed.
     if (media.isNetwork ||

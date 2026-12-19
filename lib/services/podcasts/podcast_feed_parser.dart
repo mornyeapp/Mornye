@@ -401,6 +401,12 @@ PodcastEpisode? _readRssItem(XmlElement item, Uri feedUrl, PodcastShow show) {
     type: PodcastEpisodeType.parse(_text(item, 'episodeType', _Ns.tags)),
     explicit: _yes(_text(item, 'explicit', _Ns.tags)) || show.explicit,
     chaptersUrl: _resolve(feedUrl, _attr(chapters, 'url')),
+    transcripts: {
+      for (final tag in _children(item, 'transcript', _Ns.podcast))
+        if (_resolve(feedUrl, _attr(tag, 'url')) case final url?)
+          if (url.startsWith('https://') || url.startsWith('http://'))
+            url: _attr(tag, 'type')?.toLowerCase() ?? '',
+    },
     inlineChapters: _inlineChapters(item, feedUrl),
     link: _resolve(feedUrl, _text(item, 'link')),
   );

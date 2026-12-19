@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show RenderSliverVariedExtentList;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
@@ -30,6 +31,96 @@ void main() {
     for (var ms = 1; ms <= total; ms++) {
       expect(at(ms), greaterThanOrEqualTo(at(ms - 1)));
     }
+  });
+
+  testWidgets('Mornye lays out only nearby rows late in the lyrics', (
+    tester,
+  ) async {
+    final preview = ValueNotifier<Duration?>(const Duration(seconds: 12));
+    addTearDown(preview.dispose);
+    final theme = MornyeTheme.build(Brightness.dark);
+    final lyrics = ParsedLyrics(
+      synced: true,
+      wordSynced: false,
+      plainText: '',
+      lines: List.generate(
+        120,
+        (index) => LyricLine(
+          time: Duration(seconds: index),
+          text: 'Line $index',
+          translation: index.isEven ? 'Second line' : null,
+        ),
+      ),
+    );
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: theme,
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(
+            body: SyncedLyricsView(
+              lyrics: lyrics,
+              seekPreview: preview,
+              colorScheme: theme.colorScheme,
+              isActive: true,
+              showPronunciation: false,
+              showTranslation: true,
+              credits: const LyricsCredits(writers: 'Fixture writer'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final scroll = tester
+        .state<ScrollableState>(find.byType(Scrollable))
+        .position;
+    final sliver = tester.allRenderObjects
+        .whereType<RenderSliverVariedExtentList>()
+        .single;
+    // Compare the indexed offsets with an independent sum, including the
+    // transition from the last line to the credits.
+    var offset = 0.0;
+    for (var row = 0; row <= lyrics.lines.length; row++) {
+      final start = sliver.indexToLayoutOffset(0, row);
+      expect(start, closeTo(offset, 0.000001));
+      if (row > 0) {
+        expect(sliver.getMinChildIndexForScrollOffset(start, 0), row - 1);
+      }
+      expect(sliver.getMaxChildIndexForScrollOffset(start + 0.01, 0), row);
+      offset += sliver.itemExtentBuilder(row, sliver.layoutDimensions)!;
+    }
+    expect(sliver.geometry!.scrollExtent, closeTo(offset, 0.000001));
+
+    Future<int> extentReads(int index) async {
+      final line = find.text('Line $index');
+      final top = tester.getTopLeft(line).dy;
+      final extent = sliver.itemExtentBuilder;
+      var reads = 0;
+      sliver.itemExtentBuilder = (index, dimensions) {
+        reads++;
+        return extent(index, dimensions);
+      };
+      scroll.jumpTo(scroll.pixels + 16);
+      await tester.pump();
+      sliver.itemExtentBuilder = extent;
+      expect(tester.getTopLeft(line).dy, closeTo(top - 16, 0.01));
+      return reads;
+    }
+
+    final early = await extentReads(12);
+    preview.value = const Duration(seconds: 108);
+    await tester.pumpAndSettle();
+    final late = await extentReads(108);
+    expect(early, inInclusiveRange(1, 64));
+    expect(late, greaterThan(0));
+    expect(late, lessThan(early * 2));
+    preview.value = const Duration(seconds: 119);
+    await tester.pumpAndSettle();
+    expect(find.text('Line 119').hitTestable(), findsOneWidget);
+    expect(find.textContaining('Fixture writer').hitTestable(), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
   });
 
   for (final mornye in [false, true]) {

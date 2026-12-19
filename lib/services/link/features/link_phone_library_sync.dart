@@ -312,6 +312,9 @@ class LinkPhoneFileRequests {
 
   /// The names waiting or uploading.
   final _requested = <String>{};
+
+  /// The smaller copy the desktop has, by the name it asked for.
+  final _held = <String, String>{};
   int _uploading = 0;
   bool _disposed = false;
 
@@ -337,6 +340,7 @@ class LinkPhoneFileRequests {
 
   void _dropWaiting() {
     _requested.removeAll(_waiting);
+    _waiting.forEach(_held.remove);
     _waiting.clear();
   }
 
@@ -351,7 +355,10 @@ class LinkPhoneFileRequests {
     }
     if (message['type'] != LinkMessageTypes.filesRequest) return;
     final name = message['name'];
-    if (name is String && name.isNotEmpty) request(name);
+    final held = message['held'];
+    if (name is String && name.isNotEmpty) {
+      request(name, held: held is String ? held : null);
+    }
   }
 
   Future<void> _sendLyrics(Map<String, dynamic> message) async {
@@ -445,9 +452,11 @@ class LinkPhoneFileRequests {
     }
   }
 
-  /// Sends the song the desktop knows as [name] (`<fileId>.<suffix>`).
-  void request(String name) {
+  /// Sends the song the desktop knows as [name] (`<fileId>.<suffix>`), or
+  /// tells it to keep [held], the smaller copy it has, while copies are sent.
+  void request(String name, {String? held}) {
     if (_disposed || !_requested.add(name)) return;
+    if (held != null) _held[name] = held;
     _waiting.add(name);
     _next();
   }
@@ -467,14 +476,31 @@ class LinkPhoneFileRequests {
   }
 
   Future<void> _send(String name) async {
+    final held = _held.remove(name);
     try {
-      final file = offered?.call(name) ?? await library.fileNamed(name);
+      // A transfer keeps the song on the computer, so it goes as it is.
+      final transfer = offered?.call(name);
+      final file = transfer ?? await library.fileNamed(name);
       if (file == null) {
         throw const LinkException('not_found', 'Not a song of this phone');
+      }
+      if (transfer == null &&
+          files.compresses &&
+          held != null &&
+          held == '${file.fileId}.$linkUploadCopyExtension' &&
+          isLinkUploadCopy(held, name)) {
+        _say({
+          'type': LinkMessageTypes.filesSending,
+          'name': name,
+          'file': held,
+          'held': true,
+        });
+        return;
       }
       await files.upload(
         client,
         file,
+        compress: transfer == null,
         onStart: (start) => _say({
           'type': LinkMessageTypes.filesSending,
           'name': name,

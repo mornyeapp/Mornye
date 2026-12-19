@@ -30,6 +30,53 @@ class _RecordingDatabase implements Database {
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
+class _ReadOnlyError extends DatabaseException {
+  _ReadOnlyError() : super('readonly database');
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+class _ReadOnlyDatabase extends _RecordingDatabase {
+  final cursor = _PlaybackCursor();
+  int? bufferSize;
+
+  @override
+  Future<void> execute(String sql, [List<Object?>? arguments]) async {
+    throw _ReadOnlyError();
+  }
+
+  @override
+  Future<QueryCursor> rawQueryCursor(
+    String sql,
+    List<Object?>? arguments, {
+    int? bufferSize,
+  }) async {
+    this.bufferSize = bufferSize;
+    queries.add(_normalized(sql));
+    return cursor;
+  }
+}
+
+class _PlaybackCursor implements QueryCursor {
+  int position = -1;
+  int closes = 0;
+
+  @override
+  Map<String, Object?> get current => {
+    'file_path': position == 1 ? '  ' : '/song-$position.flac',
+    'id': position,
+  };
+
+  @override
+  Future<bool> moveNext() async => ++position < 1500;
+
+  @override
+  Future<void> close() async {
+    closes++;
+  }
+}
+
 const _sortModes = [
   'latest',
   'oldest',
@@ -173,111 +220,111 @@ final _filters =
     };
 
 /// SHA-256 of the normalized SQL and bound arguments of every query each case
-/// issues. Captured from the reference implementation; a mismatch means the
-/// Library order, filter or paging SQL changed.
+/// issues. Captured from 3dcbae367 before changing full queue reads. A
+/// mismatch means the Library order, filter or paging SQL changed.
 const _expectedDigests = <String, String>{
   'sort:latest':
-      '32ffe03bb221e2fc726157498930566e85940a10bf20aceba69514b433a0e6d5',
+      '65d7a026228d227f1c6b29ad21722f2769a7508b126a03897ed0fc2841ab906b',
   'sort:oldest':
-      'ba51c4e62b17d822161346ee6ced68794b782fcb5cbafe4fb0e4c08c5f18a4ee',
+      '53f9502e5dedfb6307fb14974f6d94384c63681aa24f7d3b1c887c7f00e0bd51',
   'sort:a-z':
-      '6dc7e3f325b8a9f2ae9444234f275fb0567fdb9ff2fcc65dc102645b2bcfe72e',
+      '047597e40bc0fd0e186b9a9c762c8174e092219f30b1e77d06b586e89a9b0c70',
   'sort:z-a':
-      '8d1361fc81213bf98e8ee6c1375771173f7b3a6f1cc7bc680ae204c0f72c520c',
+      '1b4edf88555f3e9198a7dd4c35300ea2e57bba3998e726849a446f36791693aa',
   'sort:artist-asc':
-      '2fec11078a08ac755ee7b6c9924f2655cd53ca44ba9fc758087443c4ae2db0f3',
+      '5881a3363cb1c210eff69eefb5f61eb090ce95a43a4b5078e7ecfa67a316ed85',
   'sort:artist-desc':
-      '16553ff85a5e19b72d514e1a7ec76c44a465a5d529ffc51cc95ed6c8277d43f6',
+      'bc4585f56bd31f72ac0cac4c7176a0891941f5f1e233352356fd021139e805ce',
   'sort:album-asc':
-      'a1c4231ea65ce95fbd472309fa65da3dde7052cdf1e28fcdf58eb34b47d2efab',
+      '21089248153033d54ef79d92df405b52e271f8067ac075ae6853d0a027b0a580',
   'sort:album-desc':
-      '322cafafc1e1c1c762ecf0b965db5e62baafb96f82aa2b3bf9df0d41b0ebb784',
+      '06ab30e4fa9f855f9889b6df506831ddc3a69940553c0a1609c54e2d9903be5f',
   'sort:release-oldest':
-      '9b5e1d43d7432bf9818b8fa70478f7a14a1c587d02a46977c11d1220e9889f05',
+      '3267c1a8e43ec3de04bc298dc49b763aae65e920274df710aa36d07a01f13f02',
   'sort:release-newest':
-      'ec996931310c2e577aea5ed5a2b4451d76d7410ba3d0d6a99d61490372409752',
+      '3263ff3aa5778b03dfe31c2721a9268997b6c471b9f92078ad9a6b4bfeb06b15',
   'sort:genre-asc':
-      'aaae49c02f9eca25ee01161414e899aca00b3a184c1f6cce67c1f431ed89ecd6',
+      '7d383b5dc13cc5291ccc4234de7bc0b6d7f995f83d4b5c4176b60948b1035477',
   'sort:genre-desc':
-      'a8658b4c0661dd131b9ba5fad68817d4163772453ca727b43506a1a3d91d8675',
+      'c0064f2d100bf50dbeb79418a7ffccf4782aeb1ff426fe19e1e84cbd5dfb74aa',
   'sort:size-asc':
-      '85218343e8e68e7c05d84bff284463fee4501e3b804f547b1957b24434dee79e',
+      '5de67efc6d123f1f3600fd43f26dd2814c408c69e0bd212584aaa8f4051fd518',
   'sort:size-desc':
-      '00ef42759ab1af305bda3c4a1875038b946b181185b1bb4a46fa043460e3c771',
+      '217ccd6b8aa8c9493caf30f35758622d257412ce22d7b0d8c065c126046c7071',
   'sort:unknown-sort':
-      '32ffe03bb221e2fc726157498930566e85940a10bf20aceba69514b433a0e6d5',
+      '65d7a026228d227f1c6b29ad21722f2769a7508b126a03897ed0fc2841ab906b',
   'filter:default':
-      '41420ea0f60838bfb59f01f85ac0b984f31e37628c1f8c3f4c8a71403856af51',
+      '4c2bcbbfaf143ac43c3648c932d584a4d944e4da983bb38afd4bb3999926c235',
   'filter:source-downloaded':
-      'e686350940788c088583967ed3b31d1943456f8577d91b13fa537e76f62686c6',
+      'c9b0cfc146456219aeadb21ed9d5ba6b0cec73374085935e934bf1c6110249f2',
   'filter:source-local':
-      'b5308b5931ab0e54c4e86e988e8c7377e6c0ae4203cc77aba8e31e297b9659c5',
+      'de5da2a36cacc6e1f0fa0c69222c467de460e8462c486e2227775d757d22351b',
   'filter:source-other':
-      'd3198c898c4a4816944b9f02b032d2ef0830f69052ac0f4604e18bf92d958cb9',
+      'cb16bcbbb0bae5b0d94d206678b135ee60d6516be3c978b1d70dc3854ad526c8',
   'filter:no-local':
-      '822c8e838e248a0a838552d96d8e55daca2fe50a7419f7c4e22b7ab06f4b03a4',
+      'c9b0cfc146456219aeadb21ed9d5ba6b0cec73374085935e934bf1c6110249f2',
   'filter:no-local-source-local':
-      '4a18457793204ee9e12606ed3cd00049116bb76f275823e749596376cae49250',
+      'bc2302a433701952fbf54fd6b51d5465fc6f381caa9e0c6a142b9ac670547e3a',
   'filter:singles':
-      '869b8ff4df0314bf6b6e33576129e1fbdb768610f45cae9475aae16de7675277',
+      'ff394a87681474b603e0fc3f09e14c1855ae5a31684bcfa87670a5cbb8671859',
   'filter:singles-downloaded':
-      'eb077b3dfbfc8849b8b5df0114f071659c5dfa42d1962a3f0bb4f016ed3676d1',
+      '586917bf596e9261aaa2ae75a8c118069e7d49bf71cc8366ba626f5f40fc8186',
   'filter:search':
-      'd7a186e9d20cad9704f7ddbe6bbd9fb4595fb5955d4d40fe4c540c094436b6fc',
+      '5c6fece3349026481f62e4b120909c3eeebecc93c8f9c3463a2872d14ba7e9c1',
   'filter:album-artist':
-      '48418c3b8b0a2a260898cd04d112b9593ae89399042c3e314681d5538f4bf6c5',
+      '066cc846f48a79e15c3638b2a175fc49fbe4efd544e52d11c5cf40c8a25844cd',
   'filter:quality-hires':
-      'f53e3078827c6fe184e55619dc864b0f6e6c8a37287843fc59fdd96d1d0f239e',
+      '48cd9f63710130df035e836956bbd161d3d43cef366f9848c81c53200f64e764',
   'filter:quality-cd':
-      '2b0fe414968f833259eabc11bbe409ee13ce19489cb7619e3c04cc7a5136b07a',
+      '6083df6651ab8bfbe7f4c8a499616f2399dc36522996d1394f6b92dbb493f4ec',
   'filter:quality-lossy':
-      'ac411122c9bdc0bb77043ea15cb7ad9adc1a5446356b0ef6e6f13b8794452454',
+      '2327d54e0c7218226d45bb73308543b8986e7bcf9e52496737a34b1e019119ea',
   'filter:format-m4a':
-      '38a3a4908f0372f1daa38ab68dc2eafc3c8128d5653a20ed73d8b9f894ebee3f',
+      'd67ef5c94cbd0788f4cf5556d0cc199ff655c08c3c2d9d0f9a6dcc072557d448',
   'filter:format-unknown':
-      'dfdf4fec94fb6e1613d5d66f2864739ef795936dce670349f9988b317e9116a1',
+      'a9577dd21d2e171f6461b7ebee992aae2b2e6a9481cacd08d4c560995930de16',
   'filter:metadata-complete':
-      '5cfdc4d2a83504a7f9a589095249e9049ecad9495b4a3e16f5e8bdc6623926e8',
+      '75f4ee66ac7d1e16ad5ff91f6129ee483d62921344a7e3d97556218e99a22de0',
   'filter:metadata-missing-any':
-      'e925b4072cdac8d573583232c2806b9585fcb4d202541d10ffa3dbecb2f1e68e',
+      '16d03f09e1682a78bf42b5f8d6a3caee22eb0a26492dfc87e7ea160e81936fac',
   'filter:metadata-missing-year':
-      '6590a4d9d5a9b4651cb8540e328decbc25e5bbc13d23d9758c7604d34b0e5a03',
+      '5225cf62ddf541c0f54cd2e9d6702c2af08d24092d7877fe37efa988d608d362',
   'filter:metadata-missing-genre':
-      'fabdc246bf8bc728fdd75db13485022ee355bee7fc2505d762a62808d66af553',
+      '7eae107e20fad9d9a8dd6107f74b8ed53265be58ac5160125b65186848459626',
   'filter:metadata-missing-album-artist':
-      'f06fbb592be46ffdf517a54dd2a1f0c2c857cbc7e2629fe8425daa2ef15f6a8d',
+      '0474d64d71b7eb8aaf5da6847865bce6ab64837d8da3b8e7e33bc418f584e651',
   'filter:metadata-missing-track-number':
-      'bb3d40261a18c5e8b4d2b05c5d67e8a12077447b65fff46a2d71f104407b26f8',
+      'b1ab820abbc09e27fc9ffe5430cc4ae85b1cd365133da65bf329862ce8b8c326',
   'filter:metadata-missing-disc-number':
-      '116b17f1d04776b42e8cc483bd974756d298c973b964f8ff1ff3537635053cd9',
+      '32b0aee69d6beb325791166ce1ddf9ef3725078fb8edaacd1e4073d1b04b53df',
   'filter:metadata-missing-artist':
-      'eb8ec4375d38a1e1b13004b06d0ebf2e5a8cf0c286e916bcfada43cb581206be',
+      '1af3fe8723f4298b9a5c4dac156f63844d15df1b60cfe5f2f34218ab7b221e17',
   'filter:metadata-incorrect-isrc-format':
-      '97d5927c9d1cd7cfea0f2f5f38bc35b7296cae1934c916da9fe34bab835c1718',
+      '6d6fef5b7fd08ae2a93dacce7483c41b0096566ed8d0221baa9dc9837374c252',
   'filter:metadata-missing-isrc':
-      'f5f01669199141ee5971a2d9f27a6c093bacfe53ff45553c039f10460788e849',
+      'a1c003b351ade1857cafd51da95b88bc6d94b4d503111e479c8f903f653c0c5d',
   'filter:metadata-missing-label':
-      '2d852d014477b9551e01008e0711b4737062a11f43d040e19ef700015ffca6f2',
+      '901aaf44b87eb1da77e19eff1f73c9b3281d0da3276361ec0189ba7d673a3664',
   'filter:metadata-missing-lyrics':
-      'cf1682a0d6765e5aeac4f8a6efb79319b6f1da24d6fe71fd1e1d3e448c043d1b',
+      '1066a11d5f47c61601f1f2a85cc932254cbc3c070177b89226f9cce0d328044f',
   'filter:metadata-has-replaygain':
-      'b08819bd4bddca28955068ebb42ca00237bb1aeeb99926c0f6f55347bb2aeb21',
+      '2b992e32f13d08179b48c2670454312a83dc3d4d776ceb0f85b224de83e1223e',
   'filter:metadata-missing-replaygain':
-      'aafe4d6172c7a3a4753674e86a7a7f4e1cc94ee2090f91ce0b022402ed125763',
+      '0f189fb71ca1e17a2adf3122d298453bc3431ed1b4c17e0ec40022f7c9a7b635',
   'filter:metadata-incomplete-album':
-      'c9f85e9ebcef773dca2173efa0f3024566616a5efe893692e16cc2df33f998cf',
+      'e032fd4e3008598feb1e5e6f883b77d7503195599fb3c03ef8f2f9c5a95b39ee',
   'filter:metadata-unknown-album-completeness':
-      '95ecadbcc36ca2f0a7af78a5a52052235a325c8563435591ef7f4c5aa826cb02',
+      'f36fc24be6e5b952e061f6a0700388bcfdf8de7136ca629a3e1f7e60e05b0260',
   'filter:metadata-unknown-metadata':
-      '3c0d7aca14f23e60ddfceda05138ef578d9855af4aa030794b2df971ba916f4c',
+      '674b8cb7e74c82a16661319c199b52ae73301f6a3e4384d9b2b3aaddff60f202',
   'filter:single-track-albums':
-      'e98b38694a035e422cf6af05ec051e1312f261a2d55a27cd8ad0dc8bada55a8f',
+      '671c9408efea50d052234c849370b83797258b3d9097b1c0e3bd27a08c585692',
   'filter:single-track-albums-incomplete':
-      'c9f85e9ebcef773dca2173efa0f3024566616a5efe893692e16cc2df33f998cf',
+      'e032fd4e3008598feb1e5e6f883b77d7503195599fb3c03ef8f2f9c5a95b39ee',
   'filter:combined':
-      'ef9c4542a9fc99b0f52672f4c8ecc25571a39569b311203fb79f5bf764a20894',
+      '65357ce7893e6e98b85f7a539e2786f63aac64ecc4f833da9b8432e9e36c05e1',
   'filter:combined-local':
-      '0c3726b52def94336904f5253a08843cab6e01a0d3266196c425c1f7df5fd228',
+      '3c0f51259b13809862d0ac9662af5775a90ac25629267ac92d0e2b68b4aae0fa',
 };
 
 /// Each shadow check of the snapshot SQL, with the row check it replaces.
@@ -326,6 +373,58 @@ Future<String> _digest(
 }
 
 void main() {
+  group('read-only playback cursor fallback', () {
+    late _ReadOnlyDatabase db;
+    late LibraryQueueStore store;
+    const request = QueueLibraryDbQuery(sortMode: 'artist-asc');
+
+    setUp(() {
+      db = _ReadOnlyDatabase();
+      store = LibraryQueueStore(db, historyFts: false, localFts: false);
+    });
+
+    test('sorts once, reads bounded batches and skips blank paths', () async {
+      final ids = await store.playbackTracks(
+        request,
+        (row) => row['id'] as int,
+      );
+      expect(ids, [
+        for (var i = 0; i < 1500; i++)
+          if (i != 1) i,
+      ]);
+      expect(db.bufferSize, inInclusiveRange(1, 1499));
+      expect(db.queries.single.split('ORDER BY'), hasLength(2));
+      expect(db.queries.single, isNot(contains(' LIMIT ')));
+      expect(db.cursor.closes, 1);
+    });
+
+    test(
+      'a cancelled read releases the cursor and drops partial results',
+      () async {
+        var cancelled = true;
+        Future<List<int>> read() => store.playbackTracks(request, (row) {
+          final id = row['id'] as int;
+          if (id == 520) cancelled = true;
+          return id;
+        }, isCancelled: () => cancelled);
+        expect(await read(), isEmpty);
+        expect(db.queries, isEmpty);
+        cancelled = false;
+        expect(await read(), isEmpty);
+        expect(db.cursor.position, lessThan(522));
+        expect(db.cursor.closes, 1);
+      },
+    );
+
+    test('a failed decode also releases the cursor', () async {
+      await expectLater(
+        store.playbackTracks<int>(request, (_) => throw StateError('bad row')),
+        throwsStateError,
+      );
+      expect(db.cursor.closes, 1);
+    });
+  });
+
   test(
     'queue SQL is pinned for every sort mode, filter and page shape',
     () async {

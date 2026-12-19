@@ -55,6 +55,27 @@ void main() {
     expect(_displayedProgress(tester), 0.8);
   });
 
+  testWidgets('the percent label only updates at rounding boundaries', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_testApp(progress: 0.2));
+    final context = tester.element(find.byType(SmoothedProgressBuilder));
+    final percent = SmoothedProgressScope.percentOf(context);
+    final changes = <int>[];
+    percent.addListener(() => changes.add(percent.value));
+    expect(percent.value, 20);
+
+    await tester.pumpWidget(_testApp(progress: 0.23));
+    for (var i = 0; i < 90; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(changes, [21, 22, 23]);
+    await tester.pumpWidget(_testApp(progress: 0.1));
+    await tester.pumpWidget(_testApp(progress: 1));
+    expect(changes, [21, 22, 23, 10, 100]);
+    expect(SmoothedProgressScope.of(context).value, 1);
+  });
+
   testWidgets('snaps resets and completion to the backend value', (
     tester,
   ) async {
@@ -72,11 +93,49 @@ void main() {
     expect(_displayedProgress(tester), 1);
   });
 
+  testWidgets('rebuilding with the same target keeps the original timing', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_testApp(progress: 0.2));
+    await tester.pumpWidget(_testApp(progress: 0.8));
+    for (var i = 1; i <= 6; i++) {
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(_displayedProgress(tester), closeTo(0.2 + 0.1 * i, 0.001));
+      await tester.pumpWidget(_testApp(progress: 0.8));
+    }
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
+  testWidgets('a reset to the displayed value cancels the previous target', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_testApp(progress: 0.2));
+    await tester.pumpWidget(_testApp(progress: 0.8));
+    await tester.pump(const Duration(milliseconds: 450));
+    expect(_displayedProgress(tester), 0.5);
+    await tester.pumpWidget(_testApp(progress: 0.5));
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(_displayedProgress(tester), 0.5);
+    expect(tester.binding.transientCallbackCount, 0);
+  });
+
   testWidgets('snaps updates when animation is disabled', (tester) async {
     await tester.pumpWidget(_testApp(progress: 0.2));
     await tester.pumpWidget(_testApp(progress: 0.8, animate: false));
 
     expect(_displayedProgress(tester), 0.8);
+  });
+
+  testWidgets('disabling motion takes effect even without a new target', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_testApp(progress: 0.2));
+    await tester.pumpWidget(_testApp(progress: 0.8));
+    await tester.pump(const Duration(milliseconds: 150));
+    await tester.pumpWidget(_testApp(progress: 0.8, animate: false));
+    expect(_displayedProgress(tester), 0.8);
+    expect(tester.binding.transientCallbackCount, 0);
   });
 
   testWidgets('rapid curved updates continue from the displayed progress', (

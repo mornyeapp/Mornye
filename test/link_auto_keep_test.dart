@@ -204,6 +204,8 @@ void main() {
         tracksOf: (collection) async =>
             collections[collection]?.map(_track).toList(),
         desktopSongsOf: _desktopSongs,
+        missingDownloads: (server) =>
+            _desktopSongs([_track('d:1'), _track('d:2')], server),
         saver: () => saver,
         queue: (songs) {
           queued.add(songs.length);
@@ -245,6 +247,24 @@ void main() {
         await keeper.idle;
         expect(transfers(), hasLength(1));
         expect(queued, [2]);
+      },
+    );
+
+    test(
+      'downloads are opt-in per computer and reconnect skips saved copies',
+      () async {
+        kept = {linkKeptDownloads('another-computer')};
+        keeper.attach(client);
+        await keeper.idle;
+        expect(transport.requested, isEmpty);
+        kept.add(linkKeptDownloads(client.server.serverId));
+        keeper.marked();
+        await keeper.idle;
+        expect(transport.requested, ['d:1', 'd:2']);
+        client.setConnection(LinkConnectionState.disconnected);
+        client.setConnection(LinkConnectionState.connected);
+        await keeper.idle;
+        expect(transport.requested, ['d:1', 'd:2']);
       },
     );
 

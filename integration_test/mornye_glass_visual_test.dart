@@ -16,8 +16,10 @@ import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
         LiquidGlassSettings,
         LiquidGlassWidgets;
 import 'package:path_provider/path_provider.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -27,6 +29,7 @@ import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_liquid_backdrop.dart';
+import 'package:mornye/widgets/mornye_motion_glass.dart';
 
 class _Settings extends SettingsNotifier {
   @override
@@ -77,41 +80,37 @@ void main() {
       artUri: cover.uri,
     );
     final poses = <String, Object?>{};
+    final screenshots = <Map<String, Object>>[];
+    final scene = GlobalKey();
     const flatBackdrop = bool.fromEnvironment('MORNYE_GLASS_FLAT_BACKDROP');
+    const foldOnly = bool.fromEnvironment('MORNYE_GLASS_FOLD_VISUAL_ONLY');
+    const tier = String.fromEnvironment(
+      'MORNYE_GLASS_ANDROID_TIER',
+      defaultValue: 'high',
+    );
+    final lowEnd = Platform.isAndroid && tier == 'low';
+    var adaptiveChrome = false;
     Future<void> wait(int milliseconds) async {
       await tester.runAsync(
         () => Future<void>.delayed(Duration(milliseconds: milliseconds)),
       );
     }
 
-    CurvedAnimation fold() {
-      final builder = tester.widget<AnimatedBuilder>(
-        find
-            .descendant(
-              of: find.byType(MornyeBottomBar),
-              matching: find.byWidgetPredicate(
-                (widget) =>
-                    widget is AnimatedBuilder &&
-                    widget.animation is CurvedAnimation,
-              ),
-            )
-            .first,
-      );
-      return builder.animation as CurvedAnimation;
-    }
+    AnimationController fold() =>
+        tester
+                .widget<MornyeTabBar>(
+                  find.byType(MornyeTabBar, skipOffstage: false),
+                )
+                .fold
+            as AnimationController;
 
     Future<void> capture(
       String name, {
       required int reads,
+      bool heldSelection = false,
       Map<String, Object?> details = const {},
     }) async {
       await tester.pump();
-      // Android can acquire the previously displayed image before the new
-      // Flutter frame reaches its image view. Prime that view, then capture the
-      // frozen pose; discard the priming image from the exported report.
-      await wait(250);
-      await tester.runAsync(() => binding.takeScreenshot('settle_$name'));
-      (binding.reportData!['screenshots']! as List<dynamic>).removeLast();
       final histogram = <String, int>{};
       // Backdrop keys go into the report as small numbers, in order seen.
       final keyIds = <BackdropKey, int>{};
@@ -141,15 +140,24 @@ void main() {
       // Profile builds need the retained layer, since debugLayer is debug-only.
       // ignore: invalid_use_of_protected_member
       visit(tester.binding.renderViews.first.layer!);
-      // Every lens takes the package's premium path, and no surface falls
-      // back to a stock blur or to the package's frosted fallback.
       final lenses = find.byType(AdaptiveGlass).evaluate().toList();
       expect(
         find.byType(LiquidGlassLayer),
         findsNWidgets(lenses.length),
         reason: name,
       );
-      expect(find.byType(BackdropFilter), findsNothing, reason: name);
+      final filters = find.byType(BackdropFilter);
+      if (adaptiveChrome) {
+        final progress = fold().value;
+        expect(filters, findsNWidgets(progress == 0 ? 2 : 3), reason: name);
+        final keys = tester
+            .renderObjectList<RenderBackdropFilter>(filters)
+            .map((filter) => filter.backdropKey)
+            .toSet();
+        expect(keys, hasLength(progress == 0 || progress == 1 ? 1 : 3));
+      } else {
+        expect(filters, findsNothing, reason: name);
+      }
       // Each group key shares one blur and frost read; a lens outside any
       // group reads alone.
       final lensKeys = [
@@ -158,38 +166,67 @@ void main() {
       expect(
         lensKeys.nonNulls.toSet().length +
             lensKeys.where((key) => key == null).length,
-        reads,
+        adaptiveChrome ? (heldSelection ? 1 : 0) : reads,
         reason: name,
       );
       poses[name] = {
         ...details,
         'collapseProgress': fold().value,
-        'controllerProgress': fold().parent.value,
         'backdropFilterLayers': histogram['BackdropFilterLayer'] ?? 0,
         // A layer with a lens's group key took the group's shared read.
         'backdropFilterLayerKeys': layerKeys,
         'lensGroupKeys': [for (final key in lensKeys) keyId(key)],
         'attachedLayerTypes': histogram,
       };
-      await tester.runAsync(() => binding.takeScreenshot(name));
+      await tester.runAsync(() async {
+        final boundary = tester.renderObject<RenderRepaintBoundary>(
+          find.byKey(scene),
+        );
+        final image = await boundary.toImage(
+          pixelRatio: tester.view.devicePixelRatio,
+        );
+        try {
+          final png = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+          screenshots.add({
+            'screenshotName': name,
+            'bytes': png.buffer.asUint8List(
+              png.offsetInBytes,
+              png.lengthInBytes,
+            ),
+          });
+        } finally {
+          image.dispose();
+        }
+      });
     }
 
-    Future<void> halfway(bool collapsed) async {
+    Future<void> pauseFold(bool collapsed, double progress) async {
       chrome.value = collapsed;
       await tester.pump();
-      (fold().parent as AnimationController)
+      fold()
         ..stop()
-        ..value = 0.5;
+        ..value = progress;
       await tester.pump();
     }
 
-    for (final (brightness, clarity, outlines) in [
-      (Brightness.dark, 0.6, true),
-      (Brightness.dark, 1.0, true),
-      (Brightness.light, 0.75, true),
-      (Brightness.light, 0.75, false),
-      (Brightness.dark, 0.75, false),
-    ]) {
+    final appearances = foldOnly
+        ? [
+            for (final brightness in Brightness.values)
+              for (final full in [false, true]) (brightness, 0.75, true, full),
+          ]
+        : [
+            (Brightness.dark, 0.6, true, true),
+            (Brightness.dark, 1.0, true, true),
+            (Brightness.light, 0.75, true, true),
+            (Brightness.light, 0.75, false, true),
+            (Brightness.dark, 0.75, false, true),
+          ];
+    for (final (brightness, clarity, outlines, full) in appearances) {
+      await tester.pumpWidget(const SizedBox.shrink());
+      SharedPreferences.setMockInitialValues({
+        if (full) kMornyeFullLiquidGlassKey: true,
+      });
+      adaptiveChrome = !full;
       chrome.expand();
       await tester.pumpWidget(
         ProviderScope(
@@ -204,7 +241,11 @@ void main() {
             musicPlayerControllerProvider.overrideWithValue(
               MusicPlayerController(runtime: runtime),
             ),
-            mornyeGlassLevelProvider.overrideWithValue(MornyeGlassLevel.liquid),
+            lowEndDeviceProvider.overrideWithValue(lowEnd),
+            deviceSupportsLiquidGlassProvider.overrideWithValue(
+              !Platform.isAndroid || tier == 'high',
+            ),
+            backdropBlurEnabledProvider.overrideWithValue(tier == 'high'),
           ],
           child: MaterialApp(
             theme: MornyeTheme.build(
@@ -213,6 +254,7 @@ void main() {
               glassOutlines: outlines,
             ),
             locale: const Locale('en'),
+            builder: (_, child) => RepaintBoundary(key: scene, child: child),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             home: Scaffold(
@@ -269,21 +311,19 @@ void main() {
       );
       await tester.runAsync(() async {
         await LiquidGlassWidgets.initialize(enablePerformanceMonitor: false);
+        await MornyeMotionGlass.prepare();
         await ui.FragmentProgram.fromAsset(
           'assets/shaders/mornye_selection_mask.frag',
         );
       });
       await wait(600);
-      if (Platform.isAndroid && clarity == 0.6) {
-        await binding.convertFlutterSurfaceToImage();
-        await tester.pump();
-      }
       expect(find.byType(MiniPlayer), findsOneWidget);
       final player = tester.state(find.byType(MiniPlayer));
       final prefix =
+          '${foldOnly ? (full ? 'full_' : 'adaptive_') : ''}'
           '${brightness.name}_clarity_${(clarity * 100).round()}_outlines_$outlines';
       final lenses = find.byType(AdaptiveGlass).evaluate();
-      expect(lenses, isNotEmpty);
+      expect(lenses, adaptiveChrome ? isEmpty : isNotEmpty);
       // The outlines setting lights the rim, scaled by each surface's
       // highlight; without it the rim is off.
       for (final lens in lenses) {
@@ -299,18 +339,25 @@ void main() {
         expect(glass.settings.rimShade, closeTo(base.rimShade * rim, 1e-9));
         if (outlines) expect(glass.settings.rimLight, greaterThan(0));
       }
-      // Folding capsules cross the tabs and sample on their own. At rest
-      // they share the player's read.
       await capture('${prefix}_expanded', reads: 1);
-      await halfway(true);
+      if (foldOnly && adaptiveChrome) {
+        // Compare idle and moving flags with the same geometry and backdrop.
+        await pauseFold(true, 0);
+        await capture('${prefix}_expanded_moving', reads: 1);
+      }
+      await pauseFold(true, 0.5);
       await capture('${prefix}_folding_half', reads: 3);
-      (fold().parent as AnimationController).forward();
-      await wait(450);
+      fold().value = 1;
       await capture('${prefix}_compact', reads: 1);
-      await halfway(false);
+      if (foldOnly && adaptiveChrome) {
+        await pauseFold(false, 1);
+        await capture('${prefix}_compact_moving', reads: 1);
+      }
+      await pauseFold(false, 0.5);
       await capture('${prefix}_reopening_half', reads: 3);
-      (fold().parent as AnimationController).reverse();
-      await wait(450);
+      fold().value = 0;
+      if (foldOnly) continue;
+      await tester.pump();
       Offset tab(String label) => tester.getCenter(
         find
             .descendant(
@@ -377,19 +424,25 @@ void main() {
         expect(heldCapsule.width, closeTo(restingCapsule.width * 1.025, 0.01));
         expect(heldCapsule.height, closeTo(restingCapsule.height * 1.06, 0.01));
         expect(foreground(), restingForeground);
-        final glass = tester.widget<MornyeLiquidBackdrop>(
-          find.descendant(
-            of: find.byType(MornyeTabBar),
-            matching: find.byWidgetPredicate(
-              (widget) => widget is MornyeLiquidBackdrop && !widget.interaction,
+        double? barRefractionDepth;
+        if (!adaptiveChrome) {
+          final glass = tester.widget<MornyeLiquidBackdrop>(
+            find.descendant(
+              of: find.byType(MornyeTabBar),
+              matching: find.byWidgetPredicate(
+                (widget) =>
+                    widget is MornyeLiquidBackdrop && !widget.interaction,
+              ),
             ),
-          ),
-        );
-        expect(glass.refractionDepth, closeTo(0.60, 0.001));
+          );
+          barRefractionDepth = glass.refractionDepth;
+          expect(barRefractionDepth, closeTo(0.60, 0.001));
+        }
         await capture(
           '${prefix}_held_halfway',
           // The held selection lens refracts the bar, so it reads alone.
           reads: 2,
+          heldSelection: true,
           details: {
             'restingCapsule': bounds(restingCapsule),
             'heldCapsule': bounds(heldCapsule),
@@ -397,7 +450,7 @@ void main() {
               for (final entry in restingForeground.entries)
                 entry.key: bounds(entry.value),
             },
-            'heldRefractionDepth': glass.refractionDepth,
+            'heldRefractionDepth': ?barRefractionDepth,
           },
         );
       } finally {
@@ -418,14 +471,17 @@ void main() {
       expect(tester.state(find.byType(MiniPlayer)), same(player));
       expect(tester.takeException(), isNull);
     }
-    binding.reportData!['mornye_glass_visual'] = {
+    final report = binding.reportData ??= <String, dynamic>{};
+    report['screenshots'] = [
+      if (report['screenshots'] case final List<Object?> existing) ...existing,
+      ...screenshots,
+    ];
+    report['mornye_glass_visual'] = {
       'scope':
           'Production MornyeBottomBar/MiniPlayer over '
           '${flatBackdrop ? 'flat light/dark surfaces' : 'generated stripes/grid'}; '
           'paused in-memory playback and settings, no persistent data or network.',
-      'captureSurface':
-          '${Platform.isAndroid ? 'Android converted Flutter image view' : 'iOS window'}; '
-          'visual-only, no timings.',
+      'captureSurface': 'Flutter scene repaint boundary, visual-only.',
       'halfPose':
           'Production animation controller stopped at linear progress 0.5.',
       'physicalSize': [

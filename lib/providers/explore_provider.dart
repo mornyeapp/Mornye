@@ -12,19 +12,28 @@ import 'package:mornye/providers/settings_provider.dart';
 
 final _log = AppLogger('ExploreProvider');
 
+/// Auto follows the available feeds. Off and an unavailable explicit choice
+/// leave both the Search feed and Top Picks empty.
+String? resolveHomeFeedId(Iterable<String> available, String? preferred) {
+  if (preferred == AppSettings.homeFeedProviderOff) return null;
+  if (preferred != null && preferred.isNotEmpty) {
+    return available.contains(preferred) ? preferred : null;
+  }
+  return available.firstOrNull;
+}
+
 final homeFeedExtensionProvider = Provider<Extension?>((ref) {
   final preferred = ref.watch(
     settingsProvider.select((settings) => settings.homeFeedProvider),
   );
-  if (preferred == AppSettings.homeFeedProviderOff) return null;
   final extensions = ref.watch(
     extensionProvider.select((state) => state.extensions),
   );
-  final available = extensions.where((ext) => ext.enabled && ext.hasHomeFeed);
-  if (preferred != null && preferred.isNotEmpty) {
-    return available.where((ext) => ext.id == preferred).firstOrNull;
-  }
-  return available.firstOrNull;
+  final available = {
+    for (final ext in extensions)
+      if (ext.enabled && ext.hasHomeFeed) ext.id: ext,
+  };
+  return available[resolveHomeFeedId(available.keys, preferred)];
 });
 
 class ExploreItem {

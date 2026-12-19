@@ -16,6 +16,7 @@ class MornyePlayerSlider extends StatelessWidget {
     this.inactiveColor = const Color(0x2EFFFFFF),
     this.onChangeStart,
     this.onChangeEnd,
+    this.label,
     this.trackHeight = 6,
     this.height = 44,
     this.inset = horizontalInset,
@@ -44,6 +45,7 @@ class MornyePlayerSlider extends StatelessWidget {
   final ValueChanged<double> onChanged;
   final ValueChanged<double>? onChangeStart;
   final ValueChanged<double>? onChangeEnd;
+  final String? label;
 
   @override
   Widget build(BuildContext context) => SizedBox(
@@ -59,9 +61,12 @@ class MornyePlayerSlider extends StatelessWidget {
             ? SliderComponentShape.noThumb
             : _PillThumbShape(knob!, knobColor),
         overlayShape: SliderComponentShape.noOverlay,
-        showValueIndicator: ShowValueIndicator.never,
+        showValueIndicator: label == null
+            ? ShowValueIndicator.never
+            : ShowValueIndicator.onDrag,
       ),
       child: Slider(
+        label: label,
         padding: EdgeInsets.symmetric(horizontal: knob == null ? inset : 0),
         value: value,
         max: max,

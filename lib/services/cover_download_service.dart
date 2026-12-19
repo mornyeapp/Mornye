@@ -25,13 +25,8 @@ class CoverDownloadService {
       throw const FormatException('No remote cover art source available');
     }
 
-    final safeBaseName = await PlatformBridge.sanitizeFilename(baseName.trim());
-    final resolvedBaseName = safeBaseName.trim().isEmpty
-        ? 'cover'
-        : safeBaseName.trim();
     final tempDir = await Directory.systemTemp.createTemp('save_cover_');
     var tempPath = p.join(tempDir.path, 'cover.image');
-    IosSecurityScopedAccess? iosBookmarkAccess;
 
     try {
       final download = await PlatformBridge.downloadCoverToFile(
@@ -46,8 +41,42 @@ class CoverDownloadService {
       if (!await tempFile.exists() || await tempFile.length() <= 0) {
         throw const FileSystemException('Downloaded cover is empty');
       }
+      return await _publish(tempFile, baseName, settings);
+    } finally {
+      try {
+        final tempFile = File(tempPath);
+        if (await tempFile.exists()) await tempFile.delete();
+        if (await tempDir.exists()) await tempDir.delete(recursive: true);
+      } catch (_) {}
+    }
+  }
 
-      final format = await detectCoverFileFormat(tempFile);
+  /// Saves the picture at [path] (a cover on this device) where
+  /// [saveRemoteCover] saves a downloaded one.
+  static Future<SavedCoverResult> saveCoverFile({
+    required String path,
+    required String baseName,
+    required AppSettings settings,
+  }) async {
+    final file = File(path);
+    if (!await file.exists() || await file.length() <= 0) {
+      throw const FileSystemException('No cover art source available');
+    }
+    return _publish(file, baseName, settings);
+  }
+
+  static Future<SavedCoverResult> _publish(
+    File source,
+    String baseName,
+    AppSettings settings,
+  ) async {
+    final safeBaseName = await PlatformBridge.sanitizeFilename(baseName.trim());
+    final resolvedBaseName = safeBaseName.trim().isEmpty
+        ? 'cover'
+        : safeBaseName.trim();
+    IosSecurityScopedAccess? iosBookmarkAccess;
+    try {
+      final format = await detectCoverFileFormat(source);
       final requestedFileName = '${resolvedBaseName}_cover.${format.extension}';
 
       if (Platform.isAndroid && settings.storageMode == 'saf') {
@@ -60,7 +89,7 @@ class CoverDownloadService {
           relativeDir: '',
           fileName: requestedFileName,
           mimeType: format.mimeType,
-          srcPath: tempPath,
+          srcPath: source.path,
         );
         final uri = result['uri']?.toString().trim() ?? '';
         final fileName = result['file_name']?.toString().trim() ?? '';
@@ -94,17 +123,12 @@ class CoverDownloadService {
         directory.path,
         requestedFileName,
       );
-      await tempFile.copy(outputPath);
+      await source.copy(outputPath);
       return SavedCoverResult(fileName: p.basename(outputPath));
     } finally {
       if (iosBookmarkAccess != null) {
         await PlatformBridge.stopAccessingIosBookmark(iosBookmarkAccess);
       }
-      try {
-        final tempFile = File(tempPath);
-        if (await tempFile.exists()) await tempFile.delete();
-        if (await tempDir.exists()) await tempDir.delete(recursive: true);
-      } catch (_) {}
     }
   }
 

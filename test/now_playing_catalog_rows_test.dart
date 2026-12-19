@@ -24,6 +24,7 @@ import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/track_list_tile.dart';
 
+import 'support/empty_library_lyrics.dart';
 import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
 
@@ -197,7 +198,7 @@ void main() {
           for (final track in _tracks)
             TrackListTile(
               track: track,
-              isInHistory: true,
+              history: Provider((_) => true),
               onDownload: ({bool forceQualityPicker = false}) {},
               leading: Text('${track.trackNumber}'),
             ),
@@ -353,6 +354,7 @@ void main() {
       extras: {'source': '/music/current.flac'},
     );
     final searchOverrides = [
+      ...emptyLibraryLyrics,
       librarySearchProvider.overrideWith(
         (ref, request) async =>
             request.kind == LibrarySearchKind.songs ? hits : [],

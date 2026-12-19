@@ -188,6 +188,9 @@ abstract interface class LinkClientApi {
 abstract interface class LinkPublicOriginClient {
   Uri get activeOrigin;
 
+  /// The link runs over the public origin, on CA trust or the pairing pin.
+  bool get activeOriginIsPublic;
+
   bool get activeOriginUsesSystemTrust;
 }
 

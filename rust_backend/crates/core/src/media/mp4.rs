@@ -27,7 +27,7 @@ pub(crate) fn has_video_track(file: &mut (impl Read + Seek), is_m4a: bool) -> Re
         return Ok(false);
     };
     let mut next = moov.payload;
-    let mut has_picture = false;
+    let mut has_visual_track = false;
     let mut has_audio = false;
     while let Some(track) = reader.find(next, moov.end, b"trak")? {
         next = track.end;
@@ -42,18 +42,18 @@ pub(crate) fn has_video_track(file: &mut (impl Read + Seek), is_m4a: bool) -> Re
                 b"soun" => has_audio = true,
                 b"vide" => {
                     if !reader
-                        .is_still_picture_track(media, moov, is_m4a)
+                        .is_non_motion_track(media, moov, is_m4a)
                         .unwrap_or(false)
                     {
                         return Ok(true);
                     }
-                    has_picture = true;
+                    has_visual_track = true;
                 }
                 _ => {}
             }
         }
     }
-    Ok(has_picture && !has_audio)
+    Ok(has_visual_track && !has_audio)
 }
 
 pub(super) fn probe(
@@ -210,7 +210,7 @@ impl<R: Read + Seek> Reader<'_, R> {
         Ok(None)
     }
 
-    fn is_still_picture_track(
+    fn is_non_motion_track(
         &mut self,
         media: Atom,
         moov: Atom,
@@ -219,32 +219,33 @@ impl<R: Read + Seek> Reader<'_, R> {
         let Some(table) = self.sample_table(media)? else {
             return Ok(false);
         };
+        let sizes = match self.find(table.payload, table.end, b"stsz")? {
+            Some(atom) => Some(atom),
+            None => self.find(table.payload, table.end, b"stz2")?,
+        };
+        let Some(sizes) = sizes else { return Ok(false) };
+        if sizes.end - sizes.payload < 12 {
+            return Ok(false);
+        }
+        let count = u32::from_be_bytes(read_at(self.file, sizes.payload + 8)?);
+        if count > 1 {
+            return Ok(false);
+        }
+        // An M4A remux can retain an empty track or one poster frame in the
+        // original codec. Fragmented files can have more frames outside moov.
+        let complete_m4a = is_m4a && self.find(moov.payload, moov.end, b"mvex")?.is_none();
+        if count == 0 {
+            return Ok(complete_m4a);
+        }
         let Some(desc) = self.find(table.payload, table.end, b"stsd")? else {
             return Ok(false);
         };
         if desc.end - desc.payload < 16 {
             return Ok(false);
         }
-        let sizes = match self.find(table.payload, table.end, b"stsz")? {
-            Some(atom) => Some(atom),
-            None => self.find(table.payload, table.end, b"stz2")?,
-        };
-        let Some(sizes) = sizes else { return Ok(false) };
-        if sizes.end - sizes.payload < 12
-            || u32::from_be_bytes(read_at(self.file, sizes.payload + 8)?) != 1
-        {
-            return Ok(false);
-        }
-        match &read_at::<4>(self.file, desc.payload + 12)? {
-            b"jpeg" | b"mjpg" | b"png " => Ok(true),
-            // M4A artwork can be one H.264 sample. In a fragmented movie the
-            // initial sample table does not account for frames in later fragments.
-            b"avc1" | b"avc3" if is_m4a => {
-                let entries = u32::from_be_bytes(read_at(self.file, desc.payload + 4)?);
-                Ok(entries == 1 && self.find(moov.payload, moov.end, b"mvex")?.is_none())
-            }
-            _ => Ok(false),
-        }
+        let codec = read_at::<4>(self.file, desc.payload + 12)?;
+        Ok(matches!(&codec, b"jpeg" | b"mjpg" | b"png ")
+            || (complete_m4a && u32::from_be_bytes(read_at(self.file, desc.payload + 4)?) == 1))
     }
 
     pub(crate) fn atom(&mut self, offset: u64, end: u64) -> Result<Atom, String> {

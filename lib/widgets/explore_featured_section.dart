@@ -5,10 +5,17 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 
+typedef ExploreItemTap =
+    void Function(
+      ExploreItem item,
+      BuildContext context, {
+      int? previewCacheWidth,
+    });
+
 /// Large editorial cards requested by a home-feed provider.
 class ExploreFeaturedSection extends StatelessWidget {
   final ExploreSection section;
-  final void Function(ExploreItem, BuildContext) onItemTap;
+  final ExploreItemTap onItemTap;
 
   const ExploreFeaturedSection({
     super.key,
@@ -27,6 +34,10 @@ class ExploreFeaturedSection extends StatelessWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = (constraints.maxWidth - 48).clamp(160.0, 560.0);
+        // Decode one axis so wide editorial art keeps its ratio.
+        final cacheWidth = (width * MediaQuery.devicePixelRatioOf(context))
+            .ceil()
+            .clamp(320, 960);
         final imageHeight = width / 1.5;
         final headingHeight = scaler.scale(12) * 1.5;
         final titleHeight = scaler.scale(22) * 1.4;
@@ -69,6 +80,8 @@ class ExploreFeaturedSection extends StatelessWidget {
                     final image = item.featuredCoverUrl?.isNotEmpty == true
                         ? item.featuredCoverUrl
                         : item.coverUrl;
+                    // Only reuse the decode when the banner shows the album cover.
+                    final usesCover = image != null && image == item.coverUrl;
                     final fallback = ColoredBox(
                       color: colors.surfaceContainerHighest,
                       child: Center(
@@ -86,7 +99,11 @@ class ExploreFeaturedSection extends StatelessWidget {
                           button: true,
                           child: GestureDetector(
                             behavior: HitTestBehavior.opaque,
-                            onTap: () => onItemTap(item, itemContext),
+                            onTap: () => onItemTap(
+                              item,
+                              itemContext,
+                              previewCacheWidth: usesCover ? cacheWidth : null,
+                            ),
                             child: SizedBox(
                               width: width,
                               child: Column(
@@ -142,15 +159,7 @@ class ExploreFeaturedSection extends StatelessWidget {
                                           ? fallback
                                           : CachedCoverImage(
                                               imageUrl: image,
-                                              // Decode one axis so wide editorial art
-                                              // keeps its ratio on high-density screens.
-                                              memCacheWidth:
-                                                  (width *
-                                                          MediaQuery.devicePixelRatioOf(
-                                                            context,
-                                                          ))
-                                                      .ceil()
-                                                      .clamp(320, 960),
+                                              memCacheWidth: cacheWidth,
                                               fit: BoxFit.cover,
                                               placeholder: (_, _) => fallback,
                                               errorWidget: (_, _, _) =>

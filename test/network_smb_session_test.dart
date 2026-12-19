@@ -4,6 +4,7 @@ import 'dart:typed_data';
 
 import 'package:dart_smb2/dart_smb2.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/network_audio_analysis_input.dart';
 import 'package:mornye/services/network_library_scanner.dart';
 import 'package:mornye/services/network_smb_client.dart';
 import 'package:mornye/services/network_storage_service.dart';
@@ -39,7 +40,6 @@ class _FakeServer {
   int maxActive = 0;
   Object? refuse;
   Smb2Exception? failNext;
-  Completer<void>? gate;
 
   int get opened => logins.length;
   int get closed => shares.where((share) => share.disconnected).length;
@@ -73,6 +73,8 @@ class _FakeShare implements NetworkSmbShare {
 
   final _FakeServer server;
   final handles = <_Handle>{};
+  final readLengths = <int>[];
+  Completer<void>? gate;
   bool disconnected = false;
 
   Future<T> _run<T>(String call, T Function() body) => server.run(call, () {
@@ -139,13 +141,14 @@ class _FakeShare implements NetworkSmbShare {
     required int offset,
     required int length,
   }) async {
+    readLengths.add(length);
     final bytes = await _run('read', () {
       final file = _file((handle as _Handle).path);
       return Uint8List.fromList(
         file.sublist(offset, (offset + length).clamp(0, file.length)),
       );
     });
-    await server.gate?.future;
+    await gate?.future;
     return bytes;
   }
 
@@ -172,8 +175,8 @@ class _FakeShare implements NetworkSmbShare {
   Future<void> rename(String from, String to) => throw UnimplementedError();
 
   @override
-  Future<(Object, int)> openFileWithSize(String path) =>
-      throw UnimplementedError();
+  Future<(Object, int)> openFileWithSize(String path) async =>
+      (await openFile(path), _file(path).length);
 
   @override
   Future<Object> openFileWrite(String path) => throw UnimplementedError();
@@ -243,9 +246,14 @@ void main() {
     addTearDown(() => http.close(force: true));
   });
 
-  Future<List<int>> get(String path, String range) async {
+  Future<List<int>> get(
+    String path,
+    String range, {
+    bool playback = false,
+  }) async {
     final url = await storage.resolve(
       NetworkStorageService.source('nas', path),
+      playback: playback,
     );
     final request = await http.getUrl(Uri.parse(url));
     request.headers.set(HttpHeaders.rangeHeader, range);
@@ -253,6 +261,127 @@ void main() {
     expect(response.statusCode, HttpStatus.partialContent);
     return response.fold<List<int>>([], (bytes, chunk) => bytes..addAll(chunk));
   }
+
+  test(
+    'SMB playback can seek while analysis of the same song stalls',
+    () async {
+      setUpStorage();
+      await storage.save(_connection());
+      const path = 'A/01.flac';
+      final directory = await Directory.systemTemp.createTemp('smb-analysis-');
+      addTearDown(() => directory.delete(recursive: true));
+      final input = NetworkAudioAnalysisInput(
+        storage: storage,
+        temporaryDirectory: () async => directory,
+      );
+      final source = NetworkStorageService.source('nas', path);
+      expect(await input.length(source), 4000);
+      final background = server.shares.single;
+      final gate = background.gate = Completer<void>();
+      final analysis = input.withFile(
+        source,
+        (file) => File(file).readAsBytes(),
+      );
+      try {
+        await _until(() => server.count('read') > 0);
+        expect(background.handles, hasLength(1));
+        for (final start in [0, 1500]) {
+          final bytes = await get(
+            path,
+            'bytes=$start-${start + 3}',
+            playback: true,
+          ).timeout(const Duration(seconds: 3));
+          expect(bytes, server.files[path]!.sublist(start, start + 4));
+        }
+        expect(server.opened, 2);
+        expect(server.logins.first, server.logins.last);
+        expect(background.handles, hasLength(1));
+        await storage.save(_connection(password: 'changed'));
+        await _until(() => server.closed == 1);
+        expect(server.closed, 1);
+        expect(background.disconnected, isFalse);
+      } finally {
+        gate.complete();
+        expect(await analysis, server.files[path]);
+      }
+      await _until(() => server.closed == 2);
+      expect(server.closed, 2);
+      expect(server.openHandles, 0);
+    },
+  );
+
+  test('a busy NAS can limit both readers to one SMB logon', () async {
+    setUpStorage();
+    await storage.save(_connection());
+    const path = 'A/01.flac';
+    expect(await get(path, 'bytes=0-3', playback: true), [0, 1, 2, 3]);
+    server.refuse = const Smb2Exception('Busy', type: Smb2ErrorType.inUse);
+    expect(await get(path, 'bytes=4-7'), [4, 5, 6, 7]);
+    expect(await storage.list(_connection(), 'A/'), hasLength(2));
+    expect(server.opened, 2);
+    expect(server.shares, hasLength(1));
+    await storage.remove('nas');
+    await _until(() => server.closed == 1);
+    expect(server.closed, 1);
+  });
+
+  test('SMB closes unused handles and HEAD does not open one', () async {
+    setUpStorage();
+    await storage.save(_connection());
+    server.files['empty.flac'] = [];
+    final url = Uri.parse(
+      await storage.resolve(
+        NetworkStorageService.source('nas', 'empty.flac'),
+        playback: true,
+      ),
+    );
+    final head = await (await http.headUrl(url)).close();
+    expect(head.contentLength, 0);
+    await head.drain<void>();
+    expect(server.count('stat'), 1);
+    expect(server.count('open'), 0);
+    final request = await http.getUrl(url);
+    request.headers.set('Range', 'bytes=0-3');
+    final invalid = await request.close();
+    expect(invalid.statusCode, 416);
+    expect(invalid.headers.value('content-range'), 'bytes */0');
+    await invalid.drain<void>();
+    final empty = await (await http.getUrl(url)).close();
+    expect(empty.statusCode, 200);
+    await empty.drain<void>();
+    await _until(() => server.openHandles == 0);
+    expect(server.count('open'), 2);
+    expect(server.count('close'), 2);
+    expect(server.count('read'), 0);
+  });
+
+  test(
+    'a large scan keeps the playback URL until the NAS is removed',
+    () async {
+      setUpStorage();
+      await storage.save(_connection());
+      final url = Uri.parse(
+        await storage.resolve(
+          NetworkStorageService.source('nas', 'A/01.flac'),
+          playback: true,
+        ),
+      );
+      for (var i = 0; i < 256; i++) {
+        await storage.resolve(
+          NetworkStorageService.source('nas', 'Scan/$i.flac'),
+        );
+      }
+      final request = await http.getUrl(url);
+      request.headers.set('Range', 'bytes=4-7');
+      final response = await request.close();
+      expect(response.statusCode, 206);
+      expect(await response.expand((chunk) => chunk).toList(), [4, 5, 6, 7]);
+      await storage.remove('nas');
+      final removed = await (await http.getUrl(url)).close();
+      expect(removed.statusCode, 404);
+      await removed.drain<void>();
+    },
+  );
 
   test(
     'offline copies reuse read sessions and leave playback ranges available',
@@ -274,8 +403,9 @@ void main() {
         expect(await output.readAsBytes(), _bytes(4000));
       }
       download.close();
-      expect(await get('B/01.flac', 'bytes=0-3'), [0, 1, 2, 3]);
       expect(server.opened, 1);
+      expect(await get('B/01.flac', 'bytes=0-3', playback: true), [0, 1, 2, 3]);
+      expect(server.opened, 2);
       expect(server.closed, 0);
       expect(server.openHandles, 0);
     },
@@ -326,7 +456,8 @@ void main() {
 
       // The code before shared sessions logged on once per listing and once
       // per byte range: here 4 + 8 scan calls, 8 reads, 3 listings, a cover.
-      expect(server.count('list') + server.count('stat'), 24);
+      expect(server.count('list') + server.count('open'), 24);
+      expect(server.count('stat'), 0);
       expect(server.opened, 1);
       expect(server.closed, 0);
       expect(server.openHandles, 0);
@@ -336,7 +467,7 @@ void main() {
   );
 
   test(
-    'playback during a scan waits only for the readers ahead, never a logon',
+    'playback reuses its own SMB logon and grows reads during a scan',
     () async {
       setUpStorage();
       await storage.save(_connection());
@@ -360,42 +491,30 @@ void main() {
         },
       );
       await storage.list(_connection());
+      expect(await get('Long.flac', 'bytes=0-3', playback: true), [0, 1, 2, 3]);
       final scan = scanner.scan(
         NetworkStorageService.source('nas', 'Scan/'),
         checkpoint: () async {},
         onProgress: (_, _, _) {},
       );
-      await Future<void>.delayed(const Duration(milliseconds: 20));
+      await _until(() => server.shares.first.readLengths.isNotEmpty);
+      expect(server.shares.first.readLengths, isNotEmpty);
       final start = server.log.length;
-      final player = await sessions.lease(
-        'nas',
-        Uri.parse('smb://192.0.2.1/Music/Long.flac'),
-        username: 'user',
-        password: 'first',
-        domain: '',
-        timeout: NetworkStorageService.timeout,
-      );
-      final playback = await player
-          .read(0, long.length)
-          .fold<List<int>>([], (bytes, chunk) => bytes..addAll(chunk));
-      await player.close();
+      final playback = await get('Long.flac', 'bytes=0-', playback: true);
       final calls = server.log.sublist(start);
       await (await scan).delete();
       expect(playback, long);
-      final reads = [
-        for (var i = 0; i < calls.length; i++)
-          if (calls[i] == 'read') i,
-      ];
-      expect(reads.length, greaterThanOrEqualTo(8));
-      expect(calls, contains('stat'));
-      // Two tag readers run beside playback; each has at most the handle
-      // close of its last range and its next call queued ahead of a chunk.
-      for (var i = 1; i < reads.length; i++) {
-        expect(reads[i] - reads[i - 1] - 1, lessThanOrEqualTo(4));
-      }
+      expect(calls, contains('read'));
+      expect(calls, isNot(contains('stat')));
       expect(calls, isNot(contains('logon')));
       expect(calls, isNot(contains('logoff')));
-      expect(server.opened, 1);
+      expect(server.opened, 2);
+      final chunks = server.shares.last.readLengths;
+      expect(chunks.first, 4);
+      expect(chunks[1], 64 * 1024);
+      expect(chunks, everyElement(lessThanOrEqualTo(1024 * 1024)));
+      expect(chunks.skip(1).length, lessThan(8));
+      expect(chunks.skip(1).reduce((a, b) => a + b), long.length);
     },
   );
 
@@ -481,8 +600,7 @@ void main() {
       await storage.list(_connection());
       expect(server.logins.last.password, 'first');
 
-      final gate = server.gate = Completer<void>();
-      // A gated read holds the app-wide SMB lock; never leave it held.
+      final gate = server.shares.single.gate = Completer<void>();
       addTearDown(() {
         if (!gate.isCompleted) gate.complete();
       });
@@ -494,7 +612,7 @@ void main() {
       await _settle();
       expect(server.closed, 0);
       gate.complete();
-      server.gate = null;
+      server.shares.single.gate = null;
       expect(await reading, server.files['Long.flac']);
       await _until(() => server.closed == 1);
       expect(server.closed, 1);

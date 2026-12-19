@@ -2,7 +2,7 @@ group 'xyz.luan.audioplayers'
 version '1.0-SNAPSHOT'
 
 buildscript {
-    ext.kotlin_version = '2.4.21'
+    ext.kotlin_version = '2.5.0'
     ext.coroutines_version = '1.11.0'
 
     repositories {

@@ -8,16 +8,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/app_backup_provider.dart';
 import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/podcast_provider.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/backup_restore_page.dart';
+import 'package:mornye/services/auto_backup.dart';
 import 'package:mornye/services/backup_service.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:share_plus/share_plus.dart' show XFile;
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
 
@@ -282,6 +285,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('Restore'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Merge with current history'));
+    await tester.pumpAndSettle();
     expect(find.textContaining('Restore stopped part way.'), findsOneWidget);
     expect(find.text('Failed to restore backup'), findsNothing);
     expect(tester.takeException(), isNull);
@@ -411,4 +416,206 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'a backup with downloads asks to merge, the default, or replace',
+    (tester) async {
+      final original = FilePickerPlatform.instance;
+      FilePickerPlatform.instance = _BackupBytesPicker({'history': <Object>[]});
+      addTearDown(() => FilePickerPlatform.instance = original);
+      final restores = <String>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            downloadHistoryProvider.overrideWith(
+              () => _RecordingHistory(restores),
+            ),
+          ],
+          child: const MaterialApp(
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: BackupRestorePage(),
+          ),
+        ),
+      );
+      Future<void> openSheet() async {
+        final restore = find.text('Choose backup file');
+        await tester.scrollUntilVisible(restore, 300);
+        await tester.tap(restore);
+        await tester.pumpAndSettle();
+        await tester.tap(find.text('Restore'));
+        await tester.pumpAndSettle();
+      }
+
+      await openSheet();
+      expect(find.text('Restore download history'), findsOneWidget);
+      final merge = find.byKey(const ValueKey('backup-history-merge'));
+      final replace = find.byKey(const ValueKey('backup-history-replace'));
+      expect(
+        tester.getTopLeft(merge).dy,
+        lessThan(tester.getTopLeft(replace).dy),
+      );
+      expect(
+        tester
+            .widget<SettingsChoiceMark>(
+              find.descendant(
+                of: merge,
+                matching: find.byType(SettingsChoiceMark),
+              ),
+            )
+            .selected,
+        isTrue,
+      );
+      // Dismissing the question cancels the restore.
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('Restore download history'), findsNothing);
+      expect(restores, isEmpty);
+
+      await openSheet();
+      await tester.tap(find.text('Replace current history'));
+      await tester.pumpAndSettle();
+      expect(restores, ['history']);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('turning on automatic backup asks for a folder and shows it', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final runner = _CountingRunner();
+    final asked = <String>[];
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          autoBackupRunnerProvider.overrideWithValue(runner),
+          autoBackupStatusProvider.overrideWith(
+            () => _FixedAutoBackupStatus(
+              AutoBackupStatus(lastSuccess: DateTime(2026, 12, 8, 9, 30)),
+            ),
+          ),
+          autoBackupFolderPickerProvider.overrideWithValue((
+            title,
+            current,
+          ) async {
+            asked.add(title);
+            return (folder: '/backups', label: 'Backups', bookmark: '');
+          }),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: BackupRestorePage(),
+        ),
+      ),
+    );
+    final toggle = find.byKey(const ValueKey('backup-auto'));
+    await tester.scrollUntilVisible(toggle, 300);
+    expect(find.text('Backup folder'), findsNothing);
+    tester.widget<SettingsSwitchItem>(toggle).onChanged!(true);
+    await tester.pumpAndSettle();
+    expect(asked, ['Backup folder']);
+    expect(tester.widget<SettingsSwitchItem>(toggle).value, isTrue);
+    final status = find.byKey(const ValueKey('backup-auto-status'));
+    await tester.scrollUntilVisible(status, 300);
+    expect(find.text('Backups'), findsOneWidget);
+    expect(find.text('Daily'), findsWidgets);
+    expect(find.text('Weekly'), findsWidgets);
+    // The time's space before AM is a narrow no-break space in newer CLDR.
+    expect(
+      tester.widget<SettingsItem>(status).subtitle,
+      matches(RegExp(r'^Dec 8, 2026 9:30\sAM$')),
+    );
+    expect(runner.checks, greaterThan(0));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a lost backup folder says so with the last good backup', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(
+            () => FixedSettingsNotifier(
+              const AppSettings(
+                autoBackupEnabled: true,
+                autoBackupFolder: '/backups',
+              ),
+            ),
+          ),
+          autoBackupRunnerProvider.overrideWithValue(_CountingRunner()),
+          autoBackupStatusProvider.overrideWith(
+            () => _FixedAutoBackupStatus(
+              AutoBackupStatus(
+                lastSuccess: DateTime(2026, 12, 1, 8),
+                lastAttempt: DateTime(2026, 12, 9, 8),
+                error: AutoBackupStatus.folderUnavailable,
+              ),
+            ),
+          ),
+        ],
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: BackupRestorePage(),
+        ),
+      ),
+    );
+    final status = find.byKey(const ValueKey('backup-auto-status'));
+    await tester.scrollUntilVisible(status, 300);
+    expect(
+      tester.widget<SettingsItem>(status).subtitle,
+      matches(
+        RegExp(
+          r'^Last try failed: the backup folder could not be reached\. '
+          r'Choose it again\.\nPrevious backup: Dec 1, 2026 8:00\sAM$',
+        ),
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+}
+
+class _RecordingHistory extends DownloadHistoryNotifier {
+  _RecordingHistory(this.restores);
+
+  final List<String> restores;
+
+  @override
+  DownloadHistoryState build() => DownloadHistoryState();
+
+  @override
+  Future<void> restoreFromBackupOperation(
+    Future<void> Function() restore,
+  ) async => restores.add('history');
+}
+
+/// Counts checks instead of saving backups.
+class _CountingRunner extends AutoBackupRunner {
+  _CountingRunner()
+    : super(
+        settings: () =>
+            (enabled: false, frequency: 'daily', folder: '', bookmark: ''),
+        writeBackup: (_) => throw UnimplementedError(),
+        loadStatus: () async => const AutoBackupStatus(),
+        saveStatus: (_) async {},
+      );
+
+  int checks = 0;
+
+  @override
+  Future<void> check() async => checks++;
+}
+
+class _FixedAutoBackupStatus extends AutoBackupStatusNotifier {
+  _FixedAutoBackupStatus(this.initial);
+
+  final AutoBackupStatus initial;
+
+  @override
+  AutoBackupStatus build() => initial;
 }

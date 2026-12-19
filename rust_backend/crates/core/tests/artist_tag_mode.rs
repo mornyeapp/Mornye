@@ -267,6 +267,61 @@ fn primary_mode_keeps_only_the_first_artist_in_every_native_writer() {
 }
 
 #[test]
+fn vorbis_writes_group_names_and_guest_credits_as_distinct_values() {
+    for credit in ["Above & Beyond", "Above & Beyond, Zoë Johnston"] {
+        for format in ["download", "flac", "opus"] {
+            let mut output = Vec::new();
+            if format == "download" {
+                embed_flac_metadata(
+                    &mut Cursor::new(source("flac")),
+                    &mut output,
+                    &BTreeMap::from([
+                        ("ARTIST".into(), credit.into()),
+                        ("ALBUMARTIST".into(), "Above & Beyond".into()),
+                    ]),
+                    "split_vorbis",
+                    None,
+                    &|| Ok(()),
+                )
+                .unwrap();
+            } else {
+                rewrite_audio_tags(
+                    &mut Cursor::new(source(format)),
+                    &mut output,
+                    format,
+                    &BTreeMap::from([
+                        ("artist".into(), credit.into()),
+                        ("album_artist".into(), "Above & Beyond".into()),
+                        ("artist_tag_mode".into(), "split_vorbis".into()),
+                    ]),
+                    None,
+                    &|| Ok(()),
+                )
+                .unwrap();
+            }
+            let comments = String::from_utf8_lossy(&output);
+            assert_eq!(
+                comments.matches("ALBUMARTIST=Above & Beyond").count(),
+                1,
+                "{format}"
+            );
+            assert_eq!(
+                comments.matches("ARTIST=Above & Beyond").count(),
+                2,
+                "{format}"
+            );
+            let guests = usize::from(credit.contains("Zoë"));
+            assert_eq!(
+                comments.matches("ARTIST=Zoë Johnston").count(),
+                guests,
+                "{format}"
+            );
+            assert_eq!(comments.matches("ARTIST=").count(), 2 + guests, "{format}");
+        }
+    }
+}
+
+#[test]
 fn primary_mode_applies_to_flac_download_embedding() {
     let fields = BTreeMap::from([
         ("TITLE".into(), "Example".into()),

@@ -35,6 +35,8 @@ import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 
+import 'support/album_cover.dart';
+import 'support/empty_library_lyrics.dart';
 import 'support/tooltip_finder.dart';
 
 void main() {
@@ -667,6 +669,76 @@ void main() {
         inInclusiveRange(1, query.length - 1),
       );
     }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
+  }
+
+  for (final (featured, fromSong) in [
+    (false, false),
+    (true, false),
+    (false, true),
+  ]) {
+    testWidgets('opening a feed album keeps the artwork (featured: $featured, '
+        'Go to Album: $fromSong)', (tester) async {
+      tester.view.physicalSize = const Size(780, 1840);
+      tester.view.devicePixelRatio = 2;
+      addTearDown(tester.view.reset);
+      await checkOpeningCover(
+        tester,
+        // At 390dp the square is 133dp and the editorial card is 342dp.
+        cacheWidth: fromSong ? 96 : (featured ? 684 : 266),
+        pendingTitle: fromSong,
+        open: (cover) async {
+          final extensions = _StartupExtensions();
+          final explore = _StartupExplore();
+          await _pumpStartupHome(
+            tester,
+            extensions,
+            explore,
+            mornye: fromSong,
+            mode: HomeTabMode.search,
+          );
+          extensions.update(
+            const ExtensionState(
+              extensions: [_feedExtension],
+              isInitialized: true,
+            ),
+          );
+          await tester.pump();
+          explore.update(
+            ExploreState(
+              sections: [
+                ExploreSection(
+                  uri: 'example:new',
+                  title: 'New',
+                  isFeatured: featured,
+                  isQuickPicks: fromSong,
+                  items: [
+                    ExploreItem(
+                      id: 'a',
+                      uri: fromSong ? 'example:track:a' : 'example:album:a',
+                      type: fromSong ? 'track' : 'album',
+                      name: fromSong ? 'Example Song' : 'Example Album',
+                      albumId: fromSong ? 'record' : null,
+                      artists: 'Example artist',
+                      providerId: 'example',
+                      coverUrl: cover,
+                    ),
+                  ],
+                ),
+              ],
+            ),
+          );
+          await tester.pump();
+          await tester.pump(const Duration(seconds: 1));
+          if (fromSong) {
+            await tester.tap(find.text('Example Song'));
+            await tester.pumpAndSettle();
+            await tester.tap(find.text('Go to Album'));
+          } else {
+            await tester.tap(find.text('Example Album'));
+          }
+        },
+      );
+    });
   }
 
   testWidgets('Material desktop Search runs across a full screen window', (
@@ -1322,6 +1394,7 @@ void main() {
           downloadHistoryProvider.overrideWith(_History.new),
           recentAccessProvider.overrideWith(() => _Recent(itemCount: 6)),
           trackProvider.overrideWith(_Search.new),
+          ...emptyLibraryLyrics,
           librarySearchProvider.overrideWith((ref, request) async {
             libraryQueries.add(request.query);
             return switch (request.kind) {

@@ -12,6 +12,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 void main() {
   testWidgets(
@@ -107,6 +108,53 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(AppBottomSheet), findsNothing);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('albums play straight through by default and can mix', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    expect(const AppSettings().autoMixAlbumsStraight, isTrue);
+    expect(AppSettings.fromJson({}).autoMixAlbumsStraight, isTrue);
+    final container = ProviderContainer(
+      overrides: [
+        initialSettingsProvider.overrideWithValue(
+          const AppSettings(autoMix: true),
+        ),
+      ],
+    );
+    addTearDown(container.dispose);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: const MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: Scaffold(body: SingleChildScrollView(child: AutoMixSettings())),
+        ),
+      ),
+    );
+    SettingsSwitchItem item() => tester.widget<SettingsSwitchItem>(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is SettingsSwitchItem &&
+            widget.title == 'Play albums straight through',
+      ),
+    );
+    expect(item().value, isTrue);
+    expect(item().enabled, isTrue);
+    item().onChanged!(false);
+    await tester.pump();
+    final settings = container.read(settingsProvider);
+    expect(settings.autoMixAlbumsStraight, isFalse);
+    expect(
+      AppSettings.fromJson(settings.toJson()).autoMixAlbumsStraight,
+      isFalse,
+    );
+    expect(item().value, isFalse);
+    container.read(settingsProvider.notifier).setUsbBitPerfect(true);
+    await tester.pump();
+    expect(item().enabled, isFalse);
   });
 
   for (final mornye in [false, true]) {

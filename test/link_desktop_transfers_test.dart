@@ -219,10 +219,7 @@ void main() {
       expect(record.storageMode, 'app');
       expect(record.downloadedAt, clock);
       final sep = Platform.pathSeparator;
-      expect(
-        record.filePath,
-        '${music.path}${sep}Band${sep}Album${sep}Song 1 - Artist.flac',
-      );
+      expect(record.filePath, '${music.path}${sep}Song 1.flac');
       expect(File(record.filePath).existsSync(), isTrue);
       // The received file stays for playback until the folder is pruned.
       expect(File('${received.path}/${_fileId(1)}.flac').existsSync(), isTrue);

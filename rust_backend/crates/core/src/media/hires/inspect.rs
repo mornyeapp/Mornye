@@ -400,6 +400,49 @@ impl StreamDetail {
     }
 }
 
+/// A duplicate survivor needs a complete decode, without the spectral and
+/// mastering analysis of a detailed report. A missing STREAMINFO checksum
+/// still requires every declared sample to decode successfully.
+pub fn verify_flac_audio(
+    mut file: File,
+    check: &dyn Fn() -> Result<(), String>,
+) -> Result<bool, HiResCheckError> {
+    check()?;
+    let mut source = Source::open(&mut file)?;
+    let frames = source.total_frames();
+    let channels = source.channel_count();
+    let mut stream = StreamDetail::new(&source);
+    let Source::Flac(reader) = &mut source else {
+        return Ok(false);
+    };
+    if frames == 0 || reader.streaminfo().sample_rate == 0 {
+        return Ok(false);
+    }
+    let mut blocks = reader.blocks();
+    let mut buffer = Vec::new();
+    loop {
+        check()?;
+        let block = match blocks.read_next_or_eof(buffer) {
+            Ok(Some(block)) => block,
+            Ok(None) => break,
+            Err(_) => return Ok(false),
+        };
+        if block.channels() != channels || block.duration() == 0 {
+            return Ok(false);
+        }
+        stream.block(&block);
+        if stream.frames > frames {
+            return Ok(false);
+        }
+        buffer = block.into_buffer();
+    }
+    Ok(stream.frames == frames
+        && (stream.stored == [0; 16]
+            || stream
+                .digest
+                .is_some_and(|md5| md5.finalize()[..] == stream.stored)))
+}
+
 /// Reads the whole file and reports on its integrity, its real bit depth and
 /// any trace of a lossy source, along with the Hi-Res check over all of it.
 pub fn inspect_file(

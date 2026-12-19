@@ -462,6 +462,10 @@ abstract final class FFmpegConversion {
         await FFmpegOutput.cleanup(outputPath);
         return null;
       }
+    } else if (!await FFmpegMetadata.writeFlacComment(outputPath, metadata)) {
+      _log.e('FLAC comment write failed');
+      await FFmpegOutput.cleanup(outputPath);
+      return null;
     }
     return FFmpegOutput.finalize(
       plan: plan,

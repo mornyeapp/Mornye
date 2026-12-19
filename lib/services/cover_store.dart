@@ -112,6 +112,12 @@ class CoverStore {
   /// song [source] under. No server answers it, so it lasts while stored.
   static String songCoverReference(String source) => '$source$_songCover';
 
+  /// Reverse [songCoverReference] once when a changed file is matched
+  /// against a whole queue.
+  static String? songCoverSource(String ref) => _adoptedOnly(ref)
+      ? ref.substring(0, ref.length - _songCover.length)
+      : null;
+
   static const _songCover = '#cover';
 
   /// Whether only [adopt] stores [ref], which no server answers.
@@ -152,10 +158,10 @@ class CoverStore {
   /// runs until [warmUp] is done. The file can be gone since, as after a
   /// cleared folder; [file] checks it and fetches again.
   String? indexedFile(String? ref) {
-    if (!fetches(ref)) return null;
     final root = _root;
+    if (root == null || _index.isEmpty || !fetches(ref)) return null;
     final name = _index[_key(ref!)];
-    return root == null || name == null ? null : p.join(root, name);
+    return name == null ? null : p.join(root, name);
   }
 
   /// The durable local file for [ref], fetching a `network://` cover once.
@@ -216,9 +222,12 @@ class CoverStore {
     String source, [
     String? reference,
   ]) {
-    final tags = songCoverReference(source);
-    if (indexedFile(tags) case final path?) {
-      return (reference: tags, path: path);
+    if (_index.isEmpty) return null;
+    if (fetches(source)) {
+      final tags = songCoverReference(source);
+      if (indexedFile(tags) case final path?) {
+        return (reference: tags, path: path);
+      }
     }
     if (indexedFile(reference) case final path?) {
       return (reference: reference!, path: path);

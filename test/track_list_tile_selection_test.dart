@@ -47,7 +47,7 @@ void main() {
         home: Scaffold(
           body: TrackListTile(
             track: track,
-            isInHistory: false,
+            history: Provider((_) => false),
             onDownload: ({bool forceQualityPicker = false}) =>
                 onDownload?.call(),
             leading: const SizedBox(width: 32, child: Text('1')),

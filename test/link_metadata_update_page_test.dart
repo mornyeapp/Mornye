@@ -75,6 +75,8 @@ class _Host {
     collector: LinkMetadataCollector(
       server: _server,
       copies: () async => copies,
+      readPhoneLyrics: (_) async => 'Previous words',
+      readComputerLyrics: (_) async => '[00:01.00]Updated words',
       computerSongs: () {
         reads++;
         return fail
@@ -146,6 +148,27 @@ Finder get _select => find.byKey(const ValueKey('link-metadata-select'));
 void main() {
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
+
+    testWidgets('$style: compares lyrics only on request and waits for Apply', (
+      tester,
+    ) async {
+      final host = _Host(
+        copies: [_copy('1', 'Song')],
+        songs: [_song('1', 'Song')],
+      );
+      await _pump(tester, host, mornye: mornye);
+      expect(_songRow('1'), findsNothing);
+      await tester.tap(find.text(_l10n.linkCompareLyrics));
+      await _settle(tester);
+      expect(_songRow('1'), findsOneWidget);
+      expect(host.requests, isEmpty);
+      await tester.tap(_apply);
+      await _settle(tester);
+      expect(host.requests.single.metadata, {
+        'lyrics': '[00:01.00]Updated words',
+      });
+      expect(host.requests.single.preserveUnspecifiedTags, isTrue);
+    });
 
     testWidgets('$style: reviews each difference before updating', (
       tester,

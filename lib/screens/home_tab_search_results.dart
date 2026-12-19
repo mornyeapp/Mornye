@@ -300,7 +300,6 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   }
 
   List<Widget> _buildSearchResults({
-    required WidgetRef resultsRef,
     required List<Track> tracks,
     required bool isLoading,
     required String? error,
@@ -385,11 +384,13 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
             ),
           )
           ..add(
-            _buildSearchDesktopSongTable(
-              resultsRef: resultsRef,
-              tracks: sortedTracks,
-              indexes: sortedTrackIndexes,
-              showLocalLibraryIndicator: showLocalLibraryIndicator,
+            Consumer(
+              builder: (context, ref, _) => _buildSearchDesktopSongTable(
+                resultsRef: ref,
+                tracks: sortedTracks,
+                indexes: sortedTrackIndexes,
+                showLocalLibraryIndicator: showLocalLibraryIndicator,
+              ),
             ),
           );
       }
@@ -442,7 +443,6 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     if (sortedTracks.isNotEmpty) {
       slivers.addAll(
         _buildSearchSongRows(
-          resultsRef: resultsRef,
           tracks: sortedTracks,
           indexes: sortedTrackIndexes,
           colorScheme: colorScheme,
@@ -496,25 +496,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     ];
   }
 
-  /// Whether each of [tracks], by index, is in the download history, from
-  /// one batch lookup instead of a query per row.
-  bool Function(int index) _watchSearchHistory(
-    WidgetRef resultsRef,
-    List<Track> tracks,
-  ) {
-    _historySnapshot.update(tracks);
-    final historyLookups = _historySnapshot.lookups;
-    final existingHistoryKeys = resultsRef.watch(
-      downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
-    );
-    return (index) =>
-        existingHistoryKeys.contains(historyLookups[index].lookupKey);
-  }
-
   /// The Songs section as phone rows, limited to the first [itemCount] of
   /// [tracks] when given.
   List<Widget> _buildSearchSongRows({
-    required WidgetRef resultsRef,
     required List<Track> tracks,
     required List<int> indexes,
     required ColorScheme colorScheme,
@@ -524,7 +508,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     required Map<String, (double, double)> thumbnailSizesByExtensionId,
     int? itemCount,
   }) {
-    final isInHistory = _watchSearchHistory(resultsRef, tracks);
+    final history = _historySnapshot.historyFor(tracks);
     return _buildVirtualizedResultSection(
       title: context.l10n.searchSongs,
       itemCount: itemCount ?? tracks.length,
@@ -541,7 +525,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
         searchExtensionId: searchExtensionId,
         showLocalLibraryIndicator: showLocalLibraryIndicator,
         thumbnailSizesByExtensionId: thumbnailSizesByExtensionId,
-        isInHistory: isInHistory(index),
+        history: history(index),
         onSaveCover: () => _saveSearchResultCover(tracks[index]),
       ),
     );

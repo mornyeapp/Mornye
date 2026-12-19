@@ -1,5 +1,6 @@
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/audio_format_utils.dart';
+import 'package:mornye/utils/string_utils.dart';
 
 // v4 records ReplayGain availability; older rows rescan once.
 const libraryAudioMetadataScanVersion = 4;
@@ -117,9 +118,9 @@ class LocalLibraryItem {
       LocalLibraryItem(
         id: json['id'] as String,
         sourceId: json['sourceId'] as String? ?? legacySourceId,
-        trackName: json['trackName'] as String,
+        trackName: composeUnicode(json['trackName'] as String),
         artistName: json['artistName'] as String,
-        albumName: json['albumName'] as String,
+        albumName: composeUnicode(json['albumName'] as String),
         albumArtist: json['albumArtist'] as String?,
         filePath: json['filePath'] as String,
         coverPath: json['coverPath'] as String?,
@@ -335,13 +336,27 @@ class QueueLibraryDbQuery {
   final int offset;
   final String filterMode;
   final String? searchQuery;
+
+  /// 'downloaded', 'local' or 'on-device'; null reads every source.
   final String? source;
+
+  /// The Library folder whose scanned songs alone are read. Downloads
+  /// belong to no folder, so this goes with the 'local' [source].
+  final String? sourceId;
   final String? quality;
   final String? format;
   final String? metadata;
   final String sortMode;
+
+  /// Snapshot of collection keys for a favorite sort, bound as one SQLite
+  /// parameter even when the user has thousands of favorites.
+  final String favoriteKeysJson;
   final bool includeLocal;
   final bool excludeNetwork;
+
+  /// For track pages used only to build a playback queue. Fields used by
+  /// the Library's details and editing screens can be omitted.
+  final bool playbackOnly;
   final QueueLibraryDbCursor? cursor;
 
   const QueueLibraryDbQuery({
@@ -356,14 +371,17 @@ class QueueLibraryDbQuery {
     this.filterMode = 'all',
     this.searchQuery,
     this.source,
+    this.sourceId,
     this.quality,
     this.format,
     this.metadata,
     this.sortMode = 'latest',
+    this.favoriteKeysJson = '[]',
     this.includeLocal = true,
     this.excludeNetwork = false,
+    this.playbackOnly = false,
     this.cursor,
-  });
+  }) : assert(sourceId == null || source == 'local');
 }
 
 /// Opaque seek cursor for queue Library pagination.

@@ -28,11 +28,13 @@ import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/lastfm/lastfm_service.dart';
 import 'package:mornye/services/listenbrainz/listenbrainz_service.dart';
 import 'package:mornye/services/lock_screen_lyrics.dart';
+import 'package:mornye/services/lyrics_output.dart';
 import 'package:mornye/services/media3_playback_deck.dart';
 import 'package:mornye/services/media_chapters.dart';
 import 'package:mornye/services/media_kind.dart';
 import 'package:mornye/services/media_kit_playback_deck.dart';
 import 'package:mornye/services/windows_media_playback_deck.dart';
+import 'package:mornye/services/windows_dolby_loudness.dart';
 import 'package:mornye/services/media_library_browser.dart';
 import 'package:mornye/services/media_progress.dart';
 import 'package:mornye/services/media_session_art_cache.dart';
@@ -47,11 +49,13 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_notification.dart';
 import 'package:mornye/services/playback_output_volume.dart';
+import 'package:mornye/services/player_lyrics_persistence.dart';
 import 'package:mornye/services/player_widget_service.dart';
 import 'package:mornye/services/remote_media_session.dart';
 import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/services/scrobbling/scrobbler.dart';
 import 'package:mornye/services/song_analysis.dart';
+import 'package:mornye/services/song_tempo_store.dart';
 import 'package:mornye/services/source_deletion_events.dart';
 import 'package:mornye/services/source_metadata_events.dart';
 import 'package:mornye/services/stream_gateway.dart';
@@ -102,6 +106,7 @@ class PlaybackDependencies {
     this.playbackCopies,
     StreamGateway? streamGateway,
     MediaProgressStore? progressStore,
+    SongTempoStore? songTempoStore,
     MediaChapters? chapters,
     AppStateDatabase? sessionDatabase,
     LibraryDatabase? libraryDatabase,
@@ -120,6 +125,7 @@ class PlaybackDependencies {
     ),
   }) : _streamGateway = streamGateway,
        _progressStore = progressStore,
+       _songTempoStore = songTempoStore,
        _chapters = chapters,
        _sessionDatabase = sessionDatabase,
        _libraryDatabase = libraryDatabase,
@@ -199,6 +205,7 @@ class PlaybackDependencies {
   final Directory? playbackCopies;
   final StreamGateway? _streamGateway;
   final MediaProgressStore? _progressStore;
+  final SongTempoStore? _songTempoStore;
   final MediaChapters? _chapters;
 
   /// The gateway the app installed for stations and streamed episodes.
@@ -210,6 +217,10 @@ class PlaybackDependencies {
   /// Where episodes and audiobook files keep their positions.
   MediaProgressStore get progressStore =>
       _progressStore ?? MediaProgressStore.instance;
+
+  /// The songs that keep their own speed and pitch.
+  SongTempoStore get songTempoStore =>
+      _songTempoStore ?? SongTempoStore.instance;
   MediaChapters get chapters => _chapters ?? MediaChapters.instance;
   final AppStateDatabase? _sessionDatabase;
   final LibraryDatabase? _libraryDatabase;
@@ -262,12 +273,14 @@ class PlaybackDependencies {
       // Both engines follow the default output; a change tells libmpv to
       // try exclusive mode on the new device.
       watchWindowsOutputDevice();
+      watchWindowsDolbyLoudness();
       return WindowsDolbyEngineDeck(
         mpv: mpv,
         // A fresh native id each time, so a player still being released
         // never shares one with its successor.
         createWindowsMedia: () => WindowsMediaPlaybackDeck(
           playerId: '$playerId-dolby-${_windowsMediaDecks++}',
+          beforeOutput: () => mpv.outputClosed(),
         ),
       );
     }
@@ -311,7 +324,7 @@ class PlaybackDependencies {
   static Future<Map<String, dynamic>> _readNetworkMetadata(String source) =>
       NetworkMetadataService.instance.read(source);
   static Future<String> _resolveNetworkSource(String source) =>
-      NetworkStorageService.instance.resolve(source);
+      NetworkStorageService.instance.resolve(source, playback: true);
   static Future<String?> _offlineCopy(String source) async {
     final row = await HistoryDatabase.instance.findOfflineCopy(source);
     final path = row?['filePath'] as String?;
@@ -360,6 +373,8 @@ class PlaybackDependencies {
     // Under the filter, so lyrics replace the title for the system alone.
     installLockScreenLyrics();
     installMediaSessionFilter();
+    // Lyrics timing follows the output music plays on (Android and iOS).
+    LyricsOutputWatcher.instance.start();
     late final MusicPlayerHandler handler;
     final skips = _skipIntervals;
     final session = await AudioService.init(
@@ -540,8 +555,32 @@ class MusicPlayerRuntime {
     // Songs after songs leave the speed alone, as Play together sets it.
     if (speed == _itemSpeed) return;
     _itemSpeed = speed;
-    playbackSpeed.value = speed ?? _settings.playbackSpeed;
+    playbackSpeed.value = _speedFor(_settings);
   }
+
+  SongTempo? _songTempo;
+
+  /// The speed and pitch the current song keeps for itself in place of the
+  /// settings; null follows them. Only the handler sets it.
+  SongTempo? get songTempo => _songTempo;
+  set songTempo(SongTempo? tempo) {
+    if (tempo == _songTempo) return;
+    _songTempo = tempo;
+    // Play together sets the speed itself to keep devices in step.
+    if (_override != null) return;
+    playbackSpeed.value = _speedFor(_settings);
+    playbackPitch.value = _pitchFor(_settings);
+  }
+
+  /// The song's own tempo, which gives way to Play together.
+  SongTempo? get _appliedSongTempo => _override == null ? _songTempo : null;
+
+  /// What a song keeping [own] plays at: [own], else the settings.
+  SongTempo songTempoFor(SongTempo? own) =>
+      (_override == null ? own : null) ?? SongTempo.of(_settings);
+
+  double _speedFor(AppSettings settings) =>
+      _itemSpeed ?? _appliedSongTempo?.speed ?? settings.playbackSpeed;
 
   bool _naturalPitch = false;
 
@@ -554,12 +593,14 @@ class MusicPlayerRuntime {
     playbackPitch.value = _pitchFor(_settings);
   }
 
-  PlaybackPitch _pitchFor(AppSettings settings) => _naturalPitch
-      ? PlaybackPitch.none
-      : PlaybackPitch(
-          semitones: settings.playbackPitch,
-          followsRate: !settings.playbackKeepPitch,
-        );
+  PlaybackPitch _pitchFor(AppSettings settings) {
+    if (_naturalPitch) return PlaybackPitch.none;
+    final own = _appliedSongTempo;
+    return PlaybackPitch(
+      semitones: own?.pitch ?? settings.playbackPitch,
+      followsRate: !(own?.keepPitch ?? settings.playbackKeepPitch),
+    );
+  }
 
   /// The settings [configure] was given last, before [_override].
   AppSettings? _requested;
@@ -592,10 +633,12 @@ class MusicPlayerRuntime {
     playbackSpatialAudio.value = settings.spatialAudio;
     // Windows decks read it as each song loads.
     playbackWindowsDolbyEngine.value = settings.windowsDolbyEngine;
-    playbackSpeed.value = _itemSpeed ?? settings.playbackSpeed;
+    playbackWindowsDolbyLoudness.value = settings.windowsDolbyLoudness;
+    playbackSpeed.value = _speedFor(settings);
     playbackPitch.value = _pitchFor(settings);
     configureLockScreenLyrics(
       enabled: settings.lockScreenLyrics,
+      preference: settings.lockScreenLyricsPreference,
       keepTitle: settings.lockScreenLyricsKeepTitle,
       // iOS already shows the line wherever Mornye is in the background.
       inNotification:
@@ -778,8 +821,19 @@ class MusicPlayerRuntime {
     try {
       // Defer even a synchronous test initializer until _initFuture is stored.
       await Future<void>.value();
+      if (dependencies.isAndroid) {
+        unawaited(
+          safPlayerLyrics.restore().catchError((Object error) {
+            _log.w('Could not restore pending lyrics: $error');
+          }),
+        );
+      }
       // Desktop decks start at the in-app volume the listener left.
       if (isDesktopPlatform) await PlaybackOutputVolumeStore.ensureRestored();
+      if (!isDesktopPlatform &&
+          (dependencies.isAndroid || dependencies.isIOS)) {
+        await FinePlayerVolume.instance.restore();
+      }
       PlaybackDependencies._skipIntervals = (
         forward: Duration(seconds: _settings.skipForwardSeconds),
         back: Duration(seconds: _settings.skipBackSeconds),
@@ -796,7 +850,10 @@ class MusicPlayerRuntime {
       _initializing = false;
       _handlers.add(handler);
       if (dependencies.isAndroid || dependencies.isIOS) {
-        PlayerWidgetService.instance.bind(handler);
+        PlayerWidgetService.instance.bind(
+          handler,
+          isLoved: (item) => _notification.isLoved(item),
+        );
       }
       // Desktop presence goes through the Rust IPC client instead of the SDK.
       if (dependencies.isAndroid || dependencies.isIOS || isDesktopPlatform) {

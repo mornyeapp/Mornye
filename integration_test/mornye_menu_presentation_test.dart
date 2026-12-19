@@ -1,4 +1,3 @@
-import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
@@ -158,13 +157,16 @@ void main() {
             final png = (await image.toByteData(
               format: ui.ImageByteFormat.png,
             ))!;
-            final file = File(
-              '${(await getTemporaryDirectory()).path}/menu-$phase-${brightness.name}.png',
-            );
-            await file.writeAsBytes(
-              png.buffer.asUint8List(png.offsetInBytes, png.lengthInBytes),
-            );
-            debugPrint('MENU_PRESENTATION: ${file.path}');
+            final report = binding.reportData ??= <String, dynamic>{};
+            final screenshots =
+                (report['screenshots'] ??= <Object?>[]) as List<Object?>;
+            screenshots.add({
+              'screenshotName': 'menu-$phase-${brightness.name}',
+              'bytes': png.buffer.asUint8List(
+                png.offsetInBytes,
+                png.lengthInBytes,
+              ),
+            });
           } finally {
             image.dispose();
           }
@@ -175,28 +177,38 @@ void main() {
         await tester.tap(find.byKey(button));
         if (captureOpening) {
           await probe.wait(const Duration(milliseconds: 64));
-          final menu = tester.renderObject<RenderBox>(
-            find.byType(MornyeContextMenu),
-          );
-          final width =
-              (menu.localToGlobal(Offset(menu.size.width, 0)) -
-                      menu.localToGlobal(Offset.zero))
-                  .dx;
-          expect(width, lessThan(menu.size.width));
+          final menu = find.byType(MornyeContextMenu);
+          final motion = ModalRoute.of(tester.element(menu))!.animation!;
+          // A timer can fire before the first frame on a busy emulator.
+          // Capture after the glass actually starts moving.
+          for (var frame = 0; motion.value < 0.28 && frame < 20; frame++) {
+            await probe.wait(const Duration(milliseconds: 16));
+          }
+          final panel = find.byType(MornyeGlassPanel);
+          expect(tester.getSize(panel).width, greaterThan(0));
           expect(
-            tester
-                .widget<MornyeGlassPanel>(find.byType(MornyeGlassPanel))
-                .glassProgress,
-            1,
+            tester.getSize(panel).width,
+            lessThan(tester.getSize(menu).width),
           );
+          expect(tester.widget<MornyeGlassPanel>(panel).glassProgress, 1);
           await captureMenu('opening');
         }
         await probe.wait(const Duration(milliseconds: 450));
         expect(find.byType(MornyeContextMenu), findsOneWidget);
       }
 
-      Future<void> close() async {
+      Future<void> close({bool captureClosing = false}) async {
+        final menu = find.byType(MornyeContextMenu);
+        final motion = ModalRoute.of(tester.element(menu))!.animation!;
         await tester.tap(find.text('Close'));
+        if (captureClosing) {
+          for (var frame = 0; motion.value > 0.72 && frame < 20; frame++) {
+            await probe.wait(const Duration(milliseconds: 16));
+          }
+          expect(motion.status, AnimationStatus.reverse);
+          expect(motion.value, greaterThan(0));
+          await captureMenu('closing');
+        }
         await probe.wait(const Duration(milliseconds: 450));
         expect(find.byType(MornyeContextMenu), findsNothing);
       }
@@ -209,7 +221,7 @@ void main() {
       final menuContext = tester.element(find.byType(MornyeContextMenu));
       expect(Theme.of(menuContext).textTheme.bodyLarge?.fontFamily, family);
       await captureMenu('settled');
-      await close();
+      await close(captureClosing: true);
       await probe.finish();
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

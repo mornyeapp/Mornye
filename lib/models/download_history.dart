@@ -145,9 +145,9 @@ class DownloadHistoryItem {
   factory DownloadHistoryItem.fromJson(Map<String, dynamic> json) =>
       DownloadHistoryItem(
         id: json['id'] as String,
-        trackName: json['trackName'] as String,
+        trackName: composeUnicode(json['trackName'] as String),
         artistName: json['artistName'] as String,
-        albumName: json['albumName'] as String,
+        albumName: composeUnicode(json['albumName'] as String),
         albumArtist: normalizeOptionalString(json['albumArtist'] as String?),
         coverUrl: normalizeCoverReference(json['coverUrl']?.toString()),
         filePath: json['filePath'] as String,

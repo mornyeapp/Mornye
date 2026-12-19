@@ -246,7 +246,9 @@ class PlayerMetadataController extends ChangeNotifier {
     _savingLyricsSources.add(source);
     try {
       await _saveOnline(source, raw);
-      await _metadataEvents.publish(source);
+      if (safPlayerLyrics.pendingLyrics(source) == null) {
+        await _metadataEvents.publish(source);
+      }
       if (_disposed || generation != _generation) return;
       _metadata = Map.unmodifiable({...?_metadata, 'lyrics': raw});
       _setFileLyrics(parsed, raw);
@@ -466,7 +468,7 @@ class PlayerMetadataController extends ChangeNotifier {
         item.extras?['displayMetadata'] is Map) {
       _generation++;
       _probePending = false;
-      _resetOnlineSearch();
+      _resetLyricsSources();
       _item = null;
       _requestKey = (item.id, source, null);
       _loadedPath = null;
@@ -480,7 +482,7 @@ class PlayerMetadataController extends ChangeNotifier {
       if (_requestKey == null) return;
       _generation++;
       _probePending = false;
-      _resetOnlineSearch();
+      _resetLyricsSources();
       _requestKey = null;
       _loadedPath = null;
       final pending = _replaceMetadata(const {});
@@ -495,11 +497,9 @@ class PlayerMetadataController extends ChangeNotifier {
     if (!sameItem) {
       _generation++;
       _probePending = false;
-      _resetOnlineSearch();
+      _resetLyricsSources();
       _requestKey = key;
       _loadedPath = null;
-      _saved = null;
-      _lrcFileLyrics = null;
     }
     if (const {'http', 'https'}.contains(Uri.tryParse(source)?.scheme)) {
       _loadedPath = source;
@@ -583,6 +583,8 @@ class PlayerMetadataController extends ChangeNotifier {
   }
 
   Future<void>? _replaceMetadata(Map<String, dynamic> value) {
+    final pendingLyrics = safPlayerLyrics.pendingLyrics(source ?? '');
+    if (pendingLyrics != null) value = {...value, 'lyrics': pendingLyrics};
     final revision = ++_metadataRevision;
     final raw = (value['lyrics'] ?? '').toString();
     // Empty fallback metadata stays synchronous, so file probes start at the
@@ -634,7 +636,10 @@ class PlayerMetadataController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void _resetOnlineSearch() {
+  void _resetLyricsSources() {
+    // An item without a file must not inherit the previous song's sidecars.
+    _saved = null;
+    _lrcFileLyrics = null;
     _searchingOnline = false;
     _onlineSearchMissed = false;
     _onlineSearchFailed = false;

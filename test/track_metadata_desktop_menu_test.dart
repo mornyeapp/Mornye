@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -15,6 +16,9 @@ import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/screens/track_metadata_edit_sheet.dart';
+import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
+import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
@@ -23,6 +27,22 @@ import 'support/app_icon_finder.dart';
 class _Extensions extends ExtensionNotifier {
   @override
   ExtensionState build() => const ExtensionState(isInitialized: true);
+}
+
+class _Host extends LinkDesktopHost {
+  @override
+  LinkDesktopHostState build() => const LinkDesktopHostState(
+    phase: LinkHostPhase.running,
+    server: LinkHostServer(
+      port: 47710,
+      fingerprint: 'ab',
+      serverId: 'desktop',
+      name: 'Office',
+    ),
+    clients: [
+      LinkClientInfo(deviceId: 'phone', name: 'Mobile', platform: 'android'),
+    ],
+  );
 }
 
 Future<void> _settleFileIo(WidgetTester tester) async {
@@ -133,6 +153,51 @@ void main() {
       expect(find.byType(EditMetadataSheet), findsNothing);
     });
   }
+
+  testWidgets('desktop song menu offers a connected phone the local file', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    tester.view.physicalSize = const Size(1200, 1000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final directory = Directory.systemTemp.createTempSync('link-song-');
+    addTearDown(() => directory.deleteSync(recursive: true));
+    final file = File('${directory.path}/song.flac')..writeAsStringSync('mock');
+    final container = ProviderContainer(
+      overrides: [
+        extensionProvider.overrideWith(_Extensions.new),
+        linkDesktopHostProvider.overrideWith(_Host.new),
+      ],
+    );
+    addTearDown(container.dispose);
+    container.read(linkDesktopHostProvider);
+    await tester.pumpWidget(
+      UncontrolledProviderScope(
+        container: container,
+        child: MaterialApp(
+          theme: AppTheme.light(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: TrackMetadataScreen(
+            item: DownloadHistoryItem(
+              id: 'file',
+              trackName: 'Song',
+              artistName: 'Artist',
+              albumName: 'Album',
+              filePath: file.path,
+              service: 'example',
+              downloadedAt: DateTime(2026),
+            ),
+          ),
+        ),
+      ),
+    );
+    await _settleFileIo(tester);
+    await tester.tap(findAppIcon(Icons.more_vert));
+    await tester.pumpAndSettle();
+    expect(find.text('Send to Mobile'), findsOneWidget);
+  });
 
   for (final desktop in [true, false]) {
     testWidgets(

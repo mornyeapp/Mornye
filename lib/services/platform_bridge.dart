@@ -203,6 +203,7 @@ class PlatformBridge {
       StreamController<ExtensionSessionGrantEvent>.broadcast();
   static final StreamController<void> _libraryStorageEvents =
       StreamController<void>.broadcast();
+  static final _backgroundCancellations = <String, VoidCallback>{};
   static final StreamController<void> _verificationNotificationEvents =
       StreamController<void>.broadcast();
   static final StreamController<void> _setupFolderSelectionEvents =
@@ -218,6 +219,8 @@ class PlatformBridge {
       StreamController<String>.broadcast();
   static final StreamController<Map<String, dynamic>> _linkRequestEvents =
       StreamController<Map<String, dynamic>>.broadcast();
+  static final _localPlayerRequests =
+      StreamController<Map<String, dynamic>>.broadcast();
   static final StreamController<Map<String, dynamic>> _linkMessageEvents =
       StreamController<Map<String, dynamic>>.broadcast();
   static final StreamController<Map<String, dynamic>> _linkClientEvents =
@@ -226,6 +229,8 @@ class PlatformBridge {
       StreamController<Map<String, dynamic>>.broadcast();
   static final StreamController<String> _linkPairingEndedEvents =
       StreamController<String>.broadcast();
+  static final StreamController<Map<String, dynamic>> _linkPairRequestEvents =
+      StreamController<Map<String, dynamic>>.broadcast();
   static final StreamController<Map<Object?, Object?>> _castEvents =
       StreamController<Map<Object?, Object?>>.broadcast();
   static bool _backendEventHandlerInstalled = false;
@@ -435,9 +440,55 @@ class PlatformBridge {
     ];
   }
 
+  /// "Trust this network" on or off; [subnets] restores saved networks.
+  /// Returns the subnets now trusted.
+  static Future<List<String>> linkSetTrustNetwork(
+    bool trust, {
+    List<String>? subnets,
+  }) async {
+    final result = _linkMap(
+      await _channel.invokeMethod('linkSetTrustNetwork', {
+        'trust': trust,
+        'subnets': ?subnets,
+      }),
+    );
+    final trusted = result['subnets'];
+    return [
+      if (trusted is List)
+        for (final subnet in trusted)
+          if (subnet is String) subnet,
+    ];
+  }
+
+  /// Allows or denies a `linkPairRequest`; false when it already expired or
+  /// was answered.
+  static Future<bool> linkAnswerPairRequest(
+    String requestId, {
+    required bool allow,
+  }) async {
+    final result = _linkMap(
+      await _channel.invokeMethod('linkAnswerPairRequest', {
+        'requestId': requestId,
+        'allow': allow,
+      }),
+    );
+    return result['answered'] == true;
+  }
+
   /// Forwarded requests: `requestId`, `op`, `deviceId` and `args`.
   static Stream<Map<String, dynamic>> linkRequestEvents() =>
       _events(_linkRequestEvents);
+
+  static Stream<Map<String, dynamic>> localPlayerRequests() =>
+      _events(_localPlayerRequests);
+
+  static Future<void> startLocalPlayer(String digest, String session) =>
+      _invokeVoid('localPlayerStart', {'digest': digest, 'session': session});
+
+  static Future<void> stopLocalPlayer() => _invokeVoid('localPlayerStop');
+
+  static Future<void> replyLocalPlayer(int id, Object? result) =>
+      _invokeVoid('localPlayerReply', {'id': id, 'result': result});
 
   /// WebSocket messages from phones: `deviceId` and `message`.
   static Stream<Map<String, dynamic>> linkMessageEvents() =>
@@ -455,6 +506,12 @@ class PlatformBridge {
   /// `cancelled`.
   static Stream<String> linkPairingEndedEvents() =>
       _events(_linkPairingEndedEvents);
+
+  /// Phones asking to pair without a PIN: `requestId`, `deviceId`, `name`,
+  /// `platform`, `address` and `expiresMs`; a request that expired
+  /// unanswered comes again as `requestId` with `ended: true`.
+  static Stream<Map<String, dynamic>> linkPairRequestEvents() =>
+      _events(_linkPairRequestEvents);
 
   static Map<String, dynamic> _linkMap(Object? value) => value is Map
       ? value.map((key, value) => MapEntry(key.toString(), value))
@@ -506,6 +563,11 @@ class PlatformBridge {
           final root = args is Map ? args['root']?.toString() ?? '' : '';
           if (root.isNotEmpty) _libraryFolderChangeEvents.add(root);
           return null;
+        case 'localPlayerRequest':
+          if (call.arguments is Map) {
+            _localPlayerRequests.add(_linkMap(call.arguments));
+          }
+          return null;
         case 'linkRequest':
           if (call.arguments is Map) {
             _linkRequestEvents.add(_linkMap(call.arguments));
@@ -531,6 +593,19 @@ class PlatformBridge {
           final reason = args is Map ? args['reason']?.toString() : null;
           _linkPairingEndedEvents.add(reason ?? 'cancelled');
           return null;
+        case 'linkPairRequest':
+          if (call.arguments is Map) {
+            _linkPairRequestEvents.add(_linkMap(call.arguments));
+          }
+          return null;
+        case 'linkPairRequestEnded':
+          if (call.arguments is Map) {
+            _linkPairRequestEvents.add({
+              ..._linkMap(call.arguments),
+              'ended': true,
+            });
+          }
+          return null;
         case 'castStatus' || 'castDevices' || 'castLog':
           if (call.arguments case final Map<Object?, Object?> payload) {
             _castEvents.add(payload);
@@ -538,6 +613,9 @@ class PlatformBridge {
           return null;
         case 'extensionVerificationNotificationTapped':
           _verificationNotificationEvents.add(null);
+          return null;
+        case 'iosBatchExpired':
+          _backgroundCancellations.remove(call.arguments)?.call();
           return null;
         case 'iosBackgroundDownloadExpired':
           final raw = call.arguments;
@@ -1006,10 +1084,12 @@ class PlatformBridge {
     required DownloadRequestPayload payload,
     bool? useExtensions,
     bool? useFallback,
+    List<String>? durationRetryExclude,
   }) async {
     final routedPayload = payload.withStrategy(
       useExtensions: useExtensions,
       useFallback: useFallback,
+      durationRetryExclude: durationRetryExclude,
     );
     final response = await _invokeDownloadMethod(
       'downloadByStrategy',
@@ -1853,7 +1933,12 @@ class PlatformBridge {
     String kind, {
     required String title,
     String text = '',
+    VoidCallback? onCancel,
   }) async {
+    if (Platform.isIOS && onCancel != null) {
+      _ensureBackendEventHandler();
+      _backgroundCancellations[kind] = onCancel;
+    }
     final started = await _channel.invokeMethod<bool>('startBackgroundWork', {
       'kind': kind,
       'title': title,
@@ -1862,22 +1947,29 @@ class PlatformBridge {
     return started ?? false;
   }
 
-  /// Updates the Android work notification; [progress] is a percentage, or
-  /// negative while indeterminate.
-  static Future<void> updateBackgroundWork(
+  /// Returns whether the system task still owns this progress.
+  /// [progress] is a percentage, or negative while indeterminate.
+  static Future<bool> updateBackgroundWork(
     String kind, {
     required String title,
     String text = '',
     int progress = -1,
-  }) => _invokeVoid('updateBackgroundWork', {
-    'kind': kind,
-    'title': title,
-    'text': text,
-    'progress': progress,
-  });
+  }) async =>
+      await _channel.invokeMethod<bool>('updateBackgroundWork', {
+        'kind': kind,
+        'title': title,
+        'text': text,
+        'progress': progress,
+      }) ??
+      false;
 
-  static Future<void> stopBackgroundWork(String kind) =>
-      _invokeVoid('stopBackgroundWork', {'kind': kind});
+  static Future<void> stopBackgroundWork(String kind, {bool success = true}) {
+    _backgroundCancellations.remove(kind);
+    return _invokeVoid('stopBackgroundWork', {
+      'kind': kind,
+      'success': success,
+    });
+  }
 
   /// Keeps a paired Android phone available as a Link playback target.
   static Future<bool> startLinkConnectionService(String name) async =>
@@ -2527,7 +2619,16 @@ class PlatformBridge {
       final name = track['name']?.toString().trim() ?? '';
       return name.isNotEmpty;
     }
-    return type == 'album' || type == 'playlist' || type == 'artist';
+    return type == 'album' ||
+        type == 'playlist' ||
+        type == 'artist' ||
+        ((type == 'podcast' ||
+                type == 'podcast_website' ||
+                (type == 'podcast_episode' &&
+                    result['name'] is String &&
+                    (result['name'] as String).trim().isNotEmpty)) &&
+            result['id'] is String &&
+            (result['id'] as String).isNotEmpty);
   }
 
   /// Admits [value] under the shared per-entry and per-cache budgets,
@@ -2695,9 +2796,11 @@ class PlatformBridge {
     required String error,
     required String stack,
     required String logs,
+    bool handled = false,
   }) async {
     if (isDesktopPlatform) {
       return (await DesktopDiagnostics.ready)?.recordRuntimeError(
+        handled: handled,
         error: error,
         stack: stack,
         logs: logs,

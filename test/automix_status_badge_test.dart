@@ -13,19 +13,32 @@ void main() {
         const MaterialApp(
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          home: Scaffold(body: AutoMixStatusBadge()),
+          home: Scaffold(
+            body: SizedBox(
+              width: 65,
+              child: AutoMixStatusBadge(
+                idle: SizedBox(height: 44, child: Text('FLAC')),
+              ),
+            ),
+          ),
         ),
       );
       expect(find.text('Mixing'), findsNothing);
+      expect(find.text('FLAC'), findsOneWidget);
+      final size = tester.getSize(find.byType(AutoMixStatusBadge));
       autoMixStatus.value = AutoMixStatus.mixing;
       await tester.pump();
       expect(find.text('Mixing'), findsOneWidget);
+      expect(find.text('FLAC'), findsNothing);
       autoMixStatus.value = AutoMixStatus.crossfading;
       await tester.pump();
       expect(find.text('Crossfade'), findsOneWidget);
+      expect(find.text('FLAC'), findsNothing);
+      expect(tester.getSize(find.byType(AutoMixStatusBadge)), size);
       autoMixStatus.value = AutoMixStatus.idle;
       await tester.pump();
       expect(find.text('Crossfade'), findsNothing);
+      expect(find.text('FLAC'), findsOneWidget);
     },
   );
 }

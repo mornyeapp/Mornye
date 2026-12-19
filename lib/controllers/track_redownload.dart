@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
@@ -12,6 +13,38 @@ import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
 final _log = AppLogger('TrackRedownload');
+
+/// The file behind [item] as a Library item that can be searched again, or
+/// null when it has none. Network songs are left to the song page, which knows
+/// whether the share can be written.
+LocalLibraryItem? redownloadSourceOf(UnifiedLibraryItem item) {
+  if (item.filePath.startsWith('network://')) return null;
+  final local = item.localItem;
+  if (local != null) return local;
+  final track = item.historyItem;
+  if (track == null) return null;
+  return LocalLibraryItem.fromJson({
+    ...track.toJson(),
+    'scannedAt': track.downloadedAt.toIso8601String(),
+  });
+}
+
+/// Re-download for a selection of exactly one song, as a menu action; null
+/// for any other selection.
+VoidCallback? redownloadActionFor(
+  BuildContext context,
+  WidgetRef ref,
+  List<UnifiedLibraryItem> items, {
+  VoidCallback? onComplete,
+}) {
+  if (items.length != 1) return null;
+  final source = redownloadSourceOf(items.single);
+  if (source == null) return null;
+  return () async {
+    await redownloadTrack(context, ref, source);
+    onComplete?.call();
+  };
+}
 
 /// Confirms, finds [item] online again and queues the match the way a
 /// download from search is queued. The existing file is left alone.
@@ -29,35 +62,33 @@ Future<void> redownloadTrack(
   );
   if (!confirmed || !context.mounted) return;
 
-  var cancelled = false;
-  BatchProgressDialog.show(
+  final settings = ref.read(settingsProvider);
+  final extensions = ref.read(extensionProvider);
+  final queue = ref.read(downloadQueueProvider).items;
+  final plan = await BatchProgressDialog.run<TrackRedownloadPlan?>(
     context: context,
     title: context.l10n.trackRedownload,
     total: 1,
     icon: Icons.download_outlined,
-    onCancel: () {
-      cancelled = true;
-      BatchProgressDialog.dismiss(context);
+    action: (work) async {
+      work.update(current: 1, detail: item.trackName);
+      TrackRedownloadPlan result;
+      try {
+        result = await LocalTrackRedownloadService.planRedownload(
+          item,
+          settings: settings,
+          extensionState: extensions,
+          queue: queue,
+          sourceTrackId: sourceTrackId,
+        );
+      } catch (error) {
+        _log.w('Re-download lookup failed for ${item.id}: $error');
+        result = const TrackRedownloadPlan(TrackRedownloadStatus.noMatch);
+      }
+      return work.cancelled ? null : result;
     },
   );
-  BatchProgressDialog.update(current: 1, detail: item.trackName);
-
-  final settings = ref.read(settingsProvider);
-  TrackRedownloadPlan plan;
-  try {
-    plan = await LocalTrackRedownloadService.planRedownload(
-      item,
-      settings: settings,
-      extensionState: ref.read(extensionProvider),
-      queue: ref.read(downloadQueueProvider).items,
-      sourceTrackId: sourceTrackId,
-    );
-  } catch (error) {
-    _log.w('Re-download lookup failed for ${item.id}: $error');
-    plan = const TrackRedownloadPlan(TrackRedownloadStatus.noMatch);
-  }
-  if (cancelled || !context.mounted) return;
-  BatchProgressDialog.dismiss(context);
+  if (plan == null || !context.mounted) return;
 
   final message = switch (plan.status) {
     TrackRedownloadStatus.noService =>

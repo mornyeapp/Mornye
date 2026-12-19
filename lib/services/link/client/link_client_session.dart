@@ -50,6 +50,17 @@ abstract interface class LinkSession implements LinkClientApi {
   /// Uses [server]'s new address; reconnects when it changed.
   void updateServer(LinkServerRecord server);
 
+  /// The phone joined another network, or left one. [localNetwork] says
+  /// whether Wi-Fi or Ethernet is up, where the host's LAN address can
+  /// answer. Reconnects at once when the current route may be gone, and
+  /// moves back to the LAN when the host answers there again.
+  void networkChanged({required bool localNetwork});
+
+  /// While [hold] is true (a transfer, remote playback or playing together
+  /// runs over the link), the session does not move to another route
+  /// unless the current one breaks.
+  void holdRoute(bool hold);
+
   Future<void> dispose();
 }
 
@@ -69,6 +80,95 @@ typedef LinkSocketConnector =
     );
 
 typedef LinkTimerFactory = Timer Function(Duration delay, void Function() run);
+
+/// What a host's `info` said, and the certificate it was served with.
+class LinkProbedInfo {
+  const LinkProbedInfo(this.info, {this.certificateFingerprint});
+
+  /// Null when the body was not a readable `info`.
+  final LinkServerInfo? info;
+
+  /// Lowercase hex SHA-256 of the presented certificate; null over HTTP.
+  final String? certificateFingerprint;
+}
+
+/// Reads a host's unauthenticated `info` at [origin] within [timeout].
+typedef LinkInfoProbe =
+    Future<LinkProbedInfo> Function(
+      Uri origin,
+      HttpClient client,
+      Duration timeout,
+    );
+
+/// GETs `info` at [origin]; throws when the host does not answer with it.
+Future<LinkProbedInfo> linkProbeInfo(
+  Uri origin,
+  HttpClient client,
+  Duration timeout,
+) async {
+  final response = await linkHttpSend(
+    client,
+    'GET',
+    origin.replace(path: '$linkApiPath/info'),
+    timeout: timeout,
+  );
+  if (!response.ok) {
+    throw LinkException(
+      LinkClientErrors.unavailable,
+      'The computer answered ${response.statusCode}',
+    );
+  }
+  return LinkProbedInfo(
+    LinkServerInfo.fromJson(response.body),
+    certificateFingerprint: response.certificateFingerprint?.toLowerCase(),
+  );
+}
+
+/// Whether [origin] can only answer on the local network: a private
+/// (RFC 1918), link-local or unique-local address, or a `.local` name.
+bool linkLanOnlyAddress(Uri origin) {
+  final host = origin.host.toLowerCase();
+  if (host.endsWith('.local') || host.endsWith('.local.')) return true;
+  final address = InternetAddress.tryParse(host.split('%').first);
+  if (address == null) return false;
+  var bytes = address.rawAddress;
+  if (bytes.length == 16) {
+    final mapped =
+        bytes.take(10).every((byte) => byte == 0) &&
+        bytes[10] == 0xff &&
+        bytes[11] == 0xff;
+    if (!mapped) {
+      return (bytes[0] == 0xfe && bytes[1] & 0xc0 == 0x80) ||
+          bytes[0] & 0xfe == 0xfc;
+    }
+    bytes = bytes.sublist(12);
+  }
+  return bytes[0] == 10 ||
+      (bytes[0] == 172 && bytes[1] & 0xf0 == 16) ||
+      (bytes[0] == 192 && bytes[1] == 168) ||
+      (bytes[0] == 169 && bytes[1] == 254);
+}
+
+/// How a route check went: a slow answer says nothing about the socket.
+enum _Answer { yes, silent, no }
+
+/// A public origin whose `info` matched the pairing, ready for the socket.
+class _PublicRoute {
+  const _PublicRoute(
+    this.origin,
+    this.client,
+    this.suggested, {
+    required this.pinned,
+  });
+
+  final Uri origin;
+  final HttpClient client;
+  final String? suggested;
+
+  /// The origin presented the certificate saved at pairing (a TLS
+  /// passthrough), so streams there keep the pin instead of system trust.
+  final bool pinned;
+}
 
 class _WebSocketLinkSocket implements LinkSocket {
   _WebSocketLinkSocket(this._socket) {
@@ -119,6 +219,15 @@ bool _validOp(String op) =>
 /// The phone's live session with one paired desktop: Bearer JSON requests
 /// and the WebSocket (`hello`, `welcome`, pushed messages), reconnecting
 /// with backoff from [minBackoff] doubling to [maxBackoff].
+///
+/// A host can answer at two addresses: its LAN address, reached over the
+/// pinned certificate, and an optional public HTTPS origin the person saved
+/// (one the host announces is only offered to them). Each connect tries the
+/// LAN first for at most [lanTimeout] while the public origin's identity is
+/// checked in parallel, so the LAN wins at home and the public origin takes
+/// over at once elsewhere. The route that worked is kept until the network
+/// changes; [networkChanged] reconnects immediately and returns to the LAN
+/// when the phone is home again.
 class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   LinkClientSession({
     required LinkServerRecord server,
@@ -128,44 +237,69 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     HttpClient Function(Uri origin)? publicHttpClient,
     LinkSocketConnector? connectSocket,
     Future<void> Function(Uri)? ensureAccess,
+    Future<bool> Function(Uri)? checkAccess,
     LinkTimerFactory? timer,
+    LinkInfoProbe? probeInfo,
     Duration requestTimeout = linkRequestTimeout,
     Duration handshakeTimeout = const Duration(seconds: 15),
+    Duration lanTimeout = defaultLanTimeout,
+    Duration lanRecheckInterval = defaultLanRecheckInterval,
   }) : _server = server,
        _apiKey = apiKey,
        _device = device,
        _createHttpClient =
            httpClient ?? ((server) => linkPinnedHttpClient(server.fingerprint)),
-       _createPublicHttpClient =
-           publicHttpClient ?? ((_) => linkPublicTlsHttpClient()),
+       _createPublicHttpClient = publicHttpClient,
        _connectSocket = connectSocket ?? linkConnectWebSocket,
        _ensureAccess = ensureAccess ?? LocalNetworkAccess.instance.ensureAccess,
+       _checkAccess = checkAccess ?? LocalNetworkAccess.instance.hasAccess,
        _timer = timer ?? Timer.new,
+       _probeInfo = probeInfo ?? linkProbeInfo,
        _requestTimeout = requestTimeout,
-       _handshakeTimeout = handshakeTimeout;
+       _handshakeTimeout = handshakeTimeout,
+       _lanTimeout = lanTimeout,
+       _lanRecheckInterval = lanRecheckInterval;
 
   static const minBackoff = Duration(seconds: 1);
   static const maxBackoff = Duration(seconds: 30);
+
+  /// How long the LAN address may take to open the link while a public
+  /// origin is there to fall back on.
+  static const defaultLanTimeout = Duration(seconds: 3);
+
+  /// How often a link over the public origin checks whether the LAN answers
+  /// again, for networks that change without a connectivity event.
+  static const defaultLanRecheckInterval = Duration(minutes: 2);
 
   LinkServerRecord _server;
   final String _apiKey;
   final LinkDeviceIdentity _device;
   final HttpClient Function(LinkServerRecord server) _createHttpClient;
-  final HttpClient Function(Uri origin) _createPublicHttpClient;
+  final HttpClient Function(Uri origin)? _createPublicHttpClient;
   final LinkSocketConnector _connectSocket;
   final Future<void> Function(Uri) _ensureAccess;
+
+  /// Whether LAN access is allowed, without asking for it.
+  final Future<bool> Function(Uri) _checkAccess;
   final LinkTimerFactory _timer;
+  final LinkInfoProbe _probeInfo;
   final Duration _requestTimeout;
   final Duration _handshakeTimeout;
+  final Duration _lanTimeout;
+  final Duration _lanRecheckInterval;
 
   final _states = StreamController<LinkConnectionState>.broadcast();
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
   HttpClient? _http;
   Uri? _activeOrigin;
   var _activePublic = false;
+
+  /// The public origin in use presented the paired certificate.
+  var _activePinned = false;
   LinkSocket? _socket;
   StreamSubscription<dynamic>? _subscription;
   Timer? _retry;
+  Timer? _lanRecheck;
   var _state = LinkConnectionState.disconnected;
   LinkSessionIssue? _issue;
   var _backoff = minBackoff;
@@ -173,6 +307,31 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   var _started = false;
   var _paused = false;
   var _disposed = false;
+
+  /// Whether Wi-Fi or Ethernet is up, as the controller last reported.
+  var _localNetwork = true;
+
+  /// The public origin worked on this network: reconnects skip the LAN
+  /// until the network changes or the LAN answers a recheck.
+  var _preferPublic = false;
+
+  /// Bumped by every network change, so a probe started on the previous
+  /// network does not act on this one.
+  var _network = 0;
+
+  /// The LAN timed out while the public origin failed too: a slow LAN is
+  /// then the only way in, so it gets the full handshake time.
+  var _lanPatience = false;
+
+  /// The app asked to keep the route ([holdRoute]).
+  var _held = false;
+
+  /// Requests and uploads under way on [_http].
+  var _inFlight = 0;
+
+  /// Moving to another route would interrupt something; only a route that
+  /// breaks is left.
+  bool get _routeHeld => _held || _inFlight > 0;
 
   @override
   LinkServerRecord get server => _activeOrigin == null
@@ -195,7 +354,10 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   Uri get activeOrigin => _origin;
 
   @override
-  bool get activeOriginUsesSystemTrust => _activePublic;
+  bool get activeOriginIsPublic => _activePublic;
+
+  @override
+  bool get activeOriginUsesSystemTrust => _activePublic && !_activePinned;
 
   HttpClient get _client {
     _ensureOpen();
@@ -203,6 +365,14 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   }
 
   Uri get _origin => _activeOrigin ?? Uri.parse(_server.address);
+
+  /// The public origin the person saved; none once its identity did not
+  /// match the pairing. An origin the host only announced is never used.
+  Uri? get _publicOrigin {
+    if (_server.publicAddressInvalid) return null;
+    final url = linkPublicUrl(_server.publicAddress);
+    return url == null ? null : Uri.parse(url);
+  }
 
   Map<String, String> get _authorization => {
     HttpHeaders.authorizationHeader: 'Bearer $_apiKey',
@@ -256,16 +426,177 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     if (!moved) return;
     _http?.close(force: true);
     _http = null;
+    _preferPublic = false;
     _dropSocket(1001);
     _backoff = minBackoff;
     if (_started && !_paused) unawaited(_connect());
   }
 
-  /// Closes the socket and forgets pending connects and retries.
-  void _dropSocket(int code) {
+  @override
+  void networkChanged({required bool localNetwork}) {
+    if (_disposed) return;
+    _localNetwork = localNetwork;
+    // Which address worked belongs to the network that is gone.
+    _preferPublic = false;
+    _lanPatience = false;
+    final network = ++_network;
+    if (!_started || _paused) return;
+    switch (_state) {
+      case LinkConnectionState.disconnected:
+        _backoff = minBackoff;
+        unawaited(_connect());
+      case LinkConnectionState.connecting:
+        // The attempt may be waiting on an address the phone just left.
+        _reconnect();
+      case LinkConnectionState.connected:
+        unawaited(_checkRoute(network));
+    }
+  }
+
+  @override
+  void holdRoute(bool hold) {
+    if (_disposed || hold == _held) return;
+    _held = hold;
+    // A move to the LAN put off while the route was held happens now.
+    if (!hold && _activePublic && _state == LinkConnectionState.connected) {
+      unawaited(_checkRoute(_network));
+    }
+  }
+
+  /// Drops the link and connects again without waiting for the backoff.
+  /// [graceful] lets requests on a public client finish, for a move to the
+  /// LAN while the public route still works.
+  void _reconnect({bool graceful = false}) {
+    if (_disposed || _paused || !_started) return;
+    _dropSocket(1001, graceful: graceful);
+    _backoff = minBackoff;
+    unawaited(_connect());
+  }
+
+  /// After a network change on a live link: keeps it when its route still
+  /// answers, moves to the LAN when the host answers there, and reconnects
+  /// at once otherwise. TCP can look alive for a while after the interface
+  /// under it is gone.
+  Future<void> _checkRoute(int network) async {
+    final attempt = _attempt;
+    bool current() =>
+        !_disposed &&
+        network == _network &&
+        attempt == _attempt &&
+        _state == LinkConnectionState.connected;
+    final lanOnly = linkLanOnlyAddress(Uri.parse(_server.address));
+    if (_activePublic) {
+      if (!_routeHeld &&
+          (_localNetwork || !lanOnly) &&
+          await _lanAnswer() == _Answer.yes) {
+        if (!current() || _routeHeld) return;
+        _log.i('The computer answers on the LAN again; moving there');
+        _reconnect(graceful: true);
+        return;
+      }
+      if (!current()) return;
+      final origin = _activeOrigin;
+      final client = _http;
+      if (origin == null || client == null) return;
+      // A slow answer is left to the socket's own ping; requests on the
+      // public client may finish either way.
+      if (await _probe(origin, client, _lanTimeout * 2) == _Answer.no &&
+          current()) {
+        _log.i('The public route stopped answering; reconnecting');
+        _reconnect(graceful: true);
+      }
+      return;
+    }
+    if (!_localNetwork && lanOnly && _publicOrigin != null) {
+      // A LAN-only address cannot answer without Wi-Fi: go public now.
+      _log.i('Left the local network; reconnecting over the public route');
+      _reconnect();
+      return;
+    }
+    if (await _lanAnswer() == _Answer.no && current()) {
+      _log.i('The LAN address stopped answering; reconnecting');
+      _reconnect();
+    }
+  }
+
+  /// Whether LAN access is allowed already; never asks for it.
+  Future<bool> _mayReachLan(Uri origin) async {
+    try {
+      return await _checkAccess(origin);
+    } on Object {
+      return false;
+    }
+  }
+
+  /// How the host answers `info` on its LAN address within [_lanTimeout];
+  /// silent while LAN access is not allowed.
+  Future<_Answer> _lanAnswer() async {
+    final origin = Uri.parse(_server.address);
+    if (!await _mayReachLan(origin) || _disposed) return _Answer.silent;
+    // The LAN client stays for the requests already on it; a public link
+    // probes with a client of its own.
+    final shared = !_activePublic ? _http : null;
+    final client = shared ?? _createHttpClient(_server);
+    try {
+      return await _probe(origin, client, _lanTimeout);
+    } finally {
+      if (shared == null) client.close(force: true);
+    }
+  }
+
+  Future<_Answer> _probe(
+    Uri origin,
+    HttpClient client,
+    Duration timeout,
+  ) async {
+    try {
+      final info = (await _probeInfo(origin, client, timeout)).info;
+      return info != null &&
+              info.serverId == _server.serverId &&
+              info.fingerprint.toLowerCase() ==
+                  _server.fingerprint.toLowerCase()
+          ? _Answer.yes
+          : _Answer.no;
+    } on TimeoutException {
+      return _Answer.silent;
+    } on Object {
+      return _Answer.no;
+    }
+  }
+
+  /// While the public route is in use on a local network, looks for the LAN
+  /// now and then: some Wi-Fi changes come without a connectivity event.
+  void _scheduleLanRecheck() {
+    _lanRecheck?.cancel();
+    _lanRecheck = null;
+    if (!_activePublic || !_localNetwork || _disposed) return;
+    final attempt = _attempt;
+    _lanRecheck = _timer(_lanRecheckInterval, () async {
+      _lanRecheck = null;
+      if (attempt != _attempt || _disposed) return;
+      final back =
+          !_routeHeld && _localNetwork && await _lanAnswer() == _Answer.yes;
+      if (attempt != _attempt || _state != LinkConnectionState.connected) {
+        return;
+      }
+      if (back && !_routeHeld) {
+        _log.i('The computer answers on the LAN again; moving there');
+        _preferPublic = false;
+        _reconnect(graceful: true);
+      } else {
+        _scheduleLanRecheck();
+      }
+    });
+  }
+
+  /// Closes the socket and forgets pending connects and retries. [graceful]
+  /// lets requests already on a public client finish.
+  void _dropSocket(int code, {bool graceful = false}) {
     _attempt++;
     _retry?.cancel();
     _retry = null;
+    _lanRecheck?.cancel();
+    _lanRecheck = null;
     unawaited(_subscription?.cancel());
     _subscription = null;
     final socket = _socket;
@@ -276,11 +607,12 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     // public client is dropped, since the next connect may pick another
     // origin.
     if (_activePublic) {
-      _http?.close(force: true);
+      _http?.close(force: !graceful);
       _http = null;
     }
     _activeOrigin = null;
     _activePublic = false;
+    _activePinned = false;
     _setState(LinkConnectionState.disconnected);
   }
 
@@ -292,6 +624,44 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     if (socket != null) await socket.close(1001).catchError((Object _) {});
   }
 
+  /// Checks that [origin] answers as the paired host before any key is sent
+  /// there. Closes the client and throws otherwise.
+  Future<_PublicRoute> _preparePublic(Uri origin) async {
+    final client =
+        _createPublicHttpClient?.call(origin) ??
+        linkPublicTlsHttpClient(
+          pairedFingerprint: _server.fingerprint,
+          origin: origin,
+        );
+    try {
+      final probed = await _probeInfo(origin, client, _requestTimeout);
+      final info = probed.info;
+      if (info == null) {
+        throw const LinkException(
+          LinkClientErrors.unavailable,
+          'The public address did not answer as a Link host',
+        );
+      }
+      if (info.serverId != _server.serverId ||
+          info.fingerprint.toLowerCase() != _server.fingerprint.toLowerCase()) {
+        throw const LinkException(LinkClientErrors.identityMismatch);
+      }
+      if (info.protocol != linkProtocolVersion) {
+        throw const LinkException('incompatible');
+      }
+      return _PublicRoute(
+        origin,
+        client,
+        info.publicEndpoint?.url,
+        pinned:
+            probed.certificateFingerprint == _server.fingerprint.toLowerCase(),
+      );
+    } catch (_) {
+      client.close(force: true);
+      rethrow;
+    }
+  }
+
   Future<void> _connect() async {
     if (_disposed || _paused || !_started) return;
     if (_state != LinkConnectionState.disconnected) return;
@@ -299,175 +669,199 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     _retry = null;
     final attempt = ++_attempt;
     _setState(LinkConnectionState.connecting);
+    Future<_PublicRoute>? publicRoute;
     try {
       Future<Map<String, dynamic>> openSocketAt(
         Uri origin,
         HttpClient client, {
         required bool publicEndpoint,
+        required Duration limit,
       }) async {
         final uri = origin.replace(
           scheme: origin.scheme == 'http' ? 'ws' : 'wss',
           path: linkSocketPath,
         );
+        // One deadline for opening the socket and the welcome after it.
         var expired = false;
-        final opened = await _connectSocket(uri, _authorization, client)
-            .then((socket) {
+        final deadline = Completer<void>();
+        final timer = Timer(limit, () {
+          expired = true;
+          deadline.complete();
+        });
+        Future<T> beforeDeadline<T>(Future<T> work, String message) =>
+            Future.any([
+              work,
+              deadline.future.then<T>((_) => throw TimeoutException(message)),
+            ]);
+        try {
+          final opened = await beforeDeadline(
+            _connectSocket(uri, _authorization, client).then((socket) {
               if (expired) {
                 unawaited(socket.close(1001).catchError((Object _) {}));
               }
               return socket;
-            })
-            .timeout(
-              _handshakeTimeout,
-              onTimeout: () {
-                expired = true;
-                throw TimeoutException(
-                  'The computer did not open the link in time',
-                );
-              },
-            );
-        if (attempt != _attempt) {
-          unawaited(opened.close(1001).catchError((Object _) {}));
-          throw const LinkException('stale');
-        }
-        final welcome = Completer<Map<String, dynamic>>();
-        var welcomed = false;
-        _socket = opened;
-        _subscription = opened.stream.listen(
-          (data) {
-            final message = _decode(data);
-            if (message == null) return;
-            if (!welcomed) {
-              welcomed = true;
-              if (!welcome.isCompleted) welcome.complete(message);
-              return;
-            }
-            if (attempt == _attempt) _messages.add(message);
-          },
-          onError: (Object error) {
-            if (!welcome.isCompleted) {
-              welcome.completeError(error);
-            } else {
-              _closed(attempt, opened);
-            }
-          },
-          onDone: () {
-            if (!welcome.isCompleted) {
-              welcome.completeError(
-                opened.closeCode == linkCloseUnauthorized
-                    ? const LinkException(LinkClientErrors.unauthorized)
-                    : const SocketException('The computer closed the link'),
-              );
-            } else {
-              _closed(attempt, opened);
-            }
-          },
-          cancelOnError: true,
-        );
-        opened.add(
-          jsonEncode({
-            'type': LinkMessageTypes.hello,
-            'deviceId': _device.deviceId,
-            'name': _device.name,
-            'platform': _device.platform,
-            'appVersion': _device.appVersion,
-            'protocol': linkProtocolVersion,
-          }),
-        );
-        final reply = await welcome.future.timeout(_handshakeTimeout);
-        if (attempt != _attempt) throw const LinkException('stale');
-        final serverId = reply['serverId'];
-        if (reply['type'] != LinkMessageTypes.welcome ||
-            reply['protocol'] != linkProtocolVersion) {
-          throw const LinkException('incompatible');
-        }
-        if (serverId is String && serverId != _server.serverId) {
-          throw LinkException(
-            publicEndpoint ? LinkClientErrors.identityMismatch : 'incompatible',
+            }),
+            'The computer did not open the link in time',
           );
+          if (attempt != _attempt) {
+            unawaited(opened.close(1001).catchError((Object _) {}));
+            throw const LinkException('stale');
+          }
+          final welcome = Completer<Map<String, dynamic>>();
+          var welcomed = false;
+          _socket = opened;
+          _subscription = opened.stream.listen(
+            (data) {
+              final message = _decode(data);
+              if (message == null) return;
+              if (!welcomed) {
+                welcomed = true;
+                if (!welcome.isCompleted) welcome.complete(message);
+                return;
+              }
+              if (attempt == _attempt) _messages.add(message);
+            },
+            onError: (Object error) {
+              if (!welcome.isCompleted) {
+                welcome.completeError(error);
+              } else {
+                _closed(attempt, opened);
+              }
+            },
+            onDone: () {
+              if (!welcome.isCompleted) {
+                welcome.completeError(
+                  opened.closeCode == linkCloseUnauthorized
+                      ? const LinkException(LinkClientErrors.unauthorized)
+                      : const SocketException('The computer closed the link'),
+                );
+              } else {
+                _closed(attempt, opened);
+              }
+            },
+            cancelOnError: true,
+          );
+          opened.add(
+            jsonEncode({
+              'type': LinkMessageTypes.hello,
+              'deviceId': _device.deviceId,
+              'name': _device.name,
+              'platform': _device.platform,
+              'appVersion': _device.appVersion,
+              'protocol': linkProtocolVersion,
+            }),
+          );
+          final reply = await beforeDeadline(
+            welcome.future,
+            'The computer did not welcome the link in time',
+          );
+          if (attempt != _attempt) throw const LinkException('stale');
+          final serverId = reply['serverId'];
+          if (reply['type'] != LinkMessageTypes.welcome ||
+              reply['protocol'] != linkProtocolVersion) {
+            throw const LinkException('incompatible');
+          }
+          if (serverId is String && serverId != _server.serverId) {
+            throw LinkException(
+              publicEndpoint
+                  ? LinkClientErrors.identityMismatch
+                  : 'incompatible',
+            );
+          }
+          return reply;
+        } finally {
+          timer.cancel();
         }
-        return reply;
       }
 
       final localOrigin = Uri.parse(_server.address);
+      final publicOrigin = _publicOrigin;
       Map<String, dynamic>? reply;
       var suggestedPublicAddress = _server.suggestedPublicAddress;
-      var publicIdentityMismatch = false;
-      final savedPublic = _server.publicAddressInvalid
-          ? null
-          : linkPublicUrl(_server.publicAddress);
-      if (savedPublic != null) {
-        final publicOrigin = Uri.parse(savedPublic);
-        final publicClient = _createPublicHttpClient(publicOrigin);
+      // Without Wi-Fi a LAN-only address cannot answer, and on a network
+      // where the public origin already worked it is not worth the wait.
+      final lanOnly = linkLanOnlyAddress(localOrigin);
+      var tryLan =
+          publicOrigin == null ||
+          (!_preferPublic && (_localNetwork || !lanOnly));
+      if (publicOrigin != null) {
+        // Checked while the LAN is tried, so a LAN that does not answer
+        // costs no more than its short timeout.
+        publicRoute = _preparePublic(publicOrigin)..ignore();
+        // With a public route there, LAN access is only checked: the person
+        // asks for it from the Link page.
+        if (tryLan) tryLan = await _mayReachLan(localOrigin);
+        if (attempt != _attempt) return;
+      }
+      Object? lanError;
+      if (tryLan) {
         try {
-          final infoResponse = await linkHttpSend(
-            publicClient,
-            'GET',
-            publicOrigin.replace(path: '$linkApiPath/info'),
-            timeout: _requestTimeout,
+          if (publicRoute == null) await _ensureAccess(localOrigin);
+          if (attempt != _attempt) return;
+          final client = _http ??= _createHttpClient(_server);
+          _activeOrigin = localOrigin;
+          _activePublic = false;
+          reply = await openSocketAt(
+            localOrigin,
+            client,
+            publicEndpoint: false,
+            limit: publicRoute == null || _lanPatience || !lanOnly
+                ? _handshakeTimeout
+                : _lanTimeout,
           );
-          if (infoResponse.ok) {
-            final info = LinkServerInfo.fromJson(infoResponse.body);
-            if (info != null &&
-                (info.serverId != _server.serverId ||
-                    info.fingerprint.toLowerCase() !=
-                        _server.fingerprint.toLowerCase())) {
-              throw const LinkException(LinkClientErrors.identityMismatch);
-            }
-            if (info != null && info.protocol != linkProtocolVersion) {
-              throw const LinkException('incompatible');
-            }
-            if (info != null && attempt == _attempt) {
-              suggestedPublicAddress =
-                  info.publicEndpoint?.url ?? suggestedPublicAddress;
-              _server = _server.copyWith(
-                suggestedPublicAddress: suggestedPublicAddress,
-              );
-              // The LAN client is not needed while the public origin is in
-              // use; requests already on it may finish.
-              final previous = _http;
-              _http = publicClient;
-              if (!identical(previous, publicClient)) previous?.close();
-              _activeOrigin = publicOrigin;
-              _activePublic = true;
-              reply = await openSocketAt(
-                publicOrigin,
-                publicClient,
-                publicEndpoint: true,
-              );
-            }
-          }
-        } on LinkException catch (error) {
-          _log.w('Public Link endpoint failed: $error');
+        } catch (error) {
+          if (publicRoute == null || attempt != _attempt) rethrow;
+          _log.i('The LAN address did not answer, trying public: $error');
+          lanError = error;
           await _discardSocket();
-          publicClient.close(force: true);
-          _http = null;
           _activeOrigin = null;
-          _activePublic = false;
-          if (error.code == LinkClientErrors.identityMismatch) {
-            publicIdentityMismatch = true;
-            _server = _server.copyWith(publicAddressInvalid: true);
-          }
-        } on Object catch (error) {
-          _log.w('Public Link endpoint failed: $error');
-          await _discardSocket();
-          publicClient.close(force: true);
-          _http = null;
-          _activeOrigin = null;
-          _activePublic = false;
-        }
-        if (reply == null) {
-          publicClient.close(force: true);
           if (attempt != _attempt) return;
         }
       }
       if (reply == null) {
-        await _ensureAccess(localOrigin);
-        if (attempt != _attempt) return;
-        final client = _http ??= _createHttpClient(_server);
-        _activeOrigin = localOrigin;
-        _activePublic = false;
-        reply = await openSocketAt(localOrigin, client, publicEndpoint: false);
+        final _PublicRoute route;
+        try {
+          route = await publicRoute!;
+        } on Object catch (error) {
+          _log.w('Public Link endpoint failed: $error');
+          if (error is LinkException &&
+              error.code == LinkClientErrors.identityMismatch) {
+            _server = _server.copyWith(publicAddressInvalid: true);
+          }
+          if (lanError is TimeoutException) _lanPatience = true;
+          // A LAN failure says more about a computer at home.
+          throw lanError ?? error;
+        }
+        publicRoute = null;
+        if (attempt != _attempt) {
+          route.client.close(force: true);
+          return;
+        }
+        suggestedPublicAddress = route.suggested ?? suggestedPublicAddress;
+        _server = _server.copyWith(
+          suggestedPublicAddress: suggestedPublicAddress,
+        );
+        // The LAN client is not needed while the public origin is in use;
+        // requests already on it may finish.
+        final previous = _http;
+        _http = route.client;
+        if (!identical(previous, route.client)) previous?.close();
+        _activeOrigin = route.origin;
+        _activePublic = true;
+        _activePinned = route.pinned;
+        try {
+          reply = await openSocketAt(
+            route.origin,
+            route.client,
+            publicEndpoint: true,
+            limit: _handshakeTimeout,
+          );
+        } on LinkException catch (error) {
+          if (error.code == LinkClientErrors.identityMismatch) {
+            _server = _server.copyWith(publicAddressInvalid: true);
+          }
+          rethrow;
+        }
       }
       if (attempt != _attempt) return;
       suggestedPublicAddress =
@@ -481,20 +875,47 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
         features: linkHostFeaturesFromJson(reply['features']),
         suggestedPublicAddress: suggestedPublicAddress,
       );
-      _issue = publicIdentityMismatch
-          ? LinkSessionIssue.identityMismatch
-          : null;
+      _issue = null;
+      _preferPublic = _activePublic;
+      _lanPatience = false;
       _backoff = minBackoff;
       _setState(LinkConnectionState.connected);
+      _scheduleLanRecheck();
     } catch (error) {
       if (attempt != _attempt || _disposed) {
         await _discardSocket();
         return;
       }
       _issue = _issueFor(error);
+      // The route that worked here failed: try the LAN first again.
+      _preferPublic = false;
       _log.w('Connecting to the computer failed: ${_issue!.name} ($error)');
       _dropSocket(1000);
       _scheduleRetry();
+    } finally {
+      // The LAN won, or the attempt ended: the checked public client is
+      // not needed.
+      final unused = publicRoute;
+      if (unused != null) {
+        unawaited(
+          unused.then(
+            (route) => route.client.close(force: true),
+            onError: (Object error) {
+              // The LAN answered, but the public origin is someone else:
+              // disable it and say so, as a failed public connect would.
+              if (error is! LinkException ||
+                  error.code != LinkClientErrors.identityMismatch ||
+                  attempt != _attempt ||
+                  _disposed) {
+                return;
+              }
+              _server = _server.copyWith(publicAddressInvalid: true);
+              _issue = LinkSessionIssue.identityMismatch;
+              _states.add(_state);
+            },
+          ),
+        );
+      }
     }
   }
 
@@ -586,6 +1007,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       queryParameters: query.isEmpty ? null : query,
     );
     final LinkHttpResponse response;
+    _inFlight++;
     try {
       if (!_activePublic) await _ensureAccess(origin);
       response = await linkHttpSend(
@@ -598,6 +1020,8 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       );
     } catch (error) {
       throw linkTransportException(error);
+    } finally {
+      _inFlight--;
     }
     return _answer(response);
   }
@@ -617,6 +1041,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     }
     final origin = _origin;
     final LinkHttpResponse response;
+    _inFlight++;
     try {
       if (!_activePublic) await _ensureAccess(origin);
       response = await linkHttpUpload(
@@ -629,6 +1054,8 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       );
     } catch (error) {
       throw linkTransportException(error);
+    } finally {
+      _inFlight--;
     }
     _answer(response);
   }

@@ -2,21 +2,30 @@ PODS:
   - FlutterMacOS (1.0.0)
   - media_kit_libs_macos_audio (1.0.4):
     - FlutterMacOS
+  - whisper_ggml_plus (1.3.1):
+    - FlutterMacOS
+    - whisper_ggml_plus/no-arc (= 1.3.1)
+  - whisper_ggml_plus/no-arc (1.3.1):
+    - FlutterMacOS
 
 DEPENDENCIES:
   - FlutterMacOS (from `Flutter/ephemeral`)
   - media_kit_libs_macos_audio (from `Flutter/ephemeral/.symlinks/plugins/media_kit_libs_macos_audio/macos`)
+  - whisper_ggml_plus (from `Flutter/ephemeral/.symlinks/plugins/whisper_ggml_plus/macos`)
 
 EXTERNAL SOURCES:
   FlutterMacOS:
     :path: Flutter/ephemeral
   media_kit_libs_macos_audio:
     :path: Flutter/ephemeral/.symlinks/plugins/media_kit_libs_macos_audio/macos
+  whisper_ggml_plus:
+    :path: Flutter/ephemeral/.symlinks/plugins/whisper_ggml_plus/macos
 
 SPEC CHECKSUMS:
   FlutterMacOS: c232990155153907050900a2e175c7773903ba4e
   media_kit_libs_macos_audio: 06f3cf88d6d89c7c3c87eae57689d1c6adb335b2
+  whisper_ggml_plus: 679c4d6243cd309dacdbb7ab4901466d3a49f51c
 
-PODFILE CHECKSUM: 1e95c36afbfd1cb6423ceca4de7a8e1b256fb6ac
+PODFILE CHECKSUM: 98ee37a1a7ffbec34dced86c37b20e7c191b0d05
 
 COCOAPODS: 1.17.0

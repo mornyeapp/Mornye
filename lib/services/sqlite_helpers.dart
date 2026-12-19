@@ -805,20 +805,26 @@ void putPathKeysInBatch(
 /// stamps from one connection mean nothing was written in between. Null when
 /// the platform returns no stamp.
 Future<String?> readWriteStamp(Database db, List<String> schemas) async {
-  final batch = db.batch();
-  for (final schema in schemas) {
-    batch.rawQuery('PRAGMA $schema.data_version');
-  }
-  batch.rawQuery('SELECT total_changes()');
   try {
+    final batch = db.batch();
+    for (final schema in schemas) {
+      batch.rawQuery('PRAGMA $schema.data_version');
+    }
+    batch.rawQuery('SELECT total_changes()');
     return _writeStamp(await batch.apply(), [
       for (var index = 0; index <= schemas.length; index++) index,
     ]);
   } catch (error) {
-    _log.w('Could not read the database write stamp: $error');
+    if (_stampWarned[db] == null) {
+      _stampWarned[db] = true;
+      _log.w('Could not read the database write stamp: $error');
+    }
     return null;
   }
 }
+
+// Artist reads ask for a stamp on every page; warn once per connection.
+final _stampWarned = Expando<bool>('stampWarned');
 
 String? _writeStamp(List<Object?> results, List<int> indexes) {
   final values = <int>[];

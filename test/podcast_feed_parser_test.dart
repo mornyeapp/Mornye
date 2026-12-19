@@ -41,6 +41,9 @@ const _wellFormed = '''<?xml version="1.0" encoding="UTF-8"?>
       <content:encoded><![CDATA[<p>Full notes</p>]]></content:encoded>
       <enclosure url="https://cdn.example.com/ep2.mp3" length="123456" type="audio/mpeg"/>
       <podcast:chapters url="https://example.com/ep2.json" type="application/json+chapters"/>
+      <podcast:transcript url="two.vtt" type="text/vtt"/>
+      <podcast:transcript url="/two.txt" type="text/plain"/>
+      <podcast:transcript url="file:///two.txt" type="text/plain"/>
       <psc:chapters version="1.2">
         <psc:chapter start="00:00:00.000" title="Intro"/>
         <psc:chapter start="00:05:30.500" title="Main part" href="https://example.com/main"/>
@@ -179,6 +182,14 @@ void main() {
       expect(one.type, PodcastEpisodeType.trailer);
       expect(one.sizeBytes, isNull);
       expect(one.explicit, isFalse);
+    });
+
+    test('episode transcripts resolve relative web links only', () {
+      expect(feed.episodes.first.transcripts, {
+        'https://example.com/feeds/two.vtt': 'text/vtt',
+        'https://example.com/two.txt': 'text/plain',
+      });
+      expect(feed.episodes.last.transcripts, isEmpty);
     });
 
     test('models survive a JSON round trip', () {

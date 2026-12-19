@@ -33,11 +33,27 @@ final playbackEqualizerError = ValueNotifier<String?>(null);
 
 final _errors = <String, String>{};
 
+/// The settings accepted by an engine, cleared if that engine reports an error.
+final _applied = <String, EqualizerSettings>{};
+
+bool equalizerApplied(String playerId) =>
+    playbackEqualizer.value.enabled &&
+    _applied[playerId] == playbackEqualizer.value;
+
+void reportAppliedEqualizer(String playerId, EqualizerSettings? settings) {
+  if (settings == null || !settings.enabled) {
+    _applied.remove(playerId);
+  } else {
+    _applied[playerId] = settings;
+  }
+}
+
 void reportEqualizerError(String playerId, String? error) {
   if (error == null) {
     _errors.remove(playerId);
   } else {
     _errors[playerId] = error;
+    _applied.remove(playerId);
   }
   playbackEqualizerError.value = _errors.isEmpty ? null : _errors.values.first;
 }

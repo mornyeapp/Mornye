@@ -10,7 +10,16 @@
     <string name="player_widget_light">Light</string>
     <string name="player_widget_dark">Dark</string>
     <string name="player_widget_show_artist">Show artist name</string>
+    <string name="player_widget_transparency">Transparency</string>
     <string name="player_widget_save">Save widget</string>
     <string name="player_widget_customize">Choose how this widget looks on your home screen.</string>
     <string name="player_widget_style">Style</string>
+    <string name="player_widget_shuffle_on">Shuffle on</string>
+    <string name="player_widget_shuffle_off">Play in order</string>
+    <string name="player_widget_repeat_off">Repeat off</string>
+    <string name="player_widget_repeat_all">Repeat all</string>
+    <string name="player_widget_repeat_one">Repeat one</string>
+    <string name="player_widget_favorite">Add to Loved</string>
+    <string name="player_widget_unfavorite">Remove from Loved</string>
+    <string name="player_widget_up_next">Up next: %1$s</string>
 </resources>

@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:audio_service_platform_interface/audio_service_platform_interface.dart';
 import 'package:dbus/dbus.dart';
@@ -12,6 +13,8 @@ import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/windows_taskbar_controls.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:smtc_windows/smtc_windows.dart' as smtc;
+
+class _LoopbackHttp extends HttpOverrides {}
 
 /// Records each handler callback by request type.
 class _Callbacks implements AudioHandlerCallbacks {
@@ -300,7 +303,7 @@ void main() {
       );
       expect(controls.metadata.single.title, 'Song');
       expect(controls.metadata.single.artist, 'Artist');
-      expect(controls.metadata.single.thumbnail, startsWith('file:///'));
+      expect(controls.metadata.single.thumbnail, isNull);
       expect(controls.statuses.last, smtc.PlaybackStatus.playing);
       expect(controls.timelines.last.positionMs, 7000);
       expect(controls.timelines.last.endTimeMs, 180000);
@@ -438,28 +441,63 @@ void main() {
       ]);
     });
 
-    test('only readable artwork is passed on', () {
-      expect(
-        SmtcAudioService.thumbnailFor(
-          MediaItemMessage(
+    test('only readable artwork is passed on', () async {
+      await service.setMediaItem(
+        SetMediaItemRequest(
+          mediaItem: MediaItemMessage(
             id: 'a',
             title: 'A',
             artUri: Uri.parse('https://example.com/cover.jpg'),
           ),
         ),
-        'https://example.com/cover.jpg',
       );
-      expect(
-        SmtcAudioService.thumbnailFor(
-          MediaItemMessage(
+      expect(controls.metadata.last.thumbnail, 'https://example.com/cover.jpg');
+      await service.setMediaItem(
+        SetMediaItemRequest(
+          mediaItem: MediaItemMessage(
             id: 'b',
             title: 'B',
             artUri: Uri.parse('content://media/cover'),
           ),
         ),
-        isNull,
       );
+      expect(controls.metadata.last.thumbnail, isNull);
     });
+
+    test(
+      'serves a cached cover to Windows and revokes it on track change',
+      () async {
+        final directory = await Directory.systemTemp.createTemp('smtc-cover-');
+        addTearDown(() => directory.delete(recursive: true));
+        final file = await File(
+          'assets/images/logo.png',
+        ).copy('${directory.path}/Björk cover.png');
+        await service.setMediaItem(
+          SetMediaItemRequest(
+            mediaItem: MediaItemMessage(
+              id: 'a',
+              title: 'A',
+              extras: {'artCacheFile': file.path},
+            ),
+          ),
+        );
+        final url = Uri.parse(controls.metadata.last.thumbnail!);
+        expect(url.host, '127.0.0.1');
+        final client = _LoopbackHttp().createHttpClient(null);
+        addTearDown(() => client.close(force: true));
+        final request = await client.getUrl(url);
+        request.headers.set('range', 'bytes=1-3');
+        final response = await request.close();
+        expect(response.statusCode, HttpStatus.partialContent);
+        expect(response.headers.contentType?.mimeType, 'image/png');
+        expect(await response.expand((part) => part).toList(), 'PNG'.codeUnits);
+        await service.setMediaItem(const SetMediaItemRequest(mediaItem: _item));
+        expect(
+          (await (await client.getUrl(url)).close()).statusCode,
+          HttpStatus.notFound,
+        );
+      },
+    );
 
     test(
       'the taskbar still controls playback when SMTC is unavailable',

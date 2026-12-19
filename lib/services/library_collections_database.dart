@@ -179,6 +179,15 @@ class LibraryCollectionsDatabase {
   }
 
   static Future<void> _onOpenDb(Database db) async {
+    // Device-local bindings stay out of exported playlists and Link.
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS playlist_folders (
+        playlist_id TEXT PRIMARY KEY REFERENCES playlists(id) ON DELETE CASCADE,
+        source_id TEXT,
+        path TEXT NOT NULL,
+        members TEXT NOT NULL
+      )
+    ''');
     await db.execute(
       'CREATE INDEX IF NOT EXISTS idx_${_tablePlaylistTracks}_playlist_added '
       'ON $_tablePlaylistTracks(playlist_id, added_at)',
@@ -970,6 +979,59 @@ class LibraryCollectionsDatabase {
       'created_at': createdAt,
       'updated_at': updatedAt,
     }, conflictAlgorithm: ConflictAlgorithm.replace);
+  }
+
+  Future<List<Map<String, Object?>>> playlistFolders(String sourceId) async =>
+      (await database).query(
+        'playlist_folders',
+        where: 'source_id = ? OR source_id IS NULL',
+        whereArgs: [sourceId],
+      );
+
+  /// Publish the membership delta and its baseline together. A later scan
+  /// can distinguish a removed file from a song added by hand.
+  Future<void> applyPlaylistFolder({
+    required String playlistId,
+    required String? sourceId,
+    required String path,
+    required Map<String, String> members,
+    required List<String> removed,
+    required List<Map<String, String>> added,
+    required String updatedAt,
+  }) async {
+    final db = await database;
+    await sqlite.transactionWithBusyRetry(db, (txn) async {
+      await _deleteTrackKeys(
+        txn,
+        _tablePlaylistTracks,
+        removed,
+        playlistId: playlistId,
+      );
+      for (var start = 0; start < added.length; start += 128) {
+        final batch = txn.batch();
+        for (final row in added.skip(start).take(128)) {
+          batch.insert(_tablePlaylistTracks, {
+            'playlist_id': playlistId,
+            ...row,
+          });
+        }
+        await batch.commit(noResult: true);
+      }
+      await txn.insert('playlist_folders', {
+        'playlist_id': playlistId,
+        'source_id': sourceId,
+        'path': path,
+        'members': jsonEncode(members),
+      }, conflictAlgorithm: ConflictAlgorithm.replace);
+      if (removed.isNotEmpty || added.isNotEmpty) {
+        await txn.update(
+          _tablePlaylists,
+          {'updated_at': updatedAt},
+          where: 'id = ?',
+          whereArgs: [playlistId],
+        );
+      }
+    });
   }
 
   Future<void> renamePlaylist({

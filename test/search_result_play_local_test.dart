@@ -4,6 +4,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/services/history_database.dart';
+import 'package:mornye/widgets/desktop/track_list_table.dart';
 
 import 'support/search_results_fixture.dart';
 
@@ -14,6 +15,11 @@ const _notice = 'No extensions with download provider';
 class _History extends DownloadHistoryNotifier {
   @override
   DownloadHistoryState build() => DownloadHistoryState();
+
+  Future<void> finishDownload() async {
+    final downloaded = await getBySpotifyIdAsync('track-0');
+    state = DownloadHistoryState(items: [downloaded!]);
+  }
 
   @override
   Future<DownloadHistoryItem?> getBySpotifyIdAsync(String spotifyId) async =>
@@ -65,6 +71,76 @@ class _Playback extends PlaybackController {
 }
 
 void main() {
+  for (final wide in [false, true]) {
+    final layout = wide ? 'tablet covers' : 'phone rows';
+    testWidgets('only the downloaded song rebuilds in $layout', (tester) async {
+      final history = _History();
+      final playback = _Playback();
+      await pumpSearchFixture(
+        tester,
+        size: wide ? const Size(1180, 1800) : const Size(420, 1400),
+        mornye: true,
+        settings: const AppSettings(
+          searchProvider: 'example',
+          hasSearchedBefore: true,
+          localLibraryEnabled: false,
+          searchViewMode: 'grid',
+        ),
+        history: () => history,
+        overrides: [playbackProvider.overrideWith(() => playback)],
+      );
+      // A tablet shows the song in both Top Results and the Songs shelf.
+      final song = find.text('Found track 0');
+      expect(song, findsNWidgets(wide ? 2 : 1));
+      final rebuilt = <String>[];
+      final previous = debugOnRebuildDirtyWidget;
+      debugOnRebuildDirtyWidget = (element, builtOnce) {
+        previous?.call(element, builtOnce);
+        final widget = element.widget;
+        if (widget is Text) {
+          final title = widget.data ?? widget.textSpan?.toPlainText() ?? '';
+          if (title.startsWith('Found ')) rebuilt.add(title);
+        }
+      };
+      try {
+        await history.finishDownload();
+        await tester.pumpAndSettle();
+      } finally {
+        debugOnRebuildDirtyWidget = previous;
+      }
+      expect(rebuilt, ['Found track 0', if (wide) 'Found track 0']);
+      if (wide) {
+        await tester.tap(song.first);
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(song.last);
+      await tester.pumpAndSettle();
+      expect(playback.played, [if (wide) _path, _path]);
+    });
+  }
+
+  testWidgets(
+    'desktop downloads update the table and leave collections alone',
+    (tester) async {
+      final history = _History();
+      await pumpSearchFixture(
+        tester,
+        size: const Size(1280, 1400),
+        mornye: true,
+        desktop: true,
+        history: () => history,
+      );
+      final album = find.text('Found album 0');
+      final title = tester.widget<Text>(album);
+      TrackListTable table() => tester.widget(find.byType(TrackListTable));
+      expect(table().isInHistory, [false, false, false]);
+      await history.finishDownload();
+      await tester.pumpAndSettle();
+      expect(table().isInHistory, [true, false, false]);
+      expect(tester.widget<Text>(album), same(title));
+    },
+  );
+
   Future<_Playback> pump(
     WidgetTester tester, {
     required bool mornye,

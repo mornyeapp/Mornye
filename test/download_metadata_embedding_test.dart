@@ -86,6 +86,49 @@ Future<void> _expectDeleted(Iterable<String> paths) => _eventually(() async {
 
 void main() {
   test(
+    'excluded download tags clear provider values in both writers',
+    () async {
+      const track = Track(
+        id: 'example',
+        name: 'Title',
+        artistName: 'Artist',
+        albumName: 'Album',
+        duration: 100,
+        genre: 'Rock',
+        comment: 'Source',
+        composer: 'Writer',
+      );
+      final defaults = AppSettings.fromJson({});
+      expect(defaults.excludedDownloadTags, isEmpty);
+      final settings = AppSettings.fromJson(
+        defaults
+            .copyWith(
+              embedLyrics: false,
+              excludedDownloadTags: ['comment', 'genre', 'title'],
+            )
+            .toJson(),
+      );
+      final harness = EmbeddingHarness(nativeSuccess: false);
+      await harness.service.embed(
+        '/example/song.mp3',
+        track,
+        settings: settings,
+        extensionState: const ExtensionState(),
+        format: 'mp3',
+        genre: 'Jazz',
+        comment: 'Provider',
+      );
+      for (final key in ['comment', 'genre']) {
+        expect(harness.nativeWrites.single[key], '');
+        expect(harness.fallbackWrites.single[key.toUpperCase()], '');
+      }
+      expect(harness.nativeWrites.single['title'], 'Title');
+      expect(harness.fallbackWrites.single['COMPOSER'], 'Writer');
+      expect(track.genre, 'Rock');
+    },
+  );
+
+  test(
     'download separators reach native tags and FFmpeg fallback without changing the track',
     () async {
       const track = Track(

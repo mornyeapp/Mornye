@@ -29,6 +29,7 @@ struct _MyApplication {
   GtkWindow* window;
   // Answers lib/widgets/desktop/desktop_window.dart.
   FlMethodChannel* window_channel;
+  GHashTable* hot_keys;
   FlMethodChannel* audio_channel;
   FlValue* pending_audio;
   gboolean audio_ready;
@@ -298,6 +299,72 @@ static void export_dialog_response(GtkNativeDialog* dialog, gint response,
                     export_copy_finished, g_steal_pointer(&call));
 }
 
+#if defined(GDK_WINDOWING_X11) && defined(MORNYE_X11_HOTKEYS)
+// Passive grabs only for explicitly chosen keys. Lock modifiers must not
+// change the shortcut, so register all Caps Lock / Num Lock combinations.
+static const unsigned int kLocks[] = {0, LockMask, Mod2Mask, LockMask | Mod2Mask};
+
+static GdkFilterReturn hot_key_filter(GdkXEvent* raw, GdkEvent*, gpointer data) {
+  auto* self = MY_APPLICATION(data);
+  auto* event = static_cast<XEvent*>(raw);
+  if (event->type != KeyPress) return GDK_FILTER_CONTINUE;
+  const auto& key = event->xkey;
+  const guint mask = key.state & (ShiftMask | ControlMask | Mod1Mask | Mod4Mask);
+  const guint packed = (mask << 8) | key.keycode;
+  auto id = g_hash_table_lookup(self->hot_keys, GUINT_TO_POINTER(packed));
+  if (!id) return GDK_FILTER_CONTINUE;
+  g_autoptr(FlValue) value = fl_value_new_int(GPOINTER_TO_INT(id) - 1);
+  fl_method_channel_invoke_method(self->window_channel, "hotKey", value,
+                                nullptr, nullptr, nullptr);
+  return GDK_FILTER_REMOVE;
+}
+
+static void release_hot_key(gpointer packed) {
+  auto* display = GDK_DISPLAY_XDISPLAY(gdk_display_get_default());
+  const guint key = GPOINTER_TO_UINT(packed);
+  for (auto lock : kLocks) {
+    XUngrabKey(display, key & 255, (key >> 8) | lock, DefaultRootWindow(display));
+  }
+  XFlush(display);
+}
+
+static bool set_hot_key(MyApplication* self, int id, int code, int modifiers) {
+  auto* gdk = gdk_display_get_default();
+  if (!GDK_IS_X11_DISPLAY(gdk) || id < 0 || code > 255) return false;
+  if (!self->hot_keys) {
+    self->hot_keys = g_hash_table_new_full(g_direct_hash, g_direct_equal,
+                                          release_hot_key, nullptr);
+    gdk_window_add_filter(nullptr, hot_key_filter, self);
+  }
+  GHashTableIter iter;
+  gpointer value;
+  g_hash_table_iter_init(&iter, self->hot_keys);
+  while (g_hash_table_iter_next(&iter, nullptr, &value)) {
+    if (GPOINTER_TO_INT(value) == id + 1) g_hash_table_iter_remove(&iter);
+  }
+  if (code < 0) return true;
+  if (code < 8) return false;
+  auto* display = GDK_DISPLAY_XDISPLAY(gdk);
+  const guint mask = ((modifiers & 1) ? Mod1Mask : 0) |
+                     ((modifiers & 2) ? ControlMask : 0) |
+                     ((modifiers & 4) ? ShiftMask : 0) |
+                     ((modifiers & 8) ? Mod4Mask : 0);
+  auto packed = GUINT_TO_POINTER((mask << 8) | code);
+  if (g_hash_table_contains(self->hot_keys, packed)) return false;
+  gdk_x11_display_error_trap_push(gdk);
+  for (auto lock : kLocks) {
+    XGrabKey(display, code, mask | lock, DefaultRootWindow(display), False,
+             GrabModeAsync, GrabModeAsync);
+  }
+  if (gdk_x11_display_error_trap_pop(gdk) != 0) {
+    release_hot_key(packed);
+    return false;
+  }
+  g_hash_table_insert(self->hot_keys, packed, GINT_TO_POINTER(id + 1));
+  return true;
+}
+#endif
+
 static void window_method_call_cb(FlMethodChannel* channel,
                                   FlMethodCall* method_call,
                                   gpointer user_data) {
@@ -305,7 +372,16 @@ static void window_method_call_cb(FlMethodChannel* channel,
   const gchar* method = fl_method_call_get_name(method_call);
   FlValue* arguments = fl_method_call_get_args(method_call);
   g_autoptr(FlMethodResponse) response = nullptr;
-  if (strcmp(method, "saveExportFile") == 0 && arguments != nullptr &&
+  if (strcmp(method, "setHotKey") == 0) {
+    bool registered = false;
+#if defined(GDK_WINDOWING_X11) && defined(MORNYE_X11_HOTKEYS)
+    registered = set_hot_key(self, number_argument(arguments, "id", -1),
+                             number_argument(arguments, "code", -1),
+                             number_argument(arguments, "modifiers", 0));
+#endif
+    g_autoptr(FlValue) value = fl_value_new_bool(registered);
+    response = FL_METHOD_RESPONSE(fl_method_success_response_new(value));
+  } else if (strcmp(method, "saveExportFile") == 0 && arguments != nullptr &&
       fl_value_get_type(arguments) == FL_VALUE_TYPE_STRING) {
     GtkFileChooserNative* dialog = gtk_file_chooser_native_new(
         nullptr, self->window, GTK_FILE_CHOOSER_ACTION_SAVE, nullptr, nullptr);
@@ -635,6 +711,12 @@ static void my_application_shutdown(GApplication* application) {
 static void my_application_dispose(GObject* object) {
   MyApplication* self = MY_APPLICATION(object);
   g_clear_pointer(&self->dart_entrypoint_arguments, g_strfreev);
+#if defined(GDK_WINDOWING_X11) && defined(MORNYE_X11_HOTKEYS)
+  if (self->hot_keys) {
+    gdk_window_remove_filter(nullptr, hot_key_filter, self);
+    g_clear_pointer(&self->hot_keys, g_hash_table_unref);
+  }
+#endif
   g_clear_object(&self->window_channel);
   g_clear_object(&self->audio_channel);
   g_clear_pointer(&self->pending_audio, fl_value_unref);

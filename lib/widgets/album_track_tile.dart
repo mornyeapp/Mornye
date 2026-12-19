@@ -3,15 +3,66 @@ import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/album_track_order.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/disc_separator_chip.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
+
+/// One lazy list for the entire album. A separate sliver per disc would
+/// lay out every disc's first song even when the disc is far off screen.
+Widget buildLibraryAlbumTrackList<T>(
+  BuildContext context, {
+  required AlbumTrackOrder<T> order,
+  required String Function(T) id,
+  required int? Function(T) discNumber,
+  required Widget Function(BuildContext, T, int) itemBuilder,
+  bool animate = true,
+}) {
+  final tracks = order.tracks;
+  // A custom or ranked order is one run, even across disc boundaries.
+  final grouped = order.discGroups.length > 1;
+  int? discAt(int index) => grouped ? discNumber(tracks[index]) ?? 1 : null;
+  return SliverPadding(
+    padding: EdgeInsets.symmetric(
+      horizontal: wideListInset(context),
+    ).copyWith(top: grouped ? 0 : collectionRunTopGap(context)),
+    sliver: SliverList.builder(
+      itemCount: tracks.length,
+      itemBuilder: (context, index) {
+        final track = tracks[index];
+        final disc = discAt(index);
+        final first = index == 0 || discAt(index - 1) != disc;
+        final row = TrackCardSegment(
+          key: ValueKey(id(track)),
+          first: first,
+          last: index == tracks.length - 1 || discAt(index + 1) != disc,
+          child: StaggeredListItem(
+            index: index,
+            animate: animate,
+            child: itemBuilder(context, track, index),
+          ),
+        );
+        if (!first || disc == null) return row;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            DiscSeparatorChip(discNumber: disc),
+            row,
+          ],
+        );
+      },
+    ),
+  );
+}
 
 /// Album-style track row: track number, title/subtitle, and a trailing play
 /// button that's hidden once selection mode is active. The Library song tap

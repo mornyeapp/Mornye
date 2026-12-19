@@ -815,7 +815,7 @@ void main() {
         await tester.pump();
         var line = find.text(lines[focus].text);
         if (manualScroll) {
-          await tester.drag(find.byType(ListView), const Offset(0, -220));
+          await tester.drag(find.bySubtype<ListView>(), const Offset(0, -220));
           await tester.pump();
           final visibleText = tester
               .widgetList<Text>(find.byType(Text))
@@ -830,9 +830,11 @@ void main() {
         }
         expect(line, findsOneWidget);
         final y = tester.getTopLeft(line).dy;
+        final row = tester.widget<Text>(line);
         for (var frame = 0; frame < 60; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
           expect(tester.getTopLeft(line).dy, closeTo(y, 0.01));
+          expect(tester.widget<Text>(line), same(row));
           expect(tester.takeException(), isNull);
         }
       }

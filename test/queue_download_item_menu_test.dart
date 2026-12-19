@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_item.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
@@ -16,6 +17,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 
@@ -34,6 +36,14 @@ class _Queue extends DownloadQueueNotifier {
   @override
   DownloadQueueState build() =>
       const DownloadQueueState().copyWith(items: items, isPaused: true);
+
+  void advance(double progress, {double? speed}) {
+    state = state.copyWith(
+      items: [
+        state.items.single.copyWith(progress: progress, speedMBps: speed),
+      ],
+    );
+  }
 }
 
 DownloadItem _download(
@@ -64,6 +74,7 @@ Future<AppLocalizations> _pumpQueue(
   DownloadItem item, {
   required bool mornye,
   bool settle = true,
+  bool grid = false,
   List<DownloadItem> others = const [],
 }) async {
   tester.view.physicalSize = const Size(430, 1000);
@@ -72,7 +83,17 @@ Future<AppLocalizations> _pumpQueue(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        settingsProvider.overrideWith(FixedSettingsNotifier.new),
+        settingsProvider.overrideWith(
+          grid
+              ? () => FixedSettingsNotifier(
+                  const AppSettings(
+                    defaultLibraryView: 'all',
+                    historyViewMode: 'grid',
+                    listeningStatisticsEnabled: false,
+                  ),
+                )
+              : FixedSettingsNotifier.new,
+        ),
         downloadHistoryProvider.overrideWith(_History.new),
         downloadQueueProvider.overrideWith(() => _Queue([item, ...others])),
       ],
@@ -80,7 +101,9 @@ Future<AppLocalizations> _pumpQueue(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const Scaffold(body: QueueTab(librarySection: 'downloads')),
+        home: Scaffold(
+          body: QueueTab(librarySection: grid ? null : 'downloads'),
+        ),
       ),
     ),
   );
@@ -116,7 +139,77 @@ List<String> _mockClipboard(WidgetTester tester) {
 void main() {
   tearDown(() => debugDesktopPlatformOverride = null);
 
+  testWidgets('a downloading grid cell keeps the percentage below the ring', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = false;
+    await _pumpQueue(
+      tester,
+      _download(DownloadStatus.downloading, progress: 0.42),
+      mornye: false,
+      grid: true,
+      settle: false,
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    final ring = find.byType(AppProgressIndicator);
+    expect(find.text('42%'), findsOneWidget);
+    expect(
+      tester.getTopLeft(find.text('42%')).dy,
+      greaterThan(tester.getBottomLeft(ring).dy),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final mornye in [false, true]) {
+    testWidgets('a downloading row only updates changed text '
+        '(Mornye: $mornye)', (tester) async {
+      debugDesktopPlatformOverride = false;
+      await _pumpQueue(
+        tester,
+        _download(
+          DownloadStatus.downloading,
+          progress: 0.5,
+        ).copyWith(speedMBps: 1, bytesTotal: 10 * 1024 * 1024),
+        mornye: mornye,
+        settle: false,
+      );
+      final queue =
+          ProviderScope.containerOf(
+                tester.element(find.byType(QueueTab)),
+                listen: false,
+              ).read(downloadQueueProvider.notifier)
+              as _Queue;
+      queue.advance(0.51);
+      await tester.pump();
+      await tester.pump();
+      final label = tester.widget<Text>(find.text('50'));
+      final status = find.text('5.0 MB / 10.0 MB • 50% • 1.0 MB/s • ~5s');
+      final line = tester.widget<Text>(status);
+      await tester.pump(const Duration(milliseconds: 200));
+      final ring = tester.widget<AppProgressIndicator>(
+        find.byType(AppProgressIndicator),
+      );
+      expect(
+        ring.valueListenable!.value,
+        allOf(greaterThan(0.5), lessThan(0.505)),
+      );
+      expect(tester.widget<Text>(find.text('50')), same(label));
+      expect(tester.widget<Text>(status), same(line));
+      await tester.pump(const Duration(milliseconds: 400));
+      expect(find.text('51'), findsOneWidget);
+      expect(
+        find.text('5.1 MB / 10.0 MB • 51% • 1.0 MB/s • ~5s'),
+        findsOneWidget,
+      );
+      queue.advance(0.51, speed: 2);
+      await tester.pump();
+      expect(
+        find.text('5.1 MB / 10.0 MB • 51% • 2.0 MB/s • ~2s'),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a queued row adds album and copy to its menu '
         '(Mornye: $mornye)', (tester) async {
       debugDesktopPlatformOverride = false;

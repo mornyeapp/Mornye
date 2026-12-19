@@ -55,6 +55,46 @@ AutoplayOutput playbackOutputKind({
       : AutoplayOutput.unknown;
 }
 
+/// audio_session's output types in the native audio route's words
+/// (`AudioRouteDevice.type`), in the order Android's audio policy picks a
+/// media output: a hearing aid, then Bluetooth, then a wire, then the
+/// speaker.
+const _mediaOutputTypes = {
+  AudioDeviceType.hearingAid: 'hearing_aid',
+  AudioDeviceType.bluetoothA2dp: 'bluetooth',
+  AudioDeviceType.bluetoothLe: 'bluetooth_le',
+  AudioDeviceType.carAudio: 'car',
+  AudioDeviceType.airPlay: 'airplay',
+  AudioDeviceType.wiredHeadphones: 'wired_headphones',
+  AudioDeviceType.wiredHeadset: 'wired_headset',
+  AudioDeviceType.lineAnalog: 'line',
+  AudioDeviceType.lineDigital: 'line',
+  AudioDeviceType.auxLine: 'line',
+  AudioDeviceType.usbAudio: 'usb',
+  AudioDeviceType.hdmi: 'hdmi',
+  AudioDeviceType.hdmiArc: 'hdmi',
+  AudioDeviceType.dock: 'dock',
+  AudioDeviceType.builtInSpeaker: 'speaker',
+};
+
+/// The output music most likely plays on among the connected [devices], in
+/// the native route's words, for Android before 13, which lists them
+/// without saying which one is used. Null without any known output.
+({String type, String name})? likelyMediaOutput(Iterable<AudioDevice> devices) {
+  final ranks = _mediaOutputTypes.keys.toList();
+  AudioDevice? best;
+  var bestRank = ranks.length;
+  for (final device in devices) {
+    if (!device.isOutput) continue;
+    final rank = ranks.indexOf(device.type);
+    if (rank < 0 || rank >= bestRank) continue;
+    bestRank = rank;
+    best = device;
+  }
+  if (best == null) return null;
+  return (type: _mediaOutputTypes[best.type]!, name: best.name.trim());
+}
+
 /// The name of the wireless device among [devices] that music plays on, as
 /// its owner named it: Bluetooth or AirPlay. Null on this device's own
 /// speaker, on a wire, and for a device without a name.

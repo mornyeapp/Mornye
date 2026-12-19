@@ -29,6 +29,7 @@ Future<void> _browseAndClose(ProviderContainer container, String search) async {
     sort: 'a-z',
     limit: 40,
     completeness: null,
+    source: null,
   ));
   final subscription = container.listen(provider, (_, _) {});
   try {

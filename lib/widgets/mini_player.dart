@@ -8,6 +8,8 @@ import 'package:flutter/semantics.dart' show SemanticsRole;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:liquid_glass_widgets/liquid_glass_widgets.dart'
+    show GlassBackdropGroup;
 import 'package:material_3_expressive/components/progress_indicators/components/m3e_linear_progress_painter.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -28,6 +30,7 @@ import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/utils/raster_snapshots.dart';
 import 'package:mornye/utils/string_utils.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
@@ -51,10 +54,23 @@ import 'package:mornye/widgets/mornye_player_background.dart'
     show mornyePlayerGradient;
 
 class MiniPlayer extends ConsumerStatefulWidget {
-  const MiniPlayer({super.key, this.compact = false, this.bottomPadding = 8});
+  const MiniPlayer({
+    super.key,
+    this.compact = false,
+    this.bottomPadding = 8,
+    this.paintMaterialSurface = true,
+    this.onGlassLiftChanged,
+  });
+
+  /// The bottom bar uses this to stop sharing the lift's backdrop while the
+  /// menu shows its own copy of the player.
+  final ValueChanged<bool>? onGlassLiftChanged;
 
   final bool compact;
   final double bottomPadding;
+
+  /// The phone shell can paint one opaque fill behind both bars.
+  final bool paintMaterialSurface;
 
   @override
   ConsumerState<MiniPlayer> createState() => _MiniPlayerState();
@@ -67,27 +83,37 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
   @override
   void initState() {
     super.initState();
+    RasterSnapshots.readiness.addListener(_warmCurrentArtwork);
     ref.listenManual(
       currentMediaItemProvider.select((item) => item.value?.artUri),
-      (_, artUri) {
-        _warmCoverColour(artUri);
-        _warmFullScreenArtwork(artUri);
-        _warmMiniCover(artUri);
-      },
+      (_, _) => _warmCurrentArtwork(),
     );
     ref.listenManual(
       settingsProvider.select((settings) => settings.playerCoverStyle),
-      (_, _) => _warmFullScreenArtwork(
-        ref.read(currentMediaItemProvider).value?.artUri,
-      ),
+      (_, _) => _warmCurrentArtwork(includeMini: false),
     );
+  }
+
+  @override
+  void dispose() {
+    RasterSnapshots.readiness.removeListener(_warmCurrentArtwork);
+    super.dispose();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _warmCoverColour(ref.read(currentMediaItemProvider).value?.artUri);
-    _warmFullScreenArtwork(ref.read(currentMediaItemProvider).value?.artUri);
+    _warmCurrentArtwork(includeMini: false);
+  }
+
+  // Playback can advance many tracks with the screen off. Only prepare the
+  // current one when Android has a surface again.
+  void _warmCurrentArtwork({bool includeMini = true}) {
+    if (!RasterSnapshots.ready) return;
+    final artUri = ref.read(currentMediaItemProvider).value?.artUri;
+    _warmCoverColour(artUri);
+    _warmFullScreenArtwork(artUri);
+    if (includeMini) _warmMiniCover(artUri);
   }
 
   // This listener runs under the full player too, so a song changed there
@@ -140,6 +166,8 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
     final body = _MiniPlayerBody(
       compact: widget.compact,
       bottomPadding: widget.bottomPadding,
+      paintMaterialSurface: widget.paintMaterialSurface,
+      onGlassLiftChanged: widget.onGlassLiftChanged,
     );
     if (context.isMornye) return body;
     // Material takes the track's artwork scheme, like the full player.
@@ -156,10 +184,17 @@ class _MiniPlayerState extends ConsumerState<MiniPlayer> {
 }
 
 class _MiniPlayerBody extends ConsumerStatefulWidget {
-  const _MiniPlayerBody({required this.compact, required this.bottomPadding});
+  const _MiniPlayerBody({
+    required this.compact,
+    required this.bottomPadding,
+    required this.paintMaterialSurface,
+    required this.onGlassLiftChanged,
+  });
 
   final bool compact;
   final double bottomPadding;
+  final bool paintMaterialSurface;
+  final ValueChanged<bool>? onGlassLiftChanged;
 
   @override
   ConsumerState<_MiniPlayerBody> createState() => _MiniPlayerBodyState();
@@ -588,6 +623,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       key: const ValueKey('mini-player-drag-preview'),
                       borderRadius: BorderRadius.circular(cornerRadius),
                       child: NowPlayingRoute.growingPage(
+                        context: context,
                         size: size,
                         width: bounds.width,
                         child: DecoratedBox(
@@ -820,7 +856,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   }) {
     final colorScheme = Theme.of(context).colorScheme;
     final mornye = context.isMornye;
-    return Column(
+    final titles = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -828,6 +864,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           resetKey: (mediaItem.id, mediaItem.title),
           maxCycles: marqueeCycles,
           playing: playing,
+          revealOverflowOnly: mornye,
           child: ExplicitTrackTitle(
             title: mediaItem.title,
             explicit: parseExplicitFlag(mediaItem.extras?['explicit']) == true,
@@ -852,6 +889,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             resetKey: (mediaItem.id, mediaItem.artist),
             maxCycles: marqueeCycles,
             playing: playing,
+            revealOverflowOnly: mornye,
             // A station's line is what is on air.
             child: Text(
               playerSubtitle(context, ref, mediaItem),
@@ -870,6 +908,8 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           ),
       ],
     );
+    // A scrolling title only repaints the two text lines.
+    return mornye ? RepaintBoundary(child: titles) : titles;
   }
 
   @override
@@ -917,7 +957,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                     bounds: surface == null ? null : mornyeMenuAnchor(surface),
                     onOpenPlayer: _openNowPlaying,
                     onLift: (lifted) {
-                      if (mounted) _lifted.value = lifted;
+                      if (!mounted) return;
+                      _lifted.value = lifted;
+                      widget.onGlassLiftChanged?.call(lifted);
                     },
                   );
                 }
@@ -1139,16 +1181,36 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                   valueListenable: NowPlayingRoute.landingDip,
                   builder: (context, dip, child) {
                     _drawnDip = dip;
-                    return Transform.translate(
+                    final bar = Transform.translate(
                       offset: Offset(0, dip),
                       child: child,
+                    );
+                    if (widget.onGlassLiftChanged == null) return bar;
+                    // The landing player can dip into the tabs below it.
+                    return GlassBackdropGroup(
+                      joinEnclosing: dip == 0,
+                      child: bar,
                     );
                   },
                   // A held bar is up as its menu's card until that lands.
                   child: ValueListenableBuilder<bool>(
                     valueListenable: _lifted,
-                    builder: (context, lifted, child) =>
-                        Opacity(opacity: lifted ? 0 : 1, child: child),
+                    builder: (context, lifted, child) {
+                      if (widget.onGlassLiftChanged == null) {
+                        return Opacity(opacity: lifted ? 0 : 1, child: child);
+                      }
+                      // Opacity opens its own render pass at intermediate
+                      // values, so the glass renderer never groups it. This
+                      // player only switches between shown and hidden.
+                      return Visibility(
+                        visible: !lifted,
+                        maintainState: true,
+                        maintainAnimation: true,
+                        maintainSize: true,
+                        maintainInteractivity: true,
+                        child: child!,
+                      );
+                    },
                     child: MornyeGlassPress(
                       key: _barKey,
                       radius: 32,
@@ -1171,12 +1233,14 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
             // preview does not remount the swipe region mid-drag.
             builder: (context, dragging, child) =>
                 Opacity(opacity: dragging ? 0 : 1, child: child),
-            child: PlayerArtworkSurface(
-              surface: colorScheme.surface,
-              overlay: settingsGroupOverlay(context),
-              opacity: 0.72,
-              child: swipeable,
-            ),
+            child: widget.paintMaterialSurface
+                ? PlayerArtworkSurface(
+                    surface: colorScheme.surface,
+                    overlay: settingsGroupOverlay(context),
+                    opacity: 0.72,
+                    child: swipeable,
+                  )
+                : swipeable,
           );
   }
 }

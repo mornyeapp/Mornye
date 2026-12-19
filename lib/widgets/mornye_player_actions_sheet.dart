@@ -241,6 +241,13 @@ class MornyePlayerActionsSheet extends ConsumerWidget {
               context.l10n.nowPlayingDetails,
               CupertinoIcons.info,
             ),
+            if (mediaItem.artUri != null)
+              _action(
+                context,
+                'viewCover',
+                context.l10n.coverViewerOpen,
+                CupertinoIcons.photo,
+              ),
             _action(
               context,
               'shareLyrics',

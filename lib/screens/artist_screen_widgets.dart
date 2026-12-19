@@ -694,11 +694,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     const contentExtent = rowsPerColumn * rowExtent;
     const headingExtent = 44.0;
     final tracks = _topTracks ?? const <Track>[];
-    _historySnapshot.update(tracks);
-    final historyKeys = _historySnapshot.lookupKeys;
-    final existingHistoryKeys = ref.watch(
-      downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
-    );
+    final history = _historySnapshot.historyFor(tracks);
     final titleStyle = Theme.of(
       context,
     ).textTheme.titleMedium?.copyWith(fontWeight: FontWeight.bold);
@@ -736,7 +732,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                     index + 1,
                     tracks[index],
                     colorScheme,
-                    existingHistoryKeys.contains(historyKeys[index]),
+                    history(index),
                     compact: true,
                     separated:
                         index <
@@ -855,11 +851,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     }
 
     final tracks = _topTracks!;
-    _historySnapshot.update(tracks);
-    final historyKeys = _historySnapshot.lookupKeys;
-    final existingHistoryKeys = ref.watch(
-      downloadHistoryVisibleBatchExistsProvider(_historySnapshot.request),
-    );
+    final history = _historySnapshot.historyFor(tracks);
     const tracksPerPage = 5;
     final pageCount = (tracks.length / tracksPerPage).ceil();
     // Material joins a page's rows into one connected list, 2dp apart.
@@ -907,7 +899,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
                     globalIndex + 1,
                     entry.value,
                     colorScheme,
-                    existingHistoryKeys.contains(historyKeys[globalIndex]),
+                    history(globalIndex),
                     first: entry.key == 0,
                     last: entry.key == pageTracks.length - 1,
                   );
@@ -947,7 +939,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
     int rank,
     Track track,
     ColorScheme colorScheme,
-    bool isInHistory, {
+    ProviderListenable<bool> history, {
     bool compact = false,
     bool separated = true,
     bool first = false,
@@ -957,9 +949,10 @@ extension _ArtistScreenSections on _ArtistScreenState {
     final joined = !context.isMornye && !compact;
     return Consumer(
       builder: (context, ref, child) {
-        final queueItem = ref.watch(
+        final isInHistory = ref.watch(history);
+        final isQueued = ref.watch(
           downloadQueueLookupProvider.select(
-            (lookup) => lookup.byTrackId[track.id],
+            (lookup) => lookup.byTrackId.containsKey(track.id),
           ),
         );
 
@@ -979,8 +972,6 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 ),
               )
             : false;
-
-        final isQueued = queueItem != null;
 
         final row = DesktopContextMenuRegion(
           onContextMenu: (position) =>

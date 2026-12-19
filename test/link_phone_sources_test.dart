@@ -246,6 +246,57 @@ void main() {
       expect(sent, isEmpty);
     });
 
+    group('a smaller copy received before', () {
+      late String name;
+      late String held;
+      late File copy;
+
+      setUp(() {
+        name = '${_fileId(1)}.flac';
+        held = '${_fileId(1)}.$linkUploadCopyExtension';
+        copy = File('${received.path}/$held')..writeAsBytesSync([1, 2]);
+      });
+
+      test('plays while the phone still sends copies', () async {
+        final phone = sources();
+        final resolved = phone.resolve(sourceId, name);
+        await until(() => sent.isNotEmpty);
+        expect(sent.single.message, {
+          'type': LinkMessageTypes.filesRequest,
+          'name': name,
+          'held': held,
+        });
+        phone.onMessage(_phone, {
+          'type': LinkMessageTypes.filesSending,
+          'name': name,
+          'file': held,
+          'held': true,
+        });
+        expect(
+          await resolved,
+          '${received.path}${Platform.pathSeparator}$held',
+        );
+      });
+
+      test('gives way to the song once the phone sends it', () async {
+        final phone = sources();
+        final resolved = phone.resolve(sourceId, name);
+        await until(() => sent.isNotEmpty);
+        phone.onMessage(_phone, sendingMessage(name));
+        expect(await resolved, endsWith('/$name'));
+        File('${received.path}/$name').writeAsBytesSync([1, 2, 3, 4, 5, 6]);
+        // The song itself wins over the copy from now on.
+        expect(await phone.resolve(sourceId, name), '${received.path}/$name');
+        expect(sent, hasLength(1));
+      });
+
+      test('plays while no phone is there to ask', () async {
+        connected = {};
+        expect(await sources().resolve(sourceId, name), copy.path);
+        expect(sent, isEmpty);
+      });
+    });
+
     test('asks the phone and streams the song as it arrives', () async {
       final phone = sources();
       final name = '${_fileId(1)}.flac';
@@ -453,6 +504,43 @@ void main() {
         ..writeAsBytesSync([1]);
       expect(await sources().receive(_phone, '${_fileId(1)}.flac'), file.path);
       expect(sent, isEmpty);
+    });
+
+    test('asks for the song itself over a smaller copy', () async {
+      final phone = sources();
+      final name = '${_fileId(1)}.flac';
+      File(
+        '${received.path}/${_fileId(1)}.$linkUploadCopyExtension',
+      ).writeAsBytesSync([1, 2]);
+      final whole = phone.receive(_phone, name);
+      await until(() => sent.isNotEmpty);
+      expect(sent.single.message, {
+        'type': LinkMessageTypes.filesRequest,
+        'name': name,
+      });
+      phone.onMessage(_phone, sendingMessage(name));
+      File('${received.path}/$name').writeAsBytesSync([1, 2, 3, 4, 5, 6]);
+      expect(await whole, '${received.path}${Platform.pathSeparator}$name');
+    });
+
+    test('asks again when a shared play got a smaller copy', () async {
+      final phone = sources();
+      final name = '${_fileId(1)}.flac';
+      final held = '${_fileId(1)}.$linkUploadCopyExtension';
+      final playing = phone.resolve(sourceId, name);
+      final whole = phone.receive(_phone, name);
+      await until(() => sent.isNotEmpty);
+      phone.onMessage(_phone, {...sendingMessage(name, size: 2), 'file': held});
+      expect(await playing, endsWith('/$held'));
+      File('${received.path}/$held').writeAsBytesSync([1, 2]);
+      await until(() => sent.length == 2);
+      expect(sent.last.message, {
+        'type': LinkMessageTypes.filesRequest,
+        'name': name,
+      });
+      phone.onMessage(_phone, sendingMessage(name));
+      File('${received.path}/$name').writeAsBytesSync([1, 2, 3, 4, 5, 6]);
+      expect(await whole, '${received.path}${Platform.pathSeparator}$name');
     });
 
     test('shares one request with a play of the same song', () async {

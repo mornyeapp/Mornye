@@ -314,31 +314,45 @@ internal class ParametricEqualizerDsp {
     }
 }
 
-/** Keeps the same downstream buffer for every retry of a decoder buffer. */
+/**
+ * MediaCodec lends us a read-only view until it releases or flushes the
+ * output. DefaultAudioSink can still drain a partial write at end of stream.
+ * Keep those bytes in our own reusable buffer, also used for filtered PCM.
+ */
 internal class ParametricEqualizerWrite {
     private var source: ByteBuffer? = null
-    private var useProcessed = false
-    private var processed = ByteBuffer.allocateDirect(0)
+    private var owned = ByteBuffer.allocateDirect(0)
+
+    /** Null when no filters were requested for this block, even if enabled during a retry. */
+    var filtered: Boolean? = null
+        private set
 
     fun bufferFor(input: ByteBuffer, dsp: ParametricEqualizerDsp, encoding: Int): ByteBuffer {
-        if (source === input) return if (useProcessed) processed else input
-        source = input
-        useProcessed = false
-        if (dsp.active && input.hasRemaining()) {
-            if (processed.capacity() < input.remaining()) {
-                processed = ByteBuffer.allocateDirect(input.remaining())
-            }
-            processed.clear()
-            processed.order(input.order())
-            val start = input.position()
-            if (dsp.process(input, processed, encoding)) {
-                processed.flip()
-                useProcessed = true
-            }
+        val borrowed = input.isReadOnly
+        if (source !== input) {
+            val filter = dsp.active && input.hasRemaining()
+            filtered = if (borrowed || filter) fillBuffer(input, dsp, encoding, filter) else null
+            source = input
+        }
+        return if (borrowed || filtered == true) owned else input
+    }
+
+    private fun fillBuffer(input: ByteBuffer, dsp: ParametricEqualizerDsp, encoding: Int, filter: Boolean): Boolean? {
+        if (owned.capacity() < input.remaining()) {
+            owned = ByteBuffer.allocateDirect(input.remaining())
+        }
+        owned.clear()
+        owned.order(input.order())
+        val start = input.position()
+        try {
+            val applied = if (filter) dsp.process(input, owned, encoding) else null
+            if (applied != true && input.isReadOnly) owned.put(input)
+            owned.flip()
+            return applied
+        } finally {
             // Only the bytes accepted by the real sink count as handled.
             input.position(start)
         }
-        return if (useProcessed) processed else input
     }
 
     inline fun forward(input: ByteBuffer, selected: ByteBuffer, handle: (ByteBuffer) -> Boolean): Boolean {
@@ -389,10 +403,10 @@ internal class ParametricEqualizerSink(
 
     override fun handleBuffer(buffer: ByteBuffer, presentationTimeUs: Long, encodedAccessUnitCount: Int): Boolean {
         val output = write.bufferFor(buffer, dsp, encoding)
-        if (dsp.active && buffer.hasRemaining()) {
-            val played = output !== buffer
-            if (played != playing) {
-                playing = played
+        val played = write.filtered
+        if (played != playing) {
+            playing = played
+            if (played != null) {
                 Log.i(TAG, "Parametric equalizer ${if (played) "plays" else "cannot play"} PCM encoding $encoding")
             }
         }

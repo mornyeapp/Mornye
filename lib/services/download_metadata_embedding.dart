@@ -121,6 +121,21 @@ class DownloadMetadataEmbedding {
       copyright: copyright ?? track.copyright,
       comment: comment ?? track.comment,
     );
+    // An absent key would preserve a tag already in the provider's file.
+    // Empty values explicitly clear only the optional fields the user chose.
+    for (final key in settings.excludedDownloadTags) {
+      if (const {
+        'genre',
+        'comment',
+        'composer',
+        'label',
+        'copyright',
+        'isrc',
+        'upc',
+      }.contains(key)) {
+        fields[key] = '';
+      }
+    }
     // Start artwork before fetching lyrics so both network round trips overlap.
     final coverUrl = normalizeRemoteHttpUrl(track.coverUrl);
     final cover = coverUrl == null || coverUrl.isEmpty

@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/models/track.dart';
+import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
+import 'package:mornye/providers/library_search_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/library_database.dart';
@@ -31,9 +34,18 @@ class PlaybackController extends Notifier<PlaybackState> {
   final LibraryDatabase _library;
   final HistoryDatabase _history;
   final Future<void> Function(String) _openExternal;
+  Completer<void>? _queueRequest;
+
+  void _cancelQueueRequest() {
+    _queueRequest?.complete();
+    _queueRequest = null;
+  }
 
   @override
-  PlaybackState build() => const PlaybackState();
+  PlaybackState build() {
+    ref.onDispose(_cancelQueueRequest);
+    return const PlaybackState();
+  }
 
   Future<bool> _useInternalPlayer() async {
     final mode = ref.read(settingsProvider).playerMode;
@@ -58,6 +70,7 @@ class PlaybackController extends Notifier<PlaybackState> {
     String? format,
     bool? explicit,
   }) async {
+    _cancelQueueRequest();
     if (await _useInternalPlayer()) {
       _log.d('Playing "$title" in the internal player: $path');
       await ref
@@ -82,18 +95,8 @@ class PlaybackController extends Notifier<PlaybackState> {
       return;
     }
 
-    // Another app would play the sheet's whole audio file.
-    if (isCueVirtualPath(path)) {
-      throw Exception(cueVirtualTrackRequiresSplitMessage);
-    }
     _log.d('Opening external player for "$title" by $artist: $path');
-    final recovered = Platform.isAndroid
-        ? await DownloadFileRecovery.instance.recover(
-            path,
-            settings: ref.read(settingsProvider),
-          )
-        : null;
-    await _openExternal(recovered ?? path);
+    await _openPath(path);
   }
 
   /// Plays a local-library album/list starting at [startItem], queuing the rest
@@ -145,6 +148,81 @@ class PlaybackController extends Notifier<PlaybackState> {
     );
   }
 
+  /// The selected song is already known. Its neighbours can be read after
+  /// playback starts, even if the listener has since left the search screen.
+  Future<void> playLibrarySong(
+    UnifiedLibraryItem item, {
+    required LibrarySongListRequest? list,
+    List<UnifiedLibraryItem> fallback = const [],
+  }) {
+    final song = playableFromLibrary(item);
+    if (song.source.trim().isEmpty) return Future.value();
+    if (list == null || ref.read(settingsProvider).playerMode != 'internal') {
+      return playMediaQueue([song], startIndex: 0, externalPath: song.source);
+    }
+    return playWithQueue(song, (cancelled) async {
+      if (!ref.mounted) return null;
+      var active = true;
+      unawaited(cancelled.then((_) => active = false));
+      final placed = await placeInLibrarySongList(
+        ref,
+        item,
+        list,
+        cancelled: cancelled,
+      ).catchError((Object _) => null);
+      if (!active || !ref.mounted) return null;
+      final selectedId = placed?.item.id ?? item.id;
+      final items = <PlayableMedia>[];
+      var index = -1;
+      final songs = placed?.songs;
+      final length = songs?.length ?? fallback.length;
+      for (var i = 0; i < length; i++) {
+        // A failed read leaves the display rows to convert on this isolate.
+        if (songs == null && i > 0 && i % 512 == 0) {
+          await Future<void>.delayed(Duration.zero);
+          if (!active || !ref.mounted) return null;
+        }
+        final entry = songs?[i] ?? libraryPlaybackSong(fallback[i]);
+        if (index < 0 && entry.id == selectedId) {
+          index = items.length;
+          items.add(song);
+        } else if (entry.media.source.trim().isNotEmpty) {
+          items.add(entry.media);
+        }
+      }
+      return index < 0 ? null : (items: items, index: index);
+    });
+  }
+
+  /// A remote player receives its queue in one command. Here the selected
+  /// song can start on its own while the ordered list is still loading.
+  Future<void> playWithQueue(
+    PlayableMedia song,
+    PlaybackQueueLoader load,
+  ) async {
+    _cancelQueueRequest();
+    final request = _queueRequest = Completer<void>();
+    try {
+      final player = ref.read(musicPlayerControllerProvider);
+      final handler = await player.ensureInitialized();
+      if (!ref.mounted || request.isCompleted) return;
+      if (handler == null) return await _openPath(song.source);
+      if (player.remote case final remote?) {
+        final queue = await load(request.future);
+        if (!ref.mounted || request.isCompleted || player.remote != remote) {
+          return;
+        }
+        return await remote.playAll(
+          queue?.items ?? [song],
+          initialIndex: queue?.index ?? 0,
+        );
+      }
+      await handler.playWithQueue(song, load);
+    } finally {
+      if (identical(_queueRequest, request)) _queueRequest = null;
+    }
+  }
+
   /// Plays a prebuilt media queue starting at [startIndex]. Honors player mode
   /// ([externalPath] is opened externally when the built-in player is off).
   Future<void> playMediaQueue(
@@ -152,6 +230,7 @@ class PlaybackController extends Notifier<PlaybackState> {
     required int startIndex,
     required String externalPath,
   }) async {
+    _cancelQueueRequest();
     if (await _useInternalPlayer()) {
       final items = queue.toList(growable: false);
       if (items.isEmpty) return;
@@ -160,14 +239,22 @@ class PlaybackController extends Notifier<PlaybackState> {
           .read(musicPlayerControllerProvider)
           .playAll(items, initialIndex: i);
     } else {
-      final recovered = Platform.isAndroid
-          ? await DownloadFileRecovery.instance.recover(
-              externalPath,
-              settings: ref.read(settingsProvider),
-            )
-          : null;
-      await _openExternal(recovered ?? externalPath);
+      await _openPath(externalPath);
     }
+  }
+
+  Future<void> _openPath(String path) async {
+    // Another app would play the sheet's whole audio file.
+    if (isCueVirtualPath(path)) {
+      throw Exception(cueVirtualTrackRequiresSplitMessage);
+    }
+    final recovered = Platform.isAndroid
+        ? await DownloadFileRecovery.instance.recover(
+            path,
+            settings: ref.read(settingsProvider),
+          )
+        : null;
+    await _openExternal(recovered ?? path);
   }
 
   /// [startPath] is a file already found for the start track; it plays even
@@ -178,6 +265,7 @@ class PlaybackController extends Notifier<PlaybackState> {
     String? startPath,
   }) async {
     if (tracks.isEmpty) return;
+    _cancelQueueRequest();
 
     final safeStart = startIndex.clamp(0, tracks.length - 1);
     if (ref.read(settingsProvider).playerMode != 'internal') {

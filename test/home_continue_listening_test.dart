@@ -23,6 +23,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'support/album_cover.dart';
 import 'support/fixed_settings.dart';
 
 const _cover = 'network://nas/Album/cover.jpg';
@@ -360,6 +361,35 @@ void main() {
     await _settle(tester);
     expect(find.text('Change shortcut'), findsOneWidget);
     expect(find.text('Reset shortcuts'), findsOneWidget);
+  });
+
+  testWidgets('opening a new release keeps the Home artwork', (tester) async {
+    await checkOpeningCover(
+      tester,
+      cacheWidth: 128,
+      open: (cover) async {
+        await _open(
+          tester,
+          desktop: false,
+          width: 400,
+          saved: false,
+          releases: [
+            WeeklyRelease(
+              id: 'release-1',
+              name: 'Example release',
+              artist: 'Example artist',
+              providerId: 'example',
+              coverUrl: cover,
+              date: DateTime(2026, 10, 2),
+            ),
+          ],
+        );
+        await _settle(tester);
+        await tester.ensureVisible(find.text('Example release'));
+        await tester.pump();
+        await tester.tap(find.text('Example release'));
+      },
+    );
   });
 
   testWidgets('new releases show as a shelf that opens the full list', (

@@ -285,11 +285,11 @@ class LinkClientController extends Notifier<LinkClientState> {
       onError: (Object error) =>
           _log.w('Watching local network failed: $error'),
     );
-    ref.listen(
-      linkKeepConnectedProvider,
-      (_, keep) => _updateConnected(() => _keepConnected = keep),
-      fireImmediately: true,
-    );
+    ref.listen(linkKeepConnectedProvider, (_, keep) {
+      // The same transfers and playback keep the session on its route.
+      _session?.holdRoute(keep);
+      _updateConnected(() => _keepConnected = keep);
+    }, fireImmediately: true);
     ref.listen(linkPhoneOptionsProvider, (previous, next) {
       if (!next.loaded ||
           previous?.loaded != true ||
@@ -420,6 +420,8 @@ class LinkClientController extends Notifier<LinkClientState> {
     await previous?.dispose();
     unawaited(_syncBackgroundConnection());
     if (next != null) {
+      next.networkChanged(localNetwork: state.localNetworkAvailable);
+      next.holdRoute(_keepConnected);
       if (!_connected) next.pause();
       next.start();
     }
@@ -543,7 +545,7 @@ class LinkClientController extends Notifier<LinkClientState> {
       unawaited(_syncBackgroundConnection(force: true));
       // Control Centre and permission dialogs can change the network without
       // ever putting the app into the paused lifecycle state.
-      unawaited(_refreshNetworkConnection());
+      unawaited(_refreshNetworkConnection(resumed: true));
     } else {
       _updateDiscovery();
     }
@@ -749,16 +751,38 @@ class LinkClientController extends Notifier<LinkClientState> {
 
   /// Rechecks Wi-Fi for the page's warning.
   Future<void> refreshLocalNetwork() async {
-    if (_disposed) return;
-    final available = await _environment.onLocalNetwork();
-    if (_disposed || available == state.localNetworkAvailable) return;
-    state = state.copyWith(localNetworkAvailable: available);
-    _updateDiscovery();
+    await _refreshLocalNetwork();
   }
 
-  Future<void> _refreshNetworkConnection() async {
-    await refreshLocalNetwork();
+  /// Rechecks Wi-Fi; tells the session when it came or went. Returns
+  /// whether it did.
+  Future<bool> _refreshLocalNetwork() async {
+    if (_disposed) return false;
+    final available = await _environment.onLocalNetwork();
+    if (_disposed || available == state.localNetworkAvailable) return false;
+    state = state.copyWith(localNetworkAvailable: available);
+    _session?.networkChanged(localNetwork: available);
+    _updateDiscovery();
+    return true;
+  }
+
+  /// [resumed]: the app came back to the foreground, which by itself is no
+  /// network change; the session's own resume already started a connect.
+  Future<void> _refreshNetworkConnection({bool resumed = false}) async {
+    final told = await _refreshLocalNetwork();
     if (_disposed) return;
+    // Before discovery: the session reconnects at once, over the public
+    // origin when the LAN cannot answer, and back to the LAN at home. A
+    // move between two Wi-Fi networks changes no availability, so it is
+    // told here.
+    if (!told && !resumed) {
+      _session?.networkChanged(localNetwork: state.localNetworkAvailable);
+    } else if (!told &&
+        _connected &&
+        state.connection != LinkConnectionState.connected) {
+      // Skips the rest of a backoff; a connect in progress is left alone.
+      _session?.reconnectNow();
+    }
     _networkDiscovery?.cancel();
     _networkDiscovery = null;
     if (_connected && state.localNetworkAvailable && _session != null) {
@@ -770,12 +794,6 @@ class LinkClientController extends Notifier<LinkClientState> {
       });
     }
     await _restartDiscovery();
-    if (!_disposed &&
-        _connected &&
-        state.localNetworkAvailable &&
-        state.connection != LinkConnectionState.connected) {
-      _session?.reconnectNow();
-    }
   }
 
   Future<void> _restartDiscovery() async {
@@ -921,14 +939,19 @@ class LinkClientController extends Notifier<LinkClientState> {
       final name = result.name.isNotEmpty
           ? result.name
           : Uri.parse(target.address).host;
+      final id = existing?.connectionId ?? NetworkStorageService.newId();
+      // Pairing again keeps the streaming quality chosen for this computer.
+      final saved = existing == null ? null : await _library.connection(id);
       final connection = NetworkConnection(
-        id: existing?.connectionId ?? NetworkStorageService.newId(),
+        id: id,
         name: name,
         protocol: NetworkProtocol.subsonic,
         address: target.address,
         subsonicAuth: SubsonicAuth.apiKey,
         apiKey: result.apiKey,
         trustedCertificateSha256: result.fingerprint,
+        streamWifiKbps: saved?.streamWifiKbps ?? 0,
+        streamMobileKbps: saved?.streamMobileKbps ?? 0,
       );
       await _library.saveConnection(connection);
       final record = LinkServerRecord(

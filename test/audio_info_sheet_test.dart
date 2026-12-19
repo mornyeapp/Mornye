@@ -9,6 +9,7 @@ import 'package:mornye/controllers/player_metadata_controller.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/equalizer_settings.dart';
 import 'package:mornye/services/audio_route_info.dart';
+import 'package:mornye/services/linux_audio_route.dart';
 import 'package:mornye/services/music_playback_deck.dart';
 import 'package:mornye/services/playback_deck.dart';
 import 'package:mornye/services/playback_equalizer.dart';
@@ -53,6 +54,28 @@ void main() {
     expect(info.spatialAvailable, isFalse);
     expect(info.stream, isNull);
   });
+
+  test(
+    'Linux selects the sink carrying this process and ignores other clients',
+    () {
+      final sinks = [
+        {'index': 2, 'description': 'Speakers'},
+        {'index': 5, 'description': 'Headphones'},
+      ];
+      final inputs = [
+        {
+          'sink': 2,
+          'properties': {'application.process.id': '90'},
+        },
+        {
+          'sink': 5,
+          'properties': {'application.process.id': '40'},
+        },
+      ];
+      expect(linuxPlaybackSink(inputs, sinks, 40), 'Headphones');
+      expect(linuxPlaybackSink(inputs, sinks, 77), isNull);
+    },
+  );
 
   test('exclusive access alone does not verify unchanged samples', () {
     expect(
@@ -388,6 +411,11 @@ void main() {
     expect(reads, initialReads + 1);
     expect(find.text('Bluetooth codec format'), findsNothing);
     expect(find.text('Phone speaker · Example phone'), findsOneWidget);
+    bluetooth = true;
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pump();
+    expect(find.text('Bluetooth · Example earbuds'), findsOneWidget);
+    expect(find.text('Phone speaker · Example phone'), findsNothing);
   });
 
   testWidgets('Android defaults do not claim DAC resampling', (tester) async {

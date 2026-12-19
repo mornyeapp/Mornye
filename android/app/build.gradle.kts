@@ -49,7 +49,9 @@ val rustAndroidAbis = providers.environmentVariable("MORNYE_RUST_ANDROID_ABIS")
     .get()
     .split(",")
 val supportedRustAndroidAbis = setOf("arm64-v8a", "armeabi-v7a")
-val discordSdkEnabled = providers.environmentVariable("MORNYE_DISCORD_SDK").orElse("1").get() != "0"
+val discordSdk = file("../../third_party/mornye_discord/sdk/discord_partner_sdk.aar")
+val discordSdkEnabled = providers.environmentVariable("MORNYE_DISCORD_SDK").orElse("1").get() != "0" &&
+    discordSdk.isFile
 require(rustAndroidAbis.size == rustAndroidAbis.toSet().size) {
     "MORNYE_RUST_ANDROID_ABIS must not contain duplicate ABIs"
 }
@@ -119,8 +121,12 @@ android {
         java.srcDir(dolbyDecoderDir.get().dir("java").asFile)
         jniLibs.srcDir(dolbyDecoderDir.get().dir("jni").asFile)
         java.srcDir("src/rust/kotlin")
+        java.srcDir(if (discordSdkEnabled) "src/discord/kotlin" else "src/noDiscord/kotlin")
         java.srcDir(rustBackendDir.resolve("target/bindings/kotlin"))
         jniLibs.srcDir(rustBackendDir.resolve("target/android/jniLibs"))
+    }
+    if (discordSdkEnabled) {
+        sourceSets.getByName("androidTest").java.srcDir("src/discordAndroidTest/kotlin")
     }
 
     compileOptions {
@@ -261,9 +267,8 @@ flutter {
 }
 
 dependencies {
-    compileOnly("org.checkerframework:checker-qual:4.4.0")
-    val discordSdk = file("../../third_party/mornye_discord/sdk/discord_partner_sdk.aar")
-    if (discordSdkEnabled && discordSdk.exists()) {
+    compileOnly("org.checkerframework:checker-qual:4.5.0")
+    if (discordSdkEnabled) {
         implementation(files(discordSdk))
     }
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
@@ -278,10 +283,10 @@ dependencies {
     implementation("androidx.media3:media3-exoplayer:${rootProject.extra["media3Version"]}")
     // NativeDownloadFinalizer imports FFmpegKit APIs directly. The Flutter
     // plugin owns the runtime AAR; compileOnly avoids packaging it twice here.
-    compileOnly("com.antonkarpenko:ffmpeg-kit-audio:2.3.0")
+    compileOnly("com.antonkarpenko:ffmpeg-kit-audio:3.0.0")
 
     testImplementation("junit:junit:4.13.2")
-    testImplementation("org.json:json:20260814")
+    testImplementation("org.json:json:20261213")
     // Keep Flutter integration_test's older runner aligned with native tests.
     debugImplementation("androidx.test:runner:1.7.0")
     debugImplementation("androidx.test.ext:junit:1.3.0")

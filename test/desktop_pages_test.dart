@@ -24,6 +24,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
+import 'package:mornye/widgets/cover_viewer.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_downloads_button.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
@@ -204,6 +205,76 @@ void main() {
         );
         semantics.dispose();
         expect(list, findsOneWidget);
+        expect(tester.takeException(), isNull);
+      });
+
+      testWidgets('opens on the first category, with support beside About', (
+        tester,
+      ) async {
+        final semantics = tester.ensureSemantics();
+        // Tall enough to build every category.
+        tester.view.physicalSize = const Size(1400, 2400);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          app(
+            mornye: mornye,
+            home: Scaffold(
+              body: SettingsTab(
+                remoteConfigService: AppRemoteConfigService(
+                  client: MockClient(
+                    (_) async => http.Response(
+                      '{"donate":{"monthly_goal":{"enabled":true,'
+                      '"active":true,"progress_ratio":0.09,'
+                      '"progress_percent":9,"display":{"percentage":true}}}}',
+                      200,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final list = find.byKey(const ValueKey('settings-category-list'));
+        final categories = [
+          for (final element
+              in find
+                  .descendant(
+                    of: list,
+                    matching: find.byWidgetPredicate((widget) {
+                      final key = widget.key;
+                      return key is ValueKey<String> &&
+                          key.value.startsWith('settings-category:');
+                    }),
+                  )
+                  .evaluate())
+            (element.widget.key! as ValueKey<String>).value,
+        ];
+        expect(categories.sublist(0, 2), [
+          'settings-category:profile',
+          'settings-category:Appearance',
+        ]);
+        expect(categories.sublist(categories.length - 2), [
+          'settings-category:Support Development',
+          'settings-category:About',
+        ]);
+        expect(
+          tester.getSemantics(
+            find.descendant(
+              of: find.byKey(const ValueKey('settings-category:Appearance')),
+              matching: find.byType(InkWell),
+            ),
+          ),
+          isSemantics(isSelected: true),
+        );
+        // The goal and its percentage belong to the Donate page.
+        expect(
+          find.descendant(of: list, matching: find.text('9%')),
+          findsNothing,
+        );
+        semantics.dispose();
         expect(tester.takeException(), isNull);
       });
 
@@ -532,6 +603,40 @@ void main() {
           await tester.pumpAndSettle();
           expect(find.text('Next song'), findsWidgets);
           expect(find.text(l10n.mornyeGetInfo), findsNothing);
+          expect(tester.takeException(), isNull);
+        });
+
+        testWidgets('the Now Playing menu opens the cover viewer', (
+          tester,
+        ) async {
+          final items = StreamController<MediaItem?>();
+          addTearDown(items.close);
+          await pumpShell(
+            tester,
+            1400,
+            nowPlaying: const DesktopNowPlaying(),
+            items: items.stream,
+          );
+          items.add(_track.copyWith(artUri: Uri.file('/no/such/cover.jpg')));
+          desktopNowPlayingOpen.value = true;
+          await tester.pumpAndSettle();
+          final now = tester.element(find.byType(DesktopNowPlaying));
+          await tester.tap(
+            findByTooltip(MaterialLocalizations.of(now).moreButtonTooltip),
+          );
+          await tester.pumpAndSettle();
+          await tester.tap(find.text(AppLocalizations.of(now).coverViewerOpen));
+          // The menu leaves, then the cover decodes for at most 250 ms.
+          for (var frame = 0; frame < 20; frame++) {
+            await tester.pump(const Duration(milliseconds: 50));
+          }
+          await tester.pumpAndSettle();
+          expect(find.byType(CoverViewer), findsOneWidget);
+          // Escape closes the viewer and leaves Now Playing open.
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          expect(find.byType(CoverViewer), findsNothing);
+          expect(find.byType(DesktopNowPlaying), findsOneWidget);
           expect(tester.takeException(), isNull);
         });
       }

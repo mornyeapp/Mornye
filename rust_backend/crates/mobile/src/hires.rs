@@ -27,6 +27,8 @@ impl From<String> for HiResCheckError {
 /// integrity, real bit depth and any trace of a lossy source.
 /// With `verify_replacement_path`, bypasses sampled analysis and compares the
 /// entire decoded PCM stream, returning only `replacement_equivalent`.
+/// With `verify_flac_audio`, only a complete FLAC decode can set
+/// `flac_audio_valid` for duplicate cleanup.
 #[cfg_attr(feature = "uniffi", uniffi::export)]
 pub fn check_hires_authenticity(
     path: String,
@@ -41,6 +43,11 @@ pub fn check_hires_authenticity(
         serde_json::from_str(&options_json)
             .map_err(|error| format!("invalid hi-res check options: {error}"))?
     };
+    if request.get("verify_flac_audio").and_then(|v| v.as_bool()) == Some(true) {
+        let valid = hires::verify_flac_audio(open_audio_file(&path)?, &check)
+            .map_err(|error| error.to_string())?;
+        return Ok(serde_json::json!({"flac_audio_valid": valid}).to_string());
+    }
     if let Some(replacement_path) = request.get("verify_replacement_path") {
         let replacement_path = replacement_path
             .as_str()
@@ -141,6 +148,19 @@ mod tests {
             .is_err()
         );
         let _ = std::fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn duplicate_verification_never_accepts_a_partial_flac_header() {
+        let path = std::env::temp_dir().join(format!("duplicate-{}.flac", std::process::id()));
+        std::fs::write(&path, b"fLaC").expect("write");
+        let result = check_hires_authenticity(
+            path.to_string_lossy().into_owned(),
+            r#"{"verify_flac_audio":true}"#.into(),
+            None,
+        );
+        let _ = std::fs::remove_file(path);
+        assert!(result.is_err());
     }
 
     #[test]
