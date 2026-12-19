@@ -56,10 +56,20 @@ class _PlaylistReorderPageState extends ConsumerState<PlaylistReorderPage> {
             itemCount: _entries.length,
             itemBuilder: (context, index) {
               final entry = _entries[index];
+              final row = _ReorderTrackRow(entry: entry, index: index);
               return ReorderableDelayedDragStartListener(
                 key: ValueKey(entry.key),
                 index: index,
-                child: _ReorderTrackRow(entry: entry, index: index),
+                // The rows take the playlist page's own style at each size:
+                // a connected list where that page draws one.
+                child:
+                    collectionTrackCardStyle(context) == TrackCardStyle.filled
+                    ? TrackCardSegment.at(
+                        index: index,
+                        count: _entries.length,
+                        child: row,
+                      )
+                    : row,
               );
             },
             onReorderItem: (oldIndex, newIndex) {
@@ -112,7 +122,7 @@ class _ReorderTrackRow extends StatelessWidget {
     final size = context.tokens.coverCompact;
     final coverUrl = track.coverUrl;
     return TrackCard(
-      style: TrackCardStyle.flat,
+      style: collectionTrackCardStyle(context),
       leadingArtwork: true,
       leading: ClipRRect(
         borderRadius: context.tokens.borderRadiusThumb,
