@@ -15,24 +15,25 @@ import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
-export 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+export 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialRefreshedLayout, materialWideLayout;
 
 /// How a [TrackCard] paints its container.
 enum TrackCardStyle {
   /// Filled card surface: the Library, the download queue, history, and the
-  /// song lists of a Material phone or computer.
+  /// song lists of the Material style.
   filled,
 
-  /// Transparent container: Mornye song lists, a Material tablet's lists,
-  /// and rows inside a surface that is already filled.
+  /// Transparent container: Mornye song lists and rows inside a surface
+  /// that is already filled.
   flat,
 }
 
 /// The style of a song row under a collection's header (album, playlist,
-/// mix): filled on a Material phone or computer, where a [TrackCardSegment]
-/// joins the rows as in the Library, and flat elsewhere.
+/// mix): filled in the Material style at any size, where a
+/// [TrackCardSegment] joins the rows as in the Library, and flat elsewhere.
 TrackCardStyle collectionTrackCardStyle(BuildContext context) =>
-    !context.isMornye && (isDesktopPlatform || materialPhoneLayout(context))
+    materialRefreshedLayout(context)
     ? TrackCardStyle.filled
     : TrackCardStyle.flat;
 
