@@ -445,104 +445,6 @@ class _LibraryHeroCard extends StatelessWidget {
     );
   }
 
-  /// A Material phone: the count on the quiet group fill, without the
-  /// decorated card, its tinted icon tile or the filled scanning badge.
-  Widget _buildPhone(
-    BuildContext context, {
-    required int displayCount,
-    required bool indeterminate,
-  }) {
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
-    final note = theme.textTheme.bodySmall?.copyWith(
-      color: colorScheme.onSurfaceVariant,
-    );
-    final file = scanCurrentFile?.trim() ?? '';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: settingsGroupColor(context),
-          borderRadius: context.tokens.borderRadiusCard,
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                alignment: AlignmentDirectional.centerStart,
-                child: Text(
-                  displayCount.toString(),
-                  style: theme.textTheme.displaySmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: colorScheme.onSurface,
-                    height: 1.0,
-                  ),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                isScanning
-                    ? context.l10n.libraryFilesUnit(scannedFiles)
-                    : context.l10n.libraryTracksUnit(displayCount),
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              if (!isScanning && excludedDownloadedCount > 0) ...[
-                const SizedBox(height: 4),
-                Text(
-                  context.l10n.libraryDownloadsHistoryExcluded(
-                    excludedDownloadedCount,
-                  ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: note,
-                ),
-              ],
-              const SizedBox(height: 12),
-              if (isScanning) ...[
-                AppProgressIndicator.linear(
-                  value: indeterminate
-                      ? null
-                      : scanTotalFiles > 0
-                      ? scanProgress / 100
-                      : 0,
-                  borderRadius: BorderRadius.circular(4),
-                ),
-                const SizedBox(height: 8),
-                // The badge said Paused; the line keeps saying it.
-                Text(
-                  scanIsPaused && !scanIsFinalizing && scanTotalFiles > 0
-                      ? '${context.l10n.libraryScanPaused} · '
-                            '${_scanStatus(context)}'
-                      : _scanStatus(context),
-                  style: note,
-                ),
-                if (!scanIsFinalizing && file.isNotEmpty) ...[
-                  const SizedBox(height: 2),
-                  Text(
-                    file,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: note,
-                  ),
-                ],
-              ] else
-                Text(
-                  context.l10n.libraryLastScanned(_formatLastScanned(context)),
-                  style: note,
-                ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -578,13 +480,6 @@ class _LibraryHeroCard extends StatelessWidget {
           displayCount: displayCount,
           indeterminate: showIndeterminateProgress,
         ),
-      );
-    }
-    if (materialPhoneLayout(context)) {
-      return _buildPhone(
-        context,
-        displayCount: displayCount,
-        indeterminate: showIndeterminateProgress,
       );
     }
 
