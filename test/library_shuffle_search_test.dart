@@ -412,11 +412,15 @@ void main() {
     tester.view.physicalSize = const Size(393, 851);
     await settle(tester, 10);
     final l10n = l10nOf(tester);
-    final label = find.text(l10n.libraryFilterTitle).hitTestable();
+    // On a phone Filters is an icon segment of the tool group.
     await tester.tap(
-      label.evaluate().isEmpty
-          ? findByTooltip(l10n.libraryFilterTitle).hitTestable().first
-          : label.first,
+      find
+          .byWidgetPredicate(
+            (widget) =>
+                widget is M3EButton &&
+                widget.tooltip == l10n.libraryFilterTitle,
+          )
+          .hitTestable(),
     );
     await settle(tester, 10);
     final apply = find.text(l10n.libraryFilterApply);
