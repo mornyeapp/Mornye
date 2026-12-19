@@ -10,9 +10,15 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/error_card.dart' show StateBadge;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/player_underlay.dart';
+import 'package:mornye/widgets/prompt_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+
+// Every dialog caller can reach the prompt sheet and its progress block.
+export 'package:mornye/widgets/prompt_sheet.dart';
 
 /// Dialog presentation follows the selected design, including on Android.
 Future<T?> showAppDialog<T>({
@@ -322,6 +328,7 @@ class AppAlertDialog extends StatelessWidget {
         ],
       );
     }
+    if (materialPhoneLayout(context)) return _phone(context);
     if (!context.isMornye) {
       return AlertDialog(
         // M3 basic dialogs are 280 to 560dp wide; without a cap, a long
@@ -414,6 +421,115 @@ class AppAlertDialog extends StatelessWidget {
       ),
     );
   }
+
+  /// A Material phone prompt: the round badge, a start-aligned title, one
+  /// sentence and full-width actions stacked at the foot.
+  Widget _phone(BuildContext context) {
+    final tokens = context.tokens;
+    final badge = icon == null ? null : _badge(context, icon!);
+    final title = this.title;
+    final edge = tokens.gapXl;
+    return AlertDialog(
+      constraints: BoxConstraints(
+        minWidth: 280,
+        maxWidth: AppDialogSize.compact.width,
+      ),
+      insetPadding: EdgeInsets.all(edge),
+      backgroundColor: backgroundColor,
+      shape: shape,
+      titlePadding: EdgeInsets.fromLTRB(edge, edge, edge, 0),
+      title: title == null && badge == null
+          ? null
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ?badge,
+                if (badge != null && title != null)
+                  SizedBox(height: tokens.gapLg),
+                ?title,
+              ],
+            ),
+      titleTextStyle: promptTitleStyle(context),
+      contentPadding: EdgeInsets.fromLTRB(
+        edge,
+        title == null && badge == null ? edge : tokens.gapSm,
+        edge,
+        0,
+      ),
+      contentTextStyle: promptMessageStyle(context),
+      content: content,
+      actionsPadding: EdgeInsets.fromLTRB(edge, edge, edge, tokens.gapLg),
+      actions: actions.isEmpty
+          ? null
+          : [AppDialogActionStack(actions: actions)],
+    );
+  }
+
+  /// The caller's icon in the state badge; an icon drawn in the error colour
+  /// gives the badge its failure tint.
+  static Widget _badge(BuildContext context, Widget icon) {
+    final error = Theme.of(context).colorScheme.error;
+    final (glyph, color) = switch (icon) {
+      AppIcon(:final icon, :final color) => (icon, color),
+      Icon(:final icon, :final color) => (icon, color),
+      _ => (null, null),
+    };
+    if (glyph == null) return icon;
+    return StateBadge(icon: glyph, failure: color == error);
+  }
+}
+
+/// Stacks a phone prompt's actions at full width: the emphasized action on
+/// top, the quiet safe one at the bottom where the thumb rests.
+class AppDialogActionStack extends StatelessWidget {
+  const AppDialogActionStack({super.key, required this.actions});
+
+  final List<Widget> actions;
+
+  static int _weight(Widget action, ColorScheme scheme) => switch (action) {
+    AppDialogAction(:final filled, :final outlined) =>
+      action._dangerous(scheme)
+          ? (filled ? 3 : (outlined ? 2 : 1))
+          : (filled ? 4 : (outlined ? 2 : 0)),
+    ExpressiveButton(:final text, :final outlined, :final tonal) =>
+      text ? 0 : (outlined || tonal ? 2 : 4),
+    _ => 0,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    // Material lists the confirming action last; the stack reads it first.
+    final ordered = [...actions.reversed.indexed]
+      ..sort((a, b) {
+        final byWeight = _weight(b.$2, scheme) - _weight(a.$2, scheme);
+        return byWeight != 0 ? byWeight : a.$1 - b.$1;
+      });
+    return _PromptActionScope(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, (_, action)) in ordered.indexed) ...[
+            if (i > 0) SizedBox(height: context.tokens.gapSm),
+            action,
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// Marks the actions of an [AppDialogActionStack], which an [AppDialogAction]
+/// answers with a full-width button.
+class _PromptActionScope extends InheritedWidget {
+  const _PromptActionScope({required super.child});
+
+  static bool within(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_PromptActionScope>() != null;
+
+  @override
+  bool updateShouldNotify(_PromptActionScope oldWidget) => false;
 }
 
 /// Maps a phone-style action onto a computer push button: a filled button
@@ -470,8 +586,70 @@ class AppDialogAction extends StatelessWidget {
   final bool outlined;
   final ButtonStyle? style;
 
+  /// Flagged destructive, or painted in the error colour by its caller.
+  bool _dangerous(ColorScheme scheme) {
+    final style = this.style;
+    return isDestructive ||
+        style?.backgroundColor?.resolve(const {}) == scheme.error ||
+        style?.foregroundColor?.resolve(const {}) == scheme.error;
+  }
+
+  /// A full-width button of a phone prompt. A destructive action keeps its
+  /// weight: an error label on the faint red tint of a failure badge, never
+  /// a saturated red fill.
+  Widget _prompt(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final size = WidgetStatePropertyAll(Size.fromHeight(filled ? 52 : 48));
+    final label = WidgetStatePropertyAll(
+      theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+    );
+    final quietOutline = outlined && !filled;
+    if (_dangerous(scheme)) {
+      return ExpressiveButton(
+        onPressed: onPressed,
+        tonal: filled,
+        outlined: quietOutline,
+        text: !filled && !outlined,
+        style: ButtonStyle(
+          minimumSize: size,
+          textStyle: label,
+          foregroundColor: WidgetStateProperty.resolveWith(
+            (states) => states.contains(WidgetState.disabled)
+                ? scheme.onSurface.withValues(alpha: 0.38)
+                : scheme.error,
+          ),
+          backgroundColor: filled
+              ? WidgetStateProperty.resolveWith(
+                  (states) => states.contains(WidgetState.disabled)
+                      ? scheme.onSurface.withValues(alpha: 0.12)
+                      : promptDangerFill(scheme),
+                )
+              : null,
+          side: quietOutline
+              ? WidgetStatePropertyAll(BorderSide(color: scheme.outlineVariant))
+              : null,
+        ),
+        child: child,
+      );
+    }
+    return ExpressiveButton(
+      onPressed: onPressed,
+      outlined: quietOutline,
+      text: !filled && !outlined,
+      style: (style ?? const ButtonStyle()).copyWith(
+        minimumSize: size,
+        textStyle: label,
+      ),
+      child: child,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!context.isMornye && _PromptActionScope.within(context)) {
+      return _prompt(context);
+    }
     if (_DesktopAlertAction.within(context)) {
       // Order stays as passed; a destructive action is never the accent.
       return DesktopPushButton(
