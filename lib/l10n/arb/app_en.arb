@@ -4136,6 +4136,14 @@
   "@appearanceFontSample": {
     "description": "A few letters shown large in the app's current font, as a sample of it"
   },
+  "optionsAutoUpdateExtensionsShort": "In the background, while nothing is downloading",
+  "@optionsAutoUpdateExtensionsShort": {
+    "description": "One line under Update extensions automatically on a phone"
+  },
+  "appSettingsUpdates": "Updates",
+  "@appSettingsUpdates": {
+    "description": "Section label over the app and extension update options on a phone"
+  },
   "appearanceInterfaceSizeDescription": "Makes everything in the app smaller or larger. Smaller sizes also make buttons smaller to tap.",
   "@appearanceInterfaceSizeDescription": {
     "description": "Explanation under the Interface size slider"
