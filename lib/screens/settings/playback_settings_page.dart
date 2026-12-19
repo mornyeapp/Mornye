@@ -55,7 +55,6 @@ import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_page_intro.dart';
 import 'package:mornye/widgets/settings_percent_slider.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
@@ -588,12 +587,6 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     final slivers = section == null
         ? _landingSlivers()
         : [
-            SliverToBoxAdapter(
-              child: SettingsPageIntro(
-                icon: _sectionIcon(section),
-                text: _sectionIntro(section),
-              ),
-            ),
             if (settings.usesBuiltInPlayer)
               ..._sectionSlivers(section)
             else
@@ -667,19 +660,6 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     };
   }
 
-  String _sectionIntro(PlaybackSettingsSection section) {
-    final l10n = context.l10n;
-    return switch (section) {
-      PlaybackSettingsSection.volume => l10n.playbackVolumeIntro,
-      PlaybackSettingsSection.songChanges => l10n.playbackSongChangesIntro,
-      PlaybackSettingsSection.upNext => l10n.playbackUpNextIntro,
-      PlaybackSettingsSection.playerScreen => l10n.playbackPlayerScreenIntro,
-      PlaybackSettingsSection.controls => l10n.playbackControlsIntro,
-      PlaybackSettingsSection.accounts => l10n.playbackAccountsIntro,
-      PlaybackSettingsSection.output => l10n.playbackOutputIntro,
-    };
-  }
-
   void _openSection(PlaybackSettingsSection section) => pushPage<void>(
     context,
     (_) => MornyeSettingsTheme(child: PlaybackSettingsPage(section: section)),
@@ -695,12 +675,6 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           onTap: () => _openSection(section),
         );
     return [
-      SliverToBoxAdapter(
-        child: SettingsPageIntro(
-          icon: Icons.graphic_eq_rounded,
-          text: l10n.playbackIntro,
-        ),
-      ),
       if (settings.usesBuiltInPlayer) ...[
         SliverToBoxAdapter(
           child: SettingsGroup(

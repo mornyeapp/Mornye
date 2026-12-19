@@ -11,7 +11,6 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_page_intro.dart';
 
 import 'support/page_back.dart';
 
@@ -46,11 +45,6 @@ Future<void> _pump(
 Future<void> _expectLanded(WidgetTester tester, String label) async {
   final l10n = lookupAppLocalizations(const Locale('en'));
   final section = playbackSectionFor(l10n, label);
-  expect(
-    find.byType(SettingsPageIntro, skipOffstage: false),
-    findsOneWidget,
-    reason: 'every phone page starts with its intro',
-  );
   // A moved row opens its own part; the rest stay on the landing.
   expect(
     find.text(l10n.libraryPlayback, skipOffstage: false),
@@ -104,17 +98,20 @@ void main() {
     tester,
   ) async {
     await _pump(tester, const PlaybackSettingsPage());
-    expect(find.text(l10n.playbackIntro), findsOneWidget);
-    for (final (title, intro) in [
-      (l10n.nowPlayingVolume, l10n.playbackVolumeIntro),
-      (l10n.sectionAudioOutput, l10n.playbackOutputIntro),
-      (l10n.playbackSongChanges, l10n.playbackSongChangesIntro),
-      (l10n.nowPlayingUpNext, l10n.playbackUpNextIntro),
-      (l10n.playbackControls, l10n.playbackControlsIntro),
-      (l10n.playbackPlayerScreen, l10n.playbackPlayerScreenIntro),
-      (l10n.playbackAccounts, l10n.playbackAccountsIntro),
+    for (final (title, section) in [
+      (l10n.nowPlayingVolume, PlaybackSettingsSection.volume),
+      (l10n.sectionAudioOutput, PlaybackSettingsSection.output),
+      (l10n.playbackSongChanges, PlaybackSettingsSection.songChanges),
+      (l10n.nowPlayingUpNext, PlaybackSettingsSection.upNext),
+      (l10n.playbackControls, PlaybackSettingsSection.controls),
+      (l10n.playbackPlayerScreen, PlaybackSettingsSection.playerScreen),
+      (l10n.playbackAccounts, PlaybackSettingsSection.accounts),
     ]) {
       final row = find.widgetWithText(SettingsCategoryRow, title);
+      final page = find.byWidgetPredicate(
+        (widget) => widget is PlaybackSettingsPage && widget.section == section,
+        skipOffstage: false,
+      );
       await tester.scrollUntilVisible(
         row,
         200,
@@ -122,10 +119,10 @@ void main() {
       );
       await tester.tap(row);
       await tester.pumpAndSettle();
-      expect(find.text(intro), findsOneWidget, reason: title);
+      expect(page, findsOneWidget, reason: title);
       await pageBack(tester);
       await tester.pumpAndSettle();
-      expect(find.text(intro, skipOffstage: false), findsNothing);
+      expect(page, findsNothing, reason: title);
       expect(row, findsOneWidget, reason: title);
     }
   });
@@ -148,7 +145,6 @@ void main() {
   ) async {
     await _pump(tester, const PlaybackSettingsPage(), mornye: true);
     expect(find.byType(SettingsCategoryRow), findsNothing);
-    expect(find.byType(SettingsPageIntro), findsNothing);
     expect(find.text(l10n.settingsAdvanced), findsNothing);
     // Rows from what a Material phone splits into separate pages.
     for (final title in [

@@ -1,11 +1,9 @@
-import 'package:flutter/rendering.dart' show SemanticsNode;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_page_intro.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 
@@ -146,27 +144,6 @@ void main() {
       ),
     );
     expect(find.text('Rare option'), findsNothing);
-  });
-
-  testWidgets('the intro reads its sentence only', (tester) async {
-    final semantics = tester.ensureSemantics();
-    await _pump(
-      tester,
-      const SettingsPageIntro(icon: Icons.tune, text: 'What this page is for.'),
-    );
-    // The badge adds nothing: the sentence is the only label.
-    final labels = <String>[];
-    void visit(SemanticsNode node) {
-      if (node.label.isNotEmpty) labels.add(node.label);
-      node.visitChildren((child) {
-        visit(child);
-        return true;
-      });
-    }
-
-    visit(tester.getSemantics(find.byType(SettingsPageIntro)));
-    expect(labels, ['What this page is for.']);
-    semantics.dispose();
   });
 
   testWidgets('a category row is one labelled button of 48 dp or more', (

@@ -16824,10 +16824,6 @@
   "@settingsLogsHint": {
     "description": "One plain line under Logs on the phone Settings list"
   },
-  "playbackIntro": "Choose how your music sounds and what happens from one song to the next.",
-  "@playbackIntro": {
-    "description": "One sentence at the top of the Playback settings page on phones"
-  },
   "equalizerHint": "Boost or soften bass, treble and more",
   "@equalizerHint": {
     "description": "One plain line under Equalizer on the phone Playback page"
@@ -16835,10 +16831,6 @@
   "playbackVolumeHint": "Even out loudness and protect your hearing",
   "@playbackVolumeHint": {
     "description": "One plain line under Volume on the phone Playback page"
-  },
-  "playbackVolumeIntro": "Keep songs at a similar loudness, and be asked before the volume gets too high.",
-  "@playbackVolumeIntro": {
-    "description": "One sentence at the top of the Volume settings page on phones"
   },
   "playbackSongChanges": "Between songs",
   "@playbackSongChanges": {
@@ -16848,17 +16840,9 @@
   "@playbackSongChangesHint": {
     "description": "One plain line under Between songs on the phone Playback page"
   },
-  "playbackSongChangesIntro": "Choose what happens as one song ends and the next begins.",
-  "@playbackSongChangesIntro": {
-    "description": "One sentence at the top of the Between songs settings page on phones"
-  },
   "playbackUpNextHint": "Autoplay and how the queue behaves",
   "@playbackUpNextHint": {
     "description": "One plain line under Up next on the phone Playback page"
-  },
-  "playbackUpNextIntro": "Decide what plays when your queue runs out, and how the queue behaves.",
-  "@playbackUpNextIntro": {
-    "description": "One sentence at the top of the Up next settings page on phones"
   },
   "playbackPlayerScreen": "Player screen",
   "@playbackPlayerScreen": {
@@ -16868,10 +16852,6 @@
   "@playbackPlayerScreenHint": {
     "description": "One plain line under Player screen on the phone Playback page"
   },
-  "playbackPlayerScreenIntro": "Change how the Now Playing screen looks.",
-  "@playbackPlayerScreenIntro": {
-    "description": "One sentence at the top of the Player screen settings page on phones"
-  },
   "playbackControls": "Controls and headphones",
   "@playbackControls": {
     "description": "Title of the phone settings page for headphone behaviour, skip buttons and haptics"
@@ -16879,10 +16859,6 @@
   "playbackControlsHint": "Headphones, skip buttons and vibration",
   "@playbackControlsHint": {
     "description": "One plain line under Controls and headphones on the phone Playback page"
-  },
-  "playbackControlsIntro": "Set what playback does when headphones connect, the sound is muted or the app is closed.",
-  "@playbackControlsIntro": {
-    "description": "One sentence at the top of the Controls and headphones settings page on phones"
   },
   "playbackAccounts": "Connected accounts",
   "@playbackAccounts": {
@@ -16892,17 +16868,9 @@
   "@playbackAccountsHint": {
     "description": "One plain line under Connected accounts on the phone Playback page"
   },
-  "playbackAccountsIntro": "Show what you listen to on other services and keep a history there.",
-  "@playbackAccountsIntro": {
-    "description": "One sentence at the top of the Connected accounts settings page on phones"
-  },
   "playbackOutputHint": "Spatial audio, skipping silence and USB DACs",
   "@playbackOutputHint": {
     "description": "One plain line under Audio output on the phone Playback page"
-  },
-  "playbackOutputIntro": "Options for how sound leaves your phone, mostly for headphones and USB DACs.",
-  "@playbackOutputIntro": {
-    "description": "One sentence at the top of the Audio output settings page on phones"
   },
   "playbackVibration": "Vibration",
   "@playbackVibration": {
