@@ -142,6 +142,41 @@ void main() {
     expect(find.text('Bar 0'), findsOneWidget);
   });
 
+  testWidgets('a bar covered while it leaves stays gone, and a selection '
+      'made again shows whole', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_shell());
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    Future<void> leaveUnderCover() async {
+      _selecting.value = true;
+      await tester.pumpAndSettle();
+      _selecting.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      navigator.push(
+        PageRouteBuilder<void>(pageBuilder: (_, _, _) => const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      navigator.pop();
+    }
+
+    await leaveUnderCover();
+    await tester.pumpAndSettle();
+    expect(find.text('Bar 0'), findsNothing);
+    expect(_chromeOpacity(tester), 1);
+
+    await leaveUnderCover();
+    // The page asks for its selection back as the cover goes.
+    await tester.pump();
+    _selecting.value = true;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Bar 0'), findsOneWidget);
+    expect(_barOpacity(tester), 1);
+  });
+
   testWidgets('a bar whose page goes away leaves at once', (tester) async {
     tester.view.physicalSize = const Size(393, 851);
     tester.view.devicePixelRatio = 1;

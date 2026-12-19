@@ -152,6 +152,11 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     final keepCovered = materialPhoneLayout(context);
     _exits = keepCovered && !MediaQuery.disableAnimationsOf(context);
     _routeIsCurrent = routeIsCurrent;
+    if (!routeIsCurrent) {
+      // A bar covered while it leaves has left; it does not come back.
+      _leavingOwner = null;
+      _leavingBar = null;
+    }
     final shown = owner != null && builder != null;
     final barOwner = shown ? owner : _leavingOwner;
     final bar = shown
