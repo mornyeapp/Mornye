@@ -12,6 +12,7 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsChoiceMark;
 import 'package:mornye/widgets/song_action_sheet.dart';
 
 import 'support/fixed_settings.dart';
@@ -317,6 +318,10 @@ void main() {
         isTrue,
         reason: 'the first service starts chosen',
       );
+      // The suggested service carries the chip's own mark, not label text.
+      expect(tester.widget<AppChoiceChip>(chips.first).recommended, isTrue);
+      expect(tester.widget<AppChoiceChip>(chips.last).recommended, isFalse);
+      expect(find.textContaining('(Recommended)'), findsNothing);
       // Quality rows act at once, so none ends in a page arrow.
       expect(
         find.byWidgetPredicate((w) => _isMark(w, Icons.chevron_right)),
@@ -342,8 +347,10 @@ void main() {
       await tester.pump(const Duration(milliseconds: 16));
       // A check answers the pick while the sheet is still up.
       expect(
-        find.byWidgetPredicate((w) => _isMark(w, Icons.check_rounded)),
-        findsOneWidget,
+        tester
+            .widgetList<SettingsChoiceMark>(find.byType(SettingsChoiceMark))
+            .where((mark) => mark.selected),
+        hasLength(1),
       );
       expect(selections, isEmpty);
       await tester.tap(find.text('Small 0'), warnIfMissed: false);
@@ -389,15 +396,15 @@ void main() {
     });
   }
 
-  testWidgets('a phone with reduced motion closes on the next frame', (
-    tester,
-  ) async {
+  testWidgets('a phone with reduced motion closes at once', (tester) async {
     final selections = await _openPhonePicker(tester, reduceMotion: true);
     await tester.tap(find.text('Second'));
     await tester.pump();
     expect(find.text('Full 0'), findsNothing);
     await tester.tap(find.text('Small 0'));
-    await tester.pump();
+    expect(selections, [('s0', 'second')]);
+    // A second tap while the sheet leaves picks nothing more.
+    await tester.tap(find.text('Small 1'), warnIfMissed: false);
     await tester.pump();
     expect(selections, [('s0', 'second')]);
     await tester.pumpAndSettle();
@@ -482,6 +489,7 @@ Future<List<(String, String)>> _openPhonePicker(
               onPressed: () => DownloadServicePicker.show(
                 context,
                 trackName: 'Example track',
+                recommendedService: 'first',
                 onSelect: (quality, service) =>
                     selections.add((quality, service)),
               ),
