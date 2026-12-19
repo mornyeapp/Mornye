@@ -8,12 +8,20 @@ import 'package:mornye/widgets/settings_group.dart';
 
 /// A Last.fm-compatible service, signed in through its approval page.
 class LastfmSettings extends StatefulWidget {
-  const LastfmSettings({super.key, required this.service, this.serviceName});
+  const LastfmSettings({
+    super.key,
+    required this.service,
+    this.serviceName,
+    this.run,
+  });
 
   final LastfmService service;
 
   /// The name of a compatible service such as Libre.fm; null for Last.fm.
   final String? serviceName;
+
+  /// Its place in a run of accounts drawn as one group; null for its own.
+  final AccountRun? run;
 
   @override
   State<LastfmSettings> createState() => _LastfmSettingsState();
@@ -46,41 +54,39 @@ class _LastfmSettingsState extends State<LastfmSettings> {
       listenable: service,
       builder: (context, _) {
         final rows = scrobbleAccountRows(context, service, labels);
-        return SettingsGroup(
-          children: [
+        return accountRows(run: widget.run, [
+          SettingsItem(
+            icon: service.connected ? Icons.check_circle_outline : Icons.link,
+            title: service.connected
+                ? service.username!
+                : service.busy
+                ? labels.connecting
+                : service.awaitingAuthorization
+                ? l10n.lastfmFinishConnection
+                : labels.connect,
+            subtitle: !service.configured
+                ? labels.unavailable
+                : service.awaitingAuthorization
+                ? l10n.lastfmAuthorizeHelp
+                : labels.description,
+            onTap: service.busy || !service.configured || service.connected
+                ? null
+                : () => unawaited(
+                    service.awaitingAuthorization
+                        ? service.finishConnection()
+                        : service.beginConnection(),
+                  ),
+            showDivider: service.awaitingAuthorization || rows.isNotEmpty,
+          ),
+          if (service.awaitingAuthorization)
             SettingsItem(
-              icon: service.connected ? Icons.check_circle_outline : Icons.link,
-              title: service.connected
-                  ? service.username!
-                  : service.busy
-                  ? labels.connecting
-                  : service.awaitingAuthorization
-                  ? l10n.lastfmFinishConnection
-                  : labels.connect,
-              subtitle: !service.configured
-                  ? labels.unavailable
-                  : service.awaitingAuthorization
-                  ? l10n.lastfmAuthorizeHelp
-                  : labels.description,
-              onTap: service.busy || !service.configured || service.connected
-                  ? null
-                  : () => unawaited(
-                      service.awaitingAuthorization
-                          ? service.finishConnection()
-                          : service.beginConnection(),
-                    ),
-              showDivider: service.awaitingAuthorization || rows.isNotEmpty,
+              icon: Icons.close,
+              title: l10n.dialogCancel,
+              onTap: service.cancelConnection,
+              showDivider: rows.isNotEmpty,
             ),
-            if (service.awaitingAuthorization)
-              SettingsItem(
-                icon: Icons.close,
-                title: l10n.dialogCancel,
-                onTap: service.cancelConnection,
-                showDivider: rows.isNotEmpty,
-              ),
-            ...rows,
-          ],
-        );
+          ...rows,
+        ]);
       },
     );
   }

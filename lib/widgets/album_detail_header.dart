@@ -500,7 +500,9 @@ class AlbumDetailHeader extends StatelessWidget {
     final materialCover = coverBuilder == null
         ? 0.0
         : materialHeaderCoverSize(width);
-    final headerHeight = material
+    // A backdrop shown whole, as a moving cover is, keeps the full height.
+    final wholeBackdrop = coverBuilder == null && !squareArtwork;
+    final headerHeight = material && !wholeBackdrop
         ? math.min(
             expandedHeight,
             (kToolbarHeight + materialCover + materialDetails).ceilToDouble(),
