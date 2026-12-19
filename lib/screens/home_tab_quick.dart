@@ -3,6 +3,12 @@ part of 'home_tab.dart';
 /// Songs in Quick play: three rows of three.
 const _homeQuickSongCount = 9;
 
+/// Songs a Material phone shows: three rows of two.
+const _homePhoneQuickSongCount = 6;
+
+/// A Material phone tile's cover, flush with its start edge.
+const _homePhoneQuickCoverSize = 56.0;
+
 /// Songs one stretch of the Library gives the day's picks.
 const _homeQuickSongStretch = 30;
 
@@ -188,6 +194,13 @@ class _HomeQuickPlay extends ConsumerWidget {
             ),
           );
         }
+        if (_homeMaterialPhone(context)) {
+          return _phoneGrid(
+            context,
+            ref,
+            songs.take(_homePhoneQuickSongCount).toList(),
+          );
+        }
         final size =
             ((constraints.maxWidth - 2 * inset - 2 * _homeQuickGap) / 3)
                 .floorToDouble();
@@ -222,6 +235,119 @@ class _HomeQuickPlay extends ConsumerWidget {
           ),
         );
       },
+    );
+  }
+
+  /// A Material phone's grid: two columns of compact tiles, [shown] in
+  /// rows, all as tall as two lines of a title.
+  Widget _phoneGrid(
+    BuildContext context,
+    WidgetRef ref,
+    List<UnifiedLibraryItem> shown,
+  ) {
+    final tokens = context.tokens;
+    final style = Theme.of(context).textTheme.bodyMedium;
+    final line = MediaQuery.textScalerOf(
+      context,
+    ).scale((style?.fontSize ?? 14) * (style?.height ?? 1.43));
+    final extent = math.max(_homePhoneQuickCoverSize, 2 * line + tokens.gapMd);
+    Widget tile(int index) => _HomeQuickRowTile(
+      key: ValueKey('home-quick-play-${shown[index].id}'),
+      song: shown[index],
+      extent: extent,
+      onTap: () => _homePlayLibraryItems(context, ref, shown, index),
+    );
+    return Padding(
+      key: const ValueKey('home-quick-play-grid'),
+      padding: EdgeInsets.symmetric(horizontal: inset),
+      child: Column(
+        children: [
+          for (var row = 0; row < shown.length; row += 2) ...[
+            if (row > 0) SizedBox(height: tokens.gapSm),
+            Row(
+              children: [
+                Expanded(child: tile(row)),
+                SizedBox(width: tokens.gapSm),
+                Expanded(
+                  child: row + 1 < shown.length
+                      ? tile(row + 1)
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+/// A Material phone's Quick play tile: the cover flush with the start edge
+/// of a quiet fill, and the song's title beside it.
+class _HomeQuickRowTile extends StatelessWidget {
+  const _HomeQuickRowTile({
+    super.key,
+    required this.song,
+    required this.extent,
+    required this.onTap,
+  });
+
+  final UnifiedLibraryItem song;
+
+  /// The tile's height and the cover's side.
+  final double extent;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final tokens = context.tokens;
+    return Semantics(
+      button: true,
+      label: context.l10n.a11yOpenTrackByArtist(
+        song.trackName,
+        song.artistName,
+      ),
+      excludeSemantics: true,
+      child: Material(
+        color: colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_homePhoneTileRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: SizedBox(
+            height: extent,
+            child: Row(
+              children: [
+                SizedBox.square(
+                  dimension: extent,
+                  child: _homeLibraryCover(
+                    song,
+                    colorScheme,
+                    extent,
+                    (extent * MediaQuery.devicePixelRatioOf(context)).round(),
+                  ),
+                ),
+                SizedBox(width: tokens.gapMd),
+                Expanded(
+                  child: Text(
+                    song.trackName,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurface,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                SizedBox(width: tokens.gapMd),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

@@ -255,6 +255,7 @@ class _HomePinShortcutTile extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final colorScheme = Theme.of(context).colorScheme;
     final shown = _homePinShown(context, ref, pin);
+    if (layout == _HomeShortcutsLayout.pills) return _pill(context, ref, shown);
     final badge = _HomeIconBadge(
       icon: _homePinIcon(pin.kind),
       color: colorScheme.secondaryContainer,
@@ -286,6 +287,55 @@ class _HomePinShortcutTile extends ConsumerWidget {
       ),
       layout: layout,
       position: (index: 0, count: 1),
+    );
+  }
+
+  /// The pin among a Material phone's pills: its small cover, round for an
+  /// artist, or its kind's plain glyph when it has none.
+  Widget _pill(BuildContext context, WidgetRef ref, HomePin shown) {
+    const size = _HomeShortcutPill.thumbnailSize;
+    final icon = _homePinIcon(pin.kind);
+    final Widget? leading;
+    if (shown.cover == null && shown.coverFile == null) {
+      leading = null;
+    } else {
+      final artwork = SizedBox.square(
+        dimension: size,
+        child: _homePinArtwork(
+          context,
+          shown,
+          size,
+          fallback: ColoredBox(
+            color: Theme.of(context).colorScheme.surfaceContainerHighest,
+            child: Center(
+              child: Icon(
+                icon,
+                size: 18,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
+            ),
+          ),
+        ),
+      );
+      leading = pin.kind == HomePinKind.artist
+          ? ClipOval(child: artwork)
+          : ClipRRect(
+              borderRadius: BorderRadius.circular(context.tokens.radiusThumb),
+              child: artwork,
+            );
+    }
+    return _HomeShortcutPill(
+      label: shown.title,
+      icon: icon,
+      leading: leading,
+      onTap: () => _openHomePin(context, ref, pin),
+      onMenu: (position) => _showHomePinMenu(
+        context,
+        ref,
+        pin,
+        position,
+        more: more?.call() ?? const [],
+      ),
     );
   }
 }

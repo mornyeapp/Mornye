@@ -29,12 +29,13 @@ import 'support/fixed_settings.dart';
 const _cover = 'network://nas/Album/cover.jpg';
 
 /// The Material Home without a feed, resuming a saved song unless
-/// [saved] is false.
+/// [saved] is false, with [playing] loaded in the player.
 Widget _home({
   bool saved = true,
   bool card = true,
   List<WeeklyRelease> releases = const [],
   _GoneSession? gone,
+  MediaItem? playing,
 }) => ProviderScope(
   overrides: [
     if (gone != null)
@@ -63,7 +64,7 @@ Widget _home({
     libraryMixesProvider.overrideWith((ref) async => const []),
     playerUiEnabledProvider.overrideWithValue(true),
     currentMediaItemProvider.overrideWithBuild(
-      (ref, notifier) => Stream<MediaItem?>.value(null),
+      (ref, notifier) => Stream<MediaItem?>.value(playing),
     ),
     playbackResumeProvider.overrideWith(
       (ref) async => saved && !(gone?.cleared ?? false)
@@ -97,15 +98,20 @@ Future<void> _open(
   bool saved = true,
   bool card = true,
   List<WeeklyRelease> releases = const [],
+  MediaItem? playing,
 }) async {
   tester.view.physicalSize = Size(width, 1400);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
-  await tester.pumpWidget(_home(saved: saved, card: card, releases: releases));
+  await tester.pumpWidget(
+    _home(saved: saved, card: card, releases: releases, playing: playing),
+  );
   await tester.pump();
   await tester.pump();
+  // A section that arrives opens its space; let it finish before a touch.
+  await _settle(tester);
 }
 
 /// Lets a menu, sheet or route finish opening. Home keeps an animation
@@ -214,21 +220,112 @@ void main() {
     expect({for (final tile in tiles) (tile.top, tile.height)}, hasLength(1));
   });
 
-  testWidgets('phones keep two columns of shortcuts under the card', (
+  testWidgets('phones set the shortcuts in one row of pills under the card', (
     tester,
   ) async {
     await _open(tester, desktop: false, width: 400);
     expect(tester.takeException(), isNull);
-    final shuffle = tester.getRect(find.text('Shuffle library'));
-    expect(tester.getRect(find.text('Equalizer')).top, shuffle.top);
+    // The row names itself to screen readers; no heading over it.
+    expect(find.text('Shortcuts'), findsNothing);
+    final row = find.byKey(const ValueKey('home-shortcut-pills'));
     expect(
-      tester.getRect(find.text('Listening statistics')).top,
-      greaterThan(shuffle.bottom),
+      tester.widget<SingleChildScrollView>(row).scrollDirection,
+      Axis.horizontal,
     );
+    final pill = find
+        .ancestor(
+          of: find.text('Shuffle library'),
+          matching: find.byType(Material),
+        )
+        .first;
+    final shuffle = tester.getRect(pill);
+    expect(shuffle.left, 16);
+    expect(shuffle.height, 48);
+    for (final label in [
+      'Equalizer',
+      'Listening statistics',
+      'Network storage',
+    ]) {
+      expect(
+        tester.getCenter(find.text(label)).dy,
+        moreOrLessEquals(shuffle.center.dy, epsilon: 0.5),
+      );
+    }
+    // Every pill is the same quiet stadium; none is emphasized.
+    final scheme = Theme.of(tester.element(pill)).colorScheme;
+    final material = tester.widget<Material>(pill);
+    expect(material.color, scheme.surfaceContainerLow);
+    expect(material.shape, isA<StadiumBorder>());
     expect(
-      tester.getRect(find.text('Shortcuts')).top,
+      shuffle.top,
       greaterThan(tester.getRect(find.text('Saved song')).bottom),
     );
+  });
+
+  testWidgets('a phone resumes from one quiet card with one Play', (
+    tester,
+  ) async {
+    await _open(tester, desktop: false, width: 400);
+    expect(tester.takeException(), isNull);
+    final card = find
+        .ancestor(of: find.text('Saved song'), matching: find.byType(Material))
+        .first;
+    final scheme = Theme.of(tester.element(card)).colorScheme;
+    final material = tester.widget<Material>(card);
+    expect(material.color, scheme.surfaceContainerLow);
+    expect(
+      (material.shape! as RoundedRectangleBorder).borderRadius,
+      BorderRadius.circular(24),
+    );
+    expect(
+      tester.getSize(
+        find.descendant(of: card, matching: find.byType(PlayerArtwork)),
+      ),
+      const Size(64, 64),
+    );
+    expect(
+      tester.getSize(
+        find.descendant(of: card, matching: find.byTooltip('Play')),
+      ),
+      const Size(48, 48),
+    );
+    // No strong container fill is left on Home.
+    expect(
+      find.byWidgetPredicate(
+        (widget) =>
+            widget is Material && widget.color == scheme.primaryContainer,
+      ),
+      findsNothing,
+    );
+  });
+
+  testWidgets('a phone leaves a loaded song to the mini player', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      desktop: false,
+      width: 400,
+      playing: const MediaItem(id: 'loaded', title: 'Loaded song'),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Continue listening'), findsNothing);
+    expect(find.text('Loaded song'), findsNothing);
+    expect(find.text('Saved song'), findsNothing);
+    expect(find.text('Shuffle library'), findsOneWidget);
+  });
+
+  testWidgets('the desktop keeps a loaded song on Continue listening', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      desktop: true,
+      playing: const MediaItem(id: 'loaded', title: 'Loaded song'),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Continue listening'), findsOneWidget);
+    expect(find.text('Loaded song'), findsOneWidget);
   });
 
   for (final desktop in [false, true]) {
@@ -257,6 +354,7 @@ void main() {
     await tester.pumpWidget(_home(gone: gone));
     await tester.pump();
     await tester.pump();
+    await _settle(tester);
 
     await tester.tap(find.text('Saved song'));
     await _settle(tester);
@@ -343,7 +441,7 @@ void main() {
       await _settle(tester);
     }
     // With nothing left the section leaves Home.
-    expect(find.text('Shortcuts'), findsNothing);
+    expect(find.byKey(const ValueKey('home-shortcut-pills')), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
@@ -366,7 +464,8 @@ void main() {
   testWidgets('opening a new release keeps the Home artwork', (tester) async {
     await checkOpeningCover(
       tester,
-      cacheWidth: 128,
+      // A phone's 148dp shelf cover, rounded up to the next 64 pixels.
+      cacheWidth: 192,
       open: (cover) async {
         await _open(
           tester,

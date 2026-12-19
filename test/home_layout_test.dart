@@ -249,8 +249,9 @@ void main() {
     testWidgets('sections keep the shipped order until moved', (tester) async {
       await _open(tester, _home);
       expect(tester.takeException(), isNull);
+      // A phone's shortcuts are a row of pills without a heading.
       expect(
-        _top(tester, 'Shortcuts'),
+        _top(tester, 'Shuffle library'),
         lessThan(_top(tester, 'Recently added')),
       );
       expect(
@@ -274,7 +275,7 @@ void main() {
       expect(tester.takeException(), isNull);
       expect(
         _top(tester, 'Recently added'),
-        lessThan(_top(tester, 'Shortcuts')),
+        lessThan(_top(tester, 'Shuffle library')),
       );
     });
 
@@ -292,7 +293,7 @@ void main() {
       );
       expect(tester.takeException(), isNull);
       expect(find.text('Recently added'), findsNothing);
-      expect(find.text('Shortcuts'), findsNothing);
+      expect(find.text('Shuffle library'), findsNothing);
       expect(find.text('Nothing here yet'), findsNothing);
       expect(find.text('Edit Home'), findsOneWidget);
     });

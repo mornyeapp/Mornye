@@ -130,6 +130,13 @@ Future<void> _open(WidgetTester tester, Widget home) async {
   await _settle(tester);
 }
 
+/// Scrolls [label] into view: a phone's pins sit after the shortcuts in a
+/// sideways row.
+Future<void> _reveal(WidgetTester tester, String label) async {
+  await tester.ensureVisible(find.text(label));
+  await _settle(tester);
+}
+
 List<HomePin> _pinsOf(WidgetTester tester) => ProviderScope.containerOf(
   tester.element(find.byType(HomeTab)),
 ).read(homePinsProvider);
@@ -299,10 +306,20 @@ void main() {
         expect(find.text('Folder'), findsOneWidget);
         expect(find.text('Shortcuts'), findsNothing);
       } else {
-        // Pins join the shortcuts, which keep their own tiles.
-        expect(find.text('Shortcuts'), findsOneWidget);
+        // Pins join the shortcuts' one row of pills, after them.
+        final row = find.byKey(const ValueKey('home-shortcut-pills'));
         expect(find.text('Pinned'), findsNothing);
-        expect(find.text('Equalizer'), findsOneWidget);
+        expect(find.text('Shortcuts'), findsNothing);
+        for (final label in ['Equalizer', 'First Album', 'Loved']) {
+          expect(
+            find.descendant(of: row, matching: find.text(label)),
+            findsOneWidget,
+          );
+        }
+        final equalizer = tester.getRect(find.text('Equalizer'));
+        final pin = tester.getRect(find.text('First Album'));
+        expect(pin.center.dy, moreOrLessEquals(equalizer.center.dy));
+        expect(pin.left, greaterThan(equalizer.right));
       }
     });
 
@@ -310,6 +327,7 @@ void main() {
       _savePins([_folderPin('Second Album')]);
       await _open(tester, _home(mornye: mornye));
 
+      await _reveal(tester, 'Second Album');
       await tester.tap(find.text('Second Album'));
       await _settle(tester);
       expect(tester.takeException(), isNull);
@@ -326,6 +344,7 @@ void main() {
       _savePins([_folderPin('First Album')]);
       await _open(tester, _home(mornye: mornye, targetsExist: false));
 
+      await _reveal(tester, 'First Album');
       await tester.tap(find.text('First Album'));
       await _settle(tester);
       expect(tester.takeException(), isNull);
@@ -345,6 +364,7 @@ void main() {
       _savePins([_folderPin('First Album'), _folderPin('Second Album')]);
       await _open(tester, _home(mornye: mornye));
 
+      await _reveal(tester, 'Second Album');
       await tester.longPress(find.text('Second Album'));
       await _settle(tester);
       expect(find.text('Move to front'), findsOneWidget);
@@ -355,6 +375,7 @@ void main() {
         'First Album',
       ]);
 
+      await _reveal(tester, 'First Album');
       await tester.longPress(find.text('First Album'));
       await _settle(tester);
       await tester.tap(find.text('Unpin'));

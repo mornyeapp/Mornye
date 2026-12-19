@@ -29,8 +29,10 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/downloadable_cover.dart';
 import 'package:mornye/widgets/lazy_tab_view.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -176,13 +178,13 @@ void main() {
 
     showPlayer.value = false;
     await tester.pump();
-    final resting = tester.getTopLeft(find.text('Shortcuts')).dy;
+    final resting = tester.getTopLeft(find.text('Network storage')).dy;
     // Midway through the space closing, the sections must not sink.
     await tester.pump(const Duration(milliseconds: 120));
-    expect(tester.getTopLeft(find.text('Shortcuts')).dy, resting);
+    expect(tester.getTopLeft(find.text('Network storage')).dy, resting);
     await tester.pump(const Duration(seconds: 1));
     expect(find.text('Continue listening'), findsNothing);
-    expect(tester.getTopLeft(find.text('Shortcuts')).dy, resting);
+    expect(tester.getTopLeft(find.text('Network storage')).dy, resting);
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 1));
@@ -382,6 +384,67 @@ void main() {
         expect(tester.takeException(), isNull);
       },
     );
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets('recent searches on a phone (Mornye=$mornye)', (tester) async {
+      tester.view.physicalSize = const Size(430, 932);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await _pumpStartupHome(
+        tester,
+        _StartupExtensions(),
+        _StartupExplore(),
+        mornye: mornye,
+        mode: HomeTabMode.search,
+        feedDisabled: true,
+      );
+      expect(tester.takeException(), isNull);
+      final theme = Theme.of(tester.element(find.text('Recent')));
+      final scheme = theme.colorScheme;
+      final heading = tester.widget<Text>(find.text('Recent')).style!;
+      final clear = tester.widget<Text>(find.text('Clear All')).style!;
+      final cover = tester.getRect(find.byType(DownloadableCover));
+      final row = tester.getRect(
+        find
+            .ancestor(
+              of: find.text('Recently visited artist'),
+              matching: find.byType(InkWell),
+            )
+            .first,
+      );
+      if (mornye) {
+        // Mornye keeps its rows as they were.
+        expect(heading.fontSize, theme.textTheme.titleSmall!.fontSize);
+        expect(clear.color, scheme.primary);
+        expect(cover.width, isNot(52));
+        expect(row.left, 16);
+      } else {
+        // Plain rows on the page, as the Search results.
+        expect(heading.fontSize, theme.textTheme.titleLarge!.fontSize);
+        expect(heading.color, scheme.onSurface);
+        expect(clear.color, scheme.onSurfaceVariant);
+        expect(cover.size, const Size(52, 52));
+        expect(cover.left, 16);
+        expect(row.left, 0);
+        expect(row.right, 430);
+        // One trailing control, a plain icon at the row's end.
+        final controls = find.descendant(
+          of: find
+              .ancestor(
+                of: find.text('Recently visited artist'),
+                matching: find.byType(InkWell),
+              )
+              .first,
+          matching: find.byType(AppIconButton),
+        );
+        expect(controls, findsOneWidget);
+        expect(tester.getRect(controls).right, moreOrLessEquals(426));
+        expect(tester.widget<AppIconButton>(controls).tooltip, 'Dismiss');
+      }
+      await tester.pumpWidget(const SizedBox());
+      await tester.pump(const Duration(seconds: 1));
+    });
   }
 
   testWidgets('Search can show restored feed content before extensions '

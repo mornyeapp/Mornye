@@ -20,13 +20,52 @@ const _homeDesktopColumnsMinWidth = 720.0;
 bool _homeDesktop(BuildContext context) =>
     isDesktopPlatform && !context.isMornye;
 
-double _homeShelfCoverSizeOf(BuildContext context) =>
-    _homeDesktop(context) ? _homeDesktopShelfCoverSize : _homeShelfCoverSize;
+/// The Material Home on a phone: one row of pill shortcuts, compact Quick
+/// play tiles and one shelf card. Tablets, TV, desktop and Mornye keep
+/// theirs.
+bool _homeMaterialPhone(BuildContext context) =>
+    !context.isMornye &&
+    !isDesktopPlatform &&
+    MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
+    MediaQuery.sizeOf(context).shortestSide < 600;
 
-double _homeMixCoverSizeOf(BuildContext context) =>
-    _homeDesktop(context) ? _homeDesktopMixCoverSize : _homeMixCoverSize;
+/// Material phone measures: shelf covers, the quiet card and Quick play
+/// tiles.
+const _homePhoneShelfCoverSize = 148.0;
+const _homePhoneCardRadius = 24.0;
+const _homePhoneTileRadius = 14.0;
 
-double _homeShelfRadiusOf(BuildContext context) => context.isMornye ? 10 : 20;
+/// Space between Material phone sections, and from a heading to its content.
+const _homePhoneSectionGap = 32.0;
+const _homePhoneHeadingGap = 12.0;
+
+double _homeShelfCoverSizeOf(BuildContext context) => _homeDesktop(context)
+    ? _homeDesktopShelfCoverSize
+    : _homeMaterialPhone(context)
+    ? _homePhoneShelfCoverSize
+    : _homeShelfCoverSize;
+
+double _homeMixCoverSizeOf(BuildContext context) => _homeDesktop(context)
+    ? _homeDesktopMixCoverSize
+    : _homeMaterialPhone(context)
+    ? _homePhoneShelfCoverSize
+    : _homeMixCoverSize;
+
+double _homeShelfRadiusOf(BuildContext context) => context.isMornye
+    ? 10
+    : _homeMaterialPhone(context)
+    ? context.tokens.radiusControl
+    : 20;
+
+/// How far a Material phone heading's 48dp press area reaches past its line
+/// of text, above and below.
+double _homePhoneHeadingSlack(BuildContext context) {
+  final style = Theme.of(context).textTheme.titleLarge;
+  final line = MediaQuery.textScalerOf(
+    context,
+  ).scale((style?.fontSize ?? 20) * (style?.height ?? 1.3));
+  return math.max(0, (context.tokens.minTouchTarget - line) / 2);
+}
 
 bool _homeCompactText(BuildContext context) =>
     context.isMornye && isDesktopPlatform;
@@ -459,8 +498,17 @@ class _HomeSections extends ConsumerWidget {
       homeOfflineProvider.select((s) => s.value ?? false),
     );
 
+    // A Material phone's mini player already shows whatever is loaded, so
+    // the card only offers a saved session.
+    final materialPhone = _homeMaterialPhone(context);
+    final playerLoaded =
+        materialPhone &&
+        showPlayer &&
+        ref.watch(currentMediaItemProvider.select((s) => s.value != null));
     final showContinue =
-        (hasMediaItem || hasResume) &&
+        (materialPhone
+            ? hasResume && !playerLoaded
+            : hasMediaItem || hasResume) &&
         ref.watch(settingsProvider.select((s) => s.homeContinueListening));
 
     // On Material phones and tablets the pins sit among the Shortcuts, so
@@ -617,13 +665,24 @@ class _HomeSections extends ConsumerWidget {
               inset: inset,
               child: const _HomeContinueListeningCard(),
             ),
-          // Mornye exposes these tools in the player and Settings.
+          // Mornye exposes these tools in the player and Settings. A Material
+          // phone sets them as one row of pills that names itself.
           if (hasShortcuts)
-            HomeSection.shortcuts: _HomeSection(
-              title: l10n.homeShortcuts,
-              inset: inset,
-              child: const _HomeShortcuts(),
-            ),
+            HomeSection.shortcuts: materialPhone
+                ? Semantics(
+                    container: true,
+                    explicitChildNodes: true,
+                    label: l10n.homeShortcuts,
+                    child: _HomeShortcuts(
+                      layout: _HomeShortcutsLayout.pills,
+                      inset: inset,
+                    ),
+                  )
+                : _HomeSection(
+                    title: l10n.homeShortcuts,
+                    inset: inset,
+                    child: const _HomeShortcuts(),
+                  ),
         },
         if (spoken.isNotEmpty)
           HomeSection.spokenContinue: _HomeSection(
@@ -825,7 +884,7 @@ class _HomeSections extends ConsumerWidget {
       if (allHidden != null)
         allHidden
       else if (!bare) ...[
-        const SizedBox(height: 28),
+        SizedBox(height: materialPhone ? context.tokens.gapXl : 28),
         const _HomeEditButton(),
       ],
     ];
@@ -867,16 +926,33 @@ class _HomeSections extends ConsumerWidget {
       );
     }
 
-    // Mornye desktop spaces its sections as the reference app does.
+    // Mornye desktop keeps its tighter spacing. A Material phone keeps 32
+    // to each heading's text, past its press area.
     final desktopMornye = mornye && isDesktopPlatform;
+    final slack = materialPhone ? _homePhoneHeadingSlack(context) : 0.0;
+    double gapBefore(HomeSection section) => desktopMornye
+        ? 23
+        : !materialPhone
+        ? 28
+        : _homePhoneHeadless.contains(section)
+        ? _homePhoneSectionGap
+        : _homePhoneSectionGap - slack;
     return notice ??
         Padding(
-          padding: EdgeInsets.only(top: desktopMornye ? 2 : 8, bottom: 24),
+          padding: EdgeInsets.only(
+            top: desktopMornye
+                ? 2
+                : materialPhone
+                ? math.max(0, 8 - slack)
+                : 8,
+            bottom: 24,
+          ),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              for (final (index, section) in sections.values.indexed) ...[
-                if (index > 0) SizedBox(height: desktopMornye ? 23 : 28),
+              for (final (index, MapEntry(key: id, value: section))
+                  in sections.entries.indexed) ...[
+                if (index > 0) SizedBox(height: gapBefore(id)),
                 section,
               ],
               ...footer,
@@ -898,6 +974,9 @@ const _homeStandingSections = {
   HomeSection.stations,
 };
 
+/// Material phone sections that start without a heading.
+const _homePhoneHeadless = {HomeSection.shortcuts, HomeSection.link};
+
 /// The way from the end of Home to the page that arranges it.
 class _HomeEditButton extends StatelessWidget {
   const _HomeEditButton();
@@ -915,6 +994,14 @@ class _HomeEditButton extends StatelessWidget {
           )
         : ExpressiveButton(
             text: true,
+            // A Material phone ends quietly, in the supporting text's tone.
+            style: _homeMaterialPhone(context)
+                ? TextButton.styleFrom(
+                    foregroundColor: Theme.of(
+                      context,
+                    ).colorScheme.onSurfaceVariant,
+                  )
+                : null,
             onPressed: () =>
                 pushPage<void>(context, (_) => const HomeLayoutPage()),
             icon: const Icon(Icons.tune),
@@ -1024,6 +1111,7 @@ class _HomeSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (_homeMaterialPhone(context)) return _phone(context);
     final colorScheme = Theme.of(context).colorScheme;
     final heading = Text(
       title,
@@ -1077,6 +1165,85 @@ class _HomeSection extends StatelessWidget {
                   ? inset + 8
                   : inset,
             ),
+            child: child,
+          ),
+      ],
+    );
+  }
+
+  /// A Material phone heading: the section title in the heading style on
+  /// the page title's edge, 48dp tall. One that opens a page ends with a
+  /// chevron and is pressed as a whole, its ink a pill around both.
+  Widget _phone(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final tokens = context.tokens;
+    final slack = _homePhoneHeadingSlack(context);
+    // The ink reaches a gap past the text on both sides.
+    final pad = tokens.gapSm;
+    final text = Text(
+      title,
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: Theme.of(
+        context,
+      ).textTheme.titleLarge?.copyWith(color: colorScheme.onSurface),
+    );
+    final onShowAll = this.onShowAll;
+    final Widget heading;
+    if (onShowAll == null) {
+      heading = Padding(
+        padding: EdgeInsetsDirectional.only(start: pad),
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: text,
+          ),
+        ),
+      );
+    } else {
+      heading = Align(
+        alignment: AlignmentDirectional.centerStart,
+        child: InkWell(
+          onTap: onShowAll,
+          customBorder: const StadiumBorder(),
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(start: pad, end: pad / 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Flexible(child: text),
+                  AppIcon(
+                    Icons.chevron_right,
+                    size: 24,
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            inset,
+            0,
+            inset,
+            math.max(0, _homePhoneHeadingGap - slack),
+          ),
+          child: Semantics(header: true, child: heading),
+        ),
+        if (shelf)
+          child
+        else
+          Padding(
+            padding: EdgeInsets.symmetric(horizontal: inset),
             child: child,
           ),
       ],
@@ -1339,6 +1506,28 @@ class _HomeContinueListeningCardState
       );
     }
 
+    if (_homeMaterialPhone(context) && !hero) {
+      return _phoneCard(
+        context,
+        title: mediaItem.title,
+        artist: artist,
+        artwork: artwork,
+        progress: progress,
+        isPlaying: isPlaying,
+        isLoading: isLoading,
+        onPlay: isLoading
+            ? null
+            : current == null
+            ? _resume
+            : () => controller.togglePlayPause(isPlaying),
+        onOpen: isLoading
+            ? null
+            : current == null
+            ? () => _resume(openPlayer: true)
+            : _openPlayer,
+      );
+    }
+
     final Widget content;
     if (hero) {
       content = Padding(
@@ -1437,6 +1626,108 @@ class _HomeContinueListeningCardState
       ),
     );
   }
+
+  /// One quiet card on a Material phone: the cover, title and artist over a
+  /// thin progress line, and the screen's one filled Play.
+  Widget _phoneCard(
+    BuildContext context, {
+    required String title,
+    required String artist,
+    required Widget Function(double extent) artwork,
+    required Widget progress,
+    required bool isPlaying,
+    required bool isLoading,
+    required VoidCallback? onPlay,
+    required VoidCallback? onOpen,
+  }) {
+    const coverSize = 64.0;
+    final colorScheme = Theme.of(context).colorScheme;
+    final textTheme = Theme.of(context).textTheme;
+    final tokens = context.tokens;
+    final playSize = tokens.minTouchTarget;
+    final play = Tooltip(
+      message: isPlaying ? context.l10n.actionPause : context.l10n.tooltipPlay,
+      child: Semantics(
+        button: true,
+        child: Material(
+          color: colorScheme.primary,
+          shape: const CircleBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onPlay,
+            child: SizedBox.square(
+              dimension: playSize,
+              child: Center(
+                child: isLoading
+                    ? AppLoadingIndicator(
+                        size: 20,
+                        color: colorScheme.onPrimary,
+                      )
+                    : Icon(
+                        isPlaying ? Icons.pause : Icons.play_arrow,
+                        size: 24,
+                        color: colorScheme.onPrimary,
+                      ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Material(
+      color: colorScheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(_homePhoneCardRadius),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: onOpen,
+        child: Padding(
+          padding: EdgeInsets.all(tokens.gapMd),
+          child: Row(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(_homePhoneTileRadius),
+                child: SizedBox.square(
+                  dimension: coverSize,
+                  child: artwork(coverSize),
+                ),
+              ),
+              SizedBox(width: tokens.gapLg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: textTheme.titleMedium?.copyWith(
+                        color: colorScheme.onSurface,
+                      ),
+                    ),
+                    if (artist.isNotEmpty)
+                      Text(
+                        artist,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    SizedBox(height: tokens.gapSm),
+                    progress,
+                  ],
+                ),
+              ),
+              SizedBox(width: tokens.gapLg),
+              play,
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Follows position ticks on its own so the card above does not rebuild on
@@ -1470,6 +1761,22 @@ class _HomeContinueListeningProgress extends ConsumerWidget {
         child: Directionality(
           textDirection: TextDirection.ltr,
           child: _HomeDesktopProgress(value: progress),
+        ),
+      );
+    }
+    if (_homeMaterialPhone(context)) {
+      // A thin line on the quiet card.
+      return RepaintBoundary(
+        child: Directionality(
+          textDirection: TextDirection.ltr,
+          child: AppProgressIndicator.linear(
+            value: progress,
+            minHeight: 3,
+            wavy: false,
+            borderRadius: BorderRadius.circular(1.5),
+            color: colorScheme.primary,
+            trackColor: colorScheme.onSurface.withValues(alpha: 0.12),
+          ),
         ),
       );
     }
@@ -1626,8 +1933,10 @@ class _HomeShelfTile extends StatelessWidget {
     final size = this.size ?? _homeShelfCoverSizeOf(context);
     final radius = _homeShelfRadiusOf(context);
     // Mornye captions a cover in small regular type on every device; only
-    // its desktop also sets the shelf's heading smaller.
+    // its desktop also sets the shelf's heading smaller. A Material phone
+    // names it in the card label style.
     final compactText = context.isMornye;
+    final phone = _homeMaterialPhone(context);
     final marked = explicit && _homeCompactText(context);
     final tile = MornyeZoomSource(
       radius: radius,
@@ -1656,11 +1965,16 @@ class _HomeShelfTile extends StatelessWidget {
                   explicit: marked,
                   style: coverCaptionStyle(
                     context,
-                    textTheme.labelLarge?.copyWith(
-                      color: colorScheme.onSurface,
-                      fontSize: compactText ? 13 : null,
-                      fontWeight: compactText ? FontWeight.w400 : null,
-                    ),
+                    phone
+                        ? textTheme.bodyMedium?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontWeight: FontWeight.w600,
+                          )
+                        : textTheme.labelLarge?.copyWith(
+                            color: colorScheme.onSurface,
+                            fontSize: compactText ? 13 : null,
+                            fontWeight: compactText ? FontWeight.w400 : null,
+                          ),
                   ),
                 ),
                 Text(
@@ -2026,6 +2340,29 @@ class _HomeLibraryTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
+    if (_homeMaterialPhone(context)) {
+      // The shelf's own card: a quiet square with a plain glyph, then the
+      // name and count under it.
+      final label = context.l10n.navLibrary;
+      final count = context.l10n.tracksCount(trackCount);
+      return _HomeShelfTile(
+        size: size,
+        title: label,
+        subtitle: count,
+        semanticLabel: '$label, $count',
+        cover: ColoredBox(
+          color: colorScheme.surfaceContainerLow,
+          child: Center(
+            child: AppIcon(
+              Icons.library_music_outlined,
+              size: 40,
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        onTap: () => ShellNavigationService.requestTab(ShellTab.library),
+      );
+    }
     return Align(
       alignment: Alignment.topCenter,
       child: SizedBox.square(
@@ -2839,15 +3176,22 @@ enum _HomeShortcutsLayout {
 
   /// One row of short tiles across the desktop pane.
   row,
+
+  /// One sideways row of pills, pins after them, on a Material phone.
+  pills,
 }
 
 /// Quick ways into tools and collections that otherwise sit a few screens
 /// deep. The user picks them, down to none: a long press or right-click on
 /// a tile opens its menu.
 class _HomeShortcuts extends ConsumerWidget {
-  const _HomeShortcuts({this.layout = _HomeShortcutsLayout.grid});
+  const _HomeShortcuts({this.layout = _HomeShortcutsLayout.grid, this.inset});
 
   final _HomeShortcutsLayout layout;
+
+  /// The page margin the pills start at; the row scrolls to the screen's
+  /// edges.
+  final double? inset;
 
   /// Whether a shortcut is left, or with [pins] a pin that sits among them.
   static bool hasContent(WidgetRef ref, {required bool pins}) {
@@ -2868,6 +3212,10 @@ class _HomeShortcuts extends ConsumerWidget {
       ref.watch(settingsProvider.select((s) => s.homeShortcuts)),
       player: player,
     );
+
+    if (layout == _HomeShortcutsLayout.pills) {
+      return _pills(context, ref, shortcuts, player);
+    }
 
     // The first shortcut is the one emphasized action; the others share a
     // neutral tile so color marks importance rather than varying per tile.
@@ -2939,6 +3287,7 @@ class _HomeShortcuts extends ConsumerWidget {
           ),
         );
       case _HomeShortcutsLayout.grid:
+      case _HomeShortcutsLayout.pills:
         break;
     }
 
@@ -2963,6 +3312,47 @@ class _HomeShortcuts extends ConsumerWidget {
           ),
         ],
       ],
+    );
+  }
+
+  /// The shortcuts, then the pins, as one row of quiet pills that scrolls
+  /// sideways from the page margin to the screen's edges.
+  Widget _pills(
+    BuildContext context,
+    WidgetRef ref,
+    List<HomeShortcut> shortcuts,
+    bool player,
+  ) {
+    final pills = [
+      for (final (index, shortcut) in shortcuts.indexed)
+        if (_entry(context, ref, shortcut) case final entry)
+          _HomeShortcutPill(
+            label: entry.label,
+            icon: entry.icon,
+            onTap: entry.onTap,
+            onMenu: (position) =>
+                _showMenu(context, ref, shortcuts, index, position, player),
+          ),
+      for (final pin in ref.watch(homePinsProvider))
+        _HomePinShortcutTile(
+          pin: pin,
+          layout: _HomeShortcutsLayout.pills,
+          more: () => [?_addAction(context, ref, shortcuts, player)],
+        ),
+    ];
+    final gap = context.tokens.gapSm;
+    return SingleChildScrollView(
+      key: const ValueKey('home-shortcut-pills'),
+      scrollDirection: Axis.horizontal,
+      padding: EdgeInsets.symmetric(horizontal: inset ?? 0),
+      child: Row(
+        children: [
+          for (final (index, pill) in pills.indexed) ...[
+            if (index > 0) SizedBox(width: gap),
+            pill,
+          ],
+        ],
+      ),
     );
   }
 
@@ -3192,7 +3582,8 @@ class _HomeShortcutTile extends StatelessWidget {
     final BorderRadius radius;
     final Widget content;
     switch (layout) {
-      case _HomeShortcutsLayout.grid:
+      // Pills are drawn by [_HomeShortcutPill].
+      case _HomeShortcutsLayout.grid || _HomeShortcutsLayout.pills:
         radius = BorderRadius.circular(24);
         content = Padding(
           padding: const EdgeInsets.fromLTRB(14, 14, 14, 16),
@@ -3253,6 +3644,95 @@ class _HomeShortcutTile extends StatelessWidget {
             if (origin != null) onMenu(origin);
           },
           child: content,
+        ),
+      ),
+    );
+  }
+}
+
+/// A shortcut or pin as a quiet stadium on a Material phone: a plain 20dp
+/// glyph, or a pin's small cover, and its name. A long press or right-click
+/// opens its menu.
+class _HomeShortcutPill extends StatelessWidget {
+  const _HomeShortcutPill({
+    required this.label,
+    required this.onTap,
+    required this.onMenu,
+    this.icon,
+    this.leading,
+  });
+
+  final String label;
+  final IconData? icon;
+
+  /// Stands in for the glyph: a pin's cover.
+  final Widget? leading;
+  final VoidCallback onTap;
+
+  /// Opens the menu at a global position, as [_HomeShortcutTile.onMenu].
+  final ValueChanged<Offset> onMenu;
+
+  /// A pin's cover inside the pill.
+  static const thumbnailSize = 32.0;
+
+  /// The widest a pill grows before its name ends in an ellipsis.
+  static const _maxWidth = 240.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final tokens = context.tokens;
+    final leading = this.leading;
+    return DesktopContextMenuRegion(
+      onContextMenu: onMenu,
+      child: Semantics(
+        button: true,
+        child: Material(
+          color: colorScheme.surfaceContainerLow,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            onLongPress: () {
+              final origin = contextMenuOriginOf(context);
+              if (origin != null) onMenu(origin);
+            },
+            child: ConstrainedBox(
+              constraints: BoxConstraints(
+                minHeight: tokens.minTouchTarget,
+                maxWidth: _maxWidth,
+              ),
+              child: Padding(
+                // A cover sits as far from the ends as from the top and
+                // bottom; a glyph gets the pill's usual side padding.
+                padding: EdgeInsetsDirectional.fromSTEB(
+                  leading == null ? tokens.gapLg : tokens.gapSm,
+                  0,
+                  tokens.gapLg + tokens.gapXs,
+                  0,
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    leading ??
+                        Icon(icon, size: 20, color: colorScheme.onSurface),
+                    SizedBox(width: leading == null ? tokens.gapSm : 10),
+                    Flexible(
+                      child: Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                          color: colorScheme.onSurface,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         ),
       ),
     );
