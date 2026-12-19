@@ -13,6 +13,7 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -591,6 +592,67 @@ void main() {
       ).colorScheme;
       expect(fill(tester, 1), scheme.primaryContainer);
       expect(find.byType(ExpressivePressable), findsNothing);
+    });
+  });
+
+  group('TrackCard', () {
+    Widget card({VoidCallback? onTap, VoidCallback? onMore}) => TrackCard(
+      key: const ValueKey('card'),
+      leading: const SizedBox.square(dimension: 48),
+      title: 'A song',
+      subtitle: const Text('An artist'),
+      trailing: onMore == null
+          ? null
+          : IconButton(
+              key: const ValueKey('more'),
+              icon: const Icon(Icons.more_vert),
+              onPressed: onMore,
+            ),
+      onTap: onTap,
+    );
+
+    Finder face() => find
+        .descendant(
+          of: find.byKey(const ValueKey('card')),
+          matching: find.byType(InkWell),
+        )
+        .first;
+
+    testWidgets('a phone row gives under a press, a press on its own button '
+        'leaves it still, and nothing ticks at rest', (tester) async {
+      _view(tester, _phone);
+      var taps = 0;
+      await tester.pumpWidget(
+        _host(card(onTap: () => taps++, onMore: () {}), scroll: true),
+      );
+      expect(tester.binding.transientCallbackCount, 0);
+      var gesture = await _hold(tester, find.text('A song'));
+      final laid = tester.renderObject<RenderBox>(face()).size.width;
+      expect(
+        laid - tester.getRect(face()).width,
+        closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+      );
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      expect(_drawnScale(tester, face()), 1);
+      expect(tester.binding.transientCallbackCount, 0);
+      gesture = await _hold(tester, find.byKey(const ValueKey('more')));
+      expect(_drawnScale(tester, face()), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a tablet and Mornye row keep their old tree', (tester) async {
+      for (final (name, size, theme) in [
+        ('tablet', _tablet, AppTheme.dark()),
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
+      ]) {
+        _view(tester, size);
+        await tester.pumpWidget(_host(card(onTap: () {}), theme: theme));
+        expect(find.byType(ExpressivePressable), findsNothing, reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 
