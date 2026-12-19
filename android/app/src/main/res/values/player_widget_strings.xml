@@ -20,6 +20,9 @@
     <string name="player_widget_manual">To add the player, touch and hold an empty space on your home screen, then choose Widgets and Mornye Player.</string>
     <string name="player_widget_customize">Choose how this widget looks on your home screen.</string>
     <string name="player_widget_style">Style</string>
+    <string name="player_widget_layout">Layout</string>
+    <string name="player_widget_layout_detailed">Detailed</string>
+    <string name="player_widget_layout_classic">Classic</string>
     <string name="player_widget_shuffle_on">Shuffle on</string>
     <string name="player_widget_shuffle_off">Play in order</string>
     <string name="player_widget_repeat_off">Repeat off</string>

@@ -3129,7 +3129,7 @@
     "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
   },
   "appearancePlayerWidget": "Sesuaikan widget pemutar",
-  "appearancePlayerWidgetSubtitle": "Atur tema, transparansi, dan tampilan nama artis di layar utama",
+  "appearancePlayerWidgetSubtitle": "Atur tema, tata letak, transparansi, dan tampilan nama artis di layar utama",
   "appearancePlayerWidgetUnavailable": "Editor widget pemutar tidak dapat dibuka.",
   "appearanceDesktopSongsTable": "Lagu sebagai tabel penuh",
   "@appearanceDesktopSongsTable": {

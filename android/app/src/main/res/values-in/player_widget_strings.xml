@@ -20,6 +20,9 @@
     <string name="player_widget_manual">Untuk menambah pemutar, tekan lama area kosong di layar utama, lalu pilih Widget dan Player Mornye.</string>
     <string name="player_widget_customize">Pilih tampilan widget ini di layar utama.</string>
     <string name="player_widget_style">Gaya</string>
+    <string name="player_widget_layout">Tata letak</string>
+    <string name="player_widget_layout_detailed">Lengkap</string>
+    <string name="player_widget_layout_classic">Klasik</string>
     <string name="player_widget_shuffle_on">Acak hidup</string>
     <string name="player_widget_shuffle_off">Putar berurutan</string>
     <string name="player_widget_repeat_off">Ulangi mati</string>

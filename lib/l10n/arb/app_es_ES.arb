@@ -2706,7 +2706,7 @@
     "description": "Subtitle for AMOLED dark"
   },
   "appearancePlayerWidget": "Personalizar el widget del reproductor",
-  "appearancePlayerWidgetSubtitle": "Ajusta el tema, la transparencia y la visibilidad del artista en la pantalla de inicio",
+  "appearancePlayerWidgetSubtitle": "Ajusta el tema, el diseño, la transparencia y la visibilidad del artista en la pantalla de inicio",
   "appearancePlayerWidgetUnavailable": "No se pudo abrir el editor del widget del reproductor.",
   "appearanceHeroAnimations": "Animaciones Hero",
   "@appearanceHeroAnimations": {

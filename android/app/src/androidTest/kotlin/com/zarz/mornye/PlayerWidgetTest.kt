@@ -33,7 +33,8 @@ class PlayerWidgetTest {
         prefs.edit().clear().commit()
         try {
             assertEquals(PlayerWidgetStyle("artwork", true, 0), PlayerWidgetStyle.read(prefs, 7))
-            val defaults = PlayerWidgetStyle("light", false, 45)
+            // The Layout choice is inherited with the rest.
+            val defaults = PlayerWidgetStyle("light", false, 45, PLAYER_WIDGET_CLASSIC)
             defaults.save(prefs, PlayerWidgetStyle.DEFAULTS)
             assertEquals(defaults, PlayerWidgetStyle.read(prefs, 7))
             val custom = PlayerWidgetStyle("dark", true, 80)
@@ -91,7 +92,7 @@ class PlayerWidgetTest {
             }
         } finally {
             host.deleteHost()
-            prefs.edit().remove("theme_$id").remove("artist_$id").remove("clear_$id").commit()
+            prefs.edit().remove("theme_$id").remove("artist_$id").remove("clear_$id").remove("look_$id").commit()
         }
     }
 
@@ -148,13 +149,20 @@ class PlayerWidgetTest {
                     assertNotNull(info)
                     // One size for each layout, narrowest first: one cell, one
                     // column four rows high, two and four cells of one row,
-                    // then 2x2, 3x2, 4x2, a tall size and 4x4.
+                    // then 2x2, 3x2, 4x2, a tall size and 4x4. The smallest
+                    // a launcher allows comes first.
                     val sizes = listOf(
-                        93 to 102, 93 to 420, 140 to 156, 180 to 102, 373 to 102,
-                        180 to 204, 300 to 160, 373 to 204, 220 to 350, 373 to 420,
+                        40 to 40, 93 to 102, 93 to 420, 140 to 156, 180 to 102, 373 to 102,
+                        120 to 120, 180 to 204, 300 to 160, 373 to 204, 220 to 350, 373 to 420,
                     )
-                    for ((width, height) in sizes) {
-                        val size = playerWidgetSize(width, height)
+                    // Every size in today's look, then in the classic one.
+                    val cases = listOf("detailed", PLAYER_WIDGET_CLASSIC).flatMap { look ->
+                        sizes.map { (width, height) -> Triple(width, height, look) }
+                    }
+                    for ((width, height, look) in cases) {
+                        val size = playerWidgetLayoutSize(look, width, height)
+                        val classic = look == PLAYER_WIDGET_CLASSIC
+                        assertEquals(classic, size.name.startsWith("CLASSIC"))
                         manager.updateAppWidgetOptions(id, Bundle().apply {
                             putInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, width)
                             putInt(AppWidgetManager.OPTION_APPWIDGET_MAX_WIDTH, width)
@@ -168,7 +176,8 @@ class PlayerWidgetTest {
                             // One appearance is see-through, so its calls are applied too.
                             val clear = if (theme == "light") 60 else 0
                             prefs.edit().putString("state", shown.toString())
-                                .putString("theme_$id", theme).putInt("clear_$id", clear).commit()
+                                .putString("theme_$id", theme).putInt("clear_$id", clear)
+                                .putString("look_$id", look).commit()
                             PlayerWidgetProvider.update(context, intArrayOf(id))
                             val view = host.createView(context, id, info)
                             val titleView = view.findViewById<TextView>(R.id.player_widget_title)
@@ -178,8 +187,9 @@ class PlayerWidgetTest {
                             // The cover sizes keep play alone; a strip shows
                             // previous and next only from four cells.
                             val previous = view.findViewById<android.view.View>(R.id.player_widget_previous)
-                            val skips = size != PlayerWidgetSize.MINI && size != PlayerWidgetSize.TINY
-                            assertEquals("previous at $width x $height", skips, previous != null)
+                            val skips = size != PlayerWidgetSize.MINI && size != PlayerWidgetSize.TINY &&
+                                size != PlayerWidgetSize.CLASSIC_COMPACT
+                            assertEquals("previous at $width x $height, $look", skips, previous != null)
                             if (previous != null) assertTrue(!previous.isEnabled)
                             if (size == PlayerWidgetSize.STRIP) {
                                 assertEquals(if (width >= 340) View.VISIBLE else View.GONE, previous!!.visibility)
@@ -194,6 +204,19 @@ class PlayerWidgetTest {
                             assertEquals("progress at $width x $height", playerWidgetShowsProgress(size, height), progressShown)
                             if (progressShown) {
                                 assertEquals(400, view.findViewById<android.widget.ProgressBar>(R.id.player_widget_progress).progress)
+                            }
+                            if (classic) {
+                                // The classic look has none of the extras, at any size.
+                                assertEquals(null, view.findViewById<View>(R.id.player_widget_progress_row))
+                                assertEquals(null, view.findViewById<View>(R.id.player_widget_favorite))
+                                assertEquals(null, view.findViewById<View>(R.id.player_widget_up_next))
+                            }
+                            if (size == PlayerWidgetSize.CLASSIC_COMPACT) {
+                                // A cover narrower than the classic look allowed keeps play alone.
+                                assertEquals(
+                                    if (width < PLAYER_WIDGET_CLASSIC_MIN) View.GONE else View.VISIBLE,
+                                    view.findViewById<View>(R.id.player_widget_classic_text).visibility,
+                                )
                             }
                             if (size == PlayerWidgetSize.IMMERSIVE) {
                                 assertEquals("1:20", view.findViewById<TextView>(R.id.player_widget_elapsed).text.toString())
@@ -214,7 +237,7 @@ class PlayerWidgetTest {
                             view.layout(0, 0, pixelsWide, pixelsHigh)
                             val bitmap = Bitmap.createBitmap(pixelsWide, pixelsHigh, Bitmap.Config.ARGB_8888)
                             view.draw(Canvas(bitmap))
-                            File(context.cacheDir, "player-widget-$width-$height-$variant.png").outputStream().use {
+                            File(context.cacheDir, "player-widget-$look-$width-$height-$variant.png").outputStream().use {
                                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, it)
                             }
                             bitmap.recycle()
@@ -222,7 +245,7 @@ class PlayerWidgetTest {
                     }
                 } finally {
                     host.deleteHost()
-                    prefs.edit().remove("theme_$id").remove("artist_$id").remove("clear_$id").commit()
+                    prefs.edit().remove("theme_$id").remove("artist_$id").remove("clear_$id").remove("look_$id").commit()
                 }
             }
         } finally {
