@@ -16645,5 +16645,174 @@
   "networkStreamQualityDescription": "Below Original, the server converts lossless songs, and lossy songs above the limit, while they play. Songs already within the limit play as they are.",
   "@networkStreamQualityDescription": {
     "description": "Explains the streaming quality choices of a Subsonic connection"
+  },
+  "settingsAdvanced": "Advanced",
+  "@settingsAdvanced": {
+    "description": "Row at the end of a settings group on phones that opens its rare and technical options"
+  },
+  "settingsAdvancedCount": "{count, plural, =1{1 more option} other{{count} more options}}",
+  "@settingsAdvancedCount": {
+    "description": "Under the closed Advanced row: how many options it holds",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "settingsGroupLookAndSound": "Look and sound",
+  "@settingsGroupLookAndSound": {
+    "description": "Heading over Appearance, Playback, Lyrics and Podcasts on the phone Settings list"
+  },
+  "settingsGroupYourMusic": "Your music",
+  "@settingsGroupYourMusic": {
+    "description": "Heading over Local Library, Network storage and Devices on the phone Settings list"
+  },
+  "settingsGroupDownloads": "Downloads",
+  "@settingsGroupDownloads": {
+    "description": "Heading over Download, Files, Metadata and Extensions on the phone Settings list"
+  },
+  "settingsGroupAppAndData": "App and data",
+  "@settingsGroupAppAndData": {
+    "description": "Heading over App, Storage and Backup on the phone Settings list"
+  },
+  "settingsGroupHelp": "Help and about",
+  "@settingsGroupHelp": {
+    "description": "Heading over Logs, Support Development and About on the phone Settings list"
+  },
+  "settingsAppearanceHint": "Theme, colors and page layout",
+  "@settingsAppearanceHint": {
+    "description": "One plain line under Appearance on the phone Settings list"
+  },
+  "settingsPlaybackHint": "How music sounds and what plays next",
+  "@settingsPlaybackHint": {
+    "description": "One plain line under Playback on the phone Settings list"
+  },
+  "settingsLyricsHint": "How lyrics look and where they come from",
+  "@settingsLyricsHint": {
+    "description": "One plain line under Lyrics on the phone Settings list"
+  },
+  "settingsLocalLibraryHint": "Music folders on this device and scanning",
+  "@settingsLocalLibraryHint": {
+    "description": "One plain line under Local Library on the phone Settings list"
+  },
+  "networkStorageHint": "Play music from a home server or NAS",
+  "@networkStorageHint": {
+    "description": "One plain line under Network storage on the phone Settings list"
+  },
+  "settingsDownloadHint": "Where songs come from and their quality",
+  "@settingsDownloadHint": {
+    "description": "One plain line under Download on the phone Settings list"
+  },
+  "settingsExtensionsHint": "Add and order the sources the app uses",
+  "@settingsExtensionsHint": {
+    "description": "One plain line under Extensions on the phone Settings list"
+  },
+  "settingsFilesHint": "Where downloads go and how files are named",
+  "@settingsFilesHint": {
+    "description": "One plain line under Files and Folders on the phone Settings list"
+  },
+  "settingsMetadataHint": "Tags and cover art saved in your files",
+  "@settingsMetadataHint": {
+    "description": "One plain line under Metadata on the phone Settings list"
+  },
+  "settingsAppHint": "Startup tab, updates and download history",
+  "@settingsAppHint": {
+    "description": "One plain line under App on the phone Settings list"
+  },
+  "settingsCacheHint": "See and free up the space the app uses",
+  "@settingsCacheHint": {
+    "description": "One plain line under Storage and Cache on the phone Settings list"
+  },
+  "settingsLogsHint": "Details that help when you report a problem",
+  "@settingsLogsHint": {
+    "description": "One plain line under Logs on the phone Settings list"
+  },
+  "playbackIntro": "Choose how your music sounds and what happens from one song to the next.",
+  "@playbackIntro": {
+    "description": "One sentence at the top of the Playback settings page on phones"
+  },
+  "equalizerHint": "Boost or soften bass, treble and more",
+  "@equalizerHint": {
+    "description": "One plain line under Equalizer on the phone Playback page"
+  },
+  "playbackVolumeHint": "Even out loudness and protect your hearing",
+  "@playbackVolumeHint": {
+    "description": "One plain line under Volume on the phone Playback page"
+  },
+  "playbackVolumeIntro": "Keep songs at a similar loudness, and be asked before the volume gets too high.",
+  "@playbackVolumeIntro": {
+    "description": "One sentence at the top of the Volume settings page on phones"
+  },
+  "playbackSongChanges": "Between songs",
+  "@playbackSongChanges": {
+    "description": "Title of the phone settings page for gapless playback and AutoMix"
+  },
+  "playbackSongChangesHint": "Gapless playback and AutoMix",
+  "@playbackSongChangesHint": {
+    "description": "One plain line under Between songs on the phone Playback page"
+  },
+  "playbackSongChangesIntro": "Choose what happens as one song ends and the next begins.",
+  "@playbackSongChangesIntro": {
+    "description": "One sentence at the top of the Between songs settings page on phones"
+  },
+  "playbackUpNextHint": "Autoplay and how the queue behaves",
+  "@playbackUpNextHint": {
+    "description": "One plain line under Up next on the phone Playback page"
+  },
+  "playbackUpNextIntro": "Decide what plays when your queue runs out, and how the queue behaves.",
+  "@playbackUpNextIntro": {
+    "description": "One sentence at the top of the Up next settings page on phones"
+  },
+  "playbackPlayerScreen": "Player screen",
+  "@playbackPlayerScreen": {
+    "description": "Title of the phone settings page for the cover, lyrics view and animated artwork of the player"
+  },
+  "playbackPlayerScreenHint": "Cover art, lyrics view and animated covers",
+  "@playbackPlayerScreenHint": {
+    "description": "One plain line under Player screen on the phone Playback page"
+  },
+  "playbackPlayerScreenIntro": "Change how the Now Playing screen looks.",
+  "@playbackPlayerScreenIntro": {
+    "description": "One sentence at the top of the Player screen settings page on phones"
+  },
+  "playbackControls": "Controls and headphones",
+  "@playbackControls": {
+    "description": "Title of the phone settings page for headphone behaviour, skip buttons and haptics"
+  },
+  "playbackControlsHint": "Headphones, skip buttons and vibration",
+  "@playbackControlsHint": {
+    "description": "One plain line under Controls and headphones on the phone Playback page"
+  },
+  "playbackControlsIntro": "Set what playback does when headphones connect, the sound is muted or the app is closed.",
+  "@playbackControlsIntro": {
+    "description": "One sentence at the top of the Controls and headphones settings page on phones"
+  },
+  "playbackAccounts": "Connected accounts",
+  "@playbackAccounts": {
+    "description": "Title of the phone settings page for Last.fm, Libre.fm, ListenBrainz and Discord"
+  },
+  "playbackAccountsHint": "Share what you play with other services",
+  "@playbackAccountsHint": {
+    "description": "One plain line under Connected accounts on the phone Playback page"
+  },
+  "playbackAccountsIntro": "Show what you listen to on other services and keep a history there.",
+  "@playbackAccountsIntro": {
+    "description": "One sentence at the top of the Connected accounts settings page on phones"
+  },
+  "playbackOutputHint": "Spatial audio, skipping silence and USB DACs",
+  "@playbackOutputHint": {
+    "description": "One plain line under Audio output on the phone Playback page"
+  },
+  "playbackOutputIntro": "Options for how sound leaves your phone, mostly for headphones and USB DACs.",
+  "@playbackOutputIntro": {
+    "description": "One sentence at the top of the Audio output settings page on phones"
+  },
+  "playbackVibration": "Vibration",
+  "@playbackVibration": {
+    "description": "Heading over the music haptics options on the phone Controls and headphones page"
+  },
+  "listeningStatsHint": "See what and how much you listen to",
+  "@listeningStatsHint": {
+    "description": "One plain line under Listening statistics on the phone Playback page"
   }
 }
