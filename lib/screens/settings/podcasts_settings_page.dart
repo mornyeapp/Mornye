@@ -25,6 +25,8 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_playback.dart';
 
 /// Asks for the notification permission; true once notices may show.
 /// Desktops and Android before 13 need no request.
@@ -161,6 +163,8 @@ class PodcastsSettingsPage extends ConsumerWidget {
     final downloadsSize = ref.watch(
       podcastDownloadsSizeProvider.select((s) => s.value),
     );
+    // Only a Material phone draws what the options do.
+    final phone = materialPhoneLayout(context);
 
     return Scaffold(
       body: CustomScrollView(
@@ -169,6 +173,10 @@ class PodcastsSettingsPage extends ConsumerWidget {
           SliverToBoxAdapter(
             child: SettingsGroup(
               children: [
+                if (phone)
+                  SettingsPreviewRow(
+                    child: RadioTabPreview(on: settings.showRadioTab),
+                  ),
                 SettingsSwitchItem(
                   icon: Icons.radio_outlined,
                   title: l10n.settingsRadioTab,
@@ -190,6 +198,16 @@ class PodcastsSettingsPage extends ConsumerWidget {
           ...settingsSectionSlivers(
             title: l10n.libraryPodcasts,
             children: [
+              if (phone)
+                SettingsPreviewRow(
+                  height: 80,
+                  child: EpisodesPreview(
+                    check: settings.podcastAutoRefresh,
+                    notify: settings.podcastNewEpisodeNotice,
+                    download: settings.podcastAutoDownload,
+                    removePlayed: settings.podcastRemovePlayedDownloads,
+                  ),
+                ),
               SettingsSwitchItem(
                 icon: Icons.refresh,
                 title: l10n.settingsPodcastAutoRefresh,
