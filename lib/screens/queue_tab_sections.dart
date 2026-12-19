@@ -879,8 +879,8 @@ class _LibrarySectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    // A phone's letters and months are quiet text in line with the content
-    // of the boxed run under them, with air above.
+    // A phone's letters and months sit in line with the content of the
+    // boxed run under them, with air above.
     final plain = materialPhoneLayout(context);
     final tokens = context.tokens;
     // Opaque, so the pinned header covers the rows scrolling under it.
@@ -903,9 +903,7 @@ class _LibrarySectionHeader extends StatelessWidget {
             overflow: TextOverflow.ellipsis,
             style: theme.textTheme.titleSmall?.copyWith(
               fontWeight: FontWeight.w700,
-              color: plain
-                  ? theme.colorScheme.onSurfaceVariant
-                  : theme.colorScheme.primary,
+              color: theme.colorScheme.primary,
             ),
           ),
         ),

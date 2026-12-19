@@ -341,7 +341,7 @@ void main() {
   });
 
   group('chips', () {
-    test('are quiet pills that invert when selected', () {
+    test('are quiet pills that take the selected container when chosen', () {
       const selected = {WidgetState.selected};
       for (final theme in [AppTheme.light(), AppTheme.dark()]) {
         final scheme = theme.colorScheme;
@@ -350,7 +350,7 @@ void main() {
         expect(chips.side, BorderSide.none);
         expect(chips.showCheckmark, isFalse);
         expect(chips.color!.resolve({}), scheme.surfaceContainerLow);
-        expect(chips.color!.resolve(selected), scheme.onSurface);
+        expect(chips.color!.resolve(selected), scheme.secondaryContainer);
         final label = chips.labelStyle!.color!;
         expect(
           WidgetStateProperty.resolveAs<Color>(label, {}),
@@ -358,7 +358,7 @@ void main() {
         );
         expect(
           WidgetStateProperty.resolveAs<Color>(label, selected),
-          scheme.surface,
+          scheme.onSecondaryContainer,
         );
         expect(chips.labelStyle!.fontFamily, AppTheme.bundledFontFamily);
       }
@@ -454,14 +454,11 @@ void main() {
       }
     });
 
-    testWidgets('a chosen settings chip takes the neutral inverse fill on a '
-        'phone and keeps its container on a tablet', (tester) async {
+    testWidgets('a chosen settings chip takes the primary container on a '
+        'phone and on a tablet', (tester) async {
       addTearDown(tester.view.reset);
       tester.view.devicePixelRatio = 1;
-      for (final (size, phone) in [
-        (const Size(400, 800), true),
-        (const Size(900, 1200), false),
-      ]) {
+      for (final size in [const Size(400, 800), const Size(900, 1200)]) {
         tester.view.physicalSize = size;
         final theme = AppTheme.dark();
         final scheme = theme.colorScheme;
@@ -486,16 +483,8 @@ void main() {
               .first,
         );
         final label = tester.widget<Text>(find.text('Auto')).style;
-        expect(
-          chip.color,
-          phone ? scheme.onSurface : scheme.primaryContainer,
-          reason: '$size',
-        );
-        expect(
-          label?.color,
-          phone ? scheme.surface : scheme.onPrimaryContainer,
-          reason: '$size',
-        );
+        expect(chip.color, scheme.primaryContainer, reason: '$size');
+        expect(label?.color, scheme.onPrimaryContainer, reason: '$size');
         expect(
           _contrast(chip.color!, label!.color!),
           greaterThanOrEqualTo(4.5),

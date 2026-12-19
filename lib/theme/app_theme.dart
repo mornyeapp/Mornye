@@ -21,80 +21,21 @@ class AppTheme {
   /// computer keeps the previous look for now.
   static bool get refreshed => !isDesktopPlatform;
 
-  static ColorScheme _seedScheme(
-    Color? seedColor,
-    Brightness brightness,
-    bool refresh,
-  ) {
-    final scheme = ColorScheme.fromSeed(
-      seedColor: seedColor ?? defaultSeedColor,
-      brightness: brightness,
-    );
-    return refresh ? neutralSurfaces(scheme) : scheme;
-  }
+  static ColorScheme _seedScheme(Color? seedColor, Brightness brightness) =>
+      ColorScheme.fromSeed(
+        seedColor: seedColor ?? defaultSeedColor,
+        brightness: brightness,
+      );
 
-  /// Neutral surface ladders of the refreshed look: hue-free pages and
-  /// containers, so artwork and the accent are the only colour on screen.
-  static const _neutralDark = (
-    surface: Color(0xFF0F0F11),
-    surfaceBright: Color(0xFF34343A),
-    surfaceDim: Color(0xFF0F0F11),
-    surfaceContainerLowest: Color(0xFF0A0A0B),
-    surfaceContainerLow: Color(0xFF161618),
-    surfaceContainer: Color(0xFF1B1B1E),
-    surfaceContainerHigh: Color(0xFF222225),
-    surfaceContainerHighest: Color(0xFF2B2B2F),
-    onSurface: Color(0xFFEDEDEF),
-    onSurfaceVariant: Color(0xFFA6A6AE),
-    outline: Color(0xFF7A7A82),
-    outlineVariant: Color(0xFF2E2E33),
+  /// The refreshed look keeps every role of a seed or wallpaper scheme, so
+  /// surfaces carry its hue. Only the page moves to the base tone of its own
+  /// container ladder: a wallpaper scheme's older page matches its low tier,
+  /// which would hide the quiet fills.
+  static ColorScheme refreshedScheme(ColorScheme scheme) => scheme.copyWith(
+    surface: scheme.brightness == Brightness.dark
+        ? scheme.surfaceDim
+        : scheme.surfaceBright,
   );
-  static const _neutralLight = (
-    surface: Color(0xFFFBFBFC),
-    surfaceBright: Color(0xFFFFFFFF),
-    surfaceDim: Color(0xFFE4E4E8),
-    surfaceContainerLowest: Color(0xFFFFFFFF),
-    surfaceContainerLow: Color(0xFFF4F4F6),
-    surfaceContainer: Color(0xFFEEEEF1),
-    surfaceContainerHigh: Color(0xFFE8E8EC),
-    surfaceContainerHighest: Color(0xFFE1E1E6),
-    onSurface: Color(0xFF18181B),
-    onSurfaceVariant: Color(0xFF5E5E66),
-    outline: Color(0xFF8A8A92),
-    outlineVariant: Color(0xFFD5D5DB),
-  );
-
-  /// Replaces the surface roles of a seed or wallpaper scheme with the
-  /// neutral ladder. Accent, container and error roles keep their hue.
-  static ColorScheme neutralSurfaces(ColorScheme scheme) {
-    final ladder = scheme.brightness == Brightness.dark
-        ? _neutralDark
-        : _neutralLight;
-    return scheme.copyWith(
-      surface: ladder.surface,
-      surfaceBright: ladder.surfaceBright,
-      surfaceDim: ladder.surfaceDim,
-      surfaceContainerLowest: ladder.surfaceContainerLowest,
-      surfaceContainerLow: ladder.surfaceContainerLow,
-      surfaceContainer: ladder.surfaceContainer,
-      surfaceContainerHigh: ladder.surfaceContainerHigh,
-      surfaceContainerHighest: ladder.surfaceContainerHighest,
-      onSurface: ladder.onSurface,
-      onSurfaceVariant: ladder.onSurfaceVariant,
-      outline: ladder.outline,
-      outlineVariant: ladder.outlineVariant,
-      surfaceTint: Colors.transparent,
-      // Tonal buttons keep a trace of the accent but read as neutral.
-      secondaryContainer: Color.lerp(
-        scheme.secondaryContainer,
-        ladder.surfaceContainerHighest,
-        0.5,
-      ),
-      onSecondaryContainer: ladder.onSurface,
-      inverseSurface: ladder.onSurface,
-      onInverseSurface: ladder.surface,
-    );
-  }
 
   static ThemeData light({
     ColorScheme? dynamicScheme,
@@ -103,8 +44,7 @@ class AppTheme {
     String? fontFamily,
   }) {
     final refresh = refreshed;
-    final scheme =
-        dynamicScheme ?? _seedScheme(seedColor, Brightness.light, refresh);
+    final scheme = dynamicScheme ?? _seedScheme(seedColor, Brightness.light);
     final family = fontFamily ?? (useSystemFont ? null : bundledFontFamily);
     final textTheme = _expressiveTextTheme(family, refresh);
 
@@ -153,8 +93,7 @@ class AppTheme {
     String? fontFamily,
   }) {
     final refresh = refreshed;
-    final scheme =
-        dynamicScheme ?? _seedScheme(seedColor, Brightness.dark, refresh);
+    final scheme = dynamicScheme ?? _seedScheme(seedColor, Brightness.dark);
     final family = fontFamily ?? (useSystemFont ? null : bundledFontFamily);
     final textTheme = _expressiveTextTheme(family, refresh);
 
@@ -421,36 +360,20 @@ class AppTheme {
       );
 
   // Navigation keeps its container tier on AMOLED too, so the bar stays apart
-  // from the black page; refreshed, the indicator and content stay neutral.
+  // from the black page. The indicator is the scheme's selected container.
   static NavigationBarThemeData _navigationBarTheme(
     ColorScheme scheme, {
     bool isAmoled = false,
     required bool refresh,
-  }) {
-    if (!refresh) {
-      return NavigationBarThemeData(
-        elevation: 0,
-        backgroundColor: scheme.surfaceContainer,
-        indicatorColor: scheme.secondaryContainer,
-        surfaceTintColor: isAmoled ? Colors.transparent : scheme.surfaceTint,
-        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      );
-    }
-    return NavigationBarThemeData(
-      elevation: 0,
-      backgroundColor: scheme.surfaceContainer,
-      indicatorColor: scheme.surfaceContainerHighest,
-      surfaceTintColor: Colors.transparent,
-      labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-      iconTheme: WidgetStateProperty.resolveWith(
-        (states) => IconThemeData(
-          color: states.contains(WidgetState.selected)
-              ? scheme.onSurface
-              : scheme.onSurfaceVariant,
-        ),
-      ),
-    );
-  }
+  }) => NavigationBarThemeData(
+    elevation: 0,
+    backgroundColor: scheme.surfaceContainer,
+    indicatorColor: scheme.secondaryContainer,
+    surfaceTintColor: refresh || isAmoled
+        ? Colors.transparent
+        : scheme.surfaceTint,
+    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+  );
 
   static SnackBarThemeData _snackBarTheme(ColorScheme scheme, String? family) =>
       SnackBarThemeData(
@@ -501,7 +424,7 @@ class AppTheme {
   );
 
   // Menus take the M3 Expressive menu shape and lift, on the low tier as
-  // M3EMenuPopup; refreshed, on the high tier, apart from the neutral page.
+  // M3EMenuPopup; refreshed, on the high tier, apart from the page.
   static PopupMenuThemeData _popupMenuTheme(ColorScheme scheme, bool refresh) =>
       PopupMenuThemeData(
         color: refresh
@@ -562,8 +485,8 @@ class AppTheme {
     );
   }
 
-  // Refreshed chips are quiet pills: a low fill at rest and the inverse pill
-  // when selected.
+  // Refreshed chips are pills: a low fill at rest and the scheme's selected
+  // container when chosen, as Material 3 filter chips.
   static ChipThemeData _chipTheme(
     ColorScheme scheme,
     String? family,
@@ -586,7 +509,7 @@ class AppTheme {
               return scheme.onSurface.withValues(alpha: 0.12);
             }
             return states.contains(WidgetState.selected)
-                ? scheme.onSurface
+                ? scheme.secondaryContainer
                 : scheme.surfaceContainerLow;
           }),
           labelStyle: TextStyle(
@@ -601,7 +524,7 @@ class AppTheme {
                 return scheme.onSurface.withValues(alpha: 0.38);
               }
               return states.contains(WidgetState.selected)
-                  ? scheme.surface
+                  ? scheme.onSecondaryContainer
                   : scheme.onSurfaceVariant;
             }),
           ),
