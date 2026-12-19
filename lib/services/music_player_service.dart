@@ -3041,6 +3041,11 @@ class MusicPlayerHandler extends BaseAudioHandler
     final whole = await _prefetch.whole(
       source,
       () => _isCurrentPlayRequest(generation, media),
+      within: _requiresDsd(media)
+          // Native DSD needs the whole file before playback. Large album
+          // tracks over SMB can take many minutes on Wi-Fi.
+          ? const Duration(minutes: 30)
+          : const Duration(minutes: 10),
     );
     if (!_isCurrentPlayRequest(generation, media)) return;
     final waited = watch.elapsedMilliseconds;
