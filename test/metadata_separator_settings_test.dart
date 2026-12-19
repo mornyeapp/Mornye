@@ -75,6 +75,22 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
+          if (!mornye && size.width < 600) {
+            // A Material phone's intro is the quiet note colour.
+            final intro = tester.widget<Text>(
+              find.text(
+                lookupAppLocalizations(
+                  const Locale('en'),
+                ).metadataSeparatorsDescription,
+              ),
+            );
+            expect(
+              intro.style?.color,
+              Theme.of(
+                tester.element(find.byType(MetadataSeparatorSettingsPage)),
+              ).colorScheme.onSurfaceVariant,
+            );
+          }
           Future<void> tap(String text) async {
             final target = find.text(text).last;
             await tester.ensureVisible(target);
