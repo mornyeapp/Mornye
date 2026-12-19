@@ -1,0 +1,478 @@
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
+import 'package:flutter/rendering.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/routes/now_playing_route.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+
+/// Whether the player on this screen grows out of the mini player part by
+/// part: a Material phone held upright, with room for its cover.
+bool playerMorphsParts(BuildContext context) {
+  final size = MediaQuery.sizeOf(context);
+  return materialPhoneLayout(context) &&
+      !playerLandscape(size) &&
+      !playerShort(size);
+}
+
+/// Whether the player route holding [context] grows out of the mini player
+/// part by part, so its cover must not fly as a Hero.
+bool playerGrowsByParts(BuildContext context) =>
+    playerMorphsParts(context) &&
+    (NowPlayingRoute.maybeOf(context)?.morphsParts(context) ?? false);
+
+/// The Hero tag of the player's cover. Growing part by part, it matches no
+/// mini player cover, so none flies over the page.
+Object playerCoverHeroTag(BuildContext context) =>
+    playerGrowsByParts(context) ? _coverInPlace : kNowPlayingArtworkHeroTag;
+
+const _coverInPlace = 'now-playing-artwork-in-place';
+
+/// What a part of the phone player does while the player grows out of the
+/// mini player, and the reverse as it shrinks back.
+enum PlayerMorphRole {
+  /// Rides the surface's top edge at the mini player's cover size, then
+  /// grows into the room that opens above its own bottom edge.
+  cover,
+
+  /// The title and artist: from the mini player's lines to their own place
+  /// and size, as the cover grows.
+  title,
+
+  /// Seek bar, controls and footer: they rise with the surface's top edge,
+  /// just below the mini player's row, until they reach their place.
+  band,
+
+  /// The top bar: on the surface's top edge, fading in over the second
+  /// half.
+  topBar,
+}
+
+/// The mini player's title line: where it is and its font size, as drawn.
+typedef MiniPlayerTitle = ({Rect bounds, double fontSize});
+
+/// The mini player as a growing player starts from: its card, its cover's
+/// slot and corner, and its title line.
+typedef PlayerMorphOrigin = ({
+  Rect card,
+  Rect cover,
+  double coverRadius,
+  MiniPlayerTitle? title,
+});
+
+/// One frame of a phone player growing out of the mini player or shrinking
+/// back into it. Rects are in the page's own coordinates.
+class PlayerMorphFrame {
+  PlayerMorphFrame({
+    required this.open,
+    required this.window,
+    required this.from,
+    required Set<RenderPlayerMorphPart> parts,
+    this.shift = 0,
+  }) : _parts = parts;
+
+  /// How far open, from the mini player (0) to the open page (1).
+  final double open;
+
+  /// The surface: the part of the page on screen.
+  final Rect window;
+
+  final PlayerMorphOrigin from;
+
+  /// How far below its place the whole page is drawn, as a page dragged
+  /// down and then let go shrinks.
+  final double shift;
+
+  final Set<RenderPlayerMorphPart> _parts;
+
+  /// Where the mini player's [rect] is as it rides the surface's top edge.
+  Rect _riding(Rect rect) =>
+      rect.translate(window.left - from.card.left, window.top - from.card.top);
+
+  Rect? _placeOf(PlayerMorphRole role) {
+    for (final part in _parts) {
+      if (part.role == role) {
+        final place = part._place(shift);
+        if (place != null) return place;
+      }
+    }
+    return null;
+  }
+
+  late final Rect? _cover = _placeOf(PlayerMorphRole.cover);
+
+  late final Rect? _title = _placeOf(PlayerMorphRole.title);
+
+  /// Where a growing cover's square bottom edge stays: clear of the title,
+  /// which may sit on its faded foot, until it lands.
+  double _floor(Rect cover) {
+    final floor = cover.bottom - _coverLift;
+    final title = _title;
+    return title == null ? floor : math.min(floor, title.top - _coverLift);
+  }
+
+  late final double? _bandTop = () {
+    double? top;
+    for (final part in _parts) {
+      if (part.role != PlayerMorphRole.band) continue;
+      final place = part._place(shift);
+      if (place == null) continue;
+      top = top == null ? place.top : math.min(top, place.top);
+    }
+    return top;
+  }();
+
+  /// How far the cover has grown, from the mini player's size (0) to its
+  /// own (1): as far as the room above [floor] reaches past the mini
+  /// player's cover, which rides the surface's top edge until then.
+  double _grown(double floor) {
+    final inset = from.cover.bottom - from.card.top;
+    final span = floor - inset;
+    if (span <= 0) return 1;
+    return ((span - window.top) / span).clamp(0.0, 1.0);
+  }
+}
+
+/// How far a growing cover's square edge stays above its own bottom and the
+/// title until it lands, when its faded foot shows.
+const _coverLift = 12.0;
+
+/// How a part is drawn in one frame: moved and scaled by [transform], in
+/// its own coordinates, clipped to [clip] and faded to [opacity].
+class _Look {
+  const _Look(this.transform, {this.clip, this.opacity = 1});
+
+  final Matrix4 transform;
+  final RRect? clip;
+  final double opacity;
+}
+
+/// A part of the phone player that moves on its own while the player grows
+/// out of the mini player ([PlayerMorphRole]). Elsewhere, and once open, it
+/// draws its child as it is. It only paints: nothing is built or laid out
+/// again on a frame of the motion.
+class PlayerMorphPart extends SingleChildRenderObjectWidget {
+  const PlayerMorphPart({
+    super.key,
+    required this.role,
+    this.fontSize = 0,
+    super.child,
+  });
+
+  final PlayerMorphRole role;
+
+  /// The title's font size, as drawn: the mini player's title line is drawn
+  /// with this part's text scaled to its size.
+  final double fontSize;
+
+  NowPlayingRoute? _routeOf(BuildContext context) =>
+      playerGrowsByParts(context) ? NowPlayingRoute.maybeOf(context) : null;
+
+  @override
+  RenderPlayerMorphPart createRenderObject(BuildContext context) =>
+      RenderPlayerMorphPart(
+        role: role,
+        fontSize: fontSize,
+        route: _routeOf(context),
+        textDirection: Directionality.of(context),
+      );
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderPlayerMorphPart renderObject,
+  ) {
+    renderObject
+      ..role = role
+      ..fontSize = fontSize
+      ..route = _routeOf(context)
+      ..textDirection = Directionality.of(context);
+  }
+}
+
+/// The parts drawn in each player route, which it repaints as it moves.
+final _partsOf = Expando<Set<RenderPlayerMorphPart>>('player morph parts');
+
+/// The parts on [route]'s page.
+Set<RenderPlayerMorphPart> playerMorphParts(NowPlayingRoute route) =>
+    _partsOf[route] ??= <RenderPlayerMorphPart>{};
+
+class RenderPlayerMorphPart extends RenderProxyBox {
+  RenderPlayerMorphPart({
+    required PlayerMorphRole role,
+    required double fontSize,
+    required NowPlayingRoute? route,
+    required TextDirection textDirection,
+  }) : _role = role,
+       _fontSize = fontSize,
+       _route = route,
+       _textDirection = textDirection;
+
+  PlayerMorphRole get role => _role;
+  PlayerMorphRole _role;
+  set role(PlayerMorphRole value) {
+    if (value == _role) return;
+    _role = value;
+    markNeedsPaint();
+  }
+
+  double _fontSize;
+  set fontSize(double value) {
+    if (value == _fontSize) return;
+    _fontSize = value;
+    markNeedsPaint();
+  }
+
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (value == _textDirection) return;
+    _textDirection = value;
+    markNeedsPaint();
+  }
+
+  NowPlayingRoute? _route;
+  set route(NowPlayingRoute? value) {
+    if (value == _route) return;
+    if (attached) _leave();
+    _route = value;
+    if (attached) _join();
+    markNeedsCompositingBitsUpdate();
+    markNeedsPaint();
+  }
+
+  void _join() {
+    if (_route case final route?) playerMorphParts(route).add(this);
+  }
+
+  void _leave() {
+    if (_route case final route?) playerMorphParts(route).remove(this);
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _join();
+  }
+
+  @override
+  void detach() {
+    _leave();
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _transformLayer.layer = null;
+    _clipLayer.layer = null;
+    _opacityLayer.layer = null;
+    super.dispose();
+  }
+
+  // A part that can move keeps its own layers, so the clips around it do
+  // not flatten it into their canvas mid-motion.
+  @override
+  bool get alwaysNeedsCompositing => _route != null && child != null;
+
+  final _transformLayer = LayerHandle<TransformLayer>();
+  final _clipLayer = LayerHandle<ClipRRectLayer>();
+  final _opacityLayer = LayerHandle<OpacityLayer>();
+
+  /// How this part was last drawn, for hit tests and transforms.
+  _Look? _look;
+
+  /// From this part's own coordinates to the page's.
+  Matrix4? _toPage(double shift) {
+    if (!attached || !hasSize) return null;
+    return Matrix4.translationValues(0, -shift, 0)
+      ..multiply(getTransformTo(null));
+  }
+
+  /// Where this part is drawn in the page, without its own motion.
+  Rect? _place(double shift) {
+    final toPage = _toPage(shift);
+    if (toPage == null) return null;
+    return MatrixUtils.transformRect(toPage, Offset.zero & size);
+  }
+
+  _Look? _lookIn(PlayerMorphFrame frame) {
+    final toPage = _toPage(frame.shift);
+    if (toPage == null) return null;
+    final place = MatrixUtils.transformRect(toPage, Offset.zero & size);
+    if (place.isEmpty) return null;
+    // Worked out in page units from the place's top left corner.
+    final look = switch (_role) {
+      PlayerMorphRole.cover => _coverLook(frame, place),
+      PlayerMorphRole.title => _titleLook(frame, place),
+      PlayerMorphRole.band => _bandLook(frame, place),
+      PlayerMorphRole.topBar => _Look(
+        Matrix4.translationValues(0, frame.window.top, 0),
+        opacity: ((frame.open - 0.5) / 0.4).clamp(0.0, 1.0),
+      ),
+    };
+    // Then in this part's own units, as a cover drawn smaller while paused.
+    final toPlace = Matrix4.translationValues(-place.left, -place.top, 0)
+      ..multiply(toPage);
+    final fromPlace = Matrix4.tryInvert(toPlace);
+    if (fromPlace == null) return null;
+    final clip = look.clip;
+    return _Look(
+      fromPlace.clone()
+        ..multiply(look.transform)
+        ..multiply(toPlace),
+      clip: clip == null
+          ? null
+          : RRect.fromRectAndRadius(
+              MatrixUtils.transformRect(fromPlace, clip.outerRect),
+              Radius.circular(clip.tlRadiusX / toPlace.getMaxScaleOnAxis()),
+            ),
+      opacity: look.opacity,
+    );
+  }
+
+  _Look _coverLook(PlayerMorphFrame frame, Rect place) {
+    final mini = frame._riding(frame.from.cover);
+    final bottom = frame._floor(place);
+    final grown = frame._grown(bottom);
+    // It widens ahead of its height, so it soon spans the surface.
+    final wide = 1 - (1 - grown) * (1 - grown);
+    final shown = grown <= 0
+        ? mini
+        : Rect.fromLTRB(
+            lerpDouble(mini.left, place.left, wide)!,
+            lerpDouble(bottom - mini.height, place.top, grown)!,
+            lerpDouble(mini.right, place.right, wide)!,
+            // Down past the title only as it lands, onto its faded foot.
+            lerpDouble(bottom, place.bottom, math.pow(grown, 3).toDouble())!,
+          );
+    // The page's own cover fills the shown box, from its top: a cover across
+    // the page keeps its crop, and its faded foot stays below the box.
+    final scale = math.max(
+      shown.width / place.width,
+      shown.height / place.height,
+    );
+    final left = shown.center.dx - place.width * scale / 2;
+    final transform = Matrix4.translationValues(
+      left - place.left,
+      shown.top - place.top,
+      0,
+    )..scaleByDouble(scale, scale, 1, 1);
+    final radius = frame.from.coverRadius * (1 - grown);
+    return _Look(
+      transform,
+      clip: RRect.fromRectAndRadius(
+        shown.shift(-place.topLeft),
+        Radius.circular(radius),
+      ),
+    );
+  }
+
+  _Look _titleLook(PlayerMorphFrame frame, Rect place) {
+    final own = _fontSize > 0 ? _fontSize : place.height;
+    final mini =
+        frame.from.title ??
+        (
+          bounds: Rect.fromLTWH(
+            frame.from.cover.right + 12,
+            frame.from.cover.top + 2,
+            0,
+            0,
+          ),
+          fontSize: own * 0.67,
+        );
+    // Beside the cover while it rides the edge, then under it as it grows.
+    final cover = frame._cover;
+    final grown = frame._grown(
+      cover == null ? place.top - _coverLift : frame._floor(cover),
+    );
+    final riding = frame._riding(mini.bounds);
+    final scale = lerpDouble((mini.fontSize / own).clamp(0.2, 1.0), 1, grown)!;
+    final top = math.max(place.top, lerpDouble(riding.top, place.top, grown)!);
+    final width = place.width * scale;
+    final left = _textDirection == TextDirection.rtl
+        ? lerpDouble(riding.right, place.right, grown)! - width
+        : lerpDouble(riding.left, place.left, grown)!;
+    return _Look(
+      Matrix4.translationValues(left - place.left, top - place.top, 0)
+        ..scaleByDouble(scale, scale, 1, 1),
+    );
+  }
+
+  _Look _bandLook(PlayerMorphFrame frame, Rect place) {
+    final top = frame._bandTop ?? place.top;
+    final lift = math.max(0.0, frame.window.top + frame.from.card.height - top);
+    return _Look(Matrix4.translationValues(0, lift, 0));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final frame = _route?.morphFrame;
+    final look = frame == null || child == null ? null : _lookIn(frame);
+    _look = look;
+    if (look == null || look.opacity <= 0) {
+      _transformLayer.layer = null;
+      _clipLayer.layer = null;
+      _opacityLayer.layer = null;
+      if (look == null) super.paint(context, offset);
+      return;
+    }
+
+    void moved(PaintingContext context, Offset offset) {
+      _transformLayer.layer = context.pushTransform(
+        needsCompositing,
+        offset,
+        look.transform,
+        super.paint,
+        oldLayer: _transformLayer.layer,
+      );
+    }
+
+    void clipped(PaintingContext context, Offset offset) {
+      final clip = look.clip;
+      if (clip == null) {
+        _clipLayer.layer = null;
+        moved(context, offset);
+        return;
+      }
+      _clipLayer.layer = context.pushClipRRect(
+        needsCompositing,
+        offset,
+        clip.outerRect,
+        clip,
+        moved,
+        oldLayer: _clipLayer.layer,
+      );
+    }
+
+    if (look.opacity >= 1) {
+      _opacityLayer.layer = null;
+      clipped(context, offset);
+    } else {
+      _opacityLayer.layer = context.pushOpacity(
+        offset,
+        (look.opacity * 255).round(),
+        clipped,
+        oldLayer: _opacityLayer.layer,
+      );
+    }
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    if (_look case final look?) transform.multiply(look.transform);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) {
+    final look = _look;
+    if (look == null) {
+      return super.hitTestChildren(result, position: position);
+    }
+    return result.addWithPaintTransform(
+      transform: look.transform,
+      position: position,
+      hitTest: (result, position) =>
+          super.hitTestChildren(result, position: position),
+    );
+  }
+}
