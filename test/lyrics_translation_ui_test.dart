@@ -152,6 +152,15 @@ Widget _app({
   ),
 );
 
+/// Opens a phone page's Advanced rows.
+Future<void> _openAdvanced(WidgetTester tester) async {
+  final advanced = find.text('Advanced');
+  await tester.ensureVisible(advanced);
+  await tester.pumpAndSettle();
+  await tester.tap(advanced);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.zarz.mornye/backend');
@@ -1136,6 +1145,7 @@ void main() {
           .opacity;
       expect(dimOf('lyrics-ai-test'), 0.5);
       // Nothing saved yet, so nothing to clear.
+      if (!mornye) await _openAdvanced(tester);
       expect(find.text('No saved translations'), findsOneWidget);
       expect(dimOf('lyrics-ai-clear'), 0.5);
 
@@ -1345,6 +1355,8 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.byType(LyricsAiTranslationPage)),
       );
+      // A phone keeps the file options behind Advanced.
+      if (!mornye) await _openAdvanced(tester);
       final saveTo = find.byKey(const ValueKey('lyrics-ai-save-to'));
       await tester.ensureVisible(saveTo);
       await tester.pumpAndSettle();

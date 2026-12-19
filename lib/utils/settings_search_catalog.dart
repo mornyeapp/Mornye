@@ -970,6 +970,8 @@ class SettingsSearchCatalog {
        lyrics = _forPlayer(
          builtInPlayer,
          {
+           l10n.lyricsTextSize,
+           l10n.lyricsOffset,
            l10n.lyricsKeepScreenOn,
            l10n.lyricsLockScreen,
            l10n.lyricsLockScreenPreference,
@@ -977,10 +979,30 @@ class SettingsSearchCatalog {
            l10n.lyricsLockScreenNotification,
            l10n.lyricsLockScreenWidget,
            l10n.lyricsPlayerPreview,
+           l10n.lyricsPlayerPreviewTranslation,
            l10n.lyricsRomanize,
            l10n.lyricsRomanizedMainLine,
          },
          [
+           SettingsSearchEntry(
+             icon: Icons.format_size_rounded,
+             title: l10n.lyricsTextSize,
+             keywords: const ['font', 'bigger', 'smaller', 'zoom', 'large'],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.timer_outlined,
+             title: l10n.lyricsOffset,
+             subtitle: l10n.lyricsOffsetSubtitle,
+             keywords: [
+               l10n.lyricsOffsetOutputs,
+               'offset',
+               'delay',
+               'sync',
+               'latency',
+               'bluetooth',
+               'car',
+             ],
+           ),
            SettingsSearchEntry(
              icon: Icons.light_mode_outlined,
              title: l10n.lyricsKeepScreenOn,
@@ -1039,6 +1061,12 @@ class SettingsSearchCatalog {
                'now playing',
                'karaoke',
              ],
+           ),
+           SettingsSearchEntry(
+             icon: Icons.translate_rounded,
+             title: l10n.lyricsPlayerPreviewTranslation,
+             subtitle: l10n.lyricsPlayerPreviewTranslationSubtitle,
+             keywords: const ['snippet', 'now playing', 'translated'],
            ),
            SettingsSearchEntry(
              icon: Icons.record_voice_over_outlined,

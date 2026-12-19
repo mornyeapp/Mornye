@@ -14139,6 +14139,72 @@
   "audioInfoCopy": "Copy report",
   "audioInfoCopied": "Audio info copied",
   "lyricsTextSize": "Lyrics text size",
+  "lyricsSettingsView": "Lyrics view",
+  "@lyricsSettingsView": {
+    "description": "Lyrics settings on a phone: title of the page about how the full lyrics look (text size, romanization, timing)"
+  },
+  "lyricsSettingsViewHint": "Text size, romanization and timing",
+  "@lyricsSettingsViewHint": {
+    "description": "Lyrics settings on a phone: one line under Lyrics view saying what is inside"
+  },
+  "lyricsSettingsLine": "Player and lock screen",
+  "@lyricsSettingsLine": {
+    "description": "Lyrics settings on a phone: title of the page about the line being sung shown under the song title, on the lock screen, in the notification and in the widget"
+  },
+  "lyricsSettingsLineHint": "The line being sung, outside the full lyrics",
+  "@lyricsSettingsLineHint": {
+    "description": "Lyrics settings on a phone: one line under Player and lock screen saying what is inside"
+  },
+  "lyricsSettingsDownloads": "Downloads",
+  "@lyricsSettingsDownloads": {
+    "description": "Lyrics settings on a phone: title of the page about lyrics saved with downloaded songs and the lyrics providers"
+  },
+  "lyricsSettingsDownloadsHint": "Lyrics saved with songs, and where they come from",
+  "@lyricsSettingsDownloadsHint": {
+    "description": "Lyrics settings on a phone: one line under Downloads saying what is inside"
+  },
+  "lyricsEmbedNeedsMetadata": "Turn on {setting} in {page} settings first",
+  "@lyricsEmbedNeedsMetadata": {
+    "description": "Under the greyed Embed Lyrics switch on a phone: it works only while another switch on another Settings page is on",
+    "placeholders": {
+      "setting": {
+        "type": "String",
+        "example": "Embed Metadata"
+      },
+      "page": {
+        "type": "String",
+        "example": "Metadata"
+      }
+    }
+  },
+  "lyricsSampleLine": "We sing along",
+  "@lyricsSampleLine": {
+    "description": "Sample lyric line drawn in a Lyrics settings preview as the line being sung, in large text. A few short, ordinary words (about 14 letters, so it fits one line); not from a real song"
+  },
+  "lyricsSampleLineAfter": "Under quiet skies",
+  "@lyricsSampleLineAfter": {
+    "description": "Sample lyric line drawn in a Lyrics settings preview, below the line being sung. A few short, ordinary words (about 16 letters); not from a real song"
+  },
+  "lyricsSampleKana": "ほしが ひかる よる",
+  "@lyricsSampleKana": {
+    "description": "Sample Japanese lyric line in kana for the romanization preview in Lyrics settings. Keep as is"
+  },
+  "lyricsSampleKanji": "星が光る夜",
+  "@lyricsSampleKanji": {
+    "description": "The same sample Japanese lyric line with kanji, for the AI translation preview. Keep as is"
+  },
+  "lyricsSampleRomanized": "hoshi ga hikaru yoru",
+  "@lyricsSampleRomanized": {
+    "description": "Romanization of the sample Japanese lyric line. Keep as is"
+  },
+  "lyricsSampleTranslation": "A night when the stars shine",
+  "@lyricsSampleTranslation": {
+    "description": "Translation of the sample Japanese lyric line (hoshi ga hikaru yoru) into this language"
+  },
+  "lyricsSampleFileName": "Song",
+  "@lyricsSampleFileName": {
+    "description": "Sample file name, without extension, of a downloaded song in the Lyrics settings preview, shown as Song.flac and Song.lrc"
+  },
   "lyricsTextPreview": "Follow every line of your favorite song",
   "lyricsBlur": "Lyrics blur",
   "@lyricsBlur": {

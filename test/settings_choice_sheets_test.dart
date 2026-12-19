@@ -121,7 +121,11 @@ void main() {
           ),
           sheet,
         ),
-      (const LyricsSettingsPage(), _lyrics),
+      // A phone keeps Lyrics Mode in its Downloads part.
+      (
+        const LyricsSettingsPage(section: LyricsSettingsSection.downloads),
+        _lyrics,
+      ),
     ]) {
       final (row, values, icons, setting) = sheet;
       final current = setting(_settings);

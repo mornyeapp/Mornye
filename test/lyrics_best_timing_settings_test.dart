@@ -65,7 +65,11 @@ void main() {
               locale: const Locale('en'),
               localizationsDelegates: AppLocalizations.localizationsDelegates,
               supportedLocales: AppLocalizations.supportedLocales,
-              home: const LyricsSettingsPage(),
+              // A phone keeps these rows in its Downloads part; Mornye
+              // shows every row on one page.
+              home: const LyricsSettingsPage(
+                section: LyricsSettingsSection.downloads,
+              ),
             ),
           ),
         );
@@ -138,7 +142,7 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const LyricsSettingsPage(),
+            home: const LyricsSettingsPage(section: LyricsSettingsSection.line),
           ),
         ),
       );
@@ -155,8 +159,13 @@ void main() {
           l10n.lyricsSettingNeedsSwitch(l10n.lyricsPlayerPreview),
         ),
       );
-      expect(tester.widget<SettingsSwitchItem>(translation).enabled, isFalse);
-      expect(reason, findsOneWidget);
+      if (mornye) {
+        expect(tester.widget<SettingsSwitchItem>(translation).enabled, isFalse);
+        expect(reason, findsOneWidget);
+      } else {
+        // A phone shows the row only once the lyric line is on.
+        expect(translation, findsNothing);
+      }
 
       container.read(settingsProvider.notifier).setPlayerShowLyricSnippet(true);
       await tester.pumpAndSettle();
