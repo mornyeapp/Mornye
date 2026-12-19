@@ -632,7 +632,8 @@ void main() {
         ),
       );
       controller.jumpTo(AppTokens.standard.headerExpandedHeight);
-      await tester.pump();
+      // The bar's word comes in on the latch.
+      await tester.pumpAndSettle();
 
       final word = find.descendant(
         of: find.byType(MarkTitle),
@@ -707,7 +708,7 @@ void main() {
           );
 
           controller.jumpTo(AppTokens.standard.headerExpandedHeight);
-          await tester.pump();
+          await tester.pumpAndSettle();
 
           // The bar's word, which the large line hands the title to.
           final title = find.descendant(

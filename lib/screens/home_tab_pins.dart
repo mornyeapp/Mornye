@@ -392,7 +392,7 @@ class _HomePinShelfTile extends ConsumerWidget {
 }
 
 /// What the person pinned: a shelf on Mornye, and on the Material desktop,
-/// where Shortcuts keep their fixed row, rows of shortcut tiles.
+/// where the Shortcuts may sit beside the player, pills that wrap.
 class _HomePinsSection extends ConsumerWidget {
   const _HomePinsSection({required this.inset});
 
@@ -405,41 +405,19 @@ class _HomePinsSection extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final pins = ref.watch(homePinsProvider);
     if (!context.isMornye) {
+      final gap = context.tokens.gapSm;
       return _HomeSection(
         title: context.l10n.homePinned,
         inset: inset,
-        child: Column(
+        child: Wrap(
+          spacing: gap,
+          runSpacing: gap,
           children: [
-            for (
-              var row = 0;
-              row < pins.length;
-              row += HomeShortcut.slotCount
-            ) ...[
-              if (row > 0) const SizedBox(height: 8),
-              // A label that wraps keeps its neighbors the same height.
-              IntrinsicHeight(
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    for (
-                      var slot = 0;
-                      slot < HomeShortcut.slotCount;
-                      slot++
-                    ) ...[
-                      if (slot > 0) const SizedBox(width: 8),
-                      Expanded(
-                        child: row + slot < pins.length
-                            ? _HomePinShortcutTile(
-                                pin: pins[row + slot],
-                                layout: _HomeShortcutsLayout.row,
-                              )
-                            : const SizedBox.shrink(),
-                      ),
-                    ],
-                  ],
-                ),
+            for (final pin in pins)
+              _HomePinShortcutTile(
+                pin: pin,
+                layout: _HomeShortcutsLayout.pills,
               ),
-            ],
           ],
         ),
       );

@@ -10,12 +10,27 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 
 class _Settings extends SettingsNotifier {
   @override
   AppSettings build() => const AppSettings();
+}
+
+/// Gives every cover [scheme] without decoding an image.
+class _CoverPalette extends PlayerArtworkPalette {
+  _CoverPalette(this.scheme);
+
+  final ColorScheme scheme;
+
+  @override
+  ColorScheme? peek(String source, Brightness brightness) => scheme;
+
+  @override
+  Future<ColorScheme?> resolve(String source, Brightness brightness) async =>
+      scheme;
 }
 
 final _defaultQueue = [
@@ -47,6 +62,7 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
   bool sheet = false,
   bool phone = false,
   bool mornye = false,
+  bool embedded = false,
   List<MediaItem>? queue,
 }) async {
   if (phone) {
@@ -96,6 +112,7 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
               : PlayerQueueSheet(
                   colorScheme: theme.colorScheme,
                   scrollController: scroll,
+                  embedded: embedded,
                 ),
         ),
       ),
@@ -279,6 +296,51 @@ void main() {
       expect(surface(2).color, rest);
       expect(tester.takeException(), isNull);
     });
+  }
+
+  for (final embedded in [true, false]) {
+    testWidgets(
+      embedded
+          ? "a computer's panel fills the playing row from its cover"
+          : 'a sheet fills the playing row from the scheme it is given',
+      (tester) async {
+        final cover = ColorScheme.fromSeed(seedColor: const Color(0xFFE0A030));
+        PlayerArtworkTheme.debugPalette = _CoverPalette(cover);
+        addTearDown(() => PlayerArtworkTheme.debugPalette = null);
+        final songs = [
+          for (var i = 0; i < 6; i++)
+            MediaItem(
+              id: 'song$i',
+              title: 'Song $i',
+              artist: 'Artist',
+              artUri: Uri.parse('https://example.com/cover$i.jpg'),
+            ),
+        ];
+        final (_, current) = await _pump(
+          tester,
+          playing: 2,
+          embedded: embedded,
+          queue: songs,
+        );
+        Material surface(int index) => tester.widget<Material>(
+          find.ancestor(of: _row(index), matching: find.byType(Material)).first,
+        );
+        final app = AppTheme.light().colorScheme;
+        final playing = embedded ? cover : app;
+        expect(surface(2).color, playing.primaryContainer);
+        // The other rows and the page keep the app's colours.
+        expect(surface(4).color, isNot(cover.primaryContainer));
+        expect(
+          tester.widget<Text>(find.text('Song 2')).style?.color,
+          playing.onPrimaryContainer,
+        );
+
+        current.add(songs[4]);
+        await tester.pumpAndSettle();
+        expect(surface(4).color, playing.primaryContainer);
+        expect(tester.takeException(), isNull);
+      },
+    );
   }
 
   testWidgets('Mornye keeps its queue rows as they were', (tester) async {

@@ -365,6 +365,61 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final (label, size) in [
+    ('phone pill', const Size(400, 900)),
+    ('tablet tab', const Size(1000, 900)),
+  ]) {
+    testWidgets('a picked Material $label fades to its page past no other', (
+      tester,
+    ) async {
+      final created = <String>[];
+      // From the last page back to the first, whose pill is always on screen.
+      radioTabPage.value = RadioTabPage.audiobooks;
+      await _pump(
+        tester,
+        mornye: false,
+        pages: [
+          _CountedPage('station', created),
+          _CountedPage('show', created),
+          _CountedPage('book', created),
+        ],
+      );
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      final l10n = AppLocalizations.of(tester.element(find.byType(RadioTab)));
+      final switcher = size.width < 600
+          ? find.byKey(const ValueKey('radio-page-pills'))
+          : find.byType(TabBar);
+      expect(find.text('book 0'), findsOneWidget);
+      await tester.tap(
+        find.descendant(
+          of: switcher,
+          matching: find.text(l10n.libraryLiveRadio),
+        ),
+      );
+      var faded = false;
+      for (var frame = 0; frame < 40; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final fade = tester.widget<FadeTransition>(
+          find
+              .ancestor(
+                of: find.byType(PageView),
+                matching: find.byType(FadeTransition),
+              )
+              .first,
+        );
+        if (fade.opacity.value < 0.5) faded = true;
+      }
+      await tester.pumpAndSettle();
+      expect(faded, isTrue);
+      expect(find.text('station 0'), findsOneWidget);
+      expect(created, isNot(contains('show')));
+      expect(radioTabPage.value, RadioTabPage.stations);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a larger Material screen keeps the primary tabs', (
     tester,
   ) async {
