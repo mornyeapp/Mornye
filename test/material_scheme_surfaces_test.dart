@@ -283,7 +283,19 @@ void main() {
     });
   });
 
-  group('a Material computer keeps the previous look', () {
+  test('a phone keeps the framework pointer states and tooltip', () {
+    for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+      final plain = ThemeData(
+        useMaterial3: true,
+        brightness: theme.colorScheme.brightness,
+      );
+      expect(theme.hoverColor, plain.hoverColor);
+      expect(theme.focusColor, plain.focusColor);
+      expect(theme.tooltipTheme, const TooltipThemeData());
+    }
+  });
+
+  group('a Material computer takes the refreshed look', () {
     setUp(() => debugDesktopPlatformOverride = true);
     tearDown(() => debugDesktopPlatformOverride = null);
 
@@ -307,7 +319,7 @@ void main() {
       }
     });
 
-    testWidgets('a wallpaper scheme keeps its own page', (tester) async {
+    testWidgets('a wallpaper scheme takes its base page tone', (tester) async {
       final colors = await _wallpaperColors(tester);
       final (light, dark) = await _wrapperThemes(
         tester,
@@ -317,15 +329,14 @@ void main() {
         ),
         colors: colors,
       );
-      expect(light.colorScheme, colors.schemes!.light);
-      expect(dark.colorScheme, colors.schemes!.dark);
+      expect(
+        light.colorScheme,
+        AppTheme.refreshedScheme(colors.schemes!.light),
+      );
+      expect(dark.colorScheme, AppTheme.refreshedScheme(colors.schemes!.dark));
     });
 
-    test('AppTheme keeps the previous type and components', () {
-      final plain = ThemeData(
-        useMaterial3: true,
-        fontFamily: AppTheme.bundledFontFamily,
-      ).textTheme;
+    test('AppTheme builds the refreshed type and components', () {
       for (final theme in [AppTheme.light(), AppTheme.dark()]) {
         final scheme = theme.colorScheme;
         expect(
@@ -335,31 +346,47 @@ void main() {
             brightness: scheme.brightness,
           ),
         );
-        final text = theme.textTheme;
-        for (final (style, base) in [
-          (text.headlineSmall, plain.headlineSmall),
-          (text.titleLarge, plain.titleLarge),
-          (text.titleMedium, plain.titleMedium),
-        ]) {
-          expect(style!.fontSize, base!.fontSize);
-          expect(style.fontWeight, base.fontWeight);
-          expect(style.letterSpacing, base.letterSpacing);
-        }
-        expect(theme.chipTheme.selectedColor, scheme.secondaryContainer);
-        expect(theme.chipTheme.shape, isA<RoundedRectangleBorder>());
-        expect(theme.popupMenuTheme.color, scheme.surfaceContainerLow);
+        expect(theme.textTheme.titleLarge!.fontWeight, FontWeight.w700);
+        expect(theme.textTheme.headlineSmall!.fontSize, 26);
+        expect(theme.chipTheme.shape, isA<StadiumBorder>());
         expect(
-          theme.navigationBarTheme.indicatorColor,
+          theme.chipTheme.color!.resolve({WidgetState.selected}),
           scheme.secondaryContainer,
         );
-        expect(theme.appBarTheme.scrolledUnderElevation, 3);
-        expect(theme.bottomSheetTheme.backgroundColor, isNull);
-        expect(theme.cardTheme.surfaceTintColor, scheme.surfaceTint);
+        expect(theme.popupMenuTheme.color, scheme.surfaceContainerHigh);
+        expect(
+          theme.menuTheme.style!.backgroundColor!.resolve({}),
+          scheme.surfaceContainerHigh,
+        );
+        expect(theme.dialogTheme.backgroundColor, scheme.surfaceContainerHigh);
+        expect(theme.dialogTheme.surfaceTintColor, Colors.transparent);
+        expect(theme.appBarTheme.scrolledUnderElevation, 0);
+        expect(
+          theme.bottomSheetTheme.backgroundColor,
+          scheme.surfaceContainerLow,
+        );
+        expect(theme.cardTheme.surfaceTintColor, Colors.transparent);
       }
-      // Imported fonts keep the theme's default text roles.
-      final imported = AppTheme.light(fontFamily: 'Imported').textTheme;
-      expect(imported.titleLarge!.fontWeight, isNull);
-      expect(imported.titleLarge!.fontSize, isNull);
+    });
+
+    test('pointer states and tooltips take the scheme', () {
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        final scheme = theme.colorScheme;
+        expect(theme.hoverColor, scheme.onSurface.withValues(alpha: 0.08));
+        expect(theme.focusColor, scheme.onSurface.withValues(alpha: 0.1));
+        final tooltip = theme.tooltipTheme;
+        expect(tooltip.waitDuration, const Duration(milliseconds: 500));
+        expect(
+          (tooltip.decoration! as BoxDecoration).color,
+          scheme.inverseSurface,
+        );
+        expect(tooltip.textStyle!.color, scheme.onInverseSurface);
+        expect(tooltip.textStyle!.fontFamily, AppTheme.bundledFontFamily);
+        expect(
+          _contrast(tooltip.textStyle!.color!, scheme.inverseSurface),
+          greaterThanOrEqualTo(4.5),
+        );
+      }
     });
   });
 }
