@@ -245,9 +245,12 @@ class AlbumTrackPlayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    // A Material phone row ends in a plain icon: the header's Play is the
-    // page's one filled action. Desktop tables keep the tonal circle.
-    if (!context.isMornye && !isDesktopPlatform && !dense) {
+    // A Material tablet row ends in a plain icon. Phones and desktop tables
+    // keep the tonal circle.
+    if (!context.isMornye &&
+        !isDesktopPlatform &&
+        !materialPhoneLayout(context) &&
+        !dense) {
       return AppIconButton(
         tooltip: isPlaying
             ? context.l10n.actionPause

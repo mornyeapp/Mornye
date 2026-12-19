@@ -64,24 +64,7 @@ class SongRowButton extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    if (!ref.watch(librarySongTapPlaysProvider)) {
-      if (size != SongRowButtonSize.list || !materialPhoneLayout(context)) {
-        return playButton;
-      }
-      // A Material phone row ends in a plain icon: the play buttons draw
-      // their tonal circle from secondaryContainer, which clears here.
-      final theme = Theme.of(context);
-      final colors = theme.colorScheme;
-      return Theme(
-        data: theme.copyWith(
-          colorScheme: colors.copyWith(
-            secondaryContainer: Colors.transparent,
-            onSecondaryContainer: colors.onSurfaceVariant,
-          ),
-        ),
-        child: playButton,
-      );
-    }
+    if (!ref.watch(librarySongTapPlaysProvider)) return playButton;
     final tooltip = context.l10n.desktopMenuShowDetails;
     // A page of text, not the circled "i": beside a row's circled error
     // sign the two read as the same warning.

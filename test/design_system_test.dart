@@ -1195,27 +1195,34 @@ void main() {
     });
 
     for (final scale in [1.0, 1.3]) {
-      testWidgets('a skipped plain Library row keeps the laid-out row height '
+      testWidgets('a skipped dense Library box keeps the laid-out row height '
           '(text scale $scale)', (tester) async {
         final subtitle = Text(
           'Artist · 24-bit',
           maxLines: 1,
           style: AppTheme.light().textTheme.bodyMedium,
         );
-        final card = TrackCard(
-          style: TrackCardStyle.flat,
-          dense: true,
-          leading: const SizedBox.square(dimension: materialRowCoverSize),
-          title: 'Song',
-          subtitle: subtitle,
-          trailing: const SizedBox.square(dimension: 48),
+        // A row inside a run, as the Library lays its songs out.
+        final card = TrackCardSegment(
+          first: false,
+          last: false,
+          child: TrackCard(
+            dense: true,
+            leading: const SizedBox.square(dimension: materialRowCoverSize),
+            title: 'Song',
+            subtitle: subtitle,
+            trailing: const SizedBox.square(dimension: 48),
+          ),
         );
-        final skipped = TrackCard.measureLibraryRow(
-          title: card.title,
-          subtitle: subtitle,
-          style: TrackCardStyle.flat,
-          dense: true,
-          leadingSize: materialRowCoverSize,
+        final skipped = TrackCardSegment(
+          first: false,
+          last: false,
+          child: TrackCard.measureLibraryRow(
+            title: 'Song',
+            subtitle: subtitle,
+            dense: true,
+            leadingSize: materialRowCoverSize,
+          ),
         );
         await tester.pumpWidget(
           host(
@@ -1239,8 +1246,8 @@ void main() {
           laidOut.height,
         );
         if (scale == 1.0) {
-          // 52dp cover, 8dp above and below, 2dp margins: 72dp apart.
-          expect(laidOut.height, 72);
+          // 52dp cover, 8dp above and below, 1dp margins: 70dp apart.
+          expect(laidOut.height, 70);
         }
       });
     }

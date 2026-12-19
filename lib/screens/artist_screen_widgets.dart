@@ -793,17 +793,19 @@ extension _ArtistScreenSections on _ArtistScreenState {
     final history = _historySnapshot.historyFor(tracks);
     const tracksPerPage = 5;
     final pageCount = (tracks.length / tracksPerPage).ceil();
-    // The Material desktop joins a page's rows into one connected list, 2dp
-    // apart; a Material phone lists plain rows, as Mornye does.
-    final joined = !context.isMornye && isDesktopPlatform;
+    // A Material phone or computer joins a page's rows into one connected
+    // list, 2dp apart; a tablet lists plain rows, as Mornye does.
+    final phone = materialPhoneLayout(context);
+    final joined = !context.isMornye && (isDesktopPlatform || phone);
     final rowGap = joined ? 2.0 : 0.0;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Padding(
+          // A phone's heading sits on the page margin, as its shelves'.
           padding: EdgeInsetsDirectional.fromSTEB(
-            joined ? connectedRunTitleInset : 16,
+            joined && !phone ? connectedRunTitleInset : 16,
             24,
             16,
             12,
@@ -886,9 +888,12 @@ extension _ArtistScreenSections on _ArtistScreenState {
     bool first = false,
     bool last = false,
   }) {
-    // A filled row of a connected list on the Material desktop; Mornye and
-    // Material phone rows are plain.
-    final joined = !context.isMornye && isDesktopPlatform && !compact;
+    // A filled row of a connected list on a Material phone or computer;
+    // Mornye and Material tablet rows are plain.
+    final joined =
+        !context.isMornye &&
+        (isDesktopPlatform || materialPhoneLayout(context)) &&
+        !compact;
     final materialPhone = !context.isMornye && !isDesktopPlatform;
     return Consumer(
       builder: (context, ref, child) {

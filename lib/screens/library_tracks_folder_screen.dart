@@ -1681,7 +1681,8 @@ class _CollectionTrackTile extends ConsumerWidget {
           ? Builder(
               builder: (context) {
                 final colorScheme = Theme.of(context).colorScheme;
-                // A Material phone row ends in the album rows' plain icon.
+                // A Material phone or tablet row ends in the album rows'
+                // play button.
                 final playButton = !context.isMornye && !isDesktopPlatform
                     ? AlbumTrackPlayButton(isPlaying: isPlaying, onPlay: play)
                     : AppIconButton(

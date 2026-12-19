@@ -9,6 +9,7 @@ import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_content_card.dart';
+import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -18,21 +19,35 @@ export 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// How a [TrackCard] paints its container.
 enum TrackCardStyle {
-  /// Filled card surface: the Library, the download queue and history.
+  /// Filled card surface: the Library, the download queue, history, and the
+  /// song lists of a Material phone or computer.
   filled,
 
-  /// Transparent container: song lists under a collection's header, and rows
-  /// inside a surface that is already filled.
+  /// Transparent container: Mornye song lists, a Material tablet's lists,
+  /// and rows inside a surface that is already filled.
   flat,
 }
 
 /// The style of a song row under a collection's header (album, playlist,
-/// mix): flat, straight on the page, except on a Material computer, where a
-/// [TrackCardSegment] joins filled rows as in the Library.
+/// mix): filled on a Material phone or computer, where a [TrackCardSegment]
+/// joins the rows as in the Library, and flat elsewhere.
 TrackCardStyle collectionTrackCardStyle(BuildContext context) =>
-    !context.isMornye && isDesktopPlatform
+    !context.isMornye && (isDesktopPlatform || materialPhoneLayout(context))
     ? TrackCardStyle.filled
     : TrackCardStyle.flat;
+
+/// The page arrow at the end of a Material row that opens a page (artist,
+/// genre, playlist, folder), quiet as in Settings.
+class RowChevron extends StatelessWidget {
+  const RowChevron({super.key});
+
+  @override
+  Widget build(BuildContext context) => AppIcon(
+    Icons.chevron_right,
+    size: 20,
+    color: Theme.of(context).colorScheme.onSurfaceVariant,
+  );
+}
 
 /// Side of a song row's cover on a Material phone.
 const double materialRowCoverSize = 52;
@@ -225,7 +240,7 @@ class TrackCard extends StatelessWidget {
   /// where the menu has none. Selection mode turns it off.
   final QueueSwipeActions? queueSwipe;
 
-  /// A flat row 8dp above and below its content instead of 12: the plain
+  /// Content 8dp from the top and bottom of the row instead of 12: the
   /// Library rows of a Material phone.
   final bool dense;
 
@@ -257,7 +272,10 @@ class TrackCard extends StatelessWidget {
     required bool dense,
   }) {
     if (style == TrackCardStyle.filled) {
-      return EdgeInsetsDirectional.all(tokens.gapMd);
+      return EdgeInsetsDirectional.symmetric(
+        horizontal: tokens.gapMd,
+        vertical: dense ? tokens.gapSm : tokens.gapMd,
+      );
     }
     final vertical = singleLine
         ? 0.0

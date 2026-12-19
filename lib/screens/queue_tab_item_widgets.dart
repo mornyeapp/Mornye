@@ -131,10 +131,6 @@ extension _QueueTabItemWidgets on _QueueTabState {
         child: context.isMornye && isDesktopPlatform
             ? _buildDesktopQueueRow(context, item, colorScheme)
             : TrackCard(
-                // A phone's queue sits on the page as the songs under it.
-                style: materialPhoneLayout(context)
-                    ? TrackCardStyle.flat
-                    : TrackCardStyle.filled,
                 onTap: isCompleted
                     ? songRowTap(
                         ref,
@@ -998,21 +994,22 @@ extension _QueueTabItemWidgets on _QueueTabState {
     }
   }
 
+  /// A phone's Filter tool: the badge counts the active filters, and a long
+  /// press clears them.
+  ToolButton _filterTool(BuildContext context) => ToolButton(
+    icon: Badge(
+      isLabelVisible: _activeFilterCount > 0,
+      label: Text('$_activeFilterCount'),
+      child: const AppIcon(Icons.filter_list),
+    ),
+    tooltip: context.l10n.libraryFilterTitle,
+    onPressed: (_) => _showFilterSheet(context),
+    onLongPress: _activeFilterCount > 0 ? _resetFilters : null,
+  );
+
   Widget _buildFilterButton(BuildContext context) {
     if (materialPhoneLayout(context)) {
-      // A plain icon on a phone; the badge counts the active filters.
-      return GestureDetector(
-        onLongPress: _activeFilterCount > 0 ? _resetFilters : null,
-        child: AppIconButton(
-          tooltip: context.l10n.libraryFilterTitle,
-          onPressed: () => _showFilterSheet(context),
-          icon: Badge(
-            isLabelVisible: _activeFilterCount > 0,
-            label: Text('$_activeFilterCount'),
-            child: const AppIcon(Icons.filter_list),
-          ),
-        ),
-      );
+      return _phoneTools(context, [_filterTool(context)]);
     }
     return GestureDetector(
       onLongPress: _activeFilterCount > 0 ? _resetFilters : null,
@@ -1693,12 +1690,12 @@ extension _QueueTabItemWidgets on _QueueTabState {
       localNavigationIndex: localNavigationIndex,
     );
     final playbackKey = _libraryPlaybackKey(item);
-    // A Material phone draws the row plain on the page.
-    final plain = materialPhoneLayout(context);
+    // A Material phone's box is dense, with the round-two cover.
+    final phone = materialPhoneLayout(context);
     final leading = Hero(
       tag: 'cover_lib_${item.id}',
       transitionOnUserGestures: heroFollowsBackSwipe(context),
-      child: plain
+      child: phone
           ? _buildUnifiedCoverImage(
               item,
               colorScheme,
@@ -1745,7 +1742,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
         return Tooltip(
           message: context.l10n.queueDownloadedFileMissing,
           // In line with the play controls of the other rows.
-          child: plain
+          child: phone
               ? SizedBox.square(
                   dimension: context.tokens.minTouchTarget,
                   child: Center(child: missing),
@@ -1759,9 +1756,8 @@ extension _QueueTabItemWidgets on _QueueTabState {
       bool playing = false,
       QueueSwipeActions? swipe,
     }) => TrackCard(
-      style: plain ? TrackCardStyle.flat : TrackCardStyle.filled,
-      dense: plain,
-      leadingRadius: plain
+      dense: phone,
+      leadingRadius: phone
           ? BorderRadius.circular(materialRowCoverRadius)
           : null,
       isSelectionMode: _isSelectionMode,

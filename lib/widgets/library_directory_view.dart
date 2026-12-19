@@ -28,6 +28,7 @@ import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/utils/reveal_in_file_manager.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/album_track_tile.dart' show AlbumTrackPlayButton;
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -981,7 +982,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
   }
 
   Widget _folderRow(LibraryDirectory parent, LibraryDirectory folder) {
-    // A phone's rows match the Library's songs, with no chevron.
+    // A phone's boxes match the Library's songs, with the page arrow.
     final plain = materialPhoneLayout(context);
     return TrackCard(
       style: collectionTrackCardStyle(context),
@@ -1004,7 +1005,9 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
       ),
-      trailing: plain ? null : const AppIcon.adaptive(Icons.chevron_right),
+      trailing: plain
+          ? const RowChevron()
+          : const AppIcon.adaptive(Icons.chevron_right),
       onTap: isSelectionMode ? null : () => _openFolder(folder),
       onContextMenu: (position) => _showFolderMenu(folder, position),
     );
@@ -1051,17 +1054,23 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
           isCurrent: playback.isCurrent,
           isPlaying: playback.isPlaying,
           trailing: SongRowButton(
-            playButton: AppIconButton(
-              tooltip: playback.isPlaying
-                  ? context.l10n.actionPause
-                  : context.l10n.tooltipPlay,
-              icon: Icon(
-                playback.isPlaying
-                    ? Icons.pause_rounded
-                    : Icons.play_arrow_rounded,
-              ),
-              onPressed: play,
-            ),
+            // A phone's box ends in the tonal circle of the Library rows.
+            playButton: plain
+                ? AlbumTrackPlayButton(
+                    isPlaying: playback.isPlaying,
+                    onPlay: play,
+                  )
+                : AppIconButton(
+                    tooltip: playback.isPlaying
+                        ? context.l10n.actionPause
+                        : context.l10n.tooltipPlay,
+                    icon: Icon(
+                      playback.isPlaying
+                          ? Icons.pause_rounded
+                          : Icons.play_arrow_rounded,
+                    ),
+                    onPressed: play,
+                  ),
             onOpenDetails: openDetails,
           ),
           isSelectionMode: isSelectionMode,

@@ -29,6 +29,7 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/library_search_results.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -185,8 +186,9 @@ void main() {
       ),
     );
     await tester.pump();
-    AppChoiceChip chip(String label) =>
-        tester.widget(find.widgetWithText(AppChoiceChip, label));
+    // A phone filters with the Library's own pills.
+    LibraryPill chip(String label) =>
+        tester.widget(find.widgetWithText(LibraryPill, label));
     final all = chip('All');
     for (final kind in LibrarySearchKind.values) {
       pending[kind]!.complete([_hit(kind, 0)]);
@@ -200,7 +202,7 @@ void main() {
     expect(chip('All'), same(all));
 
     // Choosing a filter makes them again.
-    await tester.tap(find.widgetWithText(AppChoiceChip, 'Songs'));
+    await tester.tap(find.widgetWithText(LibraryPill, 'Songs'));
     await tester.pump();
     expect(chip('Songs').selected, isTrue);
     expect(chip('All').selected, isFalse);
