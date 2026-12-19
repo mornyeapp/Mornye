@@ -17,6 +17,8 @@ import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_appearance.dart';
 
 /// Where the person arranges Home: which sections show and in what order.
 /// Every change applies at once.
@@ -156,6 +158,14 @@ class HomeLayoutPage extends ConsumerWidget {
               },
             )
           else ...[
+            // A phone shows Home as the rows below arrange it.
+            if (materialPhoneLayout(context))
+              SliverToBoxAdapter(
+                child: SettingsGroup(
+                  connected: true,
+                  children: [_HomeLayoutPreview(sections: sections)],
+                ),
+              ),
             SliverToBoxAdapter(
               child: Padding(
                 padding: EdgeInsets.fromLTRB(32 + side, 8, 32 + side, 16),
@@ -192,6 +202,35 @@ class HomeLayoutPage extends ConsumerWidget {
           const SliverToBoxAdapter(child: SizedBox(height: 32)),
           const NavBarSliverSpacer(),
         ],
+      ),
+    );
+  }
+}
+
+/// Home in small, following the order and the switches of the rows below.
+/// It alone rebuilds when a switch changes.
+class _HomeLayoutPreview extends ConsumerWidget {
+  const _HomeLayoutPreview({required this.sections});
+
+  /// The sections listed, in order.
+  final List<HomeSection> sections;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final shown = ref.watch(
+      settingsProvider.select(
+        (s) => sections.fold<int>(
+          0,
+          (mask, section) =>
+              s.homeShows(section) ? mask | 1 << section.index : mask,
+        ),
+      ),
+    );
+    return SettingsPreviewRow(
+      height: 120,
+      child: HomePreview(
+        order: sections,
+        shows: (section) => shown & 1 << section.index != 0,
       ),
     );
   }
