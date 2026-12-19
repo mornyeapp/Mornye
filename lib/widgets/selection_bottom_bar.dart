@@ -69,6 +69,14 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
   WidgetBuilder? _builder;
   final _barKey = GlobalKey();
 
+  /// A Material phone bar playing its exit, and the bar it last built, which
+  /// is not built again: its page may no longer hold a selection.
+  SelectionOverlayController? _leavingOwner;
+  Widget? _leavingBar;
+  Widget? _lastBar;
+  bool _exits = false;
+  bool _routeIsCurrent = true;
+
   double _messageLift() {
     // The owner is cleared at once; the bar's box lives one frame longer.
     if (_owner == null || _builder == null) return 0;
@@ -87,16 +95,31 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     _update(() {
       _owner = owner;
       _builder = builder;
+      _leavingOwner = null;
+      _leavingBar = null;
     });
   }
 
-  void hide(SelectionOverlayController owner) {
-    if (_owner != owner) return;
+  /// A Material phone bar plays its exit unless [animate] is off, as when
+  /// its page goes away.
+  void hide(SelectionOverlayController owner, {bool animate = true}) {
+    if (_owner != owner) {
+      if (_leavingOwner == owner && !animate) _left();
+      return;
+    }
+    final leave = animate && _exits && _routeIsCurrent && _lastBar != null;
     _update(() {
+      _leavingOwner = leave ? owner : null;
+      _leavingBar = leave ? _lastBar : null;
       _owner = null;
       _builder = null;
     });
   }
+
+  void _left() => _update(() {
+    _leavingOwner = null;
+    _leavingBar = null;
+  });
 
   /// A screen can remove its bar from dispose while Flutter has locked the
   /// tree. Clear ownership immediately, then rebuild after that frame so the
@@ -126,11 +149,20 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     // A Material phone bar stays mounted, hidden, under its own More sheet,
     // so the action picked there still runs with a live context.
     final keepCovered = materialPhoneLayout(context);
+    _exits = keepCovered && !MediaQuery.disableAnimationsOf(context);
+    _routeIsCurrent = routeIsCurrent;
+    final shown = owner != null && builder != null;
+    final barOwner = shown ? owner : _leavingOwner;
+    final bar = shown
+        ? _lastBar = _BarMaterial(child: Builder(builder: builder))
+        : routeIsCurrent
+        ? _leavingBar
+        : null;
     return Stack(
       fit: StackFit.expand,
       children: [
-        widget.child,
-        if ((routeIsCurrent || keepCovered) && owner != null && builder != null)
+        _ChromeCover(covered: shown && routeIsCurrent, child: widget.child),
+        if ((routeIsCurrent || keepCovered) && barOwner != null && bar != null)
           Positioned(
             left: 0,
             right: 0,
@@ -142,9 +174,11 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
                 child: TickerMode(
                   enabled: routeIsCurrent,
                   child: KeyedSubtree(
-                    key: ObjectKey(owner),
+                    key: ObjectKey(barOwner),
                     child: AnimatedSelectionBottomBar(
-                      child: _BarMaterial(child: Builder(builder: builder)),
+                      leaving: !shown,
+                      onLeft: _left,
+                      child: bar,
                     ),
                   ),
                 ),
@@ -154,6 +188,82 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
       ],
     );
   }
+}
+
+/// Whether a selection bar covers the shell's bottom chrome.
+class _ChromeCover extends InheritedWidget {
+  const _ChromeCover({required this.covered, required super.child});
+
+  final bool covered;
+
+  @override
+  bool updateShouldNotify(_ChromeCover oldWidget) =>
+      covered != oldWidget.covered;
+}
+
+/// The shell's bottom chrome on a Material phone. It fades out under a
+/// selection bar as the bar fades in, and back as the bar leaves, so the
+/// two rows of controls are not read through each other.
+class SelectionCoveredChrome extends StatefulWidget {
+  const SelectionCoveredChrome({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  State<SelectionCoveredChrome> createState() => _SelectionCoveredChromeState();
+}
+
+class _SelectionCoveredChromeState extends State<SelectionCoveredChrome>
+    with SingleTickerProviderStateMixin {
+  late final _controller = AnimationController(vsync: this, value: 1);
+  CurvedAnimation? _curve;
+  bool? _covered;
+
+  static const _fallback = AppMotionSpec(
+    Duration(milliseconds: 150),
+    Curves.easeOut,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final covered =
+        context.dependOnInheritedWidgetOfExactType<_ChromeCover>()?.covered ??
+        false;
+    if (covered == _covered) return;
+    final first = _covered == null;
+    _covered = covered;
+    if (first || MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = covered ? 0 : 1;
+      return;
+    }
+    // Out fastest first under the arriving bar, back on the effects spring
+    // as it leaves.
+    final motion = covered
+        ? AppMotion.effectsFast(context, _fallback)
+        : AppMotion.effects(context, _fallback);
+    _curve?.dispose();
+    _curve = CurvedAnimation(
+      parent: _controller,
+      curve: motion.curve,
+      reverseCurve: motion.leaving,
+    );
+    _controller
+      ..duration = motion.duration
+      ..reverseDuration = motion.duration;
+    covered ? _controller.reverse() : _controller.forward();
+  }
+
+  @override
+  void dispose() {
+    _curve?.dispose();
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) =>
+      FadeTransition(opacity: _curve ?? _controller, child: widget.child);
 }
 
 /// Mounts a selection bar in [SelectionOverlayHost]. Screens rendered outside
@@ -206,8 +316,8 @@ class SelectionOverlayController {
     Overlay.of(context, rootOverlay: true).insert(_entry!);
   }
 
-  void hide() {
-    _host?.hide(this);
+  void hide({bool animate = true}) {
+    _host?.hide(this, animate: animate);
     _host = null;
     _entry?.remove();
     _entry = null;
@@ -215,8 +325,8 @@ class SelectionOverlayController {
   }
 
   /// Call from the host `State.dispose`; an entry left in the root overlay
-  /// outlives the screen that created it.
-  void dispose() => hide();
+  /// outlives the screen that created it. The bar goes at once.
+  void dispose() => hide(animate: false);
 }
 
 /// The transparent Material under a selection bar. On a Material phone it
@@ -234,10 +344,19 @@ class _BarMaterial extends StatelessWidget {
 }
 
 /// Entrance animation shared by selection bars mounted in the root overlay.
+/// A bar that is [leaving] plays the entrance's way back, fastest first, and
+/// then calls [onLeft]; it takes no taps meanwhile.
 class AnimatedSelectionBottomBar extends StatefulWidget {
-  const AnimatedSelectionBottomBar({super.key, required this.child});
+  const AnimatedSelectionBottomBar({
+    super.key,
+    required this.child,
+    this.leaving = false,
+    this.onLeft,
+  });
 
   final Widget child;
+  final bool leaving;
+  final VoidCallback? onLeft;
 
   @override
   State<AnimatedSelectionBottomBar> createState() =>
@@ -245,8 +364,16 @@ class AnimatedSelectionBottomBar extends StatefulWidget {
 }
 
 class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
-    with SingleTickerProviderStateMixin {
+    with TickerProviderStateMixin {
   late final AnimationController _controller;
+  late final AnimationController _leave = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      if (status.isCompleted) widget.onLeft?.call();
+    });
+  late final _leaveCurve = CurvedAnimation(
+    parent: _leave,
+    curve: Curves.linear,
+  );
   late final Animation<Offset> _slideAnimation;
   late final Animation<double> _fadeAnimation;
 
@@ -254,6 +381,25 @@ class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
   void initState() {
     super.initState();
     _controller = AnimationController(vsync: this);
+  }
+
+  @override
+  void didUpdateWidget(AnimatedSelectionBottomBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.leaving == oldWidget.leaving) return;
+    if (!widget.leaving) {
+      _leave.reverse();
+      return;
+    }
+    // Out on the effects spring, fastest first, back the way it rose.
+    final motion = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+    );
+    _leaveCurve.curve = motion.curve;
+    _leave
+      ..duration = motion.duration
+      ..forward();
   }
 
   @override
@@ -283,21 +429,32 @@ class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
             curve: motion.curve,
           );
     _controller.duration = length;
-    _slideAnimation = Tween<Offset>(
-      begin: slide.duration == Duration.zero
-          ? Offset.zero
-          : const Offset(0, 0.08),
-      end: Offset.zero,
-    ).animate(CurvedAnimation(parent: _controller, curve: within(slide)));
-    _fadeAnimation = Tween<double>(
-      begin: 0,
-      end: 1,
-    ).animate(CurvedAnimation(parent: _controller, curve: within(fade)));
+    final rise = slide.duration == Duration.zero
+        ? Offset.zero
+        : const Offset(0, 0.08);
+    _slideAnimation = _Leaving<Offset>(
+      first: Tween<Offset>(
+        begin: rise,
+        end: Offset.zero,
+      ).animate(CurvedAnimation(parent: _controller, curve: within(slide))),
+      next: Tween<Offset>(begin: Offset.zero, end: rise).animate(_leaveCurve),
+      combine: (entered, left) => entered + left,
+    );
+    _fadeAnimation = _Leaving<double>(
+      first: Tween<double>(
+        begin: 0,
+        end: 1,
+      ).animate(CurvedAnimation(parent: _controller, curve: within(fade))),
+      next: _leaveCurve,
+      combine: (entered, left) => entered * (1 - left),
+    );
     _controller.forward();
   }
 
   @override
   void dispose() {
+    _leaveCurve.dispose();
+    _leave.dispose();
     _controller.dispose();
     super.dispose();
   }
@@ -306,12 +463,22 @@ class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
   Widget build(BuildContext context) {
     final slide = SlideTransition(
       position: _slideAnimation,
-      child: widget.child,
+      child: IgnorePointer(ignoring: widget.leaving, child: widget.child),
     );
     // An opacity layer isolates Mornye's glass BackdropFilter during entrance.
     if (context.isMornye) return slide;
     return FadeTransition(opacity: _fadeAnimation, child: slide);
   }
+}
+
+/// The entrance, with the exit played over it.
+class _Leaving<T> extends CompoundAnimation<T> {
+  _Leaving({required super.first, required super.next, required this.combine});
+
+  final T Function(T entered, T left) combine;
+
+  @override
+  T get value => combine(first.value, next.value);
 }
 
 /// Shared chrome for the multi-select bottom bar: rounded surface, drag
