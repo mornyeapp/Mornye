@@ -49,6 +49,9 @@ fn read_metadata(
     mut cover: Option<&mut Option<CoverArt>>,
 ) -> Result<Value, String> {
     let extension = file_metadata_extension(path, hint)?;
+    if matches!(extension.as_str(), ".dsf" | ".dff") {
+        return super::dsd::read_metadata(file, &extension[1..], cover);
+    }
     let container = read_container_format(file, &extension[1..])?;
     let (mut format, mut codec) = match container {
         "flac" => ("flac", "flac"),
@@ -172,12 +175,12 @@ pub fn file_metadata_extension(path: &str, hint: &str) -> Result<String, String>
     .to_lowercase();
     match suffix.as_str() {
         ".flac" | ".m4a" | ".mp4" | ".aac" | ".mp3" | ".ogg" | ".opus" | ".ape" | ".wv"
-        | ".mpc" | ".wav" | ".aiff" | ".aif" | ".aifc" => Ok(suffix),
+        | ".mpc" | ".wav" | ".aiff" | ".aif" | ".aifc" | ".dsf" | ".dff" => Ok(suffix),
         _ => Err(format!("unsupported file format: {path}")),
     }
 }
 
-fn tag_fields(
+pub(super) fn tag_fields(
     mut metadata: AudioMetadata,
     year_fallback: bool,
 ) -> Result<Map<String, Value>, String> {
