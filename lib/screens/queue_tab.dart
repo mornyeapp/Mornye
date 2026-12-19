@@ -1317,7 +1317,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         widget.librarySection != null &&
         !songsTable;
     final listInset = wideListInset(context);
-    final phonePills = materialPhoneLayout(context);
+    final pagePills = materialRefreshedLayout(context);
     if (!searchingLibrary) {
       _scheduleBlankLibraryRepair(
         hasQueueItems: hasQueueItems,
@@ -1456,9 +1456,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                 // must stay reachable before any songs are downloaded or scanned.
                 if (!searchingLibrary && widget.librarySection == null)
                   SliverToBoxAdapter(
-                    // A phone's pills scroll out to the screen edges.
+                    // Material's pills scroll out to the pane's edges.
                     child: Padding(
-                      padding: phonePills
+                      padding: pagePills
                           ? const EdgeInsets.only(top: 8)
                           : EdgeInsets.fromLTRB(
                               16 + listInset,
@@ -1467,7 +1467,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                               4,
                             ),
                       child: _LibraryPageTabs(
-                        pills: phonePills,
+                        pills: pagePills,
                         pager: _filterPageController,
                         pillInset: 16 + listInset,
                         selectedIndex: _pageIndexFor(historyFilterMode),
