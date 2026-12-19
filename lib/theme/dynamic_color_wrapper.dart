@@ -1,5 +1,4 @@
-import 'package:flutter/foundation.dart'
-    show defaultTargetPlatform, visibleForTesting;
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/theme_provider.dart';
@@ -61,8 +60,11 @@ class DynamicColorWrapper extends ConsumerWidget {
       );
     }
 
-    lightScheme = applyNeutralSurfaces(lightScheme);
-    darkScheme = applyNeutralSurfaces(darkScheme);
+    // Phones and tablets take the neutral ladder before AMOLED, which wins.
+    if (AppTheme.refreshed) {
+      lightScheme = AppTheme.neutralSurfaces(lightScheme);
+      darkScheme = AppTheme.neutralSurfaces(darkScheme);
+    }
     if (useAmoled) {
       darkScheme = _applyAmoledColors(darkScheme);
     }
@@ -154,72 +156,8 @@ class DynamicColorWrapper extends ConsumerWidget {
     );
   }
 
-  /// Neutral surface ladders for the Material style: hue-free pages and
-  /// containers, so artwork and the accent are the only colour on screen.
-  static const _neutralDark = (
-    surface: Color(0xFF0F0F11),
-    surfaceBright: Color(0xFF34343A),
-    surfaceDim: Color(0xFF0F0F11),
-    surfaceContainerLowest: Color(0xFF0A0A0B),
-    surfaceContainerLow: Color(0xFF161618),
-    surfaceContainer: Color(0xFF1B1B1E),
-    surfaceContainerHigh: Color(0xFF222225),
-    surfaceContainerHighest: Color(0xFF2B2B2F),
-    onSurface: Color(0xFFEDEDEF),
-    onSurfaceVariant: Color(0xFFA6A6AE),
-    outline: Color(0xFF7A7A82),
-    outlineVariant: Color(0xFF2E2E33),
-  );
-  static const _neutralLight = (
-    surface: Color(0xFFFBFBFC),
-    surfaceBright: Color(0xFFFFFFFF),
-    surfaceDim: Color(0xFFE4E4E8),
-    surfaceContainerLowest: Color(0xFFFFFFFF),
-    surfaceContainerLow: Color(0xFFF4F4F6),
-    surfaceContainer: Color(0xFFEEEEF1),
-    surfaceContainerHigh: Color(0xFFE8E8EC),
-    surfaceContainerHighest: Color(0xFFE1E1E6),
-    onSurface: Color(0xFF18181B),
-    onSurfaceVariant: Color(0xFF5E5E66),
-    outline: Color(0xFF8A8A92),
-    outlineVariant: Color(0xFFD5D5DB),
-  );
-
-  /// Replaces the surface roles of a seed or wallpaper scheme with the
-  /// neutral ladder. Accent, container and error roles keep their hue.
-  @visibleForTesting
-  static ColorScheme applyNeutralSurfaces(ColorScheme scheme) {
-    final ladder = scheme.brightness == Brightness.dark
-        ? _neutralDark
-        : _neutralLight;
-    return scheme.copyWith(
-      surface: ladder.surface,
-      surfaceBright: ladder.surfaceBright,
-      surfaceDim: ladder.surfaceDim,
-      surfaceContainerLowest: ladder.surfaceContainerLowest,
-      surfaceContainerLow: ladder.surfaceContainerLow,
-      surfaceContainer: ladder.surfaceContainer,
-      surfaceContainerHigh: ladder.surfaceContainerHigh,
-      surfaceContainerHighest: ladder.surfaceContainerHighest,
-      onSurface: ladder.onSurface,
-      onSurfaceVariant: ladder.onSurfaceVariant,
-      outline: ladder.outline,
-      outlineVariant: ladder.outlineVariant,
-      surfaceTint: Colors.transparent,
-      // Tonal buttons keep a trace of the accent but read as neutral.
-      secondaryContainer: Color.lerp(
-        scheme.secondaryContainer,
-        ladder.surfaceContainerHighest,
-        0.5,
-      ),
-      onSecondaryContainer: ladder.onSurface,
-      inverseSurface: ladder.onSurface,
-      onInverseSurface: ladder.surface,
-    );
-  }
-
   /// Apply AMOLED colors: a pure black page with a neutral container ladder.
-  /// Runs after [applyNeutralSurfaces], so its black surfaces win.
+  /// Runs after [AppTheme.neutralSurfaces], so its black surfaces win.
   ///
   /// The tiers keep the M3 dark tone steps around the container (low -2,
   /// high +5, highest +10), anchored near tone 7 so the lowest raised tier,

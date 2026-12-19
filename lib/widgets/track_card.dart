@@ -6,6 +6,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
@@ -24,9 +25,12 @@ enum TrackCardStyle {
 }
 
 /// The style of a song row under a collection's header (album, playlist,
-/// mix): flat in both styles, so the rows sit straight on the page.
+/// mix): flat, straight on the page, except on a Material computer, where a
+/// [TrackCardSegment] joins filled rows as in the Library.
 TrackCardStyle collectionTrackCardStyle(BuildContext context) =>
-    TrackCardStyle.flat;
+    !context.isMornye && isDesktopPlatform
+    ? TrackCardStyle.filled
+    : TrackCardStyle.flat;
 
 /// Whether an album's song row leaves [artist] out: Mornye names the
 /// album's own artist once, in the header, and keeps such rows to one line.
@@ -292,14 +296,16 @@ class TrackCard extends StatelessWidget {
         (filled ? TrackCardSegment.radiusOf(context) : null) ??
         tokens.borderRadiusCover;
     // The two styles carry their own outer margin so no call site has to
-    // repeat it: flat rows sit tight inside a Mornye list and at the page
-    // margin in Material, filled cards get the Material list margin.
+    // repeat it: flat rows sit tight inside a list, or at the page margin on
+    // a Material phone; filled cards get the Material list margin.
     final cardMargin =
         margin ??
         (filled
             ? _filledMargin(context, tokens)
             : EdgeInsets.symmetric(
-                horizontal: material ? tokens.gapLg : tokens.gapSm,
+                horizontal: material && !isDesktopPlatform
+                    ? tokens.gapLg
+                    : tokens.gapSm,
                 vertical: 2,
               ));
     // A Mornye row of one line is as tall as its trailing control.
