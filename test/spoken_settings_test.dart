@@ -282,7 +282,7 @@ void main() {
         '(${mornye ? 'Mornye' : 'Material'})', (tester) async {
       final container = await _pump(
         tester,
-        const PlaybackSettingsPage(),
+        const PlaybackSettingsPage(section: PlaybackSettingsSection.controls),
         mornye: mornye,
       );
       AppSettings settings() => container.read(settingsProvider);

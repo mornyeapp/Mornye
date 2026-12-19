@@ -44,7 +44,10 @@ Future<ProviderContainer> _pumpPage(
         locale: Locale(locale),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        home: const PlaybackSettingsPage(),
+        // A phone shows the choice on its own page; the rest show it all.
+        home: const PlaybackSettingsPage(
+          section: PlaybackSettingsSection.controls,
+        ),
       ),
     ),
   );

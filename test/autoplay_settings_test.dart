@@ -25,6 +25,8 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
+import 'support/settings_advanced.dart';
+
 void main() {
   for (final mornye in [false, true]) {
     testWidgets('personalization switch persists and is searchable ($mornye)', (
@@ -50,7 +52,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.upNext,
+            ),
           ),
         ),
       );
@@ -158,7 +162,9 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.upNext,
+            ),
           ),
         ),
       );
@@ -236,10 +242,14 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.upNext,
+            ),
           ),
         ),
       );
+      // A phone keeps the outcomes behind Advanced.
+      await openSettingsAdvanced(tester);
       final reset = find.text('Reset recommendation learning');
       await tester.scrollUntilVisible(
         reset,
@@ -355,10 +365,13 @@ void main() {
             locale: const Locale('en'),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const PlaybackSettingsPage(),
+            home: const PlaybackSettingsPage(
+              section: PlaybackSettingsSection.upNext,
+            ),
           ),
         ),
       );
+      await openSettingsAdvanced(tester);
       final clear = find.text('Clear song analysis');
       await tester.scrollUntilVisible(
         clear,
