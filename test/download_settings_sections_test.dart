@@ -188,28 +188,22 @@ void main() {
     );
   });
 
-  testWidgets('quality rows show while Ask is off and the steps follow them', (
-    tester,
-  ) async {
+  testWidgets('quality rows show while Ask is off', (tester) async {
     final container = await _pump(tester, const DownloadSettingsPage());
-    var preview = _preview<DownloadQualityPreview>(tester);
-    expect(preview.ask, isTrue);
-    expect(preview.tiers, hasLength(2));
-    expect(find.text('FLAC Lossless'), findsNothing);
+    // The checked row is the picture of the choice, so nothing is drawn.
+    expect(find.byType(SettingsPreviewRow), findsNothing);
+    expect(find.text(l10n.qualityFlacLossless), findsNothing);
 
     await tester.tap(find.text(l10n.downloadAskBeforeDownload));
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).askQualityBeforeDownload, isFalse);
-    preview = _preview<DownloadQualityPreview>(tester);
-    expect(preview.ask, isFalse);
-    expect(preview.chosen, 0);
+    expect(find.text(l10n.qualityFlacLossless), findsOneWidget);
 
-    final hiRes = find.text(preview.tiers[1].label).last;
+    final hiRes = find.text(l10n.qualityHiResFlac);
     await _scrollTo(tester, hiRes);
     await tester.tap(hiRes);
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).audioQuality, 'HI_RES');
-    expect(_preview<DownloadQualityPreview>(tester).chosen, 1);
   });
 
   testWidgets('Converting reveals the rows of the chosen format', (
@@ -324,7 +318,21 @@ void main() {
     expect(find.text(l10n.settingsAutoExportFailed), findsOneWidget);
   });
 
-  testWidgets('the fallback list draws the order its switches give', (
+  testWidgets('a single service has no fallback order to draw', (tester) async {
+    await _pump(
+      tester,
+      const DownloadSettingsPage(section: DownloadSettingsSection.network),
+      settings: const AppSettings(
+        defaultService: 'example.two',
+        downloadFallbackExtensionIds: [],
+      ),
+    );
+    expect(find.byType(FallbackOrderPreview), findsNothing);
+    await _scrollTo(tester, find.text(l10n.optionsAutoFallback));
+    expect(find.text(l10n.optionsAutoFallback), findsOneWidget);
+  });
+
+  testWidgets('the fallback list opens straight on its switches', (
     tester,
   ) async {
     await _pump(
@@ -332,22 +340,16 @@ void main() {
       const DownloadFallbackExtensionsPage(),
       settings: const AppSettings(defaultService: 'example.two'),
     );
+    // Each switch shows its own change, so the page draws nothing above them.
     expect(
       find.text(l10n.providerPriorityFallbackExtensionsDescription),
       findsNothing,
     );
-    expect(_preview<FallbackOrderPreview>(tester).names, [
-      'Example Two',
-      'Example One',
-      'Example Three',
-    ]);
-    // The switch row, not the preview's tag of the same name.
-    await tester.tap(find.text('example.three'));
+    expect(find.byType(SettingsPreviewRow), findsNothing);
+    expect(find.text(l10n.dialogSave), findsNothing);
+    await tester.tap(find.text('Example Three'));
     await tester.pumpAndSettle();
-    expect(_preview<FallbackOrderPreview>(tester).names, [
-      'Example Two',
-      'Example One',
-    ]);
+    expect(find.text(l10n.dialogSave), findsOneWidget);
   });
 
   for (final mornye in [false, true]) {
