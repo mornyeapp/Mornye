@@ -247,11 +247,11 @@ class AlbumTrackPlayButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    // A Material tablet row ends in a plain icon. Phones and desktop tables
-    // keep the tonal circle.
+    // A television row ends in a plain icon; the Material style elsewhere
+    // keeps the tonal circle.
     if (!context.isMornye &&
         !isDesktopPlatform &&
-        !materialPhoneLayout(context) &&
+        !materialRefreshedLayout(context) &&
         !dense) {
       return AppIconButton(
         tooltip: isPlaying
@@ -281,7 +281,7 @@ class AlbumTrackPlayButton extends StatelessWidget {
     return AppIconButton(
       tooltip: isPlaying ? context.l10n.actionPause : context.l10n.tooltipPlay,
       onPressed: onPlay,
-      icon: materialPhoneLayout(context)
+      icon: materialRefreshedLayout(context)
           ? GlyphSwap(value: isPlaying, child: symbolIconWidget(glyph))
           : glyph,
       style: IconButton.styleFrom(

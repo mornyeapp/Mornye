@@ -977,7 +977,7 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                         ],
                         if (_albumsPageError != null &&
                             !_isLoadingMoreAlbums &&
-                            materialPhoneLayout(context))
+                            materialRefreshedLayout(context))
                           SliverToBoxAdapter(
                             child: Padding(
                               padding: const EdgeInsets.all(16),
