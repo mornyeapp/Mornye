@@ -1,6 +1,8 @@
 import 'package:flutter/rendering.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -17,36 +19,50 @@ Widget _app({
   bool mark = true,
   ScrollController? controller,
 }) {
-  return MaterialApp(
-    theme: theme ?? AppTheme.dark(),
-    home: Builder(
-      builder: (context) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(
-          disableAnimations: reduceMotion,
-          padding: const EdgeInsets.only(top: 32),
-        ),
-        child: Scaffold(
-          body: CustomScrollView(
-            controller: controller,
-            slivers: [
-              AppSliverHeader.tabRoot(
-                title: _title,
-                markTitle: mark ? _word : null,
-                titleTrailing: const SizedBox.square(
-                  key: _trailingKey,
-                  dimension: 44,
+  return ProviderScope(
+    overrides: [backdropBlurEnabledProvider.overrideWithValue(true)],
+    child: MaterialApp(
+      theme: theme ?? AppTheme.dark(),
+      home: Builder(
+        builder: (context) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            disableAnimations: reduceMotion,
+            padding: const EdgeInsets.only(top: 32),
+          ),
+          child: Scaffold(
+            body: CustomScrollView(
+              controller: controller,
+              slivers: [
+                AppSliverHeader.tabRoot(
+                  title: _title,
+                  markTitle: mark ? _word : null,
+                  titleTrailing: const SizedBox.square(
+                    key: _trailingKey,
+                    dimension: 44,
+                  ),
                 ),
-              ),
-              const SliverToBoxAdapter(
-                child: SizedBox(key: ValueKey('content'), height: 3000),
-              ),
-            ],
+                const SliverToBoxAdapter(
+                  child: SizedBox(key: ValueKey('content'), height: 3000),
+                ),
+              ],
+            ),
           ),
         ),
       ),
     ),
   );
 }
+
+/// The large line; it paints before the bar's row, which may show the same
+/// words.
+Finder _large() => find.text(_title).first;
+
+/// How much of the large line shows.
+double _largeShown(WidgetTester tester) => tester
+    .widget<Opacity>(
+      find.ancestor(of: _large(), matching: find.byType(Opacity)).first,
+    )
+    .opacity;
 
 void _phone(WidgetTester tester, {Size size = const Size(1078, 2398)}) {
   tester.view.physicalSize = size;
@@ -95,12 +111,48 @@ void main() {
     _phone(tester);
     await tester.pumpWidget(_app(mark: false));
     final plain = tester.getTopLeft(find.byKey(const ValueKey('content')));
-    final title = tester.getRect(find.text(_title));
+    final title = tester.getRect(_large());
     await tester.pumpWidget(_app());
     await tester.pump();
     expect(tester.getTopLeft(find.byKey(const ValueKey('content'))), plain);
     // The large line keeps its baseline; only the picture moved up.
-    expect(tester.getRect(find.text(_title)).bottom, title.bottom);
+    expect(tester.getRect(_large()).bottom, title.bottom);
+  });
+
+  testWidgets('a page without the mark hands its title over the same way', (
+    tester,
+  ) async {
+    _phone(tester);
+    final semantics = tester.ensureSemantics();
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(_app(mark: false, controller: controller));
+    final latch = tester.widget<MarkTitle>(find.byType(MarkTitle));
+    expect(latch.mark, isFalse);
+    expect(
+      find.descendant(of: find.byType(MarkTitle), matching: find.text(_title)),
+      findsOneWidget,
+    );
+    expect(_progress(tester), 0);
+    expect(_largeShown(tester), 1);
+
+    controller.jumpTo(70);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 32));
+    expect(_progress(tester), inExclusiveRange(0, 1));
+    await _settle(tester);
+    expect(_progress(tester), 1);
+    expect(_largeShown(tester), 0);
+    // Still one heading, the large line's.
+    expect(
+      find.semantics
+          .byFlag(SemanticsFlag.isHeader)
+          .evaluate()
+          .map((node) => node.label),
+      [_title],
+    );
+    semantics.dispose();
   });
 
   testWidgets('past the latch the word comes in on a spring, and back', (
@@ -136,7 +188,7 @@ void main() {
       isFalse,
     );
     // The large line has left under the bar.
-    expect(find.text(_title).hitTestable(), findsNothing);
+    expect(_largeShown(tester), 0);
 
     controller.jumpTo(0);
     await tester.pump();
@@ -244,5 +296,8 @@ void main() {
     await tester.pumpWidget(_app());
     expect(find.byType(MarkTitle), findsNothing);
     expect(find.text(_title), findsOneWidget);
+
+    await tester.pumpWidget(_app(mark: false));
+    expect(find.byType(MarkTitle), findsNothing);
   });
 }

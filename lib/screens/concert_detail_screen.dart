@@ -29,6 +29,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 class ConcertDetailScreen extends StatefulWidget {
   const ConcertDetailScreen({
@@ -694,6 +695,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
 
   Widget _materialPage(BuildContext context, String? source) {
     final scheme = Theme.of(context).colorScheme;
+    final phone = materialPhoneLayout(context);
     final textTheme = Theme.of(context).textTheme;
     final locale = Localizations.localeOf(context).toString();
     final date = widget.concert.date;
@@ -716,7 +718,12 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
         slivers: [
           SliverAppBar(
             pinned: true,
-            backgroundColor: scheme.surface,
+            // A phone's page passes under the bar, which frosts it.
+            backgroundColor: phone ? Colors.transparent : scheme.surface,
+            scrolledUnderElevation: phone ? 0 : null,
+            flexibleSpace: phone
+                ? const FrostedBarSpace(child: SizedBox.expand())
+                : null,
             actions: [
               Builder(
                 builder: (context) => AppIconButton(
