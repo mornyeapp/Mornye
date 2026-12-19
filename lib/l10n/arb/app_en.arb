@@ -4120,6 +4120,22 @@
   "@appearanceInterfaceSize": {
     "description": "Title of the slider that scales the whole app"
   },
+  "appearanceInterfaceSizeShort": "Smaller sizes also make buttons smaller to tap",
+  "@appearanceInterfaceSizeShort": {
+    "description": "One line under the Interface size slider on a phone, where a drawing shows the size"
+  },
+  "appearanceAnimationSpeedShort": "Lyrics always keep time with the song",
+  "@appearanceAnimationSpeedShort": {
+    "description": "One line under the Animation speed slider on a phone, where a drawing shows the speed"
+  },
+  "appearanceForceBlurShort": "Frosted bars on every device. May cost performance",
+  "@appearanceForceBlurShort": {
+    "description": "One line under Always use blur effects on a phone"
+  },
+  "appearanceFontSample": "Aa",
+  "@appearanceFontSample": {
+    "description": "A few letters shown large in the app's current font, as a sample of it"
+  },
   "appearanceInterfaceSizeDescription": "Makes everything in the app smaller or larger. Smaller sizes also make buttons smaller to tap.",
   "@appearanceInterfaceSizeDescription": {
     "description": "Explanation under the Interface size slider"
