@@ -175,7 +175,27 @@ extension _HomeTabRecentUI on _HomeTabState {
             ],
           ),
           const SizedBox(height: 8),
-          if (uniqueItems.isEmpty)
+          if (uniqueItems.isEmpty && phone)
+            // One boxed row where the recents would run.
+            Padding(
+              padding: const EdgeInsetsDirectional.only(top: 4, end: 12),
+              child: EmptyState(
+                inline: true,
+                icon: hasHiddenDownloads ? Icons.visibility_off : Icons.history,
+                title: context.l10n.recentEmpty,
+                action: hasHiddenDownloads
+                    ? ExpressiveButton(
+                        tonal: true,
+                        onPressed: () => ref
+                            .read(recentAccessProvider.notifier)
+                            .clearHiddenDownloads(),
+                        icon: const Icon(Icons.visibility, size: 18),
+                        child: Text(context.l10n.recentShowAllDownloads),
+                      )
+                    : null,
+              ),
+            )
+          else if (uniqueItems.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 24),
               child: SizedBox(

@@ -1208,6 +1208,42 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       );
     }
 
+    if (materialPhoneLayout(context) && filterMode != 'playlists') {
+      // A phone offers the one way to fill it: a music folder, or a search
+      // for songs to download while the local Library is off.
+      final local = ref.read(settingsProvider).localLibraryEnabled;
+      return EmptyState(
+        icon: switch (filterMode) {
+          'albums' => Icons.album_outlined,
+          'singles' => icon,
+          _ => Icons.music_note_outlined,
+        },
+        title: switch (filterMode) {
+          'albums' => context.l10n.libraryEmptyAlbumsTitle,
+          'singles' => message,
+          _ => context.l10n.libraryEmptySongsTitle,
+        },
+        message: filterMode == 'singles'
+            ? subtitle
+            : context.l10n.libraryEmptySongsMessage,
+        action: local
+            ? ExpressiveButton(
+                tonal: true,
+                onPressed: () =>
+                    pushPage<void>(context, (_) => const LibrarySettingsPage()),
+                icon: const Icon(Icons.create_new_folder_outlined),
+                child: Text(context.l10n.libraryOpenSettings),
+              )
+            : ExpressiveButton(
+                tonal: true,
+                onPressed: () =>
+                    ShellNavigationService.requestTab(ShellTab.search),
+                icon: const Icon(Icons.search),
+                child: Text(context.l10n.mornyeSearch),
+              ),
+      );
+    }
+
     // Material names the next step in the copy. Home already sits in the
     // navigation bar, so only creating the first playlist, which the empty
     // Playlists page does not otherwise offer, gets a button.
@@ -1217,6 +1253,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       message: subtitle,
       action: filterMode == 'playlists'
           ? ExpressiveButton(
+              tonal: materialPhoneLayout(context),
               onPressed: () => _showCreatePlaylistDialog(context),
               icon: const Icon(Icons.add),
               child: Text(context.l10n.collectionCreatePlaylist),

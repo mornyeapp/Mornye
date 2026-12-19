@@ -89,6 +89,14 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
       return ErrorCard(error: error, colorScheme: colorScheme, onRetry: retry);
     }
 
+    if (isUrlNotRecognized && materialPhoneLayout(context)) {
+      return ErrorCard(
+        icon: Icons.link_off,
+        title: l10n.errorUrlNotRecognized,
+        error: l10n.errorUrlNotRecognizedMessage,
+        colorScheme: colorScheme,
+      );
+    }
     if (isUrlNotRecognized) {
       return AppContentCard(
         elevation: 0,
@@ -167,6 +175,13 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     if (searchMornyeDesktop(context)) {
       return _SearchDesktopNotice(
         key: const ValueKey('search-desktop-empty'),
+        title: emptyTitle,
+        message: context.l10n.searchEmptyResultSubtitle,
+      );
+    }
+    if (materialPhoneLayout(context)) {
+      return EmptyState(
+        icon: Icons.manage_search,
         title: emptyTitle,
         message: context.l10n.searchEmptyResultSubtitle,
       );

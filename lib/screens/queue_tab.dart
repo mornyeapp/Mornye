@@ -1038,7 +1038,16 @@ class _QueueTabState extends ConsumerState<QueueTab> {
               ),
             ),
           ),
-          if (ids.isEmpty)
+          if (ids.isEmpty && materialPhoneLayout(context))
+            SliverFillRemaining(
+              hasScrollBody: false,
+              child: EmptyState(
+                icon: Icons.download_done_rounded,
+                title: context.l10n.libraryNoActiveDownloads,
+                message: context.l10n.libraryNoActiveDownloadsMessage,
+              ),
+            )
+          else if (ids.isEmpty)
             SliverFillRemaining(
               hasScrollBody: false,
               child: Center(

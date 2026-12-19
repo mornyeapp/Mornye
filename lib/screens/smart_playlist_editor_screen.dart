@@ -239,6 +239,7 @@ class _SmartPlaylistEditorScreenState
                       const SizedBox(height: 8),
                       if (loadedFields.hasError)
                         ErrorCard(
+                          inline: true,
                           error: l10n.smartPlaylistFieldsFailed,
                           colorScheme: scheme,
                           onRetry: () =>

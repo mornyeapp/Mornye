@@ -15,6 +15,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/playback_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/library_directory_screen.dart';
+import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/screens/track_metadata_screen.dart';
 import 'package:mornye/services/batch_track_actions.dart';
 import 'package:mornye/services/library_directory_index.dart';
@@ -473,6 +474,12 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
                   actionLabel: context.l10n.dialogRetry,
                   onAction: () => ref.invalidate(libraryDirectoryIndexProvider),
                 )
+              : materialPhoneLayout(context)
+              ? ErrorCard(
+                  error: context.l10n.libraryFoldersLoadFailed,
+                  colorScheme: Theme.of(context).colorScheme,
+                  onRetry: () => ref.invalidate(libraryDirectoryIndexProvider),
+                )
               : EmptyState(
                   icon: Icons.error_outline,
                   title: context.l10n.libraryFoldersLoadFailed,
@@ -511,6 +518,18 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
                   icon: Icons.folder_outlined,
                   title: context.l10n.libraryFoldersEmptyTitle,
                   message: context.l10n.libraryFoldersEmptyMessage,
+                  // A phone also opens the settings the note names.
+                  action: materialPhoneLayout(context)
+                      ? ExpressiveButton(
+                          tonal: true,
+                          onPressed: () => pushPage<void>(
+                            context,
+                            (_) => const LibrarySettingsPage(),
+                          ),
+                          icon: const Icon(Icons.create_new_folder_outlined),
+                          child: Text(context.l10n.libraryOpenSettings),
+                        )
+                      : null,
                 )
               : EmptyState(
                   icon: Icons.folder_off_outlined,
@@ -811,26 +830,35 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.symmetric(horizontal: gutter),
-            child: Column(
-              children: [
-                Text(
-                  context.l10n.libraryFolderSongsLoadFailed,
-                  textAlign: TextAlign.center,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+            child: materialPhoneLayout(context)
+                ? ErrorCard(
+                    inline: true,
+                    error: context.l10n.libraryFolderSongsLoadFailed,
+                    colorScheme: colorScheme,
+                    onRetry: () => ref.invalidate(
+                      libraryDirectoryTracksProvider(folder.key),
+                    ),
+                  )
+                : Column(
+                    children: [
+                      Text(
+                        context.l10n.libraryFolderSongsLoadFailed,
+                        textAlign: TextAlign.center,
+                        style: textTheme.bodyMedium?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                      SizedBox(height: tokens.gapSm),
+                      ExpressiveButton(
+                        text: true,
+                        icon: const Icon(Icons.refresh),
+                        onPressed: () => ref.invalidate(
+                          libraryDirectoryTracksProvider(folder.key),
+                        ),
+                        child: Text(context.l10n.dialogRetry),
+                      ),
+                    ],
                   ),
-                ),
-                SizedBox(height: tokens.gapSm),
-                ExpressiveButton(
-                  text: true,
-                  icon: const Icon(Icons.refresh),
-                  onPressed: () => ref.invalidate(
-                    libraryDirectoryTracksProvider(folder.key),
-                  ),
-                  child: Text(context.l10n.dialogRetry),
-                ),
-              ],
-            ),
           ),
         )
       else if (!songsValue.hasValue)

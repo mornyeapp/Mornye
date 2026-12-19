@@ -14,8 +14,12 @@ import 'package:mornye/widgets/album_detail_header.dart'
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/error_card.dart' show StateBadge;
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, settingsGroupColor;
 
 /// Home notice for a crash saved by the previous session. Styled like
 /// `ErrorCard`; the full report opens in a sheet instead of expanding inline,
@@ -58,6 +62,7 @@ class _AppCrashBannerState extends ConsumerState<AppCrashBanner> {
     if (!widget.diagnostic && context.isMornye && isDesktopPlatform) {
       return _buildDesktopNotice(context, crash);
     }
+    if (materialPhoneLayout(context)) return _buildPhoneNotice(context, crash);
     final tokens = context.tokens;
     final colorScheme = Theme.of(context).colorScheme;
     final l10n = context.l10n;
@@ -138,6 +143,97 @@ class _AppCrashBannerState extends ConsumerState<AppCrashBanner> {
                   ],
                 ),
               ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// A Material phone's notice: one boxed row like a section's failed state,
+  /// the report behind its two actions and Dismiss as a close button.
+  Widget _buildPhoneNotice(BuildContext context, AppCrashReport crash) {
+    final tokens = context.tokens;
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final l10n = context.l10n;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        tokens.gapLg,
+        tokens.gapSm,
+        tokens.gapLg,
+        16,
+      ),
+      child: DecoratedBox(
+        decoration: BoxDecoration(
+          color: settingsGroupColor(context),
+          borderRadius: BorderRadius.circular(tokens.radiusCard),
+        ),
+        child: Padding(
+          padding: EdgeInsetsDirectional.fromSTEB(
+            tokens.gapLg,
+            tokens.gapLg,
+            widget.diagnostic ? tokens.gapLg : tokens.gapXs,
+            tokens.gapLg,
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const StateBadge(
+                icon: Icons.error_outline,
+                failure: true,
+                size: StateBadge.inlineSize,
+              ),
+              SizedBox(width: tokens.gapLg),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      crash.isAnr ? l10n.appAnrTitle : l10n.appCrashTitle,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      crash.isAnr ? l10n.appAnrMessage : l10n.appCrashMessage,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                    SizedBox(height: tokens.gapMd),
+                    Wrap(
+                      spacing: tokens.gapSm,
+                      runSpacing: tokens.gapSm,
+                      children: [
+                        ExpressiveButton(
+                          tonal: true,
+                          icon: const Icon(Icons.copy, size: 18),
+                          onPressed: () => _copy(context, crash),
+                          child: Text(l10n.appCrashCopy),
+                        ),
+                        ExpressiveButton(
+                          text: true,
+                          style: ButtonStyle(
+                            foregroundColor: WidgetStatePropertyAll(
+                              colors.onSurfaceVariant,
+                            ),
+                          ),
+                          onPressed: () => _showReport(context, crash),
+                          child: Text(l10n.appCrashDetails),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+              if (!widget.diagnostic)
+                AppIconButton(
+                  tooltip: l10n.appCrashDismiss,
+                  icon: const AppIcon(Icons.close),
+                  onPressed: () => _dismiss(context, ref, crash),
+                ),
             ],
           ),
         ),

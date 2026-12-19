@@ -42,6 +42,7 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/error_card.dart' show StateBadge;
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
@@ -2115,6 +2116,30 @@ void main() {
 
       expect(find.text(l10n.libraryScanFailedEmpty), findsOneWidget);
       expect(find.text(l10n.libraryOpenSettings).hitTestable(), findsOneWidget);
+      expect(find.text(l10n.queueEmptyHistory), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final local in [true, false]) {
+    testWidgets('an empty Library on a Material phone offers one way to fill '
+        'it (local Library: $local)', (tester) async {
+      await pumpLibrary(
+        tester,
+        size: const Size(390, 844),
+        dates: const [],
+        withQueueItem: false,
+        settings: local
+            ? localLibrarySettings
+            : localLibrarySettings.copyWith(localLibraryEnabled: false),
+      );
+      final l10n = l10nOf(tester);
+
+      expect(find.text(l10n.libraryEmptySongsTitle), findsOneWidget);
+      expect(find.text(l10n.libraryEmptySongsMessage), findsOneWidget);
+      expect(find.byType(StateBadge).hitTestable(), findsOneWidget);
+      final action = local ? l10n.libraryOpenSettings : l10n.mornyeSearch;
+      expect(find.text(action).hitTestable(), findsOneWidget);
       expect(find.text(l10n.queueEmptyHistory), findsNothing);
       expect(tester.takeException(), isNull);
     });
