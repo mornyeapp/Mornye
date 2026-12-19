@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/gestures.dart'
     show PointerDeviceKind, kSecondaryMouseButton;
@@ -5,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/explore_provider.dart';
@@ -29,13 +32,15 @@ import 'support/fixed_settings.dart';
 const _cover = 'network://nas/Album/cover.jpg';
 
 /// The Material Home without a feed, resuming a saved song unless
-/// [saved] is false, with [playing] loaded in the player.
+/// [saved] is false, with [playing] loaded in the player, or [items] as
+/// they come.
 Widget _home({
   bool saved = true,
   bool card = true,
   List<WeeklyRelease> releases = const [],
   _GoneSession? gone,
   MediaItem? playing,
+  Stream<MediaItem?>? items,
 }) => ProviderScope(
   overrides: [
     if (gone != null)
@@ -64,7 +69,7 @@ Widget _home({
     libraryMixesProvider.overrideWith((ref) async => const []),
     playerUiEnabledProvider.overrideWithValue(true),
     currentMediaItemProvider.overrideWithBuild(
-      (ref, notifier) => Stream<MediaItem?>.value(playing),
+      (ref, notifier) => items ?? Stream<MediaItem?>.value(playing),
     ),
     playbackResumeProvider.overrideWith(
       (ref) async => saved && !(gone?.cleared ?? false)
@@ -99,6 +104,7 @@ Future<void> _open(
   bool card = true,
   List<WeeklyRelease> releases = const [],
   MediaItem? playing,
+  Stream<MediaItem?>? items,
 }) async {
   tester.view.physicalSize = Size(width, 1400);
   tester.view.devicePixelRatio = 1;
@@ -106,7 +112,13 @@ Future<void> _open(
   debugDesktopPlatformOverride = desktop;
   addTearDown(() => debugDesktopPlatformOverride = null);
   await tester.pumpWidget(
-    _home(saved: saved, card: card, releases: releases, playing: playing),
+    _home(
+      saved: saved,
+      card: card,
+      releases: releases,
+      playing: playing,
+      items: items,
+    ),
   );
   await tester.pump();
   await tester.pump();
@@ -313,6 +325,97 @@ void main() {
     expect(find.text('Loaded song'), findsNothing);
     expect(find.text('Saved song'), findsNothing);
     expect(find.text('Shuffle library'), findsOneWidget);
+  });
+
+  testWidgets('a phone folds the card away as a song loads and back as the '
+      'player is cleared, moving what is under it', (tester) async {
+    final items = StreamController<MediaItem?>();
+    addTearDown(items.close);
+    items.add(null);
+    await _open(tester, desktop: false, width: 400, items: items.stream);
+    final heading = find.text('Continue listening');
+    final pill = find.text('Shuffle library');
+    final card = find.byKey(const ValueKey(HomeSection.continueListening));
+    final shownAt = tester.getRect(pill).top;
+    final room = tester.getSize(card).height;
+    expect(room, greaterThan(100));
+
+    final built = <String, int>{};
+    debugOnRebuildDirtyWidget = (element, _) {
+      final type = '${element.widget.runtimeType}';
+      if (type.startsWith('_Home') && type != '_HomeFold') {
+        built[type] = (built[type] ?? 0) + 1;
+      }
+    };
+    addTearDown(() => debugOnRebuildDirtyWidget = null);
+
+    /// The pill's place on each frame until it stops. Only the frame that
+    /// brings the change builds anything.
+    Future<List<double>> track() async {
+      await tester.pump();
+      final tops = <double>[];
+      for (var frame = 0; frame < 60; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        if (frame == 0) built.clear();
+        tops.add(tester.getRect(pill).top);
+        if (tops.length > 2 && tops[tops.length - 3] == tops.last) break;
+      }
+      return tops;
+    }
+
+    items.add(const MediaItem(id: 'loaded', title: 'Loaded song'));
+    final rising = await track();
+    expect(rising.length, greaterThan(6));
+    // It rises, never jumping a third of the way in a frame.
+    var previous = shownAt;
+    for (final top in rising) {
+      expect(top, lessThanOrEqualTo(previous + 0.5));
+      expect(previous - top, lessThan(room / 3));
+      previous = top;
+    }
+    expect(rising.last, moreOrLessEquals(shownAt - room, epsilon: 0.5));
+    // Nothing on Home is built again while it folds.
+    expect(built, isEmpty);
+    expect(heading, findsNothing);
+    expect(find.text('Loaded song'), findsNothing);
+
+    items.add(null);
+    final sinking = await track();
+    expect(sinking.length, greaterThan(6));
+    previous = shownAt - room;
+    for (final top in sinking) {
+      expect(top, greaterThanOrEqualTo(previous - 0.5));
+      expect(top - previous, lessThan(room / 3));
+      previous = top;
+    }
+    expect(sinking.last, moreOrLessEquals(shownAt, epsilon: 0.5));
+    expect(heading, findsOneWidget);
+    expect(find.text('Saved song'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a folding card keeps the song it offered', (tester) async {
+    final items = StreamController<MediaItem?>();
+    addTearDown(items.close);
+    items.add(null);
+    await _open(tester, desktop: false, width: 400, items: items.stream);
+    items.add(const MediaItem(id: 'loaded', title: 'Loaded song'));
+    await tester.pump();
+    for (var frame = 0; frame < 3; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('Saved song'), findsOneWidget);
+      expect(find.text('Loaded song'), findsNothing);
+      // A folding card takes no touch.
+      final ignore = tester.widget<IgnorePointer>(
+        find
+            .descendant(
+              of: find.byKey(const ValueKey(HomeSection.continueListening)),
+              matching: find.byType(IgnorePointer),
+            )
+            .first,
+      );
+      expect(ignore.ignoring, isTrue);
+    }
   });
 
   testWidgets('the desktop keeps a loaded song on Continue listening', (

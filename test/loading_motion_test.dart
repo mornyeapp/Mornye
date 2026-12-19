@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
@@ -41,10 +42,17 @@ Widget _page({
   reduced: reduced,
 );
 
-double _sliverOpacity(WidgetTester tester) => tester
-    .widget<SliverFadeTransition>(find.byType(SliverFadeTransition))
-    .opacity
-    .value;
+/// The opacity of the content's fade; a skeleton kept beneath has its own.
+double _sliverOpacity(WidgetTester tester) {
+  final content = find.ancestor(
+    of: find.textContaining('loaded'),
+    matching: find.byType(SliverFadeTransition),
+  );
+  final fade = content.evaluate().isEmpty
+      ? find.byType(SliverFadeTransition)
+      : content;
+  return tester.widget<SliverFadeTransition>(fade).opacity.value;
+}
 
 void main() {
   tearDown(DecorativePhase.debugResetClock);
@@ -81,7 +89,19 @@ void main() {
       expect(_sliverOpacity(tester), 1);
     });
 
-    testWidgets('a Material phone keeps the skeleton under the content '
+    testWidgets('a TV drops the skeleton as the content fades in', (
+      tester,
+    ) async {
+      debugAndroidTvOverride = true;
+      addTearDown(() => debugAndroidTvOverride = null);
+      await tester.pumpWidget(_page(loading: true));
+      await tester.pumpWidget(_page(loading: false));
+      expect(find.text('skeleton'), findsNothing);
+      expect(_sliverOpacity(tester), inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('a Material page keeps the skeleton under the content '
         'until it is solid', (tester) async {
       tester.view.physicalSize = const Size(412, 915);
       tester.view.devicePixelRatio = 1;
@@ -136,14 +156,17 @@ void main() {
       expect(opacityOf('loaded'), 1);
     });
 
-    testWidgets('a Material phone dissolves a loaded screen over its '
-        'loading one, which stays whole', (tester) async {
-      for (final (size, phone) in [
-        (const Size(412, 915), true),
-        (const Size(1280, 800), false),
+    testWidgets('Material dissolves a loaded screen over its loading one, '
+        'which stays whole', (tester) async {
+      addTearDown(() => debugAndroidTvOverride = null);
+      for (final (size, tv, phone) in [
+        (const Size(412, 915), false, true),
+        (const Size(1280, 800), false, true),
+        (const Size(1280, 800), true, false),
       ]) {
         tester.view.physicalSize = size;
         tester.view.devicePixelRatio = 1;
+        debugAndroidTvOverride = tv;
         await tester.pumpWidget(const SizedBox());
         await tester.pumpWidget(
           _app(const SkeletonCrossfade(child: Text('loading'))),

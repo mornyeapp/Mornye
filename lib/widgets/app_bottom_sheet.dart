@@ -14,6 +14,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart'
     show desktopPlainRule;
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/output_waves_glyph.dart';
@@ -792,7 +793,11 @@ class AppSheetOption extends StatelessWidget {
               : null
         : this.trailing;
     if (!context.isMornye) {
-      return ListTile(
+      // On a phone the option's box, or the option alone, gives under a
+      // press, as a settings row does.
+      final live = enabled && onTap != null;
+      final boxPress = settingsRowPress(context);
+      final tile = ListTile(
         title: this.title,
         subtitle: subtitle,
         leading: leading == null ? null : symbolIconWidget(leading!),
@@ -810,6 +815,14 @@ class AppSheetOption extends StatelessWidget {
         selected: selected ?? false,
         selectedColor: scheme.onSurface,
       );
+      if (boxPress != null) {
+        return PressTracker(
+          enabled: live,
+          onHighlightChanged: boxPress,
+          child: tile,
+        );
+      }
+      return PhonePressGive(enabled: live, child: tile);
     }
     // Annotated on the title so it merges into the option's button node.
     final title = selected == null

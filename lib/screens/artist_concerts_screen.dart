@@ -20,6 +20,7 @@ import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/shelf_tile_ink.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 class ArtistConcertsScreen extends StatefulWidget {
   const ArtistConcertsScreen({
@@ -169,6 +170,12 @@ class _ArtistConcertsScreenState extends State<ArtistConcertsScreen> {
           SliverAppBar(
             pinned: true,
             surfaceTintColor: Colors.transparent,
+            // A phone's list passes under the bar, which frosts it.
+            backgroundColor: phone ? Colors.transparent : null,
+            scrolledUnderElevation: phone ? 0 : null,
+            flexibleSpace: phone
+                ? const FrostedBarSpace(child: SizedBox.expand())
+                : null,
             leadingWidth: 64,
             leading: Padding(
               padding: const EdgeInsetsDirectional.only(start: 12),

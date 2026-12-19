@@ -22,6 +22,7 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
+import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -704,7 +705,11 @@ void main() {
           controller.jumpTo(AppTokens.standard.headerExpandedHeight);
           await tester.pump();
 
-          final title = find.text('Metadata');
+          // The bar's word, which the large line hands the title to.
+          final title = find.descendant(
+            of: find.byType(MarkTitle),
+            matching: find.text('Metadata'),
+          );
           final backIcon = findAppIcon(Icons.arrow_back);
           expect(
             tester.getRect(title).overlaps(tester.getRect(backIcon)),
@@ -756,7 +761,8 @@ void main() {
             )
             // A theme change is animated.
             .then((_) => tester.pumpAndSettle())
-            .then((_) => tester.getRect(find.text('Home')));
+            // The large line; a Material bar's word comes after it.
+            .then((_) => tester.getRect(find.text('Home').first));
       }
 
       final title = await titleRect(mornye: true);

@@ -166,8 +166,10 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
     final menuHeader = widget.menuHeader && !embedded;
-    // A phone's rows give under a press and ease into and out of playing.
     final phone = materialPhoneLayout(context);
+    // Material rows at every size give under a press and ease into and out
+    // of playing.
+    final refreshed = materialRefreshedLayout(context);
     final shuffleLibrary = ExpressiveButton(
       tonal: true,
       onPressed: () => _shuffleLibrary(context, controller),
@@ -302,8 +304,8 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                   first: i == 0,
                   last: i == queue.length - 1,
                 );
-                // [selection] runs from 0 at rest to 1 playing; only a phone
-                // row passes the values between.
+                // [selection] runs from 0 at rest to 1 playing; only a
+                // refreshed Material row passes the values between.
                 Widget tile(double selection, {VoidCallback? onTap}) {
                   Color mix(Color rest, Color playing) => selection == 0
                       ? rest
@@ -362,8 +364,8 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: textTheme.bodyLarge?.copyWith(
-                        // A phone weighs its titles as the Library's rows.
-                        fontWeight: phone
+                        // Titles weigh as the Library's rows.
+                        fontWeight: refreshed
                             ? FontWeight.lerp(
                                 FontWeight.w500,
                                 FontWeight.w700,
@@ -398,9 +400,9 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                               padding: const EdgeInsets.all(12),
                               child: AppIcon(
                                 Icons.drag_handle,
-                                // On a phone it takes the playing fill's
-                                // content colour, as a Library row's control.
-                                color: phone
+                                // It takes the playing fill's content
+                                // colour, as a Library row's control.
+                                color: refreshed
                                     ? mix(
                                         colorScheme.onSurfaceVariant,
                                         colorScheme.onPrimaryContainer,
@@ -423,8 +425,8 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                         ? queueEntrySwipe(controller, item)
                         : null,
                     materialRadius: radius,
-                    child: phone
-                        ? _PhoneQueueRow(
+                    child: refreshed
+                        ? _RefreshedQueueRow(
                             current: isCurrent,
                             radius: radius,
                             restColor: rowColor,
@@ -612,11 +614,11 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
 
 enum _QueueAction { savePlaylist, lock, autoplay, shuffleLibrary }
 
-/// A Material phone's queue row: it gives under a press, and the song that
-/// starts playing takes the fill and rounds its ends into a pill, as the
-/// Library's playing row does, while the one it leaves eases back.
-class _PhoneQueueRow extends StatefulWidget {
-  const _PhoneQueueRow({
+/// A Material queue row at any size: it gives under a press, and the song
+/// that starts playing takes the fill and rounds its ends into a pill, as
+/// the Library's playing row does, while the one it leaves eases back.
+class _RefreshedQueueRow extends StatefulWidget {
+  const _RefreshedQueueRow({
     required this.current,
     required this.radius,
     required this.restColor,
@@ -637,10 +639,10 @@ class _PhoneQueueRow extends StatefulWidget {
   final Widget Function(BuildContext context, double selection) builder;
 
   @override
-  State<_PhoneQueueRow> createState() => _PhoneQueueRowState();
+  State<_RefreshedQueueRow> createState() => _RefreshedQueueRowState();
 }
 
-class _PhoneQueueRowState extends State<_PhoneQueueRow>
+class _RefreshedQueueRowState extends State<_RefreshedQueueRow>
     with SingleTickerProviderStateMixin {
   static const _still = AppMotionSpec(Duration.zero, Curves.linear);
 
@@ -660,7 +662,7 @@ class _PhoneQueueRowState extends State<_PhoneQueueRow>
       lerpDouble(_from, _to, _fillCurve.transform(_progress))!.clamp(0, 1);
 
   @override
-  void didUpdateWidget(_PhoneQueueRow oldWidget) {
+  void didUpdateWidget(_RefreshedQueueRow oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.current == widget.current) return;
     final target = widget.current ? 1.0 : 0.0;
@@ -692,8 +694,10 @@ class _PhoneQueueRowState extends State<_PhoneQueueRow>
     super.dispose();
   }
 
+  // The row gives wherever the shared press moves; the tree is the same at
+  // every size.
   @override
-  Widget build(BuildContext context) => PhonePressable(
+  Widget build(BuildContext context) => ExpressivePressable.builder(
     builder: (context, onHighlightChanged) => AnimatedBuilder(
       animation: _move ?? kAlwaysCompleteAnimation,
       builder: (context, _) {

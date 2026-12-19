@@ -2,13 +2,14 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/motion/turn_on_change.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 
-enum _Look { phone, reducedMotion, mornye, tablet }
+enum _Look { phone, reducedMotion, mornye, tablet, tv }
 
 /// Pumps [build] for [look], then flips its flag and returns the flag.
 Future<ValueNotifier<bool>> _pump(
@@ -18,11 +19,15 @@ Future<ValueNotifier<bool>> _pump(
   bool from = false,
 }) async {
   tester.view.devicePixelRatio = 2.75;
-  // 1455 by 873 points for a tablet; a phone is 393 by 851.
-  tester.view.physicalSize = look == _Look.tablet
+  // 1455 by 873 points for a tablet or a TV; a phone is 393 by 851.
+  tester.view.physicalSize = look == _Look.tablet || look == _Look.tv
       ? const Size(4000, 2400)
       : const Size(1080, 2340);
   addTearDown(tester.view.reset);
+  if (look == _Look.tv) {
+    debugAndroidTvOverride = true;
+    addTearDown(() => debugAndroidTvOverride = null);
+  }
   final flag = ValueNotifier(from);
   await tester.pumpWidget(
     MaterialApp(
@@ -100,7 +105,7 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
     });
 
-    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tablet]) {
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
       testWidgets('${look.name} swaps at once', (tester) async {
         final flag = await _pump(tester, _playGlyph, look: look);
         flag.value = true;
@@ -155,7 +160,7 @@ void main() {
       );
     });
 
-    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tablet]) {
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
       testWidgets('${look.name} changes the count in place', (tester) async {
         final flag = await _pump(tester, count, look: look);
         flag.value = true;
@@ -189,7 +194,7 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
     });
 
-    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tablet]) {
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
       testWidgets('${look.name} does not turn', (tester) async {
         final flag = await _pump(tester, mode, look: look);
         flag.value = true;
@@ -224,7 +229,7 @@ void main() {
       await _settle(tester);
     });
 
-    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tablet]) {
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
       testWidgets('${look.name} holds the bars where they are', (tester) async {
         final flag = await _pump(tester, bars, look: look, from: true);
         flag.value = false;
@@ -233,5 +238,42 @@ void main() {
         expect(DecorativePhase.debugClockRunning, isFalse);
       });
     }
+  });
+
+  group('a Material tablet or window', () {
+    // The same details play at every Material size, each at its own scale.
+    for (final (name, build) in <(String, Widget Function(bool))>[
+      ('GlyphSwap', _playGlyph),
+      ('RollingCountText', (on) => RollingCountText(on ? '27' : '26')),
+      (
+        'TurnOnChange',
+        (on) => TurnOnChange(value: on, child: const Icon(Icons.repeat)),
+      ),
+    ]) {
+      testWidgets('plays $name and rests', (tester) async {
+        final flag = await _pump(tester, build, look: _Look.tablet);
+        flag.value = true;
+        await tester.pump();
+        expect(tester.binding.transientCallbackCount, greaterThan(0));
+        await _settle(tester);
+        expect(tester.binding.transientCallbackCount, 0);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+      });
+    }
+
+    testWidgets('settles the now playing bars', (tester) async {
+      addTearDown(DecorativePhase.debugResetClock);
+      final flag = await _pump(
+        tester,
+        (on) => NowPlayingIndicator(playing: on),
+        look: _Look.tablet,
+        from: true,
+      );
+      flag.value = false;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await _settle(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
   });
 }

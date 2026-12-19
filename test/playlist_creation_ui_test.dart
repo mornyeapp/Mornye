@@ -12,6 +12,7 @@ import 'package:mornye/screens/playlist_reorder_page.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/create_playlist_sheet.dart';
+import 'package:mornye/widgets/track_card.dart';
 
 class _Settings extends SettingsNotifier {
   @override
@@ -93,6 +94,32 @@ void main() {
           rootBundle.load('packages/cupertino_icons/assets/CupertinoIcons.ttf'),
         ))
         .load();
+  });
+
+  testWidgets('a phone joins the rows to reorder as the playlist page does', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        const PlaylistReorderPage(playlistId: 'mix'),
+        _Collections(),
+        mornye: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final segments = tester
+        .widgetList<TrackCardSegment>(find.byType(TrackCardSegment))
+        .toList();
+    expect(
+      [for (final s in segments) (s.first, s.last)],
+      [(true, false), (false, false), (false, true)],
+    );
+    for (final card in tester.widgetList<TrackCard>(find.byType(TrackCard))) {
+      expect(card.style, TrackCardStyle.filled);
+    }
   });
 
   for (final mornye in [false, true]) {

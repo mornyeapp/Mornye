@@ -3,11 +3,12 @@ import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EMotion;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// A pager whose pages a control such as a row of pills also picks.
 ///
-/// On a Material phone a picked page does not scroll past its neighbours:
+/// In the Material style a picked page does not scroll past its neighbours:
 /// the page shown fades out sliding a little the way the pager would move,
 /// then the picked one fades in sliding in from the other side (M3 shared
 /// axis). A swipe still drags the pages. Elsewhere the pager scrolls to the
@@ -30,14 +31,16 @@ class SharedAxisPageSwitch extends StatefulWidget {
   static const exitDuration = Duration(milliseconds: 90);
 
   /// Shows [page] of [controller]'s pager, by the switch around it when
-  /// there is one on a Material phone, else by scrolling there on [motion].
+  /// there is one in the Material style, else by scrolling there on [motion].
   static void animateToPage(
     PageController controller,
     int page, {
     required AppMotionSpec motion,
   }) {
     final state = _switches[controller];
-    if (state != null && state.mounted && materialPhoneLayout(state.context)) {
+    if (state != null &&
+        state.mounted &&
+        materialRefreshedLayout(state.context)) {
       state._switchTo(page);
       return;
     }
