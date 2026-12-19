@@ -171,7 +171,8 @@ void main() {
       );
       expect(find.text(title), findsOneWidget, reason: title);
     }
-    expect(_preview<AutoScanPreview>(tester).mode, 'off');
+    // Auto Scan is a plain row with the folders: the landing draws nothing.
+    expect(find.byType(SettingsPreviewRow), findsNothing);
   });
 
   testWidgets('every part opens its page and comes back', (tester) async {
@@ -306,23 +307,6 @@ void main() {
       expect(find.text(title), findsNothing, reason: title);
     }
     expect(find.byType(InLibraryMarkPreview), findsNothing);
-  });
-
-  test('the auto scan drawing keeps the app\'s waits', () {
-    expect(AutoScanPreview.scans('off'), everyElement(isFalse));
-    expect(AutoScanPreview.scans('on_open'), everyElement(isTrue));
-    // The first open scans; after it, only a week's wait does.
-    expect(AutoScanPreview.scans('weekly'), [
-      true,
-      for (var i = 1; i < AutoScanPreview.opens.length; i++) false,
-    ]);
-    final daily = AutoScanPreview.scans('daily');
-    double? last;
-    for (final (index, hour) in AutoScanPreview.opens.indexed) {
-      final due = last == null || hour - last >= 24;
-      expect(daily[index], due, reason: '$hour');
-      if (due) last = hour.toDouble();
-    }
   });
 
   testWidgets('the summary count rolls to a new size on a phone', (

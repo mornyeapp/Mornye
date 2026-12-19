@@ -1277,25 +1277,15 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
                   label: l10n.libraryScan,
                   child: scanning ? _scanProgress() : _scanRow(),
                 ),
+                SettingsReveal(
+                  key: const ValueKey('auto-scan'),
+                  visible: on,
+                  label: l10n.libraryAutoScan,
+                  child: _autoScanRow(),
+                ),
               ],
             );
           },
-        ),
-      ),
-      SliverToBoxAdapter(
-        child: SettingsReveal(
-          visible: on,
-          label: l10n.libraryAutoScan,
-          child: SettingsGroup(
-            connected: true,
-            children: [
-              SettingsPreviewRow(
-                height: 56,
-                child: AutoScanPreview(mode: settings.localLibraryAutoScan),
-              ),
-              _autoScanRow(),
-            ],
-          ),
         ),
       ),
       SliverToBoxAdapter(
