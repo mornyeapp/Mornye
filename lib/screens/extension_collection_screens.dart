@@ -127,11 +127,14 @@ class _LoadingOrErrorScaffold extends StatelessWidget {
           // The Material cover sits above a bottom-aligned column. Reserve
           // the artist line and the same minimum height as the album meta
           // so replacing the two shorter bars does not lift the cover.
+          // Material sets the artist line in bodyLarge, Mornye in bodyMedium.
+          final textTheme = Theme.of(context).textTheme;
+          final line = context.isMornye ? null : textTheme.bodyLarge;
           final fontSize = MediaQuery.textScalerOf(
             context,
-          ).scale(context.tokens.headerSubtitleSize);
+          ).scale(line?.fontSize ?? context.tokens.headerSubtitleSize);
           final lineHeight =
-              Theme.of(context).textTheme.bodyMedium?.height ?? 1.4;
+              line?.height ?? textTheme.bodyMedium?.height ?? 1.4;
           subtitle = SizedBox(
             height: (fontSize * lineHeight).roundToDouble(),
             child: Center(child: subtitle),

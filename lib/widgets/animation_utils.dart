@@ -867,12 +867,16 @@ class CollectionHeaderSkeletonRows {
   /// Reserve one line of the expanded title so its arrival leaves the
   /// cover at the same height.
   static Widget title(BuildContext context) {
+    // A Material phone or tablet sets the real title in headlineSmall.
+    final headline = isDesktopPlatform || context.isMornye
+        ? null
+        : Theme.of(context).textTheme.headlineSmall;
     final fontSize = isDesktopPlatform
         ? (context.isMornye ? 26.0 : 28.0)
-        : (context.isMornye ? 22.0 : 24.0);
+        : (context.isMornye ? 22.0 : headline?.fontSize ?? 24.0);
     final size = MediaQuery.textScalerOf(context).scale(fontSize);
     return SizedBox(
-      height: (size * 1.2).roundToDouble(),
+      height: (size * (headline?.height ?? 1.2)).roundToDouble(),
       child: Align(
         widthFactor: 1,
         alignment: isDesktopPlatform
