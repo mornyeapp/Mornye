@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
@@ -262,7 +263,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
 
   /// Where a cover carried down from a Home card lands.
   late final MiniPlayerCoverSlot _handoffSlot = (
-    bounds: () => mounted ? _bounds(_artworkKey) : null,
+    bounds: () => mounted && _leaving == null ? _bounds(_artworkKey) : null,
     radius: _floatingCoverRadius,
   );
 
@@ -270,6 +271,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   final _lifted = ValueNotifier<bool>(false);
   double _dragRange = 1;
   bool _dragHeldMoving = false;
+
+  /// The song a floating card goes on showing as it leaves, once playback
+  /// is cleared, and the song it showed last.
+  MediaItem? _leaving;
+  MediaItem? _lastShown;
+  bool _builtOnce = false;
   int _dragSettleGen = 0;
 
   static const _dragTolerance = Tolerance(distance: 0.002, velocity: 0.02);
@@ -346,7 +353,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       initialOpenProgress: initialOpenProgress,
       initialOpenVelocity: initialOpenVelocity,
       miniPlayerGeometry: () {
-        if (!mounted) return null;
+        if (!mounted || _leaving != null) return null;
         final surface = _bounds(_surfaceKey);
         final artwork = _bounds(_artworkKey);
         if (surface == null || artwork == null) return null;
@@ -1145,7 +1152,20 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
 
   @override
   Widget build(BuildContext context) {
-    final mediaItem = ref.watch(currentMediaItemProvider).value;
+    final live = ref.watch(currentMediaItemProvider).value;
+    // A floating card rises in with the first song and sinks away with the
+    // last one.
+    final arriving = _builtOnce && _lastShown == null;
+    if (live != null) {
+      _leaving = null;
+    } else if (_lastShown != null &&
+        widget.floating &&
+        !MediaQuery.disableAnimationsOf(context)) {
+      _leaving = _lastShown;
+    }
+    _builtOnce = true;
+    _lastShown = live;
+    final mediaItem = live ?? _leaving;
     if (mediaItem == null) return const SizedBox.shrink();
 
     final isPlaying = ref.watch(playbackPlayingProvider);
@@ -1531,10 +1551,19 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       tapBounce: false,
                       builder: (context, onHighlightChanged) {
                         _pressCard = onHighlightChanged;
-                        return FloatingChromeSurface(
-                          borderRadius: BorderRadius.circular(_floatingRadius),
-                          blur: ref.watch(backdropBlurEnabledProvider),
-                          child: swipeable,
+                        return _FloatingPresence(
+                          shown: live != null,
+                          arriving: arriving,
+                          onGone: () {
+                            if (mounted) setState(() => _leaving = null);
+                          },
+                          child: FloatingChromeSurface(
+                            borderRadius: BorderRadius.circular(
+                              _floatingRadius,
+                            ),
+                            blur: ref.watch(backdropBlurEnabledProvider),
+                            child: swipeable,
+                          ),
                         );
                       },
                     ),
@@ -1633,6 +1662,127 @@ const double _floatingCoverRadius = 10;
 
 TextStyle _floatingTitleStyle(TextTheme textTheme) =>
     textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600);
+
+/// The floating card as it comes and goes: it rises into place with the
+/// first song and sinks away, still showing its last song, once playback is
+/// cleared. Only painted; its room is taken and given back at once.
+class _FloatingPresence extends StatefulWidget {
+  const _FloatingPresence({
+    required this.shown,
+    required this.arriving,
+    required this.onGone,
+    required this.child,
+  });
+
+  /// False while the card leaves.
+  final bool shown;
+
+  /// Whether the card is first built on its way in.
+  final bool arriving;
+
+  /// Called once a leaving card is out of sight.
+  final VoidCallback onGone;
+
+  final Widget child;
+
+  @override
+  State<_FloatingPresence> createState() => _FloatingPresenceState();
+}
+
+class _FloatingPresenceState extends State<_FloatingPresence>
+    with SingleTickerProviderStateMixin {
+  /// How far below its place the card comes from and goes to.
+  static const _drop = 16.0;
+  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
+
+  /// Time through the current move, which runs from the [_from] values to
+  /// the [_to] ones, so a move turned back goes on from where it stands.
+  late final _controller = AnimationController(vsync: this, value: 1);
+  Curve _curve = Curves.linear;
+  ({double rise, double opacity}) _from = (rise: 1, opacity: 1);
+  ({double rise, double opacity}) _to = (rise: 1, opacity: 1);
+  bool _started = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (widget.arriving) {
+      _from = (rise: 0, opacity: 0);
+      _move();
+    }
+  }
+
+  @override
+  void didUpdateWidget(_FloatingPresence oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shown != oldWidget.shown) {
+      _from = _at(_controller.value);
+      _move();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  /// Rises on the spatial spring, solid early; leaves on the effects
+  /// spring, fading as it sinks.
+  void _move() {
+    final shown = widget.shown;
+    _to = shown ? (rise: 1, opacity: 1) : (rise: 0, opacity: 0);
+    final motion = shown
+        ? AppMotion.spatial(context, _still)
+        : AppMotion.effects(context, _still);
+    if (motion.duration == Duration.zero) {
+      _from = _to;
+      _controller.value = 1;
+      if (!shown) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && !widget.shown) widget.onGone();
+        });
+      }
+      return;
+    }
+    _curve = motion.curve;
+    _controller.value = 0;
+    _controller.animateTo(1, duration: motion.duration).then((_) {
+      if (mounted && !widget.shown) widget.onGone();
+    });
+  }
+
+  ({double rise, double opacity}) _at(double time) {
+    final fade = _to.opacity > _from.opacity
+        ? (time / 0.4).clamp(0.0, 1.0)
+        : _curve.transform(time);
+    return (
+      rise: lerpDouble(_from.rise, _to.rise, _curve.transform(time))!,
+      opacity: lerpDouble(_from.opacity, _to.opacity, fade)!.clamp(0.0, 1.0),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: IgnorePointer(
+      ignoring: !widget.shown,
+      child: ExcludeSemantics(excluding: !widget.shown, child: widget.child),
+    ),
+    builder: (context, child) {
+      final now = _at(_controller.value);
+      return Opacity(
+        opacity: now.opacity,
+        child: Transform.translate(
+          offset: Offset(0, _drop * (1 - now.rise)),
+          child: child,
+        ),
+      );
+    },
+  );
+}
 
 /// The floating card's fill turning into the player's page as a drag up
 /// grows it: the page is in the cover's scheme, the card in the app's. It
