@@ -592,13 +592,60 @@ void main() {
       expect(find.text('Downloads'), findsNothing);
     });
 
-    testWidgets('expanded title uses the shared type ramp', (tester) async {
+    testWidgets('a Material phone title is 34/40, bold and tight', (
+      tester,
+    ) async {
       await tester.pumpWidget(
         _hostSliver(const AppSliverHeader.tabRoot(title: 'Home')),
       );
 
       final style = tester.widget<Text>(find.text('Home')).style!;
-      expect(style.fontSize, AppTokens.standard.headerExpandedTitleSize);
+      expect(style.fontSize, 34);
+      expect(style.height! * style.fontSize!, closeTo(40, 0.001));
+      expect(style.fontWeight, FontWeight.w700);
+      expect(style.letterSpacing, -0.8);
+    });
+
+    testWidgets('a collapsed Material phone header stays on the page colour', (
+      tester,
+    ) async {
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: CustomScrollView(
+              controller: controller,
+              slivers: const [
+                AppSliverHeader.page(title: 'Downloads'),
+                SliverToBoxAdapter(child: SizedBox(height: 1200)),
+              ],
+            ),
+          ),
+        ),
+      );
+      controller.jumpTo(AppTokens.standard.headerExpandedHeight);
+      await tester.pump();
+
+      final scheme = AppTheme.light().colorScheme;
+      final bands = tester.widgetList<ColoredBox>(
+        find.ancestor(
+          of: find.text('Downloads'),
+          matching: find.byType(ColoredBox),
+        ),
+      );
+      // No tinted or raised band paints behind the collapsed title.
+      expect(
+        bands.map((band) => band.color).where((color) => color.a > 0),
+        everyElement(scheme.surface),
+      );
+      final bar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
+      expect(bar.backgroundColor, scheme.surface);
+      expect(
+        tester.widget<Text>(find.text('Downloads')).style?.fontSize,
+        AppTokens.standard.headerCollapsedTitleSize,
+      );
     });
 
     // A flip phone's cover screen has no height for a large title.
@@ -876,10 +923,8 @@ void main() {
           ),
           findsOneWidget,
         );
-        expect(
-          tester.widget<Text>(find.text('Library')).style?.fontSize,
-          AppTokens.standard.headerExpandedTitleSize,
-        );
+        // The Material phone's expanded title size.
+        expect(tester.widget<Text>(find.text('Library')).style?.fontSize, 34);
 
         // Fully collapsed returns to crisp native collapsed font size.
         controller.jumpTo(AppTokens.standard.headerExpandedHeight);
@@ -1144,9 +1189,9 @@ void main() {
 
       final cardRect = tester.getRect(find.byType(AppContentCard));
       final trailingRect = tester.getRect(find.byKey(trailingKey));
-      // The card's render box includes its 8dp flat-row margin; content is
-      // inset another 6dp from the painted card edge.
-      expect(cardRect.right - trailingRect.right, 14);
+      // The card's render box includes the 16dp Material page margin;
+      // content is inset another 6dp from the painted card edge.
+      expect(cardRect.right - trailingRect.right, 22);
     });
 
     testWidgets('grid variant is a real button with a semantic label', (

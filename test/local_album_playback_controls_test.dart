@@ -278,10 +278,7 @@ Future<void> _pauseAndResume(
     find.ancestor(of: row(number), matching: find.byType(TrackCardSegment)),
   );
   for (final number in [1, 2]) {
-    expect(
-      card(number).style,
-      mornye ? TrackCardStyle.flat : TrackCardStyle.filled,
-    );
+    expect(card(number).style, TrackCardStyle.flat);
   }
   expect((segment(1).first, segment(1).last), (true, false));
   expect((segment(2).first, segment(2).last), (false, true));

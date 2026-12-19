@@ -23,7 +23,8 @@ const statusBarFadeKey = ValueKey('app-sliver-header-status-bar-fade');
 /// The collapsing header used by every top-level tab and every settings-style
 /// sub-page.
 ///
-/// Expanded titles use [AppTokens.headerExpandedTitleSize].
+/// Expanded titles use [AppTokens.headerExpandedTitleSize], except on a
+/// Material phone, which sets them at 34/40.
 class AppSliverHeader extends StatelessWidget {
   /// Root of a navigation tab: no back button, and the title stays aligned with
   /// the content margin at every collapse ratio.
@@ -114,6 +115,11 @@ class AppSliverHeader extends StatelessWidget {
   /// How much higher a Mornye desktop tab root sets its large title, to sit
   /// where the reference app's does.
   static const double _mornyeDesktopRootLift = 11.5;
+
+  /// The Material phone's expanded page title: 34/40, bold and tight.
+  static const double _materialTitleSize = 34;
+  static const double _materialTitleLineHeight = 40;
+  static const double _materialTitleTracking = -0.8;
 
   static final _titleLineHeightCache = <Object, double>{};
 
@@ -315,11 +321,20 @@ class AppSliverHeader extends StatelessWidget {
     // A back button needs the full phone header: the shorter desktop and
     // landscape headers left the large title touching it. A short window,
     // as a flip phone's cover screen, keeps the title in the toolbar.
+    final materialPhone = !context.isMornye && !isDesktopPlatform;
+    final expandedTitleSize = materialPhone
+        ? _materialTitleSize
+        : tokens.headerExpandedTitleSize;
     final expandedTitleStyle = TextStyle(
-      fontSize: tokens.headerExpandedTitleSize,
+      fontSize: expandedTitleSize,
+      height: materialPhone
+          ? _materialTitleLineHeight / expandedTitleSize
+          : null,
       fontWeight: FontWeight.bold,
       // A Mornye computer spaces the title as the reference app's (+0.4pt).
-      letterSpacing: !context.isMornye
+      letterSpacing: materialPhone
+          ? _materialTitleTracking
+          : !context.isMornye
           ? null
           : isDesktopPlatform
           ? 0.4
@@ -568,8 +583,7 @@ class AppSliverHeader extends StatelessWidget {
               : contentMargin;
           final fontSize =
               tokens.headerCollapsedTitleSize +
-              (tokens.headerExpandedTitleSize -
-                      tokens.headerCollapsedTitleSize) *
+              (expandedTitleSize - tokens.headerCollapsedTitleSize) *
                   expandRatio;
           final collapsedTitleStyle = TextStyle(
             fontSize: tokens.headerCollapsedTitleSize,
@@ -595,12 +609,14 @@ class AppSliverHeader extends StatelessWidget {
               style: expandedTitleStyle,
             );
           } else {
-            final scale = fontSize / tokens.headerExpandedTitleSize;
+            final scale = fontSize / expandedTitleSize;
             // Tracking eases out with the collapse, as drawn after the
             // scale, so the collapsed style takes over without a jump.
-            final scaledTitleStyle = context.isMornye && scale > 0
+            final tracking = materialPhone ? _materialTitleTracking : -0.7;
+            final scaledTitleStyle =
+                (context.isMornye || materialPhone) && scale > 0
                 ? expandedTitleStyle.copyWith(
-                    letterSpacing: -0.7 * expandRatio / scale,
+                    letterSpacing: tracking * expandRatio / scale,
                   )
                 : expandedTitleStyle;
             titleWidget = LayoutBuilder(
@@ -652,11 +668,12 @@ class AppSliverHeader extends StatelessWidget {
                   fit: StackFit.expand,
                   children: [
                     flexibleBar,
-                    trailingButton(fontSize / tokens.headerExpandedTitleSize),
+                    trailingButton(fontSize / expandedTitleSize),
                   ],
                 );
-          if (context.isMornye) return bar;
-          // Collapsed expressive bars sit on a container tone, like a
+          // A Material phone's bar stays on the page colour when collapsed.
+          if (context.isMornye || materialPhone) return bar;
+          // Collapsed desktop bars sit on a container tone, like a
           // scrolled-under app bar, and fade back to the surface on expand.
           return ColoredBox(
             color: Color.lerp(

@@ -525,7 +525,7 @@ void main() {
           await tester.pumpAndSettle();
           expect(
             tester.widget<TrackCard>(find.byType(TrackCard)).style,
-            mornye ? TrackCardStyle.flat : TrackCardStyle.filled,
+            TrackCardStyle.flat,
           );
           final song = find.text('Song');
           final info = findByTooltip('Show details');
@@ -798,7 +798,7 @@ void main() {
     );
     await tester.scrollUntilVisible(last, 200, scrollable: scrollable);
     expect(tester.widget<TrackCardSegment>(last.first).first, isFalse);
-    // Albums, artists and playlists are runs of the same filled rows.
+    // Albums, artists and playlists are runs of the same plain rows.
     for (final kind in ['albums', 'artists', 'playlists']) {
       final first = find.text('Found $kind 0');
       await tester.scrollUntilVisible(first, 200, scrollable: scrollable);
@@ -810,7 +810,7 @@ void main() {
               find.ancestor(of: first, matching: find.byType(TrackCard)),
             )
             .style,
-        TrackCardStyle.filled,
+        TrackCardStyle.flat,
       );
     }
     expect(tester.takeException(), isNull);

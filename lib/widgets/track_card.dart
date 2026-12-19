@@ -15,20 +15,18 @@ import 'package:mornye/widgets/settings_group.dart';
 
 /// How a [TrackCard] paints its container.
 enum TrackCardStyle {
-  /// Filled card surface: the Library, the download queue, history, and in
-  /// Material every song list (see [collectionTrackCardStyle]).
+  /// Filled card surface: the Library, the download queue and history.
   filled,
 
-  /// Transparent container: Mornye song lists, and rows inside a surface
-  /// that is already filled.
+  /// Transparent container: song lists under a collection's header, and rows
+  /// inside a surface that is already filled.
   flat,
 }
 
 /// The style of a song row under a collection's header (album, playlist,
-/// mix): filled in Material, where a [TrackCardSegment] joins the rows as in
-/// the Library, and flat in Mornye.
+/// mix): flat in both styles, so the rows sit straight on the page.
 TrackCardStyle collectionTrackCardStyle(BuildContext context) =>
-    context.isMornye ? TrackCardStyle.flat : TrackCardStyle.filled;
+    TrackCardStyle.flat;
 
 /// Whether an album's song row leaves [artist] out: Mornye names the
 /// album's own artist once, in the header, and keeps such rows to one line.
@@ -41,8 +39,8 @@ bool albumRowOmitsArtist(
     albumArtist != null &&
     artist.trim().toLowerCase() == albumArtist.trim().toLowerCase();
 
-/// Space between a collection header and the Material run of rows under it,
-/// which would otherwise start at the header's edge. Flat rows need none.
+/// Space between a Material collection header's sheet edge and the rows
+/// under it. Mornye's plain header needs none.
 double collectionRunTopGap(BuildContext context) =>
     context.isMornye ? 0 : context.tokens.gapMd;
 
@@ -294,13 +292,16 @@ class TrackCard extends StatelessWidget {
         (filled ? TrackCardSegment.radiusOf(context) : null) ??
         tokens.borderRadiusCover;
     // The two styles carry their own outer margin so no call site has to
-    // repeat it: flat rows sit tight inside a collection list, filled cards
-    // get the Material list margin.
+    // repeat it: flat rows sit tight inside a Mornye list and at the page
+    // margin in Material, filled cards get the Material list margin.
     final cardMargin =
         margin ??
         (filled
             ? _filledMargin(context, tokens)
-            : EdgeInsets.symmetric(horizontal: tokens.gapSm, vertical: 2));
+            : EdgeInsets.symmetric(
+                horizontal: material ? tokens.gapLg : tokens.gapSm,
+                vertical: 2,
+              ));
     // A Mornye row of one line is as tall as its trailing control.
     final singleLine = !material && subtitle == null;
     final flatInset = singleLine ? 0.0 : tokens.gapMd;

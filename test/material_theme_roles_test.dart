@@ -132,7 +132,7 @@ void main() {
         _contrast(group, Colors.black),
         greaterThanOrEqualTo(_contrast(const Color(0xFF141414), Colors.black)),
       );
-      // Menus sit on the low tier, and shadows do not show on black.
+      // Package menus sit on the low tier, and shadows do not show on black.
       expect(
         _contrast(scheme.surfaceContainerLow, Colors.black),
         greaterThan(1.1),
@@ -156,7 +156,7 @@ void main() {
           greaterThan(ladder[i - 1].computeLuminance()),
         );
       }
-      expect(theme.popupMenuTheme.color, scheme.surfaceContainerLow);
+      expect(theme.popupMenuTheme.color, scheme.surfaceContainerHigh);
       expect(theme.navigationBarTheme.backgroundColor, scheme.surfaceContainer);
     });
 
@@ -199,17 +199,17 @@ void main() {
   });
 
   group('menus', () {
-    test('theme menus share the M3 Expressive standard menu skin', () {
+    test('theme menus take the M3 Expressive menu shape on the high tier', () {
       const expressive = M3EMenuTheme.defaults;
       for (final theme in [AppTheme.light(), AppTheme.dark()]) {
         final scheme = theme.colorScheme;
         final container = BorderRadius.circular(expressive.containerRadius);
 
-        expect(theme.popupMenuTheme.color, scheme.surfaceContainerLow);
+        expect(theme.popupMenuTheme.color, scheme.surfaceContainerHigh);
         expect(_radiusOf(theme.popupMenuTheme.shape), container);
 
         final style = theme.menuTheme.style!;
-        expect(style.backgroundColor!.resolve({}), scheme.surfaceContainerLow);
+        expect(style.backgroundColor!.resolve({}), scheme.surfaceContainerHigh);
         expect(style.elevation!.resolve({}), theme.popupMenuTheme.elevation);
         expect(_radiusOf(style.shape!.resolve({})), container);
         expect(
@@ -290,7 +290,7 @@ void main() {
       expect(_radiusOf(plain.first.shape), BorderRadius.circular(12));
       expect(_radiusOf(checked.first.shape), BorderRadius.circular(12));
       final panel = plain.firstWhere(
-        (material) => material.color == scheme.surfaceContainerLow,
+        (material) => material.color == scheme.surfaceContainerHigh,
       );
       expect(_radiusOf(panel.shape), BorderRadius.circular(16));
 
@@ -337,6 +337,50 @@ void main() {
       final divider = tester.getCenter(find.byType(M3EMenuDividerWidget)).dy;
       expect(divider, greaterThan(tester.getCenter(find.text('Export')).dy));
       expect(divider, lessThan(tester.getCenter(find.text('Edit order')).dy));
+    });
+  });
+
+  group('chips', () {
+    test('are quiet pills that invert when selected', () {
+      const selected = {WidgetState.selected};
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        final scheme = theme.colorScheme;
+        final chips = theme.chipTheme;
+        expect(chips.shape, isA<StadiumBorder>());
+        expect(chips.side, BorderSide.none);
+        expect(chips.showCheckmark, isFalse);
+        expect(chips.color!.resolve({}), scheme.surfaceContainerLow);
+        expect(chips.color!.resolve(selected), scheme.onSurface);
+        final label = chips.labelStyle!.color!;
+        expect(
+          WidgetStateProperty.resolveAs<Color>(label, {}),
+          scheme.onSurfaceVariant,
+        );
+        expect(
+          WidgetStateProperty.resolveAs<Color>(label, selected),
+          scheme.surface,
+        );
+        expect(chips.labelStyle!.fontFamily, AppTheme.bundledFontFamily);
+      }
+    });
+
+    testWidgets('a chip is about 36dp tall inside a 48dp target', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        _host(
+          ChoiceChip(
+            label: const Text('Albums'),
+            selected: true,
+            onSelected: (_) {},
+          ),
+          theme: AppTheme.dark().copyWith(
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          ),
+        ),
+      );
+      final height = tester.getSize(find.byType(ChoiceChip)).height;
+      expect(height, inInclusiveRange(34, 38));
     });
   });
 

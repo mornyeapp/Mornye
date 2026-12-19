@@ -46,13 +46,13 @@ class AppTheme {
       inputDecorationTheme: _inputDecorationTheme(scheme),
       listTileTheme: _listTileTheme(scheme),
       dialogTheme: _dialogTheme(scheme),
-      bottomSheetTheme: _bottomSheetTheme,
+      bottomSheetTheme: _bottomSheetTheme(scheme),
       navigationBarTheme: _navigationBarTheme(scheme),
       snackBarTheme: _snackBarTheme(scheme, family),
       progressIndicatorTheme: _progressIndicatorTheme(scheme),
       sliderTheme: _sliderTheme(scheme),
       switchTheme: _switchTheme(scheme),
-      chipTheme: _chipTheme(scheme),
+      chipTheme: _chipTheme(scheme, family),
       popupMenuTheme: _popupMenuTheme(scheme),
       menuTheme: _menuTheme(scheme),
       menuButtonTheme: _menuButtonTheme,
@@ -100,13 +100,13 @@ class AppTheme {
       inputDecorationTheme: _inputDecorationTheme(scheme),
       listTileTheme: _listTileTheme(scheme),
       dialogTheme: _dialogTheme(scheme),
-      bottomSheetTheme: _bottomSheetTheme,
-      navigationBarTheme: _navigationBarTheme(scheme, isAmoled: isAmoled),
+      bottomSheetTheme: _bottomSheetTheme(scheme),
+      navigationBarTheme: _navigationBarTheme(scheme),
       snackBarTheme: _snackBarTheme(scheme, family),
       progressIndicatorTheme: _progressIndicatorTheme(scheme),
       sliderTheme: _sliderTheme(scheme),
       switchTheme: _switchTheme(scheme),
-      chipTheme: _chipTheme(scheme),
+      chipTheme: _chipTheme(scheme, family),
       popupMenuTheme: _popupMenuTheme(scheme),
       menuTheme: _menuTheme(scheme),
       menuButtonTheme: _menuButtonTheme,
@@ -136,21 +136,30 @@ class AppTheme {
   // Only ROND is set: with no wght entry the engine still takes the weight
   // from fontWeight, so a later copyWith(fontWeight: ...) keeps working.
   // Imported and system fonts get no axes.
-  static TextTheme? _expressiveTextTheme(String? family) {
-    if (family != bundledFontFamily) return null;
-    const rounded = TextStyle(
-      fontVariations: [FontVariation('ROND', brandRoundness)],
-    );
-    return const TextTheme(
-      displayLarge: rounded,
-      displayMedium: rounded,
-      displaySmall: rounded,
-      headlineLarge: rounded,
-      headlineMedium: rounded,
-      headlineSmall: rounded,
-      titleLarge: rounded,
-      titleMedium: rounded,
-      titleSmall: rounded,
+  static TextTheme _expressiveTextTheme(String? family) {
+    final axes = _brandVariations(family);
+    // Headings are bold and tight (about -0.02em); body and label roles keep
+    // the M3 scale.
+    TextStyle heading(double size, {double? height, double? tracking}) =>
+        TextStyle(
+          fontSize: size,
+          height: height == null ? null : height / size,
+          fontWeight: FontWeight.w700,
+          letterSpacing: tracking ?? -0.02 * size,
+          fontVariations: axes,
+        );
+    TextStyle title(FontWeight weight) =>
+        TextStyle(fontWeight: weight, fontVariations: axes);
+    return TextTheme(
+      displayLarge: heading(57),
+      displayMedium: heading(45),
+      displaySmall: heading(36),
+      headlineLarge: heading(32),
+      headlineMedium: heading(28),
+      headlineSmall: heading(26, height: 32, tracking: -0.4),
+      titleLarge: heading(20, height: 26, tracking: -0.2),
+      titleMedium: title(FontWeight.w600),
+      titleSmall: title(FontWeight.w600),
     );
   }
 
@@ -166,11 +175,12 @@ class AppTheme {
     String? family, {
     bool isAmoled = false,
   }) => AppBarTheme(
+    // A flat bar: content scrolls under the page colour, with no raised band.
     elevation: 0,
-    scrolledUnderElevation: isAmoled ? 0 : 3,
+    scrolledUnderElevation: 0,
     backgroundColor: isAmoled ? Colors.black : scheme.surface,
     foregroundColor: scheme.onSurface,
-    surfaceTintColor: isAmoled ? Colors.transparent : scheme.surfaceTint,
+    surfaceTintColor: Colors.transparent,
     centerTitle: true,
     titleTextStyle: TextStyle(
       color: scheme.onSurface,
@@ -199,7 +209,7 @@ class AppTheme {
       borderRadius: BorderRadius.circular(_tokens.radiusCard),
     ),
     color: scheme.surfaceContainerLow,
-    surfaceTintColor: scheme.surfaceTint,
+    surfaceTintColor: Colors.transparent,
   );
 
   static ElevatedButtonThemeData _elevatedButtonTheme(ColorScheme scheme) =>
@@ -245,24 +255,26 @@ class AppTheme {
         foregroundColor: scheme.onPrimaryContainer,
       );
 
+  // Fields match AppSearchField: a borderless pill on a single line (the sheet
+  // radius is half a 56dp field), a rounded box when multi-line.
   static InputDecorationTheme _inputDecorationTheme(ColorScheme scheme) =>
       InputDecorationTheme(
         filled: true,
         fillColor: scheme.surfaceContainerHigh,
         border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(_tokens.radiusControl),
+          borderRadius: BorderRadius.circular(_tokens.radiusSheet),
           borderSide: BorderSide.none,
         ),
         enabledBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(_tokens.radiusControl),
+          borderRadius: BorderRadius.circular(_tokens.radiusSheet),
           borderSide: BorderSide.none,
         ),
         focusedBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(_tokens.radiusControl),
+          borderRadius: BorderRadius.circular(_tokens.radiusSheet),
           borderSide: BorderSide(color: scheme.primary, width: 2),
         ),
         errorBorder: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(_tokens.radiusControl),
+          borderRadius: BorderRadius.circular(_tokens.radiusSheet),
           borderSide: BorderSide(color: scheme.error, width: 1),
         ),
         contentPadding: const EdgeInsets.symmetric(
@@ -281,12 +293,15 @@ class AppTheme {
 
   // Caps modal sheet width on tablets/landscape (no effect on phones, whose
   // screens are narrower); Flutter centers the sheet when narrower than the
-  // screen. The shape is set here so no call site has to repeat it — every
+  // screen. The shape is set here so no call site has to repeat it: every
   // sheet inherits the token radius.
-  static final BottomSheetThemeData _bottomSheetTheme = BottomSheetThemeData(
-    constraints: const BoxConstraints(maxWidth: 640),
-    shape: _tokens.sheetShape,
-  );
+  static BottomSheetThemeData _bottomSheetTheme(ColorScheme scheme) =>
+      BottomSheetThemeData(
+        constraints: const BoxConstraints(maxWidth: 640),
+        shape: _tokens.sheetShape,
+        backgroundColor: scheme.surfaceContainerLow,
+        surfaceTintColor: Colors.transparent,
+      );
 
   static DialogThemeData _dialogTheme(ColorScheme scheme) => DialogThemeData(
     elevation: 6,
@@ -294,21 +309,26 @@ class AppTheme {
       borderRadius: BorderRadius.circular(_tokens.radiusSheet),
     ),
     backgroundColor: scheme.surfaceContainerHigh,
-    surfaceTintColor: scheme.surfaceTint,
+    surfaceTintColor: Colors.transparent,
   );
 
-  static NavigationBarThemeData _navigationBarTheme(
-    ColorScheme scheme, {
-    bool isAmoled = false,
-  }) => NavigationBarThemeData(
-    elevation: 0,
-    // Navigation keeps its container tier on AMOLED too, so the bar stays
-    // apart from the black page.
-    backgroundColor: scheme.surfaceContainer,
-    indicatorColor: scheme.secondaryContainer,
-    surfaceTintColor: isAmoled ? Colors.transparent : scheme.surfaceTint,
-    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-  );
+  // Navigation keeps its container tier on AMOLED too, so the bar stays apart
+  // from the black page; the indicator and content stay neutral.
+  static NavigationBarThemeData _navigationBarTheme(ColorScheme scheme) =>
+      NavigationBarThemeData(
+        elevation: 0,
+        backgroundColor: scheme.surfaceContainer,
+        indicatorColor: scheme.surfaceContainerHighest,
+        surfaceTintColor: Colors.transparent,
+        labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+        iconTheme: WidgetStateProperty.resolveWith(
+          (states) => IconThemeData(
+            color: states.contains(WidgetState.selected)
+                ? scheme.onSurface
+                : scheme.onSurfaceVariant,
+          ),
+        ),
+      );
 
   static SnackBarThemeData _snackBarTheme(ColorScheme scheme, String? family) =>
       SnackBarThemeData(
@@ -358,11 +378,11 @@ class AppTheme {
     }),
   );
 
-  // Every menu wears the M3 Expressive standard menu skin, as M3EMenuPopup
-  // does: the low container tier, the control radius and a level 2 lift.
+  // Menus take the M3 Expressive menu shape and lift on the high tier, which
+  // stays apart from the neutral page where shadows barely show.
   static PopupMenuThemeData _popupMenuTheme(ColorScheme scheme) =>
       PopupMenuThemeData(
-        color: scheme.surfaceContainerLow,
+        color: scheme.surfaceContainerHigh,
         surfaceTintColor: Colors.transparent,
         elevation: 3,
         shape: RoundedRectangleBorder(
@@ -375,7 +395,7 @@ class AppTheme {
   // rounded corners.
   static MenuThemeData _menuTheme(ColorScheme scheme) => MenuThemeData(
     style: MenuStyle(
-      backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerLow),
+      backgroundColor: WidgetStatePropertyAll(scheme.surfaceContainerHigh),
       surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
       elevation: const WidgetStatePropertyAll(3),
       padding: const WidgetStatePropertyAll(EdgeInsets.all(4)),
@@ -415,13 +435,38 @@ class AppTheme {
     );
   }
 
-  static ChipThemeData _chipTheme(ColorScheme scheme) => ChipThemeData(
-    shape: RoundedRectangleBorder(
-      borderRadius: BorderRadius.circular(_tokens.radiusCard),
-    ),
-    backgroundColor: scheme.surfaceContainerLow,
-    selectedColor: scheme.secondaryContainer,
-  );
+  // Quiet pills: a low fill at rest and the inverse pill when selected.
+  static ChipThemeData _chipTheme(ColorScheme scheme, String? family) =>
+      ChipThemeData(
+        shape: const StadiumBorder(),
+        side: BorderSide.none,
+        showCheckmark: false,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        color: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return scheme.onSurface.withValues(alpha: 0.12);
+          }
+          return states.contains(WidgetState.selected)
+              ? scheme.onSurface
+              : scheme.surfaceContainerLow;
+        }),
+        labelStyle: TextStyle(
+          fontFamily: family,
+          fontFamilyFallback: _fontFallback(family),
+          fontSize: 14,
+          height: 20 / 14,
+          fontWeight: FontWeight.w500,
+          letterSpacing: 0.1,
+          color: WidgetStateColor.resolveWith((states) {
+            if (states.contains(WidgetState.disabled)) {
+              return scheme.onSurface.withValues(alpha: 0.38);
+            }
+            return states.contains(WidgetState.selected)
+                ? scheme.surface
+                : scheme.onSurfaceVariant;
+          }),
+        ),
+      );
 
   static DividerThemeData _dividerTheme(ColorScheme scheme) =>
       DividerThemeData(color: scheme.outlineVariant, thickness: 1, space: 1);
