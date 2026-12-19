@@ -474,14 +474,18 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final chip = tester.widget<Material>(
-          find
-              .descendant(
+        // The press helper's ink surface is see-through; the fill is the
+        // chip's own Material.
+        final chip = tester
+            .widgetList<Material>(
+              find.descendant(
                 of: find.byType(SettingsChoiceChip),
                 matching: find.byType(Material),
-              )
-              .first,
-        );
+              ),
+            )
+            .singleWhere(
+              (material) => material.type != MaterialType.transparency,
+            );
         final label = tester.widget<Text>(find.text('Auto')).style;
         expect(chip.color, scheme.primaryContainer, reason: '$size');
         expect(label?.color, scheme.onPrimaryContainer, reason: '$size');
