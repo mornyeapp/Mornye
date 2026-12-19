@@ -29,7 +29,9 @@ import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/mornye_bar_anchor.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
@@ -1149,7 +1151,13 @@ class AlbumPlayActions extends StatelessWidget {
           ),
         ExpressiveButton(
           onPressed: onPlay,
-          icon: AppIcon(isPlaying ? Icons.pause : Icons.play_arrow, size: 20),
+          icon: GlyphSwap(
+            value: isPlaying,
+            child: AppIcon(
+              isPlaying ? Icons.pause : Icons.play_arrow,
+              size: 20,
+            ),
+          ),
           style: FilledButton.styleFrom(
             backgroundColor: scheme.primary,
             foregroundColor: scheme.onPrimary,
@@ -1539,6 +1547,13 @@ class HeaderCircleButton extends ConsumerWidget {
       onPressed: onPressed,
       icon: selected == null
           ? glyph
+          // A phone's heart grows past its size as it fills.
+          : materialPhoneLayout(context)
+          ? GlyphSwap(
+              value: selected,
+              kind: selected! ? GlyphSwapKind.love : GlyphSwapKind.settle,
+              child: glyph,
+            )
           : AnimatedSwitcher(
               duration: AppMotion.effectsFast(
                 context,

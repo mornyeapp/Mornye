@@ -2110,14 +2110,15 @@ class _LibraryPlaybackButton extends ConsumerWidget {
     // Material draws a filled tonal icon button: a solid role pair rather
     // than a faded primary container.
     final material = !context.isMornye;
+    final glyph = Icon(
+      icon,
+      color: material ? colorScheme.onSecondaryContainer : colorScheme.primary,
+    );
     return AppIconButton(
       onPressed: onPressed,
-      icon: Icon(
-        icon,
-        color: material
-            ? colorScheme.onSecondaryContainer
-            : colorScheme.primary,
-      ),
+      icon: material
+          ? GlyphSwap(value: playback.isPlaying, child: symbolIconWidget(glyph))
+          : glyph,
       tooltip: tooltip,
       style: IconButton.styleFrom(
         minimumSize: Size.square(context.tokens.minTouchTarget),
