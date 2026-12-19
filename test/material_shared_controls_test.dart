@@ -8,6 +8,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_checkbox.dart';
+import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_text_field.dart';
@@ -31,6 +32,12 @@ Widget _host(Widget child, {ThemeData? theme, bool reduceMotion = false}) =>
         ),
       ),
     );
+
+void _usePhoneView(WidgetTester tester) {
+  tester.view.physicalSize = const Size(400, 800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+}
 
 AppMenuButton<String> _menu({ValueChanged<String>? onSelected}) =>
     AppMenuButton(
@@ -461,4 +468,85 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  testWidgets('an expressive chip selects with the inverse pill', (
+    tester,
+  ) async {
+    _usePhoneView(tester);
+    await tester.pumpWidget(
+      _host(
+        Row(
+          children: [
+            AppChoiceChip(
+              key: const ValueKey('on'),
+              label: const Text('On'),
+              selected: true,
+              onSelected: (_) {},
+            ),
+            AppChoiceChip(
+              key: const ValueKey('off'),
+              label: const Text('Off'),
+              selected: false,
+              onSelected: (_) {},
+            ),
+          ],
+        ),
+        theme: AppTheme.dark(),
+      ),
+    );
+    final scheme = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
+    Color? fill(String key) => tester
+        .widget<Material>(
+          find
+              .descendant(
+                of: find.byKey(ValueKey(key)),
+                matching: find.byType(Material),
+              )
+              .first,
+        )
+        .color;
+    expect(find.byType(M3EChip), findsNWidgets(2));
+    expect(fill('on'), scheme.onSurface);
+    expect(fill('off'), scheme.surfaceContainerLow);
+  });
+
+  testWidgets('the expressive menu sits on the raised neutral tier', (
+    tester,
+  ) async {
+    _usePhoneView(tester);
+    await tester.pumpWidget(_host(_menu(), theme: AppTheme.dark()));
+    await tester.tap(findByTooltip('Options'));
+    await tester.pumpAndSettle();
+    final popup = tester.widget<M3EMenuPopup<Object>>(
+      find.byWidgetPredicate((widget) => widget is M3EMenuPopup<Object>),
+    );
+    final scheme = Theme.of(tester.element(find.byType(Scaffold))).colorScheme;
+    expect(popup.themeOverride?.backgroundColor, scheme.surfaceContainerHigh);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a wide screen keeps the package menu and chip', (tester) async {
+    await tester.pumpWidget(
+      _host(
+        Column(
+          children: [
+            _menu(),
+            AppChoiceChip(
+              label: const Text('Off'),
+              selected: false,
+              onSelected: (_) {},
+            ),
+          ],
+        ),
+        theme: AppTheme.dark(),
+      ),
+    );
+    expect(tester.widget<M3EChip>(find.byType(M3EChip)).elevated, isFalse);
+    await tester.tap(findByTooltip('Options'));
+    await tester.pumpAndSettle();
+    final popup = tester.widget<M3EMenuPopup<Object>>(
+      find.byWidgetPredicate((widget) => widget is M3EMenuPopup<Object>),
+    );
+    expect(popup.themeOverride, isNull);
+  });
 }

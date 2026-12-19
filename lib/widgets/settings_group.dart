@@ -17,6 +17,7 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 /// Whether the calm Material phone look applies: the Material style on a
@@ -24,6 +25,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 bool materialPhoneLayout(BuildContext context) =>
     !context.isMornye &&
     !isDesktopPlatform &&
+    !isAndroidTv &&
     MediaQuery.sizeOf(context).shortestSide < 600;
 
 /// Marks content drawn on a sheet's raised surface, where a group needs a

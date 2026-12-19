@@ -9,6 +9,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 
 /// One row of an [AppMenuButton].
 class AppMenuItem<T extends Object> {
@@ -207,6 +208,7 @@ class _ExpressiveMenuAnchorState<T extends Object>
           ? M3EMenuAnchorPosition.bottomStart
           : M3EMenuAnchorPosition.bottomEnd,
       selectedValue: selectedValue,
+      themeOverride: appMenuPopupTheme(context),
       children: [
         for (final item in menu.items)
           if (item.selected != null)
@@ -253,6 +255,19 @@ class _ExpressiveMenuAnchorState<T extends Object>
     tooltip: widget.menu.tooltip,
     onPressed: _openMenu,
   );
+}
+
+/// The expressive popup's theme on the raised neutral tier the reduced-motion
+/// menus use; the package fills it with `surfaceContainerLow`, which barely
+/// lifts off a neutral dark page. [fitted] is a theme from
+/// [menuFittingLabels]. Only Material phones change; the rest keep [fitted].
+M3EMenuTheme? appMenuPopupTheme(BuildContext context, [M3EMenuTheme? fitted]) {
+  if (!materialPhoneLayout(context)) return fitted;
+  return (fitted ??
+          M3ETheme.of(context).menuTheme.metricsFor(M3EMenuVariant.vertical))
+      .copyWith(
+        backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
+      );
 }
 
 /// A width that fits the longest label, and a theme with a raised cap when
@@ -417,7 +432,7 @@ Future<T?> showAppMenuPopup<T extends Object>({
     position: popupPosition,
     selectedValue: selectedValue,
     preferredWidth: fit.width,
-    themeOverride: fit.theme,
+    themeOverride: appMenuPopupTheme(context, fit.theme),
     children: [
       for (final item in items)
         if (item.selected != null)
