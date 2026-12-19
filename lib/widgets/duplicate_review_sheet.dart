@@ -48,10 +48,7 @@ class DuplicateReviewSheet extends ConsumerStatefulWidget {
     return showAppBottomSheet<void>(
       context: context,
       useRootNavigator: true,
-      // A phone keeps the sheet's own colour, on which its groups show.
-      backgroundColor: materialPhoneLayout(context)
-          ? null
-          : colorScheme.surfaceContainerHigh,
+      backgroundColor: colorScheme.surfaceContainerHigh,
       title: context.l10n.duplicatesTitle,
       maxHeightFactor: 0.85,
       builder: (_) => const DuplicateReviewSheet(),

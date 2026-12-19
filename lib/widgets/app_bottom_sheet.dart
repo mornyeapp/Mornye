@@ -206,6 +206,7 @@ Future<T?> showAppBottomSheet<T>({
   double? maxHeightFactor,
   bool useRootNavigator = false,
   Color? backgroundColor,
+  bool keepBackgroundColor = false,
   AppDialogSize dialogSize = AppDialogSize.medium,
 }) {
   return showAppModalBottomSheet<T>(
@@ -213,6 +214,7 @@ Future<T?> showAppBottomSheet<T>({
     isScrollControlled: true,
     useRootNavigator: useRootNavigator,
     backgroundColor: backgroundColor,
+    keepBackgroundColor: keepBackgroundColor,
     dialogSize: dialogSize,
     builder: (sheetContext) => AppBottomSheet(
       title: title,
@@ -497,6 +499,10 @@ Future<void> showAppChoiceSheet<T>({
 /// ([showAppSheetDialog]) of [dialogSize]; there is no edge to slide from or
 /// drag to. Mornye draws the sheet on overlay glass unless [mornyeGlass] is
 /// false for content that brings its own.
+///
+/// A Material phone ignores [backgroundColor] and takes the theme's sheet
+/// colour, which its groups sit one step off; [keepBackgroundColor] keeps
+/// the caller's colour for a sheet that has no groups and needs its own.
 Future<T?> showAppModalBottomSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -509,6 +515,7 @@ Future<T?> showAppModalBottomSheet<T>({
   bool mornyeGlass = true,
   BoxConstraints? constraints,
   Color? backgroundColor,
+  bool keepBackgroundColor = false,
   AppDialogSize dialogSize = AppDialogSize.medium,
 }) {
   if (isDesktopPlatform) {
@@ -524,6 +531,11 @@ Future<T?> showAppModalBottomSheet<T>({
     );
   }
   final mornye = context.isMornye;
+  // A Material phone sheet keeps the theme's sheet colour, so its groups
+  // show one step off it; a caller's colour stays only on request.
+  final sheetColor = materialPhoneLayout(context) && !keepBackgroundColor
+      ? Theme.of(context).colorScheme.surfaceContainerLow
+      : backgroundColor;
   return showModalBottomSheet<T>(
     context: context,
     sheetAnimationStyle: AppMotion.surfaceEntrance(context),
@@ -536,7 +548,7 @@ Future<T?> showAppModalBottomSheet<T>({
     useSafeArea: useSafeArea,
     showDragHandle: showDragHandle,
     constraints: constraints,
-    backgroundColor: mornye ? Colors.transparent : backgroundColor,
+    backgroundColor: mornye ? Colors.transparent : sheetColor,
     barrierColor: mornye
         ? CupertinoDynamicColor.resolve(kCupertinoModalBarrierColor, context)
         : null,

@@ -11,7 +11,6 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
 import 'package:share_plus/share_plus.dart';
 
 /// The text a song is shared as: its title, then its artist when it has one.
@@ -73,11 +72,8 @@ Future<void> showSongShare(
   return showAppBottomSheet<void>(
     context: context,
     useRootNavigator: true,
-    // The same surface as the link list that may follow. A phone keeps the
-    // sheet's own colour, on which its group of rows shows.
-    backgroundColor: materialPhoneLayout(context)
-        ? null
-        : Theme.of(context).colorScheme.surfaceContainerHigh,
+    // The same surface as the link list that may follow.
+    backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
     title: context.l10n.trackMetadataShare,
     subtitle: text,
     builder: (sheetContext) {
