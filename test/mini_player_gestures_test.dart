@@ -331,9 +331,10 @@ void main() {
           expect(find.text('Song'), findsNothing);
           expect(tester.getSize(find.byType(MiniPlayer)).height, 0);
 
-          mediaItems.add(const MediaItem(id: 'next', title: 'Next song'));
+          // A title short enough to fit beside the buttons in the test font.
+          mediaItems.add(const MediaItem(id: 'next', title: 'Next'));
           await tester.pumpAndSettle();
-          expect(find.text('Next song'), findsOneWidget);
+          expect(find.text('Next'), findsOneWidget);
           expect(tester.takeException(), isNull);
           await tester.pumpWidget(const SizedBox.shrink());
         });
@@ -850,11 +851,20 @@ void main() {
         addTearDown(link.close);
         await pumpPlayer(tester, playing: true, link: link);
         final player = find.byType(MiniPlayer);
-        final buttons = find.descendant(
+        // The player's boxed pair, not plain glyphs.
+        final pair = find.descendant(
           of: player,
-          matching: find.byType(AppIconButton),
+          matching: find.byType(ExpressivePlaybackTransport),
         );
-        expect(buttons, findsNWidgets(2));
+        expect(tester.widget<ExpressivePlaybackTransport>(pair).mini, isTrue);
+        expect(
+          find.descendant(of: pair, matching: find.byType(Tooltip)),
+          findsNWidgets(2),
+        );
+        expect(
+          find.descendant(of: player, matching: find.byType(AppIconButton)),
+          findsNothing,
+        );
         expect(
           find.descendant(of: player, matching: findByTooltip('Pause')),
           findsOneWidget,
@@ -863,7 +873,6 @@ void main() {
           find.descendant(of: player, matching: findByTooltip('Next track')),
           findsOneWidget,
         );
-        expect(find.byType(ExpressivePlaybackTransport), findsNothing);
         expect(find.byType(LinkDevicesButton), findsNothing);
         // A 64 dp card with a straight 2 dp line along its bottom edge.
         final card = tester.getRect(

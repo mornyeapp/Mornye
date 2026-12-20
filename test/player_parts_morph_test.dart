@@ -18,7 +18,6 @@ import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
-import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/material_player_layout.dart';
@@ -169,6 +168,16 @@ double _pageScale(WidgetTester tester) {
   return rect.width / box.size.width;
 }
 
+/// The boxed transport buttons under [scope]: previous, play and next on the
+/// page, play and next on the mini player and its copy.
+Finder _transportButtons(Finder scope) => find.descendant(
+  of: find.descendant(
+    of: scope,
+    matching: find.byType(ExpressivePlaybackTransport),
+  ),
+  matching: find.byType(Tooltip),
+);
+
 /// How much of what [finder] paints shows: the fades above it, under the
 /// card's fill where the page still wears it.
 double _shown(WidgetTester tester, Finder finder) {
@@ -287,14 +296,8 @@ void main() {
         of: find.byKey(_copy),
         matching: find.text(_title),
       );
-      final pagePlay = find.descendant(
-        of: find.byType(ExpressivePlaybackTransport),
-        matching: find.byType(Tooltip),
-      );
-      final copyPlay = find.descendant(
-        of: find.byKey(_copy),
-        matching: find.byType(AppIconButton),
-      );
+      final pagePlay = _transportButtons(page);
+      final copyPlay = _transportButtons(find.byKey(_copy));
       // Builds after an element's first one.
       final built = Expando<bool>();
       final builds = <Type, int>{};
@@ -430,10 +433,7 @@ void main() {
       of: find.byKey(_copy),
       matching: find.text(_title),
     );
-    final pagePlay = find.descendant(
-      of: find.byType(ExpressivePlaybackTransport),
-      matching: find.byType(Tooltip),
-    );
+    final pagePlay = _transportButtons(page);
     final built = Expando<bool>();
     final builds = <Type, int>{};
     debugOnRebuildDirtyWidget = (element, _) {
@@ -451,13 +451,11 @@ void main() {
     final gesture = await tester.startGesture(
       Offset(mini.left + 120, mini.center.dy),
     );
-    final copyPlay = find.descendant(
-      of: find.byKey(_copy),
-      matching: find.byType(AppIconButton),
-    );
+    final copyPlay = _transportButtons(find.byKey(_copy));
     State? held;
     var last = Rect.zero;
     var copyPlayShows = 1.0;
+    var copyPlaySeen = false;
     final seen = <double>[];
     for (var step = 0; step < 24; step++) {
       await gesture.moveBy(const Offset(0, -16));
@@ -475,6 +473,7 @@ void main() {
       );
       // The copy's buttons fade out under the finger.
       if (copyPlay.evaluate().isNotEmpty) {
+        copyPlaySeen = true;
         final shows = _shown(tester, copyPlay);
         expect(shows, lessThanOrEqualTo(copyPlayShows + 0.001));
         copyPlayShows = shows;
@@ -490,6 +489,7 @@ void main() {
       }
     }
     expect(seen.any((open) => open > 0.4), isTrue);
+    expect(copyPlaySeen, isTrue);
 
     await gesture.up();
     await tester.pump();
