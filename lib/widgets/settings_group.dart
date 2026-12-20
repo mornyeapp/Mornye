@@ -377,16 +377,28 @@ class _GivingRow extends StatelessWidget {
 /// A connected row's box, which gives under a press on a Material phone.
 /// Elsewhere [child] is returned as it is.
 class _PressableRowBox extends StatelessWidget {
-  const _PressableRowBox({required this.child});
+  const _PressableRowBox({required this.row, required this.child});
 
+  /// The row inside [child]. A plain [ListTile] reports no press of its own,
+  /// so the box follows the finger on it.
+  final Widget row;
   final Widget child;
 
   @override
   Widget build(BuildContext context) => PhonePressable(
     pressedGive: ExpressivePressable.defaultPressedGive,
-    builder: (context, onPress) => onPress == null
-        ? child
-        : _RowPressScope(onPress: onPress, child: child),
+    builder: (context, onPress) {
+      if (onPress == null) return child;
+      final scoped = _RowPressScope(onPress: onPress, child: child);
+      final row = this.row;
+      if (row is! ListTile) return scoped;
+      return PressTracker(
+        enabled: row.enabled && (row.onTap != null || row.onLongPress != null),
+        yieldToInnerControls: true,
+        onHighlightChanged: onPress,
+        child: scoped,
+      );
+    },
   );
 }
 
@@ -536,6 +548,7 @@ class SettingsGroup extends StatelessWidget {
               for (final (index, row) in children.indexed) ...[
                 if (index > 0) const SizedBox(height: 2),
                 _PressableRowBox(
+                  row: row,
                   child: Material(
                     color: cardColor,
                     clipBehavior: Clip.antiAlias,
@@ -632,6 +645,7 @@ class ConnectedGroupRow extends StatelessWidget {
       padding: EdgeInsets.fromLTRB(16, index == 0 ? 4 : 2, 16, 0),
       child: _ConnectedRowsScope(
         child: _PressableRowBox(
+          row: child,
           child: Material(
             color: settingsGroupColor(context),
             clipBehavior: Clip.antiAlias,
@@ -706,19 +720,22 @@ class SliverSettingsGroup extends StatelessWidget {
               bottom: last ? end : Radius.zero,
             )
           : connectedRowRadius(context, first: first, last: last);
+      final item = itemBuilder(context, index);
       final row = Material(
         color: desktop
             ? MornyeSettingsTheme.desktopGroupColor(context)
             : settingsGroupColor(context),
         clipBehavior: Clip.antiAlias,
         borderRadius: radius,
-        child: itemBuilder(context, index),
+        child: item,
       );
       return mornye
           ? row
           : Padding(
               padding: EdgeInsets.only(top: first ? 0 : 2),
-              child: _ConnectedRowsScope(child: _PressableRowBox(child: row)),
+              child: _ConnectedRowsScope(
+                child: _PressableRowBox(row: item, child: row),
+              ),
             );
     },
   );
