@@ -13,6 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 const _title = 'Dither type';
 const _spatial = EventChannel('com.zarz.mornye/spatial_audio');
+final _l10n = lookupAppLocalizations(const Locale('en'));
 
 Future<ProviderContainer> _pumpPage(
   WidgetTester tester, {
@@ -43,9 +44,11 @@ Future<ProviderContainer> _pumpPage(
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
-        // Material keeps the USB rows in Sound at every size.
+        // Material's part with the output rows, at every size.
         home: PlaybackSettingsPage(
-          section: mornye ? null : PlaybackSettingsSection.sound,
+          section: mornye
+              ? null
+              : playbackSectionFor(_l10n, _l10n.sectionAudioOutput),
         ),
       ),
     ),

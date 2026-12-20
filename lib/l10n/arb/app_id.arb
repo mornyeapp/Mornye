@@ -7743,7 +7743,7 @@
   "@optionsEmbedMetadataSubtitleOn": {
     "description": "Subtitle when metadata embedding is enabled"
   },
-  "optionsEmbedMetadataSubtitleOff": "Mati (lanjutan): lewati semua penyematan metadata",
+  "optionsEmbedMetadataSubtitleOff": "Mati: lewati semua penyematan metadata",
   "@optionsEmbedMetadataSubtitleOff": {
     "description": "Subtitle when metadata embedding is disabled"
   },
@@ -12592,6 +12592,12 @@
   "gaplessPlayback": "Pemutaran tanpa jeda",
   "playbackSound": "Suara",
   "playbackSoundHint": "Kerasnya suara, perlindungan pendengaran, dan output audio",
+  "playbackAudioOutputHint": "Audio spasial, mesin pemutar, dan DAC USB",
+  "playbackLoudness": "Kenyaringan",
+  "playbackVolumeBar": "Bilah volume",
+  "playbackEngine": "Mesin pemutar",
+  "playbackUsbDacs": "DAC USB dan pemutar hi-res",
+  "playbackOwnArtwork": "Sampul milikmu",
   "gaplessPlaybackHint": "Tanpa hening di antara lagu",
   "autoMixHint": "Padukan satu lagu ke lagu berikutnya, pas di ketukan",
   "playbackNormalizationHint": "Putar semua lagu dengan keras suara yang mirip",

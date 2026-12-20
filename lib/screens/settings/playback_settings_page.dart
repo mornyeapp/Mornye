@@ -73,8 +73,21 @@ import 'package:mornye/widgets/playback_tempo_sheet.dart';
 @visibleForTesting
 bool? debugAndroidAudioSettingsOverride;
 
-/// A part of the Playback page that a phone shows as a page of its own.
-enum PlaybackSettingsSection { sound, upNext, playerScreen, controls }
+/// Whether the device has Android's own audio output rows.
+bool get _androidAudio =>
+    debugAndroidAudioSettingsOverride ?? Platform.isAndroid;
+
+/// A part of the Playback page that Material shows as a page of its own.
+/// Android splits [sound] into [volume] and [output]; elsewhere too few
+/// output rows exist for a part of their own.
+enum PlaybackSettingsSection {
+  sound,
+  volume,
+  output,
+  upNext,
+  playerScreen,
+  controls,
+}
 
 /// The phone part holding the row a Settings search result names by
 /// [label], or null for a row on the Playback list itself.
@@ -82,23 +95,28 @@ PlaybackSettingsSection? playbackSectionFor(
   AppLocalizations l10n,
   String label,
 ) {
-  const sound = PlaybackSettingsSection.sound;
+  final volume = _androidAudio
+      ? PlaybackSettingsSection.volume
+      : PlaybackSettingsSection.sound;
+  final output = _androidAudio
+      ? PlaybackSettingsSection.output
+      : PlaybackSettingsSection.sound;
   const upNext = PlaybackSettingsSection.upNext;
   const playerScreen = PlaybackSettingsSection.playerScreen;
   const controls = PlaybackSettingsSection.controls;
   return <String, PlaybackSettingsSection>{
-    l10n.nowPlayingVolume: sound,
-    l10n.libraryPlaybackNormalization: sound,
-    l10n.playbackNormalizationBoost: sound,
-    l10n.playbackNormalizationPreamp: sound,
-    l10n.confirmLoudVolume: sound,
-    l10n.confirmLoudVolumeLevel: sound,
-    l10n.precisePlayerVolume: sound,
+    l10n.nowPlayingVolume: volume,
+    l10n.libraryPlaybackNormalization: volume,
+    l10n.playbackNormalizationBoost: volume,
+    l10n.playbackNormalizationPreamp: volume,
+    l10n.confirmLoudVolume: volume,
+    l10n.confirmLoudVolumeLevel: volume,
+    l10n.precisePlayerVolume: volume,
     l10n.playbackSongChanges: upNext,
     l10n.gaplessPlayback: upNext,
     'AutoMix': upNext,
     l10n.autoMixSettingsTitle: upNext,
-    l10n.skipSilence: sound,
+    l10n.skipSilence: output,
     l10n.queueAutoplay: upNext,
     l10n.autoplayFromLibrary: upNext,
     l10n.autoplayRandomness: upNext,
@@ -130,12 +148,15 @@ PlaybackSettingsSection? playbackSectionFor(
     l10n.settingsSkipForward: controls,
     l10n.settingsResumeRewind: controls,
     l10n.musicHaptics: controls,
-    l10n.sectionAudioOutput: sound,
-    l10n.newPlaybackEngine: sound,
-    l10n.spatialAudio: sound,
-    l10n.usbBitPerfect: sound,
-    l10n.usbDirect: sound,
-    l10n.dapExclusive: sound,
+    l10n.sectionAudioOutput: output,
+    l10n.newPlaybackEngine: output,
+    l10n.spatialAudio: output,
+    l10n.usbBitPerfect: output,
+    l10n.usbDirect: output,
+    l10n.dapExclusive: output,
+    // A computer's output rows live in Sound.
+    exclusiveOutputLabels(l10n).title: output,
+    l10n.windowsDolbyEngine: output,
   }[label];
 }
 
@@ -424,8 +445,7 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       settings.playerCoverStyleFor(mornye: context.isMornye);
   // The charging rule applies to Android's background sweep only.
   bool get chargingOption => settings.songAnalysis && Platform.isAndroid;
-  bool get androidAudio =>
-      debugAndroidAudioSettingsOverride ?? Platform.isAndroid;
+  bool get androidAudio => _androidAudio;
   // Only Android keeps playing after the app leaves its recent apps.
   bool get recentsOption => defaultTargetPlatform == TargetPlatform.android;
   bool get _phone => materialRefreshedLayout(context);
@@ -603,10 +623,14 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     );
   }
 
-  /// The parts a phone lists, in the order shown.
-  List<List<PlaybackSettingsSection>> get _sectionRuns => const [
-    [PlaybackSettingsSection.sound],
-    [
+  /// The parts Material lists, in the order shown.
+  List<List<PlaybackSettingsSection>> get _sectionRuns => [
+    // Android's output rows fill a part; elsewhere they join the volume ones.
+    if (androidAudio)
+      const [PlaybackSettingsSection.volume, PlaybackSettingsSection.output]
+    else
+      const [PlaybackSettingsSection.sound],
+    const [
       PlaybackSettingsSection.upNext,
       PlaybackSettingsSection.controls,
       PlaybackSettingsSection.playerScreen,
@@ -621,7 +645,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       isDesktopPlatform;
 
   IconData _sectionIcon(PlaybackSettingsSection section) => switch (section) {
-    PlaybackSettingsSection.sound => Icons.volume_up_outlined,
+    PlaybackSettingsSection.sound ||
+    PlaybackSettingsSection.volume => Icons.volume_up_outlined,
+    PlaybackSettingsSection.output => Icons.speaker_outlined,
     PlaybackSettingsSection.upNext => Icons.queue_music_rounded,
     PlaybackSettingsSection.playerScreen => Icons.album_outlined,
     PlaybackSettingsSection.controls =>
@@ -632,6 +658,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     final l10n = context.l10n;
     return switch (section) {
       PlaybackSettingsSection.sound => l10n.playbackSound,
+      PlaybackSettingsSection.volume => l10n.nowPlayingVolume,
+      PlaybackSettingsSection.output => l10n.sectionAudioOutput,
       PlaybackSettingsSection.upNext => l10n.nowPlayingUpNext,
       PlaybackSettingsSection.playerScreen => l10n.playbackPlayerScreen,
       // A computer has no headphone or vibration rows.
@@ -647,6 +675,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     return switch (section) {
       PlaybackSettingsSection.sound =>
         _hasOutput ? l10n.playbackSoundHint : l10n.playbackVolumeHint,
+      PlaybackSettingsSection.volume => l10n.playbackVolumeHint,
+      PlaybackSettingsSection.output => l10n.playbackAudioOutputHint,
       PlaybackSettingsSection.upNext => l10n.playbackUpNextHint,
       PlaybackSettingsSection.playerScreen => l10n.playbackPlayerScreenHint,
       PlaybackSettingsSection.controls =>
@@ -783,6 +813,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             ..._outputSlivers(),
           ],
         ],
+        PlaybackSettingsSection.volume => _volumeSlivers(titled: true),
+        PlaybackSettingsSection.output => _outputSlivers(titled: true),
         PlaybackSettingsSection.upNext => [
           ..._songChangeSlivers(),
           ..._upNextSlivers(),
@@ -791,7 +823,13 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         PlaybackSettingsSection.controls => _controlSlivers(),
       };
 
-  List<Widget> _volumeSlivers() => [
+  Widget _heading(String title) =>
+      SliverToBoxAdapter(child: SettingsSectionHeader(title: title));
+
+  /// The leveling and volume bar groups, each under its own heading when
+  /// [titled], as the Volume part shows them.
+  List<Widget> _volumeSlivers({bool titled = false}) => [
+    if (titled) _heading(context.l10n.playbackLoudness),
     SliverToBoxAdapter(
       child: SettingsRevealGroup(
         children: [
@@ -816,13 +854,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         ],
       ),
     ),
+    if (titled) _heading(context.l10n.playbackVolumeBar),
     SliverToBoxAdapter(
       child: SettingsRevealGroup(
-        // Android always has it; the audio override lets tests reach it.
-        advanced: [
-          if (fineVolumeAvailable || androidAudio) _preciseVolumeRow(),
-        ],
-        advancedLabels: [context.l10n.precisePlayerVolume],
         children: [
           SettingsPreviewRow(
             height: LoudVolumePreview.height,
@@ -836,6 +870,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
             visible: settings.confirmLoudVolume,
             child: _loudLevelRow(),
           ),
+          // Android always has it; the audio override lets tests reach it.
+          if (fineVolumeAvailable || androidAudio) _preciseVolumeRow(),
         ],
       ),
     ),
@@ -896,30 +932,9 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       child: ListenableBuilder(
         listenable: _analysisListenable,
         builder: (context, _) {
-          final analysis = _analysisProgress();
           final suggestions = _suggestions();
-          _lastAnalysis = analysis ?? _lastAnalysis;
           _lastSuggestions = suggestions ?? _lastSuggestions;
           return SettingsRevealGroup(
-            advanced: [
-              SettingsReveal(
-                visible: suggestions != null,
-                child: _suggestionsRow(_lastSuggestions ?? ''),
-              ),
-              _songAnalysisRow(showDivider: true),
-              if (Platform.isAndroid)
-                SettingsReveal(
-                  visible: chargingOption,
-                  child: _analysisChargingRow(showDivider: true),
-                ),
-              SettingsReveal(
-                visible: analysis != null,
-                child: _clearAnalysisRow(
-                  _lastAnalysis ??
-                      const SongAnalysisProgress(analyzed: 0, total: 0),
-                ),
-              ),
-            ],
             children: [
               SettingsPreviewRow(
                 height: AutoplayPreview.height,
@@ -939,6 +954,10 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
                 visible: settings.autoplayPersonalization,
                 child: _resetLearningRow(),
               ),
+              SettingsReveal(
+                visible: suggestions != null,
+                child: _suggestionsRow(_lastSuggestions ?? ''),
+              ),
             ],
           );
         },
@@ -957,6 +976,34 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         _noDuplicatesRow(),
         _lockQueueRow(),
       ],
+    ),
+    // Last: rarely changed, and clearing it cannot be undone.
+    _heading(context.l10n.songAnalysis),
+    SliverToBoxAdapter(
+      child: ListenableBuilder(
+        listenable: _analysisListenable,
+        builder: (context, _) {
+          final analysis = _analysisProgress();
+          _lastAnalysis = analysis ?? _lastAnalysis;
+          return SettingsRevealGroup(
+            children: [
+              _songAnalysisRow(showDivider: true),
+              if (Platform.isAndroid)
+                SettingsReveal(
+                  visible: chargingOption,
+                  child: _analysisChargingRow(showDivider: true),
+                ),
+              SettingsReveal(
+                visible: analysis != null,
+                child: _clearAnalysisRow(
+                  _lastAnalysis ??
+                      const SongAnalysisProgress(analyzed: 0, total: 0),
+                ),
+              ),
+            ],
+          );
+        },
+      ),
     ),
   ];
 
@@ -1015,8 +1062,13 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
         child: SettingsSectionHeader(title: context.l10n.motionArtwork),
       ),
       SliverToBoxAdapter(
+        child: SettingsRevealGroup(children: [_motionArtworkRow()]),
+      ),
+      // Last: covers from the listener's own files, which few set up.
+      _heading(context.l10n.playbackOwnArtwork),
+      SliverToBoxAdapter(
         child: SettingsRevealGroup(
-          advanced: [
+          children: [
             _artworkFolderRow(),
             SettingsReveal(
               visible: TrackArtworkFolder.instance.enabled,
@@ -1027,7 +1079,6 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
               child: _artworkDisconnectRow(),
             ),
           ],
-          children: [_motionArtworkRow()],
         ),
       ),
     ];
@@ -1113,10 +1164,15 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
     ],
   );
 
-  List<Widget> _outputSlivers() => [
+  /// The output groups, each under its own heading when [titled], as
+  /// Android's Audio output part shows them.
+  List<Widget> _outputSlivers({bool titled = false}) => [
     if (androidAudio) ...[
-      if (!isAndroidTv)
+      if (!isAndroidTv) ...[
+        if (titled) _heading(context.l10n.spatialAudio),
         SliverToBoxAdapter(child: _spatialGroup(SpatialAudioPlatform.android)),
+      ],
+      if (titled) _heading(context.l10n.playbackEngine),
       // Skipping silence needs the new engine, so the two stay together.
       SliverToBoxAdapter(
         child: SettingsGroup(
@@ -1133,6 +1189,8 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           ],
         ),
       ),
+      // Named for who needs it, so others can pass it by.
+      if (titled) _heading(context.l10n.playbackUsbDacs),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
