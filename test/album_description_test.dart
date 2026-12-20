@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show desktopReadingMaxWidth;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart';
 import 'package:mornye/widgets/album_description.dart';
@@ -288,8 +289,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a wide window keeps the notes box on the list column, and '
-      'under a sheet edge it adds no space above itself', (tester) async {
+  testWidgets('a wide window keeps the notes box at the list column\'s start '
+      'a reading length long, and under a sheet edge it adds no space above '
+      'itself', (tester) async {
     debugDesktopPlatformOverride = true;
     addTearDown(() => debugDesktopPlatformOverride = null);
     tester.view.physicalSize = const Size(1440, 700);
@@ -326,9 +328,10 @@ void main() {
     final tight = await box(edge: true);
     expect(plain.top, 8);
     expect(tight.top, 0);
-    // The list's centred 1280 dp column and its 16 dp row margin.
+    // The list's centred 1280 dp column and its 16 dp row margin; a
+    // computer keeps the lines to a reading length.
     expect(plain.left, 80 + 16);
-    expect(plain.right, 1440 - 80 - 16);
+    expect(plain.right, 80 + 16 + desktopReadingMaxWidth);
     expect(find.byType(Divider), findsNothing);
     expect(tester.takeException(), isNull);
   });

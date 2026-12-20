@@ -39,7 +39,7 @@ final radioTabPage = ValueNotifier<RadioTabPage>(RadioTabPage.stations);
 /// Live radio, podcasts and audiobooks under one destination. Material
 /// switches them with pills (a television with primary tabs), Mornye with a
 /// segmented control; a sideways swipe works on phones and tablets.
-class RadioTab extends StatefulWidget {
+class RadioTab extends StatefulWidget implements WideContentPage {
   const RadioTab({super.key, this.pages});
 
   /// Stand-ins for the three pages, in [RadioTabPage] order.

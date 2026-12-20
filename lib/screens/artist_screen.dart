@@ -182,7 +182,7 @@ class _CacheEntry {
   });
 }
 
-class ArtistScreen extends ConsumerStatefulWidget {
+class ArtistScreen extends ConsumerStatefulWidget implements WideContentPage {
   final String artistId;
   final String artistName;
   final String? coverUrl;

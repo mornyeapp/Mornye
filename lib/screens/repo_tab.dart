@@ -40,7 +40,7 @@ import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 
-class RepoTab extends ConsumerStatefulWidget {
+class RepoTab extends ConsumerStatefulWidget implements WideContentPage {
   const RepoTab({super.key});
 
   @override
