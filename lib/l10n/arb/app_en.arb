@@ -14504,6 +14504,33 @@
   "@linkDesktopNotDelivered": {
     "description": "Snackbar when a message could not reach a phone"
   },
+  "linkPhoneQueueChanged": "The queue on {name} changed. Try again.",
+  "@linkPhoneQueueChanged": {
+    "description": "Mornye Link, computer: a reorder or removal in a phone's queue did not apply because that queue changed meanwhile. {name} is the phone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPhoneNoAnswer": "{name} has not answered yet",
+  "@linkPhoneNoAnswer": {
+    "description": "Mornye Link, computer: a phone did not confirm a change in time; it may still make it. {name} is the phone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPhoneRefused": "{name} could not make that change",
+  "@linkPhoneRefused": {
+    "description": "Mornye Link, computer: a phone refused a change to its queue. {name} is the phone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "linkDesktopNothingToContinue": "Nothing is playing on this computer",
   "@linkDesktopNothingToContinue": {
     "description": "Snackbar when Continue on phone is used without a current song"

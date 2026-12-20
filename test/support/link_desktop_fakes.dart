@@ -303,6 +303,10 @@ class FakeLinkPlayer implements LinkPlayerPort {
   Future<void> removeQueueItem(int index) async => calls.add('remove:$index');
 
   @override
+  Future<void> removeQueueItems(List<int> indexes) async =>
+      calls.add('remove:${indexes.join(',')}');
+
+  @override
   Future<void> playQueue(
     List<PlayableMedia> items, {
     required int index,

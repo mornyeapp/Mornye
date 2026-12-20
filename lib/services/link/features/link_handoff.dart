@@ -42,13 +42,20 @@ class LinkHandoffResult {
 
 /// What the phone did with a queue handed to it.
 class LinkContinueResult {
-  const LinkContinueResult({required this.played, required this.skipped});
+  const LinkContinueResult({
+    required this.played,
+    required this.skipped,
+    this.missing = const [],
+  });
 
   /// How many items the phone queued.
   final int played;
 
   /// Tracks the phone has no file for and cannot stream.
   final List<TrackRef> skipped;
+
+  /// The indexes of [skipped] in the queue handed over.
+  final List<int> missing;
 
   bool get started => played > 0;
 }
@@ -743,17 +750,28 @@ class LinkHandoff {
   /// Plays [handoff] on the phone, skipping tracks it cannot resolve. When
   /// the current track is one of them, the next playable one starts from
   /// its beginning. Stations, episodes and audiobook files are left out
-  /// without counting as skipped.
-  Future<LinkContinueResult> play(LinkHandoffQueue handoff) async {
+  /// without counting as skipped. [begin] is asked once the songs are
+  /// found; false leaves what plays alone.
+  Future<LinkContinueResult> play(
+    LinkHandoffQueue handoff, {
+    bool Function()? begin,
+  }) async {
     final media = await resolver.resolveAll(handoff.queue);
+    if (!(begin?.call() ?? true)) {
+      return const LinkContinueResult(played: 0, skipped: [], missing: []);
+    }
     final items = <PlayableMedia>[];
     final skipped = <TrackRef>[];
+    final missing = <int>[];
     var start = -1;
     var currentResolved = false;
     for (var i = 0; i < media.length; i++) {
       final item = media[i];
       if (item == null) {
-        if (handoff.queue[i].kind.isSong) skipped.add(handoff.queue[i]);
+        if (handoff.queue[i].kind.isSong) {
+          skipped.add(handoff.queue[i]);
+          missing.add(i);
+        }
         continue;
       }
       if (start < 0 && i >= handoff.index) {
@@ -762,7 +780,9 @@ class LinkHandoff {
       }
       items.add(item);
     }
-    if (items.isEmpty) return LinkContinueResult(played: 0, skipped: skipped);
+    if (items.isEmpty) {
+      return LinkContinueResult(played: 0, skipped: skipped, missing: missing);
+    }
     // Nothing playable at or after the current track: play the last one
     // before it.
     if (start < 0) start = items.length - 1;
@@ -780,6 +800,10 @@ class LinkHandoff {
       playing: handoff.playing,
       shuffle: handoff.shuffle,
     );
-    return LinkContinueResult(played: items.length, skipped: skipped);
+    return LinkContinueResult(
+      played: items.length,
+      skipped: skipped,
+      missing: missing,
+    );
   }
 }

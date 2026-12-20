@@ -746,15 +746,40 @@ class MusicPlayerController {
 
   /// Removes [items], such as every song after the current one, at once.
   void removeQueuedItems(List<MediaItem> items) {
-    if (remote case final remote?) {
-      for (final item in items) {
-        unawaited(remote.removeQueueItem(item));
-      }
+    if (remote case final RemoteQueueEditing remote) {
+      unawaited(remote.removeQueueItems(items));
+    } else if (remote case final remote?) {
+      // One at a time and last first: each removal shifts the rows after it.
+      unawaited(() async {
+        for (final item in items.reversed) {
+          await remote.removeQueueItem(item);
+        }
+      }());
     } else {
       _handler?.removeQueuedItems(items);
     }
   }
+
+  /// Removes every song after the current one. [shown] are those the queue
+  /// lists, all of them for this device's own player; another device that
+  /// lists part of its queue clears the rest too when it can.
+  void clearUpcoming(List<MediaItem> shown) {
+    if (remote case final RemoteQueueEditing remote) {
+      unawaited(remote.clearUpcoming());
+    } else {
+      removeQueuedItems(shown);
+    }
+  }
 }
+
+/// Whether the queue shown takes reorders and removals: this device's own
+/// always, another device's while it says so.
+final queueEditableProvider = StreamProvider<bool>((ref) {
+  final remote = ref.watch(activeRemotePlaybackProvider);
+  return remote is RemoteQueueEditing
+      ? (remote as RemoteQueueEditing).queueEditable
+      : Stream.value(true);
+});
 
 /// The controller the player screens use: it follows the active remote
 /// device. Features that drive this device's own player build a

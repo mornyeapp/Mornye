@@ -215,7 +215,7 @@ void main() {
       // A phone's server never outlives the app: nothing to adopt.
       expect(backend.calls, isNot(contains('status')));
       expect(backend.startPlatform, 'android');
-      expect(backend.startFeatures, isEmpty);
+      expect(backend.startFeatures, [LinkQueueControl.hostRemoveMany]);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool(linkPhoneHostEnabledKey), isTrue);
       expect(prefs.getBool(linkDesktopEnabledKey), isNull);

@@ -120,9 +120,13 @@ class FakeLinkClient implements LinkClientApi {
     return reply;
   }
 
+  /// While set, posts wait for it, as a slow network.
+  Completer<void>? holdPost;
+
   @override
   Future<Object?> post(String op, Map<String, dynamic> body) async {
     posts.add((op: op, body: body));
+    await holdPost?.future;
     final reply = onPost?.call(op, body);
     if (reply is Exception) throw reply;
     return reply ?? {'ok': true};
@@ -174,6 +178,13 @@ class FakePhonePlayer implements LinkPhonePlayer {
   final calls = <String>[];
   final _changes = StreamController<void>.broadcast(sync: true);
 
+  /// While set, [playQueue] and [enqueue] wait for it, as a slow lookup.
+  Completer<void>? holdPlayQueue;
+  Completer<void>? holdEnqueue;
+
+  /// While set, [seek] waits for it, as a player slow to move.
+  Completer<void>? holdSeek;
+
   ({List<PlayableMedia> items, int index, Duration position, bool playing})?
   played;
 
@@ -217,6 +228,7 @@ class FakePhonePlayer implements LinkPhonePlayer {
     required bool playing,
     bool? shuffle,
   }) async {
+    await holdPlayQueue?.future;
     calls.add('playQueue');
     played = (items: items, index: index, position: position, playing: playing);
     update(
@@ -250,6 +262,7 @@ class FakePhonePlayer implements LinkPhonePlayer {
 
   @override
   Future<void> seek(Duration position) async {
+    await holdSeek?.future;
     calls.add('seek ${position.inMilliseconds}');
     update(_with(positionMs: position.inMilliseconds));
   }
@@ -289,6 +302,60 @@ class FakePhonePlayer implements LinkPhonePlayer {
     calls.add('volume $value');
     update(_with(volume: value));
   }
+
+  /// As the app's player: after the current entry when [playNext], else at
+  /// the end; an empty queue starts with them.
+  @override
+  Future<void> enqueue(
+    List<PlayableMedia> items, {
+    required bool playNext,
+  }) async {
+    await holdEnqueue?.future;
+    calls.add('enqueue${playNext ? ' next' : ''} ${items.length}');
+    final added = [for (final item in items) linkMediaItem(item)];
+    if (snapshot.current == null) {
+      update(_with(queue: added, index: 0, playing: true, positionMs: 0));
+      return;
+    }
+    final queue = [...snapshot.queue];
+    queue.insertAll(playNext ? snapshot.index + 1 : queue.length, added);
+    update(_with(queue: queue));
+  }
+
+  @override
+  Future<void> move(int from, int to) async {
+    calls.add('move $from $to');
+    final queue = [...snapshot.queue];
+    final entry = queue.removeAt(from);
+    queue.insert(to, entry);
+    var index = snapshot.index;
+    if (index == from) {
+      index = to;
+    } else if (from < index && to >= index) {
+      index--;
+    } else if (from > index && to <= index) {
+      index++;
+    }
+    update(_with(queue: queue, index: index));
+  }
+
+  @override
+  Future<void> remove(List<MediaItem> entries) async {
+    calls.add('remove ${entries.length}');
+    final current = snapshot.current;
+    final queue = [
+      for (final item in snapshot.queue)
+        if (!entries.any((entry) => identical(entry, item))) item,
+    ];
+    update(
+      _with(
+        queue: queue,
+        index: current == null
+            ? -1
+            : queue.indexWhere((item) => identical(item, current)),
+      ),
+    );
+  }
 }
 
 /// A [LinkLibraryLookup] over fixed records.
@@ -297,6 +364,9 @@ class FakeLibraryLookup implements LinkLibraryLookup {
 
   final List<LinkLocalTrack> tracks;
   final queries = <String>[];
+
+  /// While set, [byMatchKey] waits for it, as a slow Library.
+  Completer<void>? hold;
 
   @override
   Future<LinkLocalTrack?> recordFor({
@@ -322,6 +392,7 @@ class FakeLibraryLookup implements LinkLibraryLookup {
   @override
   Future<List<LinkLocalTrack>> byMatchKey(String matchKey) async {
     queries.add('key $matchKey');
+    await hold?.future;
     return [
       for (final track in tracks)
         if (linkMatchKey(track.media.title, track.media.artist) == matchKey)

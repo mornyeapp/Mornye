@@ -521,6 +521,108 @@ abstract final class LinkActions {
   static const playOnDesktop = 'play_on_desktop';
 }
 
+/// Queue control of a phone from its host, with answers (2026-12-20). A
+/// phone that announces [phoneFeature] in [clientFeatures] takes `move`,
+/// `remove` and [enqueue] commands and answers each `command` that carries
+/// a [commandId] with [commandResult]. A host that announces
+/// [hostRemoveMany] takes `remove` with `indexes`.
+abstract final class LinkQueueControl {
+  /// Phone to host, first on each connection: `{"features":[...]}`.
+  static const clientFeatures = 'client.features';
+
+  /// In [clientFeatures]: the phone edits its queue for the host and
+  /// answers its commands.
+  static const phoneFeature = 'queue.control';
+
+  /// Host feature: `remove {"indexes"}` removes entries of one state at once.
+  static const hostRemoveMany = 'queue.remove.many';
+
+  /// Phone to host: a [LinkCommandResult].
+  static const commandResult = 'command.result';
+
+  /// `{"queue":[TrackRef],"next":bool}`: adds songs to the phone's queue,
+  /// after the current one when `next`.
+  static const enqueue = 'queue_add';
+
+  /// `{}`: removes every entry after the phone's current one.
+  static const clearUpcoming = 'queue_clear';
+
+  /// The `command` field naming it for its result and for retries.
+  static const commandId = 'commandId';
+
+  /// The `player.state` field that numbers its queue window, and the
+  /// `jump`, `move` and `remove` argument naming the window they index.
+  static const queueRev = 'queueRev';
+
+  /// Why a phone refused a command.
+  static const stale = 'stale';
+  static const gone = 'gone';
+  static const current = 'current';
+  static const unavailable = 'unavailable';
+  static const invalid = 'invalid';
+  static const unknown = 'unknown';
+  static const failed = 'failed';
+
+  /// No answer arrived in time, or the phone is not connected; from a
+  /// phone, the command did not finish in time and changed nothing.
+  static const timeout = 'timeout';
+}
+
+/// A new random command id: 32 lowercase hex characters.
+String newLinkCommandId([Random? random]) => newLinkTransferId(random);
+
+/// A phone's answer to a command ([LinkQueueControl.commandResult]).
+class LinkCommandResult {
+  const LinkCommandResult({
+    required this.ok,
+    this.reason,
+    this.added,
+    this.missing = const [],
+  });
+
+  const LinkCommandResult.refused(String this.reason, {this.missing = const []})
+    : ok = false,
+      added = null;
+
+  /// Delivered to a phone that does not answer: not known to be applied.
+  static const delivered = LinkCommandResult(ok: true);
+
+  final bool ok;
+
+  /// A [LinkQueueControl] refusal code when not [ok].
+  final String? reason;
+
+  /// How many songs went into the queue, for `queue_add` and `play_queue`.
+  final int? added;
+
+  /// Indexes of the sent songs the phone could not find.
+  final List<int> missing;
+
+  Map<String, dynamic> toJson(String commandId) => {
+    'type': LinkQueueControl.commandResult,
+    LinkQueueControl.commandId: commandId,
+    'ok': ok,
+    'reason': ?reason,
+    'added': ?added,
+    if (missing.isNotEmpty) 'missing': missing,
+  };
+
+  static LinkCommandResult fromJson(Map<String, dynamic> json) {
+    final missing = json['missing'];
+    return LinkCommandResult(
+      ok: json['ok'] == true,
+      reason: _string(json['reason']),
+      added: _int(json['added']),
+      missing: missing is List
+          ? [
+              for (final index in missing)
+                if (index is num) index.toInt(),
+            ]
+          : const [],
+    );
+  }
+}
+
 /// The pairing proof: HMAC-SHA256 keyed by the PIN over the certificate
 /// fingerprint the phone observed and its device id. A relay presenting
 /// another certificate cannot produce it.
@@ -808,6 +910,7 @@ class LinkPlayerState {
     this.volume = 1,
     this.autoplay,
     this.autoMix,
+    this.queueRev,
   });
 
   /// At most this many queue entries around the current one are sent.
@@ -834,6 +937,10 @@ class LinkPlayerState {
   final bool? autoplay;
   final bool? autoMix;
 
+  /// A phone's number for this [queue] window, which queue commands name
+  /// ([LinkQueueControl.queueRev]); null from other senders.
+  final int? queueRev;
+
   /// The position at [nowMs], advanced while playing.
   int positionAt(int nowMs) {
     if (!playing) return positionMs;
@@ -855,6 +962,7 @@ class LinkPlayerState {
     'volume': volume,
     if (autoplay != null) 'autoplay': autoplay,
     if (autoMix != null) 'autoMix': autoMix,
+    LinkQueueControl.queueRev: ?queueRev,
   };
 
   static LinkPlayerState? fromJson(Object? json) {
@@ -877,6 +985,7 @@ class LinkPlayerState {
       volume: ((json['volume'] as num?)?.toDouble() ?? 1).clamp(0, 1),
       autoplay: json['autoplay'] is bool ? json['autoplay'] as bool : null,
       autoMix: json['autoMix'] is bool ? json['autoMix'] as bool : null,
+      queueRev: _int(json[LinkQueueControl.queueRev]),
     );
   }
 }

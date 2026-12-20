@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:flutter/widgets.dart';
@@ -138,6 +139,7 @@ class LinkDesktopHostState {
     this.catalogSongs,
     this.followedPhone,
     this.togetherPhone,
+    this.phoneFeatures = const {},
   });
 
   /// Whether the saved settings were read.
@@ -183,7 +185,16 @@ class LinkDesktopHostState {
   /// The connected phone this device plays together with, or null.
   final String? togetherPhone;
 
+  /// What each connected phone announced on its connection
+  /// ([LinkQueueControl.clientFeatures]); none for an older phone.
+  final Map<String, List<String>> phoneFeatures;
+
   bool get running => phase == LinkHostPhase.running && server != null;
+
+  /// Whether the connected phone [deviceId] edits its queue for this host
+  /// and answers commands.
+  bool phoneControlsQueue(String deviceId) =>
+      phoneFeatures[deviceId]?.contains(LinkQueueControl.phoneFeature) ?? false;
 
   LinkDesktopHostState copyWith({
     bool? loaded,
@@ -201,6 +212,7 @@ class LinkDesktopHostState {
     Object? catalogSongs = _keep,
     Object? followedPhone = _keep,
     Object? togetherPhone = _keep,
+    Map<String, List<String>>? phoneFeatures,
   }) => LinkDesktopHostState(
     loaded: loaded ?? this.loaded,
     enabled: enabled ?? this.enabled,
@@ -223,6 +235,7 @@ class LinkDesktopHostState {
     togetherPhone: identical(togetherPhone, _keep)
         ? this.togetherPhone
         : togetherPhone as String?,
+    phoneFeatures: phoneFeatures ?? this.phoneFeatures,
   );
 }
 
@@ -651,8 +664,12 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
             : Platform.operatingSystem,
         // Only a computer asks its owner to allow a phone.
         features: _phone
-            ? const <String>[]
-            : const [...LinkHostFeatures.all, LinkHostFeatures.pairRequest],
+            ? const [LinkQueueControl.hostRemoveMany]
+            : const [
+                ...LinkHostFeatures.all,
+                LinkHostFeatures.pairRequest,
+                LinkQueueControl.hostRemoveMany,
+              ],
       );
       if (!_phone) await _applyTrustNetwork();
       _serverStarted = true;
@@ -734,7 +751,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       phoneCatalogRevisions: const {},
       catalogSongs: null,
       followedPhone: null,
+      phoneFeatures: const {},
     );
+    _failCommands();
     unawaited(refreshDevices());
   }
 
@@ -1118,6 +1137,17 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     if (_transfers?.onMessage(event.deviceId, event.message) ?? false) {
       return;
     }
+    if (event.type == LinkQueueControl.clientFeatures) {
+      _onPhoneFeatures(event.deviceId, event.message['features']);
+      return;
+    }
+    if (event.type == LinkQueueControl.commandResult) {
+      final id = event.message[LinkQueueControl.commandId];
+      if (_pendingCommands[id]?.deviceId == event.deviceId) {
+        _answerCommand(id as String, LinkCommandResult.fromJson(event.message));
+      }
+      return;
+    }
     if (event.type != LinkMessageTypes.playerState) return;
     final phoneState = LinkPlayerState.fromJson(event.message['state']);
     if (phoneState == null || event.deviceId.isEmpty) return;
@@ -1139,6 +1169,80 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
 
   static bool _plays(LinkPlayerState? player) =>
       player != null && player.playing && player.track != null;
+
+  /// How long a command waits for a phone's answer, through a reconnect.
+  static const commandTimeout = Duration(seconds: 15);
+
+  /// Commands sent to phones that answer, by id, until answered.
+  final _pendingCommands = <String, _PendingCommand>{};
+
+  /// A connected phone told what it does, as it does first on each
+  /// connection; the commands it has not answered go again.
+  void _onPhoneFeatures(String deviceId, Object? features) {
+    if (!state.clients.any((client) => client.deviceId == deviceId)) return;
+    state = state.copyWith(
+      phoneFeatures: {
+        ...state.phoneFeatures,
+        deviceId: List.unmodifiable([
+          if (features is List)
+            for (final feature in features)
+              if (feature is String && feature.isNotEmpty) feature,
+        ]),
+      },
+    );
+    for (final pending in _pendingCommands.values) {
+      if (pending.deviceId == deviceId) {
+        unawaited(_send(pending.message, deviceId: deviceId));
+      }
+    }
+  }
+
+  void _answerCommand(String id, LinkCommandResult result) {
+    final pending = _pendingCommands.remove(id);
+    if (pending == null) return;
+    pending.timer?.cancel();
+    if (!pending.answer.isCompleted) pending.answer.complete(result);
+  }
+
+  void _failCommands() {
+    for (final id in [..._pendingCommands.keys]) {
+      _answerCommand(
+        id,
+        const LinkCommandResult.refused(LinkQueueControl.timeout),
+      );
+    }
+  }
+
+  /// Runs [command] on the phone [deviceId] and tells how it went. A phone
+  /// that answers gets it with an id, sent again when it reconnects within
+  /// [commandTimeout], which it runs once; an older phone tells nothing,
+  /// so delivery stands for success.
+  Future<LinkCommandResult> runOnPhone(
+    String deviceId,
+    LinkCommand command,
+  ) async {
+    if (!state.phoneControlsQueue(deviceId)) {
+      return await sendCommand(deviceId, command)
+          ? LinkCommandResult.delivered
+          : const LinkCommandResult.refused(LinkQueueControl.timeout);
+    }
+    final id = newLinkCommandId();
+    final pending = _pendingCommands[id] = _PendingCommand(deviceId, {
+      'type': LinkMessageTypes.command,
+      ...command.toJson(),
+      LinkQueueControl.commandId: id,
+    });
+    pending.timer = Timer(
+      commandTimeout,
+      () => _answerCommand(
+        id,
+        const LinkCommandResult.refused(LinkQueueControl.timeout),
+      ),
+    );
+    // One the socket did not take goes again once the phone is back.
+    unawaited(_send(pending.message, deviceId: deviceId));
+    return pending.answer.future;
+  }
 
   /// Whether the desktop's own player played when last heard from.
   bool _localPlaying = false;
@@ -1239,7 +1343,21 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   void _onClients(List<LinkClientInfo> clients) {
     final ids = {for (final client in clients) client.deviceId};
     final known = {for (final client in state.clients) client.deviceId};
+    // A new connection, also one replacing the last, tells its own features.
+    final kept = {
+      for (final client in clients)
+        if (state.clients.any(
+          (old) =>
+              old.deviceId == client.deviceId &&
+              old.connectedMs == client.connectedMs,
+        ))
+          client.deviceId,
+    };
     state = state.copyWith(
+      phoneFeatures: {
+        for (final entry in state.phoneFeatures.entries)
+          if (kept.contains(entry.key)) entry.key: entry.value,
+      },
       clients: List.unmodifiable(clients),
       phoneStates: {
         for (final entry in state.phoneStates.entries)
@@ -1500,6 +1618,66 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       }, deviceId: deviceId) >
       0;
 
+  /// The most songs one `queue_add` carries; a larger choice goes in parts.
+  static const phoneQueueChunk = 200;
+
+  /// Adds the songs of [items] to the queue of the phone [deviceId], after
+  /// its current song when [playNext], as its own Play next and Add to queue
+  /// do; songs only this computer has stream from it. Tells how many went,
+  /// the songs not found there, and why none went.
+  Future<({int added, List<PlayableMedia> missing, String? reason})>
+  addToPhoneQueue(
+    String deviceId,
+    List<PlayableMedia> items, {
+    required bool playNext,
+  }) async {
+    final songs = [
+      for (final item in items)
+        if (item.kind.isSong) item,
+    ];
+    if (songs.isEmpty) {
+      return (added: 0, missing: songs, reason: LinkQueueControl.unavailable);
+    }
+    if (!state.phoneControlsQueue(deviceId)) {
+      return (added: 0, missing: songs, reason: LinkQueueControl.unknown);
+    }
+    final index = _index;
+    final parts = [
+      for (var start = 0; start < songs.length; start += phoneQueueChunk)
+        songs.sublist(start, math.min(start + phoneQueueChunk, songs.length)),
+    ];
+    var added = 0;
+    final missing = <PlayableMedia>[];
+    String? reason;
+    // Each Play next part goes right after the current song: last part first.
+    for (final part in playNext ? parts.reversed : parts) {
+      final result = await runOnPhone(
+        deviceId,
+        LinkCommand(LinkQueueControl.enqueue, {
+          'queue': [
+            for (final song in part)
+              linkTrackRef(
+                LinkPlayerItem.fromMediaItem(song.toMediaItem()),
+                index: index,
+              ).toJson(),
+          ],
+          'next': playNext,
+        }),
+      );
+      added += result.added ?? 0;
+      missing.addAll([
+        for (final i in result.missing)
+          if (i >= 0 && i < part.length) part[i],
+      ]);
+      if (!result.ok) {
+        reason ??= result.reason;
+        // Without an answer the rest would wait as long; stop there.
+        if (result.reason != LinkQueueControl.unavailable) break;
+      }
+    }
+    return (added: added, missing: missing, reason: added > 0 ? null : reason);
+  }
+
   /// Asks the phone [deviceId] to open [url].
   Future<bool> openOnPhone(String deviceId, String url) async =>
       await _send({
@@ -1549,13 +1727,14 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     final current = ops.state();
     if (current.track?.kind.isSong != true || current.index < 0) return false;
     final position = current.positionAt(DateTime.now().millisecondsSinceEpoch);
-    final delivered = await sendCommand(
+    // A phone that answers says whether it found any of the songs.
+    final delivered = (await runOnPhone(
       deviceId,
       LinkCommand(LinkActions.playQueue, {
         ...linkHandoffArgs(current, playing: true),
         'positionMs': position,
       }),
-    );
+    )).ok;
     if (delivered) {
       if (!ref.mounted || _serverRun != serverRun || !state.running) {
         return false;
@@ -1607,6 +1786,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   }
 
   void _dispose() {
+    _failCommands();
     _together?.dispose();
     _unwatchPhone();
     _libraryJobs?.close();
@@ -1635,6 +1815,16 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       );
     }
   }
+}
+
+/// A command sent to a phone that answers, waiting for that answer.
+class _PendingCommand {
+  _PendingCommand(this.deviceId, this.message);
+
+  final String deviceId;
+  final Map<String, dynamic> message;
+  final answer = Completer<LinkCommandResult>();
+  Timer? timer;
 }
 
 /// The desktop Mornye Link host. It lives for the app's lifetime; the app

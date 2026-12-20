@@ -140,6 +140,8 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
     final controller = ref.read(musicPlayerControllerProvider);
     // Locked: no reordering or swiping songs away here; adding still works.
     final locked = ref.watch(settingsProvider.select((s) => s.queueLocked));
+    // A device that does not take queue edits keeps its order as well.
+    final fixed = locked || !(ref.watch(queueEditableProvider).value ?? true);
     final songs = ref.watch(playerMediaKindProvider).isSong;
     final swipeToPlayNext = queueEntrySwipeEnabled(ref);
     final textTheme = Theme.of(context).textTheme;
@@ -244,9 +246,9 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
               // The last row's own gap is part of the 24 below the songs.
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 24 - _rowGap),
               itemCount: queue.length,
-              buildDefaultDragHandles: !locked,
+              buildDefaultDragHandles: !fixed,
               onReorderItem: (oldIndex, newIndex) {
-                if (!locked) controller.moveQueueItem(oldIndex, newIndex);
+                if (!fixed) controller.moveQueueItem(oldIndex, newIndex);
               },
               proxyDecorator: (child, index, animation) => ScaledDragProxy(
                 animation: animation,
@@ -296,7 +298,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                   key: ObjectKey(item),
                   padding: const EdgeInsets.only(bottom: _rowGap),
                   child: PlayerQueueDismissible(
-                    enabled: !isCurrent && !locked,
+                    enabled: !isCurrent && !fixed,
                     onRemove: () => controller.removeQueuedItem(item),
                     playNext: swipeToPlayNext
                         ? queueEntrySwipe(controller, item)
@@ -375,7 +377,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                                 : colorScheme.onSurfaceVariant,
                           ),
                         ),
-                        trailing: locked
+                        trailing: fixed
                             ? null
                             : ReorderableDragStartListener(
                                 index: i,

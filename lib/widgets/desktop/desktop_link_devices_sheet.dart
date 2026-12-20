@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
+import 'package:mornye/services/link/desktop/link_phone_playback.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
@@ -19,6 +20,36 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/link/link_play_together.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_group.dart';
+
+/// The message a [LinkPhoneNotice] shows.
+String linkPhoneNoticeText(AppLocalizations l10n, LinkPhoneNotice notice) {
+  final name = notice.deviceName;
+  return switch (notice.kind) {
+    LinkPhoneNoticeKind.queueChanged => l10n.linkPhoneQueueChanged(name),
+    LinkPhoneNoticeKind.noAnswer => l10n.linkPhoneNoAnswer(name),
+    LinkPhoneNoticeKind.refused => l10n.linkPhoneRefused(name),
+  };
+}
+
+/// Shows what a followed or chosen phone refused, while the desktop shell
+/// is mounted.
+class DesktopLinkPhoneNotices extends ConsumerWidget {
+  const DesktopLinkPhoneNotices({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen(linkPhoneNoticesProvider, (_, notice) {
+      if (notice == null || !context.mounted) return;
+      showAppSnackBar(
+        context,
+        content: Text(linkPhoneNoticeText(context.l10n, notice)),
+      );
+    });
+    return child;
+  }
+}
 
 Future<void> showDesktopLinkDevicesSheet(BuildContext context) =>
     showAppScrollableBottomSheet<void>(

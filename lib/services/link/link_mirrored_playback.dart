@@ -49,7 +49,8 @@ class _LinkSeek {
 /// as this device's player screens show and drive it. Each track shows as
 /// [resolvePlayable] finds it on this device, else as its ref describes it.
 /// The phone shows the computer this way, and the computer a phone.
-abstract class LinkMirroredPlayback implements RemotePlayback {
+abstract class LinkMirroredPlayback
+    implements RemotePlayback, RemoteQueueEditing {
   LinkMirroredPlayback({
     required this.name,
     required CoverStore covers,
@@ -98,6 +99,7 @@ abstract class LinkMirroredPlayback implements RemotePlayback {
   final _queue = _Latest<List<MediaItem>>(const []);
   final _volume = _Latest<double>(1);
   final _transfer = _Latest<RemoteTransfer?>(null);
+  final _queueEditable = _Latest<bool>(true);
 
   /// The item each entry of [_queue] copies. Every entry is its own object,
   /// as in the local queue, so a repeated song keeps distinct rows.
@@ -158,6 +160,17 @@ abstract class LinkMirroredPlayback implements RemotePlayback {
 
   @override
   Stream<RemoteTransfer?> get transfers => _transfer.stream;
+
+  @override
+  Stream<bool> get queueEditable => _queueEditable.stream;
+
+  /// Tells whether the device takes queue reorders and removals now.
+  @protected
+  void showQueueEditable(bool editable) {
+    if (!_disposed && editable != _queueEditable.value) {
+      _queueEditable.add(editable);
+    }
+  }
 
   /// Looks up again the tracks whose lookup or cover failed, as once the
   /// device is reachable again.
@@ -588,20 +601,63 @@ abstract class LinkMirroredPlayback implements RemotePlayback {
   @override
   Future<void> previous() => _send(const LinkCommand(LinkActions.previous));
 
-  @override
-  Future<void> jumpTo(int index) =>
-      _send(LinkCommand(LinkActions.jump, {'index': index}));
+  /// The window the shown queue came from, for a peer that numbers them.
+  Map<String, dynamic> get _queueWindow => {
+    LinkQueueControl.queueRev: ?_player?.queueRev,
+  };
 
   @override
-  Future<void> moveQueueItem(int from, int to) =>
-      _send(LinkCommand(LinkActions.move, {'from': from, 'to': to}));
+  Future<void> jumpTo(int index) =>
+      _send(LinkCommand(LinkActions.jump, {'index': index, ..._queueWindow}));
+
+  @override
+  Future<void> moveQueueItem(int from, int to) => _send(
+    LinkCommand(LinkActions.move, {'from': from, 'to': to, ..._queueWindow}),
+  );
 
   @override
   Future<void> removeQueueItem(MediaItem item) async {
     final index = _queue.value.indexWhere((entry) => identical(entry, item));
     if (index >= 0) {
-      await _send(LinkCommand(LinkActions.remove, {'index': index}));
+      await _send(
+        LinkCommand(LinkActions.remove, {'index': index, ..._queueWindow}),
+      );
     }
+  }
+
+  @override
+  Future<void> removeQueueItems(List<MediaItem> items) async {
+    final shown = _queue.value;
+    final indexes = [
+      for (final (i, entry) in shown.indexed)
+        if (items.any((item) => identical(item, entry))) i,
+    ];
+    if (indexes.isEmpty) return;
+    if (indexes.length == 1 || !removesMany) {
+      // Last first: each removal moves the rows after it up.
+      for (final index in indexes.reversed) {
+        await _send(
+          LinkCommand(LinkActions.remove, {'index': index, ..._queueWindow}),
+        );
+      }
+      return;
+    }
+    await _send(
+      LinkCommand(LinkActions.remove, {'indexes': indexes, ..._queueWindow}),
+    );
+  }
+
+  /// Whether the device takes `remove` with several `indexes` at once.
+  @protected
+  bool get removesMany => false;
+
+  /// Removes the upcoming rows shown, those of the queue window only.
+  @override
+  Future<void> clearUpcoming() async {
+    final index = _player?.index ?? -1;
+    final shown = _queue.value;
+    if (index < 0 || index + 1 >= shown.length) return;
+    await removeQueueItems(shown.sublist(index + 1));
   }
 
   @override
@@ -655,6 +711,7 @@ abstract class LinkMirroredPlayback implements RemotePlayback {
     _queue.close();
     _volume.close();
     _transfer.close();
+    _queueEditable.close();
   }
 }
 

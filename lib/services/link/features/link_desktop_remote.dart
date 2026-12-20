@@ -374,6 +374,27 @@ class LinkDesktopRemote extends Notifier<LinkRemoteState> {
                 : current,
           );
         }
+      case LinkActions.remove when command.args['indexes'] is List:
+        final drop = {
+          for (final at in command.args['indexes'] as List)
+            if (at is int &&
+                at >= 0 &&
+                at < player.queue.length &&
+                at != player.index)
+              at,
+        };
+        if (drop.isNotEmpty) {
+          next = linkPlayerStateWith(
+            player,
+            positionMs: position,
+            updatedMs: now,
+            queue: [
+              for (final (i, ref) in player.queue.indexed)
+                if (!drop.contains(i)) ref,
+            ],
+            index: player.index - drop.where((at) => at < player.index).length,
+          );
+        }
       case LinkActions.remove:
         final at = command.args['index'];
         if (at is int &&

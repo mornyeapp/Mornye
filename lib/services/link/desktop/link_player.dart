@@ -219,6 +219,10 @@ abstract interface class LinkPlayerPort {
   /// Removes queue entry [index]; the current song stays.
   Future<void> removeQueueItem(int index);
 
+  /// Removes the queue entries at [indexes] in one change; the current song
+  /// stays.
+  Future<void> removeQueueItems(List<int> indexes);
+
   /// Replaces the queue with [items] and starts entry [index] at [position],
   /// paused unless [playing].
   Future<void> playQueue(
@@ -379,6 +383,15 @@ class RuntimeLinkPlayerPort implements LinkPlayerPort {
     if (index >= 0 && index < queue.length) {
       _controller.removeQueuedItem(queue[index]);
     }
+  }
+
+  @override
+  Future<void> removeQueueItems(List<int> indexes) async {
+    final queue = _runtime.handler?.queue.value ?? const <MediaItem>[];
+    _controller.removeQueuedItems([
+      for (final index in indexes)
+        if (index >= 0 && index < queue.length) queue[index],
+    ]);
   }
 
   @override

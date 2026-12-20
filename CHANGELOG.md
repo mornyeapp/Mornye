@@ -17,6 +17,10 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 - **The player widget's earlier look on Android**: In the widget's settings, *Layout* now offers *Classic* beside *Detailed*. Classic draws the widget the way it looked before 5.5.5, with the cover, title and controls and without the progress line, times or the extras of the largest size. Style and Transparency still apply. Widgets you already placed keep their look until you choose Classic.
 
+### Improved
+
+- **Edit a phone's queue from the computer**: While the computer shows the music playing on a linked phone, dragging songs in its queue, removing them and *Clear* now change the queue on the phone, and *Clear* takes every upcoming song at once, also those further down than the computer lists. The phone confirms each change, and the computer says so when the phone's queue changed meanwhile or the phone has not answered yet. With a phone that runs an older Mornye the queue shows without these controls.
+
 ## [5.5.5] - 2026-12-19
 
 ### Added
