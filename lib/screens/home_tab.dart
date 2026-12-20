@@ -132,6 +132,7 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
+import 'package:mornye/utils/string_utils.dart' show formatClock;
 import 'package:mornye/widgets/desktop/desktop_commands.dart'
     show openDesktopNowPlaying;
 import 'package:mornye/widgets/desktop/desktop_window.dart'
@@ -1417,7 +1418,7 @@ class _HomeTabState extends ConsumerState<HomeTab>
     required double screenHeight,
     required bool showEmptyHomeState,
   }) {
-    return SliverToBoxAdapter(
+    Widget section(double? room) => SliverToBoxAdapter(
       child: _resizeSection(
         // A provider installed offscreen replaces the empty panel without
         // carrying its height into the first frame after it.
@@ -1430,7 +1431,20 @@ class _HomeTabState extends ConsumerState<HomeTab>
             : _buildEmptyHomeState(
                 colorScheme: colorScheme,
                 screenHeight: screenHeight,
+                room: room,
               ),
+      ),
+    );
+    if (!showEmptyHomeState || context.isMornye || isDesktopPlatform) {
+      return section(null);
+    }
+    // Material centres the panel in the room left under the field and
+    // above the floating chrome, at any Interface size.
+    return SliverLayoutBuilder(
+      builder: (context, constraints) => section(
+        constraints.viewportMainAxisExtent -
+            constraints.precedingScrollExtent -
+            context.navBarBottomInset,
       ),
     );
   }
@@ -1711,16 +1725,25 @@ class _HomeTabState extends ConsumerState<HomeTab>
   Widget _buildEmptyHomeState({
     required ColorScheme colorScheme,
     required double screenHeight,
+    double? room,
   }) {
-    final emptyHeight = (screenHeight - 220).clamp(280.0, 520.0).toDouble();
-    return SizedBox(
-      height: emptyHeight,
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24),
-          child: _buildNoSearchProviderMessage(colorScheme),
-        ),
+    final message = Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: _buildNoSearchProviderMessage(colorScheme),
       ),
+    );
+    if (room == null) {
+      return SizedBox(
+        height: (screenHeight - 220).clamp(280.0, 520.0).toDouble(),
+        child: message,
+      );
+    }
+    // Fills [room]; a short room drops the badge first, and text taller
+    // than the room keeps its height so the page scrolls to it.
+    return ConstrainedBox(
+      constraints: BoxConstraints(minHeight: math.max(0, room)),
+      child: IntrinsicHeight(child: message),
     );
   }
 

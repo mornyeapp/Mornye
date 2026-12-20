@@ -13,7 +13,7 @@ bool playerMorphsParts(BuildContext context) {
   final size = MediaQuery.sizeOf(context);
   return materialPhoneLayout(context) &&
       !playerLandscape(size) &&
-      !playerShort(size);
+      !materialPlayerShort(context);
 }
 
 /// Whether the player route holding [context] grows out of the mini player

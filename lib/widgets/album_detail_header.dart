@@ -20,6 +20,7 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
@@ -619,6 +620,10 @@ class AlbumDetailHeader extends StatelessWidget {
         showTitleInAppBar,
         (showTitle) => toolbarTitle(showTitle || docked),
       ),
+      // A refreshed bar's word starts after its back button, as on every
+      // other bar, and gives way to the actions before reaching them.
+      centerTitle: seeThrough ? false : null,
+      titleSpacing: seeThrough ? 0 : null,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           final collapseRatio =
@@ -766,38 +771,56 @@ class AlbumDetailHeader extends StatelessWidget {
         },
       ),
       leadingWidth: kToolbarHeight + iosEdgeInset,
-      leading: Padding(
-        padding: EdgeInsetsDirectional.only(start: iosEdgeInset),
-        child:
-            leading ??
-            // Centered so the tight leading slot cannot stretch the circle.
-            Center(
-              child: material
-                  // The same round fill as Share and More beside it.
-                  ? HeaderCircleButton(
-                      icon: Icons.arrow_back,
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).backButtonTooltip,
-                      onPressed: () => Navigator.pop(context),
+      // A refreshed bar's back button, its actions and a page's own control
+      // are one family of tonal circles in the header's colours.
+      leading: seeThrough && leading == null
+          ? BarBackButton(
+              scheme: headerScheme,
+              onPressed: () => Navigator.pop(context),
+            )
+          : Padding(
+              padding: EdgeInsetsDirectional.only(start: iosEdgeInset),
+              child: seeThrough
+                  ? AppIconButtonTone(
+                      style: barControlStyle(headerScheme),
+                      child: leading!,
                     )
-                  : AppIconButton.filledTonal(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).backButtonTooltip,
-                      icon: const AppIcon(Icons.chevron_left),
-                      style: IconButton.styleFrom(
-                        minimumSize: Size.square(tokens.minTouchTarget),
-                        backgroundColor: headerScheme.surfaceContainerHigh
-                            .withValues(alpha: 0.75),
-                        foregroundColor: headerScheme.onSurfaceVariant,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                    ),
+                  : leading ??
+                        // Centered so the tight leading slot cannot stretch
+                        // the circle.
+                        Center(
+                          child: material
+                              // The same round fill as Share and More.
+                              ? HeaderCircleButton(
+                                  icon: Icons.arrow_back,
+                                  tooltip: MaterialLocalizations.of(
+                                    context,
+                                  ).backButtonTooltip,
+                                  onPressed: () => Navigator.pop(context),
+                                )
+                              : AppIconButton.filledTonal(
+                                  tooltip: MaterialLocalizations.of(
+                                    context,
+                                  ).backButtonTooltip,
+                                  icon: const AppIcon(Icons.chevron_left),
+                                  style: IconButton.styleFrom(
+                                    minimumSize: Size.square(
+                                      tokens.minTouchTarget,
+                                    ),
+                                    backgroundColor: headerScheme
+                                        .surfaceContainerHigh
+                                        .withValues(alpha: 0.75),
+                                    foregroundColor:
+                                        headerScheme.onSurfaceVariant,
+                                  ),
+                                  onPressed: () => Navigator.pop(context),
+                                ),
+                        ),
             ),
-      ),
       actionsPadding: EdgeInsetsDirectional.only(end: iosEdgeInset),
-      actions: appBarActions,
+      actions: seeThrough
+          ? barActions(context, appBarActions, scheme: headerScheme)
+          : appBarActions,
     );
     if (!material) return appBar();
     // A header fitted to its content docks before the page's own reveal
@@ -1698,37 +1721,53 @@ class HeaderCircleButton extends ConsumerWidget {
         ),
       );
     }
-    final foreground = iconColor ?? scheme.onSurfaceVariant;
+    // In a bar's row it takes the bar's circle, as its back button does.
+    final tone = AppIconButtonTone.maybeOf(context);
+    final foreground =
+        iconColor ??
+        (tone == null ? scheme.onSurfaceVariant : scheme.onSurface);
     // A toggle's glyph carries its own colour, so the outgoing one keeps
     // the old colour while it fades instead of taking the new one.
     final glyph = AppIcon(
       icon,
       key: ValueKey(icon),
-      size: iconSize,
+      size: tone == null ? iconSize : null,
       color: selected == null
           ? null
           : onPressed == null
           ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38)
           : foreground,
     );
+    final shownIcon = selected == null
+        ? glyph
+        // A Material heart grows past its size as it fills.
+        : materialRefreshedLayout(context)
+        ? GlyphSwap(
+            value: selected,
+            kind: selected! ? GlyphSwapKind.love : GlyphSwapKind.settle,
+            child: glyph,
+          )
+        : AnimatedSwitcher(
+            duration: AppMotion.effectsFast(
+              context,
+              const AppMotionSpec(Duration.zero, Curves.linear),
+            ).duration,
+            child: glyph,
+          );
+    if (tone != null) {
+      return AppIconButton.filledTonal(
+        icon: shownIcon,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        isSelected: selected,
+        style: iconColor == null
+            ? tone
+            : tone.copyWith(foregroundColor: WidgetStatePropertyAll(iconColor)),
+      );
+    }
     return ExpressiveIconButton(
       onPressed: onPressed,
-      icon: selected == null
-          ? glyph
-          // A Material heart grows past its size as it fills.
-          : materialRefreshedLayout(context)
-          ? GlyphSwap(
-              value: selected,
-              kind: selected! ? GlyphSwapKind.love : GlyphSwapKind.settle,
-              child: glyph,
-            )
-          : AnimatedSwitcher(
-              duration: AppMotion.effectsFast(
-                context,
-                const AppMotionSpec(Duration.zero, Curves.linear),
-              ).duration,
-              child: glyph,
-            ),
+      icon: shownIcon,
       selected: selected,
       tooltip: tooltip,
       size: buttonSize ?? tokens.minTouchTarget,

@@ -19,6 +19,7 @@ import 'package:mornye/services/system_volume_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/player_volume_control.dart';
 
 /// Another device at 80% volume.
@@ -416,5 +417,35 @@ void main() {
     expect(above, greaterThan(0));
     // Below, the bubble keeps the same gap off the handle.
     expect(await heldGap(below: true), moreOrLessEquals(above));
+  });
+
+  testWidgets('Material swaps the speaker glyph to muted on a spring', (
+    tester,
+  ) async {
+    final volumes = StreamController<double>();
+    addTearDown(volumes.close);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          systemVolumeProvider.overrideWith((ref) => volumes.stream),
+          systemVolumeWriterProvider.overrideWith((ref) => (value) async {}),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: Center(child: PlayerVolumeControl())),
+        ),
+      ),
+    );
+    volumes.add(0.5);
+    await tester.pumpAndSettle();
+    Finder speaker(bool muted) => find.byWidgetPredicate(
+      (widget) => widget is GlyphSwap && widget.value == muted,
+    );
+    expect(speaker(false), findsOneWidget);
+    volumes.add(0);
+    await tester.pumpAndSettle();
+    expect(speaker(true), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

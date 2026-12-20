@@ -33,9 +33,9 @@ extension _HomeTabRecentUI on _HomeTabState {
           )
         else if (view.uniqueItems.isNotEmpty)
           SliverPadding(
-            // Material phone rows are one connected run that sets its edges.
+            // Material rows are one connected run that sets its edges.
             padding:
-                (_homeMaterialPhone(context)
+                (_plainSearchRows(context)
                     ? const EdgeInsets.only(bottom: 8)
                     : const EdgeInsets.fromLTRB(16, 0, 16, 8)) +
                 EdgeInsets.symmetric(horizontal: homeContentInset(context)),
@@ -50,7 +50,7 @@ extension _HomeTabRecentUI on _HomeTabState {
                 );
                 return KeyedSubtree(
                   key: ValueKey('${item.type.name}:${item.id}'),
-                  child: _homeMaterialPhone(context)
+                  child: _plainSearchRows(context)
                       ? ConnectedGroupRow(
                           index: index,
                           count: view.uniqueItems.length,
@@ -117,9 +117,9 @@ extension _HomeTabRecentUI on _HomeTabState {
       );
     }
 
-    // A Material phone: the section heading style and a quiet Clear all;
+    // Material: the section heading style and a quiet Clear all;
     // the run below starts 4 of the 12 under the heading.
-    final phone = _homeMaterialPhone(context);
+    final phone = _plainSearchRows(context);
     return Padding(
       padding:
           EdgeInsets.fromLTRB(
@@ -395,7 +395,7 @@ extension _HomeTabRecentUI on _HomeTabState {
     final (typeIcon, typeLabel) = _recentAccessType(item);
     final isDownloaded = item.providerId == 'download';
 
-    if (_homeMaterialPhone(context)) {
+    if (_plainSearchRows(context)) {
       return _buildRecentAccessPhoneRow(
         item,
         colorScheme,

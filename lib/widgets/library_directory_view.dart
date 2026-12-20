@@ -48,6 +48,7 @@ import 'package:mornye/widgets/desktop/reveal_action.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
@@ -56,6 +57,7 @@ import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/shelf_tile_ink.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/song_row_tap.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -950,61 +952,73 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
     final mornye = context.isMornye;
     final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
+    final tile = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        SizedBox.square(
+          dimension: size,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              _FolderArtwork(
+                folder: folder,
+                size: size,
+                radius: mornye ? 8 : 12,
+              ),
+              DesktopHoverPlayButton(
+                tooltip: context.l10n.tooltipPlay,
+                onPlay: () => _playFolder(folder),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 8),
+        Text(
+          folder.name,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: mornye
+              ? const TextStyle(fontSize: 16)
+              : textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
+        ),
+        Text(
+          _summary(folder),
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: mornye
+              ? TextStyle(fontSize: 14, color: colorScheme.onSurfaceVariant)
+              : textTheme.bodySmall?.copyWith(
+                  color: colorScheme.onSurfaceVariant,
+                ),
+        ),
+      ],
+    );
+    void open() => _openFolder(folder);
     return Semantics(
       button: true,
       child: DesktopContextMenuRegion(
         touch: true,
         onContextMenu: (position) => _showFolderMenu(folder, position),
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          onTap: () => _openFolder(folder),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              SizedBox.square(
-                dimension: size,
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _FolderArtwork(
-                      folder: folder,
-                      size: size,
-                      radius: mornye ? 8 : 12,
-                    ),
-                    DesktopHoverPlayButton(
-                      tooltip: context.l10n.tooltipPlay,
-                      onPlay: () => _playFolder(folder),
-                    ),
-                  ],
+        // The refreshed Material tile gives under a press and lights on
+        // hover, as a phone's album cell does; its ink ends at the caption.
+        child: materialRefreshedLayout(context)
+            ? Align(
+                alignment: AlignmentDirectional.topStart,
+                child: PhonePressable(
+                  builder: (context, onPress) => ShelfTileInk(
+                    onTap: open,
+                    onHighlightChanged: onPress,
+                    borderRadius: BorderRadius.circular(12),
+                    child: tile,
+                  ),
                 ),
+              )
+            : GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: open,
+                child: tile,
               ),
-              const SizedBox(height: 8),
-              Text(
-                folder.name,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: mornye
-                    ? const TextStyle(fontSize: 16)
-                    : textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w600,
-                      ),
-              ),
-              Text(
-                _summary(folder),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: mornye
-                    ? TextStyle(
-                        fontSize: 14,
-                        color: colorScheme.onSurfaceVariant,
-                      )
-                    : textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-              ),
-            ],
-          ),
-        ),
       ),
     );
   }

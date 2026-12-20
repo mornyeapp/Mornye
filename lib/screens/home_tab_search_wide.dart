@@ -94,6 +94,8 @@ extension _HomeTabSearchWideUI on _HomeTabState {
     // provider does not supply a relevance ranking across different types.
     final topResults = overview && context.isMornye;
     final history = _historySnapshot.historyFor(songs);
+    // A Material first heading sits close under the filters.
+    var firstHeading = true;
 
     void addSongs() {
       final songFilter = overview ? filterFor('track') : null;
@@ -118,6 +120,7 @@ extension _HomeTabSearchWideUI on _HomeTabState {
             colorScheme: colorScheme,
             // Sort and the view button sit beside the filters.
             showSortButton: false,
+            first: firstHeading,
             onShowAll: songFilter == null
                 ? null
                 : () => _selectSearchFilter(songFilter),
@@ -128,6 +131,7 @@ extension _HomeTabSearchWideUI on _HomeTabState {
               ? _buildSearchCoverShelf(songs.length, 'track', cell)
               : _buildSearchCoverGrid(songs.length, cell),
         );
+      firstHeading = false;
     }
 
     if (topResults) {
@@ -227,6 +231,7 @@ extension _HomeTabSearchWideUI on _HomeTabState {
             title: title,
             colorScheme: colorScheme,
             showSortButton: false,
+            first: firstHeading,
             onShowAll: filter == null
                 ? null
                 : () => _selectSearchFilter(filter),
@@ -237,6 +242,7 @@ extension _HomeTabSearchWideUI on _HomeTabState {
               ? _buildSearchCoverShelf(sorted.length, kind, cell)
               : _buildSearchCoverGrid(sorted.length, cell),
         );
+      firstHeading = false;
     }
 
     if (!songsAdded && songs.isNotEmpty) addSongs();

@@ -246,6 +246,47 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final desktop in [false, true]) {
+    testWidgets('Review stays under the values as they scroll '
+        '(computer: $desktop)', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final screen = desktop ? const Size(1100, 700) : const Size(390, 760);
+      await tester.binding.setSurfaceSize(screen);
+      addTearDown(() => tester.binding.setSurfaceSize(null));
+      await tester.pumpWidget(
+        _app(
+          mornye: false,
+          Builder(
+            builder: (context) => CupertinoButton(
+              onPressed: () =>
+                  showReEnrichFieldDialog(context, selectedCount: 2),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await _tap(tester, find.text('Open'));
+      await tester.ensureVisible(find.text('Set common values'));
+      await tester.pumpAndSettle();
+      await _tap(tester, find.text('Set common values'));
+
+      final review = find.widgetWithText(AppActionButton, 'Review changes');
+      final pinned = tester.getRect(review);
+      expect(pinned.bottom, lessThanOrEqualTo(screen.height));
+      expect(review.hitTestable(), findsOneWidget);
+      // The values scroll beneath it; Review does not move.
+      await tester.drag(find.text('Values to apply'), const Offset(0, -300));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(review), pinned);
+      expect(
+        find.ancestor(of: review, matching: find.byType(SingleChildScrollView)),
+        findsNothing,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a cover is not offered without an owner for the file', (
     tester,
   ) async {

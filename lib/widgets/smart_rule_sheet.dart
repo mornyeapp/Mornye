@@ -196,7 +196,10 @@ class _SmartRuleFormState extends State<_SmartRuleForm> {
             child: Text(text, style: heading),
           );
     Widget chips(List<Widget> children) {
-      final wrap = Wrap(spacing: 8, runSpacing: 8, children: children);
+      // Each set is a single choice, so its selection travels.
+      final wrap = AppChoiceChipGroup(
+        child: Wrap(spacing: 8, runSpacing: 8, children: children),
+      );
       if (!phone) return wrap;
       return SettingsGroup(
         connected: true,

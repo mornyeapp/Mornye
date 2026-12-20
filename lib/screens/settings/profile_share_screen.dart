@@ -23,6 +23,7 @@ import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/widget_capture.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -396,7 +397,7 @@ class _ProfileShareScreenState extends State<ProfileShareScreen> {
     final l10n = context.l10n;
     final box = _shareButtonKey.currentContext?.findRenderObject();
     final origin = box is RenderBox && box.hasSize
-        ? box.localToGlobal(Offset.zero) & box.size
+        ? AdaptiveUiScale.windowRectOf(context, box)
         : null;
     setState(() => _sharing = true);
     try {

@@ -9,6 +9,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -78,6 +79,7 @@ void main() {
     TextDirection direction = TextDirection.ltr,
     Widget Function(Widget list)? wrap,
     int count = 30,
+    double interfaceSize = 1,
   }) async {
     final list = ListView(
       children: [for (var i = 0; i < count; i++) row(i, selecting: selecting)],
@@ -97,7 +99,12 @@ void main() {
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           // The app's messenger: a new confirmation replaces the last one.
-          builder: (_, child) => AppScaffoldMessenger(child: child!),
+          builder: (_, child) => interfaceSize == 1
+              ? AppScaffoldMessenger(child: child!)
+              : AdaptiveUiScaler(
+                  userScale: interfaceSize,
+                  child: AppScaffoldMessenger(child: child!),
+                ),
           home: Directionality(
             textDirection: direction,
             child: Scaffold(body: wrap == null ? list : wrap(list)),
@@ -301,6 +308,36 @@ void main() {
       await tester.pumpAndSettle();
       expect(queued, isEmpty);
     });
+
+    for (final size in [0.8, 1.3]) {
+      testWidgets(
+        'the screen edge is found on screen at Interface size $size',
+        (tester) async {
+          tester.view.physicalSize = const Size(400, 800);
+          tester.view.devicePixelRatio = 1;
+          addTearDown(tester.view.reset);
+          await pumpList(tester, interfaceSize: size);
+          final y = tester.getCenter(song(0)).dy;
+          // 4 px from the right edge of the window stays with the system.
+          await tester.timedDragFrom(
+            Offset(396, y),
+            const Offset(-250, 0),
+            const Duration(milliseconds: 600),
+          );
+          await tester.pumpAndSettle();
+          expect(queued, isEmpty);
+
+          // 40 px in, the row takes the swipe toward its start.
+          await tester.timedDragFrom(
+            Offset(360, y),
+            const Offset(-250, 0),
+            const Duration(milliseconds: 600),
+          );
+          await tester.pumpAndSettle();
+          expect(queued, [false]);
+        },
+      );
+    }
 
     testWidgets('rows inside a page view leave the swipe to the pages', (
       tester,

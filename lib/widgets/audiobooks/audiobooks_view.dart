@@ -34,9 +34,11 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show
+        MediaRowColumns,
         mediaRowCoverRadius,
         mediaRowCoverSize,
         mediaRowStyle,
+        mediaSearchRowWidth,
         radioHeadingInset,
         radioPageInset;
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
@@ -295,14 +297,14 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
         AppRefreshIndicator.sliver(enabled: hasFolders),
         if (!widget.showHeader && hasFolders)
           SliverToBoxAdapter(
-            child: materialPhoneLayout(context)
+            child: materialRefreshedLayout(context)
                 // The count under the title's 24; More ends on the page
                 // margin, as the search row's buttons on the other pages.
                 ? _PagerToolbar(
                     inset: radioHeadingInset(context),
                     endInset: gutter,
                     count: count,
-                    more: _moreButton(withAdd: true),
+                    more: tabHeader.isEmpty ? _moreButton(withAdd: true) : null,
                   )
                 : _PagerToolbar(
                     inset: gutter,
@@ -372,7 +374,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
                       ? 320
                       : double.infinity,
                 ),
-                child: _searchInput(context),
+                child: mediaSearchRowWidth(context, _searchInput(context)),
               ),
             ),
           ),
@@ -384,27 +386,38 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
             inset: inset,
           ),
         ),
-        SliverPadding(
-          // On a computer the covers line up with the grid's.
-          padding: context.isMornye && isDesktopPlatform
-              ? EdgeInsetsDirectional.only(
-                  start: gutter - DesktopMediaRowLayout.coverMark,
-                  end: gutter - 8,
-                )
-              : EdgeInsets.symmetric(horizontal: inset),
-          sliver: SliverList.builder(
-            itemCount: shown.length,
-            itemBuilder: (context, index) => TrackCardSegment.at(
-              key: ValueKey('audiobook-continue:${shown[index].book.id}'),
-              index: index,
-              count: shown.length,
-              child: _ContinueRow(
-                book: shown[index].book,
-                progress: shown[index].progress,
+        if (context.isMornye && isDesktopPlatform)
+          SliverPadding(
+            // On a computer the covers line up with the grid's.
+            padding: EdgeInsetsDirectional.only(
+              start: gutter - DesktopMediaRowLayout.coverMark,
+              end: gutter - 8,
+            ),
+            sliver: SliverList.builder(
+              itemCount: shown.length,
+              itemBuilder: (context, index) => TrackCardSegment.at(
+                key: ValueKey('audiobook-continue:${shown[index].book.id}'),
+                index: index,
+                count: shown.length,
+                child: _ContinueRow(
+                  book: shown[index].book,
+                  progress: shown[index].progress,
+                ),
               ),
             ),
+          )
+        else
+          // Two columns from a wide pane, as the Radio tab's other runs.
+          MediaRowColumns(
+            inset: inset,
+            count: shown.length,
+            itemKey: (index) =>
+                ValueKey('audiobook-continue:${shown[index].book.id}'),
+            itemBuilder: (context, index) => _ContinueRow(
+              book: shown[index].book,
+              progress: shown[index].progress,
+            ),
           ),
-        ),
         SliverToBoxAdapter(
           child: AudiobookSectionTitle(
             title: context.l10n.audiobookAllBooks,
@@ -413,7 +426,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
         ),
       ] else
         SliverToBoxAdapter(child: SizedBox(height: tokens.gapMd)),
-      if (books.isEmpty && materialPhoneLayout(context))
+      if (books.isEmpty && materialRefreshedLayout(context))
         // As the podcast search, where the books would have been.
         SliverToBoxAdapter(
           child: EmptyState(
@@ -528,8 +541,8 @@ class _StatusLine extends ConsumerWidget {
     final color = theme.colorScheme.onSurfaceVariant;
     final style = theme.textTheme.bodyMedium?.copyWith(color: color);
     final tokens = context.tokens;
-    // A phone keeps it under the book count, at the title's 24.
-    final inset = materialPhoneLayout(context)
+    // The refreshed look keeps it under the book count, at the title's 24.
+    final inset = materialRefreshedLayout(context)
         ? radioHeadingInset(context)
         : this.inset;
     if (scan.running) {
@@ -685,13 +698,27 @@ class _ContinueRow extends ConsumerWidget {
         onMenu: menu,
       );
     }
+    final cover = AudiobookCover(
+      book: book,
+      size: mediaRowCoverSize(context),
+      radius: mediaRowCoverRadius(context).topLeft.x,
+    );
     return TrackCard(
       style: mediaRowStyle(context),
-      leading: AudiobookCover(
-        book: book,
-        size: mediaRowCoverSize(context),
-        radius: mediaRowCoverRadius(context).topLeft.x,
-      ),
+      // A Material computer's pointer finds Play over the cover, as on the
+      // episode rows.
+      leading: materialWideLayout(context) && isDesktopPlatform
+          ? Stack(
+              children: [
+                cover,
+                DesktopCoverHover(
+                  borderRadius: mediaRowCoverRadius(context),
+                  playTooltip: context.l10n.audiobookResume,
+                  onPlay: current ? null : () => unawaited(playBook(ref, book)),
+                ),
+              ],
+            )
+          : cover,
       leadingArtwork: true,
       leadingRadius: mediaRowCoverRadius(context),
       title: book.title,
@@ -757,8 +784,11 @@ class _BookTile extends ConsumerWidget {
                 size: size,
                 radius: audiobookGridRadius(context),
               ),
-              DesktopHoverPlayButton(
-                tooltip: started
+              DesktopCoverHover(
+                borderRadius: BorderRadius.circular(
+                  audiobookGridRadius(context),
+                ),
+                playTooltip: started
                     ? context.l10n.audiobookResume
                     : context.l10n.tooltipPlay,
                 onPlay: () => unawaited(playBook(ref, book)),
@@ -804,8 +834,8 @@ class _BookTile extends ConsumerWidget {
         touch: true,
         onContextMenu: (position) =>
             unawaited(_showBookMenu(context, ref, book, position)),
-        // A phone's tile gives under a press with ink, as the shelf tiles.
-        child: materialPhoneLayout(context)
+        // The tile gives under a press with ink, as the shelf tiles.
+        child: materialRefreshedLayout(context)
             ? PhonePressable(
                 builder: (_, pressed) => ShelfTileInk(
                   onHighlightChanged: pressed,

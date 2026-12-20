@@ -75,6 +75,7 @@ import 'package:mornye/widgets/material_player_layout.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/mornye_player_layout.dart';
 import 'package:mornye/widgets/overflow_marquee.dart';
+import 'package:mornye/widgets/player_compact_bar.dart';
 import 'package:mornye/widgets/player_gesture_regions.dart';
 import 'package:mornye/widgets/player_lyric_preview.dart';
 import 'package:mornye/widgets/player_lyrics.dart';
@@ -681,6 +682,56 @@ void main() {
         lessThanOrEqualTo(tester.getRect(find.byType(AudioOutputButton)).top),
       );
     });
+  }
+
+  // Around the height where the column stops fitting the full player, with
+  // and without a status bar and gesture bar taking their part.
+  for (final height in [479.0, 480.0, 490.0, 500.0, 520.0, 540.0]) {
+    for (final insets in [false, true]) {
+      testWidgets('a Material phone ${height.toInt()} dp tall fits its player '
+          '(insets: $insets)', (tester) async {
+        if (insets) {
+          tester.view.padding = const FakeViewPadding(top: 40, bottom: 24);
+          tester.view.viewPadding = const FakeViewPadding(top: 40, bottom: 24);
+          addTearDown(tester.view.resetPadding);
+          addTearDown(tester.view.resetViewPadding);
+        }
+        await pumpNowPlaying(
+          tester,
+          theme: AppTheme.dark(),
+          size: Size(277, height),
+        );
+        mediaItems.add(
+          item('first').copyWith(
+            title: 'A longer track title that needs more than one line',
+          ),
+        );
+        await settlePlayer(tester);
+        expect(tester.takeException(), isNull);
+        final play = findByTooltip('Play');
+        expect(play.hitTestable(), findsOneWidget);
+        expect(tester.getRect(play).bottom, lessThanOrEqualTo(height));
+        // The times keep one line each, never a digit per line.
+        final times = find.descendant(
+          of: find.byType(PlayerCompactBar),
+          matching: find.textContaining(RegExp(r'^\d+:\d\d$')),
+        );
+        for (final time in times.evaluate()) {
+          final rect = tester.getRect(find.byWidget(time.widget));
+          expect(rect.height, lessThan(24));
+          // Under the timeline with air before the transport, as in the
+          // full player.
+          final transport = find.descendant(
+            of: find.byType(PlayerCompactBar),
+            matching: play,
+          );
+          if (transport.evaluate().isNotEmpty) {
+            final gap = tester.getRect(transport).top - rect.bottom;
+            if (gap >= 0) expect(gap, greaterThanOrEqualTo(8));
+          }
+        }
+      });
+    }
   }
 
   testWidgets('a Material phone without a paired computer keeps no Playing on '

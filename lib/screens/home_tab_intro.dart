@@ -1421,6 +1421,12 @@ class _HomeContinueListeningCardState
     extends ConsumerState<_HomeContinueListeningCard> {
   static const _coverSize = 96.0;
   static const _phoneCoverSize = 64.0;
+
+  /// The smallest a phone card's cover gets on a narrow page.
+  static const _phoneCoverMinSize = 48.0;
+
+  /// The room a phone card's title keeps at the default text size.
+  static const _phoneTextMinWidth = 112.0;
   bool _resuming = false;
 
   /// The phone card's cover, which Play hands down to the mini player.
@@ -1838,11 +1844,18 @@ class _HomeContinueListeningCardState
     required VoidCallback? onOpen,
     bool carried = false,
   }) {
-    const coverSize = _phoneCoverSize;
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final tokens = context.tokens;
     final playSize = tokens.minTouchTarget;
+    // A narrow card shrinks the cover before the title loses its room.
+    double coverSizeFor(double width) =>
+        (width -
+                2 * tokens.gapLg -
+                playSize -
+                MediaQuery.textScalerOf(context).scale(_phoneTextMinWidth))
+            .clamp(_phoneCoverMinSize, _phoneCoverSize)
+            .toDouble();
     final play = Tooltip(
       message: isPlaying ? context.l10n.actionPause : context.l10n.tooltipPlay,
       child: Semantics(
@@ -1882,50 +1895,55 @@ class _HomeContinueListeningCardState
         onTap: onOpen,
         child: Padding(
           padding: EdgeInsets.all(tokens.gapMd),
-          child: Row(
-            children: [
-              // A cover carried down leaves its place empty.
-              if (carried)
-                const SizedBox.square(dimension: coverSize)
-              else
-                ClipRRect(
-                  key: _phoneCoverKey,
-                  borderRadius: BorderRadius.circular(_homePhoneTileRadius),
-                  child: SizedBox.square(
-                    dimension: coverSize,
-                    child: artwork(coverSize),
-                  ),
-                ),
-              SizedBox(width: tokens.gapLg),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleMedium?.copyWith(
-                        color: colorScheme.onSurface,
+          child: LayoutBuilder(
+            builder: (context, row) {
+              final coverSize = coverSizeFor(row.maxWidth);
+              return Row(
+                children: [
+                  // A cover carried down leaves its place empty.
+                  if (carried)
+                    SizedBox.square(dimension: coverSize)
+                  else
+                    ClipRRect(
+                      key: _phoneCoverKey,
+                      borderRadius: BorderRadius.circular(_homePhoneTileRadius),
+                      child: SizedBox.square(
+                        dimension: coverSize,
+                        child: artwork(coverSize),
                       ),
                     ),
-                    if (artist.isNotEmpty)
-                      Text(
-                        artist,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
+                  SizedBox(width: tokens.gapLg),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleMedium?.copyWith(
+                            color: colorScheme.onSurface,
+                          ),
                         ),
-                      ),
-                    SizedBox(height: tokens.gapSm),
-                    progress,
-                  ],
-                ),
-              ),
-              SizedBox(width: tokens.gapLg),
-              play,
-            ],
+                        if (artist.isNotEmpty)
+                          Text(
+                            artist,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                        SizedBox(height: tokens.gapSm),
+                        progress,
+                      ],
+                    ),
+                  ),
+                  SizedBox(width: tokens.gapLg),
+                  play,
+                ],
+              );
+            },
           ),
         ),
       ),

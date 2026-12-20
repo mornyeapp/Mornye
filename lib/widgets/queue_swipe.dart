@@ -16,6 +16,7 @@ import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -253,7 +254,9 @@ class _QueueSwipeState extends State<QueueSwipe>
       QueueSwipe.edgeExclusion,
       math.max(media.systemGestureInsets.right, media.padding.right),
     );
-    return position.dx >= left && position.dx <= media.size.width - right;
+    // The pointer is in window pixels, the insets and width in layout units.
+    final x = AdaptiveUiScale.fromWindow(context, position).dx;
+    return x >= left && x <= media.size.width - right;
   }
 
   /// Whether a drag of [drag] logical pixels (positive is rightward) plays

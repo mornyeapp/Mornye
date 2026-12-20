@@ -9,6 +9,10 @@ const _homePhoneQuickSongCount = 6;
 /// A Material phone tile's cover, flush with its start edge.
 const _homePhoneQuickCoverSize = 56.0;
 
+/// The least room a phone tile's title keeps beside its cover, at the
+/// default text size, before the grid drops to one column.
+const _homePhoneQuickTextMinWidth = 64.0;
+
 /// Songs one stretch of the Library gives the day's picks.
 const _homeQuickSongStretch = 30;
 
@@ -207,6 +211,7 @@ class _HomeQuickPlay extends ConsumerWidget {
             context,
             ref,
             songs.take(_homePhoneQuickSongCount).toList(),
+            constraints.maxWidth,
           );
         }
         final size =
@@ -247,20 +252,42 @@ class _HomeQuickPlay extends ConsumerWidget {
   }
 
   /// A Material phone's grid: two columns of compact tiles, [shown] in
-  /// rows, all as tall as two lines of a title.
+  /// rows, all as tall as two lines of a title. A page too narrow to leave
+  /// a title its room beside two covers takes one column, title over artist.
   Widget _phoneGrid(
     BuildContext context,
     WidgetRef ref,
     List<UnifiedLibraryItem> shown,
+    double width,
   ) {
     final tokens = context.tokens;
     final extent = _tileExtent(context);
+    final tileWidth = (width - 2 * inset - tokens.gapSm) / 2;
+    final textRoom = tileWidth - extent - 2 * tokens.gapMd;
+    final single =
+        textRoom <
+        MediaQuery.textScalerOf(context).scale(_homePhoneQuickTextMinWidth);
     Widget tile(int index) => _HomeQuickRowTile(
       key: ValueKey('home-quick-play-${shown[index].id}'),
       song: shown[index],
       extent: extent,
+      showArtist: single,
       onTap: () => _homePlayLibraryItems(context, ref, shown, index),
     );
+    if (single) {
+      return Padding(
+        key: const ValueKey('home-quick-play-grid'),
+        padding: EdgeInsets.symmetric(horizontal: inset),
+        child: Column(
+          children: [
+            for (var index = 0; index < shown.length; index++) ...[
+              if (index > 0) SizedBox(height: tokens.gapSm),
+              tile(index),
+            ],
+          ],
+        ),
+      );
+    }
     return Padding(
       key: const ValueKey('home-quick-play-grid'),
       padding: EdgeInsets.symmetric(horizontal: inset),

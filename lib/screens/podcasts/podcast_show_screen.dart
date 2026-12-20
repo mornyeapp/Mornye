@@ -562,7 +562,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
                     // The album page's quiet line under the title.
-                    : materialPhoneLayout(context)
+                    : materialRefreshedLayout(context)
                     ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         color: HeaderPalette.of(header).primary,
@@ -923,10 +923,53 @@ class PodcastShowActions extends StatelessWidget {
         children: [play, follow],
       );
     }
-    return ExpressiveButtonGroup(
-      flexible: const {0, 1},
-      spacing: tokens.gapMd,
-      children: [play, follow],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final half = (constraints.maxWidth - tokens.gapMd) / 2;
+        if (_fits(context, playLabel, half) &&
+            _fits(context, followLabel, half)) {
+          return ExpressiveButtonGroup(
+            flexible: const {0, 1},
+            spacing: tokens.gapMd,
+            children: [play, follow],
+          );
+        }
+        // Too narrow for both labels whole: Follow takes a round button
+        // beside Play, as the album page's round actions do.
+        return ExpressiveButtonGroup(
+          flexible: const {0},
+          spacing: tokens.gapMd,
+          slotWidth: tokens.minTouchTarget,
+          children: [
+            play,
+            HeaderCircleButton(
+              icon: followIcon,
+              tooltip: followLabel,
+              selected: followed,
+              onPressed: onFollow,
+            ),
+          ],
+        );
+      },
     );
+  }
+
+  /// Whether [label] shows whole on an icon button [width] wide: the icon,
+  /// its gap and the button's padding take 76.
+  static bool _fits(BuildContext context, String label, double width) {
+    final painter = TextPainter(
+      text: TextSpan(
+        text: label,
+        style: Theme.of(
+          context,
+        ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      ),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    final fits = painter.width + 76 <= width;
+    painter.dispose();
+    return fits;
   }
 }

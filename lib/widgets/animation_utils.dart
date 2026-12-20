@@ -1438,6 +1438,29 @@ class HomeSearchSkeleton extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: switch (layout) {
+        HomeSearchSkeletonLayout.rows when materialWideLayout(context) => [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final artists = _sectionSkeleton(context, 70, 2, round: true);
+              final songs = _sectionSkeleton(context, 65, 4, round: false);
+              // A wide pane sets the collections beside the songs.
+              if (constraints.maxWidth - 2 * wideListInset(context) <
+                  searchCoverLayoutMinWidth) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [artists, const SizedBox(height: 8), songs],
+                );
+              }
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: artists),
+                  Expanded(child: songs),
+                ],
+              );
+            },
+          ),
+        ],
         HomeSearchSkeletonLayout.rows => [
           _sectionSkeleton(context, 70, 2, round: true),
           const SizedBox(height: 8),
@@ -1532,8 +1555,8 @@ class HomeSearchSkeleton extends StatelessWidget {
         ],
       );
     }
-    if (materialPhoneLayout(context)) {
-      // A phone's boxed result rows, one connected run per section.
+    if (materialRefreshedLayout(context)) {
+      // Material's boxed result rows, one connected run per section.
       return Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [

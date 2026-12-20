@@ -12,6 +12,7 @@ import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -304,6 +305,8 @@ List<Widget> desktopDetailHeaderSlivers(
                     iconSize: 18,
                     onPressed: () => Navigator.maybePop(context),
                   )
+                : refreshed
+                ? const BarBackButton()
                 : AppIconButton(
                     tooltip: MaterialLocalizations.of(
                       context,
@@ -323,24 +326,64 @@ List<Widget> desktopDetailHeaderSlivers(
       select: (constraints) =>
           appBarTitle != null || (!mornye && constraints.scrollOffset > 200),
       builder: (context, showTitle) {
+        // A refreshed bar is a phone's: a 56 dp row, the back button's
+        // circle at the edge inset, actions in the same circle, the word
+        // after the button.
+        if (refreshed) {
+          return SliverAppBar(
+            pinned: true,
+            automaticallyImplyLeading: false,
+            // Material frosts the page that passes under its bar.
+            backgroundColor: Colors.transparent,
+            surfaceTintColor: Colors.transparent,
+            scrolledUnderElevation: 0,
+            flexibleSpace: FrostedBarSpace(
+              color: backgroundColor ?? theme.colorScheme.surface,
+              child: const SizedBox.expand(),
+            ),
+            centerTitle: false,
+            titleSpacing: back == null ? inset : 0,
+            title: AnimatedOpacity(
+              opacity: showTitle ? 1 : 0,
+              duration: titleFade.duration,
+              curve: titleFade.curve,
+              child: Text(
+                appBarTitle ?? title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.titleLarge,
+              ),
+            ),
+            leadingWidth: back == null
+                ? null
+                : BarBackButton.slotWidth(context),
+            leading: back == null || back is BarBackButton
+                ? back
+                : Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: detailHeaderEdgeInset(context),
+                    ),
+                    child: AppIconButtonTone(
+                      style: barControlStyle(theme.colorScheme),
+                      child: back,
+                    ),
+                  ),
+            actionsPadding: EdgeInsetsDirectional.only(
+              end: detailHeaderEdgeInset(context),
+            ),
+            actions: barActions(context, trailing.isEmpty ? null : trailing),
+          );
+        }
         return SliverAppBar(
           pinned: true,
           automaticallyImplyLeading: false,
           toolbarHeight: _toolbarHeight,
-          // Mornye controls float over the pane; Material frosts the page
-          // that passes under its bar.
-          backgroundColor: mornye || refreshed
+          // Mornye controls float over the pane.
+          backgroundColor: mornye
               ? Colors.transparent
               : backgroundColor ?? theme.colorScheme.surface,
           surfaceTintColor: Colors.transparent,
-          scrolledUnderElevation: mornye || refreshed ? 0 : null,
-          flexibleSpace: refreshed
-              ? FrostedBarSpace(
-                  color: backgroundColor ?? theme.colorScheme.surface,
-                  toolbarHeight: _toolbarHeight,
-                  child: const SizedBox.expand(),
-                )
-              : null,
+          scrolledUnderElevation: mornye ? 0 : null,
           titleSpacing: 0,
           title: AnimatedOpacity(
             opacity: showTitle ? 1 : 0,

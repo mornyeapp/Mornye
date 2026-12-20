@@ -10,7 +10,11 @@ extension _HomeTabExploreUI on _HomeTabState {
   double _feedCoverSize(BuildContext context) {
     if (!_plainSearchRows(context)) return _exploreCoverSize(context);
     final textScale = effectiveTextScale(context);
-    final size = _plainShelfCover * (1 + (textScale - 1) * 0.12);
+    // A computer's covers match its Home shelves.
+    final cover = isDesktopPlatform
+        ? _homeDesktopShelfCoverSize
+        : _plainShelfCover;
+    final size = cover * (1 + (textScale - 1) * 0.12);
     // A landscape phone is short: one shelf must not fill the screen.
     final heightCap = MediaQuery.heightOf(context) * 0.24;
     return size < heightCap ? size : heightCap;
@@ -76,9 +80,9 @@ extension _HomeTabExploreUI on _HomeTabState {
         Padding(
           padding: plain
               ? EdgeInsets.fromLTRB(
-                  16,
+                  16 + inset,
                   first ? 16 : _plainSectionGap,
-                  16,
+                  16 + inset,
                   _plainHeadingGap,
                 )
               : EdgeInsets.fromLTRB(16 + inset, 20, 16 + inset, 12),
@@ -100,7 +104,9 @@ extension _HomeTabExploreUI on _HomeTabState {
               scrollDirection: Axis.horizontal,
               itemExtent: _feedCardExtent(context),
               padding: EdgeInsets.symmetric(
-                horizontal: plain ? 16 - _plainShelfGap / 2 : 12 + inset,
+                horizontal: plain
+                    ? 16 - _plainShelfGap / 2 + inset
+                    : 12 + inset,
               ),
               itemCount: section.items.length,
               itemBuilder: (context, index) {
@@ -140,9 +146,9 @@ extension _HomeTabExploreUI on _HomeTabState {
         Padding(
           padding: plain
               ? EdgeInsets.fromLTRB(
-                  16,
+                  16 + inset,
                   first ? 16 : _plainSectionGap,
-                  16,
+                  16 + inset,
                   _plainHeadingGap,
                 )
               : EdgeInsets.fromLTRB(16 + inset, 20, 16 + inset, 12),
@@ -155,7 +161,7 @@ extension _HomeTabExploreUI on _HomeTabState {
             itemExtent: cardSize,
             physics: const NeverScrollableScrollPhysics(),
             padding: EdgeInsets.symmetric(
-              horizontal: plain ? 16 - _plainShelfGap / 2 : 12 + inset,
+              horizontal: plain ? 16 - _plainShelfGap / 2 + inset : 12 + inset,
             ),
             itemCount: 6,
             itemBuilder: (context, index) => SizedBox(
@@ -231,8 +237,9 @@ extension _HomeTabExploreUI on _HomeTabState {
     ColorScheme colorScheme,
   ) {
     final isArtist = item.type == 'artist';
-    final isTablet = _usesTabletSizes(context);
     final plain = _plainSearchRows(context);
+    // Material captions keep the phone's sizes, as Home's shelves do.
+    final isTablet = _usesTabletSizes(context) && !plain;
     final cardSize = _feedCardExtent(context);
     final coverSize = _feedCoverSize(context);
     final iconSize = cardSize * 0.3;

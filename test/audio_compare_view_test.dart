@@ -15,8 +15,10 @@ import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/audio_analysis_widget.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/mornye_chrome.dart'
     show MornyeGlassPanel, MornyeSegmentedControl;
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -318,6 +320,59 @@ void main() {
       expect(find.text('Retry'), findsNothing);
     });
 
+    testWidgets('$style: the result steps in for the progress', (tester) async {
+      final result = _result();
+      addTearDown(result.dispose);
+      var stage = AudioCompareStage.preparing as AudioCompareStage?;
+      late StateSetter update;
+      await tester.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (context, setState) {
+              update = setState;
+              return AudioCompareView(
+                stage: stage,
+                result: stage == null ? result : null,
+              );
+            },
+          ),
+          mornye: mornye,
+        ),
+      );
+      double bar() => tester
+          .widget<AppProgressIndicator>(find.byType(AppProgressIndicator))
+          .value!;
+      update(() => stage = AudioCompareStage.aligning);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      // The Material bar fills on toward the next stage; Mornye's jumps.
+      if (mornye) {
+        expect(bar(), 0.4);
+      } else {
+        expect(bar(), inExclusiveRange(0.2, 0.4));
+      }
+      // The spinner turns for as long as the work runs.
+      await tester.pump(const Duration(seconds: 1));
+      expect(bar(), 0.4);
+
+      update(() => stage = null);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      final swap = find.byWidgetPredicate(
+        (widget) => widget is StepSwap && widget.value == 'result',
+      );
+      final motion = StepSwap.debugMotionOf(tester.renderObject(swap));
+      if (mornye) {
+        expect(motion, isNull);
+      } else {
+        expect(motion, hasLength(2));
+      }
+      await tester.pumpAndSettle();
+      expect(StepSwap.debugMotionOf(tester.renderObject(swap)), isNull);
+      expect(find.byType(AppProgressIndicator), findsNothing);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('$style: a picker failure uses the app message', (
       tester,
     ) async {
@@ -355,6 +410,28 @@ void main() {
       }
     });
   }
+
+  testWidgets('Material fades Play from Here in on the first pick', (
+    tester,
+  ) async {
+    final result = _result();
+    addTearDown(result.dispose);
+    await tester.pumpWidget(
+      _host(AudioCompareView(result: result, onSeek: (_) {}), mornye: false),
+    );
+    final swap = find.byWidgetPredicate(
+      (widget) => widget is StepSwap && widget.value is bool,
+    );
+    expect(tester.widget<StepSwap>(swap).value, isFalse);
+    expect(find.byKey(const ValueKey('audio-compare-seek')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('audio-compare-timeline')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(StepSwap.debugMotionOf(tester.renderObject(swap)), hasLength(2));
+    await tester.pumpAndSettle();
+    expect(StepSwap.debugMotionOf(tester.renderObject(swap)), isNull);
+    expect(find.byKey(const ValueKey('audio-compare-seek')), findsOneWidget);
+  });
 
   testWidgets('the residual spectrogram has no save button', (tester) async {
     final result = _result();
