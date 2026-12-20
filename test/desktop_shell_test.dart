@@ -1168,6 +1168,31 @@ void main() {
       expect(canDismissDesktopPlayerLayer(1000), isTrue);
     });
 
+    testWidgets('Mornye starts the side inspector under the title bar at '
+        'every Interface size', (tester) async {
+      debugDesktopTitleBarInContentOverride = true;
+      addTearDown(() => desktopInspectorPanel.value = null);
+      // 1250 dp at 0.8, so the panel sits beside the content.
+      await pumpShell(tester, mornye: true, width: 1000, interfaceSize: 0.8);
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      await tester.pumpAndSettle();
+      final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
+      expect(lyrics, findsOneWidget);
+      // The traffic lights keep their size, so the row is taller in dp.
+      expect(
+        find.descendant(
+          of: lyrics,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Padding &&
+                w.padding == EdgeInsets.only(top: desktopTitleBarHeight / 0.8),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
     for (final size in [0.8, 1.0]) {
       testWidgets('the collapsed rail leaves the window controls their room '
           'at Interface size $size', (tester) async {
