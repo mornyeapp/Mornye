@@ -33,8 +33,10 @@ void main() {
                 ),
                 DesktopInspectorTransition(
                   panel: panel,
-                  builder: (context, panel) =>
-                      const SizedBox(width: desktopInspectorWidth),
+                  builder: (context, panel) => const SizedBox(
+                    key: ValueKey('pane'),
+                    width: desktopInspectorWidth,
+                  ),
                 ),
               ],
             );
@@ -44,18 +46,22 @@ void main() {
     );
     expect(contentWidths.last, 1000);
 
-    // The Material open spring overshoots; the content must not narrow
-    // past its final width on the way, or its breakpoints flip twice.
+    // The Material open spring overshoots; the pane must not slide past
+    // its slot on the way, and the content lays out once at its final
+    // width, or its breakpoints flip twice.
     rebuild(() => panel = DesktopInspectorPanel.lyrics);
     contentWidths.clear();
+    final paneLefts = <double>[];
     for (var i = 0; i < 60; i++) {
       await tester.pump(const Duration(milliseconds: 16));
+      paneLefts.add(tester.getTopLeft(find.byKey(const ValueKey('pane'))).dx);
     }
     const settled = 1000 - desktopInspectorWidth;
-    expect(contentWidths.last, settled);
-    expect(contentWidths.where((width) => width < settled), isEmpty);
-    // The first opening animates too: the content narrows over frames.
-    expect(contentWidths.where((width) => width > settled), isNotEmpty);
+    expect(contentWidths.toSet(), {settled});
+    expect(paneLefts.last, settled);
+    expect(paneLefts.where((left) => left < settled), isEmpty);
+    // The first opening animates too: the pane slides in over frames.
+    expect(paneLefts.where((left) => left > settled), isNotEmpty);
   });
 
   for (final mornye in [false, true]) {
@@ -86,8 +92,10 @@ void main() {
                   ),
                   DesktopInspectorTransition(
                     panel: panel,
-                    builder: (context, panel) =>
-                        const SizedBox(width: desktopInspectorWidth),
+                    builder: (context, panel) => const SizedBox(
+                      key: ValueKey('pane'),
+                      width: desktopInspectorWidth,
+                    ),
                   ),
                 ],
               );
@@ -96,31 +104,40 @@ void main() {
         ),
       );
 
-      /// The largest change of the content width between two frames.
+      // Mornye's pane pushes the content aside; Material's slides into a
+      // slot the content gave up at once.
+      double position() => mornye
+          ? contentWidths.last
+          : tester.getTopLeft(find.byKey(const ValueKey('pane'))).dx;
+
+      /// The largest change of the pane's position between two frames.
       Future<double> largestStep(int frames) async {
         var largest = 0.0;
         for (var i = 0; i < frames; i++) {
-          final before = contentWidths.last;
+          final before = position();
           await tester.pump(const Duration(milliseconds: 16));
-          largest = math.max(largest, (contentWidths.last - before).abs());
+          largest = math.max(largest, (position() - before).abs());
         }
         return largest;
       }
 
+      const settled = 1000 - desktopInspectorWidth;
       rebuild(() => panel = DesktopInspectorPanel.lyrics);
       await tester.pump();
       await largestStep(5);
-      final opening = contentWidths.last;
-      expect(opening, inExclusiveRange(1000 - desktopInspectorWidth, 1000));
+      expect(position(), inExclusiveRange(settled, 1000));
 
       // Closing mid-open, then opening mid-close: no frame jumps.
       rebuild(() => panel = null);
       expect(await largestStep(4), lessThan(desktopInspectorWidth / 5));
       rebuild(() => panel = DesktopInspectorPanel.lyrics);
       expect(await largestStep(4), lessThan(desktopInspectorWidth / 5));
+      // Material's content kept its width through both turns.
+      if (!mornye) expect(contentWidths.last, settled);
 
       await tester.pumpAndSettle();
-      expect(contentWidths.last, 1000 - desktopInspectorWidth);
+      expect(contentWidths.last, settled);
+      expect(position(), settled);
     });
   }
 
