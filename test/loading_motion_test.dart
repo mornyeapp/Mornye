@@ -209,6 +209,85 @@ void main() {
     });
   });
 
+  group('fadeLoadedState', () {
+    Widget states({required bool loading, required bool empty}) => _app(
+      Builder(
+        builder: (context) => CustomScrollView(
+          slivers: fadeLoadedState(
+            context,
+            loading: loading,
+            key: const ValueKey('state'),
+            [
+              if (loading)
+                const SliverToBoxAdapter(child: Text('spinner'))
+              else if (empty)
+                const SliverToBoxAdapter(child: Text('empty'))
+              else
+                const SliverToBoxAdapter(child: Text('rows')),
+            ],
+          ),
+        ),
+      ),
+    );
+    double opacityOf(WidgetTester tester, String text) => tester
+        .widget<SliverFadeTransition>(
+          find
+              .ancestor(
+                of: find.text(text),
+                matching: find.byType(SliverFadeTransition),
+              )
+              .first,
+        )
+        .opacity
+        .value;
+
+    testWidgets('a Material page fades its loaded, failed or empty state in '
+        'as one', (tester) async {
+      await tester.pumpWidget(states(loading: true, empty: false));
+      await tester.pumpWidget(states(loading: false, empty: true));
+      expect(opacityOf(tester, 'empty'), inExclusiveRange(0, 1));
+      // The spinner stays beneath until the state is solid.
+      expect(find.text('spinner'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(opacityOf(tester, 'empty'), 1);
+      expect(find.text('spinner'), findsNothing);
+    });
+
+    for (final (look, mornye, tv) in [
+      ('Mornye', true, false),
+      ('a TV', false, true),
+    ]) {
+      testWidgets('$look keeps the slivers as they are', (tester) async {
+        debugAndroidTvOverride = tv;
+        addTearDown(() => debugAndroidTvOverride = null);
+        Widget app(bool loading) => MaterialApp(
+          theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => CustomScrollView(
+                slivers: fadeLoadedState(
+                  context,
+                  loading: loading,
+                  key: const ValueKey('state'),
+                  [
+                    SliverToBoxAdapter(
+                      child: Text(loading ? 'spinner' : 'rows'),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpWidget(app(true));
+        await tester.pumpWidget(app(false));
+        expect(find.byType(LoadedSliverFadeIn), findsNothing);
+        expect(find.byType(SliverFadeTransition), findsNothing);
+        expect(find.text('rows'), findsOneWidget);
+      });
+    }
+  });
+
   group('StaggeredListItem', () {
     Iterable<double> itemOpacities(WidgetTester tester) => tester
         .widgetList<Opacity>(

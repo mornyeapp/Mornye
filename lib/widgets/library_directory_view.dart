@@ -53,6 +53,7 @@ import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/library_selection_playback_actions.dart';
 import 'package:mornye/widgets/network_offline_actions.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/local_library_artwork_builder.dart';
 import 'package:mornye/widgets/playlist_picker_sheet.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -552,7 +553,12 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         else if (widget.showHeader)
           AppSliverHeader.page(title: title),
         AppRefreshIndicator.sliver(),
-        ...body,
+        ...fadeLoadedState(
+          context,
+          body,
+          loading: index == null && !indexValue.hasError,
+          key: const ValueKey('library-folders-state'),
+        ),
         // Same reserve as the Library list, so the last rows can scroll
         // clear of the selection bar; desktop pages scroll under the
         // floating player.
@@ -817,77 +823,85 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
         sectionTitle(context.l10n.searchSongs)
       else if (folder.folders.isNotEmpty && folder.tracks.isNotEmpty)
         SliverToBoxAdapter(child: SizedBox(height: tokens.gapMd)),
-      if (songsValue == null)
-        const SliverToBoxAdapter(child: SizedBox.shrink())
-      else if (!songsValue.hasValue && songsValue.hasError && fileList)
-        SliverToBoxAdapter(
-          child: _QuietNote(
-            title: context.l10n.libraryFolderSongsLoadFailed,
-            actionLabel: context.l10n.dialogRetry,
-            onAction: () =>
-                ref.invalidate(libraryDirectoryTracksProvider(folder.key)),
-          ),
-        )
-      else if (!songsValue.hasValue && songsValue.hasError)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.symmetric(horizontal: gutter),
-            child: materialPhoneLayout(context)
-                ? ErrorCard(
-                    inline: true,
-                    error: context.l10n.libraryFolderSongsLoadFailed,
-                    colorScheme: colorScheme,
-                    onRetry: () => ref.invalidate(
-                      libraryDirectoryTracksProvider(folder.key),
-                    ),
-                  )
-                : Column(
-                    children: [
-                      Text(
-                        context.l10n.libraryFolderSongsLoadFailed,
-                        textAlign: TextAlign.center,
-                        style: textTheme.bodyMedium?.copyWith(
-                          color: colorScheme.onSurfaceVariant,
-                        ),
-                      ),
-                      SizedBox(height: tokens.gapSm),
-                      ExpressiveButton(
-                        text: true,
-                        icon: const Icon(Icons.refresh),
-                        onPressed: () => ref.invalidate(
+      ...fadeLoadedState(
+        context,
+        loading:
+            songsValue != null && !songsValue.hasValue && !songsValue.hasError,
+        key: const ValueKey('library-folder-songs-state'),
+        [
+          if (songsValue == null)
+            const SliverToBoxAdapter(child: SizedBox.shrink())
+          else if (!songsValue.hasValue && songsValue.hasError && fileList)
+            SliverToBoxAdapter(
+              child: _QuietNote(
+                title: context.l10n.libraryFolderSongsLoadFailed,
+                actionLabel: context.l10n.dialogRetry,
+                onAction: () =>
+                    ref.invalidate(libraryDirectoryTracksProvider(folder.key)),
+              ),
+            )
+          else if (!songsValue.hasValue && songsValue.hasError)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.symmetric(horizontal: gutter),
+                child: materialPhoneLayout(context)
+                    ? ErrorCard(
+                        inline: true,
+                        error: context.l10n.libraryFolderSongsLoadFailed,
+                        colorScheme: colorScheme,
+                        onRetry: () => ref.invalidate(
                           libraryDirectoryTracksProvider(folder.key),
                         ),
-                        child: Text(context.l10n.dialogRetry),
+                      )
+                    : Column(
+                        children: [
+                          Text(
+                            context.l10n.libraryFolderSongsLoadFailed,
+                            textAlign: TextAlign.center,
+                            style: textTheme.bodyMedium?.copyWith(
+                              color: colorScheme.onSurfaceVariant,
+                            ),
+                          ),
+                          SizedBox(height: tokens.gapSm),
+                          ExpressiveButton(
+                            text: true,
+                            icon: const Icon(Icons.refresh),
+                            onPressed: () => ref.invalidate(
+                              libraryDirectoryTracksProvider(folder.key),
+                            ),
+                            child: Text(context.l10n.dialogRetry),
+                          ),
+                        ],
                       ),
-                    ],
+              ),
+            )
+          else if (!songsValue.hasValue)
+            SliverToBoxAdapter(
+              child: TrackListSkeleton(
+                itemCount: min(folder.tracks.length, 8),
+                underHeader: false,
+              ),
+            )
+          else if (isDesktopPlatform)
+            _songTable(context, items, numbered: fileList)
+          else
+            SliverPadding(
+              padding: EdgeInsets.symmetric(horizontal: inset),
+              sliver: SliverList.builder(
+                itemCount: items.length,
+                itemBuilder: (context, index) => TrackCardSegment.at(
+                  key: ValueKey(items[index].id),
+                  index: index,
+                  count: items.length,
+                  child: slideSelectRow(
+                    items[index].id,
+                    _songRow(context, items, items[index]),
                   ),
-          ),
-        )
-      else if (!songsValue.hasValue)
-        SliverToBoxAdapter(
-          child: TrackListSkeleton(
-            itemCount: min(folder.tracks.length, 8),
-            underHeader: false,
-          ),
-        )
-      else if (isDesktopPlatform)
-        _songTable(context, items, numbered: fileList)
-      else
-        SliverPadding(
-          padding: EdgeInsets.symmetric(horizontal: inset),
-          sliver: SliverList.builder(
-            itemCount: items.length,
-            itemBuilder: (context, index) => TrackCardSegment.at(
-              key: ValueKey(items[index].id),
-              index: index,
-              count: items.length,
-              child: slideSelectRow(
-                items[index].id,
-                _songRow(context, items, items[index]),
+                ),
               ),
             ),
-          ),
-        ),
+        ],
+      ),
     ];
   }
 

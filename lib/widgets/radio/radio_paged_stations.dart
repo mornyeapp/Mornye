@@ -3,8 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// The directory stations matching [query] as a sliver, a page of
 /// [RadioStationQuery.limit] at a time: the next page loads as the list
@@ -51,6 +54,16 @@ class _RadioPagedStationsState extends ConsumerState<RadioPagedStations> {
 
   @override
   Widget build(BuildContext context) {
+    if (!materialRefreshedLayout(context)) return _content(context);
+    // Material fades the first page in over its skeleton, as pages do.
+    final first = ref.watch(radioSearchProvider(_page(0)));
+    return LoadedSliverFadeIn(
+      loading: !first.hasValue && !(first.hasError && !first.isLoading),
+      sliver: _content(context),
+    );
+  }
+
+  Widget _content(BuildContext context) {
     final stations = <RadioStation>[];
     final ids = <String>{};
     var end = false;

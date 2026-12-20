@@ -22,6 +22,7 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart'
     show networkDesktopInset;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/settings_group.dart';
 
 /// Picks a folder on a saved network storage server for audiobooks: first
@@ -203,7 +204,12 @@ class _AudiobookNetworkFolderScreenState
               WideListSliverPadding(
                 sliver: SliverMainAxisGroup(
                   slivers: connection == null
-                      ? _connectionSlivers(context)
+                      ? fadeLoadedState(
+                          context,
+                          _connectionSlivers(context),
+                          loading: _connections == null,
+                          key: const ValueKey('audiobook-connections-state'),
+                        )
                       : _folderSlivers(context, connection),
                 ),
               ),
@@ -394,78 +400,85 @@ class _AudiobookNetworkFolderScreenState
           ),
         ),
       ),
-      if (folders == null)
-        const SliverToBoxAdapter(child: _RowsSkeleton())
-      else if (_failed && materialRefreshedLayout(context))
-        // The refreshed look says why, such as a refused sign-in, with Retry.
-        SliverToBoxAdapter(
-          child: EmptyState(
-            icon: Icons.cloud_off_outlined,
-            title: context.l10n.audiobookNetworkLoadFailed,
-            message: _listError == null
-                ? null
-                : networkStorageErrorMessage(
-                    context,
-                    _listError!,
-                    protocol: _connection?.protocol,
+      ...fadeLoadedState(
+        context,
+        loading: folders == null,
+        key: const ValueKey('audiobook-folders-state'),
+        [
+          if (folders == null)
+            const SliverToBoxAdapter(child: _RowsSkeleton())
+          else if (_failed && materialRefreshedLayout(context))
+            // The refreshed look says why, such as a refused sign-in, with Retry.
+            SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.cloud_off_outlined,
+                title: context.l10n.audiobookNetworkLoadFailed,
+                message: _listError == null
+                    ? null
+                    : networkStorageErrorMessage(
+                        context,
+                        _listError!,
+                        protocol: _connection?.protocol,
+                      ),
+                action: ExpressiveButton(
+                  tonal: true,
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _list,
+                  child: Text(context.l10n.dialogRetry),
+                ),
+              ),
+            )
+          else if (_failed)
+            SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.error_outline,
+                title: context.l10n.audiobookNetworkLoadFailed,
+                action: ExpressiveButton(
+                  text: true,
+                  icon: const Icon(Icons.refresh),
+                  onPressed: _list,
+                  child: Text(context.l10n.dialogRetry),
+                ),
+              ),
+            )
+          else if (folders.isEmpty && materialRefreshedLayout(context))
+            SliverToBoxAdapter(
+              child: EmptyState(
+                icon: Icons.folder_open_outlined,
+                title: context.l10n.audiobookNetworkNoFolders,
+              ),
+            )
+          else if (folders.isEmpty)
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.all(tokens.gapXl),
+                child: Text(
+                  context.l10n.audiobookNetworkNoFolders,
+                  textAlign: TextAlign.center,
+                  style: textTheme.bodyMedium?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
                   ),
-            action: ExpressiveButton(
-              tonal: true,
-              icon: const Icon(Icons.refresh),
-              onPressed: _list,
-              child: Text(context.l10n.dialogRetry),
-            ),
-          ),
-        )
-      else if (_failed)
-        SliverToBoxAdapter(
-          child: EmptyState(
-            icon: Icons.error_outline,
-            title: context.l10n.audiobookNetworkLoadFailed,
-            action: ExpressiveButton(
-              text: true,
-              icon: const Icon(Icons.refresh),
-              onPressed: _list,
-              child: Text(context.l10n.dialogRetry),
-            ),
-          ),
-        )
-      else if (folders.isEmpty && materialRefreshedLayout(context))
-        SliverToBoxAdapter(
-          child: EmptyState(
-            icon: Icons.folder_open_outlined,
-            title: context.l10n.audiobookNetworkNoFolders,
-          ),
-        )
-      else if (folders.isEmpty)
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.all(tokens.gapXl),
-            child: Text(
-              context.l10n.audiobookNetworkNoFolders,
-              textAlign: TextAlign.center,
-              style: textTheme.bodyMedium?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
+                ),
+              ),
+            )
+          else
+            SliverToBoxAdapter(
+              child: SettingsGroup(
+                children: [
+                  for (final (index, folder) in folders.indexed)
+                    SettingsItem(
+                      key: ValueKey('audiobook-network-folder:${folder.path}'),
+                      icon: Icons.folder_outlined,
+                      title: folder.name,
+                      trailing: const AppIcon.adaptive(Icons.chevron_right),
+                      showDivider: index < folders.length - 1,
+                      onTap: () => _enter(folder),
+                    ),
+                ],
               ),
             ),
-          ),
-        )
-      else
-        SliverToBoxAdapter(
-          child: SettingsGroup(
-            children: [
-              for (final (index, folder) in folders.indexed)
-                SettingsItem(
-                  key: ValueKey('audiobook-network-folder:${folder.path}'),
-                  icon: Icons.folder_outlined,
-                  title: folder.name,
-                  trailing: const AppIcon.adaptive(Icons.chevron_right),
-                  showDivider: index < folders.length - 1,
-                  onTap: () => _enter(folder),
-                ),
-            ],
-          ),
-        ),
+        ],
+      ),
     ];
   }
 }

@@ -28,6 +28,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
@@ -137,6 +138,16 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
 
   @override
   Widget build(BuildContext context) {
+    final page = _showPage(context);
+    // Material dissolves the loaded page over its placeholder, as an album
+    // page does.
+    return materialRefreshedLayout(context) &&
+            !MediaQuery.disableAnimationsOf(context)
+        ? SkeletonCrossfade(child: page)
+        : page;
+  }
+
+  Widget _showPage(BuildContext context) {
     final (isLoaded, followed) = ref.watch(
       podcastsProvider.select((state) => (state.isLoaded, _followed(state))),
     );
@@ -222,6 +233,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
   /// While the followed shows or the feed load: the page header and rows
   /// shaped like the episodes to come.
   Widget _placeholderPage(BuildContext context) => Scaffold(
+    key: const ValueKey('show-placeholder'),
     body: CustomScrollView(
       physics: const NeverScrollableScrollPhysics(),
       slivers: [
@@ -238,6 +250,7 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
     Object? error,
     VoidCallback onRetry,
   ) => Scaffold(
+    key: const ValueKey('show-error'),
     body: CustomScrollView(
       slivers: [
         AppSliverHeader.page(title: ''),
@@ -311,7 +324,12 @@ class _PodcastShowScreenState extends ConsumerState<PodcastShowScreen>
                 underSheetEdge: !context.isMornye && !isDesktopPlatform,
               ),
             ),
-          ..._episodes(context, show, followed, listed),
+          ...fadeLoadedState(
+            context,
+            _episodes(context, show, followed, listed),
+            loading: !listed.hasValue && !listed.hasError,
+            key: const ValueKey('podcast-episodes-state'),
+          ),
           if (isDesktopPlatform)
             const SliverToBoxAdapter(
               child: SizedBox(height: desktopDetailBottomInset),

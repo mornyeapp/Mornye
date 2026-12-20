@@ -8,6 +8,24 @@ import 'package:mornye/widgets/settings_group.dart'
 /// skeleton already shows the content: one frame at 60 Hz.
 const loadedFadeFirstFrame = Duration(milliseconds: 16);
 
+/// A page's loading, failed, empty or loaded [slivers], which a Material
+/// page fades in as one when [loading] ends, as the pages around it do;
+/// elsewhere [slivers] as they are. [key] keeps the fade's place.
+List<Widget> fadeLoadedState(
+  BuildContext context,
+  List<Widget> slivers, {
+  required bool loading,
+  required Key key,
+}) => materialRefreshedLayout(context)
+    ? [
+        LoadedSliverFadeIn(
+          key: key,
+          loading: loading,
+          sliver: SliverMainAxisGroup(slivers: slivers),
+        ),
+      ]
+    : slivers;
+
 /// Fades loaded content in once, when it replaces its skeleton.
 ///
 /// Keep one instance, under a stable key, where the skeleton and the loaded

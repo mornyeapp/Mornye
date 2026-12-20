@@ -26,6 +26,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/browse_widgets.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
     show PodcastEpisodeGridCell;
@@ -349,30 +350,37 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     }
     final results = ref.watch(podcastSearchProvider(_query));
     final found = results.value;
+    // Material fades the results in over their skeleton, as Search does.
+    List<Widget> fade(Widget sliver) => fadeLoadedState(
+      context,
+      [sliver],
+      loading: found == null && !results.hasError,
+      key: const ValueKey('podcast-search-state'),
+    );
     if (found == null) {
       if (results.hasError) {
-        return [
+        return fade(
           SliverToBoxAdapter(
             child: PodcastDirectoryErrorState(
               error: results.error,
               onRetry: () => ref.invalidate(podcastSearchProvider(_query)),
             ),
           ),
-        ];
+        );
       }
-      return [podcastListSkeletonSliver(context, count: 6)];
+      return fade(podcastListSkeletonSliver(context, count: 6));
     }
     if (found.isEmpty) {
-      return [
+      return fade(
         SliverToBoxAdapter(
           child: PodcastEmptyNote(
             icon: Icons.search_off,
             title: l10n.podcastSearchNoResults(_query),
           ),
         ),
-      ];
+      );
     }
-    return [PodcastShowSliver(results: found)];
+    return fade(PodcastShowSliver(results: found));
   }
 
   List<Widget> _homeSlivers(BuildContext context, double inset) {
