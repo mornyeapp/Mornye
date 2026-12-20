@@ -332,7 +332,7 @@ M3EMenuTheme? appMenuPopupTheme(BuildContext context, [M3EMenuTheme? fitted]) {
 }
 
 /// The popup draws no scrollbar of its own, so a computer's stays shown
-/// while a menu is longer than its box, held inside the menu's card.
+/// while a menu is longer than its box: a thin one inside the menu's card.
 Widget menuScrollbar(
   BuildContext context,
   Widget popup, {
@@ -346,8 +346,17 @@ Widget menuScrollbar(
   return ScrollbarTheme(
     data: ScrollbarTheme.of(context).copyWith(
       thumbVisibility: const WidgetStatePropertyAll(true),
+      // Thinner than a page's, clear of a row's label and highlight.
+      thickness: WidgetStateProperty.resolveWith(
+        (states) =>
+            states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.dragged)
+            ? 8
+            : 6,
+      ),
       crossAxisMargin: shadow + 3,
-      mainAxisMargin: shadow + 8,
+      // Along the card's straight edge, between its corners.
+      mainAxisMargin: shadow + metrics.containerRadius,
     ),
     child: popup,
   );

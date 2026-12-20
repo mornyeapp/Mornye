@@ -142,14 +142,17 @@ void main() {
     );
     final theme = ScrollbarTheme.of(tester.element(bar));
     expect(theme.thumbVisibility?.resolve({}), isTrue);
-    // Inside the card: past the shadow room the popup pads its list by.
-    final shadow =
-        M3ETheme.of(
-          tester.element(popup),
-        ).menuTheme.metricsFor(M3EMenuVariant.vertical).elevation *
-        2;
+    // Inside the card: past the shadow room the popup pads its list by,
+    // and between the card's corners.
+    final metrics = M3ETheme.of(
+      tester.element(popup),
+    ).menuTheme.metricsFor(M3EMenuVariant.vertical);
+    final shadow = metrics.elevation * 2;
     expect(theme.crossAxisMargin, greaterThan(shadow));
-    expect(theme.mainAxisMargin, greaterThan(shadow));
+    expect(theme.mainAxisMargin, shadow + metrics.containerRadius);
+    // Thinner than a page's, a little wider under the pointer.
+    expect(theme.thickness?.resolve({}), 6);
+    expect(theme.thickness?.resolve({WidgetState.hovered}), 8);
     debugDefaultTargetPlatformOverride = null;
     expect(tester.takeException(), isNull);
   });
