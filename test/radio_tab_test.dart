@@ -633,4 +633,83 @@ void main() {
     expect(find.text('show 0'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('a narrow Material computer pane sets the tools under the '
+      'pills', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    const add = Key('add');
+    Widget page(String name) => _page(
+      name,
+      search: const TextField(),
+      buttons: [
+        IconButton(
+          key: name == 'station' ? add : null,
+          tooltip: 'Add',
+          icon: const Icon(Icons.add),
+          onPressed: () {},
+        ),
+      ],
+    );
+    await _pump(
+      tester,
+      mornye: false,
+      pages: [page('station'), page('show'), page('book')],
+    );
+    final pills = find.byType(RadioTabPills);
+    // A wide pane keeps one row.
+    tester.view.physicalSize = const Size(1200, 900);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.byKey(add)).dy,
+      moreOrLessEquals(tester.getCenter(pills).dy, epsilon: 1),
+    );
+    // An 800 x 600 window at Interface size 1.3 and the pane beside a rail
+    // at 1.0 or a little more: too narrow for the pills and the tools in
+    // one row.
+    for (final width in [519.0, 615.0]) {
+      tester.view.physicalSize = Size(width, 600);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final pillsAt = tester.getRect(pills);
+      final addAt = tester.getRect(find.byKey(add));
+      final searchAt = tester.getRect(find.byType(TextField));
+      // The tools stand under the pills, never over one.
+      expect(searchAt.top, greaterThanOrEqualTo(pillsAt.bottom));
+      expect(addAt.top, greaterThanOrEqualTo(pillsAt.bottom));
+      // The search starts under the first pill's edge.
+      expect(
+        searchAt.left,
+        tester.getTopLeft(find.byKey(const ValueKey('radio-page-pill-0'))).dx +
+            4,
+      );
+      expect(addAt.right, lessThanOrEqualTo(width));
+    }
+    // At 615 every pill shows whole (the test font's labels are wide).
+    expect(tester.getRect(pills).right, lessThanOrEqualTo(615));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a pill row too narrow for every pill scrolls the chosen one '
+      'into view', (tester) async {
+    await _pump(tester, mornye: false);
+    // A narrow phone at the largest Interface size.
+    tester.view.physicalSize = const Size(277, 600);
+    await tester.pumpAndSettle();
+    final last = find.byKey(const ValueKey('radio-page-pill-2'));
+    expect(tester.getRect(last).right, greaterThan(277));
+    radioTabPage.value = RadioTabPage.audiobooks;
+    await tester.pumpAndSettle();
+    expect(find.text('book 0'), findsOneWidget);
+    expect(tester.getRect(last).right, lessThanOrEqualTo(277));
+    // Back to the first page brings its pill back.
+    radioTabPage.value = RadioTabPage.stations;
+    await tester.pumpAndSettle();
+    expect(find.text('station 0'), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('radio-page-pill-0'))).left,
+      greaterThanOrEqualTo(0),
+    );
+    expect(tester.takeException(), isNull);
+  });
 }
