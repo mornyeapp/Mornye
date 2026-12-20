@@ -81,6 +81,7 @@ class DesktopNowPlaying extends ConsumerStatefulWidget {
   static void debugResetRestingPanel() {
     _restingPanel.value = DesktopInspectorPanel.upNext;
     _previousPanel = desktopInspectorPanel.value;
+    desktopShownPanel.value = null;
   }
 
   @override
@@ -99,6 +100,35 @@ void _bindRestingPanel() {
   _previousPanel = desktopInspectorPanel.value;
   if (_previousPanel case final panel?) _restingPanel.value = panel;
   desktopInspectorPanel.addListener(_followInspectorPanel);
+}
+
+/// The panel open Now Playing shows beside its player, chosen or rested on;
+/// null while it shows none.
+final desktopShownPanel = ValueNotifier<DesktopInspectorPanel?>(null);
+
+/// The panel on screen: open Now Playing's, otherwise the inspector's.
+DesktopInspectorPanel? desktopPanelOnScreen() => desktopNowPlayingOpen.value
+    ? desktopShownPanel.value
+    : desktopInspectorPanel.value;
+
+/// Shows or hides [panel] as its button does, against what is on screen.
+void toggleDesktopPanel(DesktopInspectorPanel panel) {
+  if (panel == DesktopInspectorPanel.lyrics && desktopNowPlayingOpen.value) {
+    _toggleLyrics(desktopShownPanel.value);
+  } else {
+    toggleDesktopInspector(panel);
+  }
+}
+
+/// Lyrics the page rests on hide as chosen ones do, leaving the stored
+/// choice alone.
+void _toggleLyrics(DesktopInspectorPanel? shown) {
+  if (shown == DesktopInspectorPanel.lyrics &&
+      desktopInspectorPanel.value == null) {
+    _restingPanel.value = DesktopInspectorPanel.upNext;
+  } else {
+    toggleDesktopInspector(DesktopInspectorPanel.lyrics);
+  }
 }
 
 void _followInspectorPanel() {
@@ -171,15 +201,20 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
       desktopInspectorPanel.value ??
       (_holdsBothPanes(window) ? _restingFor(context, mediaItem) : null);
 
-  /// Lyrics the page rests on hide as chosen ones do.
-  void _toggleLyrics(DesktopInspectorPanel? shown) {
-    if (shown == DesktopInspectorPanel.lyrics &&
-        desktopInspectorPanel.value == null) {
-      _restingPanel.value = DesktopInspectorPanel.upNext;
-    } else {
-      toggleDesktopInspector(DesktopInspectorPanel.lyrics);
-    }
+  /// Tells the shortcuts and the local player API which panel shows, after
+  /// the frame that lays it out.
+  void _publishShown(DesktopInspectorPanel? panel) {
+    _shownToPublish = panel;
+    if (_publishing || desktopShownPanel.value == panel) return;
+    _publishing = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _publishing = false;
+      if (mounted) desktopShownPanel.value = _shownToPublish;
+    });
   }
+
+  DesktopInspectorPanel? _shownToPublish;
+  bool _publishing = false;
 
   @override
   void initState() {
@@ -213,6 +248,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     _songMayHaveLyrics.dispose();
     _metadata.dispose();
     _seekPreview.dispose();
+    desktopShownPanel.value = null;
     super.dispose();
   }
 
@@ -497,6 +533,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
         // A Material window too small for both panes shows one at a time.
         final single = !mornye && !_holdsBothPanes(constraints.biggest);
         final panel = chosen ?? (single ? null : resting);
+        _publishShown(panel);
         // Opening follows the inspector's motion; closing matches its exit
         // (the same timed curve in Mornye, M3 accelerate in Material).
         final motion = panel != null || mornye
