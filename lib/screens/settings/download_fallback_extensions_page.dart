@@ -63,8 +63,8 @@ class _DownloadFallbackExtensionsPageState
     final wideInset = desktop ? 0.0 : wideListInset(context);
     final rowSide = desktop ? MornyeSettingsTheme.desktopColumnEdge : 16.0;
     final textSide = desktop ? rowSide + context.tokens.rowPaddingH : 16.0;
-    // A phone opens straight on the list, which the row leading here names.
-    final phone = materialPhoneLayout(context);
+    // Material opens straight on the list, which the row leading here names.
+    final phone = materialRefreshedLayout(context);
 
     return MornyeSettingsTheme(
       child: PopScope(

@@ -4056,6 +4056,22 @@
   "@downloadPartFallback": {
     "description": "Label of the group with Auto Fallback, Fallback Extensions and exporting failed downloads"
   },
+  "downloadTroubleshooting": "Troubleshooting",
+  "@downloadTroubleshooting": {
+    "description": "Label of the last group of the download network part: rarely needed fixes such as network compatibility, local network access and the link region"
+  },
+  "downloadNativeWorkerHint": "Turn on if downloads stop when you leave the app",
+  "@downloadNativeWorkerHint": {
+    "description": "One line under Native download worker in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadNetworkCompatibilityModeHint": "Turn on if downloads fail on a network that blocks or filters services",
+  "@downloadNetworkCompatibilityModeHint": {
+    "description": "One line under Network Compatibility Mode in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadAllowLocalNetworkHint": "Turn on to use a proxy or DNS server on your own network",
+  "@downloadAllowLocalNetworkHint": {
+    "description": "One line under Allow Local Network Access in the Troubleshooting group, saying when to turn it on"
+  },
   "downloadAutoConvertHint": "The original is replaced only after conversion succeeds",
   "@downloadAutoConvertHint": {
     "description": "One line under Auto-convert after download on a phone, where a drawing shows the conversion"
@@ -4175,6 +4191,46 @@
   "appSettingsUpdates": "Updates",
   "@appSettingsUpdates": {
     "description": "Section label over the app and extension update options on a phone"
+  },
+  "appearancePartLayout": "Layout and Home",
+  "@appearancePartLayout": {
+    "description": "Title of the Appearance part with Interface size, the status bar, the Library view and Home's sections"
+  },
+  "appearancePartLayoutHint": "Interface size {size}, the Library view and Home",
+  "@appearancePartLayoutHint": {
+    "description": "Line under the Layout and Home row of Appearance; size is the current Interface size",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "100%"
+      }
+    }
+  },
+  "appearancePartTextMotion": "Text and motion",
+  "@appearancePartTextMotion": {
+    "description": "Title of the Appearance part with the app's font, animations and blur"
+  },
+  "appearancePartTextMotionHint": "Font, animation speed {speed} and blur",
+  "@appearancePartTextMotionHint": {
+    "description": "Line under the Text and motion row of Appearance; speed is the current animation speed",
+    "placeholders": {
+      "speed": {
+        "type": "String",
+        "example": "100%"
+      }
+    }
+  },
+  "appearanceGroupFont": "Font",
+  "@appearanceGroupFont": {
+    "description": "Section label over the app font options"
+  },
+  "appearanceGroupMotion": "Motion",
+  "@appearanceGroupMotion": {
+    "description": "Section label over the animation options"
+  },
+  "appearanceGroupEffects": "Effects",
+  "@appearanceGroupEffects": {
+    "description": "Section label over the blur option"
   },
   "appearanceInterfaceSizeDescription": "Makes everything in the app smaller or larger. Smaller sizes also make buttons smaller to tap.",
   "@appearanceInterfaceSizeDescription": {
@@ -14382,6 +14438,10 @@
   "lyricsSettingsDownloadsHint": "Lyrics saved with songs, and where they come from",
   "@lyricsSettingsDownloadsHint": {
     "description": "Lyrics settings on a phone: one line under Downloads saying what is inside"
+  },
+  "lyricsSectionFromProviders": "Lyrics from each provider",
+  "@lyricsSectionFromProviders": {
+    "description": "Lyrics settings, Downloads part: section label above the options that each lyrics provider offers (translation, romanization, word sync, language)"
   },
   "lyricsEmbedNeedsMetadata": "Turn on {setting} in {page} settings first",
   "@lyricsEmbedNeedsMetadata": {

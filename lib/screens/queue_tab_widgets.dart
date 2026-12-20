@@ -214,37 +214,58 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
     final animation = _controller.animation!;
     // Wider screens have room for each page's count; a phone keeps none.
     final counts = !materialPhoneLayout(context);
+    final pills = AnimatedBuilder(
+      animation: animation,
+      builder: (context, _) {
+        final children = [
+          for (final (index, (label, count)) in widget.tabs.indexed)
+            KeyedSubtree(
+              key: _pillKeys[index],
+              child: LibraryPill(
+                key: ValueKey('library-page-pill-$index'),
+                label: label,
+                count: counts ? count : null,
+                // 1 on the selected page, easing to 0 one page away.
+                selection: (1 - (animation.value - index).abs()).clamp(
+                  0.0,
+                  1.0,
+                ),
+                selected: _controller.index == index,
+                onTap: () => widget.onSelected(index),
+              ),
+            ),
+        ];
+        return AppChoiceChipGroup(
+          child: isDesktopPlatform
+              // A pill fills the width it is offered, so each is laid out
+              // unbounded, as in the scrolling row.
+              ? Wrap(
+                  children: [
+                    for (final child in children)
+                      UnconstrainedBox(child: child),
+                  ],
+                )
+              : Row(children: children),
+        );
+      },
+    );
+    // Pills carry 4dp of their gap on each side.
+    final padding = EdgeInsets.symmetric(horizontal: widget.pillInset - 4);
+    // A mouse cannot swipe a clipped row, so a computer wraps the pages
+    // onto view, as Search's filters do.
+    if (isDesktopPlatform) {
+      return Padding(
+        key: const ValueKey('library-page-pills'),
+        padding: padding,
+        child: pills,
+      );
+    }
     return SingleChildScrollView(
       key: const ValueKey('library-page-pills'),
       controller: _pillScroll,
       scrollDirection: Axis.horizontal,
-      // Pills carry 4dp of their gap on each side.
-      padding: EdgeInsets.symmetric(horizontal: widget.pillInset - 4),
-      child: AnimatedBuilder(
-        animation: animation,
-        builder: (context, _) => AppChoiceChipGroup(
-          child: Row(
-            children: [
-              for (final (index, (label, count)) in widget.tabs.indexed)
-                KeyedSubtree(
-                  key: _pillKeys[index],
-                  child: LibraryPill(
-                    key: ValueKey('library-page-pill-$index'),
-                    label: label,
-                    count: counts ? count : null,
-                    // 1 on the selected page, easing to 0 one page away.
-                    selection: (1 - (animation.value - index).abs()).clamp(
-                      0.0,
-                      1.0,
-                    ),
-                    selected: _controller.index == index,
-                    onTap: () => widget.onSelected(index),
-                  ),
-                ),
-            ],
-          ),
-        ),
-      ),
+      padding: padding,
+      child: pills,
     );
   }
 

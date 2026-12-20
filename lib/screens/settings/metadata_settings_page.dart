@@ -29,8 +29,8 @@ class MetadataSettingsPage extends ConsumerWidget {
         body: CustomScrollView(
           slivers: [
             AppSliverHeader.page(title: context.l10n.settingsMetadata),
-            // A phone leads with a drawing of the file's tags.
-            if (materialPhoneLayout(context))
+            // Material leads with a drawing of the file's tags at every size.
+            if (materialRefreshedLayout(context))
               ..._phoneSlivers(context, rows)
             else
               ..._allSlivers(context, rows),
@@ -42,7 +42,7 @@ class MetadataSettingsPage extends ConsumerWidget {
     );
   }
 
-  /// The page as a tablet, a computer and Mornye show it.
+  /// The page as Mornye and a television show it.
   List<Widget> _allSlivers(BuildContext context, _MetadataRows rows) {
     final embed = rows.settings.embedMetadata;
     return [
@@ -86,8 +86,8 @@ class MetadataSettingsPage extends ConsumerWidget {
     ),
   ];
 
-  /// A phone's page: everything hangs on Embed Metadata, so its tag card
-  /// comes first and the tag switches wait behind Advanced.
+  /// Material's page: everything hangs on Embed Metadata, so its tag card
+  /// comes first and the tag switches follow while tags are written.
   List<Widget> _phoneSlivers(BuildContext context, _MetadataRows rows) {
     final l10n = context.l10n;
     final settings = rows.settings;
@@ -95,29 +95,16 @@ class MetadataSettingsPage extends ConsumerWidget {
     final tags = _downloadTags(context);
     final first = '${l10n.trackArtist} A';
     final second = '${l10n.trackArtist} B';
+    final target = settingsSearchTargetOf(context);
+    final artistSearched =
+        target == l10n.optionsArtistTagMode ||
+        target == l10n.metadataSeparators;
     return [
       SliverToBoxAdapter(
         child: SettingsSectionHeader(title: l10n.sectionDownload),
       ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
-          // The tag switches mean nothing while no tags are written.
-          advanced: [
-            if (embed)
-              for (final tag in tags)
-                tag.key == tags.first.key
-                    // A search for the old Tags section lands on its first row.
-                    ? SettingsSearchTarget(
-                        key: ValueKey(tag.key),
-                        label: l10n.downloadMetadataTags,
-                        child: rows.downloadTag(tag),
-                      )
-                    : KeyedSubtree(
-                        key: ValueKey(tag.key),
-                        child: rows.downloadTag(tag),
-                      ),
-          ],
-          advancedLabels: [l10n.downloadMetadataTags],
           children: [
             SettingsPreviewRow(
               height: MetadataTagPreview.height,
@@ -155,12 +142,14 @@ class MetadataSettingsPage extends ConsumerWidget {
           ],
         ),
       ),
+      // One reveal for the whole group keeps its drawing first, so a wide
+      // page sets it beside the rows; a search for either row shows it.
       SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            SettingsReveal(
-              visible: embed,
-              child: SettingsPreviewRow(
+        child: SettingsReveal(
+          visible: embed || artistSearched,
+          child: SettingsRevealGroup(
+            children: [
+              SettingsPreviewRow(
                 height: ArtistTagPreview.height,
                 child: ArtistTagPreview(
                   first: first,
@@ -172,14 +161,41 @@ class MetadataSettingsPage extends ConsumerWidget {
                   ),
                 ),
               ),
-            ),
-            SettingsReveal(
-              visible: embed,
-              label: l10n.optionsArtistTagMode,
-              child: rows.artistTagMode(),
-            ),
-            SettingsReveal(visible: embed, child: rows.separators()),
-          ],
+              rows.artistTagMode(),
+              rows.separators(),
+            ],
+          ),
+        ),
+      ),
+      // The tag switches mean nothing while no tags are written.
+      SliverToBoxAdapter(
+        child: SettingsReveal(
+          visible: embed,
+          label: l10n.downloadMetadataTags,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsSectionHeader(title: l10n.downloadMetadataTags),
+              SettingsGroup(
+                connected: true,
+                children: [
+                  for (final tag in tags)
+                    tag.key == tags.first.key
+                        // A search for the Tags heading lands on its first row.
+                        ? SettingsSearchTarget(
+                            key: ValueKey(tag.key),
+                            label: l10n.downloadMetadataTags,
+                            child: rows.downloadTag(tag),
+                          )
+                        : KeyedSubtree(
+                            key: ValueKey(tag.key),
+                            child: rows.downloadTag(tag),
+                          ),
+                ],
+              ),
+            ],
+          ),
         ),
       ),
       ..._providerAndDuplicateSlivers(context, rows),

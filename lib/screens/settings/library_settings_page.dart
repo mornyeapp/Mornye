@@ -49,11 +49,11 @@ import 'package:mornye/widgets/queue_swipe.dart';
 
 part 'library_settings_page_widgets.dart';
 
-/// A part of the Local Library page that a phone shows as a page of its own.
+/// A part of the Local Library page that Material shows as a page of its own.
 enum LibrarySettingsSection { display, tools }
 
-/// The phone part holding the row a Settings search result names by
-/// [label], or null for a row on the Local Library page itself.
+/// The part holding the row a Settings search result names by [label], or
+/// null for a row on the Local Library page itself.
 LibrarySettingsSection? librarySectionFor(AppLocalizations l10n, String label) {
   const display = LibrarySettingsSection.display;
   const tools = LibrarySettingsSection.tools;
@@ -79,7 +79,7 @@ LibrarySettingsSection? librarySectionFor(AppLocalizations l10n, String label) {
 class LibrarySettingsPage extends ConsumerStatefulWidget {
   const LibrarySettingsPage({super.key, this.section});
 
-  /// The part a phone shows; null shows the page itself. Other layouts keep
+  /// The part Material shows; null shows the page itself. Mornye keeps
   /// every row on one page.
   final LibrarySettingsSection? section;
 
@@ -116,8 +116,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     _initDeviceInfo();
   }
 
-  /// The part a Settings search result lives in on a phone, which this page
-  /// then shows in place of its own rows.
+  /// The part a Settings search result lives in, which this page then
+  /// shows in place of its own rows.
   LibrarySettingsSection? _searchSection;
   bool _searchResolved = false;
 
@@ -588,8 +588,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     _librarySources = ref.watch(
       localLibraryProvider.select((state) => state.sources),
     );
-    // A phone splits the page into a short list of smaller pages.
-    if (materialPhoneLayout(context)) return _buildPhone(context);
+    // Material splits the page into a short list of smaller pages.
+    if (materialRefreshedLayout(context)) return _buildPhone(context);
     return Scaffold(
       body: CustomScrollView(
         slivers: [
@@ -688,7 +688,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         ref.read(settingsProvider.notifier).setLibrarySongTap(mode),
   );
 
-  /// The single page every layout but a Material phone shows.
+  /// The single page Mornye and the TV show.
   List<Widget> _allSlivers() => [
     SliverToBoxAdapter(child: _hero()),
 
@@ -805,8 +805,8 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
           ],
         );
       }
-      // A Material phone boxes it like the rows below it.
-      if (materialPhoneLayout(context)) {
+      // Material boxes it like the rows below it.
+      if (materialRefreshedLayout(context)) {
         return SettingsGroup(
           children: [
             SettingsItem(
@@ -1185,7 +1185,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
         ),
       );
 
-  // Material phone layout: the page itself, then two parts of its own.
+  // Material layout: the page itself, then two parts of its own.
 
   Widget _buildPhone(BuildContext context) {
     final section = widget.section ?? _searchSection;
@@ -1242,7 +1242,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     (_) => MornyeSettingsTheme(child: LibrarySettingsPage(section: section)),
   );
 
-  /// The phone's own page: the summary, the folders and their scans, then
+  /// Material's own page: the summary, the folders and their scans, then
   /// the parts.
   List<Widget> _landingSlivers() {
     final l10n = context.l10n;
@@ -1370,7 +1370,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       child: SettingsSectionHeader(title: context.l10n.librarySectionDisplay),
     ),
     SliverToBoxAdapter(
-      child: SettingsGroup(
+      child: SettingsFigureGroup(
         connected: true,
         children: [
           SettingsPreviewRow(
@@ -1382,7 +1382,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       ),
     ),
     SliverToBoxAdapter(
-      child: SettingsGroup(
+      child: SettingsFigureGroup(
         connected: true,
         children: [
           SettingsPreviewRow(
@@ -1396,7 +1396,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       ),
     ),
     SliverToBoxAdapter(
-      child: SettingsGroup(
+      child: SettingsFigureGroup(
         connected: true,
         children: [
           SettingsPreviewRow(
@@ -1412,7 +1412,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       ),
     ),
     SliverToBoxAdapter(
-      child: SettingsGroup(
+      child: SettingsFigureGroup(
         connected: true,
         children: [
           SettingsPreviewRow(
@@ -1427,7 +1427,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       child: SettingsSectionHeader(title: context.l10n.librarySectionGestures),
     ),
     SliverToBoxAdapter(
-      child: SettingsGroup(
+      child: SettingsFigureGroup(
         connected: true,
         children: [
           SettingsPreviewRow(
@@ -1442,7 +1442,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     ),
     if (_swipeOffered)
       SliverToBoxAdapter(
-        child: SettingsGroup(
+        child: SettingsFigureGroup(
           connected: true,
           children: [
             SettingsPreviewRow(

@@ -40,6 +40,16 @@ bool materialRefreshedLayout(BuildContext context) =>
 bool materialWideLayout(BuildContext context) =>
     materialRefreshedLayout(context) && !materialPhoneLayout(context);
 
+/// A settings row's title or note on a tablet or a computer, held to a
+/// readable measure while the row's control stays at its end.
+Widget _rowMeasure(BuildContext context, Widget text) =>
+    materialWideLayout(context)
+    ? ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: text,
+      )
+    : text;
+
 /// Marks content drawn on a sheet's raised surface, where a group needs a
 /// stronger step than on the page to stand out.
 class SettingsGroupOnSheet extends InheritedWidget {
@@ -1016,34 +1026,42 @@ class SettingsItem extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(color: titleColor),
+                      _rowMeasure(
+                        context,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                title,
+                                style: Theme.of(context).textTheme.bodyLarge
+                                    ?.copyWith(color: titleColor),
+                              ),
                             ),
-                          ),
-                          if (titleTrailing != null) ...[
-                            const SizedBox(width: 8),
-                            titleTrailing!,
+                            if (titleTrailing != null) ...[
+                              const SizedBox(width: 8),
+                              titleTrailing!,
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                       if (subtitle != null) ...[
                         const SizedBox(height: 2),
-                        Text(
-                          subtitle!,
-                          // A Material phone keeps notes small, as Mornye.
-                          style:
-                              (context.isMornye || calmPhone
-                                      ? Theme.of(context).textTheme.bodySmall
-                                      : Theme.of(context).textTheme.bodyMedium)
-                                  ?.copyWith(
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
+                        _rowMeasure(
+                          context,
+                          Text(
+                            subtitle!,
+                            // A Material phone keeps notes small, as Mornye.
+                            style:
+                                (context.isMornye || calmPhone
+                                        ? Theme.of(context).textTheme.bodySmall
+                                        : Theme.of(
+                                            context,
+                                          ).textTheme.bodyMedium)
+                                    ?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                          ),
                         ),
                       ],
                       if (footer != null) ...[
@@ -1158,39 +1176,47 @@ class SettingsSwitchItem extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Flexible(
-                            child: Text(
-                              title,
-                              style: Theme.of(context).textTheme.bodyLarge
-                                  ?.copyWith(
-                                    color: isDisabled
-                                        ? colorScheme.outline
-                                        : null,
-                                  ),
+                      _rowMeasure(
+                        context,
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Flexible(
+                              child: Text(
+                                title,
+                                style: Theme.of(context).textTheme.bodyLarge
+                                    ?.copyWith(
+                                      color: isDisabled
+                                          ? colorScheme.outline
+                                          : null,
+                                    ),
+                              ),
                             ),
-                          ),
-                          if (titleTrailing != null) ...[
-                            const SizedBox(width: 8),
-                            titleTrailing!,
+                            if (titleTrailing != null) ...[
+                              const SizedBox(width: 8),
+                              titleTrailing!,
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                       if (subtitle != null) ...[
                         const SizedBox(height: 2),
-                        Text(
-                          subtitle!,
-                          style:
-                              (materialPhoneLayout(context)
-                                      ? Theme.of(context).textTheme.bodySmall
-                                      : Theme.of(context).textTheme.bodyMedium)
-                                  ?.copyWith(
-                                    color: isDisabled
-                                        ? colorScheme.outline
-                                        : colorScheme.onSurfaceVariant,
-                                  ),
+                        _rowMeasure(
+                          context,
+                          Text(
+                            subtitle!,
+                            style:
+                                (materialPhoneLayout(context)
+                                        ? Theme.of(context).textTheme.bodySmall
+                                        : Theme.of(
+                                            context,
+                                          ).textTheme.bodyMedium)
+                                    ?.copyWith(
+                                      color: isDisabled
+                                          ? colorScheme.outline
+                                          : colorScheme.onSurfaceVariant,
+                                    ),
+                          ),
                         ),
                       ],
                     ],
@@ -1531,11 +1557,14 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (materialExpressiveEnabled(context)) {
-      return MaterialExpressiveScope(
-        skipAutofocus: true,
-        child: LayoutBuilder(
-          builder: (context, constraints) =>
-              _expressive(context, constraints.maxWidth),
+      return _measured(
+        context,
+        MaterialExpressiveScope(
+          skipAutofocus: true,
+          child: LayoutBuilder(
+            builder: (context, constraints) =>
+                _expressive(context, constraints.maxWidth),
+          ),
         ),
       );
     }
@@ -1549,9 +1578,12 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
       );
     }
     if (!context.isMornye) {
-      return LayoutBuilder(
-        builder: (context, constraints) =>
-            _segmented(context, constraints.maxWidth),
+      return _measured(
+        context,
+        LayoutBuilder(
+          builder: (context, constraints) =>
+              _segmented(context, constraints.maxWidth),
+        ),
       );
     }
     return Row(
@@ -1571,6 +1603,20 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
       ],
     );
   }
+
+  /// On a tablet or a computer the choice keeps to 480 dp from the start,
+  /// rather than stretching its few segments across a wide pane.
+  Widget _measured(BuildContext context, Widget choice) =>
+      materialWideLayout(context)
+      ? Align(
+          alignment: AlignmentDirectional.centerStart,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: choice,
+          ),
+        )
+      : choice;
 
   /// The labels' widths in [style], unscaled by the choice's own fitting.
   List<double> _labelWidths(BuildContext context, TextStyle? style) {
