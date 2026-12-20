@@ -149,6 +149,73 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('the Material row being typed in eases into its fill', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    tester.view.physicalSize = const Size(390, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final metadata = PlayerMetadataController(
+      readMetadata: (path) async => {
+        'lyrics': '[00:00.00]Hello there\n[00:03.00]Second line',
+      },
+      parseLyrics: (raw) async => LyricsParser.parse(raw),
+    );
+    addTearDown(metadata.dispose);
+    await metadata.load(
+      const MediaItem(
+        id: '/music/Album/song.flac',
+        title: 'Song',
+        extras: {'source': '/music/Album/song.flac'},
+      ),
+    );
+    await tester.pumpWidget(
+      _app(
+        overrides: [
+          lyricsAiKeyStoreProvider.overrideWithValue(MemoryLyricsAiKeyStore()),
+          lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+        ],
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => openLyricsTranslationEditor(context, metadata),
+              child: const Text('Open editor'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open editor'));
+    await tester.pumpAndSettle();
+    final original = find.text('Second line');
+    Color fill() => tester
+        .widget<Material>(
+          find
+              .ancestor(
+                of: original,
+                matching: find.byWidgetPredicate(
+                  (widget) =>
+                      widget is Material &&
+                      widget.shape is RoundedRectangleBorder,
+                ),
+              )
+              .first,
+        )
+        .color!;
+    final scheme = Theme.of(tester.element(original)).colorScheme;
+    await tester.tap(original);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    await tester.pump(const Duration(milliseconds: 40));
+    expect(fill(), isNot(scheme.secondaryContainer));
+    expect(fill(), isNot(scheme.surfaceContainerHighest));
+    await tester.pumpAndSettle();
+    expect(fill(), scheme.secondaryContainer);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   testWidgets('a Mornye computer edits a translation in plain rows', (
     tester,
   ) async {

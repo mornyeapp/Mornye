@@ -153,8 +153,8 @@ class ExtensionRow extends StatelessWidget {
       ],
     );
 
-    // A Material phone keeps the 20 dp edge of the settings rows around it.
-    final edge = desktop || materialPhoneLayout(context)
+    // Material keeps the 20 dp edge of the settings rows around it.
+    final edge = desktop || materialRefreshedLayout(context)
         ? tokens.rowPaddingH
         : tokens.gapLg;
     return Column(

@@ -777,7 +777,7 @@ class _InteractiveSearchExampleState extends State<_InteractiveSearchExample> {
 
   // Below this width the field's hint would be cut, as at a large Interface
   // size; the sample field then shrinks as a whole instead.
-  static const _fieldMinWidth = 232.0;
+  static const _fieldMinWidth = 260.0;
 
   static Widget _fitNarrow(Widget field) => LayoutBuilder(
     builder: (context, constraints) =>
