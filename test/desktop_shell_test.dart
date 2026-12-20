@@ -2536,6 +2536,31 @@ void main() {
         DesktopSidebar.width,
       );
     });
+
+    // The smallest window, 800 px wide, at three Interface sizes: 800,
+    // 667 and 615 dp.
+    for (final (size, sidebar) in [(1.0, 208.0), (1.2, 174.67), (1.3, 160.0)]) {
+      testWidgets('the sidebar leaves the page room in an 800 px window at '
+          'Interface size $size', (tester) async {
+        await pumpShell(
+          tester,
+          mornye: true,
+          width: 800,
+          libraryLinks: _libraryLinks,
+          interfaceSize: size == 1 ? null : size,
+        );
+        expect(
+          tester.getSize(find.byType(DesktopSidebar)).width,
+          closeTo(sidebar, 0.01),
+        );
+        // In window pixels, the sidebar's dp times the Interface size.
+        expect(
+          tester.getRect(find.byKey(const ValueKey('desktop-content'))).left,
+          closeTo(sidebar * size, 0.01),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('desktop shortcuts', () {
