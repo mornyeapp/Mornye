@@ -15,7 +15,7 @@ internal object VerificationNotificationIntent {
             .put("extension_id", extensionId)
             .put("item_id", itemId)
             .put("tap_id", "native:${UUID.randomUUID()}")
-        return Intent(context, MainActivity::class.java)
+        return Intent(context, MornyeActivity::class.java)
             .setAction(ACTION)
             .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             .putExtra(PAYLOAD, payload.toString())
