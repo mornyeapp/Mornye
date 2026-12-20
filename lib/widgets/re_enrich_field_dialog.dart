@@ -463,199 +463,217 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
     final colorScheme = Theme.of(context).colorScheme;
     if (context.isMornye && isDesktopPlatform) return _desktop(context, l10n);
     final refreshed = materialRefreshedLayout(context);
+    final action = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+      child: SizedBox(
+        width: double.infinity,
+        // The refreshed fields have no change callback, so Review
+        // follows them.
+        child: ListenableBuilder(
+          listenable: Listenable.merge(_manualControllers.values),
+          builder: (context, _) => AppActionButton(
+            onPressed: _review(context),
+            icon: const Icon(Icons.preview_outlined, size: 18),
+            label: Text(l10n.trackReEnrichReview),
+          ),
+        ),
+      ),
+    );
 
-    return SafeArea(
-      top: false,
-      child: SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 8),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
+    final body = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+          child: Text(
+            l10n.downloadedAlbumSelectedCount(widget.selectedCount),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ),
+        _options(
           children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-              child: Text(
-                l10n.downloadedAlbumSelectedCount(widget.selectedCount),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                  color: colorScheme.onSurfaceVariant,
-                ),
+            _modeOption(
+              icon: Icons.fingerprint,
+              title: l10n.trackReEnrichModeIsrc,
+              subtitle: l10n.trackReEnrichModeIsrcSubtitle,
+              mode: ReEnrichBatchMode.isrcOnly,
+            ),
+            const Divider(height: 1, indent: 56),
+            _modeOption(
+              icon: Icons.playlist_add_check,
+              title: l10n.trackReEnrichModeMissing,
+              subtitle: l10n.trackReEnrichModeMissingSubtitle,
+              mode: ReEnrichBatchMode.missingOnly,
+            ),
+            const Divider(height: 1, indent: 56),
+            _modeOption(
+              icon: Icons.tune,
+              title: l10n.trackReEnrichModeReplace,
+              subtitle: l10n.trackReEnrichModeReplaceSubtitle,
+              mode: ReEnrichBatchMode.selectedFields,
+            ),
+            const Divider(height: 1, indent: 56),
+            _modeOption(
+              icon: Icons.edit_note,
+              title: l10n.trackReEnrichModeManual,
+              subtitle: l10n.trackReEnrichModeManualSubtitle,
+              mode: ReEnrichBatchMode.manualValues,
+            ),
+          ],
+        ),
+        if (refreshed) _modeSection(context, l10n),
+        if (!refreshed && _mode == ReEnrichBatchMode.selectedFields) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Text(
+              l10n.trackReEnrichFieldsTitle,
+              style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                color: colorScheme.onSurfaceVariant,
+                fontWeight: FontWeight.w600,
               ),
             ),
-            _options(
-              children: [
-                _modeOption(
-                  icon: Icons.fingerprint,
-                  title: l10n.trackReEnrichModeIsrc,
-                  subtitle: l10n.trackReEnrichModeIsrcSubtitle,
-                  mode: ReEnrichBatchMode.isrcOnly,
-                ),
+          ),
+          _options(
+            children: [
+              _fieldToggle(
+                title: l10n.trackReEnrichSelectAll,
+                value: _allSelected,
+                onChanged: _toggleAll,
+              ),
+              for (final field in ReEnrichFields.all) ...[
                 const Divider(height: 1, indent: 56),
-                _modeOption(
-                  icon: Icons.playlist_add_check,
-                  title: l10n.trackReEnrichModeMissing,
-                  subtitle: l10n.trackReEnrichModeMissingSubtitle,
-                  mode: ReEnrichBatchMode.missingOnly,
-                ),
-                const Divider(height: 1, indent: 56),
-                _modeOption(
-                  icon: Icons.tune,
-                  title: l10n.trackReEnrichModeReplace,
-                  subtitle: l10n.trackReEnrichModeReplaceSubtitle,
-                  mode: ReEnrichBatchMode.selectedFields,
-                ),
-                const Divider(height: 1, indent: 56),
-                _modeOption(
-                  icon: Icons.edit_note,
-                  title: l10n.trackReEnrichModeManual,
-                  subtitle: l10n.trackReEnrichModeManualSubtitle,
-                  mode: ReEnrichBatchMode.manualValues,
+                _fieldToggle(
+                  icon: _iconFor(field),
+                  title: _labelFor(field, l10n),
+                  value: _selected.contains(field),
+                  onChanged: (value) => _toggle(field, value),
                 ),
               ],
-            ),
-            if (refreshed) _modeSection(context, l10n),
-            if (!refreshed && _mode == ReEnrichBatchMode.selectedFields) ...[
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Text(
-                  l10n.trackReEnrichFieldsTitle,
+            ],
+          ),
+        ],
+        if (!refreshed && _mode == ReEnrichBatchMode.manualValues) ...[
+          const SizedBox(height: 8),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 24),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.trackReEnrichManualFieldsTitle,
                   style: Theme.of(context).textTheme.titleSmall?.copyWith(
                     color: colorScheme.onSurfaceVariant,
                     fontWeight: FontWeight.w600,
                   ),
                 ),
-              ),
-              _options(
-                children: [
-                  _fieldToggle(
-                    title: l10n.trackReEnrichSelectAll,
-                    value: _allSelected,
-                    onChanged: _toggleAll,
+                const SizedBox(height: 4),
+                Text(
+                  l10n.trackReEnrichManualHint,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: colorScheme.onSurfaceVariant,
                   ),
-                  for (final field in ReEnrichFields.all) ...[
-                    const Divider(height: 1, indent: 56),
-                    _fieldToggle(
-                      icon: _iconFor(field),
-                      title: _labelFor(field, l10n),
-                      value: _selected.contains(field),
-                      onChanged: (value) => _toggle(field, value),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-            if (!refreshed && _mode == ReEnrichBatchMode.manualValues) ...[
-              const SizedBox(height: 8),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      l10n.trackReEnrichManualFieldsTitle,
-                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontWeight: FontWeight.w600,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Text(
-                      l10n.trackReEnrichManualHint,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
                 ),
-              ),
-              _options(
-                grouped: false,
-                children: [
-                  if (widget.covers != null) ...[
-                    _coverRow(l10n),
-                    const Divider(height: 1),
-                  ],
-                  for (
-                    var index = 0;
-                    index < manualBatchMetadataFields.length;
-                    index++
-                  ) ...[
-                    if (index > 0) const Divider(height: 1),
-                    Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
-                      child: context.isMornye
-                          ? Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  _manualLabelFor(
-                                    manualBatchMetadataFields[index],
-                                    l10n,
-                                  ),
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
-                                ),
-                                const SizedBox(height: 6),
-                                CupertinoTextField(
-                                  controller:
-                                      _manualControllers[manualBatchMetadataFields[index]],
-                                  onChanged: (_) => setState(() {}),
-                                  style: Theme.of(context).textTheme.bodyLarge,
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 12,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: MornyeTheme.controlFill(context),
-                                    borderRadius: BorderRadius.circular(16),
-                                  ),
-                                ),
-                              ],
-                            )
-                          : AppTextField(
-                              controller:
-                                  _manualControllers[manualBatchMetadataFields[index]],
-                              onChanged: (_) => setState(() {}),
-                              outlined: true,
-                              label: _manualLabelFor(
+              ],
+            ),
+          ),
+          _options(
+            grouped: false,
+            children: [
+              if (widget.covers != null) ...[
+                _coverRow(l10n),
+                const Divider(height: 1),
+              ],
+              for (
+                var index = 0;
+                index < manualBatchMetadataFields.length;
+                index++
+              ) ...[
+                if (index > 0) const Divider(height: 1),
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 10),
+                  child: context.isMornye
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              _manualLabelFor(
                                 manualBatchMetadataFields[index],
                                 l10n,
                               ),
-                              decoration: InputDecoration(
-                                labelText: _manualLabelFor(
-                                  manualBatchMetadataFields[index],
-                                  l10n,
-                                ),
-                                border: const OutlineInputBorder(),
-                                isDense: true,
+                              style: Theme.of(context).textTheme.bodySmall
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                            ),
+                            const SizedBox(height: 6),
+                            CupertinoTextField(
+                              controller:
+                                  _manualControllers[manualBatchMetadataFields[index]],
+                              onChanged: (_) => setState(() {}),
+                              style: Theme.of(context).textTheme.bodyLarge,
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 12,
+                              ),
+                              decoration: BoxDecoration(
+                                color: MornyeTheme.controlFill(context),
+                                borderRadius: BorderRadius.circular(16),
                               ),
                             ),
-                    ),
-                  ],
-                ],
-              ),
-            ],
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-              child: SizedBox(
-                width: double.infinity,
-                // The refreshed fields have no change callback, so Review
-                // follows them.
-                child: ListenableBuilder(
-                  listenable: Listenable.merge(_manualControllers.values),
-                  builder: (context, _) => AppActionButton(
-                    onPressed: _review(context),
-                    icon: const Icon(Icons.preview_outlined, size: 18),
-                    label: Text(l10n.trackReEnrichReview),
-                  ),
+                          ],
+                        )
+                      : AppTextField(
+                          controller:
+                              _manualControllers[manualBatchMetadataFields[index]],
+                          onChanged: (_) => setState(() {}),
+                          outlined: true,
+                          label: _manualLabelFor(
+                            manualBatchMetadataFields[index],
+                            l10n,
+                          ),
+                          decoration: InputDecoration(
+                            labelText: _manualLabelFor(
+                              manualBatchMetadataFields[index],
+                              l10n,
+                            ),
+                            border: const OutlineInputBorder(),
+                            isDense: true,
+                          ),
+                        ),
                 ),
-              ),
-            ),
+              ],
+            ],
+          ),
+        ],
+        const SizedBox(height: 8),
+        if (!refreshed) action,
+      ],
+    );
+
+    if (refreshed) {
+      // Review stays under the body as it scrolls, as the review sheet's
+      // Apply does, with the spacing it had at the end of the scroll.
+      return SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Flexible(child: SingleChildScrollView(child: body)),
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: action),
           ],
         ),
+      );
+    }
+    return SafeArea(
+      top: false,
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: body,
       ),
     );
   }
