@@ -2754,6 +2754,46 @@
       }
     }
   },
+  "selectionButtonsTitle": "Buttons when selecting",
+  "@selectionButtonsTitle": {
+    "description": "Settings row and page title: which actions the selection bar keeps in view while songs are selected"
+  },
+  "selectionButtonsSubtitle": "Which actions stay in view when you pick songs",
+  "@selectionButtonsSubtitle": {
+    "description": "Settings row subtitle for the selection bar's buttons"
+  },
+  "selectionButtonsCustomize": "Customize buttons",
+  "@selectionButtonsCustomize": {
+    "description": "Last entry of the selection bar's More panel: opens the page that chooses the bar's buttons"
+  },
+  "selectionButtonsHint": "Drag an action into the bar to keep it in view. Where it isn't offered, the next one takes its place.",
+  "@selectionButtonsHint": {
+    "description": "Hint under the drawing of the selection bar on the page that chooses its buttons"
+  },
+  "selectionButtonsInBar": "In the bar",
+  "@selectionButtonsInBar": {
+    "description": "Heading of the actions the selection bar shows"
+  },
+  "selectionButtonsInMore": "In More",
+  "@selectionButtonsInMore": {
+    "description": "Heading of the actions the selection bar keeps in its More panel"
+  },
+  "selectionButtonsReset": "Reset buttons",
+  "@selectionButtonsReset": {
+    "description": "Action and dialog title: the selection bar's buttons go back to the ones it came with"
+  },
+  "selectionButtonsResetMessage": "The bar goes back to the buttons it came with.",
+  "@selectionButtonsResetMessage": {
+    "description": "Dialog message when resetting the selection bar's buttons"
+  },
+  "selectionButtonLinkSend": "Send to paired device",
+  "@selectionButtonLinkSend": {
+    "description": "Name of the Mornye Link send action on the page that chooses the selection bar's buttons"
+  },
+  "selectionButtonRemoveFromList": "Remove from list",
+  "@selectionButtonRemoveFromList": {
+    "description": "Name of the action that takes songs out of a playlist, Loved or the Wishlist, on the page that chooses the selection bar's buttons"
+  },
   "selectionAllSelected": "All tracks selected",
   "@selectionAllSelected": {
     "description": "Status - all items selected"

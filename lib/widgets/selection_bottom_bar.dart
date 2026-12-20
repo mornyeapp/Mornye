@@ -7,9 +7,11 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/theme/page_transitions.dart' show SteadyPageRoute;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopGlyphButton, DesktopTextAction;
@@ -1161,6 +1163,18 @@ class _MaterialPhoneSelectionBarState
                 ],
               ),
             ],
+            // The bar's buttons are the person's to choose.
+            SizedBox(height: sheetContext.tokens.gapSm),
+            AppSheetOptions(
+              children: [
+                AppSheetOption(
+                  key: const ValueKey('selection-buttons-customize'),
+                  leading: const Icon(Icons.tune),
+                  title: Text(sheetContext.l10n.selectionButtonsCustomize),
+                  onTap: () => Navigator.pop(sheetContext, _customize),
+                ),
+              ],
+            ),
           ],
         ),
       ),
@@ -1169,6 +1183,12 @@ class _MaterialPhoneSelectionBarState
     setState(() => _sheetOpen = false);
     picked?.call();
   }
+
+  /// The page that chooses the bar's buttons, over the whole app.
+  void _customize() => Navigator.of(
+    context,
+    rootNavigator: true,
+  ).push(SteadyPageRoute<void>(builder: (_) => const SelectionButtonsPage()));
 }
 
 /// One action of the phone bar: a tonal pill with the icon over a short

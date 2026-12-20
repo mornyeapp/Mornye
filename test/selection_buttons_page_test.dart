@@ -1,0 +1,317 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
+import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/selection_buttons_page.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/selection_quick_actions.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+typedef _Id = SelectionActionId;
+
+Future<ProviderContainer> _open(
+  WidgetTester tester, {
+  List<String> order = const [],
+  bool player = true,
+  bool reduceMotion = false,
+}) async {
+  SharedPreferences.setMockInitialValues({});
+  // Tall enough that every row is laid out.
+  tester.view.physicalSize = const Size(412, 1800);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [
+        initialSettingsProvider.overrideWithValue(
+          AppSettings(
+            selectionBarOrder: order,
+            playerMode: player ? 'internal' : 'external',
+          ),
+        ),
+      ],
+      child: MaterialApp(
+        theme: AppTheme.light(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(disableAnimations: reduceMotion),
+          child: child!,
+        ),
+        home: const SelectionButtonsPage(),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return ProviderScope.containerOf(
+    tester.element(find.byType(SelectionButtonsPage)),
+  );
+}
+
+final _l10n = lookupAppLocalizations(const Locale('en'));
+
+String _name(_Id id) => selectionActionName(_l10n, id);
+
+/// The drawing's buttons, left to right, More last.
+List<IconData> _drawn(WidgetTester tester) {
+  final drawing = find.byType(SelectionBarDrawing);
+  final icons = tester
+      .widgetList<SizedBox>(
+        find.descendant(
+          of: drawing,
+          matching: find.byWidgetPredicate(
+            (widget) => widget is SizedBox && widget.key is ValueKey,
+          ),
+        ),
+      )
+      .toList();
+  return [
+    for (final box in icons)
+      if ((box.key! as ValueKey).value case final _Id id)
+        selectionActionIcon(id)
+      else if ((box.key! as ValueKey).value == null)
+        Icons.more_horiz,
+  ];
+}
+
+List<_Id> _barOf(WidgetTester tester) => tester
+    .widget<SelectionBarDrawing>(find.byType(SelectionBarDrawing))
+    .buttons;
+
+/// The rows from the top of the list down, by name.
+List<String> _rows(WidgetTester tester) {
+  final names = {
+    for (final id in _Id.values)
+      if (id.placed) _name(id),
+  };
+  final found = [
+    for (final name in names)
+      if (find.text(name).evaluate().isNotEmpty)
+        (
+          name,
+          tester
+              .getTopLeft(
+                find
+                    .ancestor(
+                      of: find.text(name),
+                      matching: find.byType(
+                        ReorderableDelayedDragStartListener,
+                      ),
+                    )
+                    .first,
+              )
+              .dy,
+        ),
+  ]..sort((a, b) => a.$2.compareTo(b.$2));
+  return [for (final (name, _) in found) name];
+}
+
+/// [id]'s row in the list, not its button in the drawing.
+Finder _row(_Id id) => find
+    .ancestor(
+      of: find.text(_name(id)),
+      matching: find.byType(ReorderableDelayedDragStartListener),
+    )
+    .first;
+
+Finder _handleOf(_Id id) => find.descendant(
+  of: _row(id),
+  matching: find.byType(ReorderableDragStartListener),
+);
+
+double _headingTop(WidgetTester tester) =>
+    tester.getTopLeft(find.text(_l10n.selectionButtonsInMore)).dy;
+
+/// Drags [id]'s handle by [dy] in small steps, a frame each, and returns
+/// the gesture still held.
+Future<TestGesture> _drag(WidgetTester tester, _Id id, double dy) async {
+  final gesture = await tester.startGesture(tester.getCenter(_handleOf(id)));
+  await tester.pump(const Duration(milliseconds: 16));
+  final steps = (dy.abs() / 8).ceil();
+  for (var step = 0; step < steps; step++) {
+    await gesture.moveBy(Offset(0, dy / steps));
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+  // The rows make way, and the drawing follows them.
+  await tester.pump(const Duration(milliseconds: 300));
+  await tester.pump(const Duration(milliseconds: 16));
+  return gesture;
+}
+
+void main() {
+  testWidgets('the shipped order: three in the bar, the rest in More', (
+    tester,
+  ) async {
+    await _open(tester);
+    final rows = _rows(tester);
+    expect(rows.take(4), [
+      _name(_Id.play),
+      _name(_Id.playNext),
+      _name(_Id.addToQueue),
+      _name(_Id.addToPlaylist),
+    ]);
+    expect(rows.length, _Id.values.where((id) => id.placed).length);
+    // The heading parts the third row from the fourth.
+    final third = tester.getTopLeft(_row(_Id.addToQueue)).dy;
+    final fourth = tester.getTopLeft(_row(_Id.addToPlaylist)).dy;
+    expect(_headingTop(tester), inExclusiveRange(third, fourth));
+    expect(_barOf(tester), [_Id.play, _Id.playNext, _Id.addToQueue]);
+    expect(_drawn(tester), [
+      Icons.play_arrow,
+      Icons.playlist_play,
+      Icons.queue_music,
+      Icons.more_horiz,
+    ]);
+    expect(find.text(_l10n.selectionButtonsHint), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a row dragged into the bar sends its last one to More, and '
+      'the drawing follows during the drag', (tester) async {
+    final container = await _open(tester);
+    final from = tester.getCenter(_handleOf(_Id.convert)).dy;
+    final to = tester.getCenter(_handleOf(_Id.playNext)).dy;
+    final gesture = await _drag(tester, _Id.convert, to - from - 12);
+    // Not saved yet, but drawn: Convert takes Play next's place.
+    expect(container.read(settingsProvider).selectionBarOrder, isEmpty);
+    expect(_barOf(tester), [_Id.play, _Id.convert, _Id.playNext]);
+    await gesture.up();
+    await tester.pumpAndSettle();
+
+    final order = selectionActionOrder(
+      container.read(settingsProvider).selectionBarOrder,
+    );
+    expect(order.take(4), [
+      _Id.play,
+      _Id.convert,
+      _Id.playNext,
+      _Id.addToQueue,
+    ]);
+    expect(_barOf(tester), [_Id.play, _Id.convert, _Id.playNext]);
+    // Add to queue now leads More, under the heading.
+    expect(
+      tester.getTopLeft(_row(_Id.addToQueue)).dy,
+      greaterThan(_headingTop(tester)),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a row dragged out of the bar brings More\'s first one up', (
+    tester,
+  ) async {
+    final container = await _open(tester);
+    final from = tester.getCenter(_handleOf(_Id.play)).dy;
+    final to = tester.getCenter(_handleOf(_Id.download)).dy;
+    final gesture = await _drag(tester, _Id.play, to - from + 12);
+    expect(_barOf(tester), [_Id.playNext, _Id.addToQueue, _Id.addToPlaylist]);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      selectionActionOrder(
+        container.read(settingsProvider).selectionBarOrder,
+      ).take(5),
+      [_Id.playNext, _Id.addToQueue, _Id.addToPlaylist, _Id.download, _Id.play],
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Delete in the bar ends the drawing in its own colour', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      order: [_Id.delete.name, _Id.convert.name, _Id.playNext.name],
+    );
+    expect(_rows(tester).take(3), [
+      _name(_Id.delete),
+      _name(_Id.convert),
+      _name(_Id.playNext),
+    ]);
+    expect(_barOf(tester), [_Id.convert, _Id.playNext, _Id.delete]);
+    final drawing = find.byType(SelectionBarDrawing);
+    final label = tester.widget<Text>(
+      find.descendant(of: drawing, matching: find.text(_name(_Id.delete))),
+    );
+    final colors = AppTheme.light().colorScheme;
+    expect(label.style?.color, colors.error);
+  });
+
+  testWidgets('a drop where it began saves nothing', (tester) async {
+    final container = await _open(tester);
+    final gesture = await _drag(tester, _Id.convert, 4);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).selectionBarOrder, isEmpty);
+  });
+
+  testWidgets('Reset asks, then brings back the shipped buttons', (
+    tester,
+  ) async {
+    final container = await _open(
+      tester,
+      order: [_Id.convert.name, _Id.reEnrich.name, _Id.delete.name],
+    );
+    final reset = find.byKey(const ValueKey('selection-buttons-reset'));
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    expect(find.text(_l10n.selectionButtonsResetMessage), findsOneWidget);
+    await tester.tap(find.text(_l10n.dialogCancel));
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).selectionBarOrder, isNotEmpty);
+
+    await tester.tap(reset);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text(_l10n.libraryFilterReset));
+    await tester.pumpAndSettle();
+    expect(container.read(settingsProvider).selectionBarOrder, isEmpty);
+    expect(_barOf(tester), [_Id.play, _Id.playNext, _Id.addToQueue]);
+  });
+
+  testWidgets('without the built-in player the queue actions are not listed '
+      'and keep their places', (tester) async {
+    final container = await _open(tester, player: false);
+    for (final id in [_Id.playNext, _Id.addToQueue]) {
+      expect(find.text(_name(id)), findsNothing);
+    }
+    expect(_barOf(tester), [_Id.play, _Id.addToPlaylist, _Id.download]);
+    final from = tester.getCenter(_handleOf(_Id.convert)).dy;
+    final to = tester.getCenter(_handleOf(_Id.play)).dy;
+    final gesture = await _drag(tester, _Id.convert, to - from - 12);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    final order = selectionActionOrder(
+      container.read(settingsProvider).selectionBarOrder,
+    );
+    expect(order.take(5), [
+      _Id.convert,
+      _Id.playNext,
+      _Id.addToQueue,
+      _Id.play,
+      _Id.addToPlaylist,
+    ]);
+  });
+
+  testWidgets('under reduced motion the drawing changes at once', (
+    tester,
+  ) async {
+    await _open(tester, reduceMotion: true);
+    final from = tester.getCenter(_handleOf(_Id.convert)).dy;
+    final to = tester.getCenter(_handleOf(_Id.play)).dy;
+    final gesture = await _drag(tester, _Id.convert, to - from - 12);
+    expect(_barOf(tester).first, _Id.convert);
+    // No switcher keeps the old button on the way out.
+    expect(
+      find.descendant(
+        of: find.byType(SelectionBarDrawing),
+        matching: find.byKey(const ValueKey(_Id.addToQueue)),
+      ),
+      findsNothing,
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+  });
+}

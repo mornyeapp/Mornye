@@ -273,6 +273,24 @@ class SettingsSearchCatalog {
                  '${l10n.appearanceHistoryViewGrid}',
              keywords: const ['layout', 'list', 'grid'],
            ),
+           // The Material selection bar's buttons; Mornye shows them all.
+           if (mornye != true && !isAndroidTv)
+             SettingsSearchEntry(
+               icon: Icons.tune,
+               title: l10n.selectionButtonsTitle,
+               subtitle: l10n.selectionButtonsSubtitle,
+               keywords: const [
+                 'selection',
+                 'select',
+                 'bar',
+                 'actions',
+                 'buttons',
+                 'more',
+                 'customize',
+                 'pilih',
+                 'tombol',
+               ],
+             ),
          ],
        ),
        library = _forPlayer(

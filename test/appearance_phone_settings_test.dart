@@ -8,6 +8,7 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/appearance_settings_page.dart';
+import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -17,6 +18,7 @@ import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_appearance.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/app_icon_finder.dart';
@@ -126,6 +128,7 @@ final _layoutRows = [
   'Interface size',
   'Hide status bar',
   'Library view',
+  'Buttons when selecting',
   'Continue listening',
   'Recommended for you',
   'Edit Home',
@@ -229,6 +232,24 @@ void main() {
     expect(_widget<LibraryViewPreview>(tester).grid, isTrue);
     await _tap(tester, _segment('List'));
     expect(_widget<LibraryViewPreview>(tester).grid, isFalse);
+  });
+
+  testWidgets('the Library group opens the selection bar buttons', (
+    tester,
+  ) async {
+    await _open(tester);
+    await _openPart(tester, _l10n.appearancePartLayout);
+    final row = find.byKey(const ValueKey('selection-buttons'));
+    // It joins the Library's group, under the view choice.
+    final library = find.ancestor(
+      of: find.text('Library view'),
+      matching: find.byType(SettingsRevealGroup),
+    );
+    expect(find.descendant(of: library, matching: row), findsOneWidget);
+    await _tap(tester, row);
+    expect(find.byType(SelectionButtonsPage), findsOneWidget);
+    expect(find.byType(SelectionBarDrawing), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the Home drawing follows the Home switches', (tester) async {

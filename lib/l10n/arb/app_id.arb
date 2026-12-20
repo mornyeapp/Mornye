@@ -1929,6 +1929,16 @@
       }
     }
   },
+  "selectionButtonsTitle": "Tombol saat memilih",
+  "selectionButtonsSubtitle": "Aksi yang langsung terlihat saat kamu memilih lagu",
+  "selectionButtonsCustomize": "Atur tombol",
+  "selectionButtonsHint": "Seret aksi ke bilah agar selalu terlihat. Kalau aksi itu tidak tersedia, aksi berikutnya yang tampil.",
+  "selectionButtonsInBar": "Di bilah",
+  "selectionButtonsInMore": "Di Lainnya",
+  "selectionButtonsReset": "Atur ulang tombol",
+  "selectionButtonsResetMessage": "Bilah kembali ke tombol bawaannya.",
+  "selectionButtonLinkSend": "Kirim ke perangkat terpasang",
+  "selectionButtonRemoveFromList": "Hapus dari daftar",
   "selectionAllSelected": "Semua lagu dipilih",
   "@selectionAllSelected": {
     "description": "Status - all items selected"
