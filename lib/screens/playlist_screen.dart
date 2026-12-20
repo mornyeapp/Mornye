@@ -47,7 +47,7 @@ import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 
-class PlaylistScreen extends ConsumerStatefulWidget {
+class PlaylistScreen extends ConsumerStatefulWidget implements WideContentPage {
   final String playlistName;
   final String? coverUrl;
   final String? headerVideoUrl;

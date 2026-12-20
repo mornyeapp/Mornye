@@ -73,7 +73,8 @@ import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
-class LocalAlbumScreen extends ConsumerStatefulWidget {
+class LocalAlbumScreen extends ConsumerStatefulWidget
+    implements WideContentPage {
   final String albumName;
   final String artistName;
   final String? coverPath;

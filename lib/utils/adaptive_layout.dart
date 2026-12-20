@@ -240,7 +240,8 @@ double wideInsetForWidth(
 /// Mornye pages run across the whole content pane and center only past
 /// [desktopContentMaxWidth]. Material pages center past
 /// [desktopMaterialContentMaxWidth], so long lists keep a reading width
-/// instead of stretching across a wide window. In the Mornye desktop
+/// instead of stretching across a wide window; a computer's
+/// [WideContentPage] runs to [desktopContentMaxWidth]. In the Mornye desktop
 /// Settings form, content starts at the form column's edge.
 double wideListInset(BuildContext context, {double? contentMaxWidth}) {
   // Width only, so a height change does not rebuild the caller.
@@ -253,10 +254,27 @@ double wideListInset(BuildContext context, {double? contentMaxWidth}) {
     width,
     contentMaxWidth:
         contentMaxWidth ??
-        (context.isMornye
+        (context.isMornye || _onWideContentPage(context)
             ? desktopContentMaxWidth
             : desktopMaterialContentMaxWidth),
   );
+}
+
+/// A page whose content sits in columns, grids or tables. On a computer its
+/// Material content runs to [desktopContentMaxWidth] before centering, as
+/// Mornye's does; other Material pages keep a reading width.
+abstract interface class WideContentPage {}
+
+/// Whether [context] is in a [WideContentPage] on a computer.
+bool _onWideContentPage(BuildContext context) {
+  if (!isDesktopPlatform) return false;
+  if (context.widget is WideContentPage) return true;
+  var found = false;
+  context.visitAncestorElements((element) {
+    found = element.widget is WideContentPage;
+    return !found;
+  });
+  return found;
 }
 
 /// The Home tab's extra side inset. Material desktop runs Home across the
@@ -273,6 +291,10 @@ double homeContentInset(BuildContext context) => isDesktopPlatform
 double mornyePageMargin() => isDesktopPlatform ? 24 : 20;
 
 const double desktopContentMaxWidth = 1600;
+
+/// The widest a paragraph's box runs on a computer: about 80 characters of
+/// body text with the box's padding.
+const double desktopReadingMaxWidth = 680;
 
 /// The M3 large window class starts at 1200dp; the extra 80dp leaves room
 /// for the navigation rail, since the inset is measured on the window width.

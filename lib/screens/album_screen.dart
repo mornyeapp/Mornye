@@ -77,7 +77,7 @@ class _AlbumCache {
   static void set(String key, _CachedAlbum album) => _cache.set(key, album);
 }
 
-class AlbumScreen extends ConsumerStatefulWidget {
+class AlbumScreen extends ConsumerStatefulWidget implements WideContentPage {
   final String albumId;
   final String albumName;
   final String? coverUrl;
