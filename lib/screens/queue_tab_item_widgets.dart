@@ -149,11 +149,18 @@ extension _QueueTabItemWidgets on _QueueTabState {
                 onLongPress: () => _showDownloadItemMenu(context, item),
                 onContextMenu: (position) =>
                     _showDownloadItemMenu(context, item, position: position),
-                leading: isCompleted
-                    ? Hero(
-                        tag: 'cover_${item.id}',
-                        transitionOnUserGestures: heroFollowsBackSwipe(context),
-                        child: _buildCoverArt(item, colorScheme),
+                // Material keeps the hero in place, off until the song is
+                // done, so the cover's ring can leave instead of remounting.
+                leading: isCompleted || materialRefreshedLayout(context)
+                    ? HeroMode(
+                        enabled: isCompleted,
+                        child: Hero(
+                          tag: 'cover_${item.id}',
+                          transitionOnUserGestures: heroFollowsBackSwipe(
+                            context,
+                          ),
+                          child: _buildCoverArt(item, colorScheme),
+                        ),
                       )
                     : _buildCoverArt(item, colorScheme),
                 title: item.track.name,
@@ -630,11 +637,35 @@ extension _QueueTabItemWidgets on _QueueTabState {
     final isDownloading =
         item.status == DownloadStatus.downloading ||
         item.status == DownloadStatus.finalizing;
-    if (!isDownloading) return cover;
-
     final progress = item.progress.clamp(0.0, 1.0);
     final indeterminate =
         item.status == DownloadStatus.finalizing || progress <= 0;
+    if (materialRefreshedLayout(context)) {
+      // The scrim and ring come and go with the row's control beside them.
+      return SizedBox(
+        width: coverSize,
+        height: coverSize,
+        child: Stack(
+          fit: StackFit.expand,
+          children: [
+            cover,
+            _DownloadCoverScrim(shown: isDownloading, radius: radius),
+            Center(
+              child: DownloadStateSwitcher(
+                state: isDownloading ? item.status : 'idle',
+                child: isDownloading
+                    ? _DownloadCoverProgress(
+                        size: coverSize * 0.6,
+                        determinate: !indeterminate,
+                      )
+                    : SizedBox.square(dimension: coverSize * 0.6),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+    if (!isDownloading) return cover;
 
     return SizedBox(
       width: coverSize,
@@ -2029,6 +2060,35 @@ extension _QueueTabItemWidgets on _QueueTabState {
           context,
         ).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
       ),
+    );
+  }
+}
+
+/// A running download's dark scrim over its cover, fading in and out on the
+/// download switcher's fade; nothing paints while it is gone.
+class _DownloadCoverScrim extends StatelessWidget {
+  const _DownloadCoverScrim({required this.shown, required this.radius});
+
+  final bool shown;
+  final BorderRadius radius;
+
+  @override
+  Widget build(BuildContext context) {
+    final fade = DownloadStateSwitcher.fadeOf(context);
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: shown ? 1 : 0),
+      duration: MediaQuery.disableAnimationsOf(context)
+          ? Duration.zero
+          : fade.duration,
+      // Flipped, so it leaves as the switcher's reversed control does.
+      curve: shown ? fade.curve : fade.leaving.flipped,
+      child: ClipRRect(
+        borderRadius: radius,
+        child: ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
+      ),
+      builder: (context, value, child) => value <= 0
+          ? const SizedBox.shrink()
+          : Opacity(opacity: value.clamp(0.0, 1.0), child: child),
     );
   }
 }
