@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,8 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_quick_actions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -16,6 +19,7 @@ Future<ProviderContainer> _open(
   List<String> order = const [],
   bool player = true,
   bool reduceMotion = false,
+  List<SelectionActionButton>? offered,
 }) async {
   SharedPreferences.setMockInitialValues({});
   // Tall enough that every row is laid out.
@@ -42,7 +46,7 @@ Future<ProviderContainer> _open(
           ).copyWith(disableAnimations: reduceMotion),
           child: child!,
         ),
-        home: const SelectionButtonsPage(),
+        home: SelectionButtonsPage(offered: offered),
       ),
     ),
   );
@@ -53,6 +57,35 @@ Future<ProviderContainer> _open(
 }
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
+
+/// A Library songs bar: no Play, no Download.
+final _library = [
+  for (final id in [
+    _Id.playNext,
+    _Id.addToQueue,
+    _Id.addToPlaylist,
+    _Id.saveOffline,
+    _Id.hiResCheck,
+    _Id.reEnrich,
+    _Id.convert,
+    _Id.replayGain,
+    _Id.delete,
+  ])
+    SelectionActionButton(
+      icon: selectionActionIcon(id),
+      label: _name(id),
+      onPressed: () {},
+      colorScheme: const ColorScheme.light(),
+      destructive: id == _Id.delete,
+      id: id,
+    ),
+];
+
+/// The note on a row its bar does not offer.
+Finder _notHere(_Id id) => find.descendant(
+  of: _row(id),
+  matching: find.text(_l10n.selectionButtonsNotHere),
+);
 
 String _name(_Id id) => selectionActionName(_l10n, id);
 
@@ -200,6 +233,31 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('the row a drop sends to More eases across the heading', (
+    tester,
+  ) async {
+    await _open(tester);
+    final from = tester.getCenter(_handleOf(_Id.convert)).dy;
+    final to = tester.getCenter(_handleOf(_Id.playNext)).dy;
+    final gesture = await _drag(tester, _Id.convert, to - from - 12);
+    final held = tester.getTopLeft(_row(_Id.addToQueue)).dy;
+    await gesture.up();
+    // Frame by frame through the drop and the settle: no jump.
+    final tops = [held];
+    for (var frame = 0; frame < 40; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      tops.add(tester.getTopLeft(_row(_Id.addToQueue)).dy);
+    }
+    final steps = [
+      for (var i = 1; i < tops.length; i++) (tops[i] - tops[i - 1]).abs(),
+    ];
+    expect(tops.last - held, greaterThan(40));
+    expect(steps.reduce((a, b) => a > b ? a : b), lessThan(16));
+    expect(tops.last, greaterThan(_headingTop(tester)));
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(_row(_Id.addToQueue)).dy, tops.last);
+  });
+
   testWidgets('a row dragged out of the bar brings More\'s first one up', (
     tester,
   ) async {
@@ -242,7 +300,29 @@ void main() {
 
   testWidgets('a drop where it began saves nothing', (tester) async {
     final container = await _open(tester);
-    final gesture = await _drag(tester, _Id.convert, 4);
+    final played = <Object?>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+      SystemChannels.platform,
+      (call) async {
+        if (call.method == 'HapticFeedback.vibrate') played.add(call.arguments);
+        return null;
+      },
+    );
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        null,
+      ),
+    );
+    // Out past the next row's middle and back.
+    final gesture = await _drag(tester, _Id.convert, 40);
+    // One tick as the row comes off the list, as other reorder lists do.
+    expect(played, ['HapticFeedbackType.selectionClick']);
+    for (var step = 0; step < 5; step++) {
+      await gesture.moveBy(const Offset(0, -8));
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    await tester.pump(const Duration(milliseconds: 300));
     await gesture.up();
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).selectionBarOrder, isEmpty);
@@ -265,10 +345,73 @@ void main() {
 
     await tester.tap(reset);
     await tester.pumpAndSettle();
-    await tester.tap(find.text(_l10n.libraryFilterReset));
+    // The confirm names what it does, not a bare "Reset".
+    await tester.tap(
+      find.widgetWithText(AppDialogAction, _l10n.selectionButtonsReset),
+    );
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).selectionBarOrder, isEmpty);
     expect(_barOf(tester), [_Id.play, _Id.playNext, _Id.addToQueue]);
+  });
+
+  testWidgets('from a bar, the drawing is that bar and its missing rows say '
+      'so', (tester) async {
+    final container = await _open(tester, offered: _library);
+    // Nothing saved: the bar as it ships, with what it offers.
+    expect(_barOf(tester), [_Id.playNext, _Id.addToQueue, _Id.addToPlaylist]);
+    expect(find.text(_l10n.selectionButtonsHintHere), findsOneWidget);
+    expect(find.text(_l10n.selectionButtonsHint), findsNothing);
+    for (final id in [_Id.play, _Id.download, _Id.linkSend]) {
+      expect(_notHere(id), findsOneWidget, reason: id.name);
+    }
+    for (final id in [_Id.playNext, _Id.convert, _Id.delete]) {
+      expect(_notHere(id), findsNothing, reason: id.name);
+    }
+
+    // Download into the bar draws nothing new here; Convert does.
+    final from = tester.getCenter(_handleOf(_Id.download)).dy;
+    final to = tester.getCenter(_handleOf(_Id.play)).dy;
+    var gesture = await _drag(tester, _Id.download, to - from - 12);
+    expect(_barOf(tester), [_Id.playNext, _Id.addToQueue, _Id.addToPlaylist]);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      selectionActionOrder(
+        container.read(settingsProvider).selectionBarOrder,
+      ).first,
+      _Id.download,
+    );
+    // The row stays where it was put, marked.
+    expect(_rows(tester).first, _name(_Id.download));
+    expect(_notHere(_Id.download), findsOneWidget);
+
+    final convert = tester.getCenter(_handleOf(_Id.convert)).dy;
+    final top = tester.getCenter(_handleOf(_Id.download)).dy;
+    gesture = await _drag(tester, _Id.convert, top - convert - 12);
+    expect(_barOf(tester), [_Id.convert, _Id.playNext, _Id.addToQueue]);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(_barOf(tester), [_Id.convert, _Id.playNext, _Id.addToQueue]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a bar of four or fewer is drawn whole, without More', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      offered: [
+        for (final action in _library)
+          if (const {
+            _Id.download,
+            _Id.addToPlaylist,
+            _Id.delete,
+          }.contains(action.id))
+            action,
+      ],
+    );
+    expect(_barOf(tester), [_Id.addToPlaylist, _Id.delete]);
+    expect(_drawn(tester), [Icons.playlist_add, Icons.delete_outline]);
   });
 
   testWidgets('without the built-in player the queue actions are not listed '

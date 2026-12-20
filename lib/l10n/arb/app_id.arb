@@ -1933,6 +1933,8 @@
   "selectionButtonsSubtitle": "Aksi yang langsung terlihat saat kamu memilih lagu",
   "selectionButtonsCustomize": "Atur tombol",
   "selectionButtonsHint": "Seret aksi ke bilah agar selalu terlihat. Kalau aksi itu tidak tersedia, aksi berikutnya yang tampil.",
+  "selectionButtonsHintHere": "Urutan ini berlaku di mana pun kamu memilih. Di atas adalah bilah tempat kamu datang, hanya dengan aksi yang ada di sana.",
+  "selectionButtonsNotHere": "Tidak ada di sini",
   "selectionButtonsInBar": "Di bilah",
   "selectionButtonsInMore": "Di Lainnya",
   "selectionButtonsReset": "Atur ulang tombol",

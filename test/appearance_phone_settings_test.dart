@@ -248,6 +248,14 @@ void main() {
     expect(find.descendant(of: library, matching: row), findsOneWidget);
     await _tap(tester, row);
     expect(find.byType(SelectionButtonsPage), findsOneWidget);
+    // No bar to draw from here: the list's own first rows.
+    expect(
+      tester
+          .widget<SelectionButtonsPage>(find.byType(SelectionButtonsPage))
+          .offered,
+      isNull,
+    );
+    expect(find.text(_l10n.selectionButtonsNotHere), findsNothing);
     expect(find.byType(SelectionBarDrawing), findsOneWidget);
     expect(tester.takeException(), isNull);
   });

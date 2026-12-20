@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/scheduler.dart';
@@ -13,7 +15,9 @@ import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/reorder_lift.dart' show reorderPickUpTick;
 import 'package:mornye/widgets/reorderable_priority_item.dart';
+import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_quick_actions.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
@@ -100,7 +104,11 @@ List<SelectionActionId> _settle(
 /// actions of the list sit in the bar, the rest wait in More. A drawing of
 /// the bar follows the list, during a drag too. Every change applies at once.
 class SelectionButtonsPage extends ConsumerStatefulWidget {
-  const SelectionButtonsPage({super.key});
+  const SelectionButtonsPage({super.key, this.offered});
+
+  /// The actions of the bar the page was opened from, as it offers them
+  /// now. The drawing is then that bar, and the rows it lacks say so.
+  final List<SelectionActionButton>? offered;
 
   @override
   ConsumerState<SelectionButtonsPage> createState() =>
@@ -108,23 +116,34 @@ class SelectionButtonsPage extends ConsumerStatefulWidget {
 }
 
 class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
-    with SingleTickerProviderStateMixin {
-  /// Where the list's items and the dragged row last painted, by index;
-  /// the dragged row is -1.
-  final _painted = <int, RenderBox>{};
+    with TickerProviderStateMixin {
   late final Ticker _follow = createTicker((_) => _readDrag());
+
+  // The list's own reorder motion, for the rows a drop sends across the
+  // heading.
+  late final AnimationController _ease = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      if (status.isCompleted) _places.was.clear();
+    });
+  late final _easeCurve = CurvedAnimation(
+    parent: _ease,
+    curve: Curves.easeInOut,
+  );
+  late final _places = _Places(_easeCurve);
 
   /// The list's items while a drag runs: rows with the heading as null.
   List<SelectionActionId?> _items = const [];
   int? _dragIndex;
 
-  /// The bar as the drag would leave it, while one runs and until the drop
-  /// lands in the settings.
-  List<SelectionActionId>? _dragBar;
+  /// The order as the drag would leave it, while one runs and until the
+  /// drop lands in the settings.
+  List<String>? _dragOrder;
 
   @override
   void dispose() {
     _follow.dispose();
+    _easeCurve.dispose();
+    _ease.dispose();
     super.dispose();
   }
 
@@ -140,6 +159,46 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
       (player ||
           (id != SelectionActionId.playNext &&
               id != SelectionActionId.addToQueue));
+
+  /// The saved order with [rows] where the listed rows stand; the rows the
+  /// list hides keep their places.
+  List<SelectionActionId> _fullOrder(
+    List<SelectionActionId> rows,
+    List<String> saved, {
+    required bool player,
+  }) {
+    var next = 0;
+    return [
+      for (final id in selectionActionOrder(saved))
+        _listed(id, player: player) ? rows[next++] : id,
+    ];
+  }
+
+  /// The order a drag that leaves [rows] would save; [saved] itself while
+  /// nothing moved, so a bar that keeps its shipped buttons draws them.
+  List<String> _orderOf(List<SelectionActionId> rows) {
+    final saved = ref.read(settingsProvider).selectionBarOrder;
+    final player = ref.read(playerUiEnabledProvider);
+    if (listEquals(rows, _rows(saved, player: player))) return saved;
+    return [for (final id in _fullOrder(rows, saved, player: player)) id.name];
+  }
+
+  /// The bar [order] makes: the one the page was opened from, through the
+  /// bar's own rule, or else the list's first rows and More.
+  ({List<SelectionActionId> buttons, bool more}) _bar(
+    List<String> order, {
+    required bool player,
+  }) {
+    final offered = widget.offered;
+    if (offered == null) {
+      return (buttons: _inBar(_rows(order, player: player)), more: true);
+    }
+    final split = splitSelectionActions(offered, order: order);
+    return (
+      buttons: [for (final action in split.inBar) ?action.id],
+      more: split.more.isNotEmpty,
+    );
+  }
 
   List<SelectionActionId?> _itemsOf(List<SelectionActionId> rows) => [
     ...rows.take(_slots),
@@ -158,8 +217,9 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
   }
 
   void _onReorderStart(int index) {
+    reorderPickUpTick(context)?.call(index);
     _dragIndex = index;
-    _painted.remove(-1);
+    _places.boxes.remove(-1);
     if (!_follow.isActive) _follow.start();
   }
 
@@ -170,7 +230,8 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
     _dragIndex = null;
     if (from == null || !mounted) return;
     setState(
-      () => _dragBar = _inBar(_moved(from, index > from ? index - 1 : index)),
+      () =>
+          _dragOrder = _orderOf(_moved(from, index > from ? index - 1 : index)),
     );
   }
 
@@ -178,7 +239,7 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
   /// the list paints them, and the bar that would make.
   void _readDrag() {
     final from = _dragIndex;
-    final proxy = _painted[-1];
+    final proxy = _places.boxes[-1];
     if (from == null || proxy == null || !proxy.attached || !proxy.hasSize) {
       return;
     }
@@ -186,7 +247,7 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
         box.localToGlobal(Offset(0, box.size.height / 2)).dy;
     final at = middle(proxy);
     final shown = [
-      for (final MapEntry(key: index, value: box) in _painted.entries)
+      for (final MapEntry(key: index, value: box) in _places.boxes.entries)
         if (index >= 0 && index != from && box.attached && box.hasSize)
           (index, box),
     ];
@@ -197,24 +258,39 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
     for (final (_, box) in shown) {
       if (middle(box) < at) to++;
     }
-    final bar = _inBar(_moved(from, to));
-    if (!listEquals(bar, _dragBar)) setState(() => _dragBar = bar);
+    final order = _orderOf(_moved(from, to));
+    if (!listEquals(order, _dragOrder)) setState(() => _dragOrder = order);
   }
 
   void _reorder(List<String> saved, int from, int to, {required bool player}) {
     final rows = _moved(from, to);
     final before = _rows(saved, player: player);
-    _dragBar = null;
+    _dragOrder = null;
     if (listEquals(rows, before)) {
       setState(() {});
       return;
     }
-    // Rows the list does not show keep their places in the saved order.
-    var next = 0;
-    ref.read(settingsProvider.notifier).setSelectionBarOrder([
-      for (final id in selectionActionOrder(saved))
-        _listed(id, player: player) ? rows[next++] : id,
-    ]);
+    // Where each item stands as the drop lands, so the rows the settle
+    // moves across the heading ease there from it.
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _places.was
+        ..clear()
+        ..addAll({
+          for (final MapEntry(key: index, value: box) in _places.boxes.entries)
+            if (index >= 0 &&
+                index != from &&
+                index < _items.length &&
+                box.attached &&
+                box.hasSize)
+              _items[index]: box.localToGlobal(Offset.zero).dy,
+        });
+      _ease
+        ..duration = MotionPace.duration(const Duration(milliseconds: 250))
+        ..forward(from: 0);
+    }
+    ref
+        .read(settingsProvider.notifier)
+        .setSelectionBarOrder(_fullOrder(rows, saved, player: player));
   }
 
   Future<void> _reset() async {
@@ -232,7 +308,7 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
           AppDialogAction(
             isDestructive: true,
             onPressed: () => Navigator.pop(context, true),
-            child: Text(l10n.libraryFilterReset),
+            child: Text(l10n.selectionButtonsReset),
           ),
         ],
       ),
@@ -252,13 +328,18 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
     final player = ref.watch(playerUiEnabledProvider);
     final rows = _rows(saved, player: player);
     _items = _itemsOf(rows);
+    final bar = _bar(_dragOrder ?? saved, player: player);
+    final offered = widget.offered == null
+        ? null
+        : {for (final action in widget.offered!) ?action.id};
     final side = wideListInset(context);
     final base = priorityDragProxy(context);
     final list = SliverReorderableList(
-      proxyDecorator: (child, index, animation) => _Painted(
-        index: -1,
-        painted: _painted,
-        child: base(child, index, animation),
+      // Measured inside the shared lift, where the row is drawn.
+      proxyDecorator: (child, index, animation) => base(
+        _Painted(index: -1, item: null, places: _places, child: child),
+        index,
+        animation,
       ),
       itemCount: _items.length,
       onReorderStart: _onReorderStart,
@@ -270,7 +351,8 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
           return _Painted(
             key: const ValueKey('selection-buttons-more'),
             index: index,
-            painted: _painted,
+            item: null,
+            places: _places,
             // Lined up with the heading over the bar's rows.
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -281,17 +363,20 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
             ),
           );
         }
-        final inBar = index < _slots;
+        final here = offered?.contains(id) ?? true;
         return _Painted(
           key: ValueKey(id),
           index: index,
-          painted: _painted,
+          item: id,
+          places: _places,
           child: _ActionRow(
             id: id,
             index: index,
             first: index == 0 || index == _slots + 1,
             last: index == _slots - 1 || index == _items.length - 1,
-            inBar: inBar,
+            // From a bar, the rows that bar shows, fallbacks too.
+            inBar: offered == null ? index < _slots : bar.buttons.contains(id),
+            here: here,
           ),
         );
       },
@@ -306,7 +391,10 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
               children: [
                 SettingsPreviewRow(
                   height: 128,
-                  child: SelectionBarDrawing(buttons: _dragBar ?? _inBar(rows)),
+                  child: SelectionBarDrawing(
+                    buttons: bar.buttons,
+                    more: bar.more,
+                  ),
                 ),
               ],
             ),
@@ -315,7 +403,9 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
             child: Padding(
               padding: EdgeInsets.fromLTRB(32 + side, 8, 32 + side, 0),
               child: Text(
-                l10n.selectionButtonsHint,
+                offered == null
+                    ? l10n.selectionButtonsHint
+                    : l10n.selectionButtonsHintHere,
                 style: theme.textTheme.bodyMedium?.copyWith(
                   color: theme.colorScheme.onSurfaceVariant,
                 ),
@@ -363,6 +453,7 @@ class _ActionRow extends StatelessWidget {
     required this.first,
     required this.last,
     required this.inBar,
+    required this.here,
   });
 
   final SelectionActionId id;
@@ -372,6 +463,9 @@ class _ActionRow extends StatelessWidget {
 
   /// Whether the bar shows it; its glyph takes the accent there.
   final bool inBar;
+
+  /// Whether the bar the page came from offers it; a quiet note says not.
+  final bool here;
 
   @override
   Widget build(BuildContext context) {
@@ -400,14 +494,28 @@ class _ActionRow extends StatelessWidget {
                 ),
                 const SizedBox(width: 16),
                 Expanded(
-                  child: Text(
-                    name,
-                    maxLines: 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      color: colorScheme.onSurface,
-                      fontWeight: FontWeight.w500,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        name,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyLarge?.copyWith(
+                          color: colorScheme.onSurface,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                      // Under the name, so a long one keeps its words.
+                      if (!here)
+                        Text(
+                          context.l10n.selectionButtonsNotHere,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colorScheme.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -434,9 +542,16 @@ class _ActionRow extends StatelessWidget {
 /// [buttons] and More, as the bar lays them out. A button that changes pops
 /// in as the bar's glyphs do.
 class SelectionBarDrawing extends StatelessWidget {
-  const SelectionBarDrawing({super.key, required this.buttons});
+  const SelectionBarDrawing({
+    super.key,
+    required this.buttons,
+    this.more = true,
+  });
 
   final List<SelectionActionId> buttons;
+
+  /// Whether the bar ends with More; a bar of four or fewer shows them all.
+  final bool more;
 
   /// The width the bar is drawn at before it scales to the group.
   static const double _width = 336;
@@ -448,7 +563,10 @@ class SelectionBarDrawing extends StatelessWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final spacing = tokens.gapSm;
-    final slot = (_width - spacing * _slots) / (_slots + 1);
+    final count = more ? _slots : buttons.length;
+    final pills = math.max(1, count + (more ? 1 : 0));
+    // As the bar: a lone action or a pair stays a button's width, centred.
+    final slot = math.min(100.0, (_width - spacing * (pills - 1)) / pills);
     Widget button(SelectionActionId? id) {
       final danger = id == SelectionActionId.delete;
       return SizedBox(
@@ -532,10 +650,11 @@ class SelectionBarDrawing extends StatelessWidget {
             ),
             SizedBox(height: tokens.gapSm),
             Row(
+              mainAxisAlignment: MainAxisAlignment.center,
               crossAxisAlignment: CrossAxisAlignment.start,
               spacing: spacing,
               children: [
-                for (var index = 0; index < _slots; index++)
+                for (var index = 0; index < count; index++)
                   AnimatedSwitcher(
                     duration: swap.duration,
                     reverseDuration: fade.duration,
@@ -556,7 +675,7 @@ class SelectionBarDrawing extends StatelessWidget {
                         ? button(buttons[index])
                         : SizedBox(key: ValueKey(index), width: slot),
                   ),
-                button(null),
+                if (more) button(null),
               ],
             ),
           ],
@@ -566,50 +685,102 @@ class SelectionBarDrawing extends StatelessWidget {
   }
 }
 
-/// Tells [painted] where its child paints, under [index].
+/// Where the list's items paint, and how the rows a drop moved ease to
+/// their new places.
+class _Places {
+  _Places(this.settle);
+
+  final Animation<double> settle;
+
+  /// The items as they last painted, by index; the dragged row is -1.
+  final boxes = <int, RenderBox>{};
+
+  /// Each item's top as a drop landed, by item, the heading as null.
+  final was = <SelectionActionId?, double>{};
+}
+
+/// Tells [places] where its child paints, under [index], and moves it from
+/// where [item] stood when a drop landed.
 class _Painted extends SingleChildRenderObjectWidget {
   const _Painted({
     super.key,
     required this.index,
-    required this.painted,
+    required this.item,
+    required this.places,
     required super.child,
   });
 
   final int index;
-  final Map<int, RenderBox> painted;
+  final SelectionActionId? item;
+  final _Places places;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderPainted(index, painted);
+      _RenderPainted(index, item, places);
 
   @override
   void updateRenderObject(BuildContext context, _RenderPainted renderObject) {
-    renderObject.index = index;
+    renderObject
+      ..index = index
+      ..item = item;
   }
 }
 
 class _RenderPainted extends RenderProxyBox {
-  _RenderPainted(this._index, this._painted);
+  _RenderPainted(this._index, this.item, this._places);
 
   int _index;
-  final Map<int, RenderBox> _painted;
+  SelectionActionId? item;
+  final _Places _places;
+
+  /// How far above its place the item stood when the drop landed.
+  double _drift = 0;
+
+  Offset get _shift => Offset(0, _drift * (1 - _places.settle.value));
 
   set index(int value) {
     if (value == _index) return;
-    if (_painted[_index] == this) _painted.remove(_index);
+    if (_places.boxes[_index] == this) _places.boxes.remove(_index);
     _index = value;
-    if (attached) _painted[_index] = this;
+    if (attached) _places.boxes[_index] = this;
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _painted[_index] = this;
+    _places.boxes[_index] = this;
+    _places.settle.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    if (_painted[_index] == this) _painted.remove(_index);
+    _places.settle.removeListener(markNeedsPaint);
+    if (_places.boxes[_index] == this) _places.boxes.remove(_index);
     super.detach();
   }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_index >= 0 && _places.was.containsKey(item)) {
+      final drift = _places.was.remove(item)! - localToGlobal(Offset.zero).dy;
+      _drift = drift.abs() < 0.5 ? 0 : drift;
+    }
+    if (_places.settle.isCompleted) _drift = 0;
+    super.paint(context, offset + _shift);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    super.applyPaintTransform(child, transform);
+    transform.translateByDouble(0, _shift.dy, 0, 1);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintOffset(
+        offset: _shift,
+        position: position,
+        hitTest: (result, position) =>
+            super.hitTestChildren(result, position: position),
+      );
 }

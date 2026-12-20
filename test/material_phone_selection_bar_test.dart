@@ -274,6 +274,14 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(SelectionButtonsPage), findsOneWidget);
     expect(find.text('Buttons when selecting'), findsWidgets);
+    // It draws this bar, from what it offers now.
+    final page = tester.widget<SelectionButtonsPage>(
+      find.byType(SelectionButtonsPage),
+    );
+    expect([
+      for (final action in page.offered!) action.label,
+    ], contains('Delete'));
+    expect(find.textContaining('the bar you came from'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

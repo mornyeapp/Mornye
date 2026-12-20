@@ -2770,6 +2770,14 @@
   "@selectionButtonsHint": {
     "description": "Hint under the drawing of the selection bar on the page that chooses its buttons"
   },
+  "selectionButtonsHintHere": "This order is used wherever you select. Above is the bar you came from, with only the actions it offers.",
+  "@selectionButtonsHintHere": {
+    "description": "Hint under the drawing when the page is opened from a selection bar's More panel; the drawing then shows that bar"
+  },
+  "selectionButtonsNotHere": "Not here",
+  "@selectionButtonsNotHere": {
+    "description": "Short note on a row whose action the selection bar the page was opened from does not offer"
+  },
   "selectionButtonsInBar": "In the bar",
   "@selectionButtonsInBar": {
     "description": "Heading of the actions the selection bar shows"
