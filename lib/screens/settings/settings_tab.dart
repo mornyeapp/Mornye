@@ -49,6 +49,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/beta_badge.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -1411,54 +1412,58 @@ class _QuietProfileCard extends StatelessWidget {
     // The fill and corner of the groups below, so the card reads as one of them.
     return Padding(
       padding: margin,
-      child: Material(
-        color: settingsGroupColor(context),
-        borderRadius: tokens.borderRadiusCard,
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(
-              tokens.gapLg,
-              tokens.gapLg,
-              tokens.gapMd,
-              tokens.gapLg,
-            ),
-            child: Row(
-              children: [
-                ProfileAvatar(name: name, photoPath: photoPath, size: 52),
-                SizedBox(width: tokens.gapLg),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        name.isNotEmpty ? name : context.l10n.profileSetUp,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.titleMedium?.copyWith(
-                          fontWeight: FontWeight.w700,
+      // The card gives under the finger, as the rows below it do.
+      child: PhonePressGive(
+        enabled: onTap != null,
+        child: Material(
+          color: settingsGroupColor(context),
+          borderRadius: tokens.borderRadiusCard,
+          clipBehavior: Clip.antiAlias,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.fromLTRB(
+                tokens.gapLg,
+                tokens.gapLg,
+                tokens.gapMd,
+                tokens.gapLg,
+              ),
+              child: Row(
+                children: [
+                  ProfileAvatar(name: name, photoPath: photoPath, size: 52),
+                  SizedBox(width: tokens.gapLg),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          name.isNotEmpty ? name : context.l10n.profileSetUp,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
                         ),
-                      ),
-                      const SizedBox(height: 2),
-                      Text(
-                        supporting,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodyMedium?.copyWith(
-                          color: scheme.onSurfaceVariant,
+                        const SizedBox(height: 2),
+                        Text(
+                          supporting,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
                         ),
-                      ),
-                    ],
+                      ],
+                    ),
                   ),
-                ),
-                SizedBox(width: tokens.gapSm),
-                AppIcon(
-                  Icons.chevron_right,
-                  size: 20,
-                  color: scheme.onSurfaceVariant,
-                ),
-              ],
+                  SizedBox(width: tokens.gapSm),
+                  AppIcon(
+                    Icons.chevron_right,
+                    size: 20,
+                    color: scheme.onSurfaceVariant,
+                  ),
+                ],
+              ),
             ),
           ),
         ),

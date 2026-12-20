@@ -160,30 +160,33 @@ class ExtensionRow extends StatelessWidget {
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        InkWell(
-          onTap: onTap,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: edge,
-              vertical: desktop ? tokens.rowPaddingV : tokens.gapMd,
+        ConnectedRowPress(
+          enabled: onTap != null,
+          child: InkWell(
+            onTap: onTap,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: edge,
+                vertical: desktop ? tokens.rowPaddingV : tokens.gapMd,
+              ),
+              child: trailing == null || trailingWidth == null
+                  ? content(false)
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        final titleWidth =
+                            constraints.maxWidth -
+                            (avatar == null
+                                ? 0
+                                : ExtensionAvatar.size + tokens.gapLg) -
+                            trailingWidth -
+                            tokens.gapMd;
+                        final minWidth = MediaQuery.textScalerOf(
+                          context,
+                        ).scale(minTitleWidth);
+                        return content(titleWidth < minWidth);
+                      },
+                    ),
             ),
-            child: trailing == null || trailingWidth == null
-                ? content(false)
-                : LayoutBuilder(
-                    builder: (context, constraints) {
-                      final titleWidth =
-                          constraints.maxWidth -
-                          (avatar == null
-                              ? 0
-                              : ExtensionAvatar.size + tokens.gapLg) -
-                          trailingWidth -
-                          tokens.gapMd;
-                      final minWidth = MediaQuery.textScalerOf(
-                        context,
-                      ).scale(minTitleWidth);
-                      return content(titleWidth < minWidth);
-                    },
-                  ),
           ),
         ),
         if (showDivider && !settingsRowHidesDivider(context))

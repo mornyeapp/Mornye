@@ -9,6 +9,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
@@ -238,13 +239,17 @@ class PlayerSpeedChip extends ConsumerWidget {
       child: Tooltip(
         message: label,
         excludeFromSemantics: true,
-        child: Material(
-          key: const ValueKey('player-speed-chip'),
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: () => showPlaybackTempoSheet(context),
-            child: PlayerTimelinePillBox(child: pill),
+        // It gives under a press, as the song player's tempo pill.
+        child: PhonePressable(
+          builder: (context, onPress) => Material(
+            key: const ValueKey('player-speed-chip'),
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: () => showPlaybackTempoSheet(context),
+              onHighlightChanged: onPress,
+              child: PlayerTimelinePillBox(child: pill),
+            ),
           ),
         ),
       ),
@@ -284,30 +289,33 @@ class PlayerChapterLine extends ConsumerWidget {
       label: title,
       hint: l10n.playerShowChapters,
       excludeSemantics: true,
-      child: InkWell(
-        borderRadius: BorderRadius.circular(8),
-        onTap: onTap ?? () => showPlayerChaptersSheet(context),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(minHeight: mornye ? 44 : 48),
-          child: Row(
-            children: [
-              AppIcon.adaptive(
-                Icons.format_list_numbered,
-                size: 18,
-                color: color,
-              ),
-              const SizedBox(width: 8),
-              Flexible(
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: (style ?? Theme.of(context).textTheme.bodyMedium)
-                      ?.copyWith(color: color),
+      child: PhonePressable(
+        builder: (context, onPress) => InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap ?? () => showPlayerChaptersSheet(context),
+          onHighlightChanged: onPress,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(minHeight: mornye ? 44 : 48),
+            child: Row(
+              children: [
+                AppIcon.adaptive(
+                  Icons.format_list_numbered,
+                  size: 18,
+                  color: color,
                 ),
-              ),
-              AppIcon.adaptive(Icons.chevron_right, size: 18, color: color),
-            ],
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: (style ?? Theme.of(context).textTheme.bodyMedium)
+                        ?.copyWith(color: color),
+                  ),
+                ),
+                AppIcon.adaptive(Icons.chevron_right, size: 18, color: color),
+              ],
+            ),
           ),
         ),
       ),

@@ -11,6 +11,7 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/motion/selection_shift.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
@@ -838,54 +839,58 @@ class TrackGridCard extends StatelessWidget {
       label: semanticLabel,
       button: onTap != null,
       selected: isSelected,
-      child: InkWell(
-        onTap: onTap,
-        onLongPress: onLongPress,
-        borderRadius: borderRadius,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            AspectRatio(
-              aspectRatio: 1,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(borderRadius: borderRadius, child: cover),
-                  if (isSelected)
-                    DecoratedBox(
-                      decoration: BoxDecoration(
-                        borderRadius: borderRadius,
-                        border: Border.all(
-                          color: colorScheme.primary,
-                          width: 2,
+      // A cell gives under the finger as Home's tiles do.
+      child: PhonePressable(
+        builder: (context, onPress) => InkWell(
+          onTap: onTap,
+          onLongPress: onLongPress,
+          onHighlightChanged: onPress,
+          borderRadius: borderRadius,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AspectRatio(
+                aspectRatio: 1,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    ClipRRect(borderRadius: borderRadius, child: cover),
+                    if (isSelected)
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          borderRadius: borderRadius,
+                          border: Border.all(
+                            color: colorScheme.primary,
+                            width: 2,
+                          ),
                         ),
                       ),
-                    ),
-                  ...overlays,
-                ],
+                    ...overlays,
+                  ],
+                ),
               ),
-            ),
-            SizedBox(height: tokens.gapXs + 2),
-            Text(
-              title,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              // Mornye's small body text is the secondary colour.
-              style: theme.textTheme.bodySmall?.copyWith(
-                fontWeight: FontWeight.w500,
-                color: colorScheme.onSurface,
-              ),
-            ),
-            if (subtitle != null)
-              DefaultTextStyle.merge(
+              SizedBox(height: tokens.gapXs + 2),
+              Text(
+                title,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelSmall!.copyWith(
-                  color: colorScheme.onSurfaceVariant,
+                // Mornye's small body text is the secondary colour.
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: colorScheme.onSurface,
                 ),
-                child: subtitle!,
               ),
-          ],
+              if (subtitle != null)
+                DefaultTextStyle.merge(
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall!.copyWith(
+                    color: colorScheme.onSurfaceVariant,
+                  ),
+                  child: subtitle!,
+                ),
+            ],
+          ),
         ),
       ),
     );
@@ -921,27 +926,30 @@ class TrackGridPlayButton extends StatelessWidget {
     final tokens = context.tokens;
     final colorScheme = Theme.of(context).colorScheme;
 
-    return IconButton(
-      tooltip: tooltip,
-      onPressed: onPressed,
-      padding: EdgeInsets.zero,
-      alignment: AlignmentDirectional.bottomEnd,
-      style: IconButton.styleFrom(
-        minimumSize: Size.square(tokens.minTouchTarget),
+    return PhonePressGive(
+      enabled: onPressed != null,
+      child: IconButton(
+        tooltip: tooltip,
+        onPressed: onPressed,
         padding: EdgeInsets.zero,
-      ),
-      icon: Container(
-        width: compact ? compactDiameter : visualDiameter,
-        height: compact ? compactDiameter : visualDiameter,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: colorScheme.primary,
-          shape: BoxShape.circle,
+        alignment: AlignmentDirectional.bottomEnd,
+        style: IconButton.styleFrom(
+          minimumSize: Size.square(tokens.minTouchTarget),
+          padding: EdgeInsets.zero,
         ),
-        child: Icon(
-          icon,
-          size: compact ? 16 : 18,
-          color: colorScheme.onPrimary,
+        icon: Container(
+          width: compact ? compactDiameter : visualDiameter,
+          height: compact ? compactDiameter : visualDiameter,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: colorScheme.primary,
+            shape: BoxShape.circle,
+          ),
+          child: Icon(
+            icon,
+            size: compact ? 16 : 18,
+            color: colorScheme.onPrimary,
+          ),
         ),
       ),
     );

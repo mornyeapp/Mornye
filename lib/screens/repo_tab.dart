@@ -34,6 +34,7 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 
@@ -1747,19 +1748,22 @@ class _ExtensionItem extends StatelessWidget {
                 ),
               ),
             )
-          // A compact tonal pill: 36 dp to see, 48 dp to touch.
-          : FilledButton.tonal(
-              onPressed: extension.hasUpdate ? onUpdate : onInstall,
-              style: FilledButton.styleFrom(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                minimumSize: const Size(64, 36),
-                tapTargetSize: MaterialTapTargetSize.padded,
-                shape: const StadiumBorder(),
-              ),
-              child: Text(
-                extension.hasUpdate
-                    ? context.l10n.storeUpdate
-                    : context.l10n.storeInstall,
+          // A compact tonal pill: 36 dp to see, 48 dp to touch. It gives
+          // under the finger, as the chips do.
+          : PhonePressGive(
+              child: FilledButton.tonal(
+                onPressed: extension.hasUpdate ? onUpdate : onInstall,
+                style: FilledButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  minimumSize: const Size(64, 36),
+                  tapTargetSize: MaterialTapTargetSize.padded,
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(
+                  extension.hasUpdate
+                      ? context.l10n.storeUpdate
+                      : context.l10n.storeInstall,
+                ),
               ),
             ),
     );

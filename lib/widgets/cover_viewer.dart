@@ -29,6 +29,7 @@ import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/cross_extension_share_sheet.dart'
     show shareOriginOf;
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 
@@ -161,11 +162,16 @@ class CoverViewerTap extends StatelessWidget {
       onTap: open,
       child: MouseRegion(
         cursor: SystemMouseCursors.zoomIn,
-        child: GestureDetector(
-          behavior: HitTestBehavior.opaque,
-          excludeFromSemantics: true,
-          onTap: open,
-          child: child,
+        // The cover gives under the finger; the viewer opening out of it
+        // takes over a quick tap.
+        child: PhonePressGive(
+          tapBounce: false,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            excludeFromSemantics: true,
+            onTap: open,
+            child: child,
+          ),
         ),
       ),
     );

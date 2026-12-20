@@ -3,6 +3,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/connected_icon_buttons.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -143,7 +144,7 @@ class AppIconButton extends StatelessWidget {
       );
     }
     if (!materialExpressiveEnabled(context) || _keepsMaterialLayout) {
-      return switch (variant) {
+      final plain = switch (variant) {
         _AppIconButtonVariant.standard => IconButton(
           icon: icon,
           selectedIcon: selectedIcon,
@@ -184,6 +185,9 @@ class AppIconButton extends StatelessWidget {
           visualDensity: visualDensity,
         ),
       };
+      // A dense button keeps its layout but still gives under the finger,
+      // as the bar's destinations do.
+      return PhonePressGive(enabled: onPressed != null, child: plain);
     }
     final enabledColor = color;
     final foreground =

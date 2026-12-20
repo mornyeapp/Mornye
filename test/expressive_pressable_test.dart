@@ -13,6 +13,9 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 
 const _box = ValueKey('box');
 
+/// A finger's full press on the 200 by 100 test surface.
+final _full = ExpressivePressable.touchScale(const Size(200, 100));
+
 void main() {
   Future<List<String>> pump(
     WidgetTester tester, {
@@ -108,20 +111,23 @@ void main() {
     // The press shows once the tap is sure.
     await tester.pump(kPressTimeout);
     await tester.pump(const Duration(milliseconds: 200));
-    // Held, it stays exactly where the press put it.
-    expect(scale(tester), ExpressivePressable.defaultPressedScale);
+    // Held, it stays exactly where the press put it: a finger's give for
+    // its size, about 11 dp off its 200.
+    expect(scale(tester), closeTo(_full, 1e-9));
+    expect(200 * (1 - _full), closeTo(11.3, 0.1));
 
     await gesture.up();
     await tester.pump();
     final release = await settle(tester);
     expect(taps, ['tap']);
-    // A small spring past rest, and done inside half a second.
+    // A small spring past rest, under a sixth of the press, and done
+    // inside half a second.
     expect(release.high, greaterThan(1));
-    expect(release.high, lessThan(1.005));
+    expect(release.high, lessThan(1 + (1 - _full) / 6));
     expect(release.took, lessThanOrEqualTo(const Duration(milliseconds: 500)));
   });
 
-  testWidgets('a quick tap still gives a little and comes back', (
+  testWidgets('a quick tap goes most of the way in before it comes back', (
     tester,
   ) async {
     final taps = await pump(tester);
@@ -129,8 +135,8 @@ void main() {
     await tester.pump();
     final bounce = await settle(tester);
     expect(taps, ['tap']);
-    expect(bounce.low, lessThan(0.99));
-    expect(bounce.low, greaterThan(ExpressivePressable.defaultPressedScale));
+    expect(bounce.low, lessThanOrEqualTo(1 - (1 - _full) * 0.75));
+    expect(bounce.low, greaterThan(_full));
     expect(scale(tester), 1);
   });
 
@@ -226,8 +232,12 @@ void main() {
       await tester.pump();
       final bounce = await settle(tester);
       took[speed] = bounce.took;
-      // The same dip at any pace.
-      expect(bounce.low, inInclusiveRange(0.98, 0.99), reason: 'speed $speed');
+      // The same dip at any pace: most of the press, never all of it.
+      expect(
+        bounce.low,
+        inInclusiveRange(1 - (1 - _full) * 0.9, 1 - (1 - _full) * 0.75),
+        reason: 'speed $speed',
+      );
       await tester.pumpWidget(const SizedBox());
     }
     expect(
@@ -330,8 +340,8 @@ void main() {
     double drawnScale(WidgetTester tester, double width) =>
         tester.getRect(find.byKey(_box)).width / width;
 
-    testWidgets('a held press gives about 6 dp and springs back, and the '
-        'control keeps its tap', (tester) async {
+    testWidgets('a held press gives its size\'s few dp and springs back, '
+        'and the control keeps its tap', (tester) async {
       final taps = await pumpTracked(tester);
       expect(tester.binding.transientCallbackCount, 0);
       final gesture = await tester.startGesture(
@@ -340,7 +350,7 @@ void main() {
       await tester.pump(kPressTimeout);
       await tester.pump(const Duration(milliseconds: 200));
       final width = tester.getRect(find.byKey(_box)).width;
-      expect(200 - width, closeTo(ExpressivePressable.defaultPressedGive, 0.1));
+      expect(200 - width, closeTo(ExpressivePressable.touchGive(200), 0.1));
       await gesture.up();
       await tester.pumpAndSettle();
       expect(drawnScale(tester, 200), 1);
@@ -348,7 +358,7 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
     });
 
-    testWidgets('a quick tap still dips', (tester) async {
+    testWidgets('a quick tap goes most of the way in', (tester) async {
       await pumpTracked(tester);
       await tester.tap(find.byKey(_box));
       await tester.pump();
@@ -357,14 +367,21 @@ void main() {
         await tester.pump(const Duration(milliseconds: 8));
         low = math.min(low, drawnScale(tester, 200));
       }
-      expect(low, lessThan(0.995));
+      expect(low, lessThanOrEqualTo(1 - (1 - _full) * 0.75));
       await tester.pumpAndSettle();
       expect(drawnScale(tester, 200), 1);
     });
 
-    testWidgets('a wide row and a small button give the same few dp, and '
-        'the smallest stop at the nav bar depth', (tester) async {
-      for (final (width, height) in [(360.0, 68.0), (90.0, 32.0)]) {
+    testWidgets('a finger presses a chip, a tile and a wide row alike, the '
+        'smallest stop at the nav bar depth, and a click gives 6 dp', (
+      tester,
+    ) async {
+      for (final (width, height, give) in [
+        (393.0, 68.0, 12.0),
+        (360.0, 68.0, 12.0),
+        (190.0, 190.0, 11.0),
+        (100.0, 40.0, 8.0),
+      ]) {
         await pumpTracked(tester, width: width, height: height);
         final gesture = await tester.startGesture(
           tester.getCenter(find.byKey(_box)),
@@ -372,8 +389,27 @@ void main() {
         await tester.pump(kPressTimeout);
         await tester.pump(const Duration(milliseconds: 300));
         final drawn = tester.getRect(find.byKey(_box)).width;
-        expect(width - drawn, closeTo(6, 0.1), reason: '$width');
+        expect(width - drawn, closeTo(give, 0.05), reason: '$width');
         await gesture.up();
+        await tester.pumpAndSettle();
+        await tester.pumpWidget(const SizedBox());
+      }
+      // A mouse sits close to the screen: a click keeps its 6 dp.
+      for (final width in [360.0, 90.0]) {
+        await pumpTracked(tester, width: width, height: 32);
+        final mouse = await tester.startGesture(
+          tester.getCenter(find.byKey(_box)),
+          kind: PointerDeviceKind.mouse,
+        );
+        await tester.pump(kPressTimeout);
+        await tester.pump(const Duration(milliseconds: 300));
+        final drawn = tester.getRect(find.byKey(_box)).width;
+        expect(
+          width - drawn,
+          closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+          reason: 'click $width',
+        );
+        await mouse.up();
         await tester.pumpAndSettle();
         await tester.pumpWidget(const SizedBox());
       }
@@ -428,7 +464,10 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 32));
-      expect(drawnScale(tester, 200), lessThan(0.995));
+      // Moving by the second frame, a dp in before the 100 ms delay ends.
+      expect(drawnScale(tester, 200), lessThan(0.998));
+      await tester.pump(const Duration(milliseconds: 32));
+      expect(200 * (1 - drawnScale(tester, 200)), greaterThan(1));
       await gesture.up();
       await tester.pumpAndSettle();
       expect(taps, ['tap']);
@@ -551,6 +590,176 @@ void main() {
       await pumpTracked(tester, view: const Size(1280, 720));
       expect(find.byType(ExpressivePressable), findsNothing);
       expect(find.byType(PressTracker), findsNothing);
+    });
+  });
+
+  group('a surface in a scroll view, frame by frame', () {
+    /// A card, a chip and a wide row as the app builds them: each its own
+    /// `InkWell` handed the press, in a list that scrolls.
+    Future<List<String>> pumpList(
+      WidgetTester tester, {
+      bool enabled = true,
+      bool innerButton = false,
+    }) async {
+      tester.view.physicalSize = const Size(393, 851);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final taps = <String>[];
+      Widget surface(String name, double width, double height) => Center(
+        child: ExpressivePressable.builder(
+          builder: (context, onHighlightChanged) => InkWell(
+            onTap: enabled ? () => taps.add(name) : null,
+            onHighlightChanged: onHighlightChanged,
+            child: SizedBox(
+              key: ValueKey(name),
+              width: width,
+              height: height,
+              child: innerButton
+                  ? Align(
+                      alignment: Alignment.topRight,
+                      child: IconButton(
+                        key: ValueKey('$name-button'),
+                        icon: const Icon(Icons.more_vert),
+                        onPressed: () => taps.add('$name-button'),
+                      ),
+                    )
+                  : null,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          home: Scaffold(
+            body: ListView(
+              children: [
+                surface('card', 160, 214),
+                const SizedBox(height: 24),
+                surface('chip', 100, 40),
+                const SizedBox(height: 24),
+                surface('row', 361, 68),
+                const SizedBox(height: 2000),
+              ],
+            ),
+          ),
+        ),
+      );
+      return taps;
+    }
+
+    /// How many dp [name]'s width gives at each 16 ms frame of a touch held
+    /// for [holdMs], to rest.
+    Future<List<double>> trace(
+      WidgetTester tester,
+      String name,
+      int holdMs,
+    ) async {
+      final key = find.byKey(ValueKey(name));
+      final width = tester.getSize(key).width;
+      final gesture = await tester.startGesture(tester.getCenter(key));
+      final gives = <double>[];
+      for (var t = 0; t <= 800; t += 16) {
+        if (t >= holdMs && t - 16 < holdMs) await gesture.up();
+        gives.add(width - tester.getRect(key).width);
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      await tester.pumpAndSettle();
+      expect(tester.getRect(key).width, width);
+      return gives;
+    }
+
+    double most(List<double> gives) => gives.reduce(math.max);
+
+    testWidgets('a 90 ms tap shows most of the press on a card, a chip and '
+        'a wide row, then springs a little past rest', (tester) async {
+      final taps = await pumpList(tester);
+      for (final (name, size) in [
+        ('card', const Size(160, 214)),
+        ('chip', const Size(100, 40)),
+        ('row', const Size(361, 68)),
+      ]) {
+        final full = size.width * (1 - ExpressivePressable.touchScale(size));
+        final gives = await trace(tester, name, 90);
+        // Moving by the second frame, not waiting out the tap delay.
+        expect(gives[2], greaterThan(0), reason: name);
+        // At least three quarters of the press, deepest within 200 ms.
+        final deepest = gives.indexOf(most(gives)) * 16;
+        expect(most(gives), greaterThanOrEqualTo(full * 0.75), reason: name);
+        expect(deepest, lessThanOrEqualTo(200), reason: name);
+        // Back past rest by a sliver, never a second dip.
+        final past = gives.reduce(math.min);
+        expect(past, lessThan(0), reason: name);
+        expect(past, greaterThan(-full / 6), reason: name);
+      }
+      expect(taps, ['card', 'chip', 'row']);
+    });
+
+    testWidgets('a 350 ms hold presses all the way: a card to 0.95, a chip '
+        'to 0.92, a wide row by 12 dp', (tester) async {
+      await pumpList(tester);
+      final card = await trace(tester, 'card', 350);
+      final chip = await trace(tester, 'chip', 350);
+      final row = await trace(tester, 'row', 350);
+      expect(1 - most(card) / 160, lessThan(0.955));
+      expect(1 - most(chip) / 100, closeTo(0.92, 0.002));
+      expect(most(row), closeTo(12, 0.05));
+      // Each is all the way in by 250 ms and holds there until let go.
+      for (final gives in [card, chip, row]) {
+        expect(gives[16], closeTo(most(gives), 0.15));
+        expect(gives[21], closeTo(most(gives), 0.05));
+      }
+    });
+
+    testWidgets('a scroll that starts on a surface stays within 2 dp', (
+      tester,
+    ) async {
+      final taps = await pumpList(tester);
+      for (final name in ['card', 'chip', 'row']) {
+        final key = find.byKey(ValueKey(name));
+        final width = tester.getSize(key).width;
+        final gesture = await tester.startGesture(tester.getCenter(key));
+        var most = 0.0;
+        // A slow drag: 5 dp a frame, past the touch slop by 64 ms.
+        for (var frame = 0; frame < 30; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          if (frame < 12) await gesture.moveBy(const Offset(0, -5));
+          most = math.max(most, width - tester.getRect(key).width);
+        }
+        expect(most, lessThan(2), reason: name);
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(tester.getRect(key).width, width, reason: name);
+        await tester.drag(find.byType(ListView), const Offset(0, 60));
+        await tester.pumpAndSettle();
+      }
+      expect(taps, isEmpty);
+    });
+
+    testWidgets("a finger on a disabled ink lets go, and on a card's own "
+        'button leaves the card still', (tester) async {
+      await pumpList(tester, enabled: false);
+      final held = await trace(tester, 'card', 400);
+      // A fifth of the press at most, back once the ink stays dark.
+      expect(most(held), lessThan(2.5));
+      expect(held[40].abs(), lessThan(0.05));
+      final tapped = await trace(tester, 'card', 90);
+      expect(most(tapped), lessThan(2.5));
+      await tester.pumpWidget(const SizedBox());
+
+      final taps = await pumpList(tester, innerButton: true);
+      final card = find.byKey(const ValueKey('card'));
+      final width = tester.getSize(card).width;
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(const ValueKey('card-button'))),
+      );
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(tester.getRect(card).width, width);
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, ['card-button']);
     });
   });
 }

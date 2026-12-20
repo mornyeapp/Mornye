@@ -150,21 +150,24 @@ class _HomeStatusPart extends StatelessWidget {
     final phone = _homeMaterialPhone(context);
     return Semantics(
       button: true,
-      child: InkWell(
-        borderRadius: phone ? null : BorderRadius.circular(8),
-        customBorder: phone ? const StadiumBorder() : null,
-        onTap: onTap,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minHeight: phone ? context.tokens.minTouchTarget : 32,
-          ),
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 4),
-            child: Align(
-              widthFactor: 1,
-              heightFactor: 1,
-              alignment: AlignmentDirectional.centerStart,
-              child: text,
+      child: PhonePressable(
+        builder: (context, onPress) => InkWell(
+          borderRadius: phone ? null : BorderRadius.circular(8),
+          customBorder: phone ? const StadiumBorder() : null,
+          onTap: onTap,
+          onHighlightChanged: onPress,
+          child: ConstrainedBox(
+            constraints: BoxConstraints(
+              minHeight: phone ? context.tokens.minTouchTarget : 32,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Align(
+                widthFactor: 1,
+                heightFactor: 1,
+                alignment: AlignmentDirectional.centerStart,
+                child: text,
+              ),
             ),
           ),
         ),

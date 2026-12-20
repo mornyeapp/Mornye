@@ -29,7 +29,7 @@ class SettingsCategoryRow extends StatelessWidget {
     final colorScheme = theme.colorScheme;
     final tokens = context.tokens;
     final description = this.description;
-    final row = InkWell(
+    final ink = InkWell(
       onTap: onTap,
       splashColor: colorScheme.primary.withValues(alpha: 0.12),
       highlightColor: Colors.transparent,
@@ -88,6 +88,8 @@ class SettingsCategoryRow extends StatelessWidget {
         ),
       ),
     );
+    // Its box gives under the finger, as the rows around it do.
+    final row = ConnectedRowPress(enabled: onTap != null, child: ink);
     // A search result can land on a category row of a page that lists them.
     if (settingsSearchTargetOf(context) == null) return row;
     return SettingsSearchTarget(label: title, child: row);

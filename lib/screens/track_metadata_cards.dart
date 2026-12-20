@@ -512,52 +512,59 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     }
     // A phone row is a box of its own group, so it keeps a row's inset.
     final phone = materialPhoneLayout(context);
-    return InkWell(
-      onTap: onTap,
-      onLongPress: onLongPress,
-      borderRadius: phone ? null : tokens.borderRadiusThumb,
-      // Every row keeps the minimum touch target for its long press.
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
-        child: Padding(
-          padding: phone
-              ? EdgeInsets.symmetric(
-                  horizontal: tokens.rowPaddingH,
-                  vertical: tokens.rowPaddingVCompact,
-                )
-              : EdgeInsets.symmetric(vertical: tokens.gapSm),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            spacing: tokens.gapMd,
-            children: [
-              Expanded(
-                flex: 2,
-                child: Text(
-                  item.label,
-                  style: textTheme.bodyMedium?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
+    // Its box gives under the finger, as the rows of Settings do.
+    return ConnectedRowPress(
+      enabled: true,
+      child: InkWell(
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: phone ? null : tokens.borderRadiusThumb,
+        // Every row keeps the minimum touch target for its long press.
+        child: ConstrainedBox(
+          constraints: BoxConstraints(minHeight: tokens.minTouchTarget),
+          child: Padding(
+            padding: phone
+                ? EdgeInsets.symmetric(
+                    horizontal: tokens.rowPaddingH,
+                    vertical: tokens.rowPaddingVCompact,
+                  )
+                : EdgeInsets.symmetric(vertical: tokens.gapSm),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.baseline,
+              textBaseline: TextBaseline.alphabetic,
+              spacing: tokens.gapMd,
+              children: [
+                Expanded(
+                  flex: 2,
+                  child: Text(
+                    item.label,
+                    style: textTheme.bodyMedium?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                flex: 3,
-                // On a phone the copy mark sits in the value's column, so
-                // every value of the group starts at the same place.
-                child: phone && copy != null
-                    ? Row(
-                        spacing: tokens.gapSm,
-                        children: [
-                          Expanded(
-                            child: Text(item.value, style: textTheme.bodyLarge),
-                          ),
-                          copy,
-                        ],
-                      )
-                    : Text(item.value, style: textTheme.bodyLarge),
-              ),
-              if (!phone) ?copy,
-            ],
+                Expanded(
+                  flex: 3,
+                  // On a phone the copy mark sits in the value's column, so
+                  // every value of the group starts at the same place.
+                  child: phone && copy != null
+                      ? Row(
+                          spacing: tokens.gapSm,
+                          children: [
+                            Expanded(
+                              child: Text(
+                                item.value,
+                                style: textTheme.bodyLarge,
+                              ),
+                            ),
+                            copy,
+                          ],
+                        )
+                      : Text(item.value, style: textTheme.bodyLarge),
+                ),
+                if (!phone) ?copy,
+              ],
+            ),
           ),
         ),
       ),
@@ -997,45 +1004,48 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
   Widget _buildPhonePathRow(BuildContext context, ColorScheme colorScheme) {
     final tokens = context.tokens;
     final textTheme = Theme.of(context).textTheme;
-    return InkWell(
-      onTap: () => _copyToClipboard(context, cleanFilePath),
-      child: Padding(
-        padding: EdgeInsets.symmetric(
-          horizontal: tokens.rowPaddingH,
-          vertical: tokens.rowPaddingVCompact,
-        ),
-        child: Row(
-          spacing: tokens.gapMd,
-          children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 2,
-                children: [
-                  Text(
-                    context.l10n.audioInfoLocation,
-                    style: textTheme.bodyMedium?.copyWith(
-                      color: colorScheme.onSurfaceVariant,
+    return ConnectedRowPress(
+      enabled: true,
+      child: InkWell(
+        onTap: () => _copyToClipboard(context, cleanFilePath),
+        child: Padding(
+          padding: EdgeInsets.symmetric(
+            horizontal: tokens.rowPaddingH,
+            vertical: tokens.rowPaddingVCompact,
+          ),
+          child: Row(
+            spacing: tokens.gapMd,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 2,
+                  children: [
+                    Text(
+                      context.l10n.audioInfoLocation,
+                      style: textTheme.bodyMedium?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
                     ),
-                  ),
-                  Text(
-                    _formatPathForDisplay(rawFilePath),
-                    style: textTheme.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
-                      color: colorScheme.onSurfaceVariant,
+                    Text(
+                      _formatPathForDisplay(rawFilePath),
+                      style: textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
                     ),
-                    maxLines: 3,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ],
+                  ],
+                ),
               ),
-            ),
-            AppIcon.adaptive(
-              Icons.copy,
-              size: 16,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ],
+              AppIcon.adaptive(
+                Icons.copy,
+                size: 16,
+                color: colorScheme.onSurfaceVariant,
+              ),
+            ],
+          ),
         ),
       ),
     );

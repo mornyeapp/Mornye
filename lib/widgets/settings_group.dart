@@ -380,6 +380,47 @@ class _ConnectedRowsScope extends InheritedWidget {
 ValueChanged<bool>? settingsRowPress(BuildContext context) =>
     context.getInheritedWidgetOfExactType<_RowPressScope>()?.onPress;
 
+/// A custom row in a connected box, such as a song or a category row: the
+/// box gives under a finger on it at once, unless the finger is on a
+/// control of the row's own. Outside such a box [child] is as it is.
+class ConnectedRowPress extends StatelessWidget {
+  const ConnectedRowPress({
+    super.key,
+    required this.enabled,
+    required this.child,
+  });
+
+  /// Whether a tap on the row does anything, so a finger presses it.
+  final bool enabled;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final press = settingsRowPress(context);
+    if (press == null) return child;
+    return PressTracker(
+      enabled: enabled,
+      yieldToInnerControls: true,
+      onHighlightChanged: press,
+      child: child,
+    );
+  }
+}
+
+/// The box of one connected row built by hand, holding a custom row with an
+/// ink of its own: it gives under the finger as a [ConnectedGroupRow] does.
+class ConnectedRowBox extends StatelessWidget {
+  const ConnectedRowBox({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _PressableRowBox(
+    row: child,
+    child: ConnectedRowPress(enabled: true, child: child),
+  );
+}
+
 class _RowPressScope extends InheritedWidget {
   const _RowPressScope({required this.onPress, required super.child});
 
@@ -678,11 +719,16 @@ class ConnectedGroupRow extends StatelessWidget {
     required this.index,
     required this.count,
     required this.child,
+    this.pressable = false,
   });
 
   final int index;
   final int count;
   final Widget child;
+
+  /// For a custom row with an ink of its own that reports no press: the
+  /// box gives under a finger on it ([ConnectedRowPress]).
+  final bool pressable;
 
   @override
   Widget build(BuildContext context) {
@@ -702,7 +748,9 @@ class ConnectedGroupRow extends StatelessWidget {
                 last: index == count - 1,
               ),
             ),
-            child: child,
+            child: pressable
+                ? ConnectedRowPress(enabled: true, child: child)
+                : child,
           ),
         ),
       ),

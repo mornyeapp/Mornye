@@ -7,6 +7,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 
 /// Under this, a Mornye phone or tablet draws the shared button as an accent
 /// text action, as the reference app's empty pages offer their next step.
@@ -142,30 +143,34 @@ class ExpressiveButton extends StatelessWidget {
       ],
     );
     final states = <WidgetState>{if (onPressed == null) WidgetState.disabled};
-    return MaterialExpressiveScope(
-      child: M3EButton(
-        onPressed: onPressed,
-        style: text
-            ? M3EButtonStyle.text
-            : outlined
-            ? M3EButtonStyle.outlined
-            : tonal
-            ? M3EButtonStyle.tonal
-            : M3EButtonStyle.filled,
-        decoration: M3EButtonDecoration(
-          backgroundColor: style?.backgroundColor,
-          foregroundColor: style?.foregroundColor,
-          overlayColor: style?.overlayColor,
-          side: style?.side,
-          minimumSize:
-              style?.minimumSize?.resolve(states) ?? const Size(48, 48),
-          maximumSize: style?.maximumSize?.resolve(states),
-          fixedSize: style?.fixedSize?.resolve(states),
-          padding: style?.padding?.resolve(states),
-          textStyle: style?.textStyle?.resolve(states),
-          iconSize: style?.iconSize?.resolve(states),
+    // Past its corners the button gives under the finger, as a chip does.
+    return PhonePressGive(
+      enabled: onPressed != null,
+      child: MaterialExpressiveScope(
+        child: M3EButton(
+          onPressed: onPressed,
+          style: text
+              ? M3EButtonStyle.text
+              : outlined
+              ? M3EButtonStyle.outlined
+              : tonal
+              ? M3EButtonStyle.tonal
+              : M3EButtonStyle.filled,
+          decoration: M3EButtonDecoration(
+            backgroundColor: style?.backgroundColor,
+            foregroundColor: style?.foregroundColor,
+            overlayColor: style?.overlayColor,
+            side: style?.side,
+            minimumSize:
+                style?.minimumSize?.resolve(states) ?? const Size(48, 48),
+            maximumSize: style?.maximumSize?.resolve(states),
+            fixedSize: style?.fixedSize?.resolve(states),
+            padding: style?.padding?.resolve(states),
+            textStyle: style?.textStyle?.resolve(states),
+            iconSize: style?.iconSize?.resolve(states),
+          ),
+          child: content,
         ),
-        child: content,
       ),
     );
   }
