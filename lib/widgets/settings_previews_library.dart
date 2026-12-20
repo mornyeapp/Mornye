@@ -236,6 +236,10 @@ class LibraryOpenViewPreview extends StatelessWidget with SettingsMockup {
 
   static const height = _phoneHeight;
 
+  // A lone phone elsewhere; only the computer's window grows.
+  @override
+  bool get scalesOnWide => isDesktopPlatform;
+
   @override
   Widget build(BuildContext context) {
     final page = math.max(
