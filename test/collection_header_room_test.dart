@@ -5,6 +5,7 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
@@ -46,6 +47,7 @@ Future<void> _pump(
   Size size, {
   bool computer = false,
   bool coverless = false,
+  bool mornye = false,
 }) {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -57,7 +59,7 @@ Future<void> _pump(
     ProviderScope(
       overrides: [libraryCollectionsProvider.overrideWith(_Collections.new)],
       child: MaterialApp(
-        theme: AppTheme.dark(),
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
@@ -186,4 +188,26 @@ void main() {
       lessThanOrEqualTo(461 * 0.4),
     );
   });
+
+  // The pane of the smallest window at the default size, then at the
+  // largest interface size.
+  for (final (width, below) in [(592.0, false), (519.0, true)]) {
+    testWidgets('a Mornye computer header ${below ? 'sets its actions under '
+                  'the cover' : 'keeps its actions beside the cover'} '
+        '($width dp pane)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _pump(tester, Size(width, 461), computer: true, mornye: true);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final cover = tester.getRect(find.byKey(_cover));
+      final actions = tester.getRect(find.byKey(_actions));
+      if (below) {
+        expect(actions.top, greaterThan(cover.bottom));
+      } else {
+        expect(actions.left, greaterThan(cover.right));
+      }
+      expect(actions.right, lessThanOrEqualTo(width));
+    });
+  }
 }
