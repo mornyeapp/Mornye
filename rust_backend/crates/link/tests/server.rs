@@ -33,6 +33,9 @@ type Socket = WebSocketStream<TlsStream<TcpStream>>;
 
 const WAIT: Duration = Duration::from_secs(5);
 
+#[path = "server/permissions.rs"]
+mod permissions;
+
 /// Records events and answers requests by `op`: `slow` never answers,
 /// `missing` and `broken` fail, `server/files/open` lends `lent`, anything
 /// else echoes its arguments.

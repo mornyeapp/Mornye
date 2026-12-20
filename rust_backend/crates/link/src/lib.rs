@@ -21,6 +21,7 @@ mod files;
 mod mdns;
 mod pair_requests;
 mod pairing;
+mod permissions;
 mod server;
 mod source;
 mod store;
@@ -29,6 +30,7 @@ mod ws;
 
 pub use catalog::Catalog;
 pub use files::received_dir;
+pub use permissions::{FEATURE as PERMISSIONS_FEATURE, Permission, Permissions};
 pub use server::Tuning;
 pub use subsonic::embeds_picture;
 pub use types::{Device, Host, HostError, LinkConfig, Shared};
@@ -45,7 +47,7 @@ use tokio_util::task::TaskTracker;
 /// Shown when the app passes no name.
 const DEFAULT_NAME: &str = "Mornye";
 /// Platform of keys minted for third-party Subsonic apps.
-const SUBSONIC_PLATFORM: &str = "subsonic";
+pub(crate) const SUBSONIC_PLATFORM: &str = "subsonic";
 /// The feature that turns on `pair/request` and `pair/wait`: a host answers
 /// them only when it announces it.
 pub const PAIR_REQUEST_FEATURE: &str = "pair.request";
@@ -216,7 +218,7 @@ impl LinkServer {
         };
         drop(previous);
         let message = json!({"type": "catalog.changed", "version": version, "songs": songs});
-        self.state.clients.send(None, &message.to_string());
+        self.state.push(None, &message);
         Ok(json!({"songs": songs, "version": version}))
     }
 
@@ -322,10 +324,25 @@ impl LinkServer {
         Ok(json!({"deviceId": record.device_id, "apiKey": record.api_key}))
     }
 
-    /// Pushes `message` to `device_id`, or to every client. Returns how many
+    /// Replaces what `device_id` may do: `{"permissions": [names]}`, each with
+    /// what it needs. A connected device that understands permissions is
+    /// told at once; every later request and push follows the new set.
+    pub fn set_permissions(&self, device_id: &str, granted: Permissions) -> Result<Value, String> {
+        let record = self
+            .state
+            .store
+            .set_permissions(device_id, granted)?
+            .ok_or_else(|| format!("No paired device {device_id}"))?;
+        let names = record.permissions().names();
+        self.state.clients.tell_permissions(device_id, &names);
+        Ok(json!({"permissions": names}))
+    }
+
+    /// Pushes `message` to `device_id`, or to every client, leaving out the
+    /// clients whose permissions do not allow its `type`. Returns how many
     /// clients it was queued for.
     pub fn send(&self, device_id: Option<&str>, message: Value) -> usize {
-        self.state.clients.send(device_id, &message.to_string())
+        self.state.push(device_id, &message)
     }
 
     fn shutdown(&mut self) {
@@ -371,4 +388,15 @@ pub fn stored_devices(state_dir: &Path) -> Result<Value, String> {
 /// `linkRevoke` while the server is stopped.
 pub fn revoke_stored(state_dir: &Path, device_id: &str) -> Result<(), String> {
     store::revoke_stored(state_dir, device_id)
+}
+
+/// [`LinkServer::set_permissions`] while the server is stopped.
+pub fn set_permissions_stored(
+    state_dir: &Path,
+    device_id: &str,
+    granted: Permissions,
+) -> Result<Value, String> {
+    let record = store::set_permissions_stored(state_dir, device_id, granted)?
+        .ok_or_else(|| format!("No paired device {device_id}"))?;
+    Ok(json!({"permissions": record.permissions().names()}))
 }

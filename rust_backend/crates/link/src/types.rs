@@ -38,7 +38,8 @@ pub fn json(status: u16, value: &Value) -> HttpResponse {
 /// Why the app (Dart) could not answer a forwarded request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HostError {
-    /// `invalid`, `not_found`, `unavailable`, `timeout` or any other code.
+    /// `invalid`, `not_found`, `forbidden`, `unavailable`, `timeout` or any
+    /// other code.
     pub code: String,
     pub message: String,
 }
@@ -55,6 +56,7 @@ impl HostError {
     pub fn http_status(&self) -> u16 {
         match self.code.as_str() {
             "invalid" => 400,
+            "forbidden" => 403,
             "not_found" => 404,
             "unavailable" => 503,
             "timeout" => 504,
@@ -153,6 +155,9 @@ pub struct SubsonicRequest {
     /// Request headers (`Range`, `If-None-Match`).
     pub headers: http::HeaderMap,
     pub device: Device,
+    /// What the device may do; what the call asks the app for is checked
+    /// against it too.
+    pub(crate) grant: crate::permissions::Grant,
 }
 
 impl SubsonicRequest {
