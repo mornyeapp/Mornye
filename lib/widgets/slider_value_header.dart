@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -37,47 +39,40 @@ class SliderValueHeader extends StatelessWidget {
 
   static const _tabular = [FontFeature.tabularFigures()];
 
+  /// The width of the longest word of [text], which it keeps on one line.
+  static double _longestWord(
+    BuildContext context,
+    String text,
+    TextStyle? style,
+  ) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final width = painter.minIntrinsicWidth;
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tokens = context.tokens;
     final disabled = colors.onSurface.withValues(alpha: 0.38);
-    return Row(
-      children: [
-        if (leading != null) ...[leading!, SizedBox(width: tokens.rowIconGap)],
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: enabled
-                    ? theme.textTheme.bodyLarge
-                    : theme.textTheme.bodyLarge?.copyWith(color: disabled),
-              ),
-              if (subtitle != null)
-                Text(
-                  subtitle!,
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.onSurfaceVariant,
-                    fontFeatures: _tabular,
-                  ),
-                ),
-            ],
-          ),
-        ),
-        SizedBox(width: tokens.gapSm),
-        if (context.isMornye)
-          Text(
+    final titleStyle = enabled
+        ? theme.textTheme.bodyLarge
+        : theme.textTheme.bodyLarge?.copyWith(color: disabled);
+    final shown = context.isMornye
+        ? Text(
             value,
             style: theme.textTheme.bodyLarge?.copyWith(
               color: enabled ? colors.onSurfaceVariant : disabled,
               fontFeatures: _tabular,
             ),
           )
-        else
-          DecoratedBox(
+        : DecoratedBox(
             decoration: ShapeDecoration(
               color: enabled
                   ? colors.secondaryContainer
@@ -97,7 +92,47 @@ class SliderValueHeader extends StatelessWidget {
                 ),
               ),
             ),
+          );
+    return Row(
+      children: [
+        if (leading != null) ...[leading!, SizedBox(width: tokens.rowIconGap)],
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) => Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: titleStyle),
+                      if (subtitle != null)
+                        Text(
+                          subtitle!,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                            fontFeatures: _tabular,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                SizedBox(width: tokens.gapSm),
+                // A long value wraps rather than squeeze the title's words.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxWidth: math.max(
+                      0,
+                      constraints.maxWidth -
+                          tokens.gapSm -
+                          _longestWord(context, title, titleStyle),
+                    ),
+                  ),
+                  child: shown,
+                ),
+              ],
+            ),
           ),
+        ),
         if (trailing != null) ...[
           SizedBox(width: tokens.gapXs),
           if (MornyeSettingsForm.of(context))
