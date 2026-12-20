@@ -1,5 +1,6 @@
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 
 /// Tells whether [child] is on the screen as the page around it scrolls, for
 /// decoration that should stand still while nobody can see it.
@@ -45,8 +46,11 @@ class _OnScreenListenerState extends State<OnScreenListener> {
     if (!mounted) return;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.attached || !box.hasSize) return;
-    final rect = box.localToGlobal(Offset.zero) & box.size;
-    final onScreen = rect.overlaps(Offset.zero & _view);
+    final at = AdaptiveUiScale.fromWindow(
+      context,
+      box.localToGlobal(Offset.zero),
+    );
+    final onScreen = (at & box.size).overlaps(Offset.zero & _view);
     if (onScreen == _onScreen) return;
     _onScreen = onScreen;
     widget.onChanged(onScreen);
