@@ -1276,33 +1276,31 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      if (style == 'material') {
-        testWidgets('the timing fades as it closes', (tester) async {
-          final together = _Together(initial: _active);
-          await tester.pumpWidget(
-            host(
-              theme: theme,
-              client: desktop(),
-              item: phoneItem,
-              together: together,
-            ),
-          );
-          await open(tester);
-          await together.stop(onPhone: true);
-          await tester.pump();
-          await tester.pump(const Duration(milliseconds: 16));
+      testWidgets('the timing fades as it closes', (tester) async {
+        final together = _Together(initial: _active);
+        await tester.pumpWidget(
+          host(
+            theme: theme,
+            client: desktop(),
+            item: phoneItem,
+            together: together,
+          ),
+        );
+        await open(tester);
+        await together.stop(onPhone: true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
 
-          // Still painted a frame in, part faded, not cut off at once.
-          final slider = find.byType(AppSlider);
-          expect(paintedRect(tester, slider).height, greaterThan(0));
-          final fade = tester.widget<FadeTransition>(
-            find
-                .ancestor(of: slider, matching: find.byType(FadeTransition))
-                .first,
-          );
-          expect(fade.opacity.value, inExclusiveRange(0, 1));
-        });
-      }
+        // Still painted a frame in, part faded, not cut off at once.
+        final slider = find.byType(AppSlider);
+        expect(paintedRect(tester, slider).height, greaterThan(0));
+        final fade = tester.widget<FadeTransition>(
+          find
+              .ancestor(of: slider, matching: find.byType(FadeTransition))
+              .first,
+        );
+        expect(fade.opacity.value, inExclusiveRange(0, 1));
+      });
 
       testWidgets('the player says where the music plays', (tester) async {
         await tester.pumpWidget(
