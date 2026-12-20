@@ -33,6 +33,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart' show ExplicitCutMark;
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -493,6 +494,11 @@ void main() {
         ),
       );
       await tester.scrollUntilVisible(find.text('Reset Home'), 200);
+      // A red action is red in its icon as in its label.
+      final row = tester.widget<SettingsItem>(
+        find.byKey(const ValueKey('home-reset')),
+      );
+      expect(row.iconColor, row.titleColor);
       await tester.tap(find.text('Reset Home'));
       await _settle(tester);
       await tester.tap(find.text('Reset'));

@@ -191,6 +191,7 @@ class HomeLayoutPage extends ConsumerWidget {
                 SettingsItem(
                   key: const ValueKey('home-reset'),
                   icon: Icons.restart_alt,
+                  iconColor: theme.colorScheme.error,
                   title: l10n.homeReset,
                   titleColor: theme.colorScheme.error,
                   // An action, not a way to another page: no chevron.
