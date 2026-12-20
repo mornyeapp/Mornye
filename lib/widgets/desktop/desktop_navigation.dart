@@ -1443,37 +1443,41 @@ class _RailLinkRow extends StatelessWidget {
           selected: selected,
           label: label,
           excludeSemantics: true,
-          child: Material(
-            type: MaterialType.transparency,
-            shape: const StadiumBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              hoverColor: foreground.withValues(alpha: 0.08),
-              splashFactory: press.splashFactory,
-              highlightColor: press.highlightColor,
-              child: SizedBox(
-                height: _RailLinkRow.height,
-                child: Row(
-                  children: [
-                    const SizedBox(width: 16),
-                    AppIcon(icon, size: 24, color: foreground),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: foreground,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+          child: PhonePressable(
+            pressedGive: ExpressivePressable.defaultPressedGive,
+            builder: (context, onPress) => Material(
+              type: MaterialType.transparency,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                onHighlightChanged: onPress,
+                hoverColor: foreground.withValues(alpha: 0.08),
+                splashFactory: press.splashFactory,
+                highlightColor: press.highlightColor,
+                child: SizedBox(
+                  height: _RailLinkRow.height,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 16),
+                      AppIcon(icon, size: 24, color: foreground),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: foreground,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                  ],
+                      const SizedBox(width: 16),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1570,7 +1574,13 @@ class _RailDestinationState extends State<_RailDestination> {
   final _collapsedLayers = <bool, Widget>{};
   final _expandedLayers = <bool, Widget>{};
 
+  /// The press of the destination around the cached layers, which reach it
+  /// through [_onHighlight].
+  ValueChanged<bool>? _onPress;
+
   void _onTap() => widget.onTap();
+
+  void _onHighlight(bool pressed) => _onPress?.call(pressed);
 
   void _forgetLayers() {
     _icon = null;
@@ -1615,6 +1625,7 @@ class _RailDestinationState extends State<_RailDestination> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: active ? _onTap : null,
+        onHighlightChanged: _onHighlight,
         canRequestFocus: active,
         hoverColor: foreground.withValues(alpha: 0.08),
         splashFactory: press.splashFactory,
@@ -1698,48 +1709,55 @@ class _RailDestinationState extends State<_RailDestination> {
       selected: widget.selected,
       label: widget.destination.label,
       onTap: widget.onTap,
-      child: SizedBox(
-        height: _height,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            if (collapsed > 0)
-              PositionedDirectional(
-                start: inset,
-                top: 0,
-                width: 56,
-                height: _height,
-                child: IgnorePointer(
-                  ignoring: !collapsedActive,
-                  child: ExcludeSemantics(
-                    child: Opacity(
-                      opacity: collapsed,
-                      child: _collapsedLayers[collapsedActive] ??=
-                          _collapsedLayer(collapsedActive),
+      // The icon gives with the row; the group's fill stays in place.
+      child: PhonePressable(
+        pressedGive: ExpressivePressable.defaultPressedGive,
+        builder: (context, onPress) {
+          _onPress = onPress;
+          return SizedBox(
+            height: _height,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (collapsed > 0)
+                  PositionedDirectional(
+                    start: inset,
+                    top: 0,
+                    width: 56,
+                    height: _height,
+                    child: IgnorePointer(
+                      ignoring: !collapsedActive,
+                      child: ExcludeSemantics(
+                        child: Opacity(
+                          opacity: collapsed,
+                          child: _collapsedLayers[collapsedActive] ??=
+                              _collapsedLayer(collapsedActive),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            if (expanded > 0)
-              PositionedDirectional(
-                start: inset,
-                top: 0,
-                width: rowWidth,
-                height: _height,
-                child: IgnorePointer(
-                  ignoring: collapsedActive,
-                  child: ExcludeSemantics(
-                    child: Opacity(
-                      opacity: expanded,
-                      child: _expandedLayers[!collapsedActive] ??=
-                          _expandedLayer(!collapsedActive),
+                if (expanded > 0)
+                  PositionedDirectional(
+                    start: inset,
+                    top: 0,
+                    width: rowWidth,
+                    height: _height,
+                    child: IgnorePointer(
+                      ignoring: collapsedActive,
+                      child: ExcludeSemantics(
+                        child: Opacity(
+                          opacity: expanded,
+                          child: _expandedLayers[!collapsedActive] ??=
+                              _expandedLayer(!collapsedActive),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            _icon ??= _iconLayer(),
-          ],
-        ),
+                _icon ??= _iconLayer(),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

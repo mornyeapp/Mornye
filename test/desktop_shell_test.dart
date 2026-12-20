@@ -43,6 +43,7 @@ import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
@@ -1111,6 +1112,100 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    // How far [measured] narrows while a click holds [target], checking that
+    // it springs back once let go.
+    Future<double> giveUnder(
+      WidgetTester tester,
+      Finder target,
+      Finder measured,
+    ) async {
+      final rest = tester.getRect(measured);
+      final gesture = await tester.startGesture(
+        tester.getCenter(target),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(kPressTimeout);
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final pressed = tester.getRect(measured);
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(measured), rest);
+      return rest.width - pressed.width;
+    }
+
+    for (final collapsed in [false, true]) {
+      testWidgets('rail rows and the bar\'s song give under a click '
+          '(collapsed $collapsed)', (tester) async {
+        desktopSidebarCollapsed.value = collapsed;
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          onOpenLibraryLink: (_) {},
+        );
+        final railWidth = tester.getSize(find.byType(DesktopNavigationRail));
+        // A destination gives whole, its icon with it, by 6 dp of the rail.
+        final library = find.byKey(const ValueKey('desktop-rail:library'));
+        final ink = find.descendant(
+          of: library,
+          matching: find.byType(InkWell),
+        );
+        final scale =
+            1 - ExpressivePressable.defaultPressedGive / railWidth.width;
+        expect(
+          await giveUnder(tester, ink, ink),
+          closeTo(tester.getSize(ink).width * (1 - scale), 0.1),
+        );
+        final icon = find.descendant(
+          of: library,
+          matching: find.byType(IconTheme),
+        );
+        expect(await giveUnder(tester, ink, icon.last), greaterThan(0));
+        // The bar's song gives its 6 dp.
+        final song = find.ancestor(
+          of: find.descendant(
+            of: find.byType(DesktopPlayerBar),
+            matching: find.text('A song'),
+          ),
+          matching: find.byType(InkWell),
+        );
+        expect(
+          await giveUnder(tester, song.first, song.first),
+          closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+        );
+        if (collapsed) return;
+        final playlist = find.descendant(
+          of: find.byKey(const ValueKey('desktop-rail-link:playlist:mix')),
+          matching: find.byType(InkWell),
+        );
+        expect(
+          await giveUnder(tester, playlist, playlist),
+          closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the Mornye sidebar keeps its rows without a give', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        onOpenLibraryLink: (_) {},
+      );
+      expect(
+        find.descendant(
+          of: find.byType(DesktopSidebar),
+          matching: find.byType(ExpressivePressable),
+        ),
+        findsNothing,
+      );
+    });
 
     testWidgets('the Mornye capsule still comes and goes at once', (
       tester,
