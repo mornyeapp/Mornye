@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
 
 /// A count update leaves the destination icon and the rest of the bar intact.
 class NavigationBadge extends ConsumerWidget {
@@ -21,7 +22,7 @@ class NavigationBadge extends ConsumerWidget {
     final count = watchCount(ref);
     final badge = Badge(
       isLabelVisible: count > 0,
-      label: Text('$count'),
+      label: RollingCountText('$count'),
       child: child,
     );
     return animate ? AnimatedBadge(count: count, child: badge) : badge;

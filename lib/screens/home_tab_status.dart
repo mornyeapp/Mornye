@@ -65,6 +65,10 @@ class _HomeStatusParts extends StatelessWidget {
 
   final List<(String, VoidCallback)> parts;
 
+  /// The same part keeps its place by its words, so only its count rolls.
+  static Key _partKey(String label) =>
+      ValueKey(label.replaceAll(RegExp('[0-9]'), ''));
+
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
@@ -101,9 +105,15 @@ class _HomeStatusParts extends StatelessWidget {
               if (index > 0)
                 ExcludeSemantics(child: Text(separator, style: style)),
               if (fits)
-                _HomeStatusPart(label: label, style: style, onTap: onTap)
+                _HomeStatusPart(
+                  key: _partKey(label),
+                  label: label,
+                  style: style,
+                  onTap: onTap,
+                )
               else
                 Flexible(
+                  key: _partKey(label),
                   flex: widths[index].ceil(),
                   child: _HomeStatusPart(
                     label: label,
@@ -121,6 +131,7 @@ class _HomeStatusParts extends StatelessWidget {
 
 class _HomeStatusPart extends StatelessWidget {
   const _HomeStatusPart({
+    super.key,
     required this.label,
     required this.style,
     required this.onTap,
@@ -132,7 +143,7 @@ class _HomeStatusPart extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final text = Text(
+    final text = RollingCountText(
       label,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,

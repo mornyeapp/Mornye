@@ -13,6 +13,7 @@ import 'package:mornye/widgets/animation_utils.dart'
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 
@@ -104,7 +105,7 @@ class _FolderPlaylistScreenState extends ConsumerState<FolderPlaylistScreen> {
                 horizontal: 20 + inset,
                 vertical: 12,
               ),
-              child: Text(
+              child: RollingCountText(
                 [
                   context.l10n.tracksCount(tracks.length),
                   if (data.missing > 0)

@@ -11,6 +11,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/mornye_playback_button.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/mornye_player_favorite_button.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
 import 'package:mornye/widgets/player_kinds/player_chapters_sheet.dart';
@@ -478,7 +479,12 @@ class _PlayerStationFavoriteButtonState
                   ? pills.primaryContainer
                   : pills.surfaceContainerHigh,
               tooltip: tooltip,
-              icon: Icon(saved ? Icons.favorite : Icons.favorite_border),
+              // The heart fills as every other heart in the app does.
+              icon: GlyphSwap(
+                value: saved,
+                kind: saved ? GlyphSwapKind.love : GlyphSwapKind.settle,
+                child: Icon(saved ? Icons.favorite : Icons.favorite_border),
+              ),
               onPressed: _saving ? null : _toggle,
             ),
     );

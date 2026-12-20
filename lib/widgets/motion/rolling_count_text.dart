@@ -20,12 +20,14 @@ class RollingCountText extends StatefulWidget {
     this.style,
     this.maxLines,
     this.overflow,
+    this.textAlign,
   });
 
   final String data;
   final TextStyle? style;
   final int? maxLines;
   final TextOverflow? overflow;
+  final TextAlign? textAlign;
 
   /// The changed parts of [from] and [to] that roll, as ranges of each, or
   /// null when the two do not hold the same numbers in the same order.
@@ -142,6 +144,7 @@ class _RollingCountTextState extends State<RollingCountText>
       style: widget.style,
       maxLines: widget.maxLines,
       overflow: widget.overflow,
+      textAlign: widget.textAlign,
     );
     final changes = _changes;
     final controller = _controller;

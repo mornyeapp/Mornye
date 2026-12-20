@@ -29,6 +29,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/re_enrich_candidate_sheet.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 
@@ -1075,7 +1076,7 @@ class _ReEnrichReviewContentState extends State<_ReEnrichReviewContent> {
             padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
-              child: Text(
+              child: RollingCountText(
                 summary,
                 style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                   color: colorScheme.onSurfaceVariant,

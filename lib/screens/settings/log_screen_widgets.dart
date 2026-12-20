@@ -126,14 +126,17 @@ class _LogEntryTile extends StatelessWidget {
                       ),
                       if (selectionMode) ...[
                         const SizedBox(width: 8),
-                        AppIcon(
-                          selected
-                              ? Icons.check_circle
-                              : Icons.radio_button_unchecked,
-                          size: 20,
-                          color: selected
-                              ? colorScheme.primary
-                              : colorScheme.onSurfaceVariant,
+                        GlyphSwap(
+                          value: selected,
+                          child: AppIcon(
+                            selected
+                                ? Icons.check_circle
+                                : Icons.radio_button_unchecked,
+                            size: 20,
+                            color: selected
+                                ? colorScheme.primary
+                                : colorScheme.onSurfaceVariant,
+                          ),
                         ),
                       ],
                     ],

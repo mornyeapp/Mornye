@@ -12,6 +12,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/motion/arriving_row.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
 
 class _Settings extends SettingsNotifier {
@@ -64,6 +65,7 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
   bool mornye = false,
   bool embedded = false,
   List<MediaItem>? queue,
+  StreamController<List<MediaItem>>? queueUpdates,
 }) async {
   if (phone) {
     tester.view.physicalSize = const Size(412, 915);
@@ -83,13 +85,16 @@ Future<(ScrollController, StreamController<MediaItem?>)> _pump(
       currentMediaItemProvider.overrideWithBuild(
         (ref, notifier) => current.stream,
       ),
-      playQueueProvider.overrideWith((ref) => Stream.value(songs)),
+      playQueueProvider.overrideWith(
+        (ref) => queueUpdates?.stream ?? Stream.value(songs),
+      ),
       playbackStateProvider.overrideWith(
         (ref) => Stream.value(PlaybackState(queueIndex: playing)),
       ),
     ],
   );
   addTearDown(container.dispose);
+  queueUpdates?.add(songs);
   current.add(songs[playing]);
   final theme = mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light();
   await tester.pumpWidget(
@@ -145,6 +150,40 @@ void main() {
     final rowHeight = tester.getSize(_row(20)).height + _rowGap;
     expect(scroll.offset, moreOrLessEquals(19 * rowHeight));
     expect(tester.getTopLeft(_row(19)).dy, moreOrLessEquals(_listTop(tester)));
+  });
+
+  testWidgets('a song put in the queue while it is open makes room as it '
+      'comes in; a queue replaced shows at once', (tester) async {
+    final updates = StreamController<List<MediaItem>>();
+    addTearDown(updates.close);
+    final songs = _defaultQueue.take(4).toList();
+    await _pump(tester, playing: 0, queue: songs, queueUpdates: updates);
+    final rowHeight = tester.getSize(_row(1)).height + _rowGap;
+    final before = tester.getTopLeft(_row(1)).dy;
+    final growing = find.descendant(
+      of: find.byType(ArrivingRow),
+      matching: find.byType(SizeTransition),
+    );
+
+    const added = MediaItem(id: 'added', title: 'Added', artist: 'Artist');
+    updates.add([songs.first, added, ...songs.skip(1)]);
+    // The queue arrives, then the sheet builds the row with it.
+    await tester.pump();
+    await tester.pump();
+    expect(growing, findsOneWidget);
+    await tester.pump(const Duration(milliseconds: 48));
+    expect(
+      tester.getTopLeft(_row(1)).dy,
+      inExclusiveRange(before + 1, before + rowHeight - 1),
+    );
+    await tester.pumpAndSettle();
+    expect(growing, findsNothing);
+    expect(tester.getTopLeft(_row(1)).dy, moreOrLessEquals(before + rowHeight));
+
+    updates.add(_defaultQueue.skip(10).take(4).toList());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(growing, findsNothing);
   });
 
   testWidgets('a song change while open never moves the list', (tester) async {

@@ -33,6 +33,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/detail_header.dart';
 import 'package:mornye/widgets/mornye_bar_anchor.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -1493,7 +1494,8 @@ class HeaderFilledButton extends StatelessWidget {
     }
     return ExpressiveButton(
       onPressed: onPressed,
-      icon: AppIcon(icon, size: 18),
+      // A glyph that changes, as Play to Pause, swaps on a spring.
+      icon: GlyphSwap(value: icon, child: AppIcon(icon, size: 18)),
       style: FilledButton.styleFrom(
         backgroundColor: scheme.primary,
         foregroundColor: scheme.onPrimary,
@@ -1966,7 +1968,8 @@ class HeaderMetaItem extends StatelessWidget {
     final desktop = isDesktopPlatform;
     // A Material phone shows its details as plain supporting text.
     if (!context.isMornye && !desktop && label.isNotEmpty) {
-      return Text(
+      // A count that changes, as songs leave a playlist, rolls.
+      return RollingCountText(
         label,
         style: Theme.of(
           context,

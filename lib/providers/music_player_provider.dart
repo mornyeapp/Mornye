@@ -413,6 +413,10 @@ final nextQueueArtUriProvider = Provider<String?>(
   (ref) => ref.watch(nextQueueItemProvider)?.artUri?.toString(),
 );
 
+/// Counts each time songs are put in the queue by hand (Play next, Add to
+/// queue), not by Autoplay, so the mini player can show it took them.
+final queueAddedByHand = ValueNotifier<int>(0);
+
 /// Drives the player the screens show: the local one, or [remote] while
 /// another device plays in its place.
 class MusicPlayerController {
@@ -670,14 +674,20 @@ class MusicPlayerController {
 
   Future<void> playNext(PlayableMedia item) async {
     if (remote case final remote?) {
-      return remote.enqueue([item], playNext: true);
+      await remote.enqueue([item], playNext: true);
+    } else {
+      await (await ensureInitialized())?.enqueue(item, playNext: true);
     }
-    await (await ensureInitialized())?.enqueue(item, playNext: true);
+    queueAddedByHand.value++;
   }
 
   Future<void> addToQueue(PlayableMedia item) async {
-    if (remote case final remote?) return remote.enqueue([item]);
-    await (await ensureInitialized())?.enqueue(item);
+    if (remote case final remote?) {
+      await remote.enqueue([item]);
+    } else {
+      await (await ensureInitialized())?.enqueue(item);
+    }
+    queueAddedByHand.value++;
   }
 
   Future<void> enqueueLibraryItems(
@@ -700,9 +710,11 @@ class MusicPlayerController {
   }) async {
     if (media.isEmpty) return;
     if (remote case final remote?) {
-      return remote.enqueue(media, playNext: playNext);
+      await remote.enqueue(media, playNext: playNext);
+    } else {
+      await (await ensureInitialized())?.enqueueAll(media, playNext: playNext);
     }
-    await (await ensureInitialized())?.enqueueAll(media, playNext: playNext);
+    queueAddedByHand.value++;
   }
 
   Future<void> playNextHistory(DownloadHistoryItem item) async =>

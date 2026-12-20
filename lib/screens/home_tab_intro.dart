@@ -1592,10 +1592,14 @@ class _HomeContinueListeningCardState
               child: Center(
                 child: isLoading
                     ? AppLoadingIndicator(size: 24, color: onPlayColor)
-                    : Icon(
-                        isPlaying ? Icons.pause : Icons.play_arrow,
-                        size: 28,
-                        color: onPlayColor,
+                    // Play and pause swap as the mini player's do.
+                    : GlyphSwap(
+                        value: isPlaying,
+                        child: Icon(
+                          isPlaying ? Icons.pause : Icons.play_arrow,
+                          size: 28,
+                          color: onPlayColor,
+                        ),
                       ),
               ),
             ),
@@ -1878,10 +1882,13 @@ class _HomeContinueListeningCardState
                           size: 20,
                           color: colorScheme.onPrimary,
                         )
-                      : Icon(
-                          isPlaying ? Icons.pause : Icons.play_arrow,
-                          size: 24,
-                          color: colorScheme.onPrimary,
+                      : GlyphSwap(
+                          value: isPlaying,
+                          child: Icon(
+                            isPlaying ? Icons.pause : Icons.play_arrow,
+                            size: 24,
+                            color: colorScheme.onPrimary,
+                          ),
                         ),
                 ),
               ),

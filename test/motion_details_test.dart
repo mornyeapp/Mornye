@@ -1,10 +1,17 @@
+import 'dart:math' as math;
+
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/providers/music_player_provider.dart'
+    show queueAddedByHand;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
+import 'package:mornye/widgets/motion/arriving_row.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/queue_added_nudge.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/motion/turn_on_change.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
@@ -169,6 +176,27 @@ void main() {
         expect(tester.binding.transientCallbackCount, 0);
       });
     }
+
+    testWidgets('a centred label, as under a selection action, rolls and '
+        'stays centred', (tester) async {
+      final flag = await _pump(
+        tester,
+        (on) => SizedBox(
+          width: 120,
+          child: RollingCountText(
+            on ? 'Delete 4' : 'Delete 3',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+      flag.value = true;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      final line = tester.renderObject<RenderParagraph>(find.text('Delete 4'));
+      expect(line.textAlign, TextAlign.center);
+      await _settle(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
   });
 
   group('TurnOnChange', () {
@@ -198,6 +226,89 @@ void main() {
       testWidgets('${look.name} does not turn', (tester) async {
         final flag = await _pump(tester, mode, look: look);
         flag.value = true;
+        await tester.pump();
+        expect(tester.binding.transientCallbackCount, 0);
+      });
+    }
+  });
+
+  group('ArrivingRow', () {
+    const row = ValueKey('row');
+    Widget list(bool on) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        const SizedBox(key: ValueKey('before'), height: 64, width: 100),
+        if (on)
+          const ArrivingRow(
+            arrived: true,
+            child: SizedBox(key: row, height: 64, width: 100),
+          ),
+        const SizedBox(key: ValueKey('after'), height: 64, width: 100),
+      ],
+    );
+
+    /// The room between the rows around the new one.
+    double room(WidgetTester tester) =>
+        tester.getTopLeft(find.byKey(const ValueKey('after'))).dy -
+        tester.getBottomLeft(find.byKey(const ValueKey('before'))).dy;
+
+    testWidgets('a phone opens the new row from nothing, so the row after '
+        'it slides down, and rests as the row', (tester) async {
+      final flag = await _pump(tester, list);
+      expect(room(tester), 0);
+      flag.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(room(tester), inExclusiveRange(1, 63));
+      await _settle(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(room(tester), 64);
+      expect(find.byType(SizeTransition), findsNothing);
+    });
+
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
+      testWidgets('${look.name} shows the row at once', (tester) async {
+        final flag = await _pump(tester, list, look: look);
+        flag.value = true;
+        await tester.pump();
+        expect(tester.binding.transientCallbackCount, 0);
+        expect(room(tester), 64);
+      });
+    }
+  });
+
+  group('QueueAddedNudge', () {
+    Widget cover(bool on) => const QueueAddedNudge(
+      child: SizedBox(key: ValueKey('cover'), width: 48, height: 48),
+    );
+
+    testWidgets('a phone bumps the cover once for songs queued by hand', (
+      tester,
+    ) async {
+      await _pump(tester, cover);
+      final rest = tester.getRect(find.byKey(const ValueKey('cover')));
+      queueAddedByHand.value++;
+      await tester.pump();
+      var largest = 0.0;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        largest = math.max(
+          largest,
+          tester.getRect(find.byKey(const ValueKey('cover'))).width,
+        );
+      }
+      // The bar's badge bump: 15 percent at its height.
+      expect(largest, greaterThan(rest.width * 1.1));
+      expect(largest, lessThan(rest.width * 1.2));
+      await _settle(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(tester.getRect(find.byKey(const ValueKey('cover'))), rest);
+    });
+
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
+      testWidgets('${look.name} keeps the cover still', (tester) async {
+        await _pump(tester, cover, look: look);
+        queueAddedByHand.value++;
         await tester.pump();
         expect(tester.binding.transientCallbackCount, 0);
       });

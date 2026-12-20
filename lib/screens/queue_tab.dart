@@ -129,6 +129,7 @@ import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
+import 'package:mornye/widgets/motion/selection_shift.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/smoothed_progress.dart';
@@ -1813,7 +1814,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
+                            child: RollingCountText(
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
@@ -1840,11 +1841,14 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                             onPressed: () => ref
                                 .read(downloadQueueProvider.notifier)
                                 .togglePause(),
-                            icon: Icon(
-                              isPaused
-                                  ? Icons.play_arrow_rounded
-                                  : Icons.pause_rounded,
-                              size: 20,
+                            icon: GlyphSwap(
+                              value: isPaused,
+                              child: Icon(
+                                isPaused
+                                    ? Icons.play_arrow_rounded
+                                    : Icons.pause_rounded,
+                                size: 20,
+                              ),
                             ),
                             tooltip: isPaused
                                 ? context.l10n.actionResume
