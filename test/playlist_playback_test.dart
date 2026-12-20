@@ -1048,6 +1048,23 @@ void main() {
           await tester.ensureVisible(find.text('First'));
           await tester.longPress(find.text('First'));
           await tester.pumpAndSettle();
+          // Removal names the list it takes songs off, never a folder.
+          final bar = tester.widget<SelectionBottomBar>(
+            find.byType(SelectionBottomBar),
+          );
+          expect(
+            [
+              for (final grid in bar.children.whereType<SelectionActionGrid>())
+                for (final action
+                    in grid.children.whereType<SelectionActionButton>())
+                  action.label,
+            ],
+            contains(switch (mode) {
+              LibraryTracksFolderMode.wishlist => 'Remove from Wishlist (1)',
+              LibraryTracksFolderMode.loved => 'Remove from Loved (1)',
+              LibraryTracksFolderMode.playlist => 'Remove from playlist (1)',
+            }),
+          );
           await Scrollable.ensureVisible(
             tester.element(find.text('Unavailable')),
             alignment: 0.15,
