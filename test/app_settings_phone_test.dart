@@ -117,7 +117,6 @@ void main() {
       await _open(tester, size: size);
       final l10n = _l10n(tester);
       expect(_advanced, findsNothing);
-      expect(_row(l10n.settingsAdvanced), findsNothing);
       // The drawing shows a phone's tab bar, so only a phone has it.
       expect(
         find.byType(StartupTabPreview, skipOffstage: false),

@@ -1262,7 +1262,6 @@ void main() {
       await _reveal(tester, row);
       expect(row.hitTestable(), findsOneWidget);
     }
-    expect(find.text('Advanced'), findsNothing);
     // Clearing saved translations is the page's last row.
     expect(
       tester.getTopLeft(find.byKey(const ValueKey('lyrics-ai-clear'))).dy,

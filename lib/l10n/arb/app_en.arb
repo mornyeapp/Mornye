@@ -17225,19 +17225,6 @@
   "@networkStreamQualityDescription": {
     "description": "Explains the streaming quality choices of a Subsonic connection"
   },
-  "settingsAdvanced": "Advanced",
-  "@settingsAdvanced": {
-    "description": "Row at the end of a settings group on phones that opens its rare and technical options"
-  },
-  "settingsAdvancedCount": "{count, plural, =1{1 more option} other{{count} more options}}",
-  "@settingsAdvancedCount": {
-    "description": "Under the closed Advanced row: how many options it holds",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
-  },
   "settingsGroupLookAndSound": "Look and sound",
   "@settingsGroupLookAndSound": {
     "description": "Heading over Appearance, Playback, Lyrics and Podcasts on the phone Settings list"

@@ -196,7 +196,6 @@ void main() {
       );
       await _openSharing(tester);
       expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
-      expect(_row(_l10n.settingsAdvanced), findsNothing);
       for (final title in [
         _l10n.linkPartTheirSongs,
         _l10n.linkPartYourSongs,
@@ -224,7 +223,7 @@ void main() {
     await _pairAndConnect(tester, harness, container);
     expect(find.text(_l10n.linkPageDescription), findsOneWidget);
     expect(find.byType(LinkDevicesPreview), findsNothing);
-    expect(_row(_l10n.settingsAdvanced), findsNothing);
+    expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
     expect(_row(_l10n.linkPartSharing), findsNothing);
     expect(
       find.byKey(const ValueKey('link-public-address-a'), skipOffstage: false),

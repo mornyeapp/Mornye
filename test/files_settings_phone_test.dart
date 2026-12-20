@@ -17,7 +17,6 @@ import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews_files.dart';
-import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -234,7 +233,6 @@ void main() {
       findsNothing,
     );
     // All files access exists only on Android 13 and later.
-    expect(find.text(l10n.settingsAdvanced, skipOffstage: false), findsNothing);
     expect(find.text(l10n.allFilesAccess, skipOffstage: false), findsNothing);
     expect(
       find.text(l10n.sectionStorageAccess, skipOffstage: false),
@@ -255,7 +253,6 @@ void main() {
     );
     expect(row, findsOneWidget);
     expect(find.textContaining(l10n.allFilesAccessDescription), findsOneWidget);
-    expect(find.text(l10n.settingsAdvanced), findsNothing);
     final header = find.text(l10n.sectionStorageAccess);
     expect(header, findsOneWidget);
     // Below the header and after every other group of the page.
@@ -307,12 +304,6 @@ void main() {
         );
         expect(row, findsOneWidget, reason: title);
       }
-      expect(find.text(l10n.settingsAdvanced), findsNothing);
-      for (final group in tester.widgetList<SettingsRevealGroup>(
-        find.byType(SettingsRevealGroup, skipOffstage: false),
-      )) {
-        expect(group.advanced, isEmpty);
-      }
     }
 
     await expectAll([
@@ -351,7 +342,6 @@ void main() {
   testWidgets('Android 12 has no All files access row', (tester) async {
     debugFilesAndroidSdkOverride = 32;
     await _pump(tester, const FilesSettingsPage());
-    expect(find.text(l10n.settingsAdvanced, skipOffstage: false), findsNothing);
     expect(find.text(l10n.allFilesAccess, skipOffstage: false), findsNothing);
   });
 
@@ -556,7 +546,6 @@ void main() {
       size: const Size(1200, 1600),
     );
     expect(find.text(l10n.sectionStorageAccess), findsOneWidget);
-    expect(find.text(l10n.settingsAdvanced), findsNothing);
     void beside(Type drawing, String row) => expect(
       tester.getTopLeft(find.byType(drawing).first).dx,
       greaterThan(tester.getTopRight(find.text(row)).dx),

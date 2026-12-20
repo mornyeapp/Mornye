@@ -284,7 +284,6 @@ void main() {
     expect(files().separate, isFalse);
     expect(find.text(l10n.lyricsProvidersTitle), findsOneWidget);
     // Each provider's options are ordinary rows in a group of their own.
-    expect(find.text(l10n.settingsAdvanced), findsNothing);
     expect(
       find.widgetWithText(
         SettingsSectionHeader,
@@ -379,7 +378,6 @@ void main() {
 
     // Every row shows without an expander; clearing comes last, with the
     // files.
-    expect(find.text(l10n.settingsAdvanced), findsNothing);
     final rows = [
       l10n.lyricsAiInstruction,
       l10n.lyricsAiSectionFiles,

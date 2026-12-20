@@ -16,7 +16,6 @@ import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_download.dart';
-import 'package:mornye/widgets/settings_reveal_group.dart';
 
 import 'support/page_back.dart';
 
@@ -142,7 +141,6 @@ void main() {
     expect(find.text(l10n.downloadTroubleshooting), findsOneWidget);
     final rect = tester.getRect(find.text(l10n.downloadAllowLocalNetwork));
     expect(rect.bottom, lessThanOrEqualTo(1600));
-    expect(find.text(l10n.settingsAdvanced), findsNothing);
   });
 
   testWidgets('every part of the landing opens its page and comes back', (
@@ -315,7 +313,6 @@ void main() {
         reason: title,
       );
     }
-    expect(find.text(l10n.settingsAdvanced), findsNothing);
   });
 
   testWidgets('every option shows without opening anything but a part', (
@@ -326,12 +323,6 @@ void main() {
       for (final title in titles) {
         await _scrollTo(tester, find.text(title));
         expect(find.text(title), findsOneWidget, reason: title);
-      }
-      expect(find.text(l10n.settingsAdvanced), findsNothing);
-      for (final group in tester.widgetList<SettingsRevealGroup>(
-        find.byType(SettingsRevealGroup, skipOffstage: false),
-      )) {
-        expect(group.advanced, isEmpty);
       }
     }
 
@@ -471,7 +462,6 @@ void main() {
     final header = find.text(l10n.downloadTroubleshooting);
     await _scrollTo(tester, header);
     expect(header, findsOneWidget);
-    expect(find.text(l10n.settingsAdvanced), findsNothing);
     // Each drawing stands beside its own rows.
     for (final (drawing, row) in [
       (DownloadNetworkPreview, l10n.settingsDownloadNetwork),

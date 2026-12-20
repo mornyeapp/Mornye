@@ -12801,8 +12801,6 @@
   "networkStreamOriginal": "Asli",
   "networkStreamKbps": "{kbps} kbps",
   "networkStreamQualityDescription": "Di bawah Asli, server mengubah lagu lossless, dan lagu lossy di atas batas, saat diputar. Lagu yang sudah dalam batas diputar apa adanya.",
-  "settingsAdvanced": "Lanjutan",
-  "settingsAdvancedCount": "{count, plural, other{{count} opsi lagi}}",
   "settingsGroupLookAndSound": "Tampilan dan suara",
   "settingsGroupYourMusic": "Musik kamu",
   "settingsGroupDownloads": "Unduhan",
