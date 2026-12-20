@@ -158,8 +158,9 @@ abstract interface class DesktopContextMenuTarget {
 /// itself, so Space still toggles playback). While it has focus:
 /// Cmd/Ctrl+A runs [onSelectAll], Escape runs [onClearSelection], Delete or
 /// Backspace runs [onDelete], Enter runs [onActivate], and Shift+F10 or the
-/// Menu key opens the context menu of the item clicked last. Text fields keep
-/// their own keys. Phones and tablets get [child] unchanged.
+/// Menu key opens the context menu of the item clicked last, and Up, Down,
+/// Home and End go to a list that asked for them with [markArrows]. Text
+/// fields keep their own keys. Phones and tablets get [child] unchanged.
 class DesktopListScope extends StatefulWidget {
   const DesktopListScope({
     super.key,
@@ -199,6 +200,21 @@ class DesktopListScope extends StatefulWidget {
         handler;
   }
 
+  /// Lets [handler] answer Up, Down, Home and End with the rows to move by
+  /// (negative upward) and whether Shift is held; it returns whether it
+  /// moved. Call the returned function to let go again.
+  static VoidCallback? markArrows(
+    BuildContext context,
+    bool Function(int step, {required bool extend}) handler,
+  ) {
+    final scope = context.findAncestorStateOfType<_DesktopListScopeState>();
+    if (scope == null) return null;
+    scope._arrows = handler;
+    return () {
+      if (scope._arrows == handler) scope._arrows = null;
+    };
+  }
+
   /// Whether the list around [context] has focus in an active window, with
   /// no text field being edited. Null on phones, tablets and outside a scope.
   static ValueListenable<bool>? focusOf(BuildContext context) {
@@ -216,6 +232,7 @@ class _DesktopListScopeState extends State<DesktopListScope> {
   late final AppLifecycleListener _lifecycle;
   DesktopContextMenuTarget? _current;
   bool Function()? _activate;
+  bool Function(int step, {required bool extend})? _arrows;
 
   @override
   void initState() {
@@ -297,6 +314,24 @@ class _DesktopListScopeState extends State<DesktopListScope> {
         onDelete != null) {
       onDelete();
       return KeyEventResult.handled;
+    }
+    // Page Up and Down keep scrolling the page.
+    final arrows = _arrows;
+    if (arrows != null) {
+      const far = 1 << 30;
+      final step = switch (key) {
+        LogicalKeyboardKey.arrowDown => 1,
+        LogicalKeyboardKey.arrowUp => -1,
+        LogicalKeyboardKey.end => far,
+        LogicalKeyboardKey.home => -far,
+        _ => 0,
+      };
+      if (step != 0 &&
+          !desktopPrimaryModifierPressed &&
+          !keyboard.isAltPressed &&
+          arrows(step, extend: keyboard.isShiftPressed)) {
+        return KeyEventResult.handled;
+      }
     }
     final onActivate = widget.onActivate;
     if (key == LogicalKeyboardKey.enter ||
