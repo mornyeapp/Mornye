@@ -390,6 +390,72 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final (label, size, computer) in [
+    ('tablet', const Size(1000, 900), false),
+    ('computer', const Size(1200, 900), true),
+  ]) {
+    testWidgets('a wide Material $label splits the connections in two and '
+        'keeps the folder actions as rows at a reading width', (tester) async {
+      debugDesktopPlatformOverride = computer ? true : null;
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      final service = _NetworkFixture();
+      for (final name in ['One', 'Two', 'Three', 'Four']) {
+        await service.save(
+          NetworkConnection(
+            id: name.toLowerCase(),
+            name: name,
+            protocol: NetworkProtocol.webdav,
+            address: 'https://${name.toLowerCase()}.test/music/',
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: ThemeData(useMaterial3: true),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // The intro keeps the first column; the connections read down two.
+      final half = size.width / 2;
+      final add = find.widgetWithText(AppActionButton, 'Add connection');
+      expect(tester.getRect(add).right, lessThan(half));
+      final one = tester.getTopLeft(find.text('One'));
+      final two = tester.getTopLeft(find.text('Two'));
+      final three = tester.getTopLeft(find.text('Three'));
+      expect(two.dx, one.dx);
+      expect(two.dy, greaterThan(one.dy));
+      expect(three.dy, one.dy);
+      expect(three.dx, greaterThan(half));
+
+      await tester.tap(find.text('One'));
+      await tester.pumpAndSettle();
+      // The folder takes the phone's rows; their notes stay at a reading
+      // width while the folder's rows run across the pane.
+      expect(find.byType(AppActionButton), findsNothing);
+      final actions = find.ancestor(
+        of: find.text('Add folder to Library'),
+        matching: find.byType(SettingsGroup),
+      );
+      expect(tester.getRect(actions).right, lessThan(half + 16));
+      final folder = find.ancestor(
+        of: find.text('Album'),
+        matching: find.byType(ConnectedGroupRow),
+      );
+      expect(tester.getSize(folder).width, greaterThan(half + 16));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a Mornye Link computer has its streaming quality edited', (
     tester,
   ) async {
@@ -739,12 +805,22 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        final added = find.widgetWithText(
-          AppActionButton,
-          'Folder added to Library',
-        );
-        expect(added, findsOneWidget);
-        expect(tester.widget<AppActionButton>(added).onPressed, isNull);
+        // A button on Mornye, a row of the actions' group on Material.
+        if (mornye) {
+          final added = find.widgetWithText(
+            AppActionButton,
+            'Folder added to Library',
+          );
+          expect(added, findsOneWidget);
+          expect(tester.widget<AppActionButton>(added).onPressed, isNull);
+        } else {
+          final added = find.widgetWithText(
+            SettingsItem,
+            'Folder added to Library',
+          );
+          expect(added, findsOneWidget);
+          expect(tester.widget<SettingsItem>(added).onTap, isNull);
+        }
         expect(find.text('Add folder to Library'), findsNothing);
         expect(tester.takeException(), isNull);
       },
