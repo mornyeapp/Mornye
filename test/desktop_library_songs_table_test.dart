@@ -1152,11 +1152,13 @@ void main() {
       expect(table.libraryLayout, isFalse);
       expect(table.columns, isNot(contains(TrackTableColumn.genre)));
       expect(find.byType(SliverTrackTableFill), findsNothing);
-      // The in-page search field and its tools stay.
-      expect(
-        tester.widget<AppSearchField>(find.byType(AppSearchField)).compact,
-        isFalse,
+      // Search sits in the toolbar as a compact field, with no bar under the
+      // title.
+      expect(find.byType(AppSearchField), findsOneWidget);
+      final field = tester.widget<AppSearchField>(
+        find.byKey(const ValueKey('library-root-toolbar-search')),
       );
+      expect(field.compact, isTrue);
     });
 
     testWidgets('turned off in Appearance, Songs is the earlier list', (
