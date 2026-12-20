@@ -21,6 +21,7 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/swipe_glyph.dart';
 import 'package:mornye/widgets/swipe_progress_haptic.dart';
 
 /// What a sideways swipe on a song row queues.
@@ -521,8 +522,9 @@ class _QueueSwipeState extends State<QueueSwipe>
                   child: Row(
                     mainAxisSize: MainAxisSize.min,
                     children: [
-                      Transform.scale(
+                      SwipeGlyph(
                         scale: scale,
+                        armed: reached,
                         child: AppIcon(icon, color: onFill),
                       ),
                       const SizedBox(width: 8),
