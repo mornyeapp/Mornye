@@ -223,6 +223,18 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     );
   }
 
+  IconData _sortOptionIcon(HomeSearchSortOption option) => switch (option) {
+    HomeSearchSortOption.defaultOrder => Icons.sort,
+    HomeSearchSortOption.titleAsc ||
+    HomeSearchSortOption.titleDesc => Icons.sort_by_alpha,
+    HomeSearchSortOption.artistAsc ||
+    HomeSearchSortOption.artistDesc => Icons.person_outline,
+    HomeSearchSortOption.durationAsc ||
+    HomeSearchSortOption.durationDesc => Icons.timer_outlined,
+    HomeSearchSortOption.dateAsc ||
+    HomeSearchSortOption.dateDesc => Icons.event_outlined,
+  };
+
   String _sortOptionLabel(HomeSearchSortOption option) {
     switch (option) {
       case HomeSearchSortOption.defaultOrder:
@@ -247,6 +259,28 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
   }
 
   void _showSortOptions(ColorScheme colorScheme) {
+    if (materialRefreshedLayout(context)) {
+      // The shared choice sheet checks the pick before it closes.
+      showAppChoiceSheet<HomeSearchSortOption>(
+        context: context,
+        title: context.l10n.searchSortTitle,
+        selected: _searchSortOption,
+        choices: [
+          for (final option in HomeSearchSortOption.values)
+            AppChoice(
+              option,
+              _sortOptionIcon(option),
+              _sortOptionLabel(option),
+            ),
+        ],
+        onSelected: (option) {
+          if (mounted && _searchSortOption != option) {
+            setState(() => _searchSortOption = option);
+          }
+        },
+      );
+      return;
+    }
     showAppBottomSheet<void>(
       context: context,
       useRootNavigator: true,

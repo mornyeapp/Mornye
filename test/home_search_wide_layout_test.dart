@@ -8,6 +8,7 @@ import 'package:mornye/providers/extension_provider.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsChoiceMark;
 
 import 'support/search_results_fixture.dart';
 
@@ -275,7 +276,18 @@ void main() {
         await tester.tap(find.text('Sort').hitTestable());
         await tester.pumpAndSettle();
         await tester.tap(find.text('Title (Z-A)'));
+        if (!mornye) {
+          // The check moves to the pick before the sheet closes.
+          await tester.pump();
+          final marks = tester
+              .widgetList<SettingsChoiceMark>(find.byType(SettingsChoiceMark))
+              .map((mark) => mark.selected)
+              .toList();
+          expect(marks.indexOf(true), 2);
+          expect(marks.where((selected) => selected), hasLength(1));
+        }
         await tester.pumpAndSettle();
+        expect(find.byType(SettingsChoiceMark), findsNothing);
         expect(
           tester.getRect(find.byKey(const ValueKey('album-album-5'))).left,
           first.left,
