@@ -62,7 +62,6 @@ class FrostedBarSpace extends StatelessWidget {
     this.lead = 0,
     this.color,
     this.behind = false,
-    this.toolbarHeight = kToolbarHeight,
   });
 
   final Widget child;
@@ -70,16 +69,13 @@ class FrostedBarSpace extends StatelessWidget {
   final Color? color;
   final bool behind;
 
-  /// The bar's collapsed row, under the window's top inset.
-  final double toolbarHeight;
-
   @override
   Widget build(BuildContext context) {
     final frost = Positioned(
       top: 0,
       left: 0,
       right: 0,
-      height: MediaQuery.paddingOf(context).top + toolbarHeight,
+      height: MediaQuery.paddingOf(context).top + kToolbarHeight,
       child: TopBarFrost(lead: lead, color: color),
     );
     return Stack(
