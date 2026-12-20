@@ -169,6 +169,7 @@ class SliverTrackTable extends StatefulWidget {
     this.libraryLayout = false,
     this.showHeader = true,
     this.trailingWidth = TrackTableLayout.trailing,
+    this.materialMargin = TrackTableLayout.materialMargin,
   });
 
   /// False leaves out the column header, for a list under its own heading
@@ -177,6 +178,10 @@ class SliverTrackTable extends StatefulWidget {
 
   /// The room of the row actions at the end of each row.
   final double trailingWidth;
+
+  /// A Material table's side margin in its pane, the page's own edge: the
+  /// detail header's 20 dp by default.
+  final double materialMargin;
 
   /// The compact album layout: no column headers, the number,
   /// title and duration with a "More" button, the artist under the title only
@@ -535,11 +540,9 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     if (widget.albumLayout) return _buildAlbumList();
     final table = _buildTable();
     if (widget.libraryLayout || context.isMornye) return table;
-    // The Material group box starts with the detail header's artwork.
+    // The Material group box starts at the page's edge.
     return SliverPadding(
-      padding: const EdgeInsets.symmetric(
-        horizontal: TrackTableLayout.materialMargin,
-      ),
+      padding: EdgeInsets.symmetric(horizontal: widget.materialMargin),
       sliver: table,
     );
   }

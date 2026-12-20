@@ -1411,6 +1411,8 @@ extension _QueueTabItemWidgets on _QueueTabState {
               rows: table.rows,
               uniformRowHeight: true,
               libraryLayout: striped,
+              // In line with the pills and tools above it.
+              materialMargin: 16,
               // The striped table shows quality last, as nothing else on the
               // page does.
               columns: striped
