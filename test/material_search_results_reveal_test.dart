@@ -44,12 +44,18 @@ class _LateResults extends SearchFixtureResults {
 }
 
 /// Searches with the answer held back, so the skeleton shows.
-Future<_LateResults> _searchHeld(WidgetTester tester, {required bool mornye}) {
+Future<_LateResults> _searchHeld(
+  WidgetTester tester, {
+  required bool mornye,
+  Size size = const Size(390, 844),
+  bool desktop = false,
+}) {
   final results = _LateResults();
   return pumpSearchFixture(
     tester,
-    size: const Size(390, 844),
+    size: size,
     mornye: mornye,
+    desktop: desktop,
     results: results,
   ).then((_) => results);
 }
@@ -95,6 +101,37 @@ void main() {
     // Nothing keeps a frame going once the results stand.
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
+
+  for (final (device, size, desktop) in [
+    ('tablet', const Size(1180, 820), false),
+    ('computer', const Size(1280, 800), true),
+  ]) {
+    testWidgets('a Material $device fades new results in as well', (
+      tester,
+    ) async {
+      final results = await _searchHeld(
+        tester,
+        mornye: false,
+        size: size,
+        desktop: desktop,
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      final skeleton = find.byType(HomeSearchSkeleton);
+      expect(skeleton, findsOneWidget);
+
+      results.ready.complete();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(skeleton, findsOneWidget);
+      final rows = _opacityAbove(tester, find.text('Found album 0'));
+      expect(rows, greaterThan(0));
+      expect(rows, lessThan(1));
+
+      await tester.pumpAndSettle();
+      expect(skeleton, findsNothing);
+      expect(_opacityAbove(tester, find.text('Found album 0')), 1);
+    });
+  }
 
   testWidgets('a Mornye phone swaps the skeleton for the results at once', (
     tester,

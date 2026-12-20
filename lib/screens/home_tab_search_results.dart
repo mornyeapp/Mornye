@@ -327,9 +327,9 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
     bool toolsBesideFilters = false,
   }) {
     final hasActualData = tracks.isNotEmpty;
-    // A phone fades new results in over the skeleton's place, as the wide
+    // Material fades new results in over the skeleton's place, as the cover
     // layout and collection pages do; a search that refines keeps them.
-    final reveal = materialPhoneLayout(context);
+    final reveal = _plainSearchRows(context);
     Widget revealed({required bool loading, required Widget sliver}) =>
         LoadedSliverFadeIn(
           key: const ValueKey('phone-search-results'),
