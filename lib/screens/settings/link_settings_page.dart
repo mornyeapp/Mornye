@@ -1,6 +1,7 @@
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/controllers/clickable_metadata.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/link_pairing_dialogs.dart';
@@ -30,17 +31,24 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/link/link_metadata_update_page.dart';
 import 'package:mornye/widgets/link/link_row_action.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
+import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_files.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
+
+/// The part of the Devices page that Material opens from it.
+enum LinkSettingsSection { sharing }
 
 /// Mornye on your computer: paired computers (or shared phones) with their
 /// connection and the songs copied with them, what this phone shares with
 /// them, the hosts found on the network, pairing, and sharing this phone
 /// with other phones.
 class LinkSettingsPage extends ConsumerStatefulWidget {
-  const LinkSettingsPage({super.key});
+  const LinkSettingsPage({super.key, this.section});
+
+  /// Shows this part in place of the page.
+  final LinkSettingsSection? section;
 
   @override
   ConsumerState<LinkSettingsPage> createState() => _LinkSettingsPageState();
@@ -56,7 +64,10 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
   @override
   void initState() {
     super.initState();
-    _releaseDiscovery = _controller.acquireDiscovery();
+    // A part lists no nearby hosts, so it does not search for them.
+    _releaseDiscovery = widget.section == null
+        ? _controller.acquireDiscovery()
+        : () {};
   }
 
   @override
@@ -616,11 +627,10 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     );
   }
 
-  /// A phone's page: the drawing opens the first group, and this phone's
-  /// switches come in three groups: what it shows, shares and keeps in step.
+  /// Material's page: the drawing opens the first group, each device has
+  /// its address under it, and this phone's switches wait on one part.
   List<Widget> _phoneSlivers(LinkClientState state) {
     final l10n = context.l10n;
-    final options = ref.watch(linkPhoneOptionsProvider);
     // Comparing reads the host's songs, so only while it is connected.
     final metadataUpdate =
         state.connection == LinkConnectionState.connected &&
@@ -638,19 +648,17 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
         section(l10n.linkPairedSection),
         SliverToBoxAdapter(
           child: SettingsRevealGroup(
-            advanced: [
-              for (final record in state.servers)
-                // A phone host is reached at home, not at a public name.
-                if (!record.isPhone || record.publicAddress != null)
-                  _publicAddressRow(record),
-            ],
             children: [
               _devicesPreview(state),
-              for (final record in state.servers)
+              for (final record in state.servers) ...[
                 KeyedSubtree(
                   key: ValueKey('link-paired-${record.serverId}'),
                   child: _pairedRow(state, record),
                 ),
+                // A phone host is reached at home, not at a public name.
+                if (!record.isPhone || record.publicAddress != null)
+                  _publicAddressRow(record),
+              ],
               SettingsReveal(
                 visible: metadataUpdate,
                 child: const LinkMetadataUpdateSettingsItem(),
@@ -659,43 +667,25 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
             ],
           ),
         ),
-        section(l10n.linkPhoneSection),
-        SliverToBoxAdapter(
-          child: SettingsRevealGroup(
-            children: [
-              _showSongsRow(subtitle: l10n.linkShowComputerSongsHint),
-              SettingsReveal(
-                visible: options.showComputerSongs,
-                label: l10n.linkHideDisconnectedTitle,
-                child: _hideDisconnectedRow(),
-              ),
-              ..._keepDownloadsRows(state),
-            ],
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: SettingsRevealGroup(
-            children: [
-              _shareSongsRow(),
-              // The one detail of sharing, so revealed rather than behind
-              // an Advanced row of its own.
-              SettingsReveal(
-                visible: options.shareSongs,
-                label: l10n.linkCompressUploadsTitle,
-                child: _compressRow(),
-              ),
-            ],
-          ),
-        ),
-        SliverToBoxAdapter(
-          child: SettingsRevealGroup(
-            advanced: [
-              _syncLibraryRow(),
-              _syncSoundRow(),
-              _syncProfileRow(),
-              _syncSettingsRow(),
-            ],
-            children: [_followRow()],
+        SliverPadding(
+          padding: const EdgeInsets.only(top: 16),
+          sliver: SliverToBoxAdapter(
+            child: SettingsGroup(
+              connected: true,
+              children: [
+                SettingsCategoryRow(
+                  icon: Icons.sync_alt,
+                  title: l10n.linkPartSharing,
+                  description: l10n.linkPartSharingHint,
+                  onTap: () => pushPage<void>(
+                    context,
+                    (_) => const LinkSettingsPage(
+                      section: LinkSettingsSection.sharing,
+                    ),
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       ],
@@ -713,18 +703,78 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
     ];
   }
 
+  /// The Sharing and sync part: what this phone shows from the other
+  /// devices, what it shares with them, and what stays in sync.
+  List<Widget> _sharingSlivers(LinkClientState state) {
+    final l10n = context.l10n;
+    final options = ref.watch(linkPhoneOptionsProvider);
+    Widget section(String title) =>
+        SliverToBoxAdapter(child: SettingsSectionHeader(title: title));
+    return [
+      section(l10n.linkPartTheirSongs),
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            // The drawing follows the switches here, as on the page.
+            _devicesPreview(state),
+            _showSongsRow(subtitle: l10n.linkShowComputerSongsHint),
+            SettingsReveal(
+              visible: options.showComputerSongs,
+              label: l10n.linkHideDisconnectedTitle,
+              child: _hideDisconnectedRow(),
+            ),
+            ..._keepDownloadsRows(state),
+          ],
+        ),
+      ),
+      section(l10n.linkPartYourSongs),
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            _shareSongsRow(),
+            SettingsReveal(
+              visible: options.shareSongs,
+              label: l10n.linkCompressUploadsTitle,
+              child: _compressRow(),
+            ),
+          ],
+        ),
+      ),
+      section(l10n.linkPartKeepInSync),
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            _followRow(),
+            _syncLibraryRow(),
+            _syncSoundRow(),
+            _syncProfileRow(),
+            _syncSettingsRow(),
+          ],
+        ),
+      ),
+      const SliverToBoxAdapter(child: SizedBox(height: 32)),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = context.l10n;
     final state = ref.watch(linkClientControllerProvider);
-    final phoneRows = materialPhoneLayout(context);
-    if (phoneRows) {
+    // Material at every size takes the grouped page; Mornye and a TV keep
+    // the long one.
+    if (materialRefreshedLayout(context)) {
+      final sharing = widget.section == LinkSettingsSection.sharing;
       return MornyeSettingsTheme(
         child: Scaffold(
           body: CustomScrollView(
             slivers: [
-              AppSliverHeader.page(title: l10n.linkPageTitle),
-              ..._phoneSlivers(state),
+              AppSliverHeader.page(
+                title: sharing ? l10n.linkPartSharing : l10n.linkPageTitle,
+              ),
+              if (sharing)
+                ..._sharingSlivers(state)
+              else
+                ..._phoneSlivers(state),
               const NavBarSliverSpacer(),
             ],
           ),

@@ -50,6 +50,13 @@ void main() {
       );
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
+      if (!mornye) {
+        // Material keeps the sync rows on the Sharing and sync part.
+        await tester.tap(find.text(_l10n.linkPartSharing));
+        for (var i = 0; i < 10; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+      }
 
       // What always syncs is a row to read: no switch, nothing to tap.
       final always = find.byKey(const ValueKey('link-sync-library'));

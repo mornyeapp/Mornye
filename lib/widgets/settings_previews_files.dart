@@ -941,10 +941,17 @@ class _LinkPainter extends CustomPainter {
     const gap = 64.0;
     final total = phone.width + gap + other.width;
     var left = (size.width - total) / 2;
+    canvas.save();
     if (rtl) {
-      canvas.save();
       canvas.translate(size.width, 0);
       canvas.scale(-1, 1);
+    }
+    // A narrow cell beside the rows shrinks the pair from the centre.
+    final fit = math.min(1.0, size.width / (total + 24));
+    if (fit < 1) {
+      canvas.translate(size.width / 2, h / 2);
+      canvas.scale(fit);
+      canvas.translate(-size.width / 2, -h / 2);
     }
     final mine = Offset(left, 0) & phone;
     left += phone.width + gap;
@@ -1011,7 +1018,7 @@ class _LinkPainter extends CustomPainter {
       received: values.otherGets,
       phone: values.otherIsPhone,
     );
-    if (rtl) canvas.restore();
+    canvas.restore();
   }
 
   /// A device's screen; [received] songs from the other device sit on top

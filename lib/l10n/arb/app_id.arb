@@ -3186,6 +3186,11 @@
   "appearanceGroupEffects": "Efek",
   "appSettingsDownloadHistory": "Histori download",
   "appSettingsTroubleshooting": "Pemecahan masalah",
+  "linkPartSharing": "Berbagi dan sinkronisasi",
+  "linkPartSharingHint": "Lagu yang ditampilkan, lagu yang dibagikan, dan yang tetap sinkron",
+  "linkPartTheirSongs": "Lagu dari perangkat lain",
+  "linkPartYourSongs": "Lagu Anda di perangkat lain",
+  "linkPartKeepInSync": "Tetap sinkron",
   "appearanceInterfaceSizeDescription": "Memperkecil atau memperbesar semua yang ada di aplikasi. Ukuran lebih kecil juga membuat tombol lebih kecil untuk diketuk.",
   "@appearanceInterfaceSizeDescription": {
     "description": "Explanation under the Interface size slider"
