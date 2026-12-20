@@ -9,6 +9,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 
 Widget _app(Widget child, {bool reduced = false}) => ProviderScope(
   child: MaterialApp(
@@ -55,10 +56,10 @@ void main() {
       tester.widget<M3EIconButton>(find.byType(M3EIconButton)).isSelected,
       isTrue,
     );
-    // The two glyphs crossfade on the effects spring.
+    // At every Material size the old heart fades as the new one grows in.
     expect(
       find.descendant(
-        of: find.byType(AnimatedSwitcher),
+        of: find.byType(GlyphSwap),
         matching: find.byKey(const ValueKey(Icons.favorite_border)),
       ),
       findsOneWidget,

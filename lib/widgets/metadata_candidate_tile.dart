@@ -6,12 +6,16 @@ import 'package:cupertino_ui/cupertino_ui.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/services/metadata_autofill_service.dart';
 import 'package:mornye/services/metadata_cover_resources.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/isrc_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart' show AppSheetOption;
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/mornye_squircle_border.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 class MetadataCandidateTile extends StatelessWidget {
   final Map<String, dynamic> candidate;
@@ -60,15 +64,34 @@ class MetadataCandidateTile extends StatelessWidget {
         ],
       );
     }
+    const padding = EdgeInsets.symmetric(horizontal: 16, vertical: 6);
+    final leading = _MetadataCandidateArtwork(
+      coverUrl: MetadataAutofillService().coverUrl(candidate),
+    );
+    final titleText = Text(title, maxLines: 1, overflow: TextOverflow.ellipsis);
+    final subtitleText = subtitle.isEmpty
+        ? null
+        : Text(subtitle, maxLines: 5, overflow: TextOverflow.ellipsis);
+    if (materialRefreshedLayout(context)) {
+      // A sheet option, so the result's box gives under a press; it starts
+      // where the sheet's other rows do.
+      return AppSheetOption(
+        contentPadding: EdgeInsets.symmetric(
+          horizontal: context.tokens.rowPaddingH,
+          vertical: 6,
+        ),
+        leading: leading,
+        title: titleText,
+        subtitle: subtitleText,
+        trailing: const Icon(Icons.chevron_right),
+        onTap: onTap,
+      );
+    }
     return ListTile(
-      contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
-      leading: _MetadataCandidateArtwork(
-        coverUrl: MetadataAutofillService().coverUrl(candidate),
-      ),
-      title: Text(title, maxLines: 1, overflow: TextOverflow.ellipsis),
-      subtitle: subtitle.isEmpty
-          ? null
-          : Text(subtitle, maxLines: 5, overflow: TextOverflow.ellipsis),
+      contentPadding: padding,
+      leading: leading,
+      title: titleText,
+      subtitle: subtitleText,
       trailing: const Icon(Icons.chevron_right),
       onTap: onTap,
     );

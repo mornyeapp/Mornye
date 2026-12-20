@@ -1,11 +1,18 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter_riverpod/flutter_riverpod.dart' show ProviderScope;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3ENavigationRail;
 import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/screens/home_tab.dart';
+import 'package:mornye/services/shell_navigation_service.dart' show ShellTab;
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_shape.dart';
+import 'package:mornye/widgets/desktop/desktop_navigation.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 
 import 'support/search_results_fixture.dart';
@@ -15,8 +22,33 @@ double _contrast(Color a, Color b) {
   return (math.max(la, lb) + 0.05) / (math.min(la, lb) + 0.05);
 }
 
+const _destinations = [
+  NavigationDestination(
+    icon: Icon(Icons.home_outlined),
+    selectedIcon: Icon(Icons.home),
+    label: 'Home',
+  ),
+  NavigationDestination(icon: Icon(Icons.search), label: 'Search'),
+];
+
 void main() {
-  testWidgets('the floating bar marks its tab with the selected container', (
+  test('the chosen pill takes the dim fixed secondary in light only', () {
+    final light = AppTheme.light().colorScheme;
+    final chosen = navigationPillColors(light);
+    expect(chosen.fill, light.secondaryFixedDim);
+    expect(chosen.content, light.onSecondaryFixed);
+    // It reads against the bar by more than hue.
+    expect(
+      _contrast(chosen.fill, light.surfaceContainerHigh),
+      greaterThan(1.3),
+    );
+    expect(_contrast(chosen.content, chosen.fill), greaterThanOrEqualTo(4.5));
+    final dark = AppTheme.dark().colorScheme;
+    expect(navigationPillColors(dark).fill, dark.secondaryContainer);
+    expect(navigationPillColors(dark).content, dark.onSecondaryContainer);
+  });
+
+  testWidgets('the floating bar marks its tab with the chosen pill', (
     tester,
   ) async {
     for (final theme in [AppTheme.light(), AppTheme.dark()]) {
@@ -30,17 +62,7 @@ void main() {
               child: SizedBox(
                 width: 360,
                 child: FloatingNavigationBar(
-                  destinations: const [
-                    NavigationDestination(
-                      icon: Icon(Icons.home_outlined),
-                      selectedIcon: Icon(Icons.home),
-                      label: 'Home',
-                    ),
-                    NavigationDestination(
-                      icon: Icon(Icons.search),
-                      label: 'Search',
-                    ),
-                  ],
+                  destinations: _destinations,
                   selectedIndex: 0,
                   onDestinationSelected: (_) {},
                   blur: false,
@@ -51,7 +73,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      final scheme = theme.colorScheme;
+      final chosen = navigationPillColors(theme.colorScheme);
       final pills = tester
           .widgetList<DecoratedBox>(
             find.descendant(
@@ -62,17 +84,131 @@ void main() {
           .map((box) => box.decoration)
           .whereType<ShapeDecoration>()
           .where((decoration) => decoration.shape is StadiumBorder);
-      expect(pills.single.color, scheme.secondaryContainer);
+      expect(pills.single.color, chosen.fill);
       final label = tester
           .renderObject<RenderParagraph>(find.text('Home'))
           .text
           .style
           ?.color;
-      expect(label, scheme.onSecondaryContainer);
-      expect(
-        _contrast(label!, scheme.secondaryContainer),
-        greaterThanOrEqualTo(4.5),
+      expect(label, chosen.content);
+      expect(_contrast(label!, chosen.fill), greaterThanOrEqualTo(4.5));
+    }
+  });
+
+  for (final reduced in [false, true]) {
+    testWidgets('the tablet rail marks its tab with the chosen pill '
+        '(reduced motion: $reduced)', (tester) async {
+      for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+        await tester.pumpWidget(
+          MaterialApp(
+            key: ValueKey(theme.brightness),
+            theme: theme,
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Row(
+                children: [
+                  SizedBox(
+                    width: ExpressiveNavigationRail.width,
+                    child: ExpressiveNavigationRail(
+                      destinations: _destinations,
+                      selectedIndex: 0,
+                      onDestinationSelected: (_) {},
+                      backgroundColor: theme.colorScheme.surfaceContainer,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final chosen = navigationPillColors(theme.colorScheme);
+        final reason = '${theme.brightness}';
+        if (reduced) {
+          final rail = tester.widget<NavigationRail>(
+            find.byType(NavigationRail),
+          );
+          expect(rail.indicatorColor, chosen.fill, reason: reason);
+          expect(rail.selectedIconTheme?.color, chosen.content);
+        } else {
+          final fills = tester
+              .widgetList<DecoratedBox>(
+                find.descendant(
+                  of: find.byType(M3ENavigationRail),
+                  matching: find.byType(DecoratedBox),
+                ),
+              )
+              .map((box) => box.decoration)
+              .whereType<BoxDecoration>()
+              .where((decoration) => decoration.color == chosen.fill);
+          expect(fills, isNotEmpty, reason: reason);
+          expect(
+            IconTheme.of(tester.element(find.byIcon(Icons.home))).color,
+            chosen.content,
+            reason: reason,
+          );
+        }
+      }
+    });
+  }
+
+  testWidgets('the computer sidebar marks its tab with the chosen pill', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    for (final theme in [AppTheme.light(), AppTheme.dark()]) {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            key: ValueKey(theme.brightness),
+            theme: theme,
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: Scaffold(
+              body: Align(
+                alignment: Alignment.centerLeft,
+                child: DesktopNavigationRail(
+                  destinations: const [
+                    DesktopDestination(
+                      tab: ShellTab.home,
+                      icon: Icons.home_outlined,
+                      selectedIcon: Icons.home,
+                      label: 'Home',
+                    ),
+                    DesktopDestination(
+                      tab: ShellTab.search,
+                      icon: Icons.search,
+                      selectedIcon: Icons.search,
+                      label: 'Search',
+                    ),
+                  ],
+                  selected: ShellTab.home,
+                  onSelected: (_) {},
+                  extended: true,
+                ),
+              ),
+            ),
+          ),
+        ),
       );
+      await tester.pumpAndSettle();
+      final chosen = navigationPillColors(theme.colorScheme);
+      final fill = tester
+          .widget<DecoratedBox>(
+            find.byKey(const ValueKey('desktop-rail-indicator')),
+          )
+          .decoration;
+      expect((fill as ShapeDecoration).color, chosen.fill);
+      final label = tester
+          .renderObject<RenderParagraph>(find.text('Home'))
+          .text
+          .style
+          ?.color;
+      expect(label, chosen.content, reason: '${theme.brightness}');
     }
   });
 

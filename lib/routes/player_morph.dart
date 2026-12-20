@@ -301,12 +301,23 @@ class PlayerMorphPart extends SingleChildRenderObjectWidget {
   NowPlayingRoute? _routeOf(BuildContext context) =>
       playerGrowsByParts(context) ? NowPlayingRoute.maybeOf(context) : null;
 
+  /// The root overlay, in whose units the route lays its frames out: a
+  /// scaled interface draws them larger or smaller in the window.
+  RenderBox? _pageOf(BuildContext context) {
+    final box = Navigator.maybeOf(
+      context,
+      rootNavigator: true,
+    )?.overlay?.context.findRenderObject();
+    return box is RenderBox ? box : null;
+  }
+
   @override
   RenderPlayerMorphPart createRenderObject(BuildContext context) =>
       RenderPlayerMorphPart(
         role: role,
         fontSize: fontSize,
         route: _routeOf(context),
+        page: _pageOf(context),
         textDirection: Directionality.of(context),
       );
 
@@ -319,6 +330,7 @@ class PlayerMorphPart extends SingleChildRenderObjectWidget {
       ..role = role
       ..fontSize = fontSize
       ..route = _routeOf(context)
+      ..page = _pageOf(context)
       ..textDirection = Directionality.of(context);
   }
 }
@@ -335,10 +347,12 @@ class RenderPlayerMorphPart extends RenderProxyBox {
     required PlayerMorphRole role,
     required double fontSize,
     required NowPlayingRoute? route,
+    required RenderBox? page,
     required TextDirection textDirection,
   }) : _role = role,
        _fontSize = fontSize,
        _route = route,
+       _page = page,
        _textDirection = textDirection;
 
   PlayerMorphRole get role => _role;
@@ -353,6 +367,15 @@ class RenderPlayerMorphPart extends RenderProxyBox {
   set fontSize(double value) {
     if (value == _fontSize) return;
     _fontSize = value;
+    markNeedsPaint();
+  }
+
+  /// The box the route's frames are laid out in, where this part's place is
+  /// measured: the window's pixels differ under a scaled interface.
+  RenderBox? _page;
+  set page(RenderBox? value) {
+    if (value == _page) return;
+    _page = value;
     markNeedsPaint();
   }
 
@@ -425,8 +448,9 @@ class RenderPlayerMorphPart extends RenderProxyBox {
   /// From this part's own coordinates to the page's.
   Matrix4? _toPage(double shift) {
     if (!attached || !hasSize) return null;
+    final page = _page;
     return Matrix4.translationValues(0, -shift, 0)
-      ..multiply(getTransformTo(null));
+      ..multiply(getTransformTo(page != null && page.attached ? page : null));
   }
 
   /// Where this part is drawn in the page, without its own motion.

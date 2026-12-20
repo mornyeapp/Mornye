@@ -5,7 +5,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Shared Library toolbar for playlist/queue actions and audio file operations.
 /// FLAC upgrade applies only to eligible local selections.
@@ -58,7 +59,8 @@ class LibraryTrackSelectionBar extends StatelessWidget {
         : (hasSelection
               ? context.l10n.selectionDeleteTracksCount(selectedCount)
               : context.l10n.selectionSelectToDelete);
-    final phone = materialPhoneLayout(context);
+    // The refreshed bar, at every Material size, gets the phone's entries.
+    final phone = materialRefreshedLayout(context);
     Widget replayGain({required bool remove}) => SelectionActionButton(
       icon: remove ? Icons.remove_circle_outline : Icons.graphic_eq,
       label: phone

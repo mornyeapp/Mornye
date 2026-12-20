@@ -882,7 +882,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                         final pane = detailChild;
                         detailChild = Builder(
                           builder: (context) => NavigatorPopHandler<Object?>(
-                            enabled: TickerMode.of(context),
+                            enabled: TickerMode.valuesOf(context).enabled,
                             onPopWithResult: (_) =>
                                 _detailNavigatorKey.currentState?.maybePop(),
                             child: pane,
