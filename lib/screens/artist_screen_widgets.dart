@@ -974,6 +974,17 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 track,
                 position: position,
                 hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
+                // The cover saves on a long press; a Material computer
+                // offers it here too.
+                onSaveCover:
+                    context.isMornye || track.coverUrl?.isNotEmpty != true
+                    ? null
+                    : () => saveCoverArt(
+                        context,
+                        ref,
+                        coverUrl: track.coverUrl,
+                        baseName: '${track.artistName} - ${track.name}',
+                      ),
               ),
           child: RowActionHost(
             child: InkWell(

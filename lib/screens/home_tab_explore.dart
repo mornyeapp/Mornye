@@ -226,6 +226,13 @@ extension _HomeTabExploreUI on _HomeTabState {
         totalPages: totalPages,
         onItemTap: _navigateToExploreItem,
         onItemMenu: _showTrackBottomSheet,
+        onItemContextMenu: (item, itemContext, position) =>
+            _showExploreItemMenu(
+              item,
+              itemContext,
+              position,
+              baseName: '${item.artists} - ${item.name}',
+            ),
         first: first,
       ),
     );
@@ -251,7 +258,7 @@ extension _HomeTabExploreUI on _HomeTabState {
           : 10,
     );
 
-    return Semantics(
+    final tile = Semantics(
       button: true,
       label: context.l10n.a11yOpenItem(item.type, item.name),
       // A feed card gives under the finger, as Home's own shelves do.
@@ -366,6 +373,64 @@ extension _HomeTabExploreUI on _HomeTabState {
         ),
       ),
     );
+    if (!isDesktopPlatform || context.isMornye) return tile;
+    return DesktopContextMenuRegion(
+      onContextMenu: (position) => _showExploreItemMenu(
+        item,
+        itemContext,
+        position,
+        baseName: item.artists.isEmpty
+            ? item.name
+            : '${item.artists} - ${item.name}',
+        previewCacheWidth: CachedCoverImage.cacheExtentForLogicalSize(
+          itemContext,
+          coverSize,
+        ),
+      ),
+      child: tile,
+    );
+  }
+
+  /// A computer's menu for a feed item at the pointer: what a click opens,
+  /// with Save Cover Art, the long press on its cover.
+  void _showExploreItemMenu(
+    ExploreItem item,
+    BuildContext itemContext,
+    Offset position, {
+    required String baseName,
+    int? previewCacheWidth,
+  }) {
+    final saveCover = item.coverUrl?.isNotEmpty == true
+        ? () => saveCoverArt(
+            itemContext,
+            ref,
+            coverUrl: item.coverUrl,
+            baseName: baseName,
+          )
+        : null;
+    if (item.type == 'track') {
+      _showTrackBottomSheet(
+        item,
+        itemContext,
+        previewCacheWidth: previewCacheWidth,
+        position: position,
+        onSaveCover: saveCover,
+      );
+      return;
+    }
+    showContextMenu(
+      itemContext,
+      position: position,
+      groups: _openMenuGroups(
+        itemContext,
+        onOpen: () => _navigateToExploreItem(
+          item,
+          itemContext,
+          previewCacheWidth: previewCacheWidth,
+        ),
+        onSaveCover: saveCover,
+      ),
+    );
   }
 
   IconData _getIconForType(String type) {
@@ -473,16 +538,20 @@ extension _HomeTabExploreUI on _HomeTabState {
     }
   }
 
+  /// [position] and [onSaveCover] come from a right click on a computer.
   void _showTrackBottomSheet(
     ExploreItem item,
     BuildContext itemContext, {
     int? previewCacheWidth,
+    Offset? position,
+    VoidCallback? onSaveCover,
   }) {
     void openAlbum() =>
         _navigateToTrackAlbum(item, previewCacheWidth: previewCacheWidth);
 
     if (isDesktopPlatform) {
       final origin =
+          position ??
           contextMenuPositionBelow(itemContext) ??
           contextMenuOriginOf(itemContext) ??
           MediaQuery.sizeOf(context).center(Offset.zero);
@@ -502,6 +571,14 @@ extension _HomeTabExploreUI on _HomeTabState {
               onSelected: openAlbum,
             ),
           ],
+          if (onSaveCover != null)
+            [
+              ContextMenuAction(
+                icon: Icons.image_outlined,
+                label: context.l10n.trackSaveCoverArt,
+                onSelected: onSaveCover,
+              ),
+            ],
         ],
       );
       return;
