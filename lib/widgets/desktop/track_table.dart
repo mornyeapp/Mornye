@@ -20,6 +20,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
+import 'package:mornye/widgets/desktop/row_action_reveal.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show connectedRowRadius, settingsGroupColor;
@@ -1490,7 +1491,14 @@ class _TrackTableRowViewState extends State<_TrackTableRowView> {
             : BorderRadius.circular(tokens.radiusCard - tokens.gapXs),
         duration: motion.duration,
         curve: motion.curve,
-        child: ink,
+        // A computer's quick actions in the cells show as the row's do.
+        child: RowActionHost.enabled(context)
+            ? RowActionScope(
+                hovered: _hovered,
+                pinned: selected || current,
+                child: ink,
+              )
+            : ink,
       );
     } else {
       body = Material(

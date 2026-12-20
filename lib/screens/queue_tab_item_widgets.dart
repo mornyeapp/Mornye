@@ -1568,24 +1568,26 @@ extension _QueueTabItemWidgets on _QueueTabState {
             },
             leading: _buildUnifiedCoverImage(item, colorScheme, 32),
             titleTrailing: Builder(
-              builder: (context) => SongRowButton(
-                playButton: _LibraryPlaybackButton(
-                  playbackKey: _libraryPlaybackKey(item),
-                  playTooltip: context.l10n.a11yPlayTrackByArtist(
-                    item.trackName,
-                    item.artistName,
-                  ),
-                  // Cached rows must use the current page and sort order.
-                  onPlay: () => _playLibraryItem(
-                    item,
-                    _songTableByMode[filterMode]?.items ?? items,
-                  ),
-                  inline: true,
-                ),
-                onOpenDetails: () =>
-                    (_songTableByMode[filterMode]?.openAction ?? openAction)(
+              builder: (context) => RowActionReveal(
+                child: SongRowButton(
+                  playButton: _LibraryPlaybackButton(
+                    playbackKey: _libraryPlaybackKey(item),
+                    playTooltip: context.l10n.a11yPlayTrackByArtist(
+                      item.trackName,
+                      item.artistName,
+                    ),
+                    // Cached rows must use the current page and sort order.
+                    onPlay: () => _playLibraryItem(
                       item,
-                    )(),
+                      _songTableByMode[filterMode]?.items ?? items,
+                    ),
+                    inline: true,
+                  ),
+                  onOpenDetails: () =>
+                      (_songTableByMode[filterMode]?.openAction ?? openAction)(
+                        item,
+                      )(),
+                ),
               ),
             ),
             playback: mediaItemPlaybackUiProvider(_libraryPlaybackKey(item)),
@@ -1945,135 +1947,150 @@ extension _QueueTabItemWidgets on _QueueTabState {
           : open(),
     );
 
-    return TrackGridCard(
-      isSelected: _isSelectionMode && isSelected,
-      semanticLabel: context.l10n.a11yTrackByArtist(
-        item.trackName,
-        item.artistName,
-      ),
-      onTap: isDesktopPlatform
-          ? () => _desktopLibraryItemClick(item, libraryItems, tap)
-          : _isSelectionMode
-          ? () => _toggleSelection(item.id)
-          : tap,
-      onContextMenu: (position) => _showLibraryItemMenu(
-        context,
-        item,
-        libraryItems,
-        position,
-        onOpenDetails: open,
-      ),
-      onLongPress: onLongPress,
-      cover: Hero(
-        tag: 'cover_lib_${item.id}',
-        transitionOnUserGestures: heroFollowsBackSwipe(context),
-        child: _buildUnifiedCoverImage(item, colorScheme),
-      ),
-      overlays: [
-        if (!_isSelectionMode)
-          PositionedDirectional(
-            end: 4,
-            top: 4,
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
-              // The glyph tells the sources apart; the badge stays neutral.
-              decoration: BoxDecoration(
-                color: colorScheme.surfaceContainerHighest,
-                borderRadius: context.tokens.borderRadiusBadge,
-              ),
-              child: AppIcon(
-                isDownloaded ? Icons.download_done : Icons.folder,
-                size: 12,
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-          ),
-        if (quality != null && quality.isNotEmpty)
-          PositionedDirectional(
-            start: 4,
-            end: _isSelectionMode ? 4 : 28,
-            top: 4,
-            child: Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: _buildLibraryQualityBadge(context, colorScheme, quality),
-            ),
-          ),
-        // A desktop click selects, so the play button stays during selection.
-        if (!_isSelectionMode || isDesktopPlatform)
-          PositionedDirectional(
-            end: 4,
-            bottom: 4,
-            child: ValueListenableBuilder<bool>(
-              valueListenable: fileExistsListenable,
-              builder: (context, fileExists, child) {
-                if (fileExists) {
-                  return SongRowButton(
-                    playButton: _LibraryPlaybackButton(
-                      playbackKey: playbackKey,
-                      playTooltip: context.l10n.a11yPlayTrackByArtist(
-                        item.trackName,
-                        item.artistName,
-                      ),
-                      onPlay: play,
-                      grid: true,
-                    ),
-                    onOpenDetails: open,
-                    size: SongRowButtonSize.grid,
-                  );
-                }
-                return Tooltip(
-                  message: context.l10n.queueDownloadedFileMissing,
-                  child: Container(
-                    padding: const EdgeInsets.all(4),
-                    decoration: BoxDecoration(
-                      color: colorScheme.errorContainer,
-                      shape: BoxShape.circle,
-                    ),
-                    child: AppIcon(
-                      Icons.error_outline,
-                      color: colorScheme.error,
-                      size: 14,
-                    ),
-                  ),
-                );
-              },
-            ),
-          ),
-        if (_isSelectionMode)
-          Positioned.fill(
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: isSelected
-                    ? colorScheme.primary.withValues(alpha: 0.3)
-                    : Colors.transparent,
-                borderRadius: context.tokens.borderRadiusThumb,
-              ),
-            ),
-          ),
-        if (_isSelectionMode || materialRefreshedLayout(context))
-          PositionedDirectional(
-            end: 4,
-            top: 4,
-            child: SelectionCheckSwap(
-              shown: _isSelectionMode,
-              size: 24,
-              check: AnimatedSelectionCheckbox(
-                selected: isSelected,
-                colorScheme: colorScheme,
-                size: 24,
-                unselectedColor: colorScheme.surface,
-              ),
-            ),
-          ),
-      ],
-      title: item.trackName,
-      // Not the history service: see the list row above.
-      subtitle: ClickableArtistName(
-        artistName: item.artistName,
-        coverUrl: item.coverUrl,
-        style: Theme.of(
+    return RowActionHost(
+      pinned: _isSelectionMode && isSelected,
+      child: TrackGridCard(
+        isSelected: _isSelectionMode && isSelected,
+        semanticLabel: context.l10n.a11yTrackByArtist(
+          item.trackName,
+          item.artistName,
+        ),
+        onTap: isDesktopPlatform
+            ? () => _desktopLibraryItemClick(item, libraryItems, tap)
+            : _isSelectionMode
+            ? () => _toggleSelection(item.id)
+            : tap,
+        onContextMenu: (position) => _showLibraryItemMenu(
           context,
-        ).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
+          item,
+          libraryItems,
+          position,
+          onOpenDetails: open,
+        ),
+        onLongPress: onLongPress,
+        cover: Hero(
+          tag: 'cover_lib_${item.id}',
+          transitionOnUserGestures: heroFollowsBackSwipe(context),
+          child: _buildUnifiedCoverImage(item, colorScheme),
+        ),
+        overlays: [
+          if (!_isSelectionMode)
+            PositionedDirectional(
+              end: 4,
+              top: 4,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+                // The glyph tells the sources apart; the badge stays neutral.
+                decoration: BoxDecoration(
+                  color: colorScheme.surfaceContainerHighest,
+                  borderRadius: context.tokens.borderRadiusBadge,
+                ),
+                child: AppIcon(
+                  isDownloaded ? Icons.download_done : Icons.folder,
+                  size: 12,
+                  color: colorScheme.onSurfaceVariant,
+                ),
+              ),
+            ),
+          if (quality != null && quality.isNotEmpty)
+            PositionedDirectional(
+              start: 4,
+              end: _isSelectionMode ? 4 : 28,
+              top: 4,
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: _buildLibraryQualityBadge(context, colorScheme, quality),
+              ),
+            ),
+          // A desktop click selects, so the play button stays during selection.
+          if (!_isSelectionMode || isDesktopPlatform)
+            PositionedDirectional(
+              end: 4,
+              bottom: 4,
+              child: ValueListenableBuilder<bool>(
+                valueListenable: fileExistsListenable,
+                builder: (context, fileExists, child) {
+                  if (fileExists) {
+                    // On a computer it shows under the pointer, as the album
+                    // grid's does, and stays for the current song.
+                    return Consumer(
+                      builder: (context, ref, child) => RowActionReveal(
+                        pinned: ref.watch(
+                          mediaItemPlaybackUiProvider(
+                            playbackKey,
+                          ).select((playback) => playback.isCurrent),
+                        ),
+                        child: child!,
+                      ),
+                      child: SongRowButton(
+                        playButton: _LibraryPlaybackButton(
+                          playbackKey: playbackKey,
+                          playTooltip: context.l10n.a11yPlayTrackByArtist(
+                            item.trackName,
+                            item.artistName,
+                          ),
+                          onPlay: play,
+                          grid: true,
+                        ),
+                        onOpenDetails: open,
+                        size: SongRowButtonSize.grid,
+                      ),
+                    );
+                  }
+                  return Tooltip(
+                    message: context.l10n.queueDownloadedFileMissing,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: AppIcon(
+                        Icons.error_outline,
+                        color: colorScheme.error,
+                        size: 14,
+                      ),
+                    ),
+                  );
+                },
+              ),
+            ),
+          if (_isSelectionMode)
+            Positioned.fill(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: isSelected
+                      ? colorScheme.primary.withValues(alpha: 0.3)
+                      : Colors.transparent,
+                  borderRadius: context.tokens.borderRadiusThumb,
+                ),
+              ),
+            ),
+          if (_isSelectionMode || materialRefreshedLayout(context))
+            PositionedDirectional(
+              end: 4,
+              top: 4,
+              child: SelectionCheckSwap(
+                shown: _isSelectionMode,
+                size: 24,
+                check: AnimatedSelectionCheckbox(
+                  selected: isSelected,
+                  colorScheme: colorScheme,
+                  size: 24,
+                  unselectedColor: colorScheme.surface,
+                ),
+              ),
+            ),
+        ],
+        title: item.trackName,
+        // Not the history service: see the list row above.
+        subtitle: ClickableArtistName(
+          artistName: item.artistName,
+          coverUrl: item.coverUrl,
+          style: Theme.of(
+            context,
+          ).textTheme.labelSmall?.copyWith(color: colorScheme.onSurfaceVariant),
+        ),
       ),
     );
   }
