@@ -27,6 +27,7 @@ import 'package:mornye/widgets/player_queue_artwork.dart';
 import 'package:mornye/widgets/player_queue_dismissible.dart';
 import 'package:mornye/widgets/queue_save_playlist.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 
 /// [menuHeader] as in [PlayerQueueSheet.menuHeader].
@@ -299,9 +300,18 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                 onReorderItem: (oldIndex, newIndex) {
                   if (!locked) controller.moveQueueItem(oldIndex, newIndex);
                 },
+                onReorderStart: reorderPickUpTick(context),
                 proxyDecorator: (child, index, animation) => ScaledDragProxy(
                   animation: animation,
-                  child: !expressive
+                  child: materialRefreshedLayout(context)
+                      ? ReorderLift(
+                          animation: animation,
+                          fill: rowColor,
+                          landed: BorderRadius.circular(_rowRadius),
+                          lifted: BorderRadius.circular(_rowRadius + 8),
+                          child: child,
+                        )
+                      : !expressive
                       ? Material(
                           elevation: 4,
                           color: rowColor,
