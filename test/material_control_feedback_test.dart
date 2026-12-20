@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show kPressTimeout;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -14,6 +15,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
@@ -431,6 +433,20 @@ void main() {
         pick(1);
         await tester.pumpAndSettle();
         expect(tester.binding.transientCallbackCount, 0);
+      });
+
+      testWidgets('a page left while the fill travels takes the group down '
+          'cleanly', (tester) async {
+        _view(tester, _phone);
+        final pick = await pumpGroup(tester);
+        pick(2);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        // Mid-travel, as when a pick is followed at once by Back.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.takeException(), isNull);
       });
     });
 
@@ -894,6 +910,22 @@ void main() {
       expect(singles.own, [chosen]);
       expect([...albums.travelling, ...singles.travelling], isEmpty);
       expect(tester.binding.transientCallbackCount, 0);
+      // No splash washes the arriving fill; a pill alone keeps the theme's.
+      InkWell inkOf(Finder pill) => tester.widget<InkWell>(
+        find.descendant(of: pill, matching: find.byType(InkWell)),
+      );
+      expect(inkOf(pill('Singles')).splashFactory, NoSplash.splashFactory);
+      await tester.pumpWidget(
+        _host(
+          LibraryPill(
+            label: 'Alone',
+            selection: 0,
+            selected: false,
+            onTap: () {},
+          ),
+        ),
+      );
+      expect(inkOf(pill('Alone')).splashFactory, isNull);
     });
 
     testWidgets('pills that follow a swipe keep following it, and a count '
@@ -1219,6 +1251,175 @@ void main() {
         expect(find.text('Choice 2'), findsNothing);
         await tester.pumpWidget(const SizedBox());
       }
+    });
+  });
+
+  group('SettingsSegmentedChoice', () {
+    const numbers = ['0.5x', '0.75x', '1x', '1.25x', '1.5x'];
+    const words = ['Pendek', 'Sedang', 'Panjang'];
+
+    Future<void> pump(
+      WidgetTester tester,
+      List<String> labels, {
+      required double width,
+      int selected = 0,
+      bool reduceMotion = false,
+    }) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: AppTheme.dark(),
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(disableAnimations: reduceMotion),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: Center(
+                child: SizedBox(
+                  width: width,
+                  child: SettingsSegmentedChoice<int>(
+                    selected: selected,
+                    onChanged: (_) {},
+                    options: [
+                      for (final (index, label) in labels.indexed)
+                        SettingsSegmentOption(value: index, label: label),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    /// Every label's drawn rect lies inside what clips it, on one line.
+    void expectWhole(WidgetTester tester, List<String> labels, String why) {
+      for (final label in labels) {
+        // The first is drawn; the group keeps an unseen copy to measure.
+        final text = find.text(label).first;
+        final paragraph = tester.renderObject<RenderParagraph>(text);
+        expect(paragraph.didExceedMaxLines, isFalse, reason: '$why $label');
+        final drawn = tester.getRect(text);
+        final clip = tester.getRect(
+          find.ancestor(of: text, matching: find.byType(InkWell)).first,
+        );
+        expect(
+          drawn.left >= clip.left - 0.01 && drawn.right <= clip.right + 0.01,
+          isTrue,
+          reason: '$why $label $drawn in $clip',
+        );
+      }
+    }
+
+    double widthOf(WidgetTester tester, String label) => tester
+        .getSize(
+          find
+              .ancestor(
+                of: find.text(label).first,
+                matching: find.byType(InkWell),
+              )
+              .first,
+        )
+        .width;
+
+    testWidgets('five numbers and three words keep every character at '
+        '277 dp and in a narrow row', (tester) async {
+      _view(tester, _phone);
+      for (final reduceMotion in [false, true]) {
+        for (final width in [277.0, 230.0, 173.0]) {
+          for (final labels in [numbers, words]) {
+            await pump(
+              tester,
+              labels,
+              width: width,
+              reduceMotion: reduceMotion,
+            );
+            expectWhole(tester, labels, '$width $reduceMotion');
+          }
+        }
+      }
+    });
+
+    testWidgets('a chosen segment keeps its width', (tester) async {
+      _view(tester, _phone);
+      for (final width in [277.0, 230.0]) {
+        await pump(tester, numbers, width: width);
+        final before = [for (final label in numbers) widthOf(tester, label)];
+        await pump(tester, numbers, width: width, selected: 3);
+        final after = [for (final label in numbers) widthOf(tester, label)];
+        expect(after, before, reason: '$width');
+      }
+    });
+
+    testWidgets('on a tablet a row keeps its text to a reading measure and a '
+        'choice to 480 dp from the start; a phone row spans the width', (
+      tester,
+    ) async {
+      final note = List.filled(12, 'A long note that runs on').join(' ');
+      for (final (size, wide) in [
+        (const Size(1280, 800), true),
+        (_phone, false),
+      ]) {
+        _view(tester, size);
+        await tester.pumpWidget(
+          _host(
+            Column(
+              children: [
+                SettingsSwitchItem(
+                  title: 'Pause when muted',
+                  subtitle: note,
+                  value: true,
+                  onChanged: (_) {},
+                ),
+                SettingsSegmentedChoice<int>(
+                  key: const ValueKey('choice'),
+                  selected: 0,
+                  onChanged: (_) {},
+                  options: const [
+                    SettingsSegmentOption(value: 0, label: 'Short'),
+                    SettingsSegmentOption(value: 1, label: 'Long'),
+                  ],
+                ),
+              ],
+            ),
+            scroll: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final row = tester.getRect(find.byType(SettingsSwitchItem));
+        final text = tester.getRect(find.text(note));
+        final toggle = tester.getRect(find.byType(AppSwitch));
+        final choice = tester.getRect(find.byKey(const ValueKey('choice')));
+        final segments = tester.getRect(find.byType(M3EButtonGroup).first);
+        if (wide) {
+          expect(text.width, lessThanOrEqualTo(560));
+          expect(segments.width, lessThanOrEqualTo(480));
+          expect(segments.left, choice.left);
+        } else {
+          expect(text.width, greaterThan(row.width / 2));
+          expect(segments.width, choice.width);
+        }
+        // The switch stays at the row's end either way.
+        expect(row.right - toggle.right, lessThan(32), reason: '$size');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('labels that fit as they are keep the equal row', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      await pump(tester, const ['Short', 'Long'], width: 360);
+      expect(widthOf(tester, 'Short'), widthOf(tester, 'Long'));
+      expect(_drawnScale(tester, find.text('Short').first), 1);
+      expect(
+        tester.getTopLeft(find.text('Short').first).dy,
+        tester.getTopLeft(find.text('Long').first).dy,
+      );
     });
   });
 }

@@ -3086,6 +3086,10 @@
   "downloadPartNetworkFailuresHint": "Hanya WiFi, berapa sekaligus, coba layanan lain",
   "downloadPartNetwork": "Jaringan",
   "downloadPartFallback": "Kalau download gagal",
+  "downloadTroubleshooting": "Pemecahan masalah",
+  "downloadNativeWorkerHint": "Nyalakan kalau download berhenti saat kamu keluar dari aplikasi",
+  "downloadNetworkCompatibilityModeHint": "Nyalakan kalau download gagal di jaringan yang memblokir atau menyaring layanan",
+  "downloadAllowLocalNetworkHint": "Nyalakan untuk memakai proxy atau server DNS di jaringanmu sendiri",
   "downloadAutoConvertHint": "File asli diganti hanya setelah konversi berhasil",
   "downloadRedownloadFakeHiResHint": "Ganti file Hi-Res hasil upsample; file asli tetap ada kalau pemeriksaan gagal",
   "downloadDirectory": "Folder Download",
@@ -3177,6 +3181,15 @@
   "appearanceForceBlurShort": "Bilah buram di semua perangkat. Bisa memengaruhi performa",
   "optionsAutoUpdateExtensionsShort": "Di latar belakang, saat tidak ada unduhan",
   "appSettingsUpdates": "Pembaruan",
+  "appearancePartLayout": "Tata letak dan Beranda",
+  "appearancePartLayoutHint": "Ukuran antarmuka {size}, tampilan Koleksi dan Beranda",
+  "appearancePartTextMotion": "Teks dan animasi",
+  "appearancePartTextMotionHint": "Font, kecepatan animasi {speed} dan blur",
+  "appearanceGroupFont": "Font",
+  "appearanceGroupMotion": "Animasi",
+  "appearanceGroupEffects": "Efek",
+  "appSettingsDownloadHistory": "Histori download",
+  "appSettingsTroubleshooting": "Pemecahan masalah",
   "appearanceInterfaceSizeDescription": "Memperkecil atau memperbesar semua yang ada di aplikasi. Ukuran lebih kecil juga membuat tombol lebih kecil untuk diketuk.",
   "@appearanceInterfaceSizeDescription": {
     "description": "Explanation under the Interface size slider"
@@ -4003,7 +4016,7 @@
   "@tutorialWelcomeTitle": {
     "description": "Tutorial welcome page title"
   },
-  "tutorialWelcomeDesc": "Pelajari cara menemukan musik dengan ekstensi, pilih kualitas yang kamu mau, dan atur downloadnya di Mornye.",
+  "tutorialWelcomeDesc": "Pelajari cara menemukan musik dengan ekstensi, pilih kualitas yang kamu mau, lalu simpan di Koleksi.",
   "@tutorialWelcomeDesc": {
     "description": "Tutorial welcome page description"
   },
@@ -4011,7 +4024,7 @@
   "@tutorialWelcomeTip1": {
     "description": "Tutorial welcome tip 1"
   },
-  "tutorialWelcomeTip2": "Pilih kualitas audio yang diberikan provider downloadmu",
+  "tutorialWelcomeTip2": "Pilih kualitas audio yang tersedia dari provider musikmu",
   "@tutorialWelcomeTip2": {
     "description": "Tutorial welcome tip 2"
   },
@@ -4027,11 +4040,11 @@
   "@tutorialSearchDesc": {
     "description": "Tutorial search page description"
   },
-  "tutorialDownloadTitle": "Mendownload Musik",
+  "tutorialDownloadTitle": "Menyimpan Musik",
   "@tutorialDownloadTitle": {
     "description": "Tutorial download page title"
   },
-  "tutorialDownloadDesc": "Pilih kualitas yang tersedia, mulai download, dan pantau progresnya di antrean.",
+  "tutorialDownloadDesc": "Pilih kualitas, simpan lagu untuk didengarkan offline, dan pantau di antrean.",
   "@tutorialDownloadDesc": {
     "description": "Tutorial download page description"
   },
@@ -4039,11 +4052,11 @@
   "@tutorialLibraryTitle": {
     "description": "Tutorial library page title"
   },
-  "tutorialLibraryDesc": "Hasil download dan musik terpindai akan muncul di Koleksi.",
+  "tutorialLibraryDesc": "Lagu tersimpan dan musik di perangkatmu akan muncul di Koleksi.",
   "@tutorialLibraryDesc": {
     "description": "Tutorial library page description"
   },
-  "tutorialLibraryTip1": "Pantau download yang sedang berlangsung, menunggu, dan selesai lewat antrean Koleksi",
+  "tutorialLibraryTip1": "Pantau lagu yang sedang disimpan, menunggu, dan sudah tersimpan lewat antrean Koleksi",
   "@tutorialLibraryTip1": {
     "description": "Tutorial library tip 1"
   },
@@ -4059,7 +4072,7 @@
   "@tutorialExtensionsTitle": {
     "description": "Tutorial extensions page title"
   },
-  "tutorialExtensionsDesc": "Ekstensi menambahkan penelusuran, download, metadata, lirik, dan lainnya.",
+  "tutorialExtensionsDesc": "Ekstensi menambahkan penelusuran, sumber musik, metadata, lirik, dan lainnya.",
   "@tutorialExtensionsDesc": {
     "description": "Tutorial extensions page description"
   },
@@ -4067,7 +4080,7 @@
   "@tutorialExtensionsTip1": {
     "description": "Tutorial extensions tip 1"
   },
-  "tutorialExtensionsTip2": "Pilih provider untuk penelusuran, download, metadata, dan fallback",
+  "tutorialExtensionsTip2": "Pilih provider untuk penelusuran, audio, metadata, dan fallback",
   "@tutorialExtensionsTip2": {
     "description": "Tutorial extensions tip 2"
   },
@@ -4079,15 +4092,15 @@
   "@tutorialSettingsTitle": {
     "description": "Tutorial settings page title"
   },
-  "tutorialSettingsDesc": "Sesuaikan download, pemutaran, perilaku Koleksi, tampilan, dan penyimpanan.",
+  "tutorialSettingsDesc": "Sesuaikan kualitas audio, pemutaran, perilaku Koleksi, tampilan, dan penyimpanan.",
   "@tutorialSettingsDesc": {
     "description": "Tutorial settings page description"
   },
-  "tutorialSettingsTip1": "Ubah lokasi download dan atur folder",
+  "tutorialSettingsTip1": "Ubah lokasi penyimpanan dan atur folder",
   "@tutorialSettingsTip1": {
     "description": "Tutorial settings tip 1"
   },
-  "tutorialSettingsTip2": "Atur kualitas, batas download, nama file, dan format favorit",
+  "tutorialSettingsTip2": "Atur kualitas, berapa lagu sekaligus, nama file, dan format favorit",
   "@tutorialSettingsTip2": {
     "description": "Tutorial settings tip 2"
   },
@@ -7705,15 +7718,15 @@
   "@tutorialSearchHint": {
     "description": "Placeholder shown in the tutorial search demo"
   },
-  "tutorialDownloadCompletedSemantics": "Download selesai",
+  "tutorialDownloadCompletedSemantics": "Lagu tersimpan",
   "@tutorialDownloadCompletedSemantics": {
     "description": "Accessibility label for completed download state in tutorial demo"
   },
-  "tutorialDownloadInProgressSemantics": "Sedang download",
+  "tutorialDownloadInProgressSemantics": "Sedang menyimpan lagu",
   "@tutorialDownloadInProgressSemantics": {
     "description": "Accessibility label for active download state in tutorial demo"
   },
-  "tutorialStartDownloadSemantics": "Mulai download",
+  "tutorialStartDownloadSemantics": "Simpan lagu",
   "@tutorialStartDownloadSemantics": {
     "description": "Accessibility label for idle download button in tutorial demo"
   },
@@ -11355,6 +11368,7 @@
   "lyricsSettingsLineHint": "Baris yang sedang dinyanyikan, di luar lirik penuh",
   "lyricsSettingsDownloads": "Unduhan",
   "lyricsSettingsDownloadsHint": "Lirik yang disimpan bersama lagu, dan sumbernya",
+  "lyricsSectionFromProviders": "Lirik dari tiap provider",
   "lyricsEmbedNeedsMetadata": "Nyalakan {setting} di pengaturan {page} dulu",
   "lyricsSampleLine": "Kita bernyanyi",
   "lyricsSampleLineAfter": "Di bawah langit",

@@ -74,7 +74,13 @@ class CollectionHeaderActions extends StatelessWidget {
       return Row(
         mainAxisSize: MainAxisSize.min,
         spacing: mornye ? 12 : 10,
-        children: [love, download, addToPlaylist],
+        // A narrow Material header shortens the download label rather than
+        // pushing the last button out.
+        children: [
+          love,
+          mornye ? download : Flexible(child: download),
+          addToPlaylist,
+        ],
       );
     }
     if (mornye) {

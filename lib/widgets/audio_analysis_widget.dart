@@ -43,6 +43,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/string_utils.dart';
@@ -553,33 +554,36 @@ class _AudioAnalysisCardState extends State<AudioAnalysisCard> {
       context,
       const AppMotionSpec(Duration.zero, Curves.linear),
     );
+    final swap = AnimatedSwitcher(
+      duration: fade.duration,
+      switchInCurve: fade.curve,
+      switchOutCurve: fade.leaving,
+      layoutBuilder: (current, previous) => Stack(
+        alignment: Alignment.topCenter,
+        children: [...previous, ?current],
+      ),
+      child: KeyedSubtree(
+        key: ValueKey(
+          _unsupportedCodec != null
+              ? 'unsupported'
+              : _analyzing
+              ? 'analyzing'
+              : _error != null
+              ? 'error'
+              : _data == null
+              ? 'idle'
+              : 'result',
+        ),
+        child: card,
+      ),
+    );
+    // A zero-length AnimatedSize re-dirties itself during layout.
+    if (resize.duration == Duration.zero) return swap;
     return AnimatedSize(
       duration: resize.duration,
       curve: resize.curve,
       alignment: Alignment.topCenter,
-      child: AnimatedSwitcher(
-        duration: fade.duration,
-        switchInCurve: fade.curve,
-        switchOutCurve: fade.leaving,
-        layoutBuilder: (current, previous) => Stack(
-          alignment: Alignment.topCenter,
-          children: [...previous, ?current],
-        ),
-        child: KeyedSubtree(
-          key: ValueKey(
-            _unsupportedCodec != null
-                ? 'unsupported'
-                : _analyzing
-                ? 'analyzing'
-                : _error != null
-                ? 'error'
-                : _data == null
-                ? 'idle'
-                : 'result',
-          ),
-          child: card,
-        ),
-      ),
+      child: swap,
     );
   }
 

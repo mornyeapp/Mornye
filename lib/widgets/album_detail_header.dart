@@ -20,6 +20,7 @@ import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
@@ -43,6 +44,14 @@ import 'package:mornye/widgets/top_bar_frost.dart';
 /// under the actions before the list starts.
 const _materialCoverGap = 16.0;
 const _materialContentBottom = 12.0;
+const _materialBesideGap = 24.0;
+
+/// The height a collection header can rest at on a phone or tablet: from
+/// under the status bar to the top of the floating player and bar.
+double collectionHeaderRoom(BuildContext context) {
+  final padding = MediaQuery.paddingOf(context);
+  return MediaQuery.sizeOf(context).height - padding.top - padding.bottom;
+}
 
 /// The side of a Material collection cover: half the width, 200 to 240 dp.
 double materialHeaderCoverSize(double width) =>
@@ -195,9 +204,13 @@ class AlbumDetailHeader extends StatelessWidget {
     );
   }
 
-  /// Height of the Material details under the cover: title, subtitle, meta
-  /// and actions with their gaps, measured at the system text scale.
-  double _materialDetailsExtent(BuildContext context, double width) {
+  /// Height of the Material details under the cover, or [beside] it: title,
+  /// subtitle, meta and actions with their gaps, at the system text scale.
+  double _materialDetailsExtent(
+    BuildContext context,
+    double width, {
+    bool beside = false,
+  }) {
     final scaler = MediaQuery.textScalerOf(context);
     final painter = TextPainter(
       text: TextSpan(
@@ -211,7 +224,7 @@ class AlbumDetailHeader extends StatelessWidget {
     final titleExtent = painter.height;
     painter.dispose();
     double line(double size, double height) => scaler.scale(size) * height;
-    return (coverBuilder == null ? 0 : _materialCoverGap) +
+    return (coverBuilder == null || beside ? 0 : _materialCoverGap) +
         titleExtent +
         (subtitle == null ? 0 : 4 + line(16, 1.5)) +
         (meta == null ? 0 : 6 + line(14, 1.45)) +
@@ -240,7 +253,13 @@ class AlbumDetailHeader extends StatelessWidget {
       child: CoverPaletteBuilder(
         imageSource: paletteSource,
         previewSource: previewSource,
-        builder: (context, headerScheme) => _buildAppBar(context, headerScheme),
+        // Sized by the page's own width, which a split screen makes narrower
+        // than the window.
+        builder: (context, headerScheme) => SliverLayoutInfoBuilder<double>(
+          select: (constraints) => constraints.crossAxisExtent,
+          builder: (context, width) =>
+              _buildAppBar(context, headerScheme, width),
+        ),
       ),
     );
   }
@@ -479,7 +498,11 @@ class AlbumDetailHeader extends StatelessWidget {
     ),
   );
 
-  Widget _buildAppBar(BuildContext context, ColorScheme headerScheme) {
+  Widget _buildAppBar(
+    BuildContext context,
+    ColorScheme headerScheme,
+    double width,
+  ) {
     final tokens = context.tokens;
     final material = !context.isMornye;
     final plainArtworkHeader = context.isMornye && coverBuilder != null;
@@ -495,21 +518,52 @@ class AlbumDetailHeader extends StatelessWidget {
     // A Material header is as tall as its content: a cover of at least 200 dp
     // and the details, so the first songs show under it. Like
     // [expandedHeight], it leaves out the status bar, which the bar adds.
-    final width = MediaQuery.widthOf(context);
-    final materialDetails = material
-        ? _materialDetailsExtent(context, width - 2 * (20 + iosEdgeInset))
-        : 0.0;
+    final height = MediaQuery.heightOf(context);
+    final refreshed = materialRefreshedLayout(context);
+    // A page wider than tall sets the details beside a cover bound by the
+    // height, so its first songs still show.
+    final beside =
+        refreshed && coverBuilder != null && width > height && width >= 560;
+    final contentWidth = width - 2 * (20 + iosEdgeInset);
     final materialCover = coverBuilder == null
         ? 0.0
+        : beside
+        ? math.min(
+            materialHeaderCoverSize(width),
+            math.max(120.0, height * 0.4),
+          )
         : materialHeaderCoverSize(width);
+    final materialDetails = material
+        ? _materialDetailsExtent(
+            context,
+            beside
+                ? contentWidth - materialCover - _materialBesideGap
+                : contentWidth,
+            beside: beside,
+          )
+        : 0.0;
     // A backdrop shown whole, as a moving cover is, keeps the full height.
     final wholeBackdrop = coverBuilder == null && !squareArtwork;
-    final headerHeight = material && !wholeBackdrop
-        ? math.min(
-            expandedHeight,
-            (kToolbarHeight + materialCover + materialDetails).ceilToDouble(),
-          )
+    double fit(double cover) => beside
+        ? kToolbarHeight +
+              math.max(cover + _materialContentBottom, materialDetails)
+        : kToolbarHeight + cover + materialDetails;
+    var headerHeight = material && !wholeBackdrop
+        ? math.min(expandedHeight, fit(materialCover).ceilToDouble())
         : expandedHeight;
+    // The header rests above the floating player and bar, its cover giving
+    // way first.
+    if (refreshed && !wholeBackdrop && coverBuilder != null) {
+      headerHeight = math.min(
+        headerHeight,
+        math
+            .max(
+              fit(math.min(materialCover, 96)),
+              collectionHeaderRoom(context),
+            )
+            .ceilToDouble(),
+      );
+    }
     // Scrim and gradient are drawn from the palette surface instead of black,
     // so a light theme gets a light header with dark text and a dark theme
     // keeps the familiar dark treatment — both tinted by the artwork.
@@ -566,6 +620,10 @@ class AlbumDetailHeader extends StatelessWidget {
         showTitleInAppBar,
         (showTitle) => toolbarTitle(showTitle || docked),
       ),
+      // A refreshed bar's word starts after its back button, as on every
+      // other bar, and gives way to the actions before reaching them.
+      centerTitle: seeThrough ? false : null,
+      titleSpacing: seeThrough ? 0 : null,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           final collapseRatio =
@@ -591,7 +649,9 @@ class AlbumDetailHeader extends StatelessWidget {
                   materialCover,
                   math.max(
                     96.0,
-                    headerHeight - kToolbarHeight - materialDetails,
+                    headerHeight -
+                        kToolbarHeight -
+                        (beside ? _materialContentBottom : materialDetails),
                   ),
                 )
               : math.min(
@@ -602,6 +662,7 @@ class AlbumDetailHeader extends StatelessWidget {
                   ),
                 );
           final content = _AlbumHeaderBody(
+            beside: beside,
             coverBuilder: coverBuilder,
             coverSize: coverSize,
             coverShadow: coverShadow,
@@ -710,38 +771,56 @@ class AlbumDetailHeader extends StatelessWidget {
         },
       ),
       leadingWidth: kToolbarHeight + iosEdgeInset,
-      leading: Padding(
-        padding: EdgeInsetsDirectional.only(start: iosEdgeInset),
-        child:
-            leading ??
-            // Centered so the tight leading slot cannot stretch the circle.
-            Center(
-              child: material
-                  // The same round fill as Share and More beside it.
-                  ? HeaderCircleButton(
-                      icon: Icons.arrow_back,
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).backButtonTooltip,
-                      onPressed: () => Navigator.pop(context),
+      // A refreshed bar's back button, its actions and a page's own control
+      // are one family of tonal circles in the header's colours.
+      leading: seeThrough && leading == null
+          ? BarBackButton(
+              scheme: headerScheme,
+              onPressed: () => Navigator.pop(context),
+            )
+          : Padding(
+              padding: EdgeInsetsDirectional.only(start: iosEdgeInset),
+              child: seeThrough
+                  ? AppIconButtonTone(
+                      style: barControlStyle(headerScheme),
+                      child: leading!,
                     )
-                  : AppIconButton.filledTonal(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).backButtonTooltip,
-                      icon: const AppIcon(Icons.chevron_left),
-                      style: IconButton.styleFrom(
-                        minimumSize: Size.square(tokens.minTouchTarget),
-                        backgroundColor: headerScheme.surfaceContainerHigh
-                            .withValues(alpha: 0.75),
-                        foregroundColor: headerScheme.onSurfaceVariant,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                    ),
+                  : leading ??
+                        // Centered so the tight leading slot cannot stretch
+                        // the circle.
+                        Center(
+                          child: material
+                              // The same round fill as Share and More.
+                              ? HeaderCircleButton(
+                                  icon: Icons.arrow_back,
+                                  tooltip: MaterialLocalizations.of(
+                                    context,
+                                  ).backButtonTooltip,
+                                  onPressed: () => Navigator.pop(context),
+                                )
+                              : AppIconButton.filledTonal(
+                                  tooltip: MaterialLocalizations.of(
+                                    context,
+                                  ).backButtonTooltip,
+                                  icon: const AppIcon(Icons.chevron_left),
+                                  style: IconButton.styleFrom(
+                                    minimumSize: Size.square(
+                                      tokens.minTouchTarget,
+                                    ),
+                                    backgroundColor: headerScheme
+                                        .surfaceContainerHigh
+                                        .withValues(alpha: 0.75),
+                                    foregroundColor:
+                                        headerScheme.onSurfaceVariant,
+                                  ),
+                                  onPressed: () => Navigator.pop(context),
+                                ),
+                        ),
             ),
-      ),
       actionsPadding: EdgeInsetsDirectional.only(end: iosEdgeInset),
-      actions: appBarActions,
+      actions: seeThrough
+          ? barActions(context, appBarActions, scheme: headerScheme)
+          : appBarActions,
     );
     if (!material) return appBar();
     // A header fitted to its content docks before the page's own reveal
@@ -818,6 +897,7 @@ class _CoverEntranceHoldState extends State<_CoverEntranceHold> {
 /// [LayoutBuilder] rebuilds do not reconstruct cover artwork and metadata.
 class _AlbumHeaderBody extends StatefulWidget {
   const _AlbumHeaderBody({
+    this.beside = false,
     required this.coverBuilder,
     required this.coverSize,
     required this.coverShadow,
@@ -833,6 +913,8 @@ class _AlbumHeaderBody extends StatefulWidget {
     required this.actions,
   });
 
+  /// Sets the details beside the cover, from its leading edge.
+  final bool beside;
   final Widget Function(BuildContext context, double coverSize)? coverBuilder;
   final double coverSize;
   final bool coverShadow;
@@ -865,7 +947,8 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
   @override
   void didUpdateWidget(_AlbumHeaderBody oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.coverBuilder != widget.coverBuilder ||
+    if (oldWidget.beside != widget.beside ||
+        oldWidget.coverBuilder != widget.coverBuilder ||
         oldWidget.coverSize != widget.coverSize ||
         oldWidget.coverShadow != widget.coverShadow ||
         oldWidget.plainArtworkHeader != widget.plainArtworkHeader ||
@@ -891,12 +974,10 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
     final material = materialTitle != null;
     // Material: the large quiet-card corner and a soft, low shadow.
     final coverRadius = context.isMornye ? tokens.radiusControl : 24.0;
-    final built = Column(
-      crossAxisAlignment: CrossAxisAlignment.center,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (widget.coverBuilder != null) ...[
-          Container(
+    final beside = widget.beside;
+    final cover = widget.coverBuilder == null
+        ? null
+        : Container(
             width: widget.coverSize,
             height: widget.coverSize,
             decoration: BoxDecoration(
@@ -918,42 +999,65 @@ class _AlbumHeaderBodyState extends State<_AlbumHeaderBody> {
               borderRadius: BorderRadius.circular(coverRadius),
               child: widget.coverBuilder!(context, widget.coverSize),
             ),
+          );
+    final details = [
+      widget.titlePlaceholder ??
+          Text(
+            widget.title,
+            style:
+                materialTitle ??
+                TextStyle(
+                  color: widget.titleColor,
+                  fontSize: widget.titleFontSize,
+                  fontWeight: FontWeight.bold,
+                  height: 1.2,
+                ),
+            textAlign: beside ? TextAlign.start : TextAlign.center,
+            maxLines: 3,
+            overflow: TextOverflow.ellipsis,
           ),
-          SizedBox(height: material ? _materialCoverGap : 20),
-        ],
-        widget.titlePlaceholder ??
-            Text(
-              widget.title,
-              style:
-                  materialTitle ??
-                  TextStyle(
-                    color: widget.titleColor,
-                    fontSize: widget.titleFontSize,
-                    fontWeight: FontWeight.bold,
-                    height: 1.2,
-                  ),
-              textAlign: TextAlign.center,
-              maxLines: 3,
-              overflow: TextOverflow.ellipsis,
-            ),
-        if (widget.subtitle != null) ...[
-          SizedBox(height: material ? 4 : 6),
-          widget.subtitle!,
-        ],
-        if (widget.meta != null) ...[
-          SizedBox(height: material ? 6 : 12),
-          widget.meta!,
-        ],
-        if (widget.actions != null) ...[
-          const SizedBox(height: 16),
-          // A tablet's width would stretch Play across the whole page.
-          ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 460),
-            child: widget.actions!,
-          ),
-        ],
+      if (widget.subtitle != null) ...[
+        SizedBox(height: material ? 4 : 6),
+        widget.subtitle!,
       ],
-    );
+      if (widget.meta != null) ...[
+        SizedBox(height: material ? 6 : 12),
+        widget.meta!,
+      ],
+      if (widget.actions != null) ...[
+        const SizedBox(height: 16),
+        // A tablet's width would stretch Play across the whole page.
+        ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 460),
+          child: widget.actions!,
+        ),
+      ],
+    ];
+    final built = beside && cover != null
+        ? Row(
+            children: [
+              cover,
+              const SizedBox(width: _materialBesideGap),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: details,
+                ),
+              ),
+            ],
+          )
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.center,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (cover != null) ...[
+                cover,
+                SizedBox(height: material ? _materialCoverGap : 20),
+              ],
+              ...details,
+            ],
+          );
     _cached = built;
     return built;
   }
@@ -1617,37 +1721,53 @@ class HeaderCircleButton extends ConsumerWidget {
         ),
       );
     }
-    final foreground = iconColor ?? scheme.onSurfaceVariant;
+    // In a bar's row it takes the bar's circle, as its back button does.
+    final tone = AppIconButtonTone.maybeOf(context);
+    final foreground =
+        iconColor ??
+        (tone == null ? scheme.onSurfaceVariant : scheme.onSurface);
     // A toggle's glyph carries its own colour, so the outgoing one keeps
     // the old colour while it fades instead of taking the new one.
     final glyph = AppIcon(
       icon,
       key: ValueKey(icon),
-      size: iconSize,
+      size: tone == null ? iconSize : null,
       color: selected == null
           ? null
           : onPressed == null
           ? Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.38)
           : foreground,
     );
+    final shownIcon = selected == null
+        ? glyph
+        // A Material heart grows past its size as it fills.
+        : materialRefreshedLayout(context)
+        ? GlyphSwap(
+            value: selected,
+            kind: selected! ? GlyphSwapKind.love : GlyphSwapKind.settle,
+            child: glyph,
+          )
+        : AnimatedSwitcher(
+            duration: AppMotion.effectsFast(
+              context,
+              const AppMotionSpec(Duration.zero, Curves.linear),
+            ).duration,
+            child: glyph,
+          );
+    if (tone != null) {
+      return AppIconButton.filledTonal(
+        icon: shownIcon,
+        tooltip: tooltip,
+        onPressed: onPressed,
+        isSelected: selected,
+        style: iconColor == null
+            ? tone
+            : tone.copyWith(foregroundColor: WidgetStatePropertyAll(iconColor)),
+      );
+    }
     return ExpressiveIconButton(
       onPressed: onPressed,
-      icon: selected == null
-          ? glyph
-          // A Material heart grows past its size as it fills.
-          : materialRefreshedLayout(context)
-          ? GlyphSwap(
-              value: selected,
-              kind: selected! ? GlyphSwapKind.love : GlyphSwapKind.settle,
-              child: glyph,
-            )
-          : AnimatedSwitcher(
-              duration: AppMotion.effectsFast(
-                context,
-                const AppMotionSpec(Duration.zero, Curves.linear),
-              ).duration,
-              child: glyph,
-            ),
+      icon: shownIcon,
       selected: selected,
       tooltip: tooltip,
       size: buttonSize ?? tokens.minTouchTarget,

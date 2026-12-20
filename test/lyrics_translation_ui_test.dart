@@ -154,12 +154,24 @@ Widget _app({
   ),
 );
 
-/// Opens a phone page's Advanced rows.
-Future<void> _openAdvanced(WidgetTester tester) async {
-  final advanced = find.text('Advanced');
-  await tester.ensureVisible(advanced);
-  await tester.pumpAndSettle();
-  await tester.tap(advanced);
+/// Scrolls the settings page until [row] is built, then to its middle, clear
+/// of the pinned top bar.
+Future<void> _reveal(
+  WidgetTester tester,
+  Finder row, {
+  double step = 200,
+}) async {
+  await tester.scrollUntilVisible(
+    row,
+    step,
+    scrollable: find
+        .descendant(
+          of: find.byType(CustomScrollView),
+          matching: find.byType(Scrollable),
+        )
+        .first,
+  );
+  await Scrollable.ensureVisible(tester.element(row), alignment: 0.5);
   await tester.pumpAndSettle();
 }
 
@@ -1220,6 +1232,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a Material phone shows every option without an expander', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(393, 852);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(
+        mornye: false,
+        overrides: [
+          initialSettingsProvider.overrideWithValue(const AppSettings()),
+          lyricsAiKeyStoreProvider.overrideWithValue(MemoryLyricsAiKeyStore()),
+          lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+        ],
+        home: const LyricsAiTranslationPage(),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    for (final row in [
+      find.text('Extra Instruction'),
+      find.text('Files'),
+      find.byKey(const ValueKey('lyrics-ai-save-to')),
+      find.text('Save Automatically'),
+      find.byKey(const ValueKey('lyrics-ai-translate-downloads')),
+      find.byKey(const ValueKey('lyrics-ai-clear')),
+    ]) {
+      await _reveal(tester, row);
+      expect(row.hitTestable(), findsOneWidget);
+    }
+    expect(find.text('Advanced'), findsNothing);
+    // Clearing saved translations is the page's last row.
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('lyrics-ai-clear'))).dy,
+      greaterThan(
+        tester
+            .getTopLeft(
+              find.byKey(const ValueKey('lyrics-ai-translate-downloads')),
+            )
+            .dy,
+      ),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final mornye in [false, true]) {
     testWidgets('settings save the key and test the connection ($mornye)', (
       tester,
@@ -1272,10 +1329,15 @@ void main() {
           .opacity;
       expect(dimOf('lyrics-ai-test'), 0.5);
       // Nothing saved yet, so nothing to clear.
-      if (!mornye) await _openAdvanced(tester);
+      await _reveal(tester, find.byKey(const ValueKey('lyrics-ai-clear')));
       expect(find.text('No saved translations'), findsOneWidget);
       expect(dimOf('lyrics-ai-clear'), 0.5);
 
+      await _reveal(
+        tester,
+        find.byKey(const ValueKey('lyrics-ai-api-key')),
+        step: -200,
+      );
       await tester.tap(find.byKey(const ValueKey('lyrics-ai-api-key')));
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(EditableText), ' sk-abcdef5678 ');
@@ -1482,8 +1544,6 @@ void main() {
       final container = ProviderScope.containerOf(
         tester.element(find.byType(LyricsAiTranslationPage)),
       );
-      // A phone keeps the file options behind Advanced.
-      if (!mornye) await _openAdvanced(tester);
       final saveTo = find.byKey(const ValueKey('lyrics-ai-save-to'));
       await tester.ensureVisible(saveTo);
       await tester.pumpAndSettle();

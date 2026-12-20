@@ -1503,6 +1503,38 @@ void main() {
     });
   }
 
+  testWidgets('a narrow computer window wraps the Library pages onto view', (
+    tester,
+  ) async {
+    await pumpLibrary(tester, desktop: true, size: const Size(520, 900));
+    final strip = find.byKey(const ValueKey('library-page-pills'));
+    // A mouse cannot swipe a clipped row, so nothing scrolls sideways.
+    expect(
+      find.descendant(of: strip, matching: find.byType(Scrollable)),
+      findsNothing,
+    );
+    final width = tester.view.physicalSize.width / tester.view.devicePixelRatio;
+    for (var index = 0; index < 6; index++) {
+      final pill = find.byKey(ValueKey('library-page-pill-$index'));
+      expect(tester.getRect(pill).right, lessThanOrEqualTo(width));
+    }
+    expect(
+      tester.getTopLeft(find.byKey(const ValueKey('library-page-pill-5'))).dy,
+      greaterThan(
+        tester.getTopLeft(find.byKey(const ValueKey('library-page-pill-0'))).dy,
+      ),
+    );
+    await tester.tap(find.byKey(const ValueKey('library-page-pill-5')));
+    for (var i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+    final container = ProviderScope.containerOf(
+      tester.element(find.byType(QueueTab)),
+    );
+    expect(container.read(settingsProvider).historyFilterMode, 'folders');
+    expect(tester.takeException(), isNull);
+  });
+
   for (final phone in [true, false]) {
     testWidgets('Library song rows on a Material phone are joined boxes with '
         'one trailing control (phone: $phone)', (tester) async {

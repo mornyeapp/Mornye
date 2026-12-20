@@ -125,7 +125,7 @@ class _ActiveLineLayout extends MultiChildLayoutDelegate {
 
 /// A window on the lyrics view: the line being sung at the chosen text
 /// [scale], half sung, over the next line.
-class LyricsViewPreview extends StatelessWidget {
+class LyricsViewPreview extends StatelessWidget with SettingsDrawing {
   const LyricsViewPreview({super.key, required this.scale});
 
   final double scale;
@@ -178,8 +178,12 @@ class LyricsViewPreview extends StatelessWidget {
                       ),
                       LayoutId(
                         id: _Line.after,
+                        // One line fading out, not a wrapped one cut short.
                         child: Text(
                           l10n.lyricsSampleLineAfter,
+                          maxLines: 1,
+                          softWrap: false,
+                          overflow: TextOverflow.fade,
                           style: style.copyWith(
                             color: colors.onSurfaceVariant.withValues(
                               alpha: 0.8,
@@ -201,7 +205,7 @@ class LyricsViewPreview extends StatelessWidget {
 
 /// A Japanese line with how it is sung under it once [romanize] is on,
 /// swapped for the [mainLine]; its box grows with the second line.
-class RomanizationPreview extends StatelessWidget {
+class RomanizationPreview extends StatelessWidget with SettingsDrawing {
   const RomanizationPreview({
     super.key,
     required this.romanize,
@@ -292,7 +296,7 @@ class RomanizationPreview extends StatelessWidget {
 
 /// The song's sound as bars with the beat where a line starts, and the
 /// line's marker shown [offsetMs] later or earlier than that beat.
-class LyricsTimingPreview extends StatelessWidget {
+class LyricsTimingPreview extends StatelessWidget with SettingsDrawing {
   const LyricsTimingPreview({
     super.key,
     required this.offsetMs,
@@ -755,7 +759,7 @@ class _SeekPainter extends CustomPainter {
 
 /// The phone player, and its title, line and seek bar up close: the line
 /// shows once [line] is on, as its translation with [translation].
-class PlayerLyricLinePreview extends StatelessWidget {
+class PlayerLyricLinePreview extends StatelessWidget with SettingsDrawing {
   const PlayerLyricLinePreview({
     super.key,
     required this.line,
@@ -889,7 +893,7 @@ class _LockValues {
 
 /// The media card up close with the line in the title's or the artist's
 /// place, over the lock screen, notification (null: none) and widget.
-class LockScreenLyricsPreview extends StatelessWidget {
+class LockScreenLyricsPreview extends StatelessWidget with SettingsDrawing {
   const LockScreenLyricsPreview({
     super.key,
     required this.on,
@@ -1024,6 +1028,15 @@ class LockScreenLyricsPreview extends StatelessWidget {
                 slot: value.keepTitle,
               ),
             ];
+            // A narrow box, as beside the rows, closes the gaps first.
+            final gap = math.min(
+              _phoneGap,
+              math.max(
+                0.0,
+                (constraints.maxWidth - places.length * _phoneSize.width) /
+                    (places.length - 1),
+              ),
+            );
             return Center(
               child: _drawnText(
                 Column(
@@ -1035,7 +1048,7 @@ class LockScreenLyricsPreview extends StatelessWidget {
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         for (final (index, place) in places.indexed) ...[
-                          if (index > 0) const SizedBox(width: _phoneGap),
+                          if (index > 0) SizedBox(width: gap),
                           place,
                         ],
                       ],
@@ -1053,7 +1066,7 @@ class LockScreenLyricsPreview extends StatelessWidget {
 
 /// The files a download leaves, as rows with sizes: the song, with lyrics
 /// inside when [embedded], and a lyrics file under it when [separate].
-class LyricsFilesPreview extends StatelessWidget {
+class LyricsFilesPreview extends StatelessWidget with SettingsDrawing {
   const LyricsFilesPreview({
     super.key,
     required this.embedded,
@@ -1175,7 +1188,7 @@ class LyricsFilesPreview extends StatelessWidget {
 /// [translated], as a placeholder until then; [romanized] adds how it is
 /// sung between them, and [synced] lights the added lines word by word with
 /// the singing.
-class LyricsTranslationPreview extends StatelessWidget {
+class LyricsTranslationPreview extends StatelessWidget with SettingsDrawing {
   const LyricsTranslationPreview({
     super.key,
     required this.translated,

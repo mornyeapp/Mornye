@@ -8,6 +8,8 @@ import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 const _tablet = Size(1280, 800);
@@ -113,5 +115,69 @@ void main() {
   testWidgets('Mornye never sets a drawing beside its rows', (tester) async {
     await _pump(tester, size: _tablet, mornye: true);
     expect(find.byKey(_figure), findsNothing);
+  });
+
+  testWidgets('a figure group leaves the row look to its group by default', (
+    tester,
+  ) async {
+    tester.view.physicalSize = _phone;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: const Scaffold(
+          body: SettingsFigureGroup(
+            children: [
+              SettingsPreviewRow(child: SizedBox()),
+              SettingsItem(icon: Icons.tune, title: 'First'),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(
+      tester.widget<SettingsGroup>(find.byType(SettingsGroup)).connected,
+      isNull,
+    );
+  });
+
+  testWidgets('a drawing in a reveal stands beside only while it shows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = _tablet;
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    Widget group(bool visible) => MaterialApp(
+      theme: AppTheme.dark(),
+      home: Scaffold(
+        body: SettingsRevealGroup(
+          children: [
+            SettingsReveal(
+              visible: visible,
+              child: const SettingsPreviewRow(height: 80, child: SizedBox()),
+            ),
+            const SettingsItem(icon: Icons.tune, title: 'First'),
+            const SettingsItem(icon: Icons.tune, title: 'Second'),
+          ],
+        ),
+      ),
+    );
+    await tester.pumpWidget(group(true));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(
+        of: find.byKey(_figure),
+        matching: find.byType(SettingsPreviewRow),
+      ),
+      findsOneWidget,
+    );
+
+    // Hidden, no row takes the drawing's place.
+    await tester.pumpWidget(group(false));
+    await tester.pumpAndSettle();
+    expect(find.byKey(_figure), findsNothing);
+    expect(find.text('First'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }
