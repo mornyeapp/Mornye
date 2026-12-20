@@ -1,4 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kSecondaryMouseButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -349,6 +351,65 @@ void main() {
       debugDesktopPlatformOverride = null;
       await _disposeArtist(tester);
     });
+  }
+
+  for (final mornye in [false, true]) {
+    testWidgets(
+      'a ${mornye ? 'Mornye' : 'Material'} computer right click on '
+      'a Popular song ${mornye ? 'keeps its menu' : 'also saves its cover'}',
+      (tester) async {
+        await _pumpArtist(
+          tester,
+          mornye: mornye,
+          artistId: 'popular-cover-$mornye',
+          size: const Size(1280, 900),
+          topTracks: const [
+            Track(
+              id: 'song-1',
+              name: 'Song 1',
+              artistName: 'Example Artist',
+              albumName: 'Example Album',
+              duration: 180,
+              coverUrl: 'https://example.com/cover.jpg',
+            ),
+          ],
+          backend: (call) async {
+            if (call.method != 'getProviderMetadata') return null;
+            return {
+              'albums': <Object>[],
+              'top_tracks': [
+                {
+                  'id': 'song-1',
+                  'name': 'Song 1',
+                  'artists': 'Example Artist',
+                  'cover_url': 'https://example.com/cover.jpg',
+                },
+              ],
+            };
+          },
+        );
+        debugDesktopPlatformOverride = true;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        await tester.binding.setSurfaceSize(const Size(1300, 900));
+        await tester.pumpAndSettle();
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text('Song 1').hitTestable().first),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await gesture.up();
+        await tester.pumpAndSettle();
+        expect(find.text('Copy artist'), findsOneWidget);
+        expect(
+          find.text('Save Cover Art'),
+          mornye ? findsNothing : findsOneWidget,
+        );
+        await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+        await tester.pumpAndSettle();
+        debugDesktopPlatformOverride = null;
+        await _disposeArtist(tester);
+      },
+    );
   }
 
   testWidgets('the Mornye popular pager keeps its page when album '

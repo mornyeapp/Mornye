@@ -731,6 +731,7 @@ class _SearchSongCoverCell extends ConsumerWidget {
           position: position,
           held: held,
           hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
+          onSaveCover: hasCover && !mornye ? onSaveCover : null,
         );
 
     final placeholder = Container(

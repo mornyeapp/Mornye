@@ -45,6 +45,14 @@ Future<void> _rightClick(WidgetTester tester, Finder finder) async {
   await tester.pumpAndSettle();
 }
 
+/// Picks [label] in an open menu; the chosen row blinks before it acts.
+Future<void> _pickMenuItem(WidgetTester tester, String label) async {
+  await tester.tap(find.text(label));
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 120));
+  await tester.pump();
+}
+
 /// The cover save started: its progress notice, or the failure a test
 /// binding reports in its place.
 void _expectCoverSaveStarted() {
@@ -228,6 +236,41 @@ void main() {
       final second = tester.getTopLeft(find.text('Found album 1'));
       expect(second.dy, first.dy);
       expect(second.dx, greaterThan(first.dx));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final desktop in [true, false]) {
+    testWidgets('a Material ${desktop ? 'computer' : 'tablet'} right click on '
+        'a search row offers its long press', (tester) async {
+      await pumpSearchFixture(
+        tester,
+        size: desktop ? _desktop : _tablet,
+        mornye: false,
+        desktop: desktop,
+        results: SearchFixtureResults(
+          count: 3,
+          songCount: 4,
+          coverUrl: 'https://example.com/cover.jpg',
+        ),
+        filters: searchFixtureAllFilters,
+      );
+      await _rightClick(tester, find.text('Found album 0'));
+      if (!desktop) {
+        expect(find.text('Open'), findsNothing);
+        expect(find.text('Save Cover Art'), findsNothing);
+        return;
+      }
+      expect(find.text('Open'), findsOneWidget);
+      await _pickMenuItem(tester, 'Save Cover Art');
+      _expectCoverSaveStarted();
+      await _dismissSnackBars(tester);
+
+      // A song row's options end with the same. The fixture's songs share
+      // the album's cover, whose save is still running.
+      await _rightClick(tester, find.text('Found track 0'));
+      expect(find.text('Download'), findsWidgets);
+      expect(find.text('Save Cover Art'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

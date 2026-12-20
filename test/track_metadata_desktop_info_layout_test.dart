@@ -1,5 +1,6 @@
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoTextField;
-import 'package:flutter/gestures.dart' show kPressTimeout;
+import 'package:flutter/gestures.dart'
+    show PointerDeviceKind, kPressTimeout, kSecondaryMouseButton;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -144,6 +145,31 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox());
   });
+
+  for (final desktop in [true, false]) {
+    testWidgets('a Material ${desktop ? 'computer' : 'phone'} right click on '
+        'a fact offers the copies of its long press', (tester) async {
+      await _pumpPage(
+        tester,
+        desktop: desktop,
+        theme: ThemeData.dark(useMaterial3: true),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Track name')),
+        kind: PointerDeviceKind.mouse,
+        buttons: kSecondaryMouseButton,
+      );
+      await gesture.up();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 400));
+      final shown = desktop ? findsOneWidget : findsNothing;
+      expect(find.text('Copy value'), shown);
+      expect(find.text('Copy field and value'), shown);
+      expect(find.text('Copy all metadata'), shown);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox());
+    });
+  }
 
   for (final desktop in [true, false]) {
     testWidgets('an editor field on a ${desktop ? 'computer' : 'phone'}', (

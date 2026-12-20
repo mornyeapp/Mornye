@@ -27,6 +27,28 @@ Widget _boxedRowChevron(BuildContext context) => AppIcon(
   color: Theme.of(context).colorScheme.onSurfaceVariant,
 );
 
+/// The computer menu of something that opens a page: Open, then Save Cover
+/// Art when it has one, the long press on its cover.
+List<List<ContextMenuAction>> _openMenuGroups(
+  BuildContext context, {
+  required VoidCallback onOpen,
+  VoidCallback? onSaveCover,
+}) => [
+  [
+    ContextMenuAction(
+      icon: Icons.open_in_new,
+      label: context.l10n.desktopMenuOpen,
+      onSelected: onOpen,
+    ),
+    if (onSaveCover != null)
+      ContextMenuAction(
+        icon: Icons.image_outlined,
+        label: context.l10n.trackSaveCoverArt,
+        onSelected: onSaveCover,
+      ),
+  ],
+];
+
 /// Shelf cover of the plain Search feed, its corner radius and gap.
 const double _plainShelfCover = 148;
 const double _plainShelfCoverRadius = 16;
@@ -360,6 +382,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
               track,
               position: position,
               hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
+              onSaveCover: hasCover ? onSaveCover : null,
             ),
         child: RowActionHost(child: row),
       );
@@ -744,6 +767,24 @@ class _CollectionItemWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final row = _buildRow(context);
+    if (!isDesktopPlatform || context.isMornye) return row;
+    // A computer opens the row's menu at the pointer, as a wide cell does.
+    return DesktopContextMenuRegion(
+      onContextMenu: (position) => showContextMenu(
+        context,
+        position: position,
+        groups: _openMenuGroups(
+          context,
+          onOpen: onTap,
+          onSaveCover: item.coverUrl?.isNotEmpty == true ? onSaveCover : null,
+        ),
+      ),
+      child: row,
+    );
+  }
+
+  Widget _buildRow(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final isPlaylist = item.isPlaylistItem;
     final isArtist = item.isArtistItem;
@@ -1070,6 +1111,10 @@ class _QuickPicksPageView extends StatefulWidget {
   final ExploreItemTap onItemTap;
   final ExploreItemTap onItemMenu;
 
+  /// A right click on a computer's Material row, at the pointer.
+  final void Function(ExploreItem item, BuildContext context, Offset position)?
+  onItemContextMenu;
+
   /// Opens the feed, where the plain heading sits closer to the field.
   final bool first;
 
@@ -1080,6 +1125,7 @@ class _QuickPicksPageView extends StatefulWidget {
     required this.totalPages,
     required this.onItemTap,
     required this.onItemMenu,
+    this.onItemContextMenu,
     this.first = false,
   });
 
@@ -1305,7 +1351,8 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
         : widget.colorScheme.surfaceContainerHighest;
     int? previewWidth() =>
         CachedCoverImage.cacheExtentForLogicalSize(itemContext, coverSize);
-    return InkWell(
+    final onContextMenu = widget.onItemContextMenu;
+    final row = InkWell(
       onTap: () => widget.onItemTap(
         item,
         itemContext,
@@ -1405,6 +1452,13 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
           ],
         ),
       ),
+    );
+    if (onContextMenu == null || !isDesktopPlatform || context.isMornye) {
+      return row;
+    }
+    return DesktopContextMenuRegion(
+      onContextMenu: (position) => onContextMenu(item, itemContext, position),
+      child: row,
     );
   }
 }
