@@ -1,3 +1,4 @@
+import 'package:flutter/gestures.dart' show PointerScrollEvent;
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -339,5 +340,84 @@ void main() {
       );
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  // A first frame at the smallest or a very short window, then the size the
+  // window opens at: nothing turns, at launch or on the resize.
+  for (final (name, desktop, first, size) in [
+    ('phone', false, const Size(1, 1), const Size(393, 851)),
+    ('short phone', false, const Size(393, 40), const Size(393, 851)),
+    ('tablet', false, const Size(800, 40), const Size(800, 1280)),
+    ('computer', true, const Size(800, 600), const Size(1280, 800)),
+    ('computer pane', true, const Size(1280, 40), const Size(1280, 800)),
+  ]) {
+    testWidgets('a $name keeps its bar still from the first frame', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = first;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(_app());
+      Future<void> expectStill() async {
+        for (var frame = 0; frame < 8; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          // A phone's very short window keeps the title in the toolbar.
+          for (final latch in find.byType(MarkTitleLatch).evaluate()) {
+            expect((latch.widget as MarkTitleLatch).latched, isFalse);
+          }
+          if (find.byType(MarkTitle).evaluate().isNotEmpty) {
+            expect(_progress(tester), 0);
+          }
+          expect(tester.binding.transientCallbackCount, 0);
+        }
+      }
+
+      await expectStill();
+      tester.view.physicalSize = size;
+      await expectStill();
+      // A phone rests on the mark; a wider window's row holds nothing.
+      final phone = size.width < 600;
+      expect(find.byType(MarkTitle), phone ? findsOneWidget : findsNothing);
+    });
+  }
+
+  testWidgets('a computer drops the word once the page is back at the top', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app());
+    void wheel(double dy) => tester.binding.handlePointerEvent(
+      PointerScrollEvent(
+        position: const Offset(640, 500),
+        scrollDelta: Offset(0, dy),
+      ),
+    );
+
+    wheel(200);
+    await tester.pump();
+    await _settle(tester);
+    expect(_progress(tester), 1);
+
+    wheel(-200);
+    await tester.pump();
+    // A still taken this soon catches the word on its way out, faint and
+    // soft, over a page already at the top.
+    await tester.pump(const Duration(milliseconds: 136));
+    expect(_progress(tester), inExclusiveRange(0, 0.5));
+    expect(
+      tester.renderObject<RenderMarkTitle>(find.byType(MarkTitle)).blending,
+      isTrue,
+    );
+    await _settle(tester);
+    expect(find.byType(MarkTitle), findsNothing);
+    expect(find.text(_word), findsNothing);
+    expect(tester.binding.transientCallbackCount, 0);
+    expect(tester.binding.hasScheduledFrame, isFalse);
   });
 }
