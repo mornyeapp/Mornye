@@ -144,6 +144,22 @@ final _libraryPages = find.byWidgetPredicate(
       widget is TabBar || widget.key == const ValueKey('library-page-pills'),
 );
 
+/// The fill Library page pill [index] paints under its label, as ARGB. The
+/// pills are a choice group, so each pill paints its own fill first.
+int? _pagePillFill(WidgetTester tester, int index) {
+  int? fill;
+  expect(
+    tester.renderObject(find.byKey(ValueKey('library-page-pill-$index'))),
+    paints..everything((method, arguments) {
+      if (method == #drawPath) {
+        fill ??= (arguments[1] as Paint).color.toARGB32();
+      }
+      return true;
+    }),
+  );
+  return fill;
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   final queries = <String>[];
@@ -1430,16 +1446,7 @@ void main() {
       }
 
       final colors = Theme.of(tester.element(pills)).colorScheme;
-      Color? fill(int index) => tester
-          .widget<Material>(
-            find
-                .descendant(
-                  of: find.byKey(ValueKey('library-page-pill-$index')),
-                  matching: find.byType(Material),
-                )
-                .first,
-          )
-          .color;
+      int? fill(int index) => _pagePillFill(tester, index);
       Color? label(int index) => tester
           .widget<Text>(
             find.descendant(
@@ -1449,9 +1456,9 @@ void main() {
           )
           .style
           ?.color;
-      expect(fill(0), colors.secondaryContainer);
+      expect(fill(0), colors.secondaryContainer.toARGB32());
       expect(label(0), colors.onSecondaryContainer);
-      expect(fill(1), colors.surfaceContainerLow);
+      expect(fill(1), colors.surfaceContainerLow.toARGB32());
       expect(label(1), colors.onSurfaceVariant);
       // A 36dp pill inside a 48dp target.
       final pill = find.byKey(const ValueKey('library-page-pill-0'));
@@ -1478,8 +1485,8 @@ void main() {
       pager.jumpTo(width / 2);
       await tester.pump();
       for (final index in [0, 1]) {
-        expect(fill(index), isNot(colors.secondaryContainer));
-        expect(fill(index), isNot(colors.surfaceContainerLow));
+        expect(fill(index), isNot(colors.secondaryContainer.toARGB32()));
+        expect(fill(index), isNot(colors.surfaceContainerLow.toARGB32()));
       }
 
       pager.jumpTo(width);
@@ -1490,8 +1497,8 @@ void main() {
         tester.element(find.byType(QueueTab)),
       );
       expect(container.read(settingsProvider).historyFilterMode, 'albums');
-      expect(fill(1), colors.secondaryContainer);
-      expect(fill(0), colors.surfaceContainerLow);
+      expect(fill(1), colors.secondaryContainer.toARGB32());
+      expect(fill(0), colors.surfaceContainerLow.toARGB32());
       expect(tester.takeException(), isNull);
     });
   }
@@ -1908,34 +1915,37 @@ void main() {
       var faintest = 1.0;
       final toArtists = <double>[];
       final colors = Theme.of(tester.element(pagerOf())).colorScheme;
-      Color? fill(int index) => tester
-          .widget<Material>(
-            find
-                .descendant(
-                  of: find.byKey(ValueKey('library-page-pill-$index')),
-                  matching: find.byType(Material),
-                )
-                .first,
+      int? fill(int index) => _pagePillFill(tester, index);
+      Color? label(int index) => tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(ValueKey('library-page-pill-$index')),
+              matching: find.byType(Text),
+            ),
           )
-          .color;
-      final artistsFills = <Color?>[];
+          .style
+          ?.color;
+      final artistsLabels = <Color?>[];
       for (var i = 0; i < 40; i++) {
         await tester.pump(const Duration(milliseconds: 16));
         toArtists.add(page(tester));
         if (shown() < faintest) faintest = shown();
-        artistsFills.add(fill(2));
-        // The pill between stays unselected: the two picked crossfade.
-        expect(fill(1), colors.surfaceContainerLow);
+        artistsLabels.add(label(2));
+        // The chosen fill travels over the pill between, which itself
+        // stays unchosen.
+        expect(fill(1), colors.surfaceContainerLow.toARGB32());
       }
+      // The picked label takes the chosen colour as the fill covers it.
       expect(
-        artistsFills.where(
-          (fill) =>
-              fill != colors.surfaceContainerLow &&
-              fill != colors.secondaryContainer,
+        artistsLabels.where(
+          (color) =>
+              color != colors.onSurfaceVariant &&
+              color != colors.onSecondaryContainer,
         ),
         isNotEmpty,
       );
-      expect(artistsFills.last, colors.secondaryContainer);
+      expect(artistsLabels.last, colors.onSecondaryContainer);
+      expect(fill(2), colors.secondaryContainer.toARGB32());
       expect(onlyOn(toArtists, 0, 2), isTrue, reason: '$toArtists');
       expect(toArtists.last, 2);
       expect(faintest, lessThan(0.2));
