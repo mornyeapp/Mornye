@@ -1376,6 +1376,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
         isDesktopPlatform &&
         widget.librarySection != null &&
         !songsTable;
+    // A Material computer's Library sets that short field in its toolbar in
+    // place of the phone's bar under the title.
+    final rootToolbarSearch =
+        !context.isMornye && isDesktopPlatform && widget.librarySection == null;
     final listInset = wideListInset(context);
     final pagePills = materialRefreshedLayout(context);
     if (!searchingLibrary) {
@@ -1442,7 +1446,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                     title: context.l10n.navLibrary,
                     alignToContent: true,
                     actions: [
-                      if (showSearchField) _buildSearchAction(),
+                      if (showSearchField && rootToolbarSearch)
+                        _toolbarSearchField(
+                          const ValueKey('library-root-toolbar-search'),
+                          context.l10n.navLibrary,
+                        )
+                      else if (showSearchField)
+                        _buildSearchAction(),
                       const OpenAudioButton(),
                     ],
                   )
@@ -1487,7 +1497,10 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                   ),
 
                 const SliverToBoxAdapter(child: MinimizedBatchList()),
-                if (showSearchField && !songsTable && !toolbarSearch)
+                if (showSearchField &&
+                    !songsTable &&
+                    !toolbarSearch &&
+                    !rootToolbarSearch)
                   SliverToBoxAdapter(
                     key: _searchFieldKey,
                     child: Padding(

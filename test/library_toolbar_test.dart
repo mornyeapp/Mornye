@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -2471,6 +2472,60 @@ void main() {
     expect(find.text(l10n.libraryFindIn(l10n.searchPlaylists)), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
+
+  for (final (look, desktop) in [
+    ('Material computer', true),
+    ('Material tablet', false),
+  ]) {
+    testWidgets('the Library root searches from the toolbar on a computer '
+        'only ($look)', (tester) async {
+      await pumpLibrary(tester, desktop: desktop);
+      final l10n = l10nOf(tester);
+      final toolbar = find.byKey(const ValueKey('library-root-toolbar-search'));
+      final field = find.byType(AppSearchField);
+      expect(field, findsOneWidget);
+      if (!desktop) {
+        // The phone's bar under the title, as before.
+        expect(toolbar, findsNothing);
+        expect(find.text(l10n.librarySearchHint), findsOneWidget);
+        expect(tester.getSize(field).height, greaterThan(48));
+        return;
+      }
+      expect(toolbar, findsOneWidget);
+      expect(find.text(l10n.librarySearchHint), findsNothing);
+      expect(find.text(l10n.libraryFindIn(l10n.navLibrary)), findsOneWidget);
+      final rest = tester.getRect(field);
+      expect(rest.width, 220);
+      expect(rest.height, AppSearchField.compactHeight);
+      // On the toolbar's line, above the large title.
+      expect(
+        rest.bottom,
+        lessThan(tester.getRect(find.text(l10n.navLibrary).last).top),
+      );
+
+      final editable = find.descendant(
+        of: field,
+        matching: find.byType(EditableText),
+      );
+      await tester.tap(editable, kind: PointerDeviceKind.mouse);
+      await tester.enterText(editable, 'nothing like it');
+      await tester.pump(const Duration(milliseconds: 400));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      String text() => tester.widget<EditableText>(editable).controller.text;
+      expect(text(), 'nothing like it');
+      expect(tester.getRect(field), rest);
+
+      await tester.tap(findByTooltip(l10n.dialogClear));
+      for (var i = 0; i < 10; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      expect(text(), isEmpty);
+      expect(tester.getRect(field), rest);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a Mornye computer sets playlists in the album grid', (
     tester,
