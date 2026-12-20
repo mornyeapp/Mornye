@@ -2,10 +2,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/material_symbols.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 
 /// [widget] as an adaptive [AppIcon] when it is a plain [Icon], so shared
 /// components draw Material Symbols in Material and Cupertino glyphs in Mornye.
 Widget symbolIconWidget(Widget widget) {
+  // A swapping glyph keeps the symbol its glyph alone would get.
+  if (widget is GlyphSwap && widget.child is Icon) {
+    return GlyphSwap(
+      key: widget.key,
+      value: widget.value,
+      kind: widget.kind,
+      child: symbolIconWidget(widget.child),
+    );
+  }
   if (widget case Icon(:final icon?)) {
     return AppIcon.adaptive(
       icon,
