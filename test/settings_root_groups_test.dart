@@ -89,16 +89,32 @@ void main() {
     expect(find.text(_l10n.gaplessPlayback), findsOneWidget);
   });
 
-  for (final (name, mornye, size) in [
-    ('Mornye phone', true, const Size(390, 844)),
-    ('Material tablet', false, const Size(1200, 1600)),
-  ]) {
-    testWidgets('a $name keeps the plain category list', (tester) async {
-      await _pump(tester, mornye: mornye, size: size);
-      expect(find.byType(SettingsCategoryRow), findsNothing);
-      expect(find.text(_l10n.settingsGroupLookAndSound), findsNothing);
-      expect(find.text(_l10n.settingsPlaybackHint), findsNothing);
-      expect(find.text(_l10n.libraryPlayback), findsWidgets);
-    });
-  }
+  testWidgets('a Mornye phone keeps the plain category list', (tester) async {
+    await _pump(tester, mornye: true);
+    expect(find.byType(SettingsCategoryRow), findsNothing);
+    expect(find.text(_l10n.settingsGroupLookAndSound), findsNothing);
+    expect(find.text(_l10n.settingsPlaybackHint), findsNothing);
+    expect(find.text(_l10n.libraryPlayback), findsWidgets);
+  });
+
+  testWidgets('a Material tablet names each group in its category list', (
+    tester,
+  ) async {
+    await _pump(tester, size: const Size(1200, 1600));
+    final list = find.byKey(const ValueKey('settings-category-list'));
+    Finder inList(Finder finder) => find.descendant(of: list, matching: finder);
+    expect(list, findsOneWidget);
+    for (final heading in [
+      _l10n.settingsGroupLookAndSound,
+      _l10n.settingsGroupYourMusic,
+      _l10n.settingsGroupDownloads,
+    ]) {
+      expect(inList(find.text(heading)), findsOneWidget, reason: heading);
+    }
+    // Its rows name the pages only; the open page sits beside them.
+    expect(inList(find.text(_l10n.libraryPlayback)), findsOneWidget);
+    expect(inList(find.text(_l10n.settingsPlaybackHint)), findsNothing);
+    expect(inList(find.byType(SettingsCategoryRow)), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
