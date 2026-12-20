@@ -23,6 +23,8 @@
     <string name="player_widget_layout">Layout</string>
     <string name="player_widget_layout_detailed">Detailed</string>
     <string name="player_widget_layout_classic">Classic</string>
+    <string name="player_widget_layout_detailed_description">Adds the progress line, times and more buttons where the widget has room.</string>
+    <string name="player_widget_layout_classic_description">The earlier look: cover, title and playback buttons, nothing more.</string>
     <string name="player_widget_shuffle_on">Shuffle on</string>
     <string name="player_widget_shuffle_off">Play in order</string>
     <string name="player_widget_repeat_off">Repeat off</string>

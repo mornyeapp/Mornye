@@ -134,6 +134,16 @@ class PlayerWidgetSizeTest {
     }
 
     @Test
+    fun theSheetDrawsAWidgetAtItsOwnSizeAndShrinksOnlyOneThatDoesNotFit() {
+        // Two by one and four by two fit a 364 dp sheet as they are.
+        assertEquals(1f, playerWidgetPreviewScale(180, 70, 364, 220), 0f)
+        assertEquals(1f, playerWidgetPreviewScale(364, 148, 364, 220), 0f)
+        // Four by four is too tall, a tablet's wide row too wide.
+        assertEquals(0.5f, playerWidgetPreviewScale(360, 440, 364, 220), 0f)
+        assertEquals(0.5f, playerWidgetPreviewScale(728, 150, 364, 220), 0f)
+    }
+
+    @Test
     fun timesReadAsMinutesThenHours() {
         assertEquals("0:00", playerWidgetClock(0))
         assertEquals("3:07", playerWidgetClock(187_400))
