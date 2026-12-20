@@ -1,4 +1,44 @@
 {
+  "playbackWebhookTitle": "Playback webhook",
+  "@playbackWebhookTitle": {
+    "description": "Settings section for sending playback state to a user-configured server"
+  },
+  "playbackWebhookDescription": "Send the current song and playback position to your server. Off by default.",
+  "@playbackWebhookDescription": {
+    "description": "Description of the opt-in playback webhook"
+  },
+  "playbackWebhookConfigure": "Configure server",
+  "@playbackWebhookConfigure": {
+    "description": "Action opening playback webhook server settings"
+  },
+  "playbackWebhookConfigureDescription": "HTTPS endpoint and optional bearer token",
+  "@playbackWebhookConfigureDescription": {
+    "description": "Subtitle for playback webhook server settings"
+  },
+  "playbackWebhookDialogDescription": "Your server receives track metadata and playback position every 5 seconds while music plays, and immediately after a track change, pause or seek. No local file paths or artwork are sent. The server must not redirect to another URL.",
+  "@playbackWebhookDialogDescription": {
+    "description": "Privacy and update-frequency explanation in the playback webhook dialog"
+  },
+  "playbackWebhookUrl": "HTTPS endpoint",
+  "@playbackWebhookUrl": {
+    "description": "Label for the playback webhook endpoint field"
+  },
+  "playbackWebhookToken": "Bearer token (optional)",
+  "@playbackWebhookToken": {
+    "description": "Label for the optional playback webhook bearer token"
+  },
+  "playbackWebhookTokenKeep": "Leave blank to keep the saved token",
+  "@playbackWebhookTokenKeep": {
+    "description": "Help text for the optional playback webhook bearer token"
+  },
+  "playbackWebhookSaveError": "Could not save the server settings. Check storage access and try again.",
+  "@playbackWebhookSaveError": {
+    "description": "Error shown when playback webhook settings cannot be persisted"
+  },
+  "playbackWebhookInvalidUrl": "Enter a valid HTTPS URL without credentials or a fragment",
+  "@playbackWebhookInvalidUrl": {
+    "description": "Validation error for the playback webhook endpoint"
+  },
   "folderPlaylistMissing": "{count} unavailable",
   "@folderPlaylistMissing": {"placeholders": {"count": {"type": "int"}}},
   "folderPlaylistAmbiguous": "{count} with multiple matches",
