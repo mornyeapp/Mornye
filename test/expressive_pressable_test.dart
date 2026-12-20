@@ -435,6 +435,26 @@ void main() {
       expect(drawnScale(tester, 200), 1);
     });
 
+    testWidgets('in a scroll view a held finger goes on deeper after the '
+        'scroll window without a still frame', (tester) async {
+      await pumpTracked(tester, scrolls: true);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.byKey(_box)),
+      );
+      await tester.pump();
+      final widths = <double>[];
+      for (var i = 0; i < 8; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        widths.add(tester.getRect(find.byKey(_box)).width);
+      }
+      // Each frame through the window narrows on from the one before.
+      for (var i = 1; i < widths.length; i++) {
+        expect(widths[i], lessThan(widths[i - 1] - 0.05), reason: '$widths');
+      }
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
     testWidgets('a scroll that takes the finger in its first frames finds it '
         'under a third pressed, and it springs straight back', (tester) async {
       await pumpTracked(tester, scrolls: true);
