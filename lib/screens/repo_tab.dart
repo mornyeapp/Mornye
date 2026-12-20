@@ -31,6 +31,7 @@ import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
@@ -332,7 +333,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
-                    child: Text(
+                    child: RollingCountText(
                       context.l10n.storeExtensionsCount(
                         filteredExtensions.length,
                       ),

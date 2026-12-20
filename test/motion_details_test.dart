@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_theme.dart';
@@ -169,6 +170,27 @@ void main() {
         expect(tester.binding.transientCallbackCount, 0);
       });
     }
+
+    testWidgets('a centred label, as under a selection action, rolls and '
+        'stays centred', (tester) async {
+      final flag = await _pump(
+        tester,
+        (on) => SizedBox(
+          width: 120,
+          child: RollingCountText(
+            on ? 'Delete 4' : 'Delete 3',
+            textAlign: TextAlign.center,
+          ),
+        ),
+      );
+      flag.value = true;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      final line = tester.renderObject<RenderParagraph>(find.text('Delete 4'));
+      expect(line.textAlign, TextAlign.center);
+      await _settle(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
   });
 
   group('TurnOnChange', () {

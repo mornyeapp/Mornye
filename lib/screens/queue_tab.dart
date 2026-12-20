@@ -1813,7 +1813,7 @@ class _QueueTabState extends ConsumerState<QueueTab> {
                           ),
                           const SizedBox(width: 8),
                           Expanded(
-                            child: Text(
+                            child: RollingCountText(
                               title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,

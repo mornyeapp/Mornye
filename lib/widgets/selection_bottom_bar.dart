@@ -1220,7 +1220,7 @@ class _PhoneBarAction extends StatelessWidget {
               child: SizedBox(
                 width: slot,
                 height: labelHeight,
-                child: Text(
+                child: RollingCountText(
                   label,
                   textAlign: TextAlign.center,
                   maxLines: 2,

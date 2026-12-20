@@ -1044,10 +1044,14 @@ extension _QueueTabItemWidgets on _QueueTabState {
   /// A phone's Filter tool: the badge counts the active filters, and a long
   /// press clears them.
   ToolButton _filterTool(BuildContext context) => ToolButton(
-    icon: Badge(
-      isLabelVisible: _activeFilterCount > 0,
-      label: Text('$_activeFilterCount'),
-      child: const AppIcon(Icons.filter_list),
+    // A filter added bumps the badge as a new download bumps the bar's.
+    icon: AnimatedBadge(
+      count: _activeFilterCount,
+      child: Badge(
+        isLabelVisible: _activeFilterCount > 0,
+        label: RollingCountText('$_activeFilterCount'),
+        child: const AppIcon(Icons.filter_list),
+      ),
     ),
     tooltip: context.l10n.libraryFilterTitle,
     onPressed: (_) => _showFilterSheet(context),

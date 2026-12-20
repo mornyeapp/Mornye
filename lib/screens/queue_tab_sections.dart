@@ -329,10 +329,13 @@ extension _QueueTabSections on _QueueTabState {
             onPressed: (button) => _showSortSheet(context, anchor: button),
           ),
           ToolButton(
-            icon: Badge(
-              isLabelVisible: filterCount > 0,
-              label: Text('$filterCount'),
-              child: const AppIcon(Icons.filter_list),
+            icon: AnimatedBadge(
+              count: filterCount,
+              child: Badge(
+                isLabelVisible: filterCount > 0,
+                label: RollingCountText('$filterCount'),
+                child: const AppIcon(Icons.filter_list),
+              ),
             ),
             label: l10n.libraryFilterTitle,
             onPressed: (_) => _showFilterSheet(context),
