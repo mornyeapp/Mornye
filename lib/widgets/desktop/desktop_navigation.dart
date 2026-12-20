@@ -771,8 +771,9 @@ class _DesktopContentArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final player = floatingPlayer;
-    final playerInset = player == null ? 0.0 : DesktopPlayerBar.floatingInset;
+    final playerInset = floatingPlayer == null
+        ? 0.0
+        : DesktopPlayerBar.floatingInset;
     final mornye = context.isMornye;
     final pages = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -792,103 +793,170 @@ class _DesktopContentArea extends StatelessWidget {
       listenable: _chromeListenable,
       builder: (context, _) {
         final panel = showPlayer ? desktopInspectorPanel.value : null;
-        final overlayInspector = !inspectorFitsBeside;
-        Widget buildContent(bool beside) {
-          final motion = desktopInspectorMotion(context);
-          final stack = Stack(
-            fit: StackFit.expand,
-            children: [
-              pages,
-              if (player != null)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: DesktopPlayerBar.floatingMargin,
-                  child: AnimatedPadding(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : motion.duration,
-                    curve: motion.curve,
-                    padding: EdgeInsetsDirectional.only(
-                      end: beside && panel != null
-                          ? mornyeGlassInspectorWidth
-                          : 0,
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => Center(
-                        child: SizedBox(
-                          width: DesktopPlayerBar.floatingWidth(
-                            constraints.maxWidth,
-                          ),
-                          child: player,
-                        ),
+        // Material keeps the inspector beside a page with room left for it,
+        // and floats it over the page as a side sheet otherwise.
+        if (!mornye) {
+          final panes = <bool, Widget>{};
+          return LayoutBuilder(
+            builder: (context, area) {
+              final floats = materialInspectorFloats(area.maxWidth);
+              reportDesktopInspectorFloats(floats);
+              return panes[floats] ??= _pane(context, panel, pages, floats);
+            },
+          );
+        }
+        reportDesktopInspectorFloats(!inspectorFitsBeside);
+        return _pane(context, panel, pages, !inspectorFitsBeside);
+      },
+    );
+  }
+
+  /// The pane with the inspector beside it or, when [overlayInspector],
+  /// over it.
+  Widget _pane(
+    BuildContext context,
+    DesktopInspectorPanel? panel,
+    Widget pages,
+    bool overlayInspector,
+  ) {
+    final player = floatingPlayer;
+    final playerInset = player == null ? 0.0 : DesktopPlayerBar.floatingInset;
+    final mornye = context.isMornye;
+    Widget buildContent(bool beside) {
+      final motion = desktopInspectorMotion(context);
+      final stack = Stack(
+        fit: StackFit.expand,
+        children: [
+          pages,
+          if (player != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: DesktopPlayerBar.floatingMargin,
+              child: AnimatedPadding(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : motion.duration,
+                curve: motion.curve,
+                padding: EdgeInsetsDirectional.only(
+                  end: beside && panel != null ? mornyeGlassInspectorWidth : 0,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Center(
+                    child: SizedBox(
+                      width: DesktopPlayerBar.floatingWidth(
+                        constraints.maxWidth,
                       ),
+                      child: player,
                     ),
                   ),
                 ),
-              // A narrow window's inspector floats above the player.
-              PositionedDirectional(
-                top: 0,
-                bottom: beside ? 0 : playerInset,
-                end: 0,
-                width: mornye
-                    ? mornyeGlassInspectorWidth
-                    : desktopInspectorWidth,
-                child: DesktopInspectorTransition(
-                  key: const ValueKey('desktop-inspector-overlay'),
-                  panel: overlayInspector ? panel : null,
-                  overlay: true,
-                  builder: (context, panel) =>
-                      DesktopInspector(panel: panel, overlay: true),
-                ),
               ),
-            ],
-          );
-          return stack;
-        }
+            ),
+          if (!mornye)
+            Positioned.fill(
+              child: _InspectorScrim(open: overlayInspector && panel != null),
+            ),
+          // A narrow window's inspector floats above the player.
+          PositionedDirectional(
+            top: 0,
+            bottom: beside ? 0 : playerInset,
+            end: 0,
+            width: mornye ? mornyeGlassInspectorWidth : desktopInspectorWidth,
+            child: DesktopInspectorTransition(
+              key: const ValueKey('desktop-inspector-overlay'),
+              panel: overlayInspector ? panel : null,
+              overlay: true,
+              builder: (context, panel) =>
+                  DesktopInspector(panel: panel, overlay: true),
+            ),
+          ),
+        ],
+      );
+      return stack;
+    }
 
-        // Mornye's glass runs the window's height and the capsule moves
-        // beside it, while the pane has room for the two.
-        Widget? besideContent;
-        Widget? stackedContent;
-        final content = LayoutBuilder(
-          builder: (context, pane) =>
-              mornye &&
-                  overlayInspector &&
-                  pane.maxWidth >= _capsuleBesideInspectorWidth
-              ? (besideContent ??= buildContent(true))
-              : (stackedContent ??= buildContent(false)),
-        );
-        // One structure for every state, so opening the inspector never
-        // remounts the destinations.
-        final pane = Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: content),
-            DesktopInspectorTransition(
-              key: const ValueKey('desktop-inspector-beside'),
-              panel: overlayInspector ? null : panel,
-              builder: (context, panel) => DesktopInspector(panel: panel),
+    // Mornye's glass runs the window's height and the capsule moves
+    // beside it, while the pane has room for the two.
+    Widget? besideContent;
+    Widget? stackedContent;
+    final content = LayoutBuilder(
+      builder: (context, pane) =>
+          mornye &&
+              overlayInspector &&
+              pane.maxWidth >= _capsuleBesideInspectorWidth
+          ? (besideContent ??= buildContent(true))
+          : (stackedContent ??= buildContent(false)),
+    );
+    // One structure for every state, so opening the inspector never
+    // remounts the destinations.
+    final pane = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: content),
+        DesktopInspectorTransition(
+          key: const ValueKey('desktop-inspector-beside'),
+          panel: overlayInspector ? null : panel,
+          builder: (context, panel) => DesktopInspector(panel: panel),
+        ),
+      ],
+    );
+    if (!titleBarDrag || !desktopTitleBarInContentFor(context)) return pane;
+    // Pages keep their clicks in the title bar row; a drag that starts on
+    // it moves the window.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        pane,
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: desktopTitleBarHeightFor(context),
+          child: const DesktopWindowDragArea(),
+        ),
+      ],
+    );
+  }
+}
+
+/// Material's scrim while the inspector floats over the page as a side
+/// sheet: a click on the page closes the sheet rather than reaching it.
+class _InspectorScrim extends StatelessWidget {
+  const _InspectorScrim({required this.open});
+
+  final bool open;
+
+  static void _close() => desktopInspectorPanel.value = null;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = desktopInspectorMotion(context);
+    return IgnorePointer(
+      ignoring: !open,
+      child: Semantics(
+        label: open
+            ? MaterialLocalizations.of(context).modalBarrierDismissLabel
+            : null,
+        onTap: open ? _close : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: _close,
+          child: AnimatedOpacity(
+            opacity: open ? 1 : 0,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : motion.duration,
+            curve: motion.curve,
+            child: ColoredBox(
+              color: Theme.of(
+                context,
+              ).colorScheme.scrim.withValues(alpha: 0.12),
             ),
-          ],
-        );
-        if (!titleBarDrag || !desktopTitleBarInContentFor(context)) return pane;
-        // Pages keep their clicks in the title bar row; a drag that
-        // starts on it moves the window.
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            pane,
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: desktopTitleBarHeightFor(context),
-              child: const DesktopWindowDragArea(),
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+      ),
     );
   }
 }

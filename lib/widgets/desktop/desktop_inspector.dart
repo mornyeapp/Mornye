@@ -14,6 +14,7 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_motion.dart';
+import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/playback_seek_preview.dart';
 import 'package:mornye/widgets/app_icon.dart';
@@ -94,10 +95,28 @@ void closeDesktopNowPlaying() {
   if (desktopWindowFullScreen.value) desktopInspectorPanel.value = null;
 }
 
-/// Whether the inspector floats over the content in a window [windowWidth]
-/// wide, which is narrower than [desktopInspectorBesideBreakpoint].
+/// The narrowest page Material keeps beside its inspector; with less room
+/// the inspector floats over the page as a side sheet.
+const double desktopInspectorMinPaneWidth = 560;
+
+/// Whether Material's inspector floats over a content area [areaWidth]
+/// wide, so the page beside it is never narrower than
+/// [desktopInspectorMinPaneWidth].
+bool materialInspectorFloats(double areaWidth) =>
+    areaWidth - desktopInspectorWidth < desktopInspectorMinPaneWidth;
+
+/// Where the shell last laid the inspector: true over the content, null
+/// until a shell lays it out.
+bool? _inspectorFloats;
+
+/// Records where the shell placed the inspector, for Escape and shelves.
+void reportDesktopInspectorFloats(bool floats) => _inspectorFloats = floats;
+
+/// Whether the inspector floats over the content: as the shell last laid
+/// it out, or before that, in a window [windowWidth] narrower than
+/// [desktopInspectorBesideBreakpoint].
 bool desktopInspectorOverlays(double windowWidth) =>
-    windowWidth < desktopInspectorBesideBreakpoint;
+    _inspectorFloats ?? windowWidth < desktopInspectorBesideBreakpoint;
 
 /// Whether Escape or Back has a player layer to close in a window
 /// [windowWidth] wide.
@@ -282,19 +301,57 @@ class DesktopInspector extends ConsumerWidget {
         child: mornyeContent,
       );
     } else {
+      // Over the page it is a side sheet, a step up from the panel beside it.
       final colorScheme = Theme.of(context).colorScheme;
       panelSurface = Material(
-        color: colorScheme.surfaceContainerLow,
+        color: overlay
+            ? colorScheme.surfaceContainer
+            : colorScheme.surfaceContainerLow,
         child: Builder(builder: content),
+      );
+    }
+
+    final towardPage = Offset(
+      Directionality.of(context) == TextDirection.rtl ? 4 : -4,
+      0,
+    );
+    if (!mornye) {
+      // Beside the page the tone alone sets it apart; over the page its
+      // leading corners round and a shadow falls on the page.
+      final radius = Radius.circular(context.tokens.radiusSheet);
+      return Semantics(
+        container: true,
+        explicitChildNodes: true,
+        label: title,
+        child: Container(
+          key: ValueKey('desktop-inspector-${panel.name}'),
+          width: desktopInspectorWidth,
+          clipBehavior: Clip.antiAlias,
+          decoration: overlay
+              ? BoxDecoration(
+                  borderRadius: BorderRadiusDirectional.horizontal(
+                    start: radius,
+                  ),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Theme.of(
+                        context,
+                      ).colorScheme.shadow.withValues(alpha: 0.2),
+                      blurRadius: 24,
+                      offset: towardPage,
+                    ),
+                  ],
+                )
+              : const BoxDecoration(),
+          child: NoScrollbars(child: panelSurface),
+        ),
       );
     }
 
     // Mornye's edge is one device pixel on a Retina screen, as measured.
     final divider = BorderSide(
-      color: mornye
-          ? MornyeTheme.metadataDividerColor(context)
-          : Theme.of(context).colorScheme.outlineVariant,
-      width: mornye ? 0.5 : 1,
+      color: MornyeTheme.metadataDividerColor(context),
+      width: 0.5,
     );
     return Semantics(
       container: true,
@@ -302,31 +359,21 @@ class DesktopInspector extends ConsumerWidget {
       label: title,
       child: Container(
         key: ValueKey('desktop-inspector-${panel.name}'),
-        width: glass
-            ? mornyeGlassInspectorWidth
-            : mornye
-            ? mornyeInspectorWidth
-            : desktopInspectorWidth,
+        width: glass ? mornyeGlassInspectorWidth : mornyeInspectorWidth,
         clipBehavior: Clip.antiAlias,
         decoration: BoxDecoration(
-          border: overlay && !mornye
-              ? null
-              : BorderDirectional(
-                  start: overlay
-                      ? BorderSide(color: Colors.white.withValues(alpha: 0.1))
-                      : divider,
-                ),
-          // The shadow falls toward the content the Mornye glass pane floats
-          // over; Material relies on its container tier.
-          boxShadow: overlay && mornye
+          border: BorderDirectional(
+            start: overlay
+                ? BorderSide(color: Colors.white.withValues(alpha: 0.1))
+                : divider,
+          ),
+          // The shadow falls toward the content the glass pane floats over.
+          boxShadow: overlay
               ? [
                   BoxShadow(
                     color: Colors.black.withValues(alpha: 0.18),
                     blurRadius: 24,
-                    offset: Offset(
-                      Directionality.of(context) == TextDirection.rtl ? 4 : -4,
-                      0,
-                    ),
+                    offset: towardPage,
                   ),
                 ]
               : null,
@@ -356,8 +403,9 @@ SpringDescription _inspectorSpring() =>
     MotionPace.spring(M3EMotion.expressiveSpatialDefault.toDescription());
 
 /// Opens and closes [panel] with motion, keeping the last panel on screen
-/// while it leaves. Beside the content the pane grows from the trailing
-/// edge and pushes the content aside; as an [overlay] it slides in over it.
+/// while it leaves. Beside the content Mornye's pane grows from the trailing
+/// edge and pushes the content aside, while Material's takes its width at
+/// once and slides into it; as an [overlay] it slides in over the content.
 /// Switching between panels cross-fades.
 class DesktopInspectorTransition extends StatefulWidget {
   const DesktopInspectorTransition({
@@ -518,14 +566,25 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
         final value = widget.overlay
             ? math.max(0.0, spring)
             : spring.clamp(0.0, 1.0);
+        final mornye = context.isMornye;
+        final translation = Offset((1 - value) * (rtl ? -1 : 1), 0);
         if (widget.overlay) {
-          final translation = Offset((1 - value) * (rtl ? -1 : 1), 0);
           // An opacity layer would hide the backdrop from Mornye's glass.
           return FractionalTranslation(
             translation: translation,
-            child: context.isMornye
+            child: mornye
                 ? child
                 : Opacity(opacity: value.clamp(0.0, 1.0), child: child),
+          );
+        }
+        if (!mornye) {
+          // Material's pane takes its full width at once, so the page beside
+          // it lays out once, and the panel slides into it.
+          return ClipRect(
+            child: FractionalTranslation(
+              translation: translation,
+              child: Opacity(opacity: value, child: child),
+            ),
           );
         }
         return ClipRect(
