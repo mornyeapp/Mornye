@@ -131,6 +131,15 @@ class _LibraryTracksFolderScreenState
     ),
   };
 
+  /// Remove names the list it takes songs off.
+  String get _removeLabel => switch (widget.mode) {
+    LibraryTracksFolderMode.wishlist =>
+      context.l10n.trackOptionRemoveFromWishlist,
+    LibraryTracksFolderMode.loved => context.l10n.trackOptionRemoveFromLoved,
+    LibraryTracksFolderMode.playlist =>
+      context.l10n.collectionRemoveFromPlaylist,
+  };
+
   /// [entries] in the page's sort, the same list until either changes.
   List<CollectionTrackEntry> _sortedEntries(
     List<CollectionTrackEntry> entries,
@@ -828,7 +837,6 @@ class _LibraryTracksFolderScreenState
   ) async {
     final l10n = context.l10n;
     final count = selectedIds.length;
-    final isPlaylist = widget.mode == LibraryTracksFolderMode.playlist;
     final request = _selectedTrackFiles(entries);
     final flacCandidates = ref
         .read(collectionTrackFlacCandidatesProvider(request).future)
@@ -907,8 +915,7 @@ class _LibraryTracksFolderScreenState
         [
           ContextMenuAction(
             icon: Icons.remove_circle_outline,
-            label:
-                '${isPlaylist ? l10n.collectionRemoveFromPlaylist : l10n.collectionRemoveFromFolder} ($count)',
+            label: '$_removeLabel ($count)',
             destructive: true,
             onSelected: () => _removeSelected(entries),
           ),
@@ -1011,10 +1018,8 @@ class _LibraryTracksFolderScreenState
               icon: Icons.remove_circle_outline,
               colorScheme: colorScheme,
               label: selectedCount > 0
-                  ? '${widget.mode == LibraryTracksFolderMode.playlist ? context.l10n.collectionRemoveFromPlaylist : context.l10n.collectionRemoveFromFolder} ($selectedCount)'
-                  : widget.mode == LibraryTracksFolderMode.playlist
-                  ? context.l10n.collectionRemoveFromPlaylist
-                  : context.l10n.collectionRemoveFromFolder,
+                  ? '$_removeLabel ($selectedCount)'
+                  : _removeLabel,
             ),
             if (isDesktopPlatform && localCount > 0)
               SelectionActionButton(
