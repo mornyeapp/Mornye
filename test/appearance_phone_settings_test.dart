@@ -142,6 +142,15 @@ void main() {
     expect(_palette, findsNothing);
   });
 
+  testWidgets('the theme card fits a small phone at a large Interface size', (
+    tester,
+  ) async {
+    // A 360 dp phone at 130% lays the page out in about 277 dp.
+    await _open(tester, size: const Size(277, 800));
+    await _show(tester, findAppIcon(Icons.play_circle_fill));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('the Library drawing follows History View alone', (tester) async {
     final container = await _open(tester);
     // The app takes the size when the slider is let go.
