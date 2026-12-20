@@ -78,18 +78,39 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     );
   }
 
-  /// Room under a phone grid cell's square cover: the 8dp gap, a
-  /// `bodyMedium` title, a `bodySmall` line and 4dp to spare.
-  double? _phoneGridCaption(BuildContext context) {
-    if (!_touchLibrary(context)) return null;
-    final text = Theme.of(context).textTheme;
+  /// Room under a grid cell's square cover: [gap], a [title] line, a
+  /// [subtitle] line and 4dp to spare.
+  double _gridCaption(
+    BuildContext context,
+    double gap,
+    TextStyle? title,
+    TextStyle? subtitle,
+  ) {
     final scaler = MediaQuery.textScalerOf(context);
     double line(TextStyle? style) {
       final size = style?.fontSize ?? 14;
       return scaler.scale(size) * (style?.height ?? 1.4);
     }
 
-    return 8 + line(text.bodyMedium) + line(text.bodySmall) + 4;
+    return gap + line(title) + line(subtitle) + 4;
+  }
+
+  /// [_gridCaption] on a Material computer, null elsewhere.
+  double? _computerGridCaption(
+    BuildContext context,
+    double gap,
+    TextStyle? title,
+    TextStyle? subtitle,
+  ) => _computerLibrary(context)
+      ? _gridCaption(context, gap, title, subtitle)
+      : null;
+
+  /// Room under a phone grid cell's square cover: the 8dp gap, a
+  /// `bodyMedium` title, a `bodySmall` line and 4dp to spare.
+  double? _phoneGridCaption(BuildContext context) {
+    if (!_touchLibrary(context)) return null;
+    final text = Theme.of(context).textTheme;
+    return _gridCaption(context, 8, text.bodyMedium, text.bodySmall);
   }
 
   DownloadHistoryItem? _lookupCompletionBridgeHistory(
@@ -777,7 +798,14 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               mainAxisSpacing: _touchLibrary(context) ? 20 : 12,
               crossAxisSpacing: 12,
               childAspectRatio: 0.72,
-              captionExtent: _phoneGridCaption(context),
+              captionExtent:
+                  _phoneGridCaption(context) ??
+                  _computerGridCaption(
+                    context,
+                    8,
+                    Theme.of(context).textTheme.bodyMedium,
+                    Theme.of(context).textTheme.bodySmall,
+                  ),
               delegate: SliverChildBuilderDelegate((context, index) {
                 return switch (orderedAlbums[index]) {
                   final _GroupedAlbum album => KeyedSubtree(
@@ -861,7 +889,14 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               mainAxisSpacing: _touchLibrary(context) ? 20 : 12,
               crossAxisSpacing: 12,
               childAspectRatio: 0.72,
-              captionExtent: _phoneGridCaption(context),
+              captionExtent:
+                  _phoneGridCaption(context) ??
+                  _computerGridCaption(
+                    context,
+                    6,
+                    Theme.of(context).textTheme.bodySmall,
+                    Theme.of(context).textTheme.labelSmall,
+                  ),
               delegate: SliverChildBuilderDelegate(
                 playlistGridCell,
                 childCount: gridCount,
@@ -889,6 +924,12 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 mainAxisSpacing: 8,
                 crossAxisSpacing: 8,
                 childAspectRatio: 0.66,
+                captionExtent: _computerGridCaption(
+                  context,
+                  context.tokens.gapXs + 2,
+                  Theme.of(context).textTheme.bodySmall,
+                  Theme.of(context).textTheme.labelSmall,
+                ),
                 delegate: SliverChildBuilderDelegate(
                   (context, index) {
                     if (index < collectionCount) {
@@ -1512,7 +1553,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               : Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Expanded(
+                    _AlbumCoverSlot(
                       child: Stack(
                         children: [
                           ClipRRect(
@@ -1738,6 +1779,19 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         .whereType<UnifiedLibraryItem>()
         .toList(growable: false);
   }
+}
+
+/// A pointer album cell's cover: square over its caption on a Material
+/// computer, the room over the caption elsewhere.
+class _AlbumCoverSlot extends StatelessWidget {
+  const _AlbumCoverSlot({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => _computerLibrary(context)
+      ? AspectRatio(aspectRatio: 1, child: child)
+      : Expanded(child: child);
 }
 
 /// What a Library page derives from one list of loaded songs.
