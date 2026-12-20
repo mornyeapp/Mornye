@@ -24,6 +24,7 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show FloatingChrome, FloatingChromeFrame, FloatingChromeSurface;
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/sheet_drag.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 import 'package:mornye/l10n/l10n.dart';
@@ -1373,21 +1374,44 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
       final previous = _pull;
       _pull = (_pull + delta).clamp(0.0, _actionHeight);
       _expansion.value = 1 - _pull / _actionHeight;
+      _reportPull(_pull, armed: _pull >= _foldThreshold);
       // A single pull can reach the compact state, but cannot cancel it.
       return delta < 0 ? delta - (_pull - previous) : 0;
     }
     _pull = (_pull + delta).clamp(-_actionHeight, double.infinity);
     _expansion.value = (-_pull / _actionHeight).clamp(0.0, 1.0);
     _offset.value = _pull.clamp(0.0, double.infinity);
+    _reportPull(
+      _pull,
+      armed: _pull < 0
+          ? -_pull >= _foldThreshold
+          : _offset.value >= _closeThreshold,
+    );
     return 0;
   }
 
+  /// How far a still release must have pulled to fold or open the actions.
+  double get _foldThreshold => (_actionHeight * 0.25).clamp(64.0, 120.0);
+
+  /// How far down a still release must have pulled the compact panel to
+  /// end the selection.
+  double get _closeThreshold =>
+      ((context.size?.height ?? 0) * 0.25).clamp(64, 120).toDouble();
+
+  // The handle's bend: the refreshed Material style only.
+  final _sheetDrag = SheetDrag();
+  void _reportPull(double pull, {required bool armed}) {
+    if (!materialRefreshedLayout(context)) return;
+    _sheetDrag.move(pull, armed: armed);
+  }
+
   bool _settle(double velocity) {
+    _sheetDrag.release();
     if (_closing) return true;
     final fromExpanded = _dragFromExpanded;
     if (fromExpanded == null) return false;
     _dragFromExpanded = null;
-    final threshold = (_actionHeight * 0.25).clamp(64.0, 120.0);
+    final threshold = _foldThreshold;
     if (fromExpanded) {
       final collapse =
           velocity > 700 || (velocity >= -700 && _pull >= threshold);
@@ -1403,7 +1427,7 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
     final height = context.size?.height ?? 0;
     _closing =
         velocity > 700 ||
-        (velocity >= -700 && _offset.value >= (height * 0.25).clamp(64, 120));
+        (velocity >= -700 && _offset.value >= _closeThreshold);
     _animateToRest(_closing ? height : 0, velocity: velocity);
     return true;
   }
@@ -1444,6 +1468,7 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
   }
 
   void _cancelDrag() {
+    _sheetDrag.release();
     final fromExpanded = _dragFromExpanded;
     _dragFromExpanded = null;
     if (fromExpanded != null) _setExpanded(fromExpanded);
@@ -1505,14 +1530,20 @@ class _SelectionPanelDragState extends State<_SelectionPanelDrag>
     _scroll.dispose();
     _offset.dispose();
     _expansion.dispose();
+    _sheetDrag.dispose();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) => AnimatedBuilder(
     animation: _offset,
-    builder: (_, child) =>
-        Transform.translate(offset: Offset(0, _offset.value), child: child),
+    builder: (_, child) => SheetDragScope(
+      drag: _sheetDrag,
+      child: Transform.translate(
+        offset: Offset(0, _offset.value),
+        child: child,
+      ),
+    ),
     child: widget.surfaceBuilder(
       ConstrainedBox(
         constraints: BoxConstraints(

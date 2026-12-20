@@ -1,5 +1,8 @@
 import 'dart:async' show unawaited;
+import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show ValueListenable;
+import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter/rendering.dart'
     show
         ClipRectLayer,
@@ -12,6 +15,8 @@ import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoDynamicColor, kCupertinoModalBarrierColor;
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3EMotion;
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -27,12 +32,19 @@ import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/output_waves_glyph.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
+import 'package:mornye/widgets/sheet_drag.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 
 /// The drag handle shown at the top of every modal sheet.
 ///
 /// Sheets using Material's `showDragHandle` should not add this handle.
-class AppSheetHandle extends StatelessWidget {
+///
+/// In the refreshed Material style it answers a finger moving the sheet
+/// (published by [SheetDragScope], which every sheet from
+/// [showAppModalBottomSheet] has): the line bends into a shallow chevron the
+/// way the sheet goes, deepest once letting go would close it, and
+/// straightens on a spring after. Its box never changes.
+class AppSheetHandle extends StatefulWidget {
   const AppSheetHandle({super.key, this.margin});
 
   /// Overrides the default spacing around the handle. Sheets whose first row
@@ -42,29 +54,199 @@ class AppSheetHandle extends StatelessWidget {
   static const double _width = 40;
   static const double _height = 4;
 
+  /// How far the middle of the line dips once a release would close.
+  static const double armedDepth = 5;
+
+  /// The deepest a drag bends the line before it arms.
+  static const double followDepth = 3;
+
+  /// The drag, in logical pixels, over which the bend gets most of
+  /// [followDepth]: about two thirds by this far, all of it by three times.
+  static const double followDistance = 12;
+
+  /// The middle's offset from the resting line for [drag], down positive.
+  static double depthFor(SheetDrag drag) {
+    if (!drag.held || drag.pull == 0) return 0;
+    final sign = drag.pull.sign;
+    if (drag.armed) return armedDepth * sign;
+    final reach = 1 - math.exp(-drag.pull.abs() / followDistance);
+    return followDepth * reach * sign;
+  }
+
+  @override
+  State<AppSheetHandle> createState() => _AppSheetHandleState();
+}
+
+class _AppSheetHandleState extends State<AppSheetHandle>
+    with SingleTickerProviderStateMixin {
+  // Follows the finger closely, pops deeper as it arms, and lets go a
+  // little slower so the straightening is seen.
+  static final _followSpring = M3EMotion.spatialFast.toDescription();
+  static final _armSpring = M3EMotion.expressiveSpatialFast.toDescription();
+  static final _releaseSpring = SpringDescription.withDampingRatio(
+    mass: 1,
+    stiffness: 200,
+    ratio: 0.75,
+  );
+
+  // The bend steps toward a target the finger moves every frame; a spring
+  // started again on each move would restart its clock and never leave.
+  late final _ticker = createTicker(_step);
+  final _bend = ValueNotifier<double>(0);
+  double _velocity = 0;
+  double _target = 0;
+  SpringDescription _spring = _followSpring;
+  Duration _last = Duration.zero;
+  SheetDrag? _drag;
+  bool _live = false;
+  bool _armed = false;
+  bool _popping = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _live =
+        !isDesktopPlatform &&
+        materialRefreshedLayout(context) &&
+        !MediaQuery.disableAnimationsOf(context);
+    final drag = SheetDragScope.maybeOf(context);
+    if (drag != _drag) {
+      _drag?.removeListener(_follow);
+      _drag = drag?..addListener(_follow);
+    }
+    if (!_live) _settle(0);
+  }
+
+  @override
+  void dispose() {
+    _drag?.removeListener(_follow);
+    _ticker.dispose();
+    _bend.dispose();
+    super.dispose();
+  }
+
+  void _settle(double value) {
+    _ticker.stop();
+    _popping = false;
+    _target = value;
+    _velocity = 0;
+    _bend.value = value;
+  }
+
+  void _follow() {
+    final drag = _drag;
+    if (drag == null || !_live) return;
+    final target = AppSheetHandle.depthFor(drag);
+    if (drag.armed != _armed) _popping = true;
+    _armed = drag.armed;
+    _spring = MotionPace.spring(
+      !drag.held
+          ? _releaseSpring
+          : _popping
+          ? _armSpring
+          : _followSpring,
+    );
+    if (target == _target) return;
+    _target = target;
+    if (!_ticker.isActive) {
+      _last = Duration.zero;
+      _ticker.start();
+    }
+  }
+
+  void _step(Duration elapsed) {
+    final seconds = (elapsed - _last).inMicroseconds / 1e6;
+    _last = elapsed;
+    if (seconds <= 0) return;
+    final spring = SpringSimulation(_spring, _bend.value, _target, _velocity);
+    final value = spring.x(seconds);
+    _velocity = spring.dx(seconds);
+    if ((value - _target).abs() < 0.01 && _velocity.abs() < 0.1) {
+      _settle(_target);
+      return;
+    }
+    _bend.value = value;
+  }
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     // Desktop shows sheets as dialogs, which nothing drags.
     if (isDesktopPlatform) return SizedBox(height: tokens.gapMd);
+    final color = Theme.of(
+      context,
+    ).colorScheme.onSurfaceVariant.withValues(alpha: 0.4);
+    final margin =
+        widget.margin ??
+        EdgeInsets.only(top: tokens.gapMd, bottom: tokens.gapSm);
+    // Mornye and TV keep the still line.
+    if (!materialRefreshedLayout(context)) {
+      return ExcludeSemantics(
+        child: Center(
+          child: Container(
+            width: AppSheetHandle._width,
+            height: AppSheetHandle._height,
+            margin: margin,
+            decoration: BoxDecoration(
+              color: color,
+              borderRadius: BorderRadius.circular(AppSheetHandle._height / 2),
+            ),
+          ),
+        ),
+      );
+    }
     return ExcludeSemantics(
       child: Center(
-        child: Container(
-          width: _width,
-          height: _height,
-          margin:
-              margin ??
-              EdgeInsets.only(top: tokens.gapMd, bottom: tokens.gapSm),
-          decoration: BoxDecoration(
-            color: Theme.of(
-              context,
-            ).colorScheme.onSurfaceVariant.withValues(alpha: 0.4),
-            borderRadius: BorderRadius.circular(_height / 2),
+        child: Padding(
+          padding: margin,
+          child: CustomPaint(
+            size: const Size(AppSheetHandle._width, AppSheetHandle._height),
+            painter: _SheetHandlePainter(bend: _bend, color: color),
           ),
         ),
       ),
     );
   }
+}
+
+/// The handle's line: a pill at rest, a stroked chevron with round caps and
+/// join while bent, its middle [bend] below the resting line.
+class _SheetHandlePainter extends CustomPainter {
+  _SheetHandlePainter({required this.bend, required this.color})
+    : super(repaint: bend);
+
+  final ValueListenable<double> bend;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()..color = color;
+    final depth = bend.value;
+    final radius = size.height / 2;
+    if (depth.abs() < 0.01) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(radius)),
+        paint,
+      );
+      return;
+    }
+    final path = Path()
+      ..moveTo(radius, radius)
+      ..lineTo(size.width / 2, radius + depth)
+      ..lineTo(size.width - radius, radius);
+    canvas.drawPath(
+      path,
+      paint
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = size.height
+        ..strokeCap = StrokeCap.round
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_SheetHandlePainter oldDelegate) =>
+      oldDelegate.bend != bend || oldDelegate.color != color;
 }
 
 /// Standard chrome for modal sheet content: drag handle, optional title block,
@@ -626,6 +808,9 @@ Future<T?> showAppModalBottomSheet<T>({
       ? Theme.of(context).colorScheme.surfaceContainerLow
       : backgroundColor;
   final resizes = materialRefreshedLayout(context);
+  // The refreshed style draws the shared handle in the same 48 dp band, so
+  // it answers a drag as every other sheet's does.
+  final sharedHandle = resizes && showDragHandle == true;
   return showModalBottomSheet<T>(
     context: context,
     sheetAnimationStyle: AppMotion.surfaceEntrance(context),
@@ -639,7 +824,7 @@ Future<T?> showAppModalBottomSheet<T>({
         MornyePageSheetScope.maybeOf(context) != null ||
         materialRefreshedLayout(context),
     useSafeArea: useSafeArea,
-    showDragHandle: showDragHandle,
+    showDragHandle: sharedHandle ? false : showDragHandle,
     constraints: constraints,
     backgroundColor: mornye ? Colors.transparent : sheetColor,
     barrierColor: mornye
@@ -657,9 +842,43 @@ Future<T?> showAppModalBottomSheet<T>({
         ? builder(context)
         : SettingsGroupOnSheet(
             child: resizes
-                ? _SheetResize(child: Builder(builder: builder))
+                ? ModalSheetDragSource(
+                    child: _SheetResize(
+                      child: sharedHandle
+                          ? _SheetHandleBand(child: Builder(builder: builder))
+                          : Builder(builder: builder),
+                    ),
+                  )
                 : Builder(builder: builder),
           ),
+  );
+}
+
+/// The band Material's `showDragHandle` keeps above a sheet's content, with
+/// the shared handle in it and the same close action for screen readers.
+class _SheetHandleBand extends StatelessWidget {
+  const _SheetHandleBand({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Semantics(
+        label: MaterialLocalizations.of(context).modalBarrierDismissLabel,
+        container: true,
+        button: true,
+        onTap: () => Navigator.of(context).maybePop(),
+        child: const AppSheetHandle(
+          margin: EdgeInsets.symmetric(
+            vertical: (kMinInteractiveDimension - 4) / 2,
+          ),
+        ),
+      ),
+      Flexible(child: child),
+    ],
   );
 }
 
