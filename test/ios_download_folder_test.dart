@@ -14,6 +14,7 @@ import 'package:mornye/screens/setup_screen.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsChoiceMark;
 
 import 'support/app_icon_finder.dart';
 
@@ -148,7 +149,14 @@ void main() {
         ),
         matching: mornye
             ? find.byIcon(mornyeIconFor(Icons.check))
-            : findAppIcon(Icons.check),
+            // Material keeps a faded mark on every row; only the chosen
+            // one shows.
+            : find.descendant(
+                of: find.byWidgetPredicate(
+                  (widget) => widget is SettingsChoiceMark && widget.selected,
+                ),
+                matching: findAppIcon(Icons.check),
+              ),
       );
 
       await open(

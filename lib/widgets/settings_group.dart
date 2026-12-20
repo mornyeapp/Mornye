@@ -992,8 +992,9 @@ class SettingsItem extends StatelessWidget {
               ],
             );
     }
-    if (calmPhone && (busy || trailing != null || chevron != null)) {
-      // On a phone the end of the row eases between its states.
+    if (materialRefreshedLayout(context) &&
+        (busy || trailing != null || chevron != null)) {
+      // In the refreshed look the end of the row eases between its states.
       final fade = AppMotion.effectsFast(
         context,
         const AppMotionSpec(Duration.zero, Curves.linear),
@@ -1404,9 +1405,9 @@ class SettingsChoiceChip extends StatelessWidget {
     final unselectedColor = context.isMornye
         ? Colors.transparent
         : colorScheme.surfaceContainerHigh;
-    // A phone eases its fill and label to a new choice and gives under a
-    // press.
-    final phone = materialPhoneLayout(context);
+    // The refreshed look eases its fill and label to a new choice and gives
+    // under a press.
+    final refreshed = materialRefreshedLayout(context);
     Color foregroundFor(bool isSelected) => !enabled
         ? colorScheme.onSurface.withValues(alpha: 0.38)
         : context.isMornye && isSelected
@@ -1494,9 +1495,9 @@ class SettingsChoiceChip extends StatelessWidget {
     }
 
     final Widget chip;
-    if (phone) {
-      // A phone chip gives under a press, and its fill and label ease to a
-      // new choice on the effects spring.
+    if (refreshed) {
+      // The chip gives under a press, and its fill and label ease to a new
+      // choice on the effects spring.
       final ease = AppMotion.effects(
         context,
         const AppMotionSpec(Duration.zero, Curves.linear),

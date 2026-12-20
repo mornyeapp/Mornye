@@ -327,8 +327,8 @@ class _LibraryPillState extends State<LibraryPill>
               child: Container(
                 constraints: const BoxConstraints(minHeight: 36),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
-                alignment: Alignment.center,
-                child: text,
+                // Sized to its label in a Wrap too, not to the room offered.
+                child: Align(widthFactor: 1, child: text),
               ),
             ),
           ),
