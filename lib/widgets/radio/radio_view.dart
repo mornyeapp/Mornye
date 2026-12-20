@@ -28,6 +28,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/mornye_context_menu.dart'
     show MornyeContextMenu, MornyeMenuAction, showMornyeContextMenu;
 import 'package:mornye/widgets/radio/radio_actions.dart';
@@ -708,7 +709,12 @@ class _RadioViewState extends ConsumerState<RadioView> {
             ),
           ),
         ),
-      body,
+      ...fadeLoadedState(
+        context,
+        [body],
+        loading: stations == null && !(top.hasError && !top.isLoading),
+        key: const ValueKey('radio-popular-state'),
+      ),
     ];
   }
 

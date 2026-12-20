@@ -15,6 +15,7 @@ import 'package:mornye/widgets/desktop/desktop_media_row.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
@@ -39,23 +40,30 @@ class PodcastLatestScreen extends ConsumerWidget {
           slivers: [
             AppSliverHeader.page(title: context.l10n.podcastNewEpisodes),
             AppRefreshIndicator.sliver(),
-            if (views == null)
-              podcastListSkeletonSliver(context, count: 8)
-            else if (views.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: PodcastEmptyNote(
-                  icon: Icons.podcasts,
-                  title: context.l10n.podcastEmptyTitle,
-                  message: context.l10n.podcastEmptyMessage,
-                ),
-              )
-            else
-              PodcastEpisodeSliver(
-                views: views,
-                showShowTitle: true,
-                across: true,
-              ),
+            ...fadeLoadedState(
+              context,
+              loading: views == null,
+              key: const ValueKey('podcast-latest-state'),
+              [
+                if (views == null)
+                  podcastListSkeletonSliver(context, count: 8)
+                else if (views.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: PodcastEmptyNote(
+                      icon: Icons.podcasts,
+                      title: context.l10n.podcastEmptyTitle,
+                      message: context.l10n.podcastEmptyMessage,
+                    ),
+                  )
+                else
+                  PodcastEpisodeSliver(
+                    views: views,
+                    showShowTitle: true,
+                    across: true,
+                  ),
+              ],
+            ),
             const NavBarSliverSpacer(),
           ],
         ),
@@ -288,26 +296,34 @@ class PodcastChartScreen extends ConsumerWidget {
           AppSliverHeader.page(
             title: title ?? context.l10n.podcastPopularTitle,
           ),
-          if (results != null && results.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: PodcastEmptyNote(
-                icon: Icons.podcasts,
-                title: context.l10n.podcastEmptyTitle,
-              ),
-            )
-          else if (results != null)
-            PodcastShowSliver(results: results, ranked: true)
-          else if (chart.hasError)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: PodcastDirectoryErrorState(
-                error: chart.error,
-                onRetry: () => ref.invalidate(podcastChartProvider(genreId)),
-              ),
-            )
-          else
-            podcastListSkeletonSliver(context, count: 10),
+          ...fadeLoadedState(
+            context,
+            loading: results == null && !chart.hasError,
+            key: const ValueKey('podcast-chart-state'),
+            [
+              if (results != null && results.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: PodcastEmptyNote(
+                    icon: Icons.podcasts,
+                    title: context.l10n.podcastEmptyTitle,
+                  ),
+                )
+              else if (results != null)
+                PodcastShowSliver(results: results, ranked: true)
+              else if (chart.hasError)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: PodcastDirectoryErrorState(
+                    error: chart.error,
+                    onRetry: () =>
+                        ref.invalidate(podcastChartProvider(genreId)),
+                  ),
+                )
+              else
+                podcastListSkeletonSliver(context, count: 10),
+            ],
+          ),
           const NavBarSliverSpacer(),
         ],
       ),

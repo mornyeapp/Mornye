@@ -63,6 +63,8 @@ import 'package:mornye/controllers/track_history_snapshot.dart';
 import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart'
+    show LoadedSliverFadeIn;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 import 'package:mornye/widgets/in_library_badge.dart';
@@ -367,6 +369,16 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
     _popularPageController.dispose();
     super.dispose();
   }
+
+  /// The skeleton, failure or discography, which a Material artist page
+  /// fades between as an album page does; elsewhere [sliver] as it is.
+  Widget _fadeDiscography(Widget sliver) => materialRefreshedLayout(context)
+      ? LoadedSliverFadeIn(
+          key: const ValueKey('artist-discography'),
+          loading: _isLoadingDiscography,
+          sliver: sliver,
+        )
+      : sliver;
 
   Future<void> _fetchDiscography() async {
     setState(() {
@@ -859,186 +871,189 @@ class _ArtistScreenState extends ConsumerState<ArtistScreen>
                           ? wideListInset(context)
                           : 0,
                     ),
-                    sliver: SliverMainAxisGroup(
-                      slivers: [
-                        if (_isLoadingDiscography)
-                          SliverToBoxAdapter(
-                            child: ArtistScreenSkeleton(
-                              showCoverHeader:
-                                  !isDesktopPlatform &&
-                                  !context.isMornye &&
-                                  (_headerImageUrl ??
-                                          widget.headerImageUrl ??
-                                          widget.coverUrl) ==
-                                      null,
-                              showPopularSection:
-                                  !widget.artistId.startsWith('deezer:') &&
-                                  !widget.artistId.startsWith('qobuz:') &&
-                                  !widget.artistId.startsWith('tidal:'),
-                            ),
-                          ),
-                        if (_error != null)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: ErrorCard(
-                                title: context.l10n.artistLoadFailedTitle,
-                                error: _error!,
-                                colorScheme: colorScheme,
-                                onRetry: _fetchDiscography,
-                              ),
-                            ),
-                          ),
-                        if (!_isLoadingDiscography && _error == null) ...[
-                          if (_savedCopy)
+                    sliver: _fadeDiscography(
+                      SliverMainAxisGroup(
+                        slivers: [
+                          if (_isLoadingDiscography)
                             SliverToBoxAdapter(
-                              key: const ValueKey('artist-saved-copy'),
+                              child: ArtistScreenSkeleton(
+                                showCoverHeader:
+                                    !isDesktopPlatform &&
+                                    !context.isMornye &&
+                                    (_headerImageUrl ??
+                                            widget.headerImageUrl ??
+                                            widget.coverUrl) ==
+                                        null,
+                                showPopularSection:
+                                    !widget.artistId.startsWith('deezer:') &&
+                                    !widget.artistId.startsWith('qobuz:') &&
+                                    !widget.artistId.startsWith('tidal:'),
+                              ),
+                            ),
+                          if (_error != null)
+                            SliverToBoxAdapter(
                               child: Padding(
-                                padding: const EdgeInsets.fromLTRB(
-                                  16,
-                                  12,
-                                  16,
-                                  0,
-                                ),
-                                child: Text(
-                                  context.l10n.artistSavedCopyNotice,
-                                  style: Theme.of(context).textTheme.bodySmall
-                                      ?.copyWith(
-                                        color: colorScheme.onSurfaceVariant,
-                                      ),
+                                padding: const EdgeInsets.all(16),
+                                child: ErrorCard(
+                                  title: context.l10n.artistLoadFailedTitle,
+                                  error: _error!,
+                                  colorScheme: colorScheme,
+                                  onRetry: _fetchDiscography,
                                 ),
                               ),
                             ),
-                          if (isDesktopPlatform && context.isMornye)
-                            if (albums.isNotEmpty ||
-                                (_topTracks?.isNotEmpty ?? false))
+                          if (!_isLoadingDiscography && _error == null) ...[
+                            if (_savedCopy)
                               SliverToBoxAdapter(
-                                child: _buildMornyeDesktopHighlights(
-                                  context,
-                                  colorScheme,
-                                  isSelectionMode ? null : albums.firstOrNull,
-                                ),
-                              )
-                            else
-                              const SliverToBoxAdapter()
-                          else ...[
-                            if (context.isMornye &&
-                                albums.isNotEmpty &&
-                                !isSelectionMode)
-                              SliverToBoxAdapter(
-                                child: ArtistFeaturedAlbumCard(
-                                  album: albums.first,
-                                  onTap: () => _navigateToAlbum(albums.first),
-                                  onDownload: () =>
-                                      _downloadAlbums(context, [albums.first]),
-                                  loadMetadata: _albumMetadataLoader(
-                                    albums.first,
+                                key: const ValueKey('artist-saved-copy'),
+                                child: Padding(
+                                  padding: const EdgeInsets.fromLTRB(
+                                    16,
+                                    12,
+                                    16,
+                                    0,
+                                  ),
+                                  child: Text(
+                                    context.l10n.artistSavedCopyNotice,
+                                    style: Theme.of(context).textTheme.bodySmall
+                                        ?.copyWith(
+                                          color: colorScheme.onSurfaceVariant,
+                                        ),
                                   ),
                                 ),
                               ),
-                            if (_topTracks != null && _topTracks!.isNotEmpty)
-                              // Keyed: the featured card above comes and goes
-                              // with selection, and a rebuilt pager resets.
+                            if (isDesktopPlatform && context.isMornye)
+                              if (albums.isNotEmpty ||
+                                  (_topTracks?.isNotEmpty ?? false))
+                                SliverToBoxAdapter(
+                                  child: _buildMornyeDesktopHighlights(
+                                    context,
+                                    colorScheme,
+                                    isSelectionMode ? null : albums.firstOrNull,
+                                  ),
+                                )
+                              else
+                                const SliverToBoxAdapter()
+                            else ...[
+                              if (context.isMornye &&
+                                  albums.isNotEmpty &&
+                                  !isSelectionMode)
+                                SliverToBoxAdapter(
+                                  child: ArtistFeaturedAlbumCard(
+                                    album: albums.first,
+                                    onTap: () => _navigateToAlbum(albums.first),
+                                    onDownload: () => _downloadAlbums(context, [
+                                      albums.first,
+                                    ]),
+                                    loadMetadata: _albumMetadataLoader(
+                                      albums.first,
+                                    ),
+                                  ),
+                                ),
+                              if (_topTracks != null && _topTracks!.isNotEmpty)
+                                // Keyed: the featured card above comes and goes
+                                // with selection, and a rebuilt pager resets.
+                                SliverToBoxAdapter(
+                                  key: const ValueKey('artist-popular'),
+                                  child: _buildPopularSection(
+                                    context,
+                                    colorScheme,
+                                  ),
+                                ),
+                            ],
+                            if (releases.isNotEmpty)
                               SliverToBoxAdapter(
-                                key: const ValueKey('artist-popular'),
-                                child: _buildPopularSection(
+                                key: const ValueKey('artist-releases'),
+                                child: _buildAlbumSection(
                                   context,
+                                  context.l10n.artistReleases,
+                                  releases,
                                   colorScheme,
+                                  listing: () =>
+                                      _releases ?? const <ArtistAlbum>[],
+                                ),
+                              ),
+                            if (albumsOnly.isNotEmpty)
+                              SliverToBoxAdapter(
+                                key: const ValueKey('artist-albums'),
+                                child: _buildAlbumSection(
+                                  context,
+                                  context.l10n.artistAlbums,
+                                  albumsOnly,
+                                  colorScheme,
+                                  listing: _bucket(() => _albumsOnlyBucket),
+                                ),
+                              ),
+                            if (singles.isNotEmpty)
+                              SliverToBoxAdapter(
+                                key: const ValueKey('artist-singles'),
+                                child: _buildAlbumSection(
+                                  context,
+                                  context.l10n.artistSingles,
+                                  singles,
+                                  colorScheme,
+                                  listing: _bucket(() => _singlesBucket),
+                                  showTypeBadge: true,
+                                ),
+                              ),
+                            if (compilations.isNotEmpty)
+                              SliverToBoxAdapter(
+                                key: const ValueKey('artist-compilations'),
+                                child: _buildAlbumSection(
+                                  context,
+                                  context.l10n.artistCompilations,
+                                  compilations,
+                                  colorScheme,
+                                  listing: _bucket(() => _compilationsBucket),
+                                ),
+                              ),
+                            if (albums.isEmpty &&
+                                releases.isEmpty &&
+                                (_topTracks?.isEmpty ?? true))
+                              SliverToBoxAdapter(
+                                key: const ValueKey('artist-empty'),
+                                child: EmptyState(
+                                  icon: Icons.album_outlined,
+                                  title: context.l10n.artistNoReleasesTitle,
+                                  message: context.l10n.artistNoReleasesMessage,
                                 ),
                               ),
                           ],
-                          if (releases.isNotEmpty)
+                          if (_albumsPageError != null &&
+                              !_isLoadingMoreAlbums &&
+                              materialRefreshedLayout(context))
                             SliverToBoxAdapter(
-                              key: const ValueKey('artist-releases'),
-                              child: _buildAlbumSection(
-                                context,
-                                context.l10n.artistReleases,
-                                releases,
-                                colorScheme,
-                                listing: () =>
-                                    _releases ?? const <ArtistAlbum>[],
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: ErrorCard(
+                                  inline: true,
+                                  title: context.l10n.artistMoreAlbumsFailed,
+                                  error: _albumsPageError!,
+                                  colorScheme: colorScheme,
+                                  onRetry: _loadMoreAlbums,
+                                ),
                               ),
-                            ),
-                          if (albumsOnly.isNotEmpty)
+                            )
+                          else if (_isLoadingMoreAlbums ||
+                              _albumsPageError != null)
                             SliverToBoxAdapter(
-                              key: const ValueKey('artist-albums'),
-                              child: _buildAlbumSection(
-                                context,
-                                context.l10n.artistAlbums,
-                                albumsOnly,
-                                colorScheme,
-                                listing: _bucket(() => _albumsOnlyBucket),
-                              ),
-                            ),
-                          if (singles.isNotEmpty)
-                            SliverToBoxAdapter(
-                              key: const ValueKey('artist-singles'),
-                              child: _buildAlbumSection(
-                                context,
-                                context.l10n.artistSingles,
-                                singles,
-                                colorScheme,
-                                listing: _bucket(() => _singlesBucket),
-                                showTypeBadge: true,
-                              ),
-                            ),
-                          if (compilations.isNotEmpty)
-                            SliverToBoxAdapter(
-                              key: const ValueKey('artist-compilations'),
-                              child: _buildAlbumSection(
-                                context,
-                                context.l10n.artistCompilations,
-                                compilations,
-                                colorScheme,
-                                listing: _bucket(() => _compilationsBucket),
-                              ),
-                            ),
-                          if (albums.isEmpty &&
-                              releases.isEmpty &&
-                              (_topTracks?.isEmpty ?? true))
-                            SliverToBoxAdapter(
-                              key: const ValueKey('artist-empty'),
-                              child: EmptyState(
-                                icon: Icons.album_outlined,
-                                title: context.l10n.artistNoReleasesTitle,
-                                message: context.l10n.artistNoReleasesMessage,
+                              child: Padding(
+                                padding: const EdgeInsets.all(16),
+                                child: Column(
+                                  children: [
+                                    if (_albumsPageError != null)
+                                      Text(
+                                        _albumsPageError!,
+                                        textAlign: TextAlign.center,
+                                      ),
+                                    if (_isLoadingMoreAlbums)
+                                      const AppLoadingIndicator(),
+                                  ],
+                                ),
                               ),
                             ),
                         ],
-                        if (_albumsPageError != null &&
-                            !_isLoadingMoreAlbums &&
-                            materialRefreshedLayout(context))
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: ErrorCard(
-                                inline: true,
-                                title: context.l10n.artistMoreAlbumsFailed,
-                                error: _albumsPageError!,
-                                colorScheme: colorScheme,
-                                onRetry: _loadMoreAlbums,
-                              ),
-                            ),
-                          )
-                        else if (_isLoadingMoreAlbums ||
-                            _albumsPageError != null)
-                          SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.all(16),
-                              child: Column(
-                                children: [
-                                  if (_albumsPageError != null)
-                                    Text(
-                                      _albumsPageError!,
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  if (_isLoadingMoreAlbums)
-                                    const AppLoadingIndicator(),
-                                ],
-                              ),
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
                   ),
                   SliverToBoxAdapter(

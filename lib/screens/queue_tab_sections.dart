@@ -590,74 +590,86 @@ extension _QueueTabSections on _QueueTabState {
                 padding: EdgeInsets.fromLTRB(noteInset, 4, noteInset - 8, 0),
               ),
             ),
-            if (state.isLoading && entries.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: AppLoadingIndicator()),
-              )
-            else if (state.hasError && entries.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _browseLoadFailed(
-                  context,
-                  title: context.l10n.libraryArtistsLoadFailed,
-                  onRetry: () => ref.invalidate(libraryBrowseProvider(request)),
-                ),
-              )
-            else if (entries.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: materialPhoneLayout(context)
-                    ? EmptyState(
-                        icon: Icons.person_outline,
-                        title: context.l10n.libraryArtistsEmptyTitle,
-                        message: context.l10n.libraryArtistsEmpty,
-                      )
-                    : Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Text(
-                            context.l10n.libraryArtistsEmpty,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(color: colorScheme.onSurfaceVariant),
-                          ),
-                        ),
-                      ),
-              )
-            else
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  wideListInset(context),
-                  8,
-                  wideListInset(context),
-                  0,
-                ),
-                sliver: SliverMainAxisGroup(
-                  slivers: [
-                    _LibrarySectionList(
-                      sections: sections,
-                      rowBuilder: (_, index, section) {
-                        final entry = entries[index];
-                        return _BrowseRow(
-                          key: ValueKey('artist_${entry.key}'),
-                          entry: entry,
-                          first: index == section.start,
-                          last: index == section.end - 1,
-                          onTap: () => openArtist(entry.artist),
-                        );
-                      },
+            ...fadeLoadedState(
+              context,
+              loading: state.isLoading && entries.isEmpty,
+              key: const ValueKey('library-artists-state'),
+              [
+                if (state.isLoading && entries.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(child: AppLoadingIndicator()),
+                  )
+                else if (state.hasError && entries.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _browseLoadFailed(
+                      context,
+                      title: context.l10n.libraryArtistsLoadFailed,
+                      onRetry: () =>
+                          ref.invalidate(libraryBrowseProvider(request)),
                     ),
-                    if (state.value?.isLoadingMore ?? false)
-                      const SliverToBoxAdapter(
-                        child: Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Center(child: AppLoadingIndicator(size: 22)),
+                  )
+                else if (entries.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: materialPhoneLayout(context)
+                        ? EmptyState(
+                            icon: Icons.person_outline,
+                            title: context.l10n.libraryArtistsEmptyTitle,
+                            message: context.l10n.libraryArtistsEmpty,
+                          )
+                        : Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(32),
+                              child: Text(
+                                context.l10n.libraryArtistsEmpty,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyLarge
+                                    ?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ),
+                          ),
+                  )
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      wideListInset(context),
+                      8,
+                      wideListInset(context),
+                      0,
+                    ),
+                    sliver: SliverMainAxisGroup(
+                      slivers: [
+                        _LibrarySectionList(
+                          sections: sections,
+                          rowBuilder: (_, index, section) {
+                            final entry = entries[index];
+                            return _BrowseRow(
+                              key: ValueKey('artist_${entry.key}'),
+                              entry: entry,
+                              first: index == section.start,
+                              last: index == section.end - 1,
+                              onTap: () => openArtist(entry.artist),
+                            );
+                          },
                         ),
-                      ),
-                  ],
-                ),
-              ),
+                        if (state.value?.isLoadingMore ?? false)
+                          const SliverToBoxAdapter(
+                            child: Padding(
+                              padding: EdgeInsets.all(16),
+                              child: Center(
+                                child: AppLoadingIndicator(size: 22),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
             const NavBarSliverSpacer(),
           ],
         );
@@ -701,67 +713,76 @@ extension _QueueTabSections on _QueueTabState {
         }
         final content = CustomScrollView(
           slivers: [
-            if (state.isLoading && entries.isEmpty)
-              const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: AppLoadingIndicator()),
-              )
-            else if (state.hasError && entries.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: _browseLoadFailed(
-                  context,
-                  title: context.l10n.libraryGenresLoadFailed,
-                  onRetry: () => ref.invalidate(libraryGenresProvider),
-                ),
-              )
-            else if (entries.isEmpty)
-              SliverFillRemaining(
-                hasScrollBody: false,
-                child: materialPhoneLayout(context)
-                    ? EmptyState(
-                        icon: Icons.sell_outlined,
-                        title: context.l10n.libraryGenresEmptyTitle,
-                        message: context.l10n.libraryGenresEmpty,
-                      )
-                    : Center(
-                        child: Padding(
-                          padding: const EdgeInsets.all(32),
-                          child: Text(
-                            context.l10n.libraryGenresEmpty,
-                            textAlign: TextAlign.center,
-                            style: Theme.of(context).textTheme.bodyLarge
-                                ?.copyWith(color: colorScheme.onSurfaceVariant),
+            ...fadeLoadedState(
+              context,
+              loading: state.isLoading && entries.isEmpty,
+              key: const ValueKey('library-genres-state'),
+              [
+                if (state.isLoading && entries.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(child: AppLoadingIndicator()),
+                  )
+                else if (state.hasError && entries.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: _browseLoadFailed(
+                      context,
+                      title: context.l10n.libraryGenresLoadFailed,
+                      onRetry: () => ref.invalidate(libraryGenresProvider),
+                    ),
+                  )
+                else if (entries.isEmpty)
+                  SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: materialPhoneLayout(context)
+                        ? EmptyState(
+                            icon: Icons.sell_outlined,
+                            title: context.l10n.libraryGenresEmptyTitle,
+                            message: context.l10n.libraryGenresEmpty,
+                          )
+                        : Center(
+                            child: Padding(
+                              padding: const EdgeInsets.all(32),
+                              child: Text(
+                                context.l10n.libraryGenresEmpty,
+                                textAlign: TextAlign.center,
+                                style: Theme.of(context).textTheme.bodyLarge
+                                    ?.copyWith(
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                              ),
+                            ),
                           ),
-                        ),
-                      ),
-              )
-            else
-              SliverPadding(
-                padding: EdgeInsets.fromLTRB(
-                  wideListInset(context),
-                  8,
-                  wideListInset(context),
-                  0,
-                ),
-                sliver: _LibrarySectionList(
-                  sections: sections,
-                  rowBuilder: (_, index, section) {
-                    final entry = entries[index];
-                    return _BrowseRow(
-                      key: ValueKey('genre_${entry.key}'),
-                      entry: entry,
-                      artist: false,
-                      first: index == section.start,
-                      last: index == section.end - 1,
-                      onTap: () => pushPage<void>(
-                        context,
-                        (_) => LibraryMixScreen.genre(genre: entry),
-                      ),
-                    );
-                  },
-                ),
-              ),
+                  )
+                else
+                  SliverPadding(
+                    padding: EdgeInsets.fromLTRB(
+                      wideListInset(context),
+                      8,
+                      wideListInset(context),
+                      0,
+                    ),
+                    sliver: _LibrarySectionList(
+                      sections: sections,
+                      rowBuilder: (_, index, section) {
+                        final entry = entries[index];
+                        return _BrowseRow(
+                          key: ValueKey('genre_${entry.key}'),
+                          entry: entry,
+                          artist: false,
+                          first: index == section.start,
+                          last: index == section.end - 1,
+                          onTap: () => pushPage<void>(
+                            context,
+                            (_) => LibraryMixScreen.genre(genre: entry),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
             const NavBarSliverSpacer(),
           ],
         );

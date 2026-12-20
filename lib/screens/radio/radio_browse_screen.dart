@@ -16,6 +16,7 @@ import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart'
     show networkDesktopInset;
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -226,7 +227,12 @@ class _RadioBrowsePageState extends State<_RadioBrowsePage> {
               ),
             ),
           ),
-          body,
+          ...fadeLoadedState(
+            context,
+            [body],
+            loading: !entries.hasValue && !entries.hasError,
+            key: const ValueKey('radio-browse-state'),
+          ),
           const NavBarSliverSpacer(),
         ],
       ),

@@ -44,6 +44,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/library_artist_picture.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/library_search_results.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/library_source_note.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
@@ -1070,27 +1071,39 @@ class _QueueTabState extends ConsumerState<QueueTab> {
               },
             ),
           ),
-          if (ids.isEmpty && materialPhoneLayout(context))
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: EmptyState(
-                icon: Icons.download_done_rounded,
-                title: context.l10n.libraryNoActiveDownloads,
-                message: context.l10n.libraryNoActiveDownloadsMessage,
-              ),
-            )
-          else if (ids.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: Center(
-                child: Text(
-                  context.l10n.libraryNoActiveDownloads,
-                  style: desktopList
-                      ? TextStyle(fontSize: 13, color: colors.onSurfaceVariant)
-                      : null,
+          // The empty state fades in as the last download closes up, as a
+          // loaded page fades in; rows coming back show at once.
+          ...fadeLoadedState(
+            context,
+            loading: ids.isNotEmpty,
+            key: const ValueKey('downloads-empty'),
+            [
+              if (ids.isEmpty && materialPhoneLayout(context))
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: EmptyState(
+                    icon: Icons.download_done_rounded,
+                    title: context.l10n.libraryNoActiveDownloads,
+                    message: context.l10n.libraryNoActiveDownloadsMessage,
+                  ),
+                )
+              else if (ids.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: Center(
+                    child: Text(
+                      context.l10n.libraryNoActiveDownloads,
+                      style: desktopList
+                          ? TextStyle(
+                              fontSize: 13,
+                              color: colors.onSurfaceVariant,
+                            )
+                          : null,
+                    ),
+                  ),
                 ),
-              ),
-            ),
+            ],
+          ),
           const NavBarSliverSpacer(),
         ],
       );

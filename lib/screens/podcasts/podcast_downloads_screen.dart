@@ -17,6 +17,7 @@ import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
 import 'package:mornye/widgets/desktop/desktop_media_row.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
@@ -123,39 +124,46 @@ class PodcastDownloadsScreen extends ConsumerWidget {
                 ),
               ),
             ),
-          if (list == null)
-            const SliverToBoxAdapter(
-              child: TrackListSkeleton(itemCount: 6, underHeader: false),
-            )
-          else if (list.isEmpty)
-            SliverFillRemaining(
-              hasScrollBody: false,
-              child: PodcastEmptyNote(
-                icon: Icons.download_outlined,
-                title: l10n.podcastDownloadsEmptyTitle,
-                message: l10n.podcastDownloadsEmptyMessage,
-              ),
-            )
-          else ...[
-            if (active.isNotEmpty) ...[
-              SliverToBoxAdapter(
-                child: PodcastSectionTitle(
-                  title: l10n.podcastDownloading,
-                  inset: inset,
-                ),
-              ),
-              _run(active),
+          ...fadeLoadedState(
+            context,
+            loading: list == null,
+            key: const ValueKey('podcast-downloads-state'),
+            [
+              if (list == null)
+                const SliverToBoxAdapter(
+                  child: TrackListSkeleton(itemCount: 6, underHeader: false),
+                )
+              else if (list.isEmpty)
+                SliverFillRemaining(
+                  hasScrollBody: false,
+                  child: PodcastEmptyNote(
+                    icon: Icons.download_outlined,
+                    title: l10n.podcastDownloadsEmptyTitle,
+                    message: l10n.podcastDownloadsEmptyMessage,
+                  ),
+                )
+              else ...[
+                if (active.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: PodcastSectionTitle(
+                      title: l10n.podcastDownloading,
+                      inset: inset,
+                    ),
+                  ),
+                  _run(active),
+                ],
+                if (saved.isNotEmpty) ...[
+                  SliverToBoxAdapter(
+                    child: PodcastSectionTitle(
+                      title: l10n.podcastDownloaded,
+                      inset: inset,
+                    ),
+                  ),
+                  _run(saved),
+                ],
+              ],
             ],
-            if (saved.isNotEmpty) ...[
-              SliverToBoxAdapter(
-                child: PodcastSectionTitle(
-                  title: l10n.podcastDownloaded,
-                  inset: inset,
-                ),
-              ),
-              _run(saved),
-            ],
-          ],
+          ),
           const NavBarSliverSpacer(),
         ],
       ),

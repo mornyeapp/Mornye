@@ -33,6 +33,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeSegmentedControl;
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
@@ -138,25 +139,30 @@ class _ListeningStatisticsScreenState
                     if (!joined)
                       const SliverToBoxAdapter(child: ListeningRewindEntry()),
                     _periodSliver(context),
-                    ...summary.when(
-                      loading: () => [
-                        SliverToBoxAdapter(child: _summarySkeleton(context)),
-                      ],
-                      error: (error, _) => [
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: ErrorCard(
-                              error: context.l10n.listeningStatsLoadError,
-                              colorScheme: colors,
-                              onRetry: () => ref.invalidate(
-                                listeningSummaryProvider(period),
+                    ...fadeLoadedState(
+                      context,
+                      loading: !summary.hasValue && !summary.hasError,
+                      key: const ValueKey('listening-summary-state'),
+                      summary.when(
+                        loading: () => [
+                          SliverToBoxAdapter(child: _summarySkeleton(context)),
+                        ],
+                        error: (error, _) => [
+                          SliverToBoxAdapter(
+                            child: Padding(
+                              padding: const EdgeInsets.all(16),
+                              child: ErrorCard(
+                                error: context.l10n.listeningStatsLoadError,
+                                colorScheme: colors,
+                                onRetry: () => ref.invalidate(
+                                  listeningSummaryProvider(period),
+                                ),
                               ),
                             ),
                           ),
-                        ),
-                      ],
-                      data: (data) => _summarySlivers(context, data),
+                        ],
+                        data: (data) => _summarySlivers(context, data),
+                      ),
                     ),
                     SliverToBoxAdapter(
                       child: Padding(

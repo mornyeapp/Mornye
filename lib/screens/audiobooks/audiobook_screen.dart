@@ -38,6 +38,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
     show mediaRowStyle, radioHeadingInset;
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart' show fadeLoadedState;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -163,10 +164,21 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
 
   @override
   Widget build(BuildContext context) {
+    final page = _bookPage(context);
+    // Material dissolves the loaded book over its placeholder, as an album
+    // page does.
+    return materialRefreshedLayout(context) &&
+            !MediaQuery.disableAnimationsOf(context)
+        ? SkeletonCrossfade(child: page)
+        : page;
+  }
+
+  Widget _bookPage(BuildContext context) {
     final book = ref.watch(audiobookProvider(widget.bookId));
     if (book == null) {
       final loaded = ref.watch(audiobooksProvider.select((s) => s.isLoaded));
       return Scaffold(
+        key: const ValueKey('audiobook-placeholder'),
         body: CustomScrollView(
           slivers: [
             const AppSliverHeader.page(title: ''),
@@ -262,35 +274,42 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
             start: listStart,
           ),
         ),
-        if (rows == null)
-          SliverToBoxAdapter(
-            child: desktop
-                ? AlbumTrackListSkeleton(
-                    itemCount: math.min(math.max(book.parts.length, 1), 8),
-                  )
-                : TrackListSkeleton(
-                    itemCount: math.min(math.max(book.parts.length, 1), 8),
-                    underHeader: false,
-                  ),
-          )
-        else
-          _ChapterList(
-            book: book,
-            rows: rows,
-            stored: stored ?? const {},
-            progress: progress,
-            missing: missing,
-            playingPart: playingPart,
-            playing: playing,
-            onPlay: (row) => unawaited(
-              _playAt(
-                row.partIndex,
-                row.isChapter ? row.start : null,
+        ...fadeLoadedState(
+          context,
+          loading: rows == null,
+          key: const ValueKey('audiobook-chapters-state'),
+          [
+            if (rows == null)
+              SliverToBoxAdapter(
+                child: desktop
+                    ? AlbumTrackListSkeleton(
+                        itemCount: math.min(math.max(book.parts.length, 1), 8),
+                      )
+                    : TrackListSkeleton(
+                        itemCount: math.min(math.max(book.parts.length, 1), 8),
+                        underHeader: false,
+                      ),
+              )
+            else
+              _ChapterList(
+                book: book,
+                rows: rows,
+                stored: stored ?? const {},
+                progress: progress,
+                missing: missing,
                 playingPart: playingPart,
                 playing: playing,
+                onPlay: (row) => unawaited(
+                  _playAt(
+                    row.partIndex,
+                    row.isChapter ? row.start : null,
+                    playingPart: playingPart,
+                    playing: playing,
+                  ),
+                ),
               ),
-            ),
-          ),
+          ],
+        ),
         SliverToBoxAdapter(
           child: AudiobookSectionTitle(
             title: context.l10n.audiobookBookmarks,
