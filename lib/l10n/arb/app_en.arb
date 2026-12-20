@@ -8978,7 +8978,7 @@
   "@optionsEmbedMetadataSubtitleOn": {
     "description": "Subtitle when metadata embedding is enabled"
   },
-  "optionsEmbedMetadataSubtitleOff": "Disabled (advanced): skip all metadata embedding",
+  "optionsEmbedMetadataSubtitleOff": "Disabled: skip all metadata embedding",
   "@optionsEmbedMetadataSubtitleOff": {
     "description": "Subtitle when metadata embedding is disabled"
   },
@@ -11862,6 +11862,30 @@
   "playbackSoundHint": "Loudness, hearing protection and audio output",
   "@playbackSoundHint": {
     "description": "One plain line under Sound on the phone Playback page"
+  },
+  "playbackAudioOutputHint": "Spatial audio, playback engine and USB DACs",
+  "@playbackAudioOutputHint": {
+    "description": "One plain line under Audio output on the Playback page"
+  },
+  "playbackLoudness": "Loudness",
+  "@playbackLoudness": {
+    "description": "Heading of the volume normalization group on the Volume settings page"
+  },
+  "playbackVolumeBar": "Volume bar",
+  "@playbackVolumeBar": {
+    "description": "Heading of the group for how the player's volume bar behaves: loud volume warning and finer steps"
+  },
+  "playbackEngine": "Playback engine",
+  "@playbackEngine": {
+    "description": "Heading of the group with the new playback engine and skip silence"
+  },
+  "playbackUsbDacs": "USB DACs and hi-res players",
+  "@playbackUsbDacs": {
+    "description": "Heading of the group with bit-perfect output and its USB DAC options, named for who needs it"
+  },
+  "playbackOwnArtwork": "Your own artwork",
+  "@playbackOwnArtwork": {
+    "description": "Heading of the group that shows covers from a folder of the user's own image files"
   },
   "gaplessPlaybackHint": "No silence between songs",
   "@gaplessPlaybackHint": {

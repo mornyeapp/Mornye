@@ -25,9 +25,10 @@ Future<void> _pump(
   Widget page, {
   bool mornye = false,
   AppSettings settings = const AppSettings(),
+  Size size = _phone,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = _phone;
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
@@ -101,8 +102,10 @@ void main() {
     tester,
   ) async {
     await _pump(tester, const PlaybackSettingsPage());
+    expect(find.text(l10n.playbackSound), findsNothing);
     for (final (title, section) in [
-      (l10n.playbackSound, PlaybackSettingsSection.sound),
+      (l10n.nowPlayingVolume, PlaybackSettingsSection.volume),
+      (l10n.sectionAudioOutput, PlaybackSettingsSection.output),
       (l10n.nowPlayingUpNext, PlaybackSettingsSection.upNext),
       (l10n.playbackControls, PlaybackSettingsSection.controls),
       (l10n.playbackPlayerScreen, PlaybackSettingsSection.playerScreen),
@@ -143,14 +146,116 @@ void main() {
       await tester.pumpAndSettle();
     }
 
-    await show(PlaybackSettingsSection.sound);
-    expect(headings(), [l10n.nowPlayingVolume, l10n.sectionAudioOutput]);
+    await show(PlaybackSettingsSection.volume);
+    expect(headings(), [l10n.playbackLoudness, l10n.playbackVolumeBar]);
+    await show(PlaybackSettingsSection.output);
+    expect(headings(), [
+      l10n.spatialAudio,
+      l10n.playbackEngine,
+      l10n.playbackUsbDacs,
+    ]);
+    // Rare and diagnostic groups come last.
     await show(PlaybackSettingsSection.upNext);
     expect(headings(), [
       l10n.playbackSongChanges,
       l10n.queueAutoplay,
       l10n.sectionPlaybackQueue,
+      l10n.songAnalysis,
     ]);
+    await show(PlaybackSettingsSection.playerScreen);
+    expect(headings().last, l10n.playbackOwnArtwork);
+  });
+
+  testWidgets('every option of a part shows by scrolling alone', (
+    tester,
+  ) async {
+    // Each switch on, so the rows that hang on it show too.
+    const on = AppSettings(
+      playbackNormalization: true,
+      confirmLoudVolume: true,
+      autoplay: true,
+      autoplayPersonalization: true,
+      songAnalysis: true,
+      usbBitPerfect: true,
+      usbDirect: true,
+    );
+    for (final (section, titles) in [
+      (
+        PlaybackSettingsSection.volume,
+        [
+          l10n.libraryPlaybackNormalization,
+          l10n.playbackNormalizationBoost,
+          l10n.confirmLoudVolume,
+          l10n.confirmLoudVolumeLevel,
+          l10n.precisePlayerVolume,
+        ],
+      ),
+      (
+        PlaybackSettingsSection.output,
+        [
+          l10n.spatialAudio,
+          l10n.newPlaybackEngine,
+          l10n.skipSilence,
+          l10n.usbBitPerfect,
+          l10n.usbDirect,
+        ],
+      ),
+      (
+        PlaybackSettingsSection.upNext,
+        [
+          l10n.autoplayRandomness,
+          l10n.autoplayPersonalization,
+          l10n.queueLock,
+          l10n.songAnalysis,
+        ],
+      ),
+      (
+        PlaybackSettingsSection.playerScreen,
+        [l10n.motionArtwork, l10n.trackArtworkFolder],
+      ),
+    ]) {
+      await _pump(
+        tester,
+        PlaybackSettingsPage(key: UniqueKey(), section: section),
+        settings: on,
+        // Wide enough for the pre-amp value beside its label in the test font.
+        size: const Size(412, 915),
+      );
+      for (final title in titles) {
+        // The row itself, not a group heading of the same name.
+        final row = find.byElementPredicate(
+          (element) =>
+              element.widget is Text &&
+              (element.widget as Text).data == title &&
+              element.findAncestorWidgetOfExactType<SettingsSectionHeader>() ==
+                  null,
+        );
+        final page = find.byType(Scrollable).first;
+        for (var step = 0; step < 40 && row.evaluate().isEmpty; step++) {
+          await tester.drag(page, const Offset(0, -200));
+          await tester.pump();
+        }
+        expect(row, findsWidgets, reason: '$section $title');
+      }
+    }
+  });
+
+  testWidgets('without Android output rows Sound stays one part', (
+    tester,
+  ) async {
+    debugAndroidAudioSettingsOverride = false;
+    debugDesktopPlatformOverride = false;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pump(tester, const PlaybackSettingsPage());
+    expect(find.text(l10n.playbackSound), findsOneWidget);
+    expect(find.text(l10n.sectionAudioOutput), findsNothing);
+    for (final label in [l10n.precisePlayerVolume, l10n.spatialAudio]) {
+      expect(
+        playbackSectionFor(l10n, label),
+        PlaybackSettingsSection.sound,
+        reason: label,
+      );
+    }
   });
 
   testWidgets('the accounts sit on the landing under the parts', (
@@ -159,7 +264,7 @@ void main() {
     await _pump(tester, const PlaybackSettingsPage());
     tester.view.physicalSize = const Size(390, 4000);
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsCategoryRow), findsNWidgets(7));
+    expect(find.byType(SettingsCategoryRow), findsNWidgets(8));
     final accounts = tester.getRect(find.text(l10n.playbackAccounts));
     final lastPart = tester.getRect(find.text(l10n.listeningStats));
     expect(accounts.top, greaterThan(lastPart.bottom));
@@ -220,7 +325,6 @@ void main() {
   ) async {
     await _pump(tester, const PlaybackSettingsPage(), mornye: true);
     expect(find.byType(SettingsCategoryRow), findsNothing);
-    expect(find.text(l10n.settingsAdvanced), findsNothing);
     // Rows from what a Material phone splits into separate pages.
     for (final title in [
       l10n.libraryPlaybackNormalization,
@@ -236,7 +340,6 @@ void main() {
       );
       expect(find.text(title), findsOneWidget, reason: title);
     }
-    expect(find.text(l10n.settingsAdvanced), findsNothing);
   });
 
   // A tablet used to keep one long page; it now lists the phone's parts.
@@ -244,7 +347,7 @@ void main() {
     await _pump(tester, const PlaybackSettingsPage());
     tester.view.physicalSize = const Size(1200, 1600);
     await tester.pumpAndSettle();
-    expect(find.byType(SettingsCategoryRow), findsNWidgets(7));
+    expect(find.byType(SettingsCategoryRow), findsNWidgets(8));
     expect(find.text(l10n.playbackControls), findsOneWidget);
     expect(find.text(l10n.libraryPlaybackNormalization), findsNothing);
   });
@@ -284,6 +387,24 @@ void main() {
       expect(find.text(l10n.sectionAudioOutput), findsOneWidget);
       expect(find.text(exclusiveOutputLabels(l10n).title), findsOneWidget);
       expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a search for exclusive output opens Sound', (tester) async {
+      final label = exclusiveOutputLabels(l10n).title;
+      expect(playbackSectionFor(l10n, label), PlaybackSettingsSection.sound);
+      expect(
+        playbackSectionFor(l10n, l10n.windowsDolbyEngine),
+        PlaybackSettingsSection.sound,
+      );
+      await _pump(
+        tester,
+        SettingsSearchHighlightScope(
+          targetLabel: label,
+          child: const PlaybackSettingsPage(),
+        ),
+      );
+      expect(find.text(l10n.libraryPlayback), findsNothing);
+      expect(find.text(label), findsOneWidget);
     });
 
     testWidgets('the player screen leaves out the touch-only lyrics row', (
