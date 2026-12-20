@@ -34,6 +34,7 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/android_keyboard_lifecycle.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/computer_scrollbar.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/desktop/keyboard_focus_ring.dart';
 import 'package:mornye/widgets/desktop/library_drop_target.dart';
@@ -116,9 +117,15 @@ class _VerticalScrollbarBehavior extends MaterialScrollBehavior {
     BuildContext context,
     Widget child,
     ScrollableDetails details,
-  ) => axisDirectionToAxis(details.direction) == Axis.horizontal
-      ? child
-      : super.buildScrollbar(context, child, details);
+  ) {
+    if (axisDirectionToAxis(details.direction) == Axis.horizontal) {
+      return child;
+    }
+    if (isDesktopPlatform && !context.isMornye) {
+      return ComputerScrollbar(controller: details.controller, child: child);
+    }
+    return super.buildScrollbar(context, child, details);
+  }
 }
 
 /// Mobile and macOS use the fluid bounce. Windows and Linux keep Material's

@@ -1,9 +1,12 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/library_fast_scroller.dart';
 
 void main() {
@@ -339,6 +342,79 @@ void main() {
     await gesture.up();
     await tester.pump(const Duration(seconds: 2));
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('a computer\'s pointer at the edge shows the thumb, which '
+        'grows under it (mornye: $mornye)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: mornye
+              ? MornyeTheme.build(Brightness.light)
+              : AppTheme.light(),
+          home: Scaffold(
+            body: LibraryFastScroller(
+              labelAt: (_) => null,
+              child: ListView.builder(
+                controller: controller,
+                itemExtent: 56,
+                itemCount: 400,
+                itemBuilder: (context, index) => Text('Row $index'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      double shown() => tester
+          .widget<AnimatedOpacity>(
+            find.descendant(
+              of: thumb(),
+              matching: find.byType(AnimatedOpacity),
+            ),
+          )
+          .opacity;
+      double width() => tester
+          .getSize(
+            find.descendant(of: thumb(), matching: find.byType(DecoratedBox)),
+          )
+          .width;
+      expect(shown(), 0);
+
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      await mouse.addPointer(location: const Offset(400, 300));
+      addTearDown(mouse.removePointer);
+      await mouse.moveTo(const Offset(795, 300));
+      await tester.pumpAndSettle();
+      expect(shown(), mornye ? 0 : 1);
+      if (mornye) {
+        expect(width(), 6);
+        return;
+      }
+      expect(width(), 8);
+
+      await mouse.moveTo(tester.getCenter(thumb()));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(width(), inExclusiveRange(8, 12), reason: 'it grows, not jumps');
+      await tester.pumpAndSettle();
+      expect(width(), 12);
+
+      // It stays while the pointer is near and goes once it leaves.
+      await mouse.moveTo(const Offset(795, 300));
+      await tester.pump(const Duration(seconds: 3));
+      await tester.pumpAndSettle();
+      expect(width(), 8);
+      expect(shown(), 1);
+      await mouse.moveTo(const Offset(400, 300));
+      await tester.pump(const Duration(seconds: 2));
+      await tester.pumpAndSettle();
+      expect(shown(), 0);
+    });
+  }
 
   testWidgets('short lists show no thumb', (tester) async {
     final controller = ScrollController();
