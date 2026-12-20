@@ -69,7 +69,12 @@ class SheetDragScope extends InheritedWidget {
 ///
 /// What a release does is the sheet's own; this only reads it.
 class ModalSheetDragSource extends StatefulWidget {
-  const ModalSheetDragSource({super.key, required this.child});
+  const ModalSheetDragSource({super.key, this.sheetOpen, required this.child});
+
+  /// Set, while a finger pulls a scrolling sheet and it settles after, to
+  /// how open it is as the route's value would be: 1 at its opening size,
+  /// [closeBelow] where letting go closes it. The route's scrim follows it.
+  final ValueNotifier<double>? sheetOpen;
 
   final Widget child;
 
@@ -89,6 +94,9 @@ class _ModalSheetDragSourceState extends State<ModalSheetDragSource> {
   bool _fromRest = false;
   double? _extent;
   double? _restExtent;
+
+  // [ModalSheetDragSource.sheetOpen] follows a pull until it settles open.
+  bool _openFollows = false;
 
   @override
   void didChangeDependencies() {
@@ -118,6 +126,7 @@ class _ModalSheetDragSourceState extends State<ModalSheetDragSource> {
     _pointer = null;
     _restExtent = null;
     _drag.release();
+    if ((widget.sheetOpen?.value ?? 1) >= 1) _openFollows = false;
   }
 
   void _routeMoved() {
@@ -140,6 +149,7 @@ class _ModalSheetDragSourceState extends State<ModalSheetDragSource> {
   bool _sized(DraggableScrollableNotification notification) {
     final previous = _extent;
     _extent = notification.extent;
+    _followOpen(notification);
     if (_pointer == null || !_fromRest) return false;
     final rest = _restExtent ??= previous ?? notification.initialExtent;
     var pull = (rest - notification.extent) * MediaQuery.sizeOf(context).height;
@@ -151,6 +161,43 @@ class _ModalSheetDragSourceState extends State<ModalSheetDragSource> {
     return false;
   }
 
+  // A sheet resizing to its content leaves the scrim alone.
+  void _followOpen(DraggableScrollableNotification notification) {
+    final open = widget.sheetOpen;
+    if (open == null) return;
+    if (_pointer != null && _fromRest) _openFollows = true;
+    if (!_openFollows) return;
+    open.value = _openAt(notification);
+    if (_pointer == null && open.value >= 1) _openFollows = false;
+  }
+
+  /// How open a scrolling sheet at its size is, as the route's value would
+  /// be: 1 at its opening size, [ModalSheetDragSource.closeBelow] where
+  /// letting go closes it, 0 at twice that pull.
+  static double _openAt(DraggableScrollableNotification notification) {
+    if (!notification.shouldCloseOnMinExtent) return 1;
+    final smallest = notification.minExtent;
+    final next = _snapAbove(notification);
+    final closes = next == null ? smallest : (smallest + next) / 2;
+    final opening = notification.initialExtent;
+    if (opening - closes < 0.001) return 1;
+    final pulled = (opening - notification.extent) / (opening - closes);
+    return (1 - ModalSheetDragSource.closeBelow * pulled).clamp(0.0, 1.0);
+  }
+
+  /// The size a snapping sheet settles at above its smallest; null for a
+  /// sheet that does not snap.
+  static double? _snapAbove(DraggableScrollableNotification notification) {
+    final sheet = notification.context
+        .findAncestorWidgetOfExactType<DraggableScrollableSheet>();
+    if (sheet == null || !sheet.snap) return null;
+    var next = notification.maxExtent;
+    for (final size in sheet.snapSizes ?? const <double>[]) {
+      if (size > notification.minExtent + 0.001) next = math.min(next, size);
+    }
+    return next;
+  }
+
   /// Whether a sheet held still and let go at its size closes: one that
   /// snaps settles at the nearest of its sizes, one that does not closes
   /// only at its smallest.
@@ -158,13 +205,8 @@ class _ModalSheetDragSourceState extends State<ModalSheetDragSource> {
     if (!notification.shouldCloseOnMinExtent) return false;
     final smallest = notification.minExtent;
     final extent = notification.extent;
-    final sheet = notification.context
-        .findAncestorWidgetOfExactType<DraggableScrollableSheet>();
-    if (sheet == null || !sheet.snap) return extent <= smallest + 0.001;
-    var next = notification.maxExtent;
-    for (final size in sheet.snapSizes ?? const <double>[]) {
-      if (size > smallest + 0.001) next = math.min(next, size);
-    }
+    final next = _snapAbove(notification);
+    if (next == null) return extent <= smallest + 0.001;
     return extent < (smallest + next) / 2;
   }
 
