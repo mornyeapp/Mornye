@@ -774,15 +774,7 @@ void main() {
               );
               expect(tester.takeException(), isNull);
               final bar = tester.getRect(find.byType(DesktopPlayerBar));
-              for (final key in [
-                'desktop-player-lyrics',
-                'desktop-player-up-next',
-                'desktop-player-mini',
-                if (link) 'desktop-link-devices-button',
-                'desktop-downloads-button',
-                if (!playing) 'desktop-player-dismiss',
-              ]) {
-                final button = find.byKey(ValueKey(key));
+              void expectInBar(Finder button) {
                 expect(button, findsOneWidget);
                 final rect = tester.getRect(button);
                 expect(rect.left, greaterThanOrEqualTo(bar.left));
@@ -790,12 +782,45 @@ void main() {
                 expect(rect.top, greaterThanOrEqualTo(bar.top));
                 expect(rect.bottom, lessThanOrEqualTo(bar.bottom));
               }
+
+              // What the bar has no room for waits in its More menu.
+              final folded = <String>[];
+              for (final (key, label) in [
+                ('desktop-player-lyrics', 'Lyrics'),
+                ('desktop-player-up-next', 'Up next'),
+                ('desktop-player-mini', 'Mini Player'),
+                if (link) ('desktop-link-devices-button', 'Devices'),
+                ('desktop-downloads-button', 'Downloads'),
+                if (!playing) ('desktop-player-dismiss', 'Dismiss'),
+              ]) {
+                final button = find.byKey(ValueKey(key));
+                if (button.evaluate().isEmpty) {
+                  folded.add(label);
+                } else {
+                  expectInBar(button);
+                }
+              }
               await tester.tap(findByTooltip('Next track (Ctrl+Right)'));
               expect(controller.calls, ['next']);
+              final more = find.byKey(const ValueKey('desktop-player-more'));
+              expectInBar(more);
+              await tester.tap(more);
+              await tester.pumpAndSettle();
+              for (final label in ['Shuffle', 'Repeat off', ...folded]) {
+                expect(find.text(label), findsOneWidget, reason: label);
+              }
+              await tester.tapAt(const Offset(400, 100));
+              await tester.pumpAndSettle();
               if (!playing) {
-                await tester.tap(
-                  find.byKey(const ValueKey('desktop-player-dismiss')),
-                );
+                if (folded.contains('Dismiss')) {
+                  await tester.tap(more);
+                  await tester.pumpAndSettle();
+                  await tester.tap(find.text('Dismiss'));
+                } else {
+                  await tester.tap(
+                    find.byKey(const ValueKey('desktop-player-dismiss')),
+                  );
+                }
                 expect(controller.calls, ['next', 'dismiss']);
               }
               expect(tester.takeException(), isNull);
@@ -1055,6 +1080,84 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('desktop-player-shuffle')));
       await tester.tap(find.byKey(const ValueKey('desktop-player-repeat')));
       expect(controller.calls, ['shuffle true', 'repeat all']);
+    });
+
+    // 800 x 600 and 1000 x 700 at an Interface size of 1.3, then 1280 x 800.
+    for (final width in [615.0, 769.0, 985.0]) {
+      testWidgets('a narrow player bar keeps its transport whole ($width dp)', (
+        tester,
+      ) async {
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: width,
+          linkAvailable: true,
+        );
+        expect(tester.takeException(), isNull);
+
+        final window = Offset.zero & Size(width, 800);
+        final previous = tester.getRect(
+          findByTooltip('Previous track (Ctrl+Left)'),
+        );
+        final play = tester.getRect(findByTooltip('Play (Space)'));
+        final next = tester.getRect(findByTooltip('Next track (Ctrl+Right)'));
+        for (final control in [previous, play, next]) {
+          expect(window.intersect(control), control);
+        }
+        // The transport keeps the middle of the window.
+        expect(play.center.dx, closeTo(width / 2, 1));
+        final song = tester.getRect(find.text('A song'));
+        expect(song.right, lessThanOrEqualTo(previous.left));
+        final upNext = tester.getRect(findByTooltip('Up next (Ctrl+Shift+U)'));
+        expect(upNext.left, greaterThanOrEqualTo(next.right));
+        expect(upNext.right, lessThanOrEqualTo(width));
+
+        final more = find.byKey(const ValueKey('desktop-player-more'));
+        final shuffle = find.byKey(const ValueKey('desktop-player-shuffle'));
+        if (width == 985) {
+          // Shuffle and repeat still fit beside the transport.
+          expect(shuffle, findsOneWidget);
+          expect(more, findsNothing);
+          return;
+        }
+        // The rest waits in the More menu, shuffle and repeat first.
+        expect(shuffle, findsNothing);
+        expect(tester.getRect(more).right, lessThanOrEqualTo(width));
+        await tester.tap(more);
+        await tester.pumpAndSettle();
+        for (final label in [
+          'Shuffle',
+          'Repeat off',
+          'Devices',
+          'Cast to TV',
+        ]) {
+          expect(find.text(label), findsOneWidget, reason: label);
+        }
+        // The narrowest bar holds Downloads and Dismiss there too.
+        for (final label in ['Downloads', 'Dismiss']) {
+          expect(
+            find.text(label),
+            width == 615 ? findsOneWidget : findsNothing,
+            reason: label,
+          );
+        }
+        await tester.tap(find.text('Shuffle'));
+        await tester.pumpAndSettle();
+        expect(controller.calls, ['shuffle true']);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the player bar keeps every button at its usual width', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: false, width: 1280, linkAvailable: true);
+      expect(find.byKey(const ValueKey('desktop-player-more')), findsNothing);
+      expect(
+        find.byKey(const ValueKey('desktop-player-shuffle')),
+        findsOneWidget,
+      );
+      expect(find.byKey(const ValueKey('desktop-cast-button')), findsOneWidget);
     });
 
     testWidgets('idle player bar stays in place with disabled controls', (
