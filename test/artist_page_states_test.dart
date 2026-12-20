@@ -53,9 +53,10 @@ Future<void> _pumpArtist(
   AppSettings settings = const AppSettings(),
   List<Override> overrides = const [],
   Future<Object?> Function(MethodCall)? backend,
+  Size size = const Size(430, 932),
 }) async {
   SharedPreferences.setMockInitialValues({});
-  await tester.binding.setSurfaceSize(const Size(430, 932));
+  await tester.binding.setSurfaceSize(size);
   addTearDown(() => tester.binding.setSurfaceSize(null));
   const channel = MethodChannel('com.zarz.mornye/backend');
   final messenger =
@@ -293,6 +294,62 @@ void main() {
     expect(find.text('3 tracks'), findsOneWidget);
     await _disposeArtist(tester);
   });
+
+  for (final desktop in [true, false]) {
+    testWidgets('a wide computer pane sets Popular as two runs of five, a '
+        'tablet keeps one (desktop: $desktop)', (tester) async {
+      await _pumpArtist(
+        tester,
+        mornye: false,
+        artistId: 'popular-runs-$desktop',
+        size: const Size(1280, 900),
+        backend: (call) async {
+          if (call.method != 'getProviderMetadata') return null;
+          return {
+            'albums': <Object>[],
+            'top_tracks': [
+              for (var i = 1; i <= 8; i++) {'id': 'song-$i', 'name': 'Song $i'},
+            ],
+          };
+        },
+        topTracks: [
+          for (var i = 1; i <= 8; i++)
+            Track(
+              id: 'song-$i',
+              name: 'Song $i',
+              artistName: 'Example Artist',
+              albumName: 'Example Album',
+              duration: 180,
+            ),
+        ],
+      );
+      // Set after loading: the page's data calls need the phone backend. A
+      // new width lays the section out again.
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await tester.binding.setSurfaceSize(const Size(1300, 900));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Song 5'));
+      await tester.pumpAndSettle();
+      Rect row(String name) =>
+          tester.getRect(find.text(name).hitTestable().first);
+      final one = row('Song 1');
+      if (desktop) {
+        // Songs 6 to 8 start a second run beside the first five.
+        final six = row('Song 6');
+        expect(six.top, one.top);
+        expect(six.left, greaterThan(one.right));
+        expect(row('Song 5').top, greaterThan(one.top));
+      } else {
+        final two = row('Song 2');
+        expect(two.left, one.left);
+        expect(two.top, greaterThan(one.top));
+        expect(find.text('Song 6').hitTestable(), findsNothing);
+      }
+      debugDesktopPlatformOverride = null;
+      await _disposeArtist(tester);
+    });
+  }
 
   testWidgets('the Mornye popular pager keeps its page when album '
       'selection starts', (tester) async {
