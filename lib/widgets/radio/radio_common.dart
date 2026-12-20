@@ -121,8 +121,9 @@ class MediaRowColumns extends StatelessWidget {
         child: itemBuilder(context, index),
       );
 
-  /// Two halves side by side, each reaching under the other's margin.
-  static Widget _halves(double width, List<Widget> halves) => Row(
+  /// Two halves of a [width] pane side by side, each reaching under the
+  /// other's margin, so their runs stand the page margin apart.
+  static Widget halves(double width, List<Widget> halves) => Row(
     crossAxisAlignment: CrossAxisAlignment.start,
     children: [
       for (final (column, half) in halves.indexed)
@@ -157,7 +158,7 @@ class MediaRowColumns extends StatelessWidget {
           final rows = (count + 1) ~/ 2;
           return SliverList.builder(
             itemCount: rows,
-            itemBuilder: (context, row) => _halves(width, [
+            itemBuilder: (context, row) => halves(width, [
               for (var column = 0; column < 2; column++)
                 if (row * 2 + column < count)
                   _row(
@@ -173,7 +174,7 @@ class MediaRowColumns extends StatelessWidget {
         }
         final perColumn = (count + 1) ~/ 2;
         return SliverToBoxAdapter(
-          child: _halves(width, [
+          child: halves(width, [
             for (var column = 0; column < 2; column++)
               Column(
                 children: [
