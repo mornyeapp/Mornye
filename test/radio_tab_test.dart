@@ -10,6 +10,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_choice_chip.dart' show AppChoiceChipGroup;
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
@@ -699,6 +700,42 @@ void main() {
     expect(tester.getRect(pills).right, lessThanOrEqualTo(615));
     expect(tester.takeException(), isNull);
   });
+
+  for (final (label, size, computer) in [
+    ('phone', const Size(400, 900), false),
+    ('tablet', const Size(1000, 900), false),
+    ('computer', const Size(1200, 900), true),
+  ]) {
+    testWidgets('a tapped Material $label pill takes the chosen fill from '
+        'the old one', (tester) async {
+      debugDesktopPlatformOverride = computer ? true : null;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _pump(tester, mornye: false);
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      // One group holds the three pills, so a tap's fill travels.
+      expect(
+        find.descendant(
+          of: find.byType(AppChoiceChipGroup),
+          matching: find.byType(LibraryPill),
+        ),
+        findsNWidgets(3),
+      );
+      // The test font's labels run past a phone's edge.
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('radio-page-pill-2')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('radio-page-pill-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('book 0'), findsOneWidget);
+      final pill = tester.widget<LibraryPill>(
+        find.byKey(const ValueKey('radio-page-pill-2')),
+      );
+      expect(pill.selected, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a pill row too narrow for every pill scrolls the chosen one '
       'into view', (tester) async {
