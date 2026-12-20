@@ -1535,6 +1535,75 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final (desktop, mornye) in [
+    (true, false),
+    (false, false),
+    (true, true),
+  ]) {
+    testWidgets('album covers are square on a Material computer only, with '
+        'more columns as the pane grows (desktop: $desktop, Mornye: $mornye)', (
+      tester,
+    ) async {
+      albumRows.addAll([
+        for (var i = 0; i < 12; i++)
+          ['downloaded', 'a$i', 'Album $i', 'Artist', 2, i, '/a$i.flac', 0],
+      ]);
+      // A computer's first database open makes a real folder, which never
+      // finishes here; a phone's open is mocked and the databases stay open.
+      await pumpLibrary(tester, librarySection: 'albums');
+      await tester.pumpWidget(const SizedBox());
+      final columns = <int>[];
+      for (final size in const [Size(1000, 800), Size(1280, 800)]) {
+        await pumpLibrary(
+          tester,
+          desktop: desktop,
+          mornye: mornye,
+          librarySection: 'albums',
+          size: size,
+        );
+        ProviderScope.containerOf(
+          tester.element(find.byType(QueueTab)),
+        ).read(settingsProvider.notifier).setHistorySortMode('year-desc');
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
+        final cell = find.byKey(const ValueKey('Album 0|Artist'));
+        if (mornye) {
+          // Mornye's grid is its own: nothing here reaches it.
+          expect(
+            find.byWidgetPredicate(
+              (widget) =>
+                  widget is AnimatedLibrarySliverGrid &&
+                  widget.captionExtent != null,
+            ),
+            findsNothing,
+          );
+          return;
+        }
+        final cover = tester.getRect(
+          find.descendant(of: cell, matching: find.byType(ClipRRect)).first,
+        );
+        expect(cover.width, moreOrLessEquals(cover.height, epsilon: 0.5));
+        // The caption sits under the cover with no spare band below it.
+        final title = tester.getRect(
+          find.descendant(of: cell, matching: find.text('Album 0')),
+        );
+        expect(title.top, greaterThan(cover.bottom));
+        expect(tester.getRect(cell).bottom - title.bottom, lessThan(32));
+        final tops = <double, int>{};
+        for (var i = 0; i < 12; i++) {
+          final found = find.byKey(ValueKey('Album $i|Artist'));
+          if (found.evaluate().isEmpty) continue;
+          final top = tester.getTopLeft(found).dy;
+          tops[top] = (tops[top] ?? 0) + 1;
+        }
+        columns.add(tops.values.first);
+      }
+      expect(columns.last, greaterThan(columns.first));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final phone in [true, false]) {
     testWidgets('Library song rows on a Material phone are joined boxes with '
         'one trailing control (phone: $phone)', (tester) async {

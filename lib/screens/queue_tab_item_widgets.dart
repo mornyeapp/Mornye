@@ -7,6 +7,10 @@ final _libraryRowDateFormats = <String, DateFormat>{};
 bool _touchLibrary(BuildContext context) =>
     materialRefreshedLayout(context) && !isDesktopPlatform;
 
+/// A Material computer: pointer layouts, sized for a wide pane.
+bool _computerLibrary(BuildContext context) =>
+    materialRefreshedLayout(context) && isDesktopPlatform;
+
 /// The striped desktop Songs table's columns, before any are hidden.
 const _stripedSongColumns = [
   TrackTableColumn.title,
