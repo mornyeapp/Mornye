@@ -418,8 +418,8 @@ extension _ArtistScreenSections on _ArtistScreenState {
         overflow: TextOverflow.ellipsis,
       ),
     );
-    // A phone's list passes under the bar, which frosts it.
-    final phone = materialPhoneLayout(context);
+    // A refreshed page's list passes under the bar, which frosts it.
+    final refreshed = materialRefreshedLayout(context);
     final Widget space = FlexibleSpaceBar(
       collapseMode: CollapseMode.none,
       background: Stack(
@@ -587,50 +587,49 @@ extension _ArtistScreenSections on _ArtistScreenState {
       ),
       stretchModes: const [StretchMode.zoomBackground],
     );
-    var expandedHeight = hasDiscography ? 420.0 : 380.0;
-    if (materialRefreshedLayout(context)) {
-      // Rests above the floating player and bar, down to what the name and
-      // actions under the bar need.
-      final scaler = MediaQuery.textScalerOf(context);
-      double line(double size, double height) => scaler.scale(size) * height;
-      final needed =
-          kToolbarHeight +
-          (_concerts.isNotEmpty && !isSelectionMode ? 48 : 0) +
-          2 * line(32, 1.25) +
-          (listenersText == null ? 0 : 4 + line(14, 1.43)) +
-          (isSelectionMode ? 0 : 16 + context.tokens.minTouchTarget) +
-          16;
-      expandedHeight = math.min(
-        expandedHeight,
-        math.max(needed, collectionHeaderRoom(context)).ceilToDouble(),
-      );
-    }
+    final share = HeaderCircleButton(
+      icon: Icons.open_in_new_rounded,
+      tooltip: context.l10n.openInOtherServices,
+      onPressed: () => _showShareSheet(context),
+    );
+    final designed = hasDiscography ? 420.0 : 380.0;
     return SliverAppBar(
-      expandedHeight: expandedHeight,
+      expandedHeight: refreshed
+          ? materialArtistHeaderHeight(
+              context,
+              designed,
+              concerts: _concerts.isNotEmpty && !isSelectionMode,
+              listeners: listenersText != null,
+              actions: !isSelectionMode,
+            )
+          : designed,
       pinned: true,
       stretch: true,
-      backgroundColor: phone ? Colors.transparent : colorScheme.surface,
+      backgroundColor: refreshed ? Colors.transparent : colorScheme.surface,
       surfaceTintColor: Colors.transparent,
-      scrolledUnderElevation: phone ? 0 : null,
+      scrolledUnderElevation: refreshed ? 0 : null,
       title: toolbarTitle,
-      flexibleSpace: phone ? FrostedBarSpace(child: space) : space,
-      leadingWidth: kToolbarHeight + edgeInset,
-      leading: Padding(
-        padding: EdgeInsetsDirectional.only(start: edgeInset),
-        child: HeaderCircleButton(
-          icon: Icons.arrow_back,
-          tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-          onPressed: () => Navigator.pop(context),
-        ),
-      ),
+      flexibleSpace: refreshed ? FrostedBarSpace(child: space) : space,
+      leadingWidth: BarBackButton.slotWidth(context),
+      // The refreshed bar's back button and actions are the shared tonal
+      // circles in the header's colours.
+      leading: refreshed
+          ? BarBackButton(
+              scheme: headerScheme,
+              onPressed: () => Navigator.pop(context),
+            )
+          : Padding(
+              padding: EdgeInsetsDirectional.only(start: edgeInset),
+              child: HeaderCircleButton(
+                icon: Icons.arrow_back,
+                tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                onPressed: () => Navigator.pop(context),
+              ),
+            ),
       actionsPadding: EdgeInsetsDirectional.only(end: edgeInset),
-      actions: [
-        HeaderCircleButton(
-          icon: Icons.open_in_new_rounded,
-          tooltip: context.l10n.openInOtherServices,
-          onPressed: () => _showShareSheet(context),
-        ),
-      ],
+      actions: refreshed
+          ? barActions(context, [share], scheme: headerScheme)
+          : [share],
     );
   }
 
