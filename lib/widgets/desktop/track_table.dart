@@ -545,33 +545,97 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
 
   Widget _buildTable() {
     final preferences = widget.columnWidths;
+    final trailing = _hasTrailing ? widget.trailingWidth : TrackTableLayout.gap;
     if (preferences == null) {
-      return widget.libraryLayout
-          ? _buildLibraryTable(const {})
-          : _buildPlainTable();
+      if (widget.libraryLayout) return _buildLibraryTable(const {});
+      if (context.isMornye) return _buildPlainTable(widget.columns);
+      return SliverLayoutBuilder(
+        builder: (context, constraints) => _buildPlainTable(
+          _shownColumns(context, constraints.crossAxisExtent, trailing),
+        ),
+      );
     }
     return ValueListenableBuilder<Map<String, double>>(
       valueListenable: preferences,
       builder: (context, preferred, _) {
         if (widget.libraryLayout) return _buildLibraryTable(preferred);
         return SliverLayoutBuilder(
-          builder: (context, constraints) => _buildPlainTable(
-            _TableWidths.plain(
-              context,
-              widget.columns,
-              constraints.crossAxisExtent,
-              preferred,
-              trailing: _hasTrailing
-                  ? widget.trailingWidth
-                  : TrackTableLayout.gap,
-            ),
-          ),
+          builder: (context, constraints) {
+            final extent = constraints.crossAxisExtent;
+            final mornye = context.isMornye;
+            final columns = mornye
+                ? widget.columns
+                : _shownColumns(context, extent, trailing);
+            return _buildPlainTable(
+              columns,
+              _TableWidths.plain(
+                context,
+                columns,
+                extent,
+                preferred,
+                trailing: trailing,
+                titleMinimum: mornye ? 112 : _titleMinimum(context),
+              ),
+            );
+          },
         );
       },
     );
   }
 
-  Widget _buildPlainTable([_TableWidths? layout]) {
+  /// A Material title's narrowest cell: its artwork and play button beside
+  /// room for about 120dp of text.
+  double _titleMinimum(BuildContext context) {
+    final row = _rows.firstOrNull;
+    return 120 +
+        (row?.leading == null ? 0 : 32 + 10) +
+        (row?.titleTrailing == null ? 0 : context.tokens.minTouchTarget + 6);
+  }
+
+  /// The columns a Material table of [extent] shows: it drops Genre, Quality,
+  /// Album and then Artist until each text column's share reaches its
+  /// narrowest width, so the title is never the one cut short.
+  List<TrackTableColumn> _shownColumns(
+    BuildContext context,
+    double extent,
+    double trailing,
+  ) {
+    final titleMinimum = _titleMinimum(context);
+    final columns = [...widget.columns];
+    bool fits() {
+      var flexible =
+          extent -
+          context.tokens.gapXs * 4 -
+          trailing -
+          columns.length * TrackTableLayout.gap;
+      var totalFlex = 0;
+      for (final column in columns) {
+        flexible -= TrackTableLayout.width(column) ?? 0;
+        totalFlex += TrackTableLayout.flex(column);
+      }
+      return columns.every((column) {
+        final flex = TrackTableLayout.flex(column);
+        final narrowest = column == TrackTableColumn.title ? titleMinimum : 96;
+        return flex == 0 || flexible * flex / totalFlex >= narrowest;
+      });
+    }
+
+    for (final column in const [
+      TrackTableColumn.genre,
+      TrackTableColumn.quality,
+      TrackTableColumn.album,
+      TrackTableColumn.artist,
+    ]) {
+      if (fits()) break;
+      columns.remove(column);
+    }
+    return columns;
+  }
+
+  Widget _buildPlainTable(
+    List<TrackTableColumn> columns, [
+    _TableWidths? layout,
+  ]) {
     final rows = _rows;
     final sort = _sort;
     final orderedIds = _orderedIds;
@@ -587,7 +651,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
               child: ExcludeSemantics(
                 child: _TrackTableRowView(
                   row: rows.first,
-                  columns: widget.columns,
+                  columns: columns,
                   widths: layout?.widths,
                   hasTrailing: hasTrailing,
                   trailingWidth: widget.trailingWidth,
@@ -614,7 +678,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
             pinned: true,
             delegate: _HeaderDelegate(
               height: TrackTableLayout.headerHeightFor(context),
-              columns: widget.columns,
+              columns: columns,
               sortColumn: sort?.column,
               ascending: sort?.ascending ?? true,
               sortableColumns: widget.sortableColumns,
@@ -624,7 +688,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
               widths: layout?.widths,
               child: _header(
                 _TrackTableHeader(
-                  columns: widget.columns,
+                  columns: columns,
                   widths: layout?.widths,
                   sortColumn: sort?.column,
                   ascending: sort?.ascending ?? true,
@@ -650,7 +714,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
               row: row,
               first: index == 0,
               last: index == rows.length - 1,
-              columns: widget.columns,
+              columns: columns,
               widths: layout?.widths,
               hasTrailing: hasTrailing,
               trailingWidth: widget.trailingWidth,

@@ -1,0 +1,137 @@
+import 'package:flutter/rendering.dart' show RenderSliver;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/providers/runtime_profile_provider.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/app_sliver_header.dart';
+
+/// [header] at rest in a window of [size] at Interface size [scale], over a
+/// root so a page has somewhere to go back to.
+Future<void> _pump(
+  WidgetTester tester,
+  Widget header, {
+  required Size size,
+  required double band,
+  required double scale,
+  required bool pushed,
+}) async {
+  tester.view.physicalSize = size * 2;
+  tester.view.devicePixelRatio = 2;
+  tester.view.padding = FakeViewPadding(top: band * 2);
+  final navigator = GlobalKey<NavigatorState>();
+  Widget page(BuildContext context) => Scaffold(
+    body: CustomScrollView(
+      slivers: [
+        header,
+        const SliverToBoxAdapter(child: SizedBox(height: 3000)),
+      ],
+    ),
+  );
+  await tester.pumpWidget(
+    ProviderScope(
+      overrides: [backdropBlurEnabledProvider.overrideWithValue(true)],
+      child: MaterialApp(
+        navigatorKey: navigator,
+        theme: AppTheme.dark(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        builder: (context, child) =>
+            AdaptiveUiScaler(userScale: scale, child: child!),
+        home: pushed ? const SizedBox() : Builder(builder: page),
+      ),
+    ),
+  );
+  if (pushed) {
+    navigator.currentState!.push(
+      PageRouteBuilder<void>(
+        transitionDuration: Duration.zero,
+        pageBuilder: (context, _, _) => Builder(builder: page),
+      ),
+    );
+  }
+  await tester.pumpAndSettle();
+}
+
+/// How much of [finder] shows, through every fade above it.
+double _opacity(WidgetTester tester, Finder finder) {
+  var shown = 1.0;
+  tester.element(finder).visitAncestorElements((element) {
+    final widget = element.widget;
+    if (widget is Opacity) shown *= widget.opacity;
+    if (widget is FadeTransition) shown *= widget.opacity.value;
+    return true;
+  });
+  return shown;
+}
+
+void main() {
+  tearDown(() => debugDesktopPlatformOverride = null);
+
+  // A short landscape, computer or scaled header once rested its large
+  // title under the row, faded or gone.
+  for (final (name, size, desktop, band, scale) in [
+    ('an 800 x 600 computer', const Size(800, 600), true, 0.0, 1.0),
+    ('a 1280 x 800 computer', const Size(1280, 800), true, 0.0, 1.0),
+    ('a 1280 x 800 tablet', const Size(1280, 800), false, 24.0, 1.0),
+    // A pane under the window's top, as beside a rail, has no band.
+    ('a 1280 x 800 tablet pane', const Size(1280, 800), false, 0.0, 1.0),
+    ('an 852 x 393 phone', const Size(852, 393), false, 24.0, 1.0),
+    ('a 1000 x 700 computer at 1.3', const Size(1000, 700), true, 0.0, 1.3),
+  ]) {
+    for (final (kind, header, pushed) in <(String, Widget, bool)>[
+      ('root', const AppSliverHeader.tabRoot(title: 'Good evening'), false),
+      (
+        'root with an action',
+        AppSliverHeader.tabRoot(
+          title: 'Good evening',
+          actions: [
+            AppIconButton(
+              icon: const Icon(Icons.folder_outlined),
+              tooltip: 'Folders',
+              onPressed: () {},
+            ),
+          ],
+        ),
+        false,
+      ),
+      ('page', const AppSliverHeader.page(title: 'Good evening'), true),
+    ]) {
+      testWidgets('$name rests a $kind title whole', (tester) async {
+        debugDesktopPlatformOverride = desktop;
+        addTearDown(tester.view.reset);
+        await _pump(
+          tester,
+          header,
+          size: size,
+          band: band,
+          scale: scale,
+          pushed: pushed,
+        );
+        final title = find.text('Good evening');
+        expect(title, findsOneWidget);
+        expect(_opacity(tester, title), 1);
+
+        final scaffold = find.byType(Scaffold).last;
+        final inner = tester.renderObject<RenderBox>(scaffold);
+        final box = tester.renderObject<RenderBox>(title);
+        final rect = box.localToGlobal(Offset.zero, ancestor: inner) & box.size;
+        final sliver = tester.renderObject<RenderSliver>(
+          find.byType(SliverAppBar),
+        );
+        expect(rect.top, greaterThanOrEqualTo(0));
+        expect(rect.bottom, lessThanOrEqualTo(sliver.geometry!.paintExtent));
+        // Clear of the row, unless a short window keeps it there.
+        final window = MediaQuery.sizeOf(tester.element(scaffold));
+        if (!isShortWindow(window)) {
+          final top = MediaQuery.paddingOf(tester.element(scaffold)).top;
+          expect(rect.top, greaterThanOrEqualTo(top + kToolbarHeight));
+        }
+      });
+    }
+  }
+}

@@ -945,15 +945,27 @@ void main() {
         await tester.longPress(find.text('Song a'));
         await tester.pumpAndSettle();
         expect(find.text('1 selected'), findsOneWidget);
-        expect(find.text('Re-enrich (1)'), findsOneWidget);
-        expect(find.text('Convert 1 track'), findsOneWidget);
-        expect(find.text('Delete 1 track'), findsOneWidget);
+        if (mornye) {
+          expect(find.text('Re-enrich (1)'), findsOneWidget);
+          expect(find.text('Convert 1 track'), findsOneWidget);
+          expect(find.text('Delete 1 track'), findsOneWidget);
+        } else {
+          // The refreshed bar lists the file actions under More.
+          await tester.tap(findByTooltip('More'));
+          await tester.pumpAndSettle();
+          for (final label in ['Re-enrich', 'Convert Format', 'Delete']) {
+            expect(find.text(label), findsOneWidget);
+          }
+          await tester.binding.handlePopRoute();
+          await tester.pumpAndSettle();
+        }
         // Selecting hides row actions and keeps taps on the selection.
         expect(findByTooltip('Show details'), findsNothing);
         await tester.tap(find.text('Song b'));
         await tester.pumpAndSettle();
         expect(find.text('2 selected'), findsOneWidget);
-        expect(find.text('All tracks selected'), findsOneWidget);
+        // The refreshed bar is two rows, with no line under its title.
+        if (mornye) expect(find.text('All tracks selected'), findsOneWidget);
         await tester.tap(find.text('Song albums 0'));
         await tester.pumpAndSettle();
         expect(find.byType(LibrarySearchResults), findsOneWidget);

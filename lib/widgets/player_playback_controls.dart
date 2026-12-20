@@ -850,12 +850,19 @@ class PlayerPlaybackModeButton extends ConsumerWidget {
 /// gap, like the Library toolbar. A selected segment fills its own shape
 /// instead of morphing, and a pressed one widens while the other yields.
 class PlayerPlaybackModeToolbar extends StatefulWidget {
-  const PlayerPlaybackModeToolbar({super.key, required this.colorScheme});
+  const PlayerPlaybackModeToolbar({
+    super.key,
+    required this.colorScheme,
+    this.width = segmentWidth,
+  });
 
   /// Width of each segment at rest; the footer's lone buttons match it.
   static const segmentWidth = 56.0;
 
   final ColorScheme colorScheme;
+
+  /// Width of each segment, narrower than [segmentWidth] on a narrow footer.
+  final double width;
 
   @override
   State<PlayerPlaybackModeToolbar> createState() =>
@@ -864,10 +871,9 @@ class PlayerPlaybackModeToolbar extends StatefulWidget {
 
 class _PlayerPlaybackModeToolbarState extends State<PlayerPlaybackModeToolbar>
     with ExpressivePressSquish {
-  static const _segmentWidth = PlayerPlaybackModeToolbar.segmentWidth;
-
   @override
   Widget build(BuildContext context) {
+    final segmentWidth = widget.width;
     final tokens = context.tokens;
     final height = tokens.minTouchTarget;
     final outer = Radius.circular(height / 2);
@@ -876,8 +882,8 @@ class _PlayerPlaybackModeToolbarState extends State<PlayerPlaybackModeToolbar>
     Widget slot(int index, PlayerPlaybackMode mode, BorderRadiusGeometry ends) {
       final pressed = pressedIndex;
       final width = !expressive || pressed == null
-          ? _segmentWidth
-          : _segmentWidth *
+          ? segmentWidth
+          : segmentWidth *
                 (pressed == index ? 1 + squishRatio : 1 - squishRatio);
       final motion = pressMotion;
       return pressSlot(
