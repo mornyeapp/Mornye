@@ -6,7 +6,9 @@ import 'package:mornye/models/home_layout.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_symbols.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_window.dart';
 
 /// The colours a small phone screen is drawn in, from one [ColorScheme].
 @immutable
@@ -377,8 +379,13 @@ void _pageTitle(Canvas canvas, _Ink ink, double length) =>
     _line(canvas, const Offset(41, 126), length, ink.text, width: 26);
 
 /// A section's title over its content.
-void _sectionTitle(Canvas canvas, _Ink ink, double top, {double f = 1}) =>
-    _line(canvas, Offset(36, top + 10 * f), 140, ink.text, width: 16 * f);
+void _sectionTitle(
+  Canvas canvas,
+  _Ink ink,
+  double top, {
+  double f = 1,
+  double left = 36,
+}) => _line(canvas, Offset(left, top + 10 * f), 140, ink.text, width: 16 * f);
 
 void _searchField(Canvas canvas, _Ink ink, {required double top}) {
   _square(canvas, Rect.fromLTWH(16, top, 361, 56), _fill(ink.fill), 28);
@@ -463,23 +470,26 @@ void _homeHeader(Canvas canvas, _Ink ink) {
 const double _homeStart = 184;
 
 /// One Home section in [r], which runs the width of the page; [f] squeezes
-/// it down when a drawing has more Home than room.
+/// it down when a drawing has more Home than room. A window's wider page
+/// sets tiles in [columns] and fills each shelf to its end when [fill].
 void _homeSection(
   Canvas canvas,
   HomeSection section,
   Rect r,
   double f,
-  _Ink ink,
-) {
+  _Ink ink, {
+  int columns = 2,
+  bool fill = false,
+}) {
   final top = r.top + 34 * f;
-  void title() => _sectionTitle(canvas, ink, r.top, f: f);
+  void title() => _sectionTitle(canvas, ink, r.top, f: f, left: r.left + 20);
   void tiles(int rows, {required bool icon}) {
     final height = (r.bottom - top - (rows - 1) * 8 * f) / rows;
-    final width = (r.width - 8) / 2;
-    for (var index = 0; index < rows * 2; index++) {
+    final width = (r.width - 8 * (columns - 1)) / columns;
+    for (var index = 0; index < rows * columns; index++) {
       final tile = Rect.fromLTWH(
-        r.left + (index % 2) * (width + 8),
-        top + (index ~/ 2) * (height + 8 * f),
+        r.left + (index % columns) * (width + 8),
+        top + (index ~/ columns) * (height + 8 * f),
         width,
         height,
       );
@@ -495,7 +505,7 @@ void _homeSection(
       _square(
         canvas,
         cover,
-        _fill(icon ? ink.soft : ink.art(index + index ~/ 2)),
+        _fill(icon ? ink.soft : ink.art(index + index ~/ columns)),
         (icon ? 10 : 12) * f,
       );
       _line(
@@ -511,7 +521,8 @@ void _homeSection(
   void shelf({bool mosaic = false}) {
     title();
     final side = 141 * f;
-    for (var index = 0; index < 4; index++) {
+    final count = fill ? ((r.width + 12) / (side + 12)).floor() : 4;
+    for (var index = 0; index < count; index++) {
       final cover = Rect.fromLTWH(
         r.left + index * (side + 12),
         top,
@@ -762,10 +773,117 @@ class LibraryViewPreview extends StatelessWidget {
           grid: value,
           ink: _Ink.of(scheme),
           outline: _Outline.of(scheme),
+          window: _windowInkOf(scheme),
         ),
       ),
     );
   }
+}
+
+/// A computer's colours for its window drawings, or null on a phone.
+SettingsWindowInk? _windowInkOf(ColorScheme scheme) =>
+    isDesktopPlatform ? SettingsWindowInk.of(scheme) : null;
+
+/// The Library's Songs page in a computer window, its songs as boxed rows
+/// or, as [grid] nears 1, as a grid of covers.
+void _windowLibraryScreen(Canvas canvas, _Ink ink, double grid) {
+  _line(canvas, const Offset(246, 74), 92, ink.text, width: 30);
+  var x = settingsWindowLeft;
+  for (final (index, width) in const [72.0, 82.0, 76.0, 80.0, 84.0].indexed) {
+    _square(
+      canvas,
+      Rect.fromLTWH(x, 120, width, 40),
+      _fill(index == 0 ? ink.chosen : ink.fill),
+      20,
+    );
+    x += width + 8;
+  }
+  // The count, and the page's tools at its end.
+  _line(canvas, const Offset(248, 200), 62, ink.quiet, width: 12);
+  _square(
+    canvas,
+    const Rect.fromLTWH(settingsWindowRight - 144, 178, 144, 44),
+    _fill(ink.fill),
+    22,
+  );
+  const width = settingsWindowRight - settingsWindowLeft;
+  _fade(canvas, 1 - grid, () {
+    for (var index = 0; index < 7; index++) {
+      final row = Rect.fromLTWH(
+        settingsWindowLeft,
+        240 + index * 70.0,
+        width,
+        68,
+      );
+      final upper = Radius.circular(index == 0 ? 20 : 4);
+      canvas.drawRRect(
+        RRect.fromRectAndCorners(
+          row,
+          topLeft: upper,
+          topRight: upper,
+          bottomLeft: const Radius.circular(4),
+          bottomRight: const Radius.circular(4),
+        ),
+        _fill(ink.fill),
+      );
+      _square(
+        canvas,
+        Rect.fromLTWH(row.left + 12, row.top + 8, 52, 52),
+        _fill(ink.art(index)),
+        12,
+      );
+      _line(
+        canvas,
+        Offset(row.left + 86, row.top + 25),
+        220,
+        ink.text,
+        width: 13,
+      );
+      _line(
+        canvas,
+        Offset(row.left + 85, row.top + 45),
+        140,
+        ink.quiet,
+        width: 11,
+      );
+      canvas.drawCircle(
+        Offset(row.right - 36, row.center.dy),
+        24,
+        _fill(ink.soft),
+      );
+    }
+  });
+  _fade(canvas, grid, () {
+    const side = (width - 5 * 14) / 6;
+    for (var index = 0; index < 12; index++) {
+      final cover = Rect.fromLTWH(
+        settingsWindowLeft + (index % 6) * (side + 14),
+        240 + (index ~/ 6) * (side + 56),
+        side,
+        side,
+      );
+      _square(canvas, cover, _fill(ink.art(index + index ~/ 6)), 14);
+      canvas.drawCircle(
+        cover.bottomRight - const Offset(26, 26),
+        20,
+        _fill(ink.text),
+      );
+      _line(
+        canvas,
+        Offset(cover.left + 6, cover.bottom + 18),
+        96,
+        ink.text,
+        width: 12,
+      );
+      _line(
+        canvas,
+        Offset(cover.left + 5, cover.bottom + 36),
+        64,
+        ink.quiet,
+        width: 10,
+      );
+    }
+  });
 }
 
 class _LibraryViewPainter extends CustomPainter {
@@ -773,14 +891,28 @@ class _LibraryViewPainter extends CustomPainter {
     required this.grid,
     required this.ink,
     required this.outline,
+    this.window,
   });
 
   final double grid;
   final _Ink ink;
   final _Outline outline;
 
+  /// A computer shows the view in use in its one window.
+  final SettingsWindowInk? window;
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (window case final window?) {
+      paintSettingsWindow(
+        canvas,
+        settingsWindowIn(size),
+        window,
+        tab: SettingsWindowTab.library,
+        page: (canvas) => _windowLibraryScreen(canvas, ink, grid),
+      );
+      return;
+    }
     const gap = 28.0;
     final left = (size.width - _phoneSize.width * 2 - gap) / 2;
     final top = (size.height - _phoneSize.height) / 2;
@@ -810,7 +942,10 @@ class _LibraryViewPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_LibraryViewPainter old) =>
-      old.grid != grid || old.ink != ink || old.outline != outline;
+      old.grid != grid ||
+      old.ink != ink ||
+      old.outline != outline ||
+      old.window != window;
 }
 
 /// What a [HomePreview] animates: each section's place down Home and how
@@ -879,6 +1014,7 @@ class HomePreview extends StatelessWidget {
           values: values,
           ink: _Ink.of(scheme),
           outline: _Outline.of(scheme),
+          window: _windowInkOf(scheme),
         ),
       ),
     );
@@ -890,17 +1026,70 @@ class _HomePainter extends CustomPainter {
     required this.values,
     required this.ink,
     required this.outline,
+    this.window,
   });
 
   final _HomeValues values;
   final _Ink ink;
   final _Outline outline;
 
+  /// A computer shows Home in its one window, which has room for more.
+  final SettingsWindowInk? window;
+
   /// Where the second phone's page begins, under the status bar.
   static const _resume = 48.0;
 
+  /// Where a window's Home sections begin, under its greeting.
+  static const _windowStart = 108.0;
+
+  void _windowHome(Canvas canvas) {
+    _line(canvas, const Offset(254, 74), 190, ink.text, width: 30);
+    const room = 720 - 16 - _windowStart;
+    final f = values.length <= 0 ? 1.0 : (room / values.length).clamp(0.4, 1.0);
+    canvas.save();
+    canvas.clipRect(Rect.fromLTRB(220, _windowStart - 8, 1280, 720));
+    for (final section in HomeSection.values) {
+      final shown = values.shown[section.index];
+      if (shown <= 0.01) continue;
+      final rect = Rect.fromLTWH(
+        244,
+        _windowStart + values.top[section.index] * f,
+        1012,
+        HomePreview._height(section) * f,
+      );
+      canvas.save();
+      // A section leaving folds up as it fades.
+      canvas.clipRect(
+        Rect.fromLTWH(
+          220,
+          rect.top,
+          1060,
+          (rect.height + HomePreview._gap * f) * shown,
+        ),
+      );
+      _fade(
+        canvas,
+        shown,
+        () =>
+            _homeSection(canvas, section, rect, f, ink, columns: 3, fill: true),
+      );
+      canvas.restore();
+    }
+    canvas.restore();
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (window case final window?) {
+      paintSettingsWindow(
+        canvas,
+        settingsWindowIn(size),
+        window,
+        tab: SettingsWindowTab.home,
+        page: _windowHome,
+      );
+      return;
+    }
     const gap = 28.0;
     final left = (size.width - _phoneSize.width * 2 - gap) / 2;
     final top = (size.height - _phoneSize.height) / 2;
@@ -971,7 +1160,8 @@ class _HomePainter extends CustomPainter {
       !listEquals(old.values.shown, values.shown) ||
       old.values.length != values.length ||
       old.ink != ink ||
-      old.outline != outline;
+      old.outline != outline ||
+      old.window != window;
 }
 
 /// What a [StartupTabPreview] animates: how much each destination is in the
@@ -1213,6 +1403,7 @@ class BlurPreview extends StatelessWidget {
           frost: value.clamp(0.0, 1.0),
           ink: _Ink.of(scheme),
           outline: _Outline.of(scheme),
+          window: _windowInkOf(scheme),
         ),
       ),
     );
@@ -1224,14 +1415,121 @@ class _FrostPainter extends CustomPainter {
     required this.frost,
     required this.ink,
     required this.outline,
+    this.window,
   });
 
   final double frost;
   final _Ink ink;
   final _Outline outline;
 
+  /// A computer frosts the top bar of a page, so its drawing is the top of
+  /// a window instead of the foot of a phone.
+  final SettingsWindowInk? window;
+
+  /// The top of a window up close: covers passing under a page's top bar,
+  /// which frosts them or stands solid over a page that fades into it.
+  void _paintWindowTop(Canvas canvas, Size size, SettingsWindowInk window) {
+    final box = RRect.fromRectAndRadius(
+      Rect.fromCenter(
+        center: size.center(Offset.zero),
+        width: _closeUpSize.width,
+        height: _closeUpSize.height,
+      ),
+      const Radius.circular(16),
+    );
+    // Half size, from the navigation's edge across the page.
+    const scale = 0.5;
+    canvas.save();
+    canvas.clipRRect(box);
+    paintSettingsWindow(
+      canvas,
+      Rect.fromLTWH(
+        box.left - 160 * scale,
+        box.top,
+        settingsWindowSize.width * scale,
+        settingsWindowSize.height * scale,
+      ),
+      window,
+      page: (canvas) {
+        void covers() {
+          for (var index = 0; index < 8; index++) {
+            final cover = Rect.fromLTWH(
+              settingsWindowLeft + (index % 4) * 164.0,
+              -70 + (index ~/ 4) * 214.0,
+              150,
+              150,
+            );
+            _square(canvas, cover, _fill(ink.art(index)), 14);
+            _line(
+              canvas,
+              Offset(cover.left + 6, cover.bottom + 18),
+              80,
+              ink.text,
+              width: 12,
+            );
+          }
+        }
+
+        const bar = Rect.fromLTRB(220, 0, 1280, 64);
+        covers();
+        // Without the frost the page turns solid under the bar and fades
+        // into it just below.
+        canvas.drawRect(bar, _fill(ink.page, 1 - frost));
+        canvas.drawRect(
+          Rect.fromLTRB(bar.left, bar.bottom, bar.right, bar.bottom + 24),
+          Paint()
+            ..shader =
+                LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [
+                    ink.page.withValues(alpha: 1 - frost),
+                    ink.page.withValues(alpha: 0),
+                  ],
+                ).createShader(
+                  Rect.fromLTRB(
+                    bar.left,
+                    bar.bottom,
+                    bar.right,
+                    bar.bottom + 24,
+                  ),
+                ),
+        );
+        final sigma = 24 * frost;
+        if (sigma > 0.1) {
+          canvas.save();
+          canvas.clipRect(bar);
+          canvas.saveLayer(
+            bar.inflate(sigma * 3),
+            Paint()
+              ..imageFilter = ImageFilter.blur(sigmaX: sigma, sigmaY: sigma),
+          );
+          covers();
+          canvas.restore();
+          canvas.drawRect(bar, _fill(ink.page, 0.3 * frost));
+          canvas.restore();
+        }
+        // The back button and the page's title in the bar.
+        canvas.drawCircle(const Offset(256, 32), 20, _fill(ink.fill));
+        _line(canvas, const Offset(296, 32), 120, ink.text, width: 16);
+      },
+    );
+    canvas.restore();
+    canvas.drawRRect(
+      box.deflate(0.75),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.5
+        ..color = outline.frame,
+    );
+  }
+
   @override
   void paint(Canvas canvas, Size size) {
+    if (window case final window?) {
+      _paintWindowTop(canvas, size, window);
+      return;
+    }
     _phone(
       canvas,
       Rect.fromCenter(
@@ -1299,5 +1597,8 @@ class _FrostPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_FrostPainter old) =>
-      old.frost != frost || old.ink != ink || old.outline != outline;
+      old.frost != frost ||
+      old.ink != ink ||
+      old.outline != outline ||
+      old.window != window;
 }

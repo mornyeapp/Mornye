@@ -21,6 +21,7 @@ import 'package:mornye/providers/system_volume_provider.dart';
 import 'package:mornye/screens/main_shell.dart';
 import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
@@ -41,7 +42,11 @@ Future<void> _settle(WidgetTester tester) async {
 
 /// The computer app at [size], with the title bar over its content, on
 /// Settings.
-Future<void> _pumpSettings(WidgetTester tester, Size size) async {
+Future<void> _pumpSettings(
+  WidgetTester tester,
+  Size size, {
+  ThemeData? theme,
+}) async {
   debugDesktopPlatformOverride = true;
   debugDesktopTitleBarInContentOverride = true;
   tester.view.physicalSize = size;
@@ -80,7 +85,7 @@ Future<void> _pumpSettings(WidgetTester tester, Size size) async {
         desktopSidebarProfileProvider.overrideWithValue(null),
       ],
       child: MaterialApp.router(
-        theme: AppTheme.dark(),
+        theme: theme ?? AppTheme.dark(),
         locale: const Locale('en'),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
@@ -153,6 +158,32 @@ void main() {
     );
 
     await tester.tap(back);
+    await _settle(tester);
+    expect(_back, findsNothing);
+    expect(find.text(_l10n.settingsAppearance).hitTestable(), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Mornye category in one pane keeps the sidebar and the '
+      'player bar', (tester) async {
+    await _pumpSettings(
+      tester,
+      const Size(800, 600),
+      theme: MornyeTheme.build(Brightness.dark),
+    );
+    await _openAppearance(tester);
+
+    expect(find.byType(DesktopPlayerBar).hitTestable(), findsOneWidget);
+    expect(
+      find
+          .descendant(
+            of: find.byType(DesktopSidebar),
+            matching: find.text(_l10n.navHome),
+          )
+          .hitTestable(),
+      findsOneWidget,
+    );
+    await tester.tap(_back.hitTestable());
     await _settle(tester);
     expect(_back, findsNothing);
     expect(find.text(_l10n.settingsAppearance).hitTestable(), findsOneWidget);
