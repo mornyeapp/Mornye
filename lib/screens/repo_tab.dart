@@ -154,6 +154,8 @@ class _RepoTabState extends ConsumerState<RepoTab> {
     // A Mornye computer lists the store under category headings, with Home's
     // edges and the search field in the toolbar.
     final mornyeDesktop = context.isMornye && isDesktopPlatform;
+    // Every computer keeps the search short, in the toolbar.
+    final toolbarSearch = isDesktopPlatform && hasRegistryUrl;
     // Controls share the centered column of the extension list on tablets.
     // Desktop fills the pane with a grid instead, with the same edges as the
     // other tabs.
@@ -222,7 +224,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
               actions: [
                 if (!onTitleLine) ?repositories,
                 // Ready to type in, as Library's toolbar field.
-                if (mornyeDesktop && hasRegistryUrl)
+                if (toolbarSearch)
                   SizedBox(
                     width: 220,
                     child: AppSearchField(
@@ -252,7 +254,7 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                 ),
               )
             else ...[
-              if (!mornyeDesktop)
+              if (!toolbarSearch)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
