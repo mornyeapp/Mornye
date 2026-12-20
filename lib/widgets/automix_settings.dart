@@ -9,6 +9,7 @@ import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
 
 class AutoMixSettings extends ConsumerStatefulWidget {
@@ -135,28 +136,30 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
           context,
           const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (context.isMornye)
-              Text('$label: $valueLabel')
-            else
-              SliderValueHeader(
-                title: label,
-                value: valueLabel,
-                enabled: enabled,
+        child: SliderHoldScope(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (context.isMornye)
+                Text('$label: $valueLabel')
+              else
+                SliderValueHeader(
+                  title: label,
+                  value: valueLabel,
+                  enabled: enabled,
+                ),
+              AppSlider(
+                value: value.clamp(min, max),
+                min: min,
+                max: max,
+                divisions: divisions,
+                label: valueLabel,
+                semanticLabel: '$label: $valueLabel',
+                onChanged: enabled ? draft : null,
+                onChangeEnd: enabled ? save : null,
               ),
-            AppSlider(
-              value: value.clamp(min, max),
-              min: min,
-              max: max,
-              divisions: divisions,
-              label: valueLabel,
-              semanticLabel: '$label: $valueLabel',
-              onChanged: enabled ? draft : null,
-              onChangeEnd: enabled ? save : null,
-            ),
-          ],
+            ],
+          ),
         ),
       );
     }

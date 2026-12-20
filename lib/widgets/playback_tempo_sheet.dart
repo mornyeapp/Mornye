@@ -19,6 +19,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_timeline_pill.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
 
 /// The quick speed choices under the speed slider.
@@ -514,32 +515,35 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
           children: [
             Padding(
               padding: rowPadding,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  SliderValueHeader(
-                    title: speedTitle,
-                    value: speedLabel,
-                    enabled: speedEnabled,
-                  ),
-                  AppSlider(
-                    key: const ValueKey('playback-speed-slider'),
-                    value: speed,
-                    min: minPlaybackSpeed,
-                    max: maxPlaybackSpeed,
-                    divisions: _speedDivisions,
-                    label: speedLabel,
-                    semanticLabel: l10n.playbackTempoSpeed,
-                    semanticFormatterCallback: (value) =>
-                        playbackSpeedLabel(l10n, _snapSpeed(value)),
-                    onChanged: speedEnabled ? previewSpeed : null,
-                    onChangeEnd: speedEnabled
-                        ? (value) => saveSpeed(_snapSpeed(value))
-                        : null,
-                  ),
-                  SizedBox(height: tokens.gapSm),
-                  quickChoices,
-                ],
+              child: SliderHoldScope(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    SliderValueHeader(
+                      title: speedTitle,
+                      value: speedLabel,
+                      enabled: speedEnabled,
+                    ),
+                    AppSlider(
+                      key: const ValueKey('playback-speed-slider'),
+                      value: speed,
+                      min: minPlaybackSpeed,
+                      max: maxPlaybackSpeed,
+                      divisions: _speedDivisions,
+                      detent: 1,
+                      label: speedLabel,
+                      semanticLabel: l10n.playbackTempoSpeed,
+                      semanticFormatterCallback: (value) =>
+                          playbackSpeedLabel(l10n, _snapSpeed(value)),
+                      onChanged: speedEnabled ? previewSpeed : null,
+                      onChangeEnd: speedEnabled
+                          ? (value) => saveSpeed(_snapSpeed(value))
+                          : null,
+                    ),
+                    SizedBox(height: tokens.gapSm),
+                    quickChoices,
+                  ],
+                ),
               ),
             ),
           ],
@@ -559,29 +563,31 @@ class _PlaybackTempoControlsState extends ConsumerState<PlaybackTempoControls> {
               ),
               Padding(
                 padding: rowPadding,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    SliderValueHeader(
-                      title: l10n.playbackTempoPitch,
-                      value: pitchLabel,
-                      enabled: pitchEnabled,
-                    ),
-                    AppSlider(
-                      key: const ValueKey('playback-pitch-slider'),
-                      value: pitch,
-                      min: -maxPlaybackPitch,
-                      max: maxPlaybackPitch,
-                      divisions: _pitchDivisions,
-                      centered: true,
-                      label: pitchLabel,
-                      semanticLabel: l10n.playbackTempoPitch,
-                      semanticFormatterCallback: (value) =>
-                          playbackPitchLabel(l10n, _snapPitch(value)),
-                      onChanged: pitchEnabled ? previewPitch : null,
-                      onChangeEnd: pitchEnabled ? savePitch : null,
-                    ),
-                  ],
+                child: SliderHoldScope(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      SliderValueHeader(
+                        title: l10n.playbackTempoPitch,
+                        value: pitchLabel,
+                        enabled: pitchEnabled,
+                      ),
+                      AppSlider(
+                        key: const ValueKey('playback-pitch-slider'),
+                        value: pitch,
+                        min: -maxPlaybackPitch,
+                        max: maxPlaybackPitch,
+                        divisions: _pitchDivisions,
+                        centered: true,
+                        label: pitchLabel,
+                        semanticLabel: l10n.playbackTempoPitch,
+                        semanticFormatterCallback: (value) =>
+                            playbackPitchLabel(l10n, _snapPitch(value)),
+                        onChanged: pitchEnabled ? previewPitch : null,
+                        onChangeEnd: pitchEnabled ? savePitch : null,
+                      ),
+                    ],
+                  ),
                 ),
               ),
             ],

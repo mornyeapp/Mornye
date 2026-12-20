@@ -651,7 +651,7 @@ class _FilterSlider extends StatelessWidget {
         ),
       );
     }
-    return Column(
+    final row = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SliderValueHeader(
@@ -685,6 +685,7 @@ class _FilterSlider extends StatelessWidget {
           ),
       ],
     );
+    return SliderHoldScope(child: row);
   }
 }
 
