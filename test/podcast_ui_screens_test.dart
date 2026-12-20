@@ -1,4 +1,5 @@
 import 'package:audio_service/audio_service.dart';
+import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
@@ -21,7 +22,7 @@ import 'package:mornye/widgets/desktop/desktop_row_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
-    show PodcastEpisodeGridCell;
+    show PodcastEpisodeGridCell, PodcastEpisodeRow;
 import 'package:mornye/widgets/podcasts/podcasts_view.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -210,6 +211,10 @@ class _World {
     podcastEpisodePlayerProvider.overrideWith((ref) => player = _Player(ref)),
   ];
 }
+
+/// A phone wide enough for Play and Follow side by side in the test font,
+/// whose labels are wider than any real font's.
+const _showPhone = Size(480, 844);
 
 Future<void> _pump(
   WidgetTester tester,
@@ -434,7 +439,13 @@ void main() {
             ],
           },
         );
-        await _pump(tester, world, mornye: mornye, home: _showPage(1));
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: _showPage(1),
+          size: _showPhone,
+        );
 
         expect(find.text('Show 1'), findsWidgets);
         expect(find.text('Host 1'), findsOneWidget);
@@ -479,7 +490,13 @@ void main() {
             episodes: [_episode(show, 2), _episode(show, 1)],
           ),
         );
-        await _pump(tester, world, mornye: mornye, home: _showPage(5));
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: _showPage(5),
+          size: _showPhone,
+        );
 
         expect(find.text('Follow'), findsOneWidget);
         expect(find.text('Episode 2'), findsOneWidget);
@@ -548,7 +565,13 @@ void main() {
           },
           preview: PodcastFeed(show: show, episodes: [_episode(show, 1)]),
         );
-        await _pump(tester, world, mornye: mornye, home: _showPage(1));
+        await _pump(
+          tester,
+          world,
+          mornye: mornye,
+          home: _showPage(1),
+          size: _showPhone,
+        );
 
         await tester.tap(find.text('Following'));
         await tester.pumpAndSettle();
@@ -596,6 +619,7 @@ void main() {
             home: const PodcastShowScreen(
               feedUrl: 'https://example.org/episode/1',
             ),
+            size: _showPhone,
           );
           for (final followed in [false, true]) {
             if (followed) {
@@ -639,6 +663,7 @@ void main() {
           world,
           mornye: mornye,
           home: const PodcastShowScreen(feedUrl: 'https://example.org/show'),
+          size: _showPhone,
         );
         expect(find.text('Following'), findsOneWidget);
         expect(find.text('Episode 1'), findsOneWidget);
@@ -748,5 +773,141 @@ void main() {
       expect(queue.length, 4);
       expect(index, 2);
     });
+  });
+
+  group('Material wide', () {
+    _World world() {
+      final show = _show(1);
+      return _World(
+        state: PodcastsState(
+          isLoaded: true,
+          shows: [PodcastShowSummary(show: show, episodes: 8)],
+        ),
+        inProgress: [
+          for (var n = 11; n <= 15; n++)
+            _view(show, n, position: const Duration(minutes: 10)),
+        ],
+        latest: [for (var n = 8; n >= 1; n--) _view(show, n, isNew: n > 6)],
+      );
+    }
+
+    Finder row(String title) => find
+        .ancestor(
+          of: find.text(title),
+          matching: find.byType(PodcastEpisodeRow),
+        )
+        .first;
+
+    testWidgets('a tablet sets the episode runs in two columns, each list '
+        'filling them evenly', (tester) async {
+      await _pump(
+        tester,
+        world(),
+        mornye: false,
+        home: _mainView(),
+        size: const Size(1000, 1400),
+      );
+      // Four of the five started episodes, six of the eight new ones.
+      expect(find.text('Episode 15'), findsNothing);
+      expect(find.text('Episode 14'), findsOneWidget);
+      expect(find.text('Episode 2'), findsNothing);
+      expect(find.text('Episode 3'), findsOneWidget);
+      // Down the first column, then the second.
+      final first = tester.getRect(row('Episode 8'));
+      final second = tester.getRect(row('Episode 7'));
+      final fourth = tester.getRect(row('Episode 5'));
+      expect(second.left, first.left);
+      expect(second.top, greaterThan(first.top));
+      expect(fourth.top, first.top);
+      expect(fourth.left, greaterThan(first.center.dx));
+      // The phone's covers, show tiles and search row.
+      final cover = tester.getSize(
+        find.descendant(
+          of: row('Episode 8'),
+          matching: find.byType(PodcastArtwork),
+        ),
+      );
+      expect(cover, const Size.square(52));
+      expect(
+        tester.getSize(find.byType(AppSearchField)).width,
+        lessThanOrEqualTo(600),
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a phone keeps one column and its counts', (tester) async {
+      await _pump(tester, world(), mornye: false, home: _mainView());
+      expect(find.text('Episode 13'), findsOneWidget);
+      expect(find.text('Episode 14'), findsNothing);
+      await tester.scrollUntilVisible(
+        find.text('Episode 4'),
+        300,
+        scrollable: find.byType(Scrollable).first,
+      );
+      expect(find.text('Episode 3'), findsNothing);
+      final first = tester.getRect(row('Episode 8'));
+      final next = tester.getRect(row('Episode 7'));
+      expect(next.left, first.left);
+      expect(next.top, greaterThan(first.top));
+    });
+
+    testWidgets('a computer shows Play over an episode cover under the '
+        'pointer', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final podcasts = world();
+      await _pump(
+        tester,
+        podcasts,
+        mornye: false,
+        home: _mainView(),
+        size: const Size(1200, 1400),
+      );
+      final cover = find.descendant(
+        of: row('Episode 7'),
+        matching: find.byType(PodcastArtwork),
+      );
+      final mouse = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      addTearDown(mouse.removePointer);
+      await mouse.addPointer(location: Offset.zero);
+      await mouse.moveTo(tester.getCenter(cover));
+      await tester.pumpAndSettle();
+      final play = find.descendant(
+        of: row('Episode 7'),
+        matching: findByTooltip('Play'),
+      );
+      expect(play, findsOneWidget);
+      await tester.tap(play);
+      await tester.pump();
+      final (queue, index) = podcasts.player!.plays.single;
+      expect(queue.length, 6);
+      expect(index, 1);
+    });
+  });
+
+  testWidgets('a phone too narrow for both labels sets Follow as a round '
+      'button', (tester) async {
+    final show = _show(5, followed: false);
+    final world = _World(
+      preview: PodcastFeed(show: show, episodes: [_episode(show, 1)]),
+    );
+    // The test font's labels are wide, so a 390 phone keeps both whole only
+    // when there is room; 300 is a small phone at a large Interface size.
+    await _pump(
+      tester,
+      world,
+      mornye: false,
+      home: _showPage(5),
+      size: const Size(300, 844),
+    );
+    expect(find.text('Play'), findsOneWidget);
+    expect(find.text('Follow'), findsNothing);
+    final follow = findByTooltip('Follow');
+    expect(follow, findsOneWidget);
+    await tester.tap(follow);
+    await tester.pumpAndSettle();
+    expect(world.podcasts.followed, [show.feedUrl]);
+    expect(findByTooltip('Following'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

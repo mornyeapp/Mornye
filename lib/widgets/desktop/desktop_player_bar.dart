@@ -45,6 +45,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_volume_scroll.dart';
 import 'package:mornye/widgets/connected_icon_buttons.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -483,12 +484,16 @@ class _TrackSummary extends StatelessWidget {
     );
     if (item == null) return content;
     final press = desktopRowInk(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: _toggleNowPlaying,
-      splashFactory: press.splashFactory,
-      highlightColor: press.highlightColor,
-      child: Padding(padding: const EdgeInsets.all(4), child: content),
+    return PhonePressable(
+      pressedGive: ExpressivePressable.defaultPressedGive,
+      builder: (context, onPress) => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _toggleNowPlaying,
+        onHighlightChanged: onPress,
+        splashFactory: press.splashFactory,
+        highlightColor: press.highlightColor,
+        child: Padding(padding: const EdgeInsets.all(4), child: content),
+      ),
     );
   }
 }

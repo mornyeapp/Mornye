@@ -400,8 +400,8 @@ class _AudiobookNetworkFolderScreenState
       ),
       if (folders == null)
         const SliverToBoxAdapter(child: _RowsSkeleton())
-      else if (_failed && materialPhoneLayout(context))
-        // A phone says why, such as a refused sign-in, with one Retry.
+      else if (_failed && materialRefreshedLayout(context))
+        // The refreshed look says why, such as a refused sign-in, with Retry.
         SliverToBoxAdapter(
           child: EmptyState(
             icon: Icons.cloud_off_outlined,
@@ -434,7 +434,7 @@ class _AudiobookNetworkFolderScreenState
             ),
           ),
         )
-      else if (folders.isEmpty && materialPhoneLayout(context))
+      else if (folders.isEmpty && materialRefreshedLayout(context))
         SliverToBoxAdapter(
           child: EmptyState(
             icon: Icons.folder_open_outlined,

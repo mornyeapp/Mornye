@@ -19,6 +19,8 @@ import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_episode_row.dart';
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
+import 'package:mornye/widgets/radio/radio_common.dart'
+    show MediaRowColumns, radioStationSkeletonSliver;
 import 'package:mornye/widgets/track_card.dart';
 
 /// The newest episodes across followed shows.
@@ -38,9 +40,7 @@ class PodcastLatestScreen extends ConsumerWidget {
             AppSliverHeader.page(title: context.l10n.podcastNewEpisodes),
             AppRefreshIndicator.sliver(),
             if (views == null)
-              const SliverToBoxAdapter(
-                child: TrackListSkeleton(itemCount: 8, underHeader: false),
-              )
+              podcastListSkeletonSliver(context, count: 8)
             else if (views.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -51,7 +51,11 @@ class PodcastLatestScreen extends ConsumerWidget {
                 ),
               )
             else
-              PodcastEpisodeSliver(views: views, showShowTitle: true),
+              PodcastEpisodeSliver(
+                views: views,
+                showShowTitle: true,
+                across: true,
+              ),
             const NavBarSliverSpacer(),
           ],
         ),
@@ -60,46 +64,76 @@ class PodcastLatestScreen extends ConsumerWidget {
   }
 }
 
-/// A lazy connected run of episode rows, the run itself as the queue.
+/// A lazy connected run of episode rows, the run itself as the queue. A
+/// refreshed wide pane sets it in two columns, read [across] in a long list.
 class PodcastEpisodeSliver extends StatelessWidget {
   const PodcastEpisodeSliver({
     super.key,
     required this.views,
     this.showShowTitle = false,
+    this.across = false,
   });
 
   final List<PodcastEpisodeView> views;
   final bool showShowTitle;
+  final bool across;
 
   @override
-  Widget build(BuildContext context) => SliverPadding(
-    padding: _podcastListPadding(context),
+  Widget build(BuildContext context) => _podcastRows(
+    context,
+    count: views.length,
+    across: across,
+    itemKey: (index) => ValueKey(views[index].id),
+    itemBuilder: (context, index) => PodcastEpisodeRow(
+      view: views[index],
+      queue: views,
+      index: index,
+      showShowTitle: showShowTitle,
+    ),
+  );
+}
+
+/// A connected run of podcast rows. A Mornye computer keeps the Downloads
+/// page's gutter; elsewhere the Radio tab's columns.
+Widget _podcastRows(
+  BuildContext context, {
+  required int count,
+  required bool across,
+  required Key Function(int index) itemKey,
+  required IndexedWidgetBuilder itemBuilder,
+}) {
+  if (!(context.isMornye && isDesktopPlatform)) {
+    return MediaRowColumns(
+      inset: wideListInset(context),
+      count: count,
+      across: across,
+      itemKey: itemKey,
+      itemBuilder: itemBuilder,
+    );
+  }
+  final inset = desktopMediaListInset(context, detail: false);
+  return SliverPadding(
+    padding: EdgeInsetsDirectional.only(start: inset, end: inset - 8),
     sliver: SliverList.builder(
-      itemCount: views.length,
+      itemCount: count,
       itemBuilder: (context, index) => TrackCardSegment.at(
-        key: ValueKey(views[index].id),
+        key: itemKey(index),
         index: index,
-        count: views.length,
-        child: PodcastEpisodeRow(
-          view: views[index],
-          queue: views,
-          index: index,
-          showShowTitle: showShowTitle,
-        ),
+        count: count,
+        child: itemBuilder(context, index),
       ),
     ),
   );
 }
 
-/// A list's side padding: the wide column, and on a Mornye computer the
-/// Downloads page's gutter as well.
-EdgeInsetsGeometry _podcastListPadding(BuildContext context) =>
-    context.isMornye && isDesktopPlatform
-    ? EdgeInsetsDirectional.only(
-        start: desktopMediaListInset(context, detail: false),
-        end: desktopMediaListInset(context, detail: false) - 8,
-      )
-    : EdgeInsets.symmetric(horizontal: wideListInset(context));
+/// A podcast list's rows while they load: the boxed rows of the Radio tab
+/// on a refreshed wide pane, the song list's elsewhere.
+Widget podcastListSkeletonSliver(BuildContext context, {required int count}) =>
+    materialWideLayout(context)
+    ? radioStationSkeletonSliver(context, count: count, across: true)
+    : SliverToBoxAdapter(
+        child: TrackListSkeleton(itemCount: count, underHeader: false),
+      );
 
 /// A lazy connected run of shows found by a search or the chart. A
 /// [ranked] chart numbers its rows on a Mornye computer.
@@ -114,20 +148,13 @@ class PodcastShowSliver extends StatelessWidget {
   final bool ranked;
 
   @override
-  Widget build(BuildContext context) => SliverPadding(
-    padding: _podcastListPadding(context),
-    sliver: SliverList.builder(
-      itemCount: results.length,
-      itemBuilder: (context, index) => TrackCardSegment.at(
-        key: ValueKey(results[index].feedUrl),
-        index: index,
-        count: results.length,
-        child: PodcastShowRow(
-          result: results[index],
-          rank: ranked ? index + 1 : null,
-        ),
-      ),
-    ),
+  Widget build(BuildContext context) => _podcastRows(
+    context,
+    count: results.length,
+    across: true,
+    itemKey: (index) => ValueKey(results[index].feedUrl),
+    itemBuilder: (context, index) =>
+        PodcastShowRow(result: results[index], rank: ranked ? index + 1 : null),
   );
 }
 
@@ -155,9 +182,11 @@ class PodcastDirectoryErrorState extends StatelessWidget {
             onPressed: onRetry,
           ),
         )
-      : inSection && materialPhoneLayout(context)
+      : inSection && materialRefreshedLayout(context)
       ? Padding(
-          padding: EdgeInsets.symmetric(horizontal: context.tokens.gapLg),
+          padding: EdgeInsets.symmetric(
+            horizontal: context.tokens.gapLg + wideListInset(context),
+          ),
           child: ErrorCard(
             error: podcastDirectoryErrorText(context, error),
             title: context.l10n.podcastDirectoryErrorTitle,
@@ -167,8 +196,8 @@ class PodcastDirectoryErrorState extends StatelessWidget {
             onRetry: onRetry,
           ),
         )
-      // A phone names what failed and puts the reason under it.
-      : materialPhoneLayout(context)
+      // The refreshed look names what failed and puts the reason under it.
+      : materialRefreshedLayout(context)
       ? EmptyState(
           icon: Icons.cloud_off_outlined,
           title: context.l10n.podcastDirectoryErrorTitle,
@@ -278,9 +307,7 @@ class PodcastChartScreen extends ConsumerWidget {
               ),
             )
           else
-            const SliverToBoxAdapter(
-              child: TrackListSkeleton(itemCount: 10, underHeader: false),
-            ),
+            podcastListSkeletonSliver(context, count: 10),
           const NavBarSliverSpacer(),
         ],
       ),

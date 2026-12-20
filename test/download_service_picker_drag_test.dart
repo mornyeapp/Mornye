@@ -322,6 +322,14 @@ void main() {
       expect(tester.widget<AppChoiceChip>(chips.first).recommended, isTrue);
       expect(tester.widget<AppChoiceChip>(chips.last).recommended, isFalse);
       expect(find.textContaining('(Recommended)'), findsNothing);
+      // One group holds the services, so the chosen fill travels between.
+      expect(
+        find.descendant(
+          of: find.byType(AppChoiceChipGroup),
+          matching: find.byType(AppChoiceChip),
+        ),
+        findsNWidgets(2),
+      );
       // Quality rows act at once, so none ends in a page arrow.
       expect(
         find.byWidgetPredicate((w) => _isMark(w, Icons.chevron_right)),

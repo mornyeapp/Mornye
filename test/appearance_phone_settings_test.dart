@@ -10,7 +10,9 @@ import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/appearance_settings_page.dart';
 import 'package:mornye/theme/dynamic_color_wrapper.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
+import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_appearance.dart';
@@ -302,13 +304,51 @@ void main() {
     await _show(tester, find.text('Use system font'));
   });
 
-  testWidgets('a Material tablet keeps its page', (tester) async {
+  testWidgets('a Material tablet has the drawings beside their rows', (
+    tester,
+  ) async {
     await _open(tester, size: const Size(800, 1200));
-    expect(_any(SettingsPreviewRow), findsNothing);
-    expect(_any(LibraryViewPreview), findsNothing);
-    expect(_any(HomePreview), findsNothing);
-    expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
-    expect(findAppIcon(Icons.play_circle_fill), findsOneWidget);
-    await _show(tester, find.text('Use system font'));
+    expect(find.byKey(_advancedKey, skipOffstage: false), findsOneWidget);
+    expect(find.text('Use system font'), findsNothing);
+    // The theme card stands at the end of the color rows.
+    final beside = find.byKey(const ValueKey('settings-figure-beside'));
+    expect(beside, findsWidgets);
+    final card = find.ancestor(
+      of: findAppIcon(Icons.play_circle_fill),
+      matching: beside,
+    );
+    expect(card, findsOneWidget);
+    expect(
+      tester.getTopLeft(card).dx,
+      greaterThan(tester.getTopRight(find.text('Dynamic Color')).dx),
+    );
+    await _show(tester, find.byKey(const ValueKey('hide-status-bar')));
+    // A drawing over a single row stands beside it too.
+    expect(
+      find.ancestor(
+        of: find.byType(LibraryViewPreview, skipOffstage: false),
+        matching: find.byKey(
+          const ValueKey('settings-figure-beside'),
+          skipOffstage: false,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material computer has its window mode, not a status bar', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _open(tester, size: const Size(1280, 800));
+    await _show(tester, find.byType(DesktopWindowModeSetting));
+    expect(
+      find.byKey(const ValueKey('hide-status-bar'), skipOffstage: false),
+      findsNothing,
+    );
+    expect(find.byKey(_advancedKey, skipOffstage: false), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 }

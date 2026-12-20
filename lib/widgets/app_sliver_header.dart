@@ -396,7 +396,11 @@ class AppSliverHeader extends StatelessWidget {
         !_showLeading &&
         (actions?.isEmpty ?? true);
     late final lineHeight = _titleLineHeight(context, title, wideTitleStyle);
-    final expandedHeight = isShortWindow(screenSize)
+    // A Material computer's pane is shorter than its window: its roots keep
+    // the large title as its pushed pages do, at any Interface size.
+    final shortWindow =
+        isShortWindow(screenSize) && (context.isMornye || !isDesktopPlatform);
+    final expandedHeight = shortWindow
         ? kToolbarHeight
         : titleLed
         ? math.max(kToolbarHeight, _tabRootTopGap + lineHeight + tokens.gapLg)
@@ -424,8 +428,7 @@ class AppSliverHeader extends StatelessWidget {
     // That title is part of its page: it keeps its size and leaves with the
     // page, and only the status bar's band stays.
     final scrollsAway =
-        (titleLed || desktopRoot) &&
-        (toolbar != null || !isShortWindow(screenSize));
+        (titleLed || desktopRoot) && (toolbar != null || !shortWindow);
     final edgeInset = detailHeaderEdgeInset(context);
     // A Mornye phone's page controls float on glass with plain glyphs, as
     // the system's toolbar buttons do.
@@ -588,7 +591,7 @@ class AppSliverHeader extends StatelessWidget {
     // A refreshed Material page passes under its bar, which frosts it, on a
     // phone, a tablet or a computer alike.
     final refreshed = materialRefreshedLayout(context);
-    if (refreshed && !isShortWindow(screenSize)) {
+    if (refreshed && !shortWindow) {
       return _latchHeader(
         context,
         maxHeight: maxHeight,
@@ -798,15 +801,22 @@ class AppSliverHeader extends StatelessWidget {
     final trailingWidth = titleTrailingWidth ?? _titleTrailingExtent;
     // A shrunk long line keeps the same line height.
     final lineHeight = _titleLineHeight(context, title, titleStyle);
+    // At rest the large line paints whole below the row, also where a short
+    // landscape, computer or scaled header would tuck it under.
+    final expandedHeight = math.max(
+      maxHeight,
+      kToolbarHeight + tokens.gapLg + lineHeight,
+    );
     // Scrolled this far, the large line's middle is under the row.
-    final latchAt = maxHeight - kToolbarHeight - tokens.gapLg - lineHeight / 2;
+    final latchAt =
+        expandedHeight - kToolbarHeight - tokens.gapLg - lineHeight / 2;
     return SliverLayoutInfoBuilder<bool>(
       select: (constraints) =>
           constraints.scrollOffset > 0 && constraints.scrollOffset >= latchAt,
       builder: (context, latched) => MarkTitleLatch(
         latched: latched,
         builder: (context, progress) => SliverAppBar(
-          expandedHeight: maxHeight,
+          expandedHeight: expandedHeight,
           collapsedHeight: kToolbarHeight,
           pinned: true,
           backgroundColor: Colors.transparent,

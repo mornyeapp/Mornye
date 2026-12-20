@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -74,11 +75,10 @@ void main() {
     bool mornye = false,
     Brightness brightness = Brightness.dark,
     MediaItem item = _item,
+    Size phone = const Size(400, 860),
     Future<void> Function(PlayerMetadataController metadata)? beforeBuild,
   }) async {
-    tester.view.physicalSize = desktop
-        ? const Size(1280, 900)
-        : const Size(400, 860);
+    tester.view.physicalSize = desktop ? const Size(1280, 900) : phone;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     debugDesktopPlatformOverride = desktop;
@@ -364,6 +364,69 @@ void main() {
     expect(saved, ['[00:02.00]Two']);
     expect(tester.takeException(), isNull);
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('a chosen line takes its fill (Mornye: $mornye)', (
+      tester,
+    ) async {
+      await open(tester, 'First line\nSecond line', mornye: mornye);
+      final chips = find.text('--:--');
+      Color fill(int index) => tester
+          .widget<Material>(
+            find
+                .ancestor(
+                  of: chips.at(index),
+                  matching: find.byWidgetPredicate(
+                    (widget) =>
+                        widget is Material &&
+                        widget.shape is RoundedRectangleBorder,
+                  ),
+                )
+                .first,
+          )
+          .color!;
+      final scheme = Theme.of(tester.element(chips.first)).colorScheme;
+      await tester.tap(chips.at(1));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      await tester.pump(const Duration(milliseconds: 40));
+      // Material eases the fill to the chosen line; Mornye swaps it.
+      if (mornye) {
+        expect(fill(1), scheme.secondaryContainer);
+      } else {
+        expect(fill(1), isNot(scheme.secondaryContainer));
+        expect(fill(1), isNot(scheme.surfaceContainerHighest));
+      }
+      await tester.pumpAndSettle();
+      expect(fill(1), scheme.secondaryContainer);
+      expect(fill(0), isNot(scheme.secondaryContainer));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final width in [400.0, 277.0]) {
+    testWidgets('Set time keeps its label $width dp wide', (tester) async {
+      await open(tester, 'First line', phone: Size(width, 640));
+      final setTime = find.byKey(const ValueKey('lyrics-editor-set-time'));
+      final play = findByTooltip('Play');
+      // A narrow window gives Set time a row above the round tools.
+      expect(
+        tester.getCenter(setTime).dy,
+        width < 300
+            ? lessThan(tester.getCenter(play).dy - 24)
+            : closeTo(tester.getCenter(play).dy, 1),
+      );
+      final label = find.descendant(
+        of: setTime,
+        matching: find.text('Set time'),
+      );
+      expect(
+        tester.renderObject<RenderParagraph>(label).didExceedMaxLines,
+        isFalse,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a light Mornye editor draws its seek bar in the panel\'s ink', (
     tester,
