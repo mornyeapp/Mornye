@@ -1336,6 +1336,38 @@ void main() {
         expect(find.byType(LinkDevicesSheet), findsOneWidget);
       });
 
+      final fades = style != 'mornye';
+      testWidgets('the player ${fades ? 'fades' : 'swaps'} the label as the '
+          'desktop takes over and gives back', (tester) async {
+        Widget at({required bool remote}) => host(
+          theme: theme,
+          client: desktop(),
+          onDesktop: remote,
+          remote: remote ? _Remote() : null,
+          child: const LinkPlayingOnLabel(idle: Text('On this phone')),
+        );
+        await tester.pumpWidget(at(remote: false));
+        await tester.pumpWidget(at(remote: true));
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(find.text('Playing on Studio PC'), findsOneWidget);
+        expect(
+          find.text('On this phone'),
+          fades ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('On this phone'), findsNothing);
+
+        await tester.pumpWidget(at(remote: false));
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(find.text('On this phone'), findsOneWidget);
+        expect(
+          find.text('Playing on Studio PC'),
+          fades ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Playing on Studio PC'), findsNothing);
+      });
+
       testWidgets('the player shows a song on its way to the desktop', (
         tester,
       ) async {

@@ -94,6 +94,7 @@ void main() {
       NavigatorObserver? observer,
       MotionArtwork? motion,
       LinkClientApi? link,
+      bool settle = true,
     }) async {
       final controller = _Controller(onDismiss: onDismiss);
       await tester.pumpWidget(
@@ -157,7 +158,9 @@ void main() {
           ),
         ),
       );
-      if (loading) {
+      if (!settle) {
+        await tester.pump();
+      } else if (loading) {
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 300));
       } else {
@@ -165,6 +168,33 @@ void main() {
       }
       return controller;
     }
+
+    final fades = !configuration.mornye;
+    testWidgets(
+      '${configuration.name}: ${fades ? 'fades' : 'swaps'} between the '
+      'artist and where the desktop plays',
+      (tester) async {
+        await pumpPlayer(tester);
+        await pumpPlayer(tester, remote: _RemotePlayback(), settle: false);
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(find.text('Playing on Desktop'), findsOneWidget);
+        expect(find.text('Artist'), fades ? findsOneWidget : findsNothing);
+        await tester.pumpAndSettle();
+        expect(find.text('Artist'), findsNothing);
+
+        await pumpPlayer(tester, settle: false);
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(find.text('Artist'), findsOneWidget);
+        // The line leaving still names the desktop, not an empty line.
+        expect(
+          find.text('Playing on Desktop'),
+          fades ? findsOneWidget : findsNothing,
+        );
+        await tester.pumpAndSettle();
+        expect(find.text('Playing on Desktop'), findsNothing);
+        expect(tester.takeException(), isNull);
+      },
+    );
 
     testWidgets(
       '${configuration.name}: mounted player follows track and metadata changes',
