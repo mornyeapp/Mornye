@@ -796,6 +796,34 @@ void main() {
       final route = routes.last! as NowPlayingRoute;
       expect(route.isCurrent, isTrue);
 
+      // A swipe down turned back and let go short springs open again, under
+      // the finger both ways, its parts back where they rest.
+      final rest = _drawnCover(tester);
+      finger = const Offset(180, 300);
+      final back = await tester.startGesture(finger);
+      await back.moveBy(const Offset(0, 30));
+      finger = finger.translate(0, 30);
+      await tester.pump(const Duration(milliseconds: 16));
+      final from = (finger.dy, tester.getRect(surface).top);
+      for (final dy in [for (var i = 0; i < 8; i++) 12.0, -12.0, -12.0]) {
+        await back.moveBy(Offset(0, dy));
+        finger = finger.translate(0, dy);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(route.morphFrame!.open, lessThan(1));
+        expect(
+          tester.getRect(surface).top - from.$2,
+          moreOrLessEquals(finger.dy - from.$1, epsilon: 1),
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      await back.up();
+      await tester.pumpAndSettle();
+      expect(route.isCurrent, isTrue);
+      expect(route.morphFrame, isNull);
+      final again = _drawnCover(tester);
+      expect(again.topLeft, offsetMoreOrLessEquals(rest.topLeft, epsilon: 0.5));
+      expect(again.width, moreOrLessEquals(rest.width, epsilon: 0.5));
+
       // Down again: the same under the finger, to the cut on the way back.
       finger = const Offset(180, 300);
       final down = await tester.startGesture(finger);
