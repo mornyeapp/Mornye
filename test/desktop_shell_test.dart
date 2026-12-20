@@ -48,6 +48,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
+import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -1308,6 +1309,38 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('a 900 px window at Interface size 1.3 keeps the player bar '
+        'whole', (tester) async {
+      // 692 dp of bar: nothing overflows and More holds what does not fit.
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 900,
+        linkAvailable: true,
+        playing: true,
+        interfaceSize: 1.3,
+      );
+      expect(tester.takeException(), isNull);
+      final window = Offset.zero & const Size(900, 800);
+      final transport = [
+        findByTooltip('Previous track (Ctrl+Left)'),
+        findByTooltip('Pause (Space)'),
+        findByTooltip('Next track (Ctrl+Right)'),
+      ].map(tester.getRect).toList();
+      for (final control in transport) {
+        expect(window.intersect(control), control);
+      }
+      expect(transport[1].center.dx, closeTo(450, 1));
+      final seek = tester.getRect(find.byType(PlaybackSeekSlider));
+      expect(seek.width, greaterThan(100));
+      final more = find.byKey(const ValueKey('desktop-player-more'));
+      expect(tester.getRect(more).right, lessThanOrEqualTo(900));
+      expect(
+        find.byKey(const ValueKey('desktop-player-shuffle')),
+        findsNothing,
+      );
+    });
 
     testWidgets('the player bar keeps every button at its usual width', (
       tester,
