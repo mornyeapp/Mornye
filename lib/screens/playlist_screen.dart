@@ -109,6 +109,7 @@ class _PlaylistScreenState extends ConsumerState<PlaylistScreen>
   ) {
     final selectedCount = selectedIds.length;
     final download = SelectionActionButton(
+      id: SelectionActionId.download,
       icon: Icons.download_rounded,
       label: '${context.l10n.dialogDownload} ($selectedCount)',
       onPressed: selectedCount == 0 ? null : _downloadSelected,

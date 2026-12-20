@@ -62,6 +62,9 @@ class LibraryTrackSelectionBar extends StatelessWidget {
     // The refreshed bar, at every Material size, gets the phone's entries.
     final phone = materialRefreshedLayout(context);
     Widget replayGain({required bool remove}) => SelectionActionButton(
+      id: remove
+          ? SelectionActionId.removeReplayGain
+          : SelectionActionId.replayGain,
       icon: remove ? Icons.remove_circle_outline : Icons.graphic_eq,
       label: phone
           ? (remove
@@ -87,6 +90,7 @@ class LibraryTrackSelectionBar extends StatelessWidget {
           ?playbackActions,
           if (onQueueFlac != null && flacEligibleCount > 0)
             SelectionActionButton(
+              id: SelectionActionId.flacUpgrade,
               icon: Icons.download_for_offline_outlined,
               label: '${context.l10n.queueFlacAction} ($flacEligibleCount)',
               onPressed: onQueueFlac,
@@ -94,6 +98,7 @@ class LibraryTrackSelectionBar extends StatelessWidget {
               group: SelectionActionGroup.file,
             ),
           SelectionActionButton(
+            id: SelectionActionId.reEnrich,
             icon: Icons.auto_fix_high_outlined,
             label: context.l10n.trackReEnrich,
             onPressed: hasSelection ? onReEnrich : null,
@@ -101,6 +106,7 @@ class LibraryTrackSelectionBar extends StatelessWidget {
             group: SelectionActionGroup.file,
           ),
           SelectionActionButton(
+            id: SelectionActionId.convert,
             icon: Icons.swap_horiz,
             label: context.l10n.trackConvertFormat,
             onPressed: hasSelection ? onConvert : null,
@@ -110,6 +116,7 @@ class LibraryTrackSelectionBar extends StatelessWidget {
           replayGain(remove: false),
           replayGain(remove: true),
           SelectionActionButton(
+            id: SelectionActionId.delete,
             icon: Icons.delete_outline,
             label: context.l10n.dialogDelete,
             onPressed: hasSelection ? onDelete : null,
@@ -148,18 +155,21 @@ class LibraryTrackSelectionBar extends StatelessWidget {
           children: [
             if (onQueueFlac != null && flacEligibleCount > 0)
               SelectionActionButton(
+                id: SelectionActionId.flacUpgrade,
                 icon: Icons.download_for_offline_outlined,
                 label: '${context.l10n.queueFlacAction} ($flacEligibleCount)',
                 onPressed: onQueueFlac,
                 colorScheme: colorScheme,
               ),
             SelectionActionButton(
+              id: SelectionActionId.reEnrich,
               icon: Icons.auto_fix_high_outlined,
               label: '${context.l10n.trackReEnrich} ($selectedCount)',
               onPressed: hasSelection ? onReEnrich : null,
               colorScheme: colorScheme,
             ),
             SelectionActionButton(
+              id: SelectionActionId.convert,
               icon: Icons.swap_horiz,
               label: context.l10n.selectionConvertCount(selectedCount),
               onPressed: hasSelection ? onConvert : null,
@@ -175,6 +185,7 @@ class LibraryTrackSelectionBar extends StatelessWidget {
                 spacing: 8,
                 children: [
                   SelectionActionButton(
+                    id: SelectionActionId.delete,
                     icon: Icons.delete_outline,
                     label: deleteLabel,
                     onPressed: hasSelection ? onDelete : null,
