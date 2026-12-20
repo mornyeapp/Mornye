@@ -1355,8 +1355,9 @@ class _ResidualTimelineState extends State<_ResidualTimeline> {
                   child: Text(
                     selected == null
                         ? l10n.audioCompareTimelineHint
+                        // A narrow row breaks after the time, never in "dB".
                         : '${formatClock(result.windows[selected].startSeconds)}'
-                              '   ${_formatDb(values[selected])}',
+                              '   ${_formatDb(values[selected]).replaceAll(' ', '\u00a0')}',
                     key: const ValueKey('audio-compare-readout'),
                     style:
                         (selected == null
