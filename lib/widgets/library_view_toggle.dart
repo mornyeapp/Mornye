@@ -316,6 +316,9 @@ class _LibraryPillState extends State<LibraryPill>
                       child: surface,
                     )
                   : null,
+              // Its splash would wash the arriving fill pale; the press
+              // still shows in its give.
+              splashFactory: grouped ? NoSplash.splashFactory : null,
               shape: shape,
               pressedShape: RoundedRectangleBorder(
                 borderRadius: context.tokens.borderRadiusCover,
