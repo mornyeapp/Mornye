@@ -68,6 +68,7 @@ class _TableHost extends StatefulWidget {
     this.selectionBar = false,
     this.barHeight,
     this.buttons = false,
+    this.onBefore,
   });
 
   final List<TrackTableRow> rows;
@@ -89,6 +90,9 @@ class _TableHost extends StatefulWidget {
 
   /// A button before the table and one after it.
   final bool buttons;
+
+  /// What the button before the table does.
+  final VoidCallback? onBefore;
 
   @override
   State<_TableHost> createState() => _TableHostState();
@@ -151,7 +155,7 @@ class _TableHostState extends State<_TableHost>
             const SliverToBoxAdapter(
               child: SizedBox(height: 200, child: Text('Tools')),
             ),
-          if (widget.buttons) _button('Before'),
+          if (widget.buttons) _button('Before', widget.onBefore),
           SliverTrackTable(
             rows: widget.rows,
             columns: const [
@@ -178,10 +182,10 @@ class _TableHostState extends State<_TableHost>
     );
   }
 
-  Widget _button(String label) => SliverToBoxAdapter(
+  Widget _button(String label, [VoidCallback? onPressed]) => SliverToBoxAdapter(
     child: Align(
       alignment: Alignment.centerLeft,
-      child: TextButton(onPressed: () {}, child: Text(label)),
+      child: TextButton(onPressed: onPressed ?? () {}, child: Text(label)),
     ),
   );
 }
@@ -992,6 +996,78 @@ void main() {
         }
       });
     }
+
+    testWidgets('a part of a page that the arrows do not move in leaves the '
+        'resting focus alone', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          Column(
+            children: [
+              TextButton(onPressed: () {}, child: const Text('Top')),
+              DesktopListScope(
+                onSelectAll: () {},
+                child: TextButton(onPressed: () {}, child: const Text('Shelf')),
+              ),
+            ],
+          ),
+        ),
+      );
+      final page = FocusScope.of(tester.element(find.byType(Scaffold)));
+      page.requestScopeFocus();
+      await tester.pumpAndSettle();
+      expect(FocusManager.instance.primaryFocus, page);
+    });
+
+    testWidgets('a page opened with a click, and the page back under it, '
+        'act on the first Down, also in a window in the background', (
+      tester,
+    ) async {
+      // As a window that is not the frontmost one, which still gets keys
+      // sent to it.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      addTearDown(
+        () => tester.binding.handleAppLifecycleStateChanged(
+          AppLifecycleState.resumed,
+        ),
+      );
+      final pushed = GlobalKey<_TableHostState>();
+      late BuildContext home;
+      await tester.pumpWidget(
+        _app(
+          Builder(
+            builder: (context) {
+              home = context;
+              return _TableHost(
+                rows: _rows,
+                buttons: true,
+                onBefore: () => Navigator.of(home).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => Scaffold(
+                      body: _TableHost(key: pushed, rows: _rows),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final below = tester.state<_TableHostState>(find.byType(_TableHost));
+      await _click(tester, find.text('Before'));
+      await tester.pumpAndSettle();
+      expect(pushed.currentState, isNotNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(pushed.currentState!.selectedIds, {'b'});
+
+      Navigator.of(home).pop();
+      await tester.pumpAndSettle();
+      expect(pushed.currentState, isNull);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(below.selectedIds, {'b'});
+    });
 
     testWidgets('the rows are one Tab stop: Tab enters on the selected row, '
         'else the first that shows, and leaves for what follows', (

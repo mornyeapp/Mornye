@@ -225,6 +225,12 @@ class DesktopListScope extends StatefulWidget {
   ) {
     final scope = context.findAncestorStateOfType<_DesktopListScopeState>();
     if (scope == null) return null;
+    // Rows that arrive after the page shows take its resting focus then.
+    if (scope._arrows == null) {
+      SchedulerBinding.instance.addPostFrameCallback(
+        (_) => scope._takeIdleFocus(),
+      );
+    }
     scope._arrows = handler;
     return () {
       if (scope._arrows == handler) scope._arrows = null;
@@ -270,10 +276,11 @@ class _DesktopListScopeState extends State<DesktopListScope> {
   // Whether this list's page or tab is the one on screen.
   bool _shown = false;
 
-  /// On a Material computer the list shown takes focus that rests above it,
-  /// as after a click on its tab, so the first arrow key acts on it.
+  /// On a Material computer a list shown that the arrows move in takes focus
+  /// resting above it, as after a click on its tab: the first arrow acts.
   void _takeIdleFocus() {
-    if (!mounted || !_shown || !isDesktopPlatform || context.isMornye) return;
+    if (!mounted || !_shown || _arrows == null) return;
+    if (!isDesktopPlatform || context.isMornye) return;
     final primary = FocusManager.instance.primaryFocus;
     if (primary == null || !_node.ancestors.contains(primary)) return;
     _node.requestScopeFocus();
@@ -289,6 +296,11 @@ class _DesktopListScopeState extends State<DesktopListScope> {
   }
 
   void _updateFocused() {
+    // Focus that goes back up (a field letting go, a page opening, a menu
+    // closing) comes to the list shown, even in a window in the background.
+    final primary = FocusManager.instance.primaryFocus;
+    final above = primary != null && _node.ancestors.contains(primary);
+    if (above) scheduleMicrotask(_takeIdleFocus);
     final lifecycle = WidgetsBinding.instance.lifecycleState;
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) {
       _focused.value = false;
@@ -302,13 +314,7 @@ class _DesktopListScopeState extends State<DesktopListScope> {
       _focused.value = true;
       return;
     }
-    // Focus that went back up, as when a field lets go, leaves the list. A
-    // menu or dialog holds it only until it closes and gives it back.
-    final primary = FocusManager.instance.primaryFocus;
-    if (primary == null || _node.ancestors.contains(primary)) {
-      _focused.value = false;
-      if (primary != null) scheduleMicrotask(_takeIdleFocus);
-    }
+    if (primary == null || above) _focused.value = false;
   }
 
   bool get _editingText =>
