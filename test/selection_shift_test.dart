@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -14,6 +15,7 @@ Future<ValueNotifier<bool>> _pumpRows(
   bool mornye = false,
   bool reducedMotion = false,
   TextDirection direction = TextDirection.ltr,
+  double? interfaceSize,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -26,6 +28,11 @@ Future<ValueNotifier<bool>> _pumpRows(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        // With an [interfaceSize] the app is laid out in a scaled window.
+        builder: interfaceSize == null
+            ? null
+            : (context, child) =>
+                  AdaptiveUiScaler(userScale: interfaceSize, child: child!),
         home: Builder(
           builder: (context) => MediaQuery(
             data: MediaQuery.of(
@@ -113,6 +120,31 @@ void main() {
       expect(tester.binding.hasScheduledFrame, isFalse);
     });
   }
+
+  testWidgets('a row makes room by the same dp at every Interface size', (
+    tester,
+  ) async {
+    final shifts = <double>[];
+    for (final interfaceSize in [1.0, 0.8, 1.3]) {
+      final selecting = await _pumpRows(tester, interfaceSize: interfaceSize);
+      // Titles are measured in window pixels; the shift is in the app's dp.
+      final scale =
+          400 / MediaQuery.sizeOf(tester.element(find.text('Song 0'))).width;
+      final before = _titleStart(tester, 0);
+      selecting.value = true;
+      await tester.pump();
+      expect(_titleStart(tester, 0), moreOrLessEquals(before, epsilon: 0.5));
+      await _frames(tester, 6);
+      expect(_titleStart(tester, 0), greaterThan(before + 1));
+      await tester.pumpAndSettle();
+      shifts.add((_titleStart(tester, 0) - before) / scale);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    }
+    expect(shifts.first, greaterThan(20));
+    for (final shift in shifts) {
+      expect(shift, moreOrLessEquals(shifts.first, epsilon: 0.5));
+    }
+  });
 
   testWidgets('a right-to-left row makes room from the right', (tester) async {
     final selecting = await _pumpRows(tester, direction: TextDirection.rtl);
