@@ -114,6 +114,14 @@ class AdaptiveUiScale extends InheritedWidget {
           ?.userScale ??
       1;
 
+  /// [position] on the window (a pointer's, or `localToGlobal` without an
+  /// ancestor) in the units `MediaQuery` sizes use; reads no dependency.
+  static Offset fromWindow(BuildContext context, Offset position) {
+    final scale =
+        context.getInheritedWidgetOfExactType<AdaptiveUiScale>()?.scale ?? 1;
+    return scale == 1 ? position : position / scale;
+  }
+
   @override
   bool updateShouldNotify(AdaptiveUiScale oldWidget) =>
       scale != oldWidget.scale || userScale != oldWidget.userScale;
