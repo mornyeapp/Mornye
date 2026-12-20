@@ -469,6 +469,35 @@ void main() {
     );
   });
 
+  // A 360 and a 393 dp phone at the largest Interface size.
+  for (final (width, room) in [(277.0, 90.0), (302.0, 110.0)]) {
+    testWidgets('a phone ${width.round()} wide shrinks the card cover for '
+        'the title', (tester) async {
+      await _open(tester, desktop: false, width: width);
+      expect(tester.takeException(), isNull);
+      final card = find
+          .ancestor(
+            of: find.text('Saved song'),
+            matching: find.byType(Material),
+          )
+          .first;
+      final cover = tester.getSize(
+        find.descendant(of: card, matching: find.byType(PlayerArtwork)),
+      );
+      expect(cover.width, inInclusiveRange(48, 63));
+      final title = find
+          .ancestor(of: find.text('Saved song'), matching: find.byType(Column))
+          .first;
+      expect(tester.getSize(title).width, greaterThanOrEqualTo(room));
+      expect(
+        tester.getSize(
+          find.descendant(of: card, matching: find.byTooltip('Play')),
+        ),
+        const Size(48, 48),
+      );
+    });
+  }
+
   testWidgets('a phone leaves a loaded song to the mini player', (
     tester,
   ) async {

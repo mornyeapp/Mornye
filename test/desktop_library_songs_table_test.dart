@@ -25,6 +25,7 @@ import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -254,6 +255,7 @@ void main() {
     bool? tapPlays,
     Set<String> lovedKeys = const {},
     _PageObserver? pageObserver,
+    double interfaceSize = 1,
   }) async {
     debugDesktopPlatformOverride = desktop;
     tester.view.physicalSize = desktop
@@ -314,6 +316,10 @@ void main() {
               : AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
+          builder: interfaceSize == 1
+              ? null
+              : (context, child) =>
+                    AdaptiveUiScaler(userScale: interfaceSize, child: child!),
           // Mornye opens Songs as a section page from its Library root.
           home: Scaffold(
             body: QueueTab(librarySection: mornye && !root ? filterMode : null),
@@ -327,6 +333,26 @@ void main() {
       tester.element(find.byType(QueueTab)),
     ).listen(currentMediaItemProvider, (_, _) {});
     await _settle(tester);
+  }
+
+  for (final size in [0.8, 1.3]) {
+    testWidgets('a Songs divider follows the pointer at Interface size $size', (
+      tester,
+    ) async {
+      addTearDown(() => desktopSongsListWidths.value = const {});
+      await pumpLibrary(tester, desktop: true, interfaceSize: size);
+      final edge = find.byKey(const ValueKey('resize-title'));
+      final initial = tester.getCenter(edge);
+      final drag = await tester.startGesture(
+        initial,
+        kind: PointerDeviceKind.mouse,
+      );
+      await drag.moveBy(const Offset(40, 0));
+      await tester.pump();
+      expect(tester.getCenter(edge).dx, closeTo(initial.dx + 40, 0.01));
+      await drag.up();
+      await _settle(tester);
+    });
   }
 
   for (final mornye in [false, true]) {
@@ -887,6 +913,13 @@ void main() {
       expect(find.byType(SettingsFormPopUp), findsNothing);
       expect(
         find.byKey(const ValueKey('library-filter-desktop')),
+        findsNothing,
+      );
+      // Apply stays at the foot, as on a phone, while the choices scroll.
+      final apply = find.text(l10n.libraryFilterApply);
+      expect(apply, findsOneWidget);
+      expect(
+        find.ancestor(of: apply, matching: find.byType(SingleChildScrollView)),
         findsNothing,
       );
     });

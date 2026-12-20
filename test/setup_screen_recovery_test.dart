@@ -13,7 +13,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/setup_screen.dart';
 import 'package:mornye/utils/android_tv.dart';
-import 'package:mornye/widgets/onboarding_page.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 
 class _Settings extends SettingsNotifier {
   @override
@@ -432,7 +432,12 @@ void main() {
     await prefs.setString('setup_progress_v1', '{"step":2}');
     await tester.pumpWidget(_setup());
     await tester.pumpAndSettle();
-    expect(find.byType(OnboardingActionBar), findsOneWidget);
+    // No floating Next: the foot button is the step's only action.
+    expect(
+      tester.widget<Scaffold>(find.byType(Scaffold)).floatingActionButton,
+      isNull,
+    );
+    expect(find.text('Grant Permission'), findsOneWidget);
     expect(find.text('Next'), findsNothing);
     await tester.tap(find.text('Grant Permission'));
     await tester.pumpAndSettle();
@@ -464,28 +469,47 @@ void main() {
     expect(find.text('5/5'), findsOneWidget);
   });
 
-  testWidgets('a phone lists languages as one run with the chosen one filled', (
+  testWidgets('a phone keeps every language clear of the foot button', (
     tester,
   ) async {
     phone(tester);
     await prefs.setString('setup_progress_v1', '{"step":1}');
     await tester.pumpWidget(_setup());
     await tester.pumpAndSettle();
-    final rows = tester
-        .widgetList<OnboardingRowBox>(find.byType(OnboardingRowBox))
-        .toList();
-    expect(rows.first.first, isTrue);
-    expect(rows.first.selected, isTrue);
-    expect(rows.skip(1).every((row) => !row.selected && !row.first), isTrue);
-    await tester.tap(find.text('English'));
-    await tester.pumpAndSettle();
-    final english = tester.widget<OnboardingRowBox>(
-      find.ancestor(
-        of: find.text('English'),
-        matching: find.byType(OnboardingRowBox),
+    Finder checkedRow(String name) => find.ancestor(
+      of: find.byIcon(Icons.check_circle),
+      matching: find.ancestor(
+        of: find.text(name),
+        matching: find.byType(InkWell),
       ),
     );
-    expect(english.selected, isTrue);
+    expect(find.byIcon(Icons.check_circle), findsOneWidget);
+    expect(checkedRow('System Default'), findsOneWidget);
+    await tester.tap(find.text('English'));
+    await tester.pumpAndSettle();
+    expect(checkedRow('English'), findsOneWidget);
+    // At the end of the list the last language sits above the foot button.
+    await tester.drag(find.byType(ListView), const Offset(0, -4000));
+    await tester.pumpAndSettle();
+    final lastRow = tester.getRect(
+      find
+          .descendant(of: find.byType(ListView), matching: find.byType(InkWell))
+          .last,
+    );
+    final next = tester.getRect(find.widgetWithText(ExpressiveButton, 'Next'));
+    expect(lastRow.bottom, lessThanOrEqualTo(next.top));
+  });
+
+  testWidgets('a phone setup step fits a narrow scaled screen', (tester) async {
+    tester.view.physicalSize = const Size(277, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    notificationsGranted = false;
+    await prefs.setString('setup_progress_v1', '{"step":3}');
+    await tester.pumpWidget(_setup());
+    await tester.pumpAndSettle();
+    expect(find.text('Skip for now'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('system back goes to the previous step', (tester) async {

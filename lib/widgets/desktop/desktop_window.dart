@@ -399,7 +399,11 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
   bool _onControl(Offset position, int viewId) {
     final area = context.findRenderObject();
     if (area is! RenderBox || !area.attached) return false;
-    final bounds = (area.localToGlobal(Offset.zero) & area.size).inflate(1);
+    // Both rects in the layout's units; the hit test takes the window's.
+    Rect onScreen(RenderBox box) =>
+        AdaptiveUiScale.fromWindow(context, box.localToGlobal(Offset.zero)) &
+        box.size;
+    final bounds = onScreen(area).inflate(1);
     final result = HitTestResult();
     WidgetsBinding.instance.hitTestInView(result, position, viewId);
     for (final entry in result.path) {
@@ -407,7 +411,7 @@ class _DesktopWindowDragAreaState extends State<DesktopWindowDragArea> {
       if (target is! RenderMouseRegion || target.cursor == MouseCursor.defer) {
         continue;
       }
-      final rect = target.localToGlobal(Offset.zero) & target.size;
+      final rect = onScreen(target);
       if (bounds.contains(rect.topLeft) && bounds.contains(rect.bottomRight)) {
         return true;
       }
