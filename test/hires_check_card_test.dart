@@ -80,6 +80,7 @@ void main() {
     Brightness brightness = Brightness.light,
     double textScale = 1,
     String path = '/music/track.flac',
+    bool reduceMotion = false,
   }) async {
     tester.view.physicalSize = const Size(390, 844);
     tester.view.devicePixelRatio = 1;
@@ -95,9 +96,10 @@ void main() {
         supportedLocales: AppLocalizations.supportedLocales,
         locale: const Locale('en'),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: reduceMotion,
+          ),
           child: RepaintBoundary(key: capture, child: child),
         ),
         home: Scaffold(
@@ -172,6 +174,17 @@ void main() {
       });
     }
   }
+
+  testWidgets('reduced motion shows the Material report at once', (
+    tester,
+  ) async {
+    await openCard(tester, mornye: false, reduceMotion: true);
+    expect(find.byType(AnimatedSize), findsNothing);
+    await tester.tap(find.text('Check'));
+    await tester.pumpAndSettle();
+    expect(find.text('Limited bandwidth'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   for (final mornye in [true, false]) {
     testWidgets('large text stays readable ($mornye)', (tester) async {

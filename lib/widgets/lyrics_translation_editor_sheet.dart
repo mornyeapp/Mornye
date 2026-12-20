@@ -28,6 +28,9 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopPushButton;
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/motion/selected_row_morph.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 final _log = AppLogger('LyricsTranslationEditor');
 
@@ -705,6 +708,30 @@ class _TranslationRow extends StatelessWidget {
         ),
       );
     }
+    if (materialRefreshedLayout(context)) {
+      // The row being typed in rounds and fills on the shared springs, as
+      // the lyrics editor's chosen line; it keeps still under a press.
+      return SelectedRowMorph(
+        selected: focused,
+        restShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.vertical(
+            top: first ? outer : inner,
+            bottom: last ? outer : inner,
+          ),
+        ),
+        selectedShape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.all(outer),
+        ),
+        restColor: scheme.surfaceContainerHighest,
+        selectedColor: scheme.secondaryContainer,
+        onTap: line.focus.requestFocus,
+        pressable: false,
+        builder: (context, selection) => _content(
+          context,
+          Color.lerp(scheme.onSurface, scheme.onSecondaryContainer, selection)!,
+        ),
+      );
+    }
     return Material(
       color: fill,
       shape: RoundedRectangleBorder(borderRadius: radius),
@@ -712,48 +739,54 @@ class _TranslationRow extends StatelessWidget {
       child: InkWell(
         // The whole row leads to its field, not only the text line.
         onTap: line.focus.requestFocus,
-        child: Padding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 2),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                line.original,
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: onFill.withValues(alpha: 0.7),
-                ),
-              ),
-              ValueListenableBuilder<TextDirection?>(
-                valueListenable: line.direction,
-                builder: (context, direction, _) => TextField(
-                  key: ValueKey('lyrics-translation-field-${line.segment}'),
-                  controller: line.text,
-                  focusNode: line.focus,
-                  textDirection: direction,
-                  minLines: 1,
-                  maxLines: null,
-                  // The field grows with its text, so a wheel over it
-                  // scrolls the list instead.
-                  scrollPhysics: const NeverScrollableScrollPhysics(),
-                  textInputAction: TextInputAction.done,
-                  style: theme.textTheme.bodyLarge?.copyWith(color: onFill),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    enabledBorder: InputBorder.none,
-                    focusedBorder: InputBorder.none,
-                    filled: false,
-                    hintText: hint,
-                    hintStyle: theme.textTheme.bodyLarge?.copyWith(
-                      color: onFill.withValues(alpha: 0.5),
-                    ),
-                    contentPadding: const EdgeInsets.symmetric(vertical: 8),
-                  ),
-                ),
-              ),
-            ],
+        child: _content(context, onFill),
+      ),
+    );
+  }
+
+  /// The original over its translation field, in [onFill] ink.
+  Widget _content(BuildContext context, Color onFill) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(16, 12, 16, 2),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            line.original,
+            style: theme.textTheme.bodyMedium?.copyWith(
+              color: onFill.withValues(alpha: 0.7),
+            ),
           ),
-        ),
+          ValueListenableBuilder<TextDirection?>(
+            valueListenable: line.direction,
+            builder: (context, direction, _) => TextField(
+              key: ValueKey('lyrics-translation-field-${line.segment}'),
+              controller: line.text,
+              focusNode: line.focus,
+              textDirection: direction,
+              minLines: 1,
+              maxLines: null,
+              // The field grows with its text, so a wheel over it
+              // scrolls the list instead.
+              scrollPhysics: const NeverScrollableScrollPhysics(),
+              textInputAction: TextInputAction.done,
+              style: theme.textTheme.bodyLarge?.copyWith(color: onFill),
+              decoration: InputDecoration(
+                isDense: true,
+                border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
+                filled: false,
+                hintText: hint,
+                hintStyle: theme.textTheme.bodyLarge?.copyWith(
+                  color: onFill.withValues(alpha: 0.5),
+                ),
+                contentPadding: const EdgeInsets.symmetric(vertical: 8),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -22,6 +22,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/lyrics_provider_names.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -33,10 +34,10 @@ import 'package:mornye/widgets/settings_previews_lyrics.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:mornye/widgets/slider_value_header.dart';
 
-/// A part of the Lyrics page that a phone shows as a page of its own.
+/// A part of the Lyrics page that Material shows as a page of its own.
 enum LyricsSettingsSection { view, line, downloads }
 
-/// The phone part holding the row a Settings search result names by
+/// The part holding the row a Settings search result names by
 /// [label], or null for a row on the Lyrics list itself.
 LyricsSettingsSection? lyricsSectionFor(AppLocalizations l10n, String label) {
   const view = LyricsSettingsSection.view;
@@ -70,8 +71,8 @@ LyricsSettingsSection? lyricsSectionFor(AppLocalizations l10n, String label) {
 class LyricsSettingsPage extends ConsumerStatefulWidget {
   const LyricsSettingsPage({super.key, this.section});
 
-  /// The part a phone shows; null shows the list of parts. Other layouts
-  /// keep every part on one page.
+  /// The part Material shows; null shows the list of parts. Mornye keeps
+  /// every part on one page.
   final LyricsSettingsSection? section;
 
   @override
@@ -79,8 +80,8 @@ class LyricsSettingsPage extends ConsumerStatefulWidget {
 }
 
 class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
-  /// The part a Settings search result lives in on a phone, which this page
-  /// then shows in place of the list.
+  /// The part a Settings search result lives in, which this page then
+  /// shows in place of the list.
   LyricsSettingsSection? _searchSection;
   bool _searchResolved = false;
 
@@ -91,7 +92,10 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
     _searchResolved = true;
     final target = settingsSearchTargetOf(context);
     if (widget.section == null && target != null) {
-      _searchSection = lyricsSectionFor(context.l10n, target);
+      final section = lyricsSectionFor(context.l10n, target);
+      _searchSection = section == LyricsSettingsSection.line && !_lockScreen
+          ? LyricsSettingsSection.view
+          : section;
     }
   }
 
@@ -102,10 +106,16 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
   SettingsNotifier get notifier => ref.read(settingsProvider.notifier);
   bool get android => defaultTargetPlatform == TargetPlatform.android;
   bool get ios => defaultTargetPlatform == TargetPlatform.iOS;
-  bool get _phone => materialPhoneLayout(context);
 
-  /// A row's description and its notes: a phone takes the short
-  /// description and a line each, elsewhere they stay paragraphs.
+  /// Whether the line has a lock screen to show on; without one, the
+  /// player's line joins the view's part instead of a part of its own.
+  bool get _lockScreen => (android || ios) && !isDesktopPlatform;
+
+  /// Material at every size: the list of parts and short descriptions.
+  bool get _phone => materialRefreshedLayout(context);
+
+  /// A row's description and its notes: Material takes the short
+  /// description and a line each, Mornye keeps paragraphs.
   String _notes(String phone, String other, [List<String> notes = const []]) =>
       [_phone ? phone : other, ...notes].join(_phone ? '\n' : '\n\n');
 
@@ -122,8 +132,8 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
   @override
   Widget build(BuildContext context) {
     _settings = ref.watch(settingsProvider);
-    // A phone splits the page into a short list of smaller pages.
-    if (materialPhoneLayout(context)) return _buildPhone(context);
+    // Material splits the page into a short list of smaller pages.
+    if (_phone) return _buildPhone(context);
     return PopScope(
       canPop: true,
       child: Scaffold(
@@ -206,7 +216,7 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
     );
   }
 
-  /// A phone's page: the list of parts, or one part with its own title.
+  /// Material's page: the list of parts, or one part with its own title.
   Widget _buildPhone(BuildContext context) {
     final section = widget.section ?? _searchSection;
     return Scaffold(
@@ -260,11 +270,12 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
                 Icons.lyrics_outlined,
                 l10n.lyricsSettingsViewHint,
               ),
-              part(
-                LyricsSettingsSection.line,
-                Icons.screen_lock_portrait_outlined,
-                l10n.lyricsSettingsLineHint,
-              ),
+              if (_lockScreen)
+                part(
+                  LyricsSettingsSection.line,
+                  Icons.screen_lock_portrait_outlined,
+                  l10n.lyricsSettingsLineHint,
+                ),
             ],
             SettingsCategoryRow(
               key: const ValueKey('lyrics-ai-translation'),
@@ -332,6 +343,7 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
           ],
         ),
       ),
+      if (!_lockScreen) _playerLineSliver(),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
@@ -347,25 +359,28 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
     ];
   }
 
+  /// The player's line and its translation, with their drawing.
+  Widget _playerLineSliver() => SliverToBoxAdapter(
+    child: SettingsRevealGroup(
+      children: [
+        PlayerLyricLinePreview(
+          line: settings.playerShowLyricSnippet,
+          translation: settings.playerLyricSnippetTranslation,
+        ),
+        _playerLineRow(),
+        SettingsReveal(
+          visible: settings.playerShowLyricSnippet,
+          child: _playerLineTranslationRow(),
+        ),
+      ],
+    ),
+  );
+
   List<Widget> _lineSlivers() {
     if (!settings.usesBuiltInPlayer) return const [];
     final lockScreen = settings.lockScreenLyrics;
     return [
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            PlayerLyricLinePreview(
-              line: settings.playerShowLyricSnippet,
-              translation: settings.playerLyricSnippetTranslation,
-            ),
-            _playerLineRow(),
-            SettingsReveal(
-              visible: settings.playerShowLyricSnippet,
-              child: _playerLineTranslationRow(),
-            ),
-          ],
-        ),
-      ),
+      _playerLineSliver(),
       if (android || ios)
         SliverToBoxAdapter(
           child: SettingsRevealGroup(
@@ -613,8 +628,8 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
       title: l10n.optionsEmbedLyrics,
       subtitle: settings.embedMetadata
           ? l10n.optionsEmbedLyricsSubtitle
-          // A phone names the switch and the page that hold it back.
-          : materialPhoneLayout(context)
+          // Material names the switch and the page that hold it back.
+          : _phone
           ? l10n.lyricsEmbedNeedsMetadata(
               l10n.optionsEmbedMetadata,
               l10n.settingsMetadata,

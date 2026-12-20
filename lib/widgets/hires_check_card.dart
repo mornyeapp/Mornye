@@ -319,11 +319,12 @@ class _HiResCheckCardState extends State<HiResCheckCard> {
     );
   }
 
+  // A zero-length AnimatedSize re-dirties itself during layout.
   static Widget _resizes(
     BuildContext context,
     AppMotionSpec motion,
     Widget child,
-  ) => materialRefreshedLayout(context)
+  ) => materialRefreshedLayout(context) && motion.duration != Duration.zero
       ? AnimatedSize(
           duration: motion.duration,
           curve: motion.curve,
