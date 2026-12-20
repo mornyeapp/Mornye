@@ -9,6 +9,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show DesktopNoWindowDrag, desktopWindowActive;
 import 'package:mornye/widgets/mornye_chrome.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -191,11 +192,16 @@ class AppSearchField extends StatelessWidget {
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                             )
                           : null,
-                      icon: AppIcon(
-                        mornye
-                            ? CupertinoIcons.clear_circled_solid
-                            : Icons.clear,
-                      ),
+                      icon: swapHint
+                          ? _ClearGlyph(
+                              controller: controller,
+                              child: const AppIcon(Icons.clear),
+                            )
+                          : AppIcon(
+                              mornye
+                                  ? CupertinoIcons.clear_circled_solid
+                                  : Icons.clear,
+                            ),
                       onPressed: () {
                         controller.clear();
                         onClear();
@@ -249,6 +255,48 @@ class AppSearchField extends StatelessWidget {
         child: child!,
       ),
       child: fixed ? SizedBox(height: height, child: field) : field,
+    );
+  }
+}
+
+/// The clear button's glyph, which pops in through [GlyphSwap] as the
+/// first letter is typed: it starts empty and swaps to [child] a frame on.
+/// Text the field was given, not typed, shows it at once.
+class _ClearGlyph extends StatefulWidget {
+  const _ClearGlyph({required this.controller, required this.child});
+
+  final TextEditingController controller;
+  final Widget child;
+
+  @override
+  State<_ClearGlyph> createState() => _ClearGlyphState();
+}
+
+class _ClearGlyphState extends State<_ClearGlyph> {
+  late bool _shown;
+
+  @override
+  void initState() {
+    super.initState();
+    // Typed when this field holds the focus as the button appears.
+    final typing = FocusManager.instance.primaryFocus?.context
+        ?.findAncestorWidgetOfExactType<EditableText>()
+        ?.controller;
+    _shown = !identical(typing, widget.controller);
+    if (_shown) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) setState(() => _shown = true);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (MediaQuery.disableAnimationsOf(context)) return widget.child;
+    return GlyphSwap(
+      value: _shown,
+      child: _shown
+          ? widget.child
+          : SizedBox.square(dimension: IconTheme.of(context).size ?? 24),
     );
   }
 }
