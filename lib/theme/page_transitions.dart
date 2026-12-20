@@ -8,6 +8,7 @@ import 'package:mornye/routes/mornye_zoom_route.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/widgets/player_underlay.dart' show PageRecede;
 
 // Every map avoids Flutter's Android default,
 // PredictiveBackPageTransitionsBuilder: its gesture detector mis-routes the
@@ -26,6 +27,17 @@ class SteadyPageRoute<T> extends MaterialPageRoute<T> with SteadyStartRoute<T> {
     super.requestFocus,
     super.fullscreenDialog,
   });
+
+  // A page pushed over the shell recedes under a sheet as the shell does.
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) => PageRecede(
+    fill: Theme.of(context).scaffoldBackgroundColor,
+    child: super.buildPage(context, animation, secondaryAnimation),
+  );
 }
 
 /// On low-end Android phones, drawing a scaled card, player or tab directly avoids

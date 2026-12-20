@@ -30,6 +30,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/output_waves_glyph.dart';
+import 'package:mornye/widgets/player_underlay.dart' show SheetRecede;
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
 import 'package:mornye/widgets/sheet_drag.dart';
@@ -816,18 +817,31 @@ Future<T?> showAppModalBottomSheet<T>({
     final navigator = Navigator.of(context, rootNavigator: true);
     final localizations = MaterialLocalizations.of(context);
     final theme = Theme.of(context);
+    // On a phone with motion the page under it recedes as it opens.
+    final recedes =
+        materialPhoneLayout(context) &&
+        !MediaQuery.disableAnimationsOf(context);
     late final _AppSheetRoute<T> route;
     route = _AppSheetRoute<T>(
-      builder: (context) => SettingsGroupOnSheet(
-        child: ModalSheetDragSource(
-          sheetOpen: route.sheetOpen,
-          child: _SheetResize(
-            child: sharedHandle
-                ? _SheetHandleBand(child: Builder(builder: builder))
-                : Builder(builder: builder),
+      recedes: recedes,
+      builder: (context) {
+        final sheet = SettingsGroupOnSheet(
+          child: ModalSheetDragSource(
+            sheetOpen: route.sheetOpen,
+            child: _SheetResize(
+              child: sharedHandle
+                  ? _SheetHandleBand(child: Builder(builder: builder))
+                  : Builder(builder: builder),
+            ),
           ),
-        ),
-      ),
+        );
+        if (!recedes) return sheet;
+        final screen = MediaQuery.sizeOf(context).height;
+        return _SheetHeight(
+          onHeight: (height) => route._sized(screen > 0 ? height / screen : 0),
+          child: sheet,
+        );
+      },
       capturedThemes: InheritedTheme.capture(
         from: context,
         to: navigator.context,
@@ -888,6 +902,7 @@ Future<T?> showAppModalBottomSheet<T>({
 /// sheet inside being pulled toward closing as it follows the route's drag.
 class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
   _AppSheetRoute({
+    this.recedes = false,
     required super.builder,
     super.capturedThemes,
     required super.isScrollControlled,
@@ -906,6 +921,55 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
   /// See [ModalSheetDragSource.sheetOpen].
   final sheetOpen = ValueNotifier<double>(1);
 
+  /// Whether the page under it recedes as it opens, as under the player.
+  final bool recedes;
+
+  /// The most a page recedes, under a sheet that fills the screen.
+  static const recedeDepth = 0.06;
+
+  /// A sheet shorter than this share of the screen moves nothing under it.
+  static const recedeFrom = 0.2;
+
+  /// A sheet this share of the screen or taller gives the whole depth.
+  static const recedeFull = 0.9;
+
+  /// The page receding under it, and its own share of the screen's height.
+  Object? _page;
+  double _share = 0;
+
+  @override
+  void install() {
+    super.install();
+    if (recedes) animation!.addListener(_recede);
+  }
+
+  @override
+  void didChangePrevious(Route<dynamic>? previousRoute) {
+    super.didChangePrevious(previousRoute);
+    if (!recedes) return;
+    // Over another sheet, the lower one keeps moving the page.
+    _page = previousRoute is ModalRoute && previousRoute is! _AppSheetRoute
+        ? SheetRecede.find(previousRoute)
+        : null;
+    _recede();
+  }
+
+  void _sized(double share) {
+    if (share == _share) return;
+    _share = share;
+    _recede();
+  }
+
+  // Follows the route's own opening and drag, and the sheet's height.
+  void _recede() {
+    final reach = ((_share - recedeFrom) / (recedeFull - recedeFrom)).clamp(
+      0.0,
+      1.0,
+    );
+    final open = (animation?.value ?? 0).clamp(0.0, 1.0);
+    SheetRecede.drive(this, _page, recedeDepth * reach * open);
+  }
+
   @override
   Widget buildModalBarrier() => ValueListenableBuilder<double>(
     valueListenable: sheetOpen,
@@ -919,8 +983,43 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
 
   @override
   void dispose() {
+    if (recedes) {
+      animation?.removeListener(_recede);
+      SheetRecede.drive(this, null, 0);
+    }
     sheetOpen.dispose();
     super.dispose();
+  }
+}
+
+/// Tells its sheet route how tall the sheet is, each time it lays out.
+class _SheetHeight extends SingleChildRenderObjectWidget {
+  const _SheetHeight({required this.onHeight, super.child});
+
+  final ValueChanged<double> onHeight;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSheetHeight(onHeight);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSheetHeight renderObject,
+  ) {
+    renderObject.onHeight = onHeight;
+  }
+}
+
+class _RenderSheetHeight extends RenderProxyBox {
+  _RenderSheetHeight(this.onHeight);
+
+  ValueChanged<double> onHeight;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    onHeight(size.height);
   }
 }
 
