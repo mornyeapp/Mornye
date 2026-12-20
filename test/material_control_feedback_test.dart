@@ -935,6 +935,33 @@ void main() {
       (widget) => widget is LibraryPill && widget.label == label,
     );
 
+    testWidgets('in a wrap the pills keep to their labels and share a line', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(
+        _host(
+          AppChoiceChipGroup(
+            child: Wrap(
+              children: [
+                for (final (i, label) in ['Week', 'Month', 'Year'].indexed)
+                  LibraryPill(
+                    label: label,
+                    selection: i == 0 ? 1 : 0,
+                    selected: i == 0,
+                    onTap: () {},
+                  ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final week = tester.getRect(pill('Week'));
+      final year = tester.getRect(pill('Year'));
+      expect(week.width, lessThan(120));
+      expect(year.top, week.top);
+    });
+
     testWidgets('the Albums | Singles pills pass the chosen fill along, and '
         'the new pill takes it over unseen', (tester) async {
       _view(tester, _phone);
