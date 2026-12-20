@@ -7,8 +7,10 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/playback_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
+import 'package:mornye/widgets/settings_previews_library.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -193,6 +195,40 @@ void main() {
     // Other drawings and phones keep the height they were given.
     expect((await drawingAt(const Size(1600, 900), mockup: false)).height, 100);
     expect((await drawingAt(_phone)).height, 100);
+  });
+
+  testWidgets('a lone phone keeps its size; its computer window grows', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1600, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    Future<double> bandHeight() async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: const Scaffold(
+            body: SettingsRevealGroup(
+              children: [
+                SettingsPreviewRow(
+                  height: LibraryOpenViewPreview.height,
+                  child: LibraryOpenViewPreview(view: 'songs'),
+                ),
+                SettingsItem(icon: Icons.tune, title: 'First'),
+              ],
+            ),
+          ),
+        ),
+      );
+      return tester.getRect(find.byType(LibraryOpenViewPreview)).height;
+    }
+
+    expect(await bandHeight(), LibraryOpenViewPreview.height);
+    await tester.pumpWidget(const SizedBox());
+    debugDesktopPlatformOverride = true;
+    expect(await bandHeight(), greaterThan(LibraryOpenViewPreview.height));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a figure group leaves the row look to its group by default', (

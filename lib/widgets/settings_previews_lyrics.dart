@@ -781,7 +781,6 @@ class PlayerLyricLinePreview extends StatelessWidget with SettingsDrawing {
     );
     return SettingsPreviewRow(
       height: _phoneSize.height,
-      mockup: true,
       child: SettingsPreviewMotion<Offset>(
         value: Offset(line ? 1 : 0, translation ? 1 : 0),
         lerp: _lerpOffset,

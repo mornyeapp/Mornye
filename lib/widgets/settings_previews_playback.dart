@@ -1059,7 +1059,7 @@ void _paintHeadphones(Canvas canvas, Size size, _Mix mix, _Pen pen) {
 
 /// The app's card swiped away from recent apps, and the player
 /// notification, which goes with it while [stops].
-class RecentsStopPreview extends StatelessWidget with SettingsMockup {
+class RecentsStopPreview extends StatelessWidget {
   const RecentsStopPreview({super.key, required this.stops});
 
   /// The height of its box in the row.
@@ -1579,7 +1579,7 @@ void _paintLyricsView(Canvas canvas, Size size, _Mix mix, _Pen pen) {
 
 /// The bottom of the phone screen with the mini player and the floating
 /// bar, which gains a Radio tab while [on].
-class RadioTabPreview extends StatelessWidget with SettingsMockup {
+class RadioTabPreview extends StatelessWidget {
   const RadioTabPreview({super.key, required this.on});
 
   /// The height of its box on the page.
