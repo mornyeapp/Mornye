@@ -413,22 +413,25 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker>
                           width: double.infinity,
                           child: Padding(
                             padding: EdgeInsets.all(context.tokens.rowPaddingH),
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final ext in downloadExtensions)
-                                  AppChoiceChip(
-                                    key: ValueKey(ext.id),
-                                    label: Text(ext.displayName),
-                                    selected: _selectedService == ext.id,
-                                    singleChoice: true,
-                                    leading: _serviceMarks(ext),
-                                    recommended:
-                                        widget.recommendedService == ext.id,
-                                    onSelected: (_) => _selectService(ext),
-                                  ),
-                              ],
+                            // The chosen fill travels to the new service.
+                            child: AppChoiceChipGroup(
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final ext in downloadExtensions)
+                                    AppChoiceChip(
+                                      key: ValueKey(ext.id),
+                                      label: Text(ext.displayName),
+                                      selected: _selectedService == ext.id,
+                                      singleChoice: true,
+                                      leading: _serviceMarks(ext),
+                                      recommended:
+                                          widget.recommendedService == ext.id,
+                                      onSelected: (_) => _selectService(ext),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
@@ -454,6 +457,16 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker>
     final iconPath = extension.iconPath;
     if (!extension.hasServiceHealth && iconPath == null) return null;
     final cache = (18 * MediaQuery.devicePixelRatioOf(context)).ceil();
+    final fade = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    // Until the picture is decoded its slot is a quiet tile, not a hole.
+    final waiting = ColoredBox(
+      color: Theme.of(
+        context,
+      ).colorScheme.onSurfaceVariant.withValues(alpha: 0.16),
+    );
     return Row(
       mainAxisSize: MainAxisSize.min,
       spacing: 6,
@@ -469,6 +482,27 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker>
               cacheWidth: cache,
               cacheHeight: cache,
               fit: BoxFit.cover,
+              frameBuilder: (context, picture, frame, sync) => sync
+                  ? picture
+                  : Stack(
+                      fit: StackFit.passthrough,
+                      children: [
+                        Positioned.fill(
+                          child: AnimatedOpacity(
+                            opacity: frame == null ? 1 : 0,
+                            duration: fade.duration,
+                            curve: fade.curve,
+                            child: waiting,
+                          ),
+                        ),
+                        AnimatedOpacity(
+                          opacity: frame == null ? 0 : 1,
+                          duration: fade.duration,
+                          curve: fade.curve,
+                          child: picture,
+                        ),
+                      ],
+                    ),
               errorBuilder: (_, _, _) =>
                   const AppIcon(Icons.extension, size: 18),
             ),

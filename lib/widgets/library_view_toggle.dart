@@ -15,7 +15,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
-import 'package:mornye/widgets/track_card.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/track_card.dart' show materialRefreshedLayout;
 
 /// A switch between the views of a Library page, such as Albums | Singles:
 /// a connected button group on Material, a Mornye segmented control on Mornye,
@@ -34,8 +34,9 @@ class LibraryViewToggle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (materialPhoneLayout(context)) {
-      // A phone's views are pills, as the Library's pages above them.
+    if (materialRefreshedLayout(context)) {
+      // Material's views are pills sized to their labels, as the Library's
+      // pages above them.
       return Row(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -120,7 +121,7 @@ class LibraryViewToggle extends StatelessWidget {
   }
 }
 
-/// A Material phone's choice pill: 36dp tall inside a 48dp target, a quiet
+/// A Material choice pill: 36dp tall inside a 48dp target, a quiet
 /// stadium at rest and `secondaryContainer` with its label colour when
 /// chosen. [selection] eases between the two, so pills bound to a
 /// pager follow its swipe, and a jump between pages crossfades on the
@@ -132,9 +133,13 @@ class LibraryPill extends StatefulWidget {
     required this.selection,
     required this.selected,
     required this.onTap,
+    this.count,
   });
 
   final String label;
+
+  /// Shown after the label in a quieter tone, unless null or zero.
+  final int? count;
 
   /// 0 at rest to 1 chosen.
   final double selection;
@@ -165,7 +170,7 @@ class _LibraryPillState extends State<LibraryPill>
     if (target == oldWidget.selection) return;
     final shown = _easing ? _ease!.value : oldWidget.selection;
     final moves =
-        materialPhoneLayout(context) &&
+        materialRefreshedLayout(context) &&
         !MediaQuery.disableAnimationsOf(context);
     if (!moves || (!_easing && (target - shown).abs() <= _jump)) {
       _ease?.stop();
@@ -204,6 +209,32 @@ class _LibraryPillState extends State<LibraryPill>
     final selection = _easing ? _ease!.value.clamp(0.0, 1.0) : widget.selection;
     final onTap = widget.onTap;
     const shape = StadiumBorder();
+    final labelColor = Color.lerp(
+      colors.onSurfaceVariant,
+      colors.onSecondaryContainer,
+      selection,
+    )!;
+    final count = widget.count;
+    final labelStyle = theme.textTheme.labelLarge?.copyWith(color: labelColor);
+    final text = count == null || count == 0
+        ? Text(widget.label, maxLines: 1, style: labelStyle)
+        : Text.rich(
+            TextSpan(
+              text: widget.label,
+              children: [
+                // Lighter and dimmer than the label, still 4.5:1.
+                TextSpan(
+                  text: '  $count',
+                  style: TextStyle(
+                    fontWeight: FontWeight.w400,
+                    color: labelColor.withValues(alpha: 0.86),
+                  ),
+                ),
+              ],
+            ),
+            maxLines: 1,
+            style: labelStyle,
+          );
     return MergeSemantics(
       child: Semantics(
         selected: widget.selected,
@@ -233,17 +264,7 @@ class _LibraryPillState extends State<LibraryPill>
                 constraints: const BoxConstraints(minHeight: 36),
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 alignment: Alignment.center,
-                child: Text(
-                  widget.label,
-                  maxLines: 1,
-                  style: theme.textTheme.labelLarge?.copyWith(
-                    color: Color.lerp(
-                      colors.onSurfaceVariant,
-                      colors.onSecondaryContainer,
-                      selection,
-                    ),
-                  ),
-                ),
+                child: text,
               ),
             ),
           ),

@@ -267,10 +267,6 @@ class _RadioTabState extends State<RadioTab> with TickerProviderStateMixin {
                           controller: controller,
                           isScrollable: true,
                           tabAlignment: TabAlignment.start,
-                          onTap: _pager == null
-                              ? null
-                              : (index) => radioTabPage.value =
-                                    RadioTabPage.values[index],
                           tabs: [for (final label in labels) Tab(text: label)],
                         ),
                 ),

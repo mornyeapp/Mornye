@@ -80,17 +80,23 @@ class AppContentCard extends StatelessWidget {
                 ? surface(null)
                 : PhonePressable(
                     pressedGive: ExpressivePressable.defaultPressedGive,
+                    // The finger presses the row at once, even in a scroll
+                    // view, unless it is on one of the row's own buttons.
                     builder: (context, onPress) => onPress == null
                         ? surface(null)
-                        : DefaultTextStyle(
-                            style: ambient.style,
-                            textAlign: ambient.textAlign,
-                            softWrap: ambient.softWrap,
-                            overflow: ambient.overflow,
-                            maxLines: ambient.maxLines,
-                            textWidthBasis: ambient.textWidthBasis,
-                            textHeightBehavior: ambient.textHeightBehavior,
-                            child: surface(onPress),
+                        : PressTracker(
+                            yieldToInnerControls: true,
+                            onHighlightChanged: onPress,
+                            child: DefaultTextStyle(
+                              style: ambient.style,
+                              textAlign: ambient.textAlign,
+                              softWrap: ambient.softWrap,
+                              overflow: ambient.overflow,
+                              maxLines: ambient.maxLines,
+                              textWidthBasis: ambient.textWidthBasis,
+                              textHeightBehavior: ambient.textHeightBehavior,
+                              child: surface(onPress),
+                            ),
                           ),
                   ),
           );

@@ -212,6 +212,8 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
 
   Widget _buildPills(BuildContext context) {
     final animation = _controller.animation!;
+    // Wider screens have room for each page's count; a phone keeps none.
+    final counts = !materialPhoneLayout(context);
     return SingleChildScrollView(
       key: const ValueKey('library-page-pills'),
       controller: _pillScroll,
@@ -222,12 +224,13 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
         animation: animation,
         builder: (context, _) => Row(
           children: [
-            for (final (index, (label, _)) in widget.tabs.indexed)
+            for (final (index, (label, count)) in widget.tabs.indexed)
               KeyedSubtree(
                 key: _pillKeys[index],
                 child: LibraryPill(
                   key: ValueKey('library-page-pill-$index'),
                   label: label,
+                  count: counts ? count : null,
                   // 1 on the selected page, easing to 0 one page away.
                   selection: (1 - (animation.value - index).abs()).clamp(
                     0.0,
