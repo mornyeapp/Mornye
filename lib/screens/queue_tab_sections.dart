@@ -594,6 +594,7 @@ extension _QueueTabSections on _QueueTabState {
               context,
               loading: state.isLoading && entries.isEmpty,
               key: const ValueKey('library-artists-state'),
+              delayLoading: true,
               [
                 if (state.isLoading && entries.isEmpty)
                   const SliverFillRemaining(
@@ -717,6 +718,7 @@ extension _QueueTabSections on _QueueTabState {
               context,
               loading: state.isLoading && entries.isEmpty,
               key: const ValueKey('library-genres-state'),
+              delayLoading: true,
               [
                 if (state.isLoading && entries.isEmpty)
                   const SliverFillRemaining(

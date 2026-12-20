@@ -558,6 +558,7 @@ class _LibraryDirectoryViewState extends ConsumerState<LibraryDirectoryView>
           body,
           loading: index == null && !indexValue.hasError,
           key: const ValueKey('library-folders-state'),
+          delayLoading: true,
         ),
         // Same reserve as the Library list, so the last rows can scroll
         // clear of the selection bar; desktop pages scroll under the

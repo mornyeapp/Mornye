@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/physics.dart';
 import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EMotion;
@@ -74,6 +76,42 @@ class _Along extends Simulation {
 
   @override
   bool isDone(double time) => simulation.isDone(time + _oneFrame);
+}
+
+/// [curve] from [from] to [to] over [seconds], on a clock that moves at
+/// most 50 ms a frame: the slow frame a pick rebuilds the pages in cannot
+/// swallow the whole exit.
+class _Unskipped extends Simulation {
+  _Unskipped(this.from, this.to, this.seconds, this.curve);
+
+  static const _longestStep = 0.05;
+
+  final double from;
+  final double to;
+  final double seconds;
+  final Curve curve;
+  double _seen = 0;
+  double _clock = 0;
+
+  double _at(double time) {
+    if (time > _seen) {
+      _clock += math.min(time - _seen, _longestStep);
+      _seen = time;
+    }
+    return _clock;
+  }
+
+  @override
+  double x(double time) {
+    final t = seconds <= 0 ? 1.0 : (_at(time) / seconds).clamp(0.0, 1.0);
+    return from + (to - from) * curve.transform(t);
+  }
+
+  @override
+  double dx(double time) => 0;
+
+  @override
+  bool isDone(double time) => _at(time) >= seconds;
 }
 
 class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
@@ -156,17 +194,20 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
     final toward = (page > _shownPage() ? 1 : -1) * _forward;
     // From what is on screen, so a quick second pick never flashes.
     final shownOpacity = fade.value;
-    final out = MotionPace.duration(SharedAxisPageSwitch.exitDuration);
-    slide.animateTo(
-      toward * SharedAxisPageSwitch.distance,
-      duration: out * shownOpacity,
-      curve: Easing.standardAccelerate,
+    final out =
+        MotionPace.duration(SharedAxisPageSwitch.exitDuration) * shownOpacity;
+    final seconds = out.inMicroseconds / Duration.microsecondsPerSecond;
+    slide.animateWith(
+      _Unskipped(
+        slide.value,
+        toward * SharedAxisPageSwitch.distance,
+        seconds,
+        Easing.standardAccelerate,
+      ),
     );
     fade
-        .animateTo(
-          0,
-          duration: out * shownOpacity,
-          curve: Easing.standardAccelerate,
+        .animateWith(
+          _Unskipped(fade.value, 0, seconds, Easing.standardAccelerate),
         )
         .whenCompleteOrCancel(() {
           if (mounted && _leaving) _arrive();

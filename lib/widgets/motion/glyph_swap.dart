@@ -17,6 +17,10 @@ enum GlyphSwapKind {
 
   /// Settles from a touch larger: a heart that was just emptied.
   settle,
+
+  /// Grows in as [pop] does on slower springs, about 180 ms: a mark a mode
+  /// brings to every cell at once, as a grid's selection checks.
+  mark,
 }
 
 /// Swaps a glyph for another when [value] changes: the old one shrinks and
@@ -51,6 +55,8 @@ class _GlyphSwapState extends State<GlyphSwap>
     SpringDescription.withDampingRatio(mass: 1, stiffness: 600, ratio: 0.5),
   );
   static final _fade = SpringCurve(M3EMotion.effectsFast);
+  static final _markPop = SpringCurve(M3EMotion.spatialDefault);
+  static final _markFade = SpringCurve(M3EMotion.effectsDefault);
 
   AnimationController? _controller;
   _Swap? _swap;
@@ -72,10 +78,15 @@ class _GlyphSwapState extends State<GlyphSwap>
       ..addStatusListener(_onStatus);
     final running = _swap != null && controller.isAnimating;
     final kind = widget.kind;
-    final spring = kind == GlyphSwapKind.love ? _love : _pop;
-    final length = spring.duration > _fade.duration
+    final spring = switch (kind) {
+      GlyphSwapKind.love => _love,
+      GlyphSwapKind.mark => _markPop,
+      _ => _pop,
+    };
+    final fade = kind == GlyphSwapKind.mark ? _markFade : _fade;
+    final length = spring.duration > fade.duration
         ? spring.duration
-        : _fade.duration;
+        : fade.duration;
     double part(Duration duration) =>
         duration.inMicroseconds / length.inMicroseconds;
     // The glyph on screen leaves from where it is.
@@ -83,7 +94,7 @@ class _GlyphSwapState extends State<GlyphSwap>
       controller,
       outgoing: oldWidget.child,
       fromScale: switch (kind) {
-        GlyphSwapKind.pop => 0.6,
+        GlyphSwapKind.pop || GlyphSwapKind.mark => 0.6,
         GlyphSwapKind.love => 0.4,
         GlyphSwapKind.settle => 1.12,
       },
@@ -91,7 +102,7 @@ class _GlyphSwapState extends State<GlyphSwap>
       outOpacity: running ? _swap!.opacityIn.value : 1,
       outTo: kind == GlyphSwapKind.love ? 1 : 0.6,
       spring: Interval(0, part(spring.duration), curve: spring),
-      fade: Interval(0, part(_fade.duration), curve: _fade),
+      fade: Interval(0, part(fade.duration), curve: fade),
     );
     controller
       ..duration = MotionPace.duration(length)

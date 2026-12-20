@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -11,20 +13,27 @@ const loadedFadeFirstFrame = Duration(milliseconds: 16);
 /// A page's loading, failed, empty or loaded [slivers], which a Material
 /// page fades in as one when [loading] ends, as the pages around it do;
 /// elsewhere [slivers] as they are. [key] keeps the fade's place.
+/// [delayLoading] holds back a loading mark that a fast load would flash.
 List<Widget> fadeLoadedState(
   BuildContext context,
   List<Widget> slivers, {
   required bool loading,
   required Key key,
+  bool delayLoading = false,
 }) => materialRefreshedLayout(context)
     ? [
         LoadedSliverFadeIn(
           key: key,
           loading: loading,
+          loadingDelay: delayLoading ? loadingMarkDelay : Duration.zero,
           sliver: SliverMainAxisGroup(slivers: slivers),
         ),
       ]
     : slivers;
+
+/// How long a Material page waits before it shows a loading mark, so a
+/// load faster than this never shows one.
+const loadingMarkDelay = Duration(milliseconds: 150);
 
 /// Fades loaded content in once, when it replaces its skeleton.
 ///
@@ -42,11 +51,16 @@ class LoadedSliverFadeIn extends StatefulWidget {
     required this.loading,
     required this.sliver,
     this.enabled = true,
+    this.loadingDelay = Duration.zero,
   });
 
   final bool loading;
   final Widget sliver;
   final bool enabled;
+
+  /// Material only: how long the skeleton stays unpainted before it fades
+  /// in. Content that comes sooner fades in over nothing.
+  final Duration loadingDelay;
 
   static const _fallback = AppMotionSpec(
     Duration(milliseconds: 150),
@@ -69,6 +83,10 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   static const _skeletonKey = ValueKey('skeleton');
   static const _contentKey = ValueKey('content');
 
+  /// Counts down to showing a held back skeleton; null once it shows.
+  Timer? _reveal;
+  bool _checked = false;
+
   void _settled(AnimationStatus status) {
     if (status.isCompleted && _skeleton != null && mounted) {
       setState(() => _skeleton = null);
@@ -76,20 +94,56 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_checked) return;
+    _checked = true;
+    if (widget.loading) _holdSkeleton();
+  }
+
+  void _holdSkeleton() {
+    if (widget.loadingDelay == Duration.zero ||
+        !widget.enabled ||
+        !materialRefreshedLayout(context)) {
+      return;
+    }
+    _controller.value = 0;
+    _reveal = Timer(widget.loadingDelay, () {
+      _reveal = null;
+      if (!mounted) return;
+      if (MediaQuery.disableAnimationsOf(context)) {
+        _controller.value = 1;
+        return;
+      }
+      final motion = AppMotion.effects(context, LoadedSliverFadeIn._fallback);
+      _controller.duration = motion.duration;
+      setState(
+        () => _opacity = _controller.drive(CurveTween(curve: motion.curve)),
+      );
+      _controller.forward(from: 0);
+    });
+  }
+
+  @override
   void didUpdateWidget(LoadedSliverFadeIn oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.loading == widget.loading) return;
     _skeleton = null;
+    // A skeleton still held back was never seen: nothing to fade from.
+    final unseen = _reveal != null;
+    _reveal?.cancel();
+    _reveal = null;
     if (widget.loading ||
         !widget.enabled ||
         MediaQuery.disableAnimationsOf(context)) {
       _controller.value = 1;
+      if (widget.loading) _holdSkeleton();
       return;
     }
     final motion = AppMotion.effects(context, LoadedSliverFadeIn._fallback);
     _controller.duration = motion.duration;
     _opacity = _controller.drive(CurveTween(curve: motion.curve));
-    if (materialRefreshedLayout(context)) {
+    if (materialRefreshedLayout(context) && !unseen) {
       // The rows fade in over their skeleton, which leaves as 1 - c * c, so
       // the run fills both draw dim by at most 15% instead of blinking out.
       _skeleton = oldWidget.sliver;
@@ -105,6 +159,7 @@ class _LoadedSliverFadeInState extends State<LoadedSliverFadeIn>
 
   @override
   void dispose() {
+    _reveal?.cancel();
     _controller.dispose();
     super.dispose();
   }

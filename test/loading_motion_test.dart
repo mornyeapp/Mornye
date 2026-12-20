@@ -210,13 +210,20 @@ void main() {
   });
 
   group('fadeLoadedState', () {
-    Widget states({required bool loading, required bool empty}) => _app(
+    Widget states({
+      required bool loading,
+      required bool empty,
+      bool delay = false,
+      bool reduced = false,
+    }) => _app(
+      reduced: reduced,
       Builder(
         builder: (context) => CustomScrollView(
           slivers: fadeLoadedState(
             context,
             loading: loading,
             key: const ValueKey('state'),
+            delayLoading: delay,
             [
               if (loading)
                 const SliverToBoxAdapter(child: Text('spinner'))
@@ -251,6 +258,49 @@ void main() {
       await tester.pumpAndSettle();
       expect(opacityOf(tester, 'empty'), 1);
       expect(find.text('spinner'), findsNothing);
+    });
+
+    testWidgets('a held back loading mark shows only after 150 ms', (
+      tester,
+    ) async {
+      await tester.pumpWidget(states(loading: true, empty: false, delay: true));
+      expect(opacityOf(tester, 'spinner'), 0);
+      await tester.pump(const Duration(milliseconds: 140));
+      expect(opacityOf(tester, 'spinner'), 0);
+      await tester.pump(const Duration(milliseconds: 10));
+      await tester.pump(const Duration(milliseconds: 16));
+      // It fades in rather than popping up.
+      expect(opacityOf(tester, 'spinner'), inExclusiveRange(0, 1));
+      await tester.pumpAndSettle();
+      expect(opacityOf(tester, 'spinner'), 1);
+      // Gone again under the state, as without the delay.
+      await tester.pumpWidget(states(loading: false, empty: true, delay: true));
+      expect(find.text('spinner'), findsOneWidget);
+      await tester.pumpAndSettle();
+      expect(find.text('spinner'), findsNothing);
+    });
+
+    testWidgets('a load sooner than that never shows the mark', (tester) async {
+      await tester.pumpWidget(states(loading: true, empty: false, delay: true));
+      await tester.pump(const Duration(milliseconds: 100));
+      await tester.pumpWidget(states(loading: false, empty: true, delay: true));
+      // Nothing to fade from: the state fades in over the page alone.
+      expect(find.text('spinner'), findsNothing);
+      expect(opacityOf(tester, 'empty'), inExclusiveRange(0, 1));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pumpAndSettle();
+      expect(opacityOf(tester, 'empty'), 1);
+    });
+
+    testWidgets('reduced motion holds the mark back too, then shows it at '
+        'once', (tester) async {
+      await tester.pumpWidget(
+        states(loading: true, empty: false, delay: true, reduced: true),
+      );
+      expect(opacityOf(tester, 'spinner'), 0);
+      await tester.pump(const Duration(milliseconds: 150));
+      expect(opacityOf(tester, 'spinner'), 1);
+      expect(tester.binding.transientCallbackCount, 0);
     });
 
     for (final (look, mornye, tv) in [

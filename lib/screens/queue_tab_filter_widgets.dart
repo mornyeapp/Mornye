@@ -41,8 +41,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     String? countText,
     List<Widget> actions, {
     Widget? leading,
+    bool? toolsShown,
   }) {
     final edge = 16 + wideListInset(context);
+    final tools = Row(mainAxisSize: MainAxisSize.min, children: actions);
     // A phone's tools end on the edge of the boxes under them.
     final phone = materialPhoneLayout(context);
     return Padding(
@@ -70,7 +72,10 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             child: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: AlignmentDirectional.centerEnd,
-              child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+              // Tools a mode puts away close their room, not jump.
+              child: toolsShown == null
+                  ? tools
+                  : FoldAway(shown: toolsShown, child: tools),
             ),
           ),
         ],
@@ -610,7 +615,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         context.l10n.queueTrackCount(totalTrackCount),
         [
           // Material keeps Shuffle with the page's tools; Mornye shows its
-          // capsule above this row.
+          // capsule above this row. Material folds them while songs are
+          // picked.
           if (rootLibrary && !_isSelectionMode)
             ..._buildLibraryTools(
               context,
@@ -635,6 +641,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
         ],
         leading: leading,
+        toolsShown: !_isSelectionMode,
       ),
     );
 
@@ -661,16 +668,20 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             !modeInRow)
           SliverToBoxAdapter(child: _buildAlbumsModeToggle(context)),
 
-        // Rewind lives with the listening history it replays.
+        // Rewind lives with the listening history it replays. Material folds
+        // it away while songs are picked instead of dropping it in a frame.
         if (rootLibrary &&
             filterMode == 'all' &&
             _searchQuery.isEmpty &&
             !context.isMornye &&
-            !_isSelectionMode &&
+            (!_isSelectionMode || materialRefreshedLayout(context)) &&
             listeningStatisticsEnabled)
           SliverToBoxAdapter(
-            child: ListeningRewindBanner(
-              margin: EdgeInsets.fromLTRB(edge, 8, edge, 4),
+            child: FoldAway(
+              shown: !_isSelectionMode,
+              child: ListeningRewindBanner(
+                margin: EdgeInsets.fromLTRB(edge, 8, edge, 4),
+              ),
             ),
           ),
 
