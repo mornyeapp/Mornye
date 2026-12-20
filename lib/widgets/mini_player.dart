@@ -473,7 +473,16 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
       TextBaseline.alphabetic,
     );
     painter.dispose();
-    return paragraph.localToGlobal(Offset(0, baseline)).dy - bounds.top;
+    // In the root overlay's units, as [bounds] is: not the window's.
+    final overlay = Navigator.of(
+      context,
+      rootNavigator: true,
+    ).overlay?.context.findRenderObject();
+    return MatrixUtils.transformPoint(
+          paragraph.getTransformTo(overlay),
+          Offset(0, baseline),
+        ).dy -
+        bounds.top;
   }
 
   Widget _buildHandoverHeader(
