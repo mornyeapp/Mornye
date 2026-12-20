@@ -365,17 +365,17 @@ class MaterialPlayerLayout extends StatelessWidget {
                       constraints: BoxConstraints(
                         minHeight: constraints.maxHeight,
                       ),
-                      child: Center(
-                        child: PlayerQueueSwipeRegion(
-                          onOpenQueue: onOpenQueue,
-                          child: PlayerCompactBar(
-                            mediaItem: mediaItem,
-                            seekPreview: seekPreview,
-                            colorScheme: colorScheme,
-                            leading: SizedBox.square(
-                              dimension: 48,
-                              child: artworkAt(48),
-                            ),
+                      // Not centred: the bar spreads spare height between
+                      // its parts rather than above and below them.
+                      child: PlayerQueueSwipeRegion(
+                        onOpenQueue: onOpenQueue,
+                        child: PlayerCompactBar(
+                          mediaItem: mediaItem,
+                          seekPreview: seekPreview,
+                          colorScheme: colorScheme,
+                          leading: SizedBox.square(
+                            dimension: 48,
+                            child: artworkAt(48),
                           ),
                         ),
                       ),

@@ -717,10 +717,18 @@ void main() {
           matching: find.textContaining(RegExp(r'^\d+:\d\d$')),
         );
         for (final time in times.evaluate()) {
-          expect(
-            tester.getSize(find.byWidget(time.widget)).height,
-            lessThan(24),
+          final rect = tester.getRect(find.byWidget(time.widget));
+          expect(rect.height, lessThan(24));
+          // Under the timeline with air before the transport, as in the
+          // full player.
+          final transport = find.descendant(
+            of: find.byType(PlayerCompactBar),
+            matching: play,
           );
+          if (transport.evaluate().isNotEmpty) {
+            final gap = tester.getRect(transport).top - rect.bottom;
+            if (gap >= 0) expect(gap, greaterThanOrEqualTo(8));
+          }
         }
       });
     }
