@@ -189,7 +189,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
     final stopped = _stopRequested;
     _stopRequested = false;
 
-    if (filePath != null) {
+    // A file finished just as Cancel came is not installed either.
+    if (filePath != null && !stopped) {
       await notificationService.cancelUpdateNotification();
 
       await notificationService.showUpdateDownloadComplete(
@@ -241,7 +242,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
     }
   }
 
-  /// Stops the phone sheet's download and returns it to its first state.
+  /// Stops the download: the phone sheet returns to its first state, a
+  /// dialog is closing.
   void _stopDownload() {
     _stopRequested = true;
     _client?.close();
@@ -254,7 +256,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
   Future<void> _downloadAndInstallDesktop() async {
     final info = widget.updateInfo;
-    final updater = DesktopUpdater();
+    // As on Android, closing the client is how Cancel stops the transfer;
+    // the updater then removes its part file.
+    final client = http.Client();
+    _client = client;
+    final updater = DesktopUpdater(client: client);
     setState(() {
       _isDownloading = true;
       _progress = 0;
@@ -263,18 +269,26 @@ class _UpdateDialogState extends State<UpdateDialog> {
     });
 
     try {
-      final file = await updater.download(
-        info,
-        onProgress: (received, total) {
-          if (!mounted) return;
-          setState(() {
-            _progress = total > 0 ? received / total : 0;
-            _statusText =
-                '${formatMegabytes(received)} / ${formatMegabytes(total)} MB';
+      final file = await updater
+          .download(
+            info,
+            onProgress: (received, total) {
+              if (!mounted) return;
+              setState(() {
+                _progress = total > 0 ? received / total : 0;
+                _statusText =
+                    '${formatMegabytes(received)} / ${formatMegabytes(total)} MB';
+              });
+            },
+          )
+          .whenComplete(() {
+            client.close();
+            _client = null;
           });
-        },
-      );
-      if (!mounted) return;
+      if (_stopRequested || !mounted) {
+        _stopRequested = false;
+        return;
+      }
 
       switch (info.installKind) {
         case UpdateInstallKind.windowsInstaller:
@@ -305,11 +319,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
       }
     } catch (_) {
       // DesktopUpdater logs the cause.
+      final stopped = _stopRequested;
+      _stopRequested = false;
       if (!mounted) return;
       setState(() {
         _isDownloading = false;
-        _statusText = context.l10n.updateDownloadFailed;
-        _notice = context.l10n.updateFailedMessage;
+        _statusText = stopped ? '' : context.l10n.updateDownloadFailed;
+        if (!stopped) _notice = context.l10n.updateFailedMessage;
       });
     }
   }
@@ -503,12 +519,24 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
   @override
   Widget build(BuildContext context) {
+    if (materialPhoneLayout(context)) return _buildPhoneSheet(context);
+    // Closing a dialog mid-download stops the download, whether by Cancel,
+    // Escape or a click beside it; a required update cannot be closed.
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && _client != null) _stopDownload();
+      },
+      child: _buildDialog(context),
+    );
+  }
+
+  Widget _buildDialog(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     if (isDesktopPlatform && context.isMornye) {
       return _buildDesktopPanel(context);
     }
     if (materialPhoneLayout(context)) return _buildPhoneSheet(context);
-    final wide = materialWideLayout(context);
+    if (materialWideLayout(context)) return _buildWidePrompt(context);
     final notice = Text(
       widget.forced
           ? context.l10n.updateRequiredNotice(widget.updateInfo.releasesBehind)
@@ -686,8 +714,6 @@ class _UpdateDialogState extends State<UpdateDialog> {
                   ),
                   const SizedBox(height: 8),
                   Container(
-                    // A wide Material prompt's notes span its whole width.
-                    width: wide ? double.infinity : null,
                     constraints: const BoxConstraints(maxHeight: 180),
                     // The scroll well uses the next tonal step above the
                     // dialog surface.
@@ -796,9 +822,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: AppDialogAction(
-                                // A wide Material prompt keeps Later as quiet
-                                // as Don't remind, as the phone's sheet does.
-                                outlined: !wide,
+                                outlined: true,
                                 onPressed: () {
                                   widget.onDismiss();
                                   Navigator.pop(context);
@@ -819,6 +843,106 @@ class _UpdateDialogState extends State<UpdateDialog> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// A Material update prompt on a tablet or a computer: the phone sheet's
+  /// badge, version step and headed notes, its actions at the end with
+  /// the install filled. Enter installs; Escape closes it unless required.
+  Widget _buildWidePrompt(BuildContext context) {
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final colorScheme = Theme.of(context).colorScheme;
+    final forced = widget.forced;
+    final finish = _desktopFinish;
+    final notice = _isDownloading ? null : _notice;
+    final Widget body;
+    if (_isDownloading) {
+      body = PromptProgress(
+        value: _progress > 0 ? _progress : null,
+        label: _statusText,
+        semanticsLabel: l10n.updateDownloading,
+      );
+    } else if (finish != null) {
+      body = Text(
+        finish == _DesktopFinish.restart
+            ? l10n.updateReadyToRestart
+            : l10n.updateMacInstallHint,
+      );
+    } else {
+      // The notes scroll in their own room, so the actions stay in view.
+      body = Flexible(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320),
+          child: SingleChildScrollView(
+            child: _ReleaseNotes(
+              sections: _changelogSections(widget.updateInfo.changelog),
+            ),
+          ),
+        ),
+      );
+    }
+    return PopScope(
+      canPop: !forced,
+      child: AppAlertDialog(
+        icon: Icon(
+          notice != null
+              ? Icons.error_outline_rounded
+              : finish != null
+              ? Icons.download_done_rounded
+              : Icons.system_update_rounded,
+          color: forced || notice != null ? colorScheme.error : null,
+        ),
+        title: Text(forced ? l10n.updateRequiredTitle : l10n.updateAvailable),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              forced
+                  ? l10n.updateRequiredNotice(widget.updateInfo.releasesBehind)
+                  : l10n.updateNewVersionReady,
+            ),
+            SizedBox(height: tokens.gapLg),
+            _VersionStep(
+              current: AppInfo.displayVersion,
+              next: widget.updateInfo.version,
+            ),
+            SizedBox(height: tokens.gapXl),
+            body,
+            if (notice != null) ...[
+              SizedBox(height: tokens.gapLg),
+              PromptNotice(notice),
+            ],
+          ],
+        ),
+        actions: [
+          if (_isDownloading) ...[
+            if (!forced)
+              AppDialogAction(
+                onPressed: () => Navigator.pop(context),
+                child: Text(l10n.dialogCancel),
+              ),
+          ] else ...[
+            if (!forced) ...[
+              AppDialogAction(
+                onPressed: _dontRemind,
+                style: TextButton.styleFrom(
+                  foregroundColor: colorScheme.onSurfaceVariant,
+                ),
+                child: Text(l10n.updateDontRemind),
+              ),
+              AppDialogAction(onPressed: _later, child: Text(l10n.updateLater)),
+            ],
+            AppDialogAction(
+              filled: true,
+              isDefault: true,
+              onPressed: _primaryAction,
+              child: Text(_primaryLabel(context)),
+            ),
+          ],
+        ],
       ),
     );
   }

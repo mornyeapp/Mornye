@@ -1709,16 +1709,18 @@ void main() {
       );
       expect(pair.right, lessThan(tester.getRect(filters).left));
       final colors = Theme.of(tester.element(albums)).colorScheme;
+      // The pair is a choice group, so each pill paints its own fill.
+      final fills = <int>[];
       expect(
-        tester
-            .widget<Material>(
-              find
-                  .descendant(of: albums, matching: find.byType(Material))
-                  .first,
-            )
-            .color,
-        colors.secondaryContainer,
+        tester.renderObject(albums),
+        paints..everything((method, arguments) {
+          if (method == #drawPath) {
+            fills.add((arguments[1] as Paint).color.toARGB32());
+          }
+          return true;
+        }),
       );
+      expect(fills, contains(colors.secondaryContainer.toARGB32()));
       await tester.tap(singles);
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 50));

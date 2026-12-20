@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/physics.dart';
 import 'package:material_3_expressive/material_3_expressive.dart'
     show
@@ -13,6 +15,8 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_choice_chip.dart'
+    show AppChoiceChipGroup, AppChoiceGroupMember, AppChoiceGroupRole;
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/track_card.dart' show materialRefreshedLayout;
@@ -36,20 +40,22 @@ class LibraryViewToggle extends StatelessWidget {
   Widget build(BuildContext context) {
     if (materialRefreshedLayout(context)) {
       // Material's views are pills sized to their labels, as the Library's
-      // pages above them.
-      return Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (final (index, label) in labels.indexed)
-            LibraryPill(
-              label: label,
-              selection: index == selected ? 1 : 0,
-              selected: index == selected,
-              onTap: () {
-                if (index != selected) onChanged(index);
-              },
-            ),
-        ],
+      // pages above them; the chosen fill travels between them.
+      return AppChoiceChipGroup(
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            for (final (index, label) in labels.indexed)
+              LibraryPill(
+                label: label,
+                selection: index == selected ? 1 : 0,
+                selected: index == selected,
+                onTap: () {
+                  if (index != selected) onChanged(index);
+                },
+              ),
+          ],
+        ),
       );
     }
     if (context.isMornye) {
@@ -125,7 +131,9 @@ class LibraryViewToggle extends StatelessWidget {
 /// stadium at rest and `secondaryContainer` with its label colour when
 /// chosen. [selection] eases between the two, so pills bound to a
 /// pager follow its swipe, and a jump between pages crossfades on the
-/// effects spring. It carries 4dp of the gap to its neighbours on each side.
+/// effects spring; in an `AppChoiceChipGroup` the chosen fill travels to
+/// the new pill instead. It carries 4dp of the gap to its neighbours on
+/// each side.
 class LibraryPill extends StatefulWidget {
   const LibraryPill({
     super.key,
@@ -153,7 +161,7 @@ class LibraryPill extends StatefulWidget {
 }
 
 class _LibraryPillState extends State<LibraryPill>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AppChoiceGroupMember<LibraryPill> {
   /// A step past this in one frame is a jump: even a fling moves less.
   static const _jump = 0.5;
   static final _spring = M3EMotion.effectsDefault.toDescription();
@@ -162,6 +170,32 @@ class _LibraryPillState extends State<LibraryPill>
   /// Made on the first jump; a swipe's steps never need it.
   AnimationController? _ease;
   bool _easing = false;
+
+  /// The fill an arriving pill holds until the travelling fill covers it.
+  double _held = 0;
+
+  double get _shown =>
+      _easing ? _ease!.value.clamp(0.0, 1.0) : widget.selection;
+
+  @override
+  bool get choiceSelected => widget.selected;
+
+  // A pill that followed a swipe already shows its new state.
+  @override
+  bool choiceTravels(LibraryPill oldWidget) {
+    final shown = _easing ? _ease!.value : oldWidget.selection;
+    return widget.selected ? shown <= 0.25 : shown >= 0.75;
+  }
+
+  @override
+  void didChangeChoiceGroup(AppChoiceGroupRole previous) {
+    // The pill rebuilds with the group, so no setState here.
+    if (choiceGroupRole == AppChoiceGroupRole.own) return;
+    // The travelling fill shows the move; the pill's own ease stops.
+    _held = choiceGroupRole == AppChoiceGroupRole.arriving ? _shown : 0;
+    _ease?.stop();
+    _easing = false;
+  }
 
   @override
   void didUpdateWidget(LibraryPill oldWidget) {
@@ -204,14 +238,35 @@ class _LibraryPillState extends State<LibraryPill>
 
   @override
   Widget build(BuildContext context) {
+    final group = choiceGroup;
+    if (group == null) return _build(context);
+    return ListenableBuilder(
+      listenable: group,
+      builder: (context, _) => _build(context),
+    );
+  }
+
+  Widget _build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final selection = _easing ? _ease!.value.clamp(0.0, 1.0) : widget.selection;
+    final grouped = choiceGroup != null;
+    // While a chosen fill travels, it alone shows the choice.
+    final selection = !choiceGroupTravelling
+        ? _shown
+        : choiceGroupRole == AppChoiceGroupRole.arriving
+        ? _held
+        : 0.0;
     final onTap = widget.onTap;
     const shape = StadiumBorder();
+    // A label takes the chosen colour as the travelling fill covers it.
     final labelColor = Color.lerp(
       colors.onSurfaceVariant,
       colors.onSecondaryContainer,
+      grouped ? math.max(selection, choiceGroupCoverage) : selection,
+    )!;
+    final fill = Color.lerp(
+      colors.surfaceContainerLow,
+      colors.secondaryContainer,
       selection,
     )!;
     final count = widget.count;
@@ -250,11 +305,17 @@ class _LibraryPillState extends State<LibraryPill>
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 6),
             // Pressed, its ends square off a little, as a pressed button's.
             child: ExpressivePressable(
-              color: Color.lerp(
-                colors.surfaceContainerLow,
-                colors.secondaryContainer,
-                selection,
-              ),
+              color: grouped ? null : fill,
+              // In a group the pill paints its fill itself, under the
+              // travelling one.
+              underlay: grouped
+                  ? (shape, surface) => choiceGroupPill(
+                      fill: fill,
+                      travelling: colors.secondaryContainer,
+                      shape: shape,
+                      child: surface,
+                    )
+                  : null,
               shape: shape,
               pressedShape: RoundedRectangleBorder(
                 borderRadius: context.tokens.borderRadiusCover,

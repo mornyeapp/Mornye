@@ -13,10 +13,10 @@ import 'package:mornye/services/podcasts/podcast_opml.dart'
     show PodcastOpmlException;
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show wideListInset;
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
-import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
@@ -32,13 +32,21 @@ import 'package:mornye/widgets/podcasts/podcast_episode_row.dart'
 import 'package:mornye/widgets/podcasts/podcast_shelves.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
-    show MediaEmptyNote, mediaRowCoverSize, mediaRowStyle, radioDesktopShift;
+    show
+        MediaEmptyNote,
+        mediaRowCoverSize,
+        mediaRowStyle,
+        mediaSearchRowWidth,
+        radioDesktopShift;
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/track_card.dart';
 
-/// Rows the main view shows of Continue listening and of New episodes.
+/// Rows the main view shows of Continue listening and of New episodes; a
+/// refreshed wide pane fills its two columns evenly.
 const _continueLimit = 3;
 const _latestLimit = 5;
+const _continueWideLimit = 4;
+const _latestWideLimit = 6;
 const _continueGridLimit = 6;
 const _latestGridLimit = 15;
 
@@ -199,6 +207,11 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     );
     final more = HeaderMoreButton(groups: _menu);
     final searching = _query.isNotEmpty;
+    // The search row stands over the rows, in a wide pane's column too.
+    final searchInset =
+        tokens.gapLg +
+        radioDesktopShift(context) +
+        (materialRefreshedLayout(context) ? wideListInset(context) : 0);
     final tabHeader = radioTabHeader(
       context,
       buttons: [
@@ -231,43 +244,47 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsetsDirectional.fromSTEB(
-                tokens.gapLg + radioDesktopShift(context),
+                searchInset,
                 widget.showHeader ? 0 : tokens.gapMd,
-                tokens.gapLg + radioDesktopShift(context),
+                searchInset,
                 0,
               ),
-              child: Row(
-                children: [
-                  Expanded(
-                    // A computer keeps the search a short field at the start.
-                    child: Align(
-                      alignment: AlignmentDirectional.centerStart,
-                      child: ConstrainedBox(
-                        constraints: BoxConstraints(
-                          maxWidth: context.isMornye && isDesktopPlatform
-                              ? 320
-                              : double.infinity,
-                        ),
-                        child: AppSearchField(
-                          controller: _search,
-                          hintText: l10n.podcastSearchHint,
-                          clearTooltip: l10n.podcastSearchClear,
-                          onChanged: _onSearchChanged,
-                          onSubmitted: _onSearchChanged,
-                          onClear: _clearSearch,
-                          samplesBackdrop: false,
-                          compact: context.isMornye && isDesktopPlatform,
-                          // Level with the More button after it.
-                          besideToolbar: !widget.showHeader,
+              child: mediaSearchRowWidth(
+                context,
+                Row(
+                  children: [
+                    Expanded(
+                      // A computer keeps the search a short field at the
+                      // start.
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: context.isMornye && isDesktopPlatform
+                                ? 320
+                                : double.infinity,
+                          ),
+                          child: AppSearchField(
+                            controller: _search,
+                            hintText: l10n.podcastSearchHint,
+                            clearTooltip: l10n.podcastSearchClear,
+                            onChanged: _onSearchChanged,
+                            onSubmitted: _onSearchChanged,
+                            onClear: _clearSearch,
+                            samplesBackdrop: false,
+                            compact: context.isMornye && isDesktopPlatform,
+                            // Level with the More button after it.
+                            besideToolbar: !widget.showHeader,
+                          ),
                         ),
                       ),
                     ),
-                  ),
-                  if (!widget.showHeader) ...[
-                    SizedBox(width: tokens.gapSm),
-                    more,
+                    if (!widget.showHeader) ...[
+                      SizedBox(width: tokens.gapSm),
+                      more,
+                    ],
                   ],
-                ],
+                ),
               ),
             ),
           ),
@@ -343,11 +360,7 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
           ),
         ];
       }
-      return const [
-        SliverToBoxAdapter(
-          child: TrackListSkeleton(itemCount: 6, underHeader: false),
-        ),
-      ];
+      return [podcastListSkeletonSliver(context, count: 6)];
     }
     if (found.isEmpty) {
       return [
@@ -376,11 +389,24 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
     final grid = context.isMornye && isDesktopPlatform;
     // No search row parts the first heading from the large title.
     final underTitle = inRadioTabToolbar(context);
+    final wide = materialWideLayout(context);
     final continuing = started
-        .take(grid ? _continueGridLimit : _continueLimit)
+        .take(
+          grid
+              ? _continueGridLimit
+              : wide
+              ? _continueWideLimit
+              : _continueLimit,
+        )
         .toList(growable: false);
     final newest = latest
-        .take(grid ? _latestGridLimit : _latestLimit)
+        .take(
+          grid
+              ? _latestGridLimit
+              : wide
+              ? _latestWideLimit
+              : _latestLimit,
+        )
         .toList(growable: false);
     final shelfInset = podcastShelfInset(context);
     Widget episodes(String id, List<PodcastEpisodeView> views) => grid
@@ -428,8 +454,8 @@ class _PodcastsViewState extends ConsumerState<PodcastsView> {
             itemBuilder: null,
           ),
         )
-      else if (!hasShows && materialPhoneLayout(context))
-        // A phone sets the hint in one boxed row, as the episode rows.
+      else if (!hasShows && materialRefreshedLayout(context))
+        // The refreshed look sets the hint in one boxed row, as the episodes.
         SliverToBoxAdapter(
           child: MediaEmptyNote(
             icon: Icons.podcasts,

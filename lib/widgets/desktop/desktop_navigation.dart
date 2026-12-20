@@ -23,6 +23,8 @@ import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
@@ -374,10 +376,72 @@ class DesktopShellLayout extends ConsumerWidget {
             ],
           ),
         ),
-        if (showPlayer) playerBar,
+        _DockedPlayerBar(shown: showPlayer, child: playerBar),
       ],
     );
   }
+}
+
+/// The Material bar under the rail and the content. It rises into place on
+/// the surface spring and drops away on M3's standard accelerate curve.
+class _DockedPlayerBar extends StatefulWidget {
+  const _DockedPlayerBar({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  State<_DockedPlayerBar> createState() => _DockedPlayerBarState();
+}
+
+class _DockedPlayerBarState extends State<_DockedPlayerBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    value: widget.shown ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(_DockedPlayerBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shown == oldWidget.shown) return;
+    if (widget.shown) {
+      final motion = AppMotion.surface(context);
+      _controller.animateTo(1, duration: motion.duration, curve: motion.curve);
+    } else if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 0;
+    } else {
+      _controller.animateBack(
+        0,
+        duration: MotionPace.duration(const Duration(milliseconds: 200)),
+        curve: Easing.standardAccelerate,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: widget.child,
+    builder: (context, bar) {
+      final value = _controller.value;
+      if (value == 0) return const SizedBox.shrink();
+      // The bar keeps its height and slides out past the window's edge.
+      return ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: value,
+          child: bar,
+        ),
+      );
+    },
+  );
 }
 
 /// How far the computer's Now Playing has opened, from 0 (closed) to 1
@@ -1153,8 +1217,9 @@ typedef _RailFills =
       Widget Function(double opacity) fill,
     );
 
-/// The Material rail's selection fill, a `secondaryContainer` stadium behind
-/// one group of evenly spaced rows in [child].
+/// The Material rail's selection fill, a stadium in the
+/// [navigationPillColors] fill behind one group of evenly spaced rows in
+/// [child].
 ///
 /// Within the group it travels as the phone bar's pill does: the edge in
 /// front leads on the surface spring and the one behind trails on the
@@ -1298,7 +1363,7 @@ class _RailSelectionState extends State<_RailSelection>
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.secondaryContainer;
+    final color = navigationPillColors(Theme.of(context).colorScheme).fill;
     final growCurve = _growSpec.curve;
     final fadeCurve = _fadeSpec.curve;
     return AnimatedBuilder(
@@ -1365,7 +1430,7 @@ class _RailLinkRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final foreground = selected
-        ? colorScheme.onSecondaryContainer
+        ? navigationPillColors(colorScheme).content
         : colorScheme.onSurfaceVariant;
     final press = desktopRowInk(context, content: foreground);
     return Padding(
@@ -1380,37 +1445,41 @@ class _RailLinkRow extends StatelessWidget {
           selected: selected,
           label: label,
           excludeSemantics: true,
-          child: Material(
-            type: MaterialType.transparency,
-            shape: const StadiumBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              hoverColor: foreground.withValues(alpha: 0.08),
-              splashFactory: press.splashFactory,
-              highlightColor: press.highlightColor,
-              child: SizedBox(
-                height: _RailLinkRow.height,
-                child: Row(
-                  children: [
-                    const SizedBox(width: 16),
-                    AppIcon(icon, size: 24, color: foreground),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: foreground,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+          child: PhonePressable(
+            pressedGive: ExpressivePressable.defaultPressedGive,
+            builder: (context, onPress) => Material(
+              type: MaterialType.transparency,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                onHighlightChanged: onPress,
+                hoverColor: foreground.withValues(alpha: 0.08),
+                splashFactory: press.splashFactory,
+                highlightColor: press.highlightColor,
+                child: SizedBox(
+                  height: _RailLinkRow.height,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 16),
+                      AppIcon(icon, size: 24, color: foreground),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: foreground,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                  ],
+                      const SizedBox(width: 16),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1507,7 +1576,13 @@ class _RailDestinationState extends State<_RailDestination> {
   final _collapsedLayers = <bool, Widget>{};
   final _expandedLayers = <bool, Widget>{};
 
+  /// The press of the destination around the cached layers, which reach it
+  /// through [_onHighlight].
+  ValueChanged<bool>? _onPress;
+
   void _onTap() => widget.onTap();
+
+  void _onHighlight(bool pressed) => _onPress?.call(pressed);
 
   void _forgetLayers() {
     _icon = null;
@@ -1538,7 +1613,7 @@ class _RailDestinationState extends State<_RailDestination> {
   }
 
   Color _foreground(ColorScheme colorScheme) => widget.selected
-      ? colorScheme.onSecondaryContainer
+      ? navigationPillColors(colorScheme).content
       : colorScheme.onSurfaceVariant;
 
   // A stadium with the hover and press layers of the Playlists rows; the
@@ -1552,6 +1627,7 @@ class _RailDestinationState extends State<_RailDestination> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: active ? _onTap : null,
+        onHighlightChanged: _onHighlight,
         canRequestFocus: active,
         hoverColor: foreground.withValues(alpha: 0.08),
         splashFactory: press.splashFactory,
@@ -1635,48 +1711,55 @@ class _RailDestinationState extends State<_RailDestination> {
       selected: widget.selected,
       label: widget.destination.label,
       onTap: widget.onTap,
-      child: SizedBox(
-        height: _height,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            if (collapsed > 0)
-              PositionedDirectional(
-                start: inset,
-                top: 0,
-                width: 56,
-                height: _height,
-                child: IgnorePointer(
-                  ignoring: !collapsedActive,
-                  child: ExcludeSemantics(
-                    child: Opacity(
-                      opacity: collapsed,
-                      child: _collapsedLayers[collapsedActive] ??=
-                          _collapsedLayer(collapsedActive),
+      // The icon gives with the row; the group's fill stays in place.
+      child: PhonePressable(
+        pressedGive: ExpressivePressable.defaultPressedGive,
+        builder: (context, onPress) {
+          _onPress = onPress;
+          return SizedBox(
+            height: _height,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (collapsed > 0)
+                  PositionedDirectional(
+                    start: inset,
+                    top: 0,
+                    width: 56,
+                    height: _height,
+                    child: IgnorePointer(
+                      ignoring: !collapsedActive,
+                      child: ExcludeSemantics(
+                        child: Opacity(
+                          opacity: collapsed,
+                          child: _collapsedLayers[collapsedActive] ??=
+                              _collapsedLayer(collapsedActive),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            if (expanded > 0)
-              PositionedDirectional(
-                start: inset,
-                top: 0,
-                width: rowWidth,
-                height: _height,
-                child: IgnorePointer(
-                  ignoring: collapsedActive,
-                  child: ExcludeSemantics(
-                    child: Opacity(
-                      opacity: expanded,
-                      child: _expandedLayers[!collapsedActive] ??=
-                          _expandedLayer(!collapsedActive),
+                if (expanded > 0)
+                  PositionedDirectional(
+                    start: inset,
+                    top: 0,
+                    width: rowWidth,
+                    height: _height,
+                    child: IgnorePointer(
+                      ignoring: collapsedActive,
+                      child: ExcludeSemantics(
+                        child: Opacity(
+                          opacity: expanded,
+                          child: _expandedLayers[!collapsedActive] ??=
+                              _expandedLayer(!collapsedActive),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            _icon ??= _iconLayer(),
-          ],
-        ),
+                _icon ??= _iconLayer(),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

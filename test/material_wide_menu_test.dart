@@ -201,6 +201,67 @@ void main() {
       expect(tester.getRect(find.text('Play')).right, lessThan(point.dx));
     });
 
+    testWidgets('opens the menu above the pointer near the window\'s foot', (
+      tester,
+    ) async {
+      _window(tester, const Size(1280, 800));
+      const point = Offset(200, 760);
+      await _open(tester, point, []);
+
+      final popup = tester.widget<M3EMenuPopup<int>>(
+        find.byType(M3EMenuPopup<int>),
+      );
+      expect(popup.position, M3EMenuAnchorPosition.topStart);
+      expect(tester.getRect(find.text('Delete Song')).bottom, lessThan(760));
+      expect(tester.getRect(find.text('Play')).top, greaterThan(0));
+    });
+
+    // 1000 x 700 and 1280 x 800 windows at an Interface size of 1.3.
+    for (final window in const [Size(770, 540), Size(985, 615)]) {
+      testWidgets('moves the whole menu up into a $window window', (
+        tester,
+      ) async {
+        _window(tester, window);
+        await _open(tester, Offset(200, window.height / 2), []);
+
+        final list = find.descendant(
+          of: find.byType(M3EMenuPopup<int>),
+          matching: find.byType(Scrollable),
+        );
+        expect(tester.state<ScrollableState>(list).position.maxScrollExtent, 0);
+        // Its foot rests on the window's edge, as the height was foreseen.
+        final edge = _menuTheme(tester).screenEdgePadding;
+        expect(tester.getRect(list).bottom, closeTo(window.height - edge, 0.5));
+        for (final label in _labels) {
+          final rect = tester.getRect(find.text(label));
+          expect(rect.top, greaterThanOrEqualTo(0), reason: label);
+          expect(rect.bottom, lessThanOrEqualTo(window.height), reason: label);
+        }
+      });
+    }
+
+    testWidgets('scrolls a menu taller than the window between its edges', (
+      tester,
+    ) async {
+      // An 800 x 600 window at an Interface size of 1.3.
+      const window = Size(615, 461);
+      _window(tester, window);
+      await _open(tester, const Offset(200, 300), []);
+
+      final list = find.descendant(
+        of: find.byType(M3EMenuPopup<int>),
+        matching: find.byType(Scrollable),
+      );
+      final edge = _menuTheme(tester).screenEdgePadding;
+      final rect = tester.getRect(list);
+      expect(rect.top, closeTo(edge, 0.5));
+      expect(rect.bottom, lessThanOrEqualTo(window.height - edge + 0.5));
+      expect(
+        tester.state<ScrollableState>(list).position.maxScrollExtent,
+        greaterThan(0),
+      );
+    });
+
     testWidgets('grows the menu evenly from the pointer, at the set pace, '
         'and rests', (tester) async {
       _window(tester, const Size(1280, 800));

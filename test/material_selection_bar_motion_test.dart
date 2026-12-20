@@ -142,6 +142,41 @@ void main() {
     expect(find.text('Bar 0'), findsOneWidget);
   });
 
+  testWidgets('a bar covered while it leaves stays gone, and a selection '
+      'made again shows whole', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_shell());
+    final navigator = tester.state<NavigatorState>(find.byType(Navigator));
+    Future<void> leaveUnderCover() async {
+      _selecting.value = true;
+      await tester.pumpAndSettle();
+      _selecting.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      navigator.push(
+        PageRouteBuilder<void>(pageBuilder: (_, _, _) => const SizedBox()),
+      );
+      await tester.pumpAndSettle();
+      navigator.pop();
+    }
+
+    await leaveUnderCover();
+    await tester.pumpAndSettle();
+    expect(find.text('Bar 0'), findsNothing);
+    expect(_chromeOpacity(tester), 1);
+
+    await leaveUnderCover();
+    // The page asks for its selection back as the cover goes.
+    await tester.pump();
+    _selecting.value = true;
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+    expect(find.text('Bar 0'), findsOneWidget);
+    expect(_barOpacity(tester), 1);
+  });
+
   testWidgets('a bar whose page goes away leaves at once', (tester) async {
     tester.view.physicalSize = const Size(393, 851);
     tester.view.devicePixelRatio = 1;
@@ -155,21 +190,33 @@ void main() {
     expect(find.byType(AnimatedSelectionBottomBar), findsNothing);
   });
 
-  testWidgets('Mornye and a tablet keep the instant exit', (tester) async {
-    for (final (size, mornye) in [
-      (const Size(393, 851), true),
-      (const Size(1280, 800), false),
-    ]) {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(_shell(mornye: mornye));
-      _selecting.value = true;
-      await tester.pumpAndSettle();
-      _selecting.value = false;
-      await tester.pump();
-      expect(find.byType(AnimatedSelectionBottomBar), findsNothing);
-    }
-    tester.view.reset();
+  testWidgets('Mornye keeps the instant exit', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_shell(mornye: true));
+    _selecting.value = true;
+    await tester.pumpAndSettle();
+    _selecting.value = false;
+    await tester.pump();
+    expect(find.byType(AnimatedSelectionBottomBar), findsNothing);
+  });
+
+  testWidgets('a Material tablet bar leaves as the phone bar does', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_shell());
+    _selecting.value = true;
+    await tester.pumpAndSettle();
+    _selecting.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('Bar 0'), findsOneWidget);
+    expect(_barOpacity(tester), inExclusiveRange(0.3, 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Bar 0'), findsNothing);
   });
 }

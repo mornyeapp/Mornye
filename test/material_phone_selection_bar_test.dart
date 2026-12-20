@@ -7,6 +7,9 @@ import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart'
+    show FloatingChromeSurface;
 import 'package:mornye/widgets/destructive_selection_button.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
@@ -321,6 +324,27 @@ void main() {
     expect(_inBar('Custom'), findsOneWidget);
     expect(_inBar('Tap tracks to select'), findsOneWidget);
     expect(findByTooltip('More'), findsNothing);
+  });
+
+  testWidgets('a Material computer shows the same bar at a readable width', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_app(_libraryBar()));
+    await tester.pumpAndSettle();
+
+    expect(find.byType(SelectionActionGrid), findsNothing);
+    for (final label in ['Play next', 'Add to queue', 'Add to playlist']) {
+      expect(_inBar(label), findsOneWidget);
+    }
+    expect(findByTooltip('More'), findsOneWidget);
+    final bar = tester.getRect(find.byType(FloatingChromeSurface));
+    expect(bar.width, lessThanOrEqualTo(640));
+    expect(bar.center.dx, closeTo(640, 1));
   });
 
   testWidgets('Mornye keeps its panel', (tester) async {

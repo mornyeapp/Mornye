@@ -5,10 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 
+/// A drawing that leads a settings group, such as a [SettingsPreviewRow]; a
+/// wide page may set it beside the rows that follow it.
+mixin SettingsDrawing on Widget {}
+
 /// A small drawing inside a settings group that shows what the options
 /// below it do. It is decoration: the rows carry the words, so screen
 /// readers skip it.
-class SettingsPreviewRow extends StatelessWidget {
+class SettingsPreviewRow extends StatelessWidget with SettingsDrawing {
   const SettingsPreviewRow({super.key, required this.child, this.height = 72});
 
   final Widget child;

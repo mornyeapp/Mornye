@@ -59,6 +59,7 @@ void main() {
     SharedPreferences.setMockInitialValues({});
     debugDesktopPlatformOverride = true;
     desktopInspectorPanel.value = null;
+    DesktopNowPlaying.debugResetRestingPanel();
     palette = _FakePalette();
     PlayerArtworkTheme.debugPalette = palette;
   });
@@ -325,7 +326,12 @@ void main() {
           reason: 'open frame $frame',
         );
       }
-      expect(opacities.where((value) => value > 0 && value < 1), isNotEmpty);
+      // Mornye opens the panel side; Material rests with it open, on Up
+      // next, and only turns to the lyrics.
+      expect(
+        opacities.where((value) => value > 0 && value < 1),
+        mornye ? isNotEmpty : isEmpty,
+      );
       expect(panelOpacity(), 1);
 
       // A live window resize, down to heights where the cover shrinks.
@@ -346,6 +352,16 @@ void main() {
       desktopInspectorPanel.value = null;
       await tester.pump();
       final queue = tester.widget(find.byType(queueType));
+      if (!mornye) {
+        // Material never closes the panel side: it rests on the last panel.
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.widget(find.byType(queueType)), same(queue));
+        expect(controls(tester), same(column));
+        expect(panelOpacity(), 1);
+        expect(tester.takeException(), isNull);
+        await tester.pumpWidget(const SizedBox.shrink());
+        return;
+      }
       var closing = 0;
       for (var frame = 0; frame < 30; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
