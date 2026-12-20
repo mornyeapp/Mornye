@@ -14,8 +14,7 @@ import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_text_field.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
-import 'package:mornye/widgets/desktop/context_menu.dart'
-    show WideMenuTransition;
+import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/tooltip_finder.dart';
@@ -141,11 +140,96 @@ void main() {
       find.descendant(of: popup, matching: find.byType(RawScrollbar)),
       findsNothing,
     );
+    final theme = ScrollbarTheme.of(tester.element(bar));
+    expect(theme.thumbVisibility?.resolve({}), isTrue);
+    // Inside the card: past the shadow room the popup pads its list by.
+    final shadow =
+        M3ETheme.of(
+          tester.element(popup),
+        ).menuTheme.metricsFor(M3EMenuVariant.vertical).elevation *
+        2;
+    expect(theme.crossAxisMargin, greaterThan(shadow));
+    expect(theme.mainAxisMargin, greaterThan(shadow));
+    debugDefaultTargetPlatformOverride = null;
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a long right-click menu shows a scrollbar on a computer', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await tester.pumpWidget(
+      _host(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showContextMenu(
+              context,
+              position: const Offset(200, 100),
+              groups: [
+                [
+                  for (var i = 0; i < 30; i++)
+                    ContextMenuAction(
+                      icon: Icons.translate,
+                      label: 'Action $i',
+                      onSelected: () {},
+                    ),
+                ],
+              ],
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final popup = find.byWidgetPredicate(
+      (widget) => widget is M3EMenuPopup<Object>,
+    );
+    final bar = find.descendant(of: popup, matching: find.byType(Scrollbar));
+    expect(bar, findsOneWidget);
     expect(
       ScrollbarTheme.of(tester.element(bar)).thumbVisibility?.resolve({}),
       isTrue,
     );
     debugDefaultTargetPlatformOverride = null;
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a menu button widens its menu to a long label', (tester) async {
+    const long = 'Simpan antrean sebagai playlist';
+    await tester.pumpWidget(
+      _host(
+        Align(
+          alignment: Alignment.centerRight,
+          child: AppMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            tooltip: 'Queue',
+            items: const [
+              AppMenuItem(
+                value: 'save',
+                label: long,
+                leading: Icon(Icons.playlist_add),
+              ),
+              AppMenuItem(
+                value: 'lock',
+                label: 'Kunci antrean',
+                leading: Icon(Icons.lock_open),
+                selected: false,
+              ),
+            ],
+            onSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(findByTooltip('Queue'));
+    await tester.pumpAndSettle();
+
+    final label = tester.renderObject<RenderParagraph>(find.text(long));
+    expect(label.didExceedMaxLines, isFalse);
     expect(tester.takeException(), isNull);
   });
 

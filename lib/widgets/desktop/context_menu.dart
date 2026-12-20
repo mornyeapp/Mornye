@@ -285,14 +285,7 @@ Future<bool> _showExpressiveContextMenu(
         ignoring: closing,
         child: themes.wrap(
           MaterialExpressiveScope(
-            // The popup draws its own scrollbar; the app's desktop scroll
-            // behavior would stack a second one beside it.
-            child: ScrollConfiguration(
-              behavior: ScrollConfiguration.of(
-                context,
-              ).copyWith(scrollbars: false),
-              child: popup,
-            ),
+            child: menuScrollbar(context, popup, theme: menuTheme),
           ),
         ),
       );
