@@ -508,7 +508,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       return _buildDesktopPanel(context);
     }
     if (materialPhoneLayout(context)) return _buildPhoneSheet(context);
-    final wide = materialWideLayout(context);
+    if (materialWideLayout(context)) return _buildWidePrompt(context);
     final notice = Text(
       widget.forced
           ? context.l10n.updateRequiredNotice(widget.updateInfo.releasesBehind)
@@ -686,8 +686,6 @@ class _UpdateDialogState extends State<UpdateDialog> {
                   ),
                   const SizedBox(height: 8),
                   Container(
-                    // A wide Material prompt's notes span its whole width.
-                    width: wide ? double.infinity : null,
                     constraints: const BoxConstraints(maxHeight: 180),
                     // The scroll well uses the next tonal step above the
                     // dialog surface.
@@ -796,9 +794,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: AppDialogAction(
-                                // A wide Material prompt keeps Later as quiet
-                                // as Don't remind, as the phone's sheet does.
-                                outlined: !wide,
+                                outlined: true,
                                 onPressed: () {
                                   widget.onDismiss();
                                   Navigator.pop(context);
@@ -819,6 +815,106 @@ class _UpdateDialogState extends State<UpdateDialog> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  /// A Material update prompt on a tablet or a computer: the phone sheet's
+  /// badge, version step and headed notes, its actions at the end with
+  /// the install filled. Enter installs; Escape closes it unless required.
+  Widget _buildWidePrompt(BuildContext context) {
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final colorScheme = Theme.of(context).colorScheme;
+    final forced = widget.forced;
+    final finish = _desktopFinish;
+    final notice = _isDownloading ? null : _notice;
+    final Widget body;
+    if (_isDownloading) {
+      body = PromptProgress(
+        value: _progress > 0 ? _progress : null,
+        label: _statusText,
+        semanticsLabel: l10n.updateDownloading,
+      );
+    } else if (finish != null) {
+      body = Text(
+        finish == _DesktopFinish.restart
+            ? l10n.updateReadyToRestart
+            : l10n.updateMacInstallHint,
+      );
+    } else {
+      // The notes scroll in their own room, so the actions stay in view.
+      body = Flexible(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxHeight: 320),
+          child: SingleChildScrollView(
+            child: _ReleaseNotes(
+              sections: _changelogSections(widget.updateInfo.changelog),
+            ),
+          ),
+        ),
+      );
+    }
+    return PopScope(
+      canPop: !forced,
+      child: AppAlertDialog(
+        icon: Icon(
+          notice != null
+              ? Icons.error_outline_rounded
+              : finish != null
+              ? Icons.download_done_rounded
+              : Icons.system_update_rounded,
+          color: forced || notice != null ? colorScheme.error : null,
+        ),
+        title: Text(forced ? l10n.updateRequiredTitle : l10n.updateAvailable),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              forced
+                  ? l10n.updateRequiredNotice(widget.updateInfo.releasesBehind)
+                  : l10n.updateNewVersionReady,
+            ),
+            SizedBox(height: tokens.gapLg),
+            _VersionStep(
+              current: AppInfo.displayVersion,
+              next: widget.updateInfo.version,
+            ),
+            SizedBox(height: tokens.gapXl),
+            body,
+            if (notice != null) ...[
+              SizedBox(height: tokens.gapLg),
+              PromptNotice(notice),
+            ],
+          ],
+        ),
+        actions: [
+          if (_isDownloading) ...[
+            if (!forced)
+              AppDialogAction(
+                onPressed: () => Navigator.pop(context),
+                child: Text(l10n.dialogCancel),
+              ),
+          ] else ...[
+            if (!forced) ...[
+              AppDialogAction(
+                onPressed: _dontRemind,
+                style: TextButton.styleFrom(
+                  foregroundColor: colorScheme.onSurfaceVariant,
+                ),
+                child: Text(l10n.updateDontRemind),
+              ),
+              AppDialogAction(onPressed: _later, child: Text(l10n.updateLater)),
+            ],
+            AppDialogAction(
+              filled: true,
+              isDefault: true,
+              onPressed: _primaryAction,
+              child: Text(_primaryLabel(context)),
+            ),
+          ],
+        ],
       ),
     );
   }
