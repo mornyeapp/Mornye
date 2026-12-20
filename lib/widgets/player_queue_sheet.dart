@@ -14,7 +14,11 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart'
+    show DesktopContextMenuRegion;
+import 'package:mornye/widgets/desktop/queue_entry_menu.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
@@ -199,6 +203,9 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
     // Material rows at every size give under a press and ease into and out
     // of playing.
     final refreshed = materialRefreshedLayout(context);
+    // A computer's pointer has no swipe: a right-click offers the row's
+    // actions.
+    final entryMenu = isDesktopPlatform && refreshed;
     final shuffleLibrary = ExpressiveButton(
       tonal: true,
       onPressed: () => _shuffleLibrary(context, controller),
@@ -469,8 +476,18 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                   return ArrivingRow(
                     key: ObjectKey(item),
                     arrived: _arrived.contains(item.id),
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: _rowGap),
+                    child: _QueueEntry(
+                      onContextMenu: entryMenu
+                          ? (position) => showQueueEntryMenu(
+                              context,
+                              ref,
+                              item: item,
+                              index: i,
+                              current: currentIndex,
+                              fixed: fixed,
+                              position: position,
+                            )
+                          : null,
                       child: PlayerQueueDismissible(
                         enabled: !isCurrent && !fixed,
                         onRemove: () => controller.removeQueuedItem(item),
@@ -702,6 +719,20 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
 }
 
 enum _QueueAction { savePlaylist, lock, autoplay, shuffleLibrary }
+
+/// A queue row with its gap below; [onContextMenu] opens the row's menu.
+class _QueueEntry extends StatelessWidget {
+  const _QueueEntry({required this.onContextMenu, required this.child});
+
+  final ValueChanged<Offset>? onContextMenu;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(bottom: _PlayerQueueSheetState._rowGap),
+    child: DesktopContextMenuRegion(onContextMenu: onContextMenu, child: child),
+  );
+}
 
 /// Whether [ReorderableListView] paints its own drag handle here, as it does
 /// on a computer.
