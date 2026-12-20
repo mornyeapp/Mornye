@@ -541,6 +541,70 @@ void main() {
     });
   }
 
+  for (final (label, size, mornye) in [
+    ('Material phone', const Size(393, 851), false),
+    ('Material tablet', const Size(800, 1280), false),
+    ('Mornye phone', const Size(393, 851), true),
+  ]) {
+    testWidgets('a $label starts the loading headings where the figures put '
+        'them', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final summary = Completer<ListeningSummary>();
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            listeningSummaryProvider.overrideWith(
+              (ref, period) => summary.future,
+            ),
+          ],
+          child: MaterialApp(
+            theme: mornye ? MornyeTheme.build(Brightness.light) : ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ListeningStatisticsScreen(),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 300));
+      // Short enough to show where it sits in a phone's width.
+      final heading = find.text('Top artists');
+      expect(find.byType(SkeletonBox), findsWidgets);
+      final loading = tester.getTopLeft(heading).dx;
+      summary.complete(
+        ListeningSummary.fromRows([
+          {
+            'day': '2026-10-01',
+            'track_key': 'one',
+            'title': 'One',
+            'artist': 'Artist',
+            'album': 'Album',
+            'milliseconds': 120000,
+            'plays': 1,
+          },
+        ]),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(SkeletonBox), findsNothing);
+      await tester.scrollUntilVisible(
+        heading,
+        300,
+        scrollable: find
+            .byWidgetPredicate(
+              (widget) =>
+                  widget is Scrollable &&
+                  widget.axisDirection == AxisDirection.down,
+            )
+            .first,
+      );
+      expect(loading, tester.getTopLeft(heading).dx);
+      expect(loading, 32);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a Material tablet keeps the failure row on the switch '
       'group\'s edges', (tester) async {
     tester.view.physicalSize = const Size(800, 1280);

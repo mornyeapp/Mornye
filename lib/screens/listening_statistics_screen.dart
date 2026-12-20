@@ -764,6 +764,8 @@ class _ListeningStatisticsScreenState
   Widget _summarySkeleton(BuildContext context) {
     return ExcludeSemantics(
       child: Column(
+        // Headings start where the loaded page puts them.
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           _heroCard(
             context,
