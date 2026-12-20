@@ -855,6 +855,7 @@ class _ChipGroup extends ChangeNotifier {
 
   void _settle() {
     _pending = false;
+    if (_disposed) return;
     final gained = _gained;
     final lost = _lost;
     final setOut = _setOut;
@@ -910,6 +911,8 @@ class _ChipGroup extends ChangeNotifier {
   }
 
   void _end() {
+    // A group taken down mid-travel still has this queued.
+    if (_disposed) return;
     _ticker?.stop();
     if (_from == null) return;
     _from = null;
@@ -977,8 +980,11 @@ class _ChipGroup extends ChangeNotifier {
     return Rect.fromLTRB(left, top, right, bottom);
   }
 
+  bool _disposed = false;
+
   @override
   void dispose() {
+    _disposed = true;
     _ticker?.dispose();
     super.dispose();
   }

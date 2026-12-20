@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -357,7 +358,13 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     // In a scroll view the first frames go half as deep; a finger still
     // there after the window, or a mouse, presses all the way.
     _springTo(controller, _tentativeDepth, _inSpring, controller.velocity);
-    _window = Timer(_scrollWindow, _pressFully);
+    _window = Timer(_scrollWindow, () {
+      // Restarted inside a frame, after this one's tick, the deeper spring
+      // moves on the very next frame instead of holding one still.
+      SchedulerBinding.instance
+        ..scheduleFrameCallback((_) => _pressFully())
+        ..ensureVisualUpdate();
+    });
   }
 
   void _pressFully() {
