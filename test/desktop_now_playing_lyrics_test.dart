@@ -566,6 +566,31 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     });
 
+    testWidgets('Mornye keeps the player in its half beside the lyrics', (
+      tester,
+    ) async {
+      // The smallest window at the default size, then at 1.3.
+      for (final window in [const Size(800, 600), const Size(615, 461)]) {
+        await pumpPage(
+          tester,
+          readMetadata: withLyrics,
+          mornye: true,
+          window: window,
+        );
+        desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+        await settle(tester);
+        expect(showsLyrics(tester), isTrue);
+        final controls = tester.getRect(
+          find.byType(PlayerPlaybackControls).first,
+        );
+        expect(controls.left, greaterThanOrEqualTo(0));
+        expect(controls.right, lessThanOrEqualTo(window.width / 2));
+        expect(tester.takeException(), isNull);
+        desktopInspectorPanel.value = null;
+        await tester.pumpWidget(const SizedBox.shrink());
+      }
+    });
+
     testWidgets('Material turns to Up next when the lyrics hide and keeps '
         'them across a full screen close', (tester) async {
       addTearDown(() => desktopWindowFullScreen.value = false);

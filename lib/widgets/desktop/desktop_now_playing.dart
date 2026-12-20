@@ -638,7 +638,8 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     final size = progress.clamp(0.0, 1.0);
     final mornye = context.isMornye;
     // Mornye keeps the reference app's column: 28% of the window, at least
-    // 360, beside a panel that takes the trailing half.
+    // 360, and beside the trailing half 20 in from each side of its own.
+    final mornyeColumn = math.max(360.0, width * 0.28);
     final restingColumnWidth = _columnWidthFor(
       constraints,
       _largestColumnWidth,
@@ -647,7 +648,11 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
         ? restingColumnWidth
         : _columnWidthFor(constraints, math.min(440.0, width * 0.34));
     final columnWidth = mornye
-        ? math.max(360.0, width * 0.28)
+        ? lerpDouble(
+            mornyeColumn,
+            math.min(mornyeColumn, width / 2 - 40),
+            size,
+          )!
         : lerpDouble(restingColumnWidth, openColumnWidth, size)!;
     // A narrow window gives the panel less, never the column's margins.
     final leading = mornye
