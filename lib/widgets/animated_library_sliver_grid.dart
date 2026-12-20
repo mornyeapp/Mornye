@@ -4,6 +4,7 @@ import 'package:flutter/rendering.dart'
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/desktop/sliver_wheel_zoom.dart';
 
 class AnimatedLibrarySliverGrid extends StatefulWidget {
   final double maxCrossAxisExtent;
@@ -21,6 +22,10 @@ class AnimatedLibrarySliverGrid extends StatefulWidget {
   /// size without spare room under them.
   final double? captionExtent;
 
+  /// Takes a mouse wheel turned over the grid with Ctrl or Cmd held, as its
+  /// vertical travel, in place of a scroll.
+  final ValueChanged<double>? onWheelZoom;
+
   const AnimatedLibrarySliverGrid({
     super.key,
     required this.maxCrossAxisExtent,
@@ -33,6 +38,7 @@ class AnimatedLibrarySliverGrid extends StatefulWidget {
     this.minExtent,
     this.maxExtent,
     this.captionExtent,
+    this.onWheelZoom,
   });
 
   @override
@@ -102,6 +108,12 @@ class _AnimatedLibrarySliverGridState extends State<AnimatedLibrarySliverGrid>
 
   @override
   Widget build(BuildContext context) {
+    final onWheelZoom = widget.onWheelZoom;
+    if (onWheelZoom == null) return _sized(context);
+    return SliverWheelZoom(onZoom: onWheelZoom, sliver: _sized(context));
+  }
+
+  Widget _sized(BuildContext context) {
     final extentListenable = widget.extentListenable;
     if (extentListenable != null) {
       return ValueListenableBuilder<double>(

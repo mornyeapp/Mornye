@@ -34,6 +34,7 @@ import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenu;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
+import 'package:mornye/widgets/desktop/sliver_wheel_zoom.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
@@ -1183,6 +1184,67 @@ void main() {
     expect(find.byType(SliverTrackTable), findsNothing);
     expect(find.text('Alpha'), findsOneWidget);
   });
+
+  for (final (look, desktop, mornye) in [
+    ('Material computer', true, false),
+    ('Mornye computer', true, true),
+    ('tablet', false, false),
+  ]) {
+    testWidgets('Ctrl and the wheel size the Songs grid ($look)', (
+      tester,
+    ) async {
+      await pumpLibrary(
+        tester,
+        desktop: desktop,
+        mornye: mornye,
+        viewMode: 'grid',
+      );
+      if (!desktop) {
+        // As a wide tablet.
+        tester.view.physicalSize = const Size(1280, 900);
+        await _settle(tester);
+      }
+      final cover = find.text('Alpha');
+      // The two songs sit side by side, a cell's width apart.
+      double width() =>
+          (tester.getTopLeft(cover).dx -
+                  tester.getTopLeft(find.text('Bravo')).dx)
+              .abs();
+      final before = width();
+      // Mornye's computer Songs page is a list here.
+      if (!mornye) expect(before, greaterThan(100));
+      expect(
+        find.byType(SliverWheelZoom),
+        desktop && !mornye ? findsOneWidget : findsNothing,
+      );
+      Future<void> wheel(double dy) async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+        await tester.sendEventToBinding(
+          PointerScrollEvent(
+            position: tester.getCenter(cover),
+            scrollDelta: Offset(0, dy),
+          ),
+        );
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+        await _settle(tester);
+      }
+
+      // Up for larger covers, within the pinch's range.
+      await wheel(-100);
+      if (desktop && !mornye) {
+        expect(width(), greaterThan(before + 10));
+        for (var i = 0; i < 12; i++) {
+          await wheel(100);
+        }
+        final smallest = width();
+        expect(smallest, lessThan(before));
+        await wheel(100);
+        expect(width(), smallest);
+      } else {
+        expect(width(), before);
+      }
+    });
+  }
 
   testWidgets('phones keep the sectioned song cards', (tester) async {
     await pumpLibrary(tester, desktop: false);
