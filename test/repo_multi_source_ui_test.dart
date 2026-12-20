@@ -434,13 +434,36 @@ void main() {
       }
 
       await open('999.0.0');
-      expect(
-        find.text(
-          'This version needs app version 999.0.0 or newer. '
-          'Update the app first.',
-        ),
-        findsOneWidget,
-      );
+      final notice = find.byKey(const ValueKey('store-requires-newer-app'));
+      expect(notice, findsOneWidget);
+      Finder said(String text) =>
+          find.descendant(of: notice, matching: find.text(text));
+      if (mornye) {
+        expect(
+          said(
+            'This version needs app version 999.0.0 or newer. '
+            'Update the app first.',
+          ),
+          findsOneWidget,
+        );
+      } else {
+        // A Material tablet says it as a failure row: a title, then what to do.
+        expect(
+          said('This version needs app version 999.0.0 or newer'),
+          findsOneWidget,
+        );
+        expect(said('Update the app first.'), findsOneWidget);
+        expect(
+          tester.getRect(said('Update the app first.')).top,
+          greaterThan(
+            tester
+                .getRect(
+                  said('This version needs app version 999.0.0 or newer'),
+                )
+                .bottom,
+          ),
+        );
+      }
       await open('1.0.0');
       expect(
         find.byKey(const ValueKey('store-requires-newer-app')),
