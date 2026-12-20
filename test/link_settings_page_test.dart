@@ -788,7 +788,10 @@ void main() {
           await _settle(tester);
           await _settle(tester);
           expect(backend.calls, contains('start:Test phone'));
-          expect(backend.startFeatures, [LinkQueueControl.hostRemoveMany]);
+          expect(backend.startFeatures, [
+            LinkQueueControl.hostRemoveMany,
+            ...LinkTransferFeatures.all,
+          ]);
           expect(find.byKey(LinkPhoneHostSection.contentKey), findsOneWidget);
           expect(find.text(_l10n.linkDesktopStatusRunning(0)), findsOneWidget);
           expect(find.text('Test phone'), findsOneWidget);

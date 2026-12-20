@@ -15495,6 +15495,10 @@
       }
     }
   },
+  "linkTransfersReasonForbiddenHere": "Not allowed on this device",
+  "@linkTransfersReasonForbiddenHere": {
+    "description": "Why a song transfer from another device failed: this device's own Mornye Link settings no longer allow that device to copy songs here"
+  },
   "linkTransfersSongSaved": "Saved",
   "@linkTransfersSongSaved": {
     "description": "State of one song in a transfer: it was copied"
@@ -15536,6 +15540,44 @@
         "type": "int"
       }
     }
+  },
+  "linkTransfersWaitingForConnection": "Waiting for connection",
+  "@linkTransfersWaitingForConnection": {
+    "description": "Status of a transfer whose devices lost their connection for now; it goes on by itself when they reconnect within a few minutes"
+  },
+  "linkTransfersReasonNoSpace": "Not enough storage",
+  "@linkTransfersReasonNoSpace": {
+    "description": "Why a transfer failed: the receiving device ran out of storage"
+  },
+  "linkTransfersRetryFailed": "Retry failed songs",
+  "@linkTransfersRetryFailed": {
+    "description": "Tooltip of the button on a stopped transfer that copies again only the songs that failed or were not reached; songs already copied are not sent again"
+  },
+  "linkTransfersRetrySong": "Retry this song",
+  "@linkTransfersRetrySong": {
+    "description": "Tooltip of the button on one failed song of a transfer that copies only that song again"
+  },
+  "linkTransfersRetryUnavailable": "Connect {name} to retry",
+  "@linkTransfersRetryUnavailable": {
+    "description": "Message when Retry cannot start because the other device is not connected",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkTransfersRetryRefused": "{name} did not take these songs. Try again later.",
+  "@linkTransfersRetryRefused": {
+    "description": "Message when Retry cannot start because the connected device refused the songs",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkTransfersRetryGone": "This transfer can no longer be retried",
+  "@linkTransfersRetryGone": {
+    "description": "Message when Retry cannot start because Mornye Link stopped since the transfer ran"
   },
   "linkPlayTogetherNothingPlaying": "Play a song on either device first",
   "@linkPlayTogetherNothingPlaying": {

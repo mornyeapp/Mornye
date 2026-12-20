@@ -402,6 +402,7 @@ class LinkTransferStatus {
     this.skipped = const [],
     this.failed = const [],
     this.reason,
+    this.waiting = false,
   });
 
   final String transferId;
@@ -419,6 +420,10 @@ class LinkTransferStatus {
 
   /// Why the whole transfer failed, a short code.
   final String? reason;
+
+  /// An active transfer holds until the connection is back (contract 13.8);
+  /// older peers ignore it and read the state alone.
+  final bool waiting;
 
   int get saved => index - skipped.length - failed.length;
 
@@ -440,6 +445,7 @@ class LinkTransferStatus {
     List<int>? skipped,
     List<int>? failed,
     String? reason,
+    bool? waiting,
   }) => LinkTransferStatus(
     transferId: transferId,
     state: state ?? this.state,
@@ -450,6 +456,7 @@ class LinkTransferStatus {
     skipped: skipped ?? this.skipped,
     failed: failed ?? this.failed,
     reason: reason ?? this.reason,
+    waiting: (waiting ?? this.waiting) && (state ?? this.state).active,
   );
 
   Map<String, dynamic> toJson() => {
@@ -462,6 +469,7 @@ class LinkTransferStatus {
     if (skipped.isNotEmpty) 'skipped': skipped,
     if (failed.isNotEmpty) 'failed': failed,
     if (reason != null) 'reason': reason,
+    if (waiting && state.active) 'waiting': true,
   };
 
   /// Null without a valid [transferId], [state] and [total].
@@ -490,9 +498,42 @@ class LinkTransferStatus {
       skipped: indexes(json['skipped']),
       failed: indexes(json['failed']),
       reason: _string(json['reason']),
+      waiting: json['waiting'] == true && state.active,
     );
   }
 }
+
+// Resumable transfers (contract 13.8). Every ability here is opt-in: a
+// host that does not announce it in `features` has none of it.
+
+/// Transfer abilities a host announces in its `features`.
+abstract final class LinkTransferFeatures {
+  /// The host keeps a phone's incoming transfer through a drop of that phone
+  /// and goes on when it is back within [linkTransferReconnectWindow]. A
+  /// phone that offered with `"wait": true` keeps answering its file
+  /// requests meanwhile and posts the same offer again once back, which the
+  /// host answers by sending the transfer's status.
+  static const wait = 'transfers.wait';
+
+  static const all = [wait];
+}
+
+/// Whether a host's announced [features] include the transfer ability
+/// [feature]; a host without a list has none.
+bool linkHostHasTransferFeature(List<String>? features, String feature) =>
+    features?.contains(feature) ?? false;
+
+/// How long a transfer waits for a dropped connection to come back before
+/// it fails as `disconnected`.
+const linkTransferReconnectWindow = Duration(minutes: 3);
+
+/// How long a transfer that gave up waiting can still be taken up again,
+/// when the other device went on with it after its own window.
+const linkTransferRevivable = Duration(days: 1);
+
+/// `reason` of a transfer stopped because the receiving device's storage is
+/// full; older peers show it as a general error.
+const linkTransferNoSpace = 'no_space';
 
 /// Player command `action` values (`POST command` and the `command`
 /// message).

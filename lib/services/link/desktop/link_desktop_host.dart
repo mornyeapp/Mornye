@@ -509,6 +509,13 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
           state.clients.any((client) => client.deviceId == deviceId),
       deviceName: _deviceName,
       isPhone: _isPairedPhone,
+      withheld: (deviceId) =>
+          ref.mounted &&
+          state.devices.any(
+            (device) =>
+                device.deviceId == deviceId &&
+                !device.allows(LinkPermission.transfers),
+          ),
       covers: (deviceId) => catalogs.coverPaths(linkPhoneSourceId(deviceId)),
       onSaved: _onTransferSaved,
       onOffer: (transfer) {
@@ -718,11 +725,15 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
             : Platform.operatingSystem,
         // Only a computer asks its owner to allow a phone.
         features: _phone
-            ? const [LinkQueueControl.hostRemoveMany]
+            ? const [
+                LinkQueueControl.hostRemoveMany,
+                ...LinkTransferFeatures.all,
+              ]
             : const [
                 ...LinkHostFeatures.all,
                 LinkHostFeatures.pairRequest,
                 LinkQueueControl.hostRemoveMany,
+                ...LinkTransferFeatures.all,
               ],
       );
       if (!_phone) await _applyTrustNetwork();
@@ -1787,6 +1798,10 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
           device.deviceId == deviceId ? device.withPermissions(chosen) : device,
       ],
     );
+    // Its transfers that wait or are queued here end at once.
+    if (!linkEffectivePermissions(chosen).contains(LinkPermission.transfers)) {
+      _transfers?.refuseWithheld();
+    }
     // Playing together and playing on, or following, a phone need the
     // player.
     if (!linkEffectivePermissions(chosen).contains(LinkPermission.player)) {

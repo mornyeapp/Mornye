@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
@@ -210,15 +211,40 @@ class LinkOfflineResult {
 class LinkOfflineCancel {
   bool _cancelled = false;
   void Function()? _onCancel;
+  final _done = Completer<void>();
 
   bool get cancelled => _cancelled;
 
-  void cancel() {
+  /// Set by [stop]: the run ended as a failure, not by the owner, so the
+  /// song that failed counts as failed and what its download fetched is
+  /// kept for a later try.
+  bool get stopped => _stopped;
+  bool _stopped = false;
+
+  /// Completes once [cancel] or [stop] was called.
+  Future<void> get whenCancelled => _done.future;
+
+  void cancel() => _end(stopped: false);
+
+  void stop() => _end(stopped: true);
+
+  void _end({required bool stopped}) {
     if (_cancelled) return;
     _cancelled = true;
+    _stopped = stopped;
+    _done.complete();
     _onCancel?.call();
   }
 }
+
+/// Whether [error] from a song's download looks like the connection going
+/// away rather than the server answering with an error.
+bool isLinkConnectionError(Object error) => switch (error) {
+  SocketException() || TimeoutException() || TlsException() => true,
+  HttpException(:final message) =>
+    message == subsonicRequestFailed || message.startsWith('Connection closed'),
+  _ => false,
+};
 
 class _Cancelled implements Exception {
   const _Cancelled();
@@ -364,18 +390,20 @@ class LinkOfflineSaver {
   /// Saves [songs] one by one, skipping those this phone already has
   /// ([exists]). A song that fails is counted and the run goes on; [onSong]
   /// learns how each one ended, by its index. [cancel] stops the run and
-  /// discards the song in flight. Throws [LinkOfflineNoFolder] when the
-  /// download folder is unavailable.
+  /// discards the song in flight. [retry] hears why a song failed and may
+  /// have it fetched again, for example once the connection is back.
+  /// Throws [LinkOfflineNoFolder] when the download folder is unavailable.
   Future<LinkOfflineResult> save(
     List<LinkOfflineSong> songs, {
     void Function(LinkOfflineProgress progress)? onProgress,
     void Function(int index, LinkOfflineOutcome outcome)? onSong,
     LinkOfflineCancel? cancel,
+    Future<bool> Function(Object error)? retry,
   }) async {
     var saved = 0;
     var skipped = 0;
     var failed = 0;
-    final transport = openTransport();
+    var transport = openTransport();
     cancel?._onCancel = transport.close;
     void checkpoint() {
       if (cancel?.cancelled ?? false) throw const _Cancelled();
@@ -397,73 +425,88 @@ class LinkOfflineSaver {
           onSong?.call(index, LinkOfflineOutcome.skipped);
           continue;
         }
-        final file = File(
-          p.join(
-            temp.path,
-            'link_offline_${Random.secure().nextInt(1 << 32)}'
-            '.${_extension(song.item)}',
-          ),
-        );
-        LinkOfflineOutcome outcome;
-        LinkOfflineStored? published;
-        var recorded = false;
-        try {
-          final prepared = await prepareSong?.call(song) ?? song;
-          checkpoint();
-          await transport.download(
-            song.songId,
-            file,
-            checkpoint: checkpoint,
-            progress: (received, size) => onProgress?.call(
-              LinkOfflineProgress(
-                done: done,
-                total: songs.length,
-                title: title,
-                received: received,
-                size: size,
-              ),
+        LinkOfflineOutcome? outcome;
+        while (outcome == null) {
+          final file = File(
+            p.join(
+              temp.path,
+              'link_offline_${Random.secure().nextInt(1 << 32)}'
+              '.${_extension(song.item)}',
             ),
           );
-          checkpoint();
-          final fileName = prepared.fileName ?? fileNameFor(song.item);
-          final stored = await destination.store(
-            file,
-            relativeDir: prepared.relativeDir ?? relativeDirFor(song.item),
-            fileName: fileName,
-            mimeType: networkContentType(fileName),
-          );
-          published = stored;
-          await record(_history(song, stored));
-          recorded = true;
-          saved++;
-          outcome = LinkOfflineOutcome.saved;
-        } on LinkOfflineNoFolder {
-          rethrow;
-        } on OfflineCopyAlreadySaved {
-          skipped++;
-          outcome = LinkOfflineOutcome.skipped;
-        } on Object {
-          if (cancel?.cancelled ?? false) break;
-          failed++;
-          outcome = LinkOfflineOutcome.failed;
-        } finally {
-          if (!recorded &&
-              published != null &&
-              destination is OfflineRollbackDestination) {
+          LinkOfflineStored? published;
+          var recorded = false;
+          Object? failure;
+          try {
+            final prepared = await prepareSong?.call(song) ?? song;
+            checkpoint();
+            await transport.download(
+              song.songId,
+              file,
+              checkpoint: checkpoint,
+              progress: (received, size) => onProgress?.call(
+                LinkOfflineProgress(
+                  done: done,
+                  total: songs.length,
+                  title: title,
+                  received: received,
+                  size: size,
+                ),
+              ),
+            );
+            checkpoint();
+            final fileName = prepared.fileName ?? fileNameFor(song.item);
+            final stored = await destination.store(
+              file,
+              relativeDir: prepared.relativeDir ?? relativeDirFor(song.item),
+              fileName: fileName,
+              mimeType: networkContentType(fileName),
+            );
+            published = stored;
+            await record(_history(song, stored));
+            recorded = true;
+            saved++;
+            outcome = LinkOfflineOutcome.saved;
+          } on LinkOfflineNoFolder {
+            rethrow;
+          } on OfflineCopyAlreadySaved {
+            skipped++;
+            outcome = LinkOfflineOutcome.skipped;
+          } on Object catch (error) {
+            failure = error;
+          } finally {
+            if (!recorded &&
+                published != null &&
+                destination is OfflineRollbackDestination) {
+              try {
+                await (destination as OfflineRollbackDestination).discard(
+                  published,
+                );
+              } catch (_) {
+                // Cleanup must not hide the original persistence failure.
+              }
+            }
             try {
-              await (destination as OfflineRollbackDestination).discard(
-                published,
-              );
-            } catch (_) {
-              // Cleanup must not hide the original persistence failure.
+              if (await file.exists()) await file.delete();
+            } on FileSystemException {
+              // A leftover temporary file is cleaned with the cache.
             }
           }
-          try {
-            if (await file.exists()) await file.delete();
-          } on FileSystemException {
-            // A leftover temporary file is cleaned with the cache.
+          if (failure == null) continue;
+          if (cancel?.cancelled ?? false) break;
+          // Only a fetch that broke off is worth fetching again.
+          if (published == null && retry != null && await retry(failure)) {
+            if (cancel?.cancelled ?? false) break;
+            // Fresh sockets, to the address the desktop has now.
+            transport.close();
+            transport = openTransport();
+            cancel?._onCancel = transport.close;
+            continue;
           }
+          failed++;
+          outcome = LinkOfflineOutcome.failed;
         }
+        if (outcome == null) break;
         onSong?.call(index, outcome);
       }
     } finally {

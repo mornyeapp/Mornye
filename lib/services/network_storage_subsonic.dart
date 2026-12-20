@@ -20,6 +20,10 @@ String _decodeSubsonicId(String encoded) {
   return utf8.decode(base64Url.decode(base64Url.normalize(encoded)));
 }
 
+/// The message of a Subsonic request that got no whole answer, such as a
+/// download whose body broke off.
+const subsonicRequestFailed = 'Subsonic request failed';
+
 /// The library path of the Subsonic song [id]: `subsonic/song/<id>.<format>`.
 String subsonicSongPath(String id, String format) =>
     'subsonic/song/${_subsonicId(id)}.$format';
@@ -266,9 +270,11 @@ class SubsonicClient {
     } on HttpException catch (error) {
       // HttpClient exceptions can carry the credential-bearing request URI.
       throw HttpException(
-        RegExp(r'^Server returned \d{3}$').hasMatch(error.message)
+        RegExp(
+              r'^(Server returned \d{3}|Subsonic media unavailable)$',
+            ).hasMatch(error.message)
             ? error.message
-            : 'Subsonic request failed',
+            : subsonicRequestFailed,
       );
     }
   }
