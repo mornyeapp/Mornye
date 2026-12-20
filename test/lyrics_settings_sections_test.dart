@@ -139,7 +139,7 @@ void main() {
     final l10n = _l10n(tester);
     final entries = SettingsSearchCatalog(l10n).lyrics;
     // Lock screen rows are hidden and the lyric line is off, so the
-    // results also open reveals and Advanced.
+    // results also open reveals.
     for (final entry in entries) {
       // A fresh page, which reads its search target once.
       await tester.pumpWidget(const SizedBox.shrink());
@@ -283,11 +283,24 @@ void main() {
     expect(files().embedded, isTrue);
     expect(files().separate, isFalse);
     expect(find.text(l10n.lyricsProvidersTitle), findsOneWidget);
-    expect(find.text(l10n.downloadMusixmatchLanguage), findsNothing);
-    expect(find.text(l10n.settingsAdvancedCount(5)), findsOneWidget);
-    await tester.tap(find.text(l10n.settingsAdvanced));
-    await tester.pumpAndSettle();
-    expect(find.text(l10n.downloadMusixmatchLanguage), findsOneWidget);
+    // Each provider's options are ordinary rows in a group of their own.
+    expect(find.text(l10n.settingsAdvanced), findsNothing);
+    expect(
+      find.widgetWithText(
+        SettingsSectionHeader,
+        l10n.lyricsSectionFromProviders,
+      ),
+      findsOneWidget,
+    );
+    for (final option in [
+      l10n.downloadNeteaseIncludeTranslation,
+      l10n.downloadNeteaseIncludeRomanization,
+      l10n.downloadAppleQqMultiPerson,
+      l10n.downloadAppleElrcWordSync,
+      l10n.downloadMusixmatchLanguage,
+    ]) {
+      expect(find.text(option).hitTestable(), findsOneWidget, reason: option);
+    }
 
     container.read(settingsProvider.notifier).setLyricsMode('both');
     await tester.pumpAndSettle();
@@ -315,11 +328,39 @@ void main() {
       findsOneWidget,
     );
     expect(find.text(l10n.lyricsProvidersTitle), findsNothing);
-    expect(find.text(l10n.settingsAdvanced), findsNothing);
+    expect(find.text(l10n.lyricsSectionFromProviders), findsNothing);
+    expect(find.text(l10n.downloadMusixmatchLanguage), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('AI translation draws its line and keeps rare rows aside', (
+  testWidgets('a search shows a provider option while downloads save none', (
+    tester,
+  ) async {
+    await _pump(tester, const Scaffold());
+    final l10n = _l10n(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pump(
+      tester,
+      SettingsSearchHighlightScope(
+        targetLabel: l10n.downloadMusixmatchLanguage,
+        child: const LyricsSettingsPage(),
+      ),
+      settings: const AppSettings(embedMetadata: false),
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(LyricsFilesPreview), findsOneWidget);
+    expect(
+      find.byKey(
+        ValueKey('settings-highlight:${l10n.downloadMusixmatchLanguage}'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.lyricsSectionFromProviders), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('AI translation draws its line and keeps rare rows last', (
     tester,
   ) async {
     final container = await _pump(tester, const LyricsAiTranslationPage());
@@ -336,20 +377,24 @@ void main() {
     expect(preview().romanized, isTrue);
     expect(preview().synced, isFalse);
 
-    for (final rare in [
+    // Every row shows without an expander; clearing comes last, with the
+    // files.
+    expect(find.text(l10n.settingsAdvanced), findsNothing);
+    final rows = [
       l10n.lyricsAiInstruction,
+      l10n.lyricsAiSectionFiles,
       l10n.lyricsAiSaveTo,
       l10n.lyricsAiAutoSave,
       l10n.lyricsAiTranslateDownloads,
       l10n.lyricsAiClearCache,
-    ]) {
-      expect(find.text(rare), findsNothing);
+    ];
+    for (final row in rows) {
+      expect(find.text(row).hitTestable(), findsOneWidget, reason: row);
     }
-    await tester.ensureVisible(find.text(l10n.settingsAdvanced));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text(l10n.settingsAdvanced));
-    await tester.pumpAndSettle();
-    expect(find.text(l10n.lyricsAiClearCache), findsOneWidget);
+    double top(String row) => tester.getTopLeft(find.text(row)).dy;
+    for (final (index, row) in rows.indexed.skip(1)) {
+      expect(top(row), greaterThan(top(rows[index - 1])), reason: row);
+    }
 
     // A server address matters only for a custom server.
     container.read(settingsProvider.notifier).setLyricsAiProvider('custom');

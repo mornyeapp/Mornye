@@ -413,11 +413,11 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
 
   List<Widget> _downloadSlivers() {
     final mode = settings.lyricsMode;
+    final providerRows = _providerOptionRows();
+    final target = settingsSearchTargetOf(context);
     return [
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
-          // Provider options apply only while downloads save lyrics.
-          advanced: savesLyrics ? _providerOptionRows() : const [],
           children: [
             LyricsFilesPreview(
               embedded: savesLyrics && mode != 'external',
@@ -432,6 +432,23 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
             SettingsReveal(visible: savesLyrics, child: _providersRow()),
             SettingsReveal(visible: savesLyrics, child: _bestTimingRow()),
           ],
+        ),
+      ),
+      // Provider options apply only while downloads save lyrics.
+      SliverToBoxAdapter(
+        child: SettingsReveal(
+          visible:
+              savesLyrics ||
+              providerRows.any((row) => settingsRowLabel(row) == target),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsSectionHeader(
+                title: context.l10n.lyricsSectionFromProviders,
+              ),
+              SettingsGroup(connected: true, children: providerRows),
+            ],
+          ),
         ),
       ),
     ];
