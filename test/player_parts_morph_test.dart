@@ -17,11 +17,13 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/routes/player_morph.dart';
 import 'package:mornye/screens/now_playing_screen.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/material_player_layout.dart';
 import 'package:mornye/widgets/mini_player.dart';
+import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/player_underlay.dart';
 
 import 'support/fixed_settings.dart';
@@ -70,6 +72,7 @@ Widget _app(
   List<MediaItem> queue = const [],
   bool underlay = false,
   bool reduceMotion = false,
+  double? interfaceScale,
 }) => ProviderScope(
   overrides: [
     currentMediaItemProvider.overrideWithBuild(
@@ -104,9 +107,13 @@ Widget _app(
     navigatorObservers: [routes],
     localizationsDelegates: AppLocalizations.localizationsDelegates,
     supportedLocales: AppLocalizations.supportedLocales,
+    // The Interface size setting scales what is under the app's own query.
     builder: (context, child) => MediaQuery(
       data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
-      child: child!,
+      child: switch (interfaceScale) {
+        final scale? => AdaptiveUiScaler(userScale: scale, child: child!),
+        null => child!,
+      },
     ),
     home: Builder(
       builder: (context) {
@@ -207,7 +214,10 @@ Future<void> _arrive(WidgetTester tester) async {
 }
 
 /// The width of the player's cover as drawn.
-double _coverWidth(WidgetTester tester) {
+double _coverWidth(WidgetTester tester) => _drawnCover(tester).width;
+
+/// The player's cover as drawn, in the window's pixels.
+Rect _drawnCover(WidgetTester tester) {
   // A cover across the page is drawn by the backdrop, behind an empty slot.
   final cover = tester.allRenderObjects
       .whereType<RenderPlayerMorphPart>()
@@ -217,7 +227,29 @@ double _coverWidth(WidgetTester tester) {
   return MatrixUtils.transformRect(
     child.getTransformTo(null),
     Offset.zero & child.size,
-  ).width;
+  );
+}
+
+/// Where the first line of [finder]'s text starts and sits, as drawn.
+Offset _firstBaseline(WidgetTester tester, Finder finder) {
+  final text = tester.renderObject<RenderParagraph>(finder.first);
+  final painter = TextPainter(
+    text: text.text,
+    textDirection: text.textDirection,
+    textScaler: text.textScaler,
+    maxLines: 1,
+    strutStyle: text.strutStyle,
+    textHeightBehavior: text.textHeightBehavior,
+    locale: text.locale,
+  )..layout();
+  final baseline = painter.computeDistanceToActualBaseline(
+    TextBaseline.alphabetic,
+  );
+  painter.dispose();
+  return MatrixUtils.transformPoint(
+    text.getTransformTo(null),
+    Offset(0, baseline),
+  );
 }
 
 /// The share of the start of [finder]'s box inside the surface and the
@@ -676,6 +708,155 @@ void main() {
     expect(route.isActive, isFalse);
     expect(held.mounted, isFalse);
   });
+
+  for (final scale in [0.8, 1.0, 1.3]) {
+    testWidgets('at interface size $scale a phone player stays under the '
+        'finger and hands over on the mini player\'s own parts', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(1236, 2745);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final routes = _Routes();
+      await tester.pumpWidget(
+        // A square cover is drawn whole, so its box is the one it lands in.
+        _app(routes, square: true, interfaceScale: scale),
+      );
+      await _arrive(tester);
+      final mini = tester.getRect(find.byType(FloatingChromeSurface).first);
+      final page = find.byType(NowPlayingScreen);
+      final pageTitle = find.descendant(of: page, matching: find.text(_title));
+      final copyTitle = find.descendant(
+        of: find.byKey(_copy),
+        matching: find.text(_title),
+      );
+      final surface = find.byKey(_surface);
+      final bar = find.byType(MiniPlayer);
+      final barCover = tester.getRect(
+        find.descendant(of: bar, matching: find.byType(PlayerArtwork)).first,
+      );
+      final barTitleText = find
+          .descendant(of: bar, matching: find.text(_title))
+          .first;
+      final barTitle = tester.getTopLeft(barTitleText);
+      final barBaseline = _firstBaseline(tester, barTitleText);
+
+      /// How far the copy riding the surface's top corner has moved the bar's
+      /// lines; the copy is gone once the page's own take over.
+      Offset copyMoved() => tester.getTopLeft(surface) - mini.topLeft;
+
+      /// At the cut the page's cover and title sit where the copy draws the
+      /// bar's, in the window's pixels as the finger is.
+      void onTheCopy(double open) {
+        final cover = _drawnCover(tester);
+        final mine = barCover.shift(copyMoved());
+        expect(cover.center.dx, moreOrLessEquals(mine.center.dx, epsilon: 3));
+        expect(cover.center.dy, moreOrLessEquals(mine.center.dy, epsilon: 3));
+        expect(cover.width, moreOrLessEquals(mine.width, epsilon: 3));
+        final title = _firstBaseline(tester, pageTitle);
+        final theirs = barBaseline + copyMoved();
+        expect(title.dx, moreOrLessEquals(theirs.dx, epsilon: 3));
+        expect(title.dy, moreOrLessEquals(theirs.dy, epsilon: 3));
+      }
+
+      // Up out of the mini player: the surface's top stays under the finger.
+      var finger = Offset(mini.left + 120, mini.center.dy);
+      final up = await tester.startGesture(finger);
+      (double, double)? held;
+      var cut = false;
+      for (var step = 0; step < 200; step++) {
+        final open = NowPlayingRoute.growth.value;
+        final dy = open < 0.15 || cut ? -12.0 : -1.0;
+        await up.moveBy(Offset(0, dy));
+        finger = finger.translate(0, dy);
+        await tester.pump(const Duration(milliseconds: 16));
+        if (surface.evaluate().isEmpty) continue;
+        final top = tester.getRect(surface).top;
+        held ??= (finger.dy, top);
+        expect(
+          top - held.$2,
+          moreOrLessEquals(finger.dy - held.$1, epsilon: 1),
+        );
+        final now = NowPlayingRoute.growth.value;
+        if (now < playerMorphHandOver - 0.02 &&
+            copyTitle.evaluate().isNotEmpty) {
+          final rides = barTitle + copyMoved();
+          expect(tester.getTopLeft(copyTitle.first).dx, closeTo(rides.dx, 1));
+          expect(tester.getTopLeft(copyTitle.first).dy, closeTo(rides.dy, 1));
+        }
+        if (!cut && now >= playerMorphHandOver) {
+          cut = true;
+          onTheCopy(now);
+        }
+        if (now > 0.5) break;
+      }
+      expect(cut, isTrue);
+      await up.up();
+      await tester.pumpAndSettle();
+      final route = routes.last! as NowPlayingRoute;
+      expect(route.isCurrent, isTrue);
+
+      // A swipe down turned back and let go short springs open again, under
+      // the finger both ways, its parts back where they rest.
+      final rest = _drawnCover(tester);
+      finger = const Offset(180, 300);
+      final back = await tester.startGesture(finger);
+      await back.moveBy(const Offset(0, 30));
+      finger = finger.translate(0, 30);
+      await tester.pump(const Duration(milliseconds: 16));
+      final from = (finger.dy, tester.getRect(surface).top);
+      for (final dy in [for (var i = 0; i < 8; i++) 12.0, -12.0, -12.0]) {
+        await back.moveBy(Offset(0, dy));
+        finger = finger.translate(0, dy);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(route.morphFrame!.open, lessThan(1));
+        expect(
+          tester.getRect(surface).top - from.$2,
+          moreOrLessEquals(finger.dy - from.$1, epsilon: 1),
+        );
+      }
+      await tester.pump(const Duration(milliseconds: 200));
+      await back.up();
+      await tester.pumpAndSettle();
+      expect(route.isCurrent, isTrue);
+      expect(route.morphFrame, isNull);
+      final again = _drawnCover(tester);
+      expect(again.topLeft, offsetMoreOrLessEquals(rest.topLeft, epsilon: 0.5));
+      expect(again.width, moreOrLessEquals(rest.width, epsilon: 0.5));
+
+      // Down again: the same under the finger, to the cut on the way back.
+      finger = const Offset(180, 300);
+      final down = await tester.startGesture(finger);
+      await down.moveBy(const Offset(0, 30));
+      finger = finger.translate(0, 30);
+      await tester.pump(const Duration(milliseconds: 16));
+      final start = (finger.dy, tester.getRect(surface).top);
+      var last = route.morphFrame!;
+      for (var step = 0; step < 400; step++) {
+        final dy = last.open > 0.22 ? 12.0 : 1.0;
+        await down.moveBy(Offset(0, dy));
+        finger = finger.translate(0, dy);
+        await tester.pump(const Duration(milliseconds: 16));
+        final frame = route.morphFrame!;
+        expect(
+          tester.getRect(surface).top - start.$2,
+          moreOrLessEquals(finger.dy - start.$1, epsilon: 1),
+        );
+        if (!frame.handedOver) {
+          // The last frame the page drew its own parts was on the copy's.
+          expect(last.handedOver, isTrue);
+          break;
+        }
+        last = frame;
+        if (frame.open < playerMorphHandOver + 0.004) onTheCopy(frame.open);
+      }
+      expect(route.morphFrame!.handedOver, isFalse);
+      await down.up();
+      await tester.pumpAndSettle();
+      expect(route.isActive, isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a short drag down on a phone springs back open', (tester) async {
     tester.view.physicalSize = const Size(1080, 2424);

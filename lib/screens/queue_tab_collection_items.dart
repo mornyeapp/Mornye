@@ -379,7 +379,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     ValueChanged<Offset>? onContextMenu,
     Color? glyphColor,
   }) {
-    if (materialPhoneLayout(context)) {
+    if (_touchLibrary(context)) {
       // A phone's box matches its song rows, with the page arrow.
       return TrackCard(
         dense: true,
@@ -573,7 +573,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
   }) {
     final cover =
         coverWidget ??
-        (materialPhoneLayout(context)
+        (_touchLibrary(context)
             ? _quietCollectionTile(
                 context,
                 icon ?? Icons.folder,
@@ -648,7 +648,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
     // A computer captions the tile as the album grid: two 13 pt lines.
     final desktop = context.isMornye && isDesktopPlatform;
     final dark = colorScheme.brightness == Brightness.dark;
-    if (materialPhoneLayout(context)) {
+    if (_touchLibrary(context)) {
       return _phoneCollectionCell(
         context,
         cover: cover,
@@ -963,9 +963,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                           ? colorScheme.primary.withValues(alpha: 0.3)
                           : Colors.transparent,
                       borderRadius: BorderRadius.circular(
-                        materialPhoneLayout(context)
-                            ? materialTileCoverRadius
-                            : 8,
+                        _touchLibrary(context) ? materialTileCoverRadius : 8,
                       ),
                     ),
                   ),
@@ -1057,7 +1055,7 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                 context,
                 playlist,
                 colorScheme,
-                materialPhoneLayout(context) ? materialRowCoverSize : 56,
+                _touchLibrary(context) ? materialRowCoverSize : 56,
               ),
               title: playlist.name,
               subtitle: context.l10n.collectionPlaylistTracks(

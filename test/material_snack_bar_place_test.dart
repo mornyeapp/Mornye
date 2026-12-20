@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
@@ -18,28 +19,36 @@ Future<ValueNotifier<double>> _pumpShell(
   Size size = const Size(393, 851),
   bool reduceMotion = false,
   ({double start, double maxWidth})? frame,
+  double? interfaceSize,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final chrome = ValueNotifier<double>(80);
   addTearDown(chrome.dispose);
+  Widget messenger(BuildContext context, Widget child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(disableAnimations: reduceMotion),
+    child: AppScaffoldMessenger(
+      child: FloatingChromeFrame(
+        start: frame?.start ?? 0,
+        maxWidth: frame?.maxWidth,
+        child: child,
+      ),
+    ),
+  );
   await tester.pumpWidget(
     ProviderScope(
       child: MaterialApp(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
-        builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(disableAnimations: reduceMotion),
-          child: AppScaffoldMessenger(
-            child: FloatingChromeFrame(
-              start: frame?.start ?? 0,
-              maxWidth: frame?.maxWidth,
-              child: child!,
-            ),
-          ),
-        ),
+        // With an [interfaceSize] the app is laid out in a scaled window.
+        builder: (context, child) => interfaceSize == null
+            ? messenger(context, child!)
+            : AdaptiveUiScaler(
+                userScale: interfaceSize,
+                child: Builder(
+                  builder: (context) => messenger(context, child!),
+                ),
+              ),
         home: Scaffold(
           extendBody: true,
           body: Builder(
@@ -153,9 +162,12 @@ void main() {
     expect(tester.binding.hasScheduledFrame, isFalse);
   });
 
-  for (final (label, size, paneLeft) in [
-    ('portrait', const Size(800, 1280), 0.0),
-    ('landscape', const Size(1280, 800), ExpressiveNavigationRail.width),
+  for (final (label, size, paneLeft, interfaceSize) in [
+    ('portrait', const Size(800, 1280), 0.0, null),
+    ('landscape', const Size(1280, 800), ExpressiveNavigationRail.width, null),
+    ('scaled portrait', const Size(800, 1280), 0.0, 1.0),
+    ('small landscape', const Size(1280, 800), 96.0, 0.8),
+    ('large landscape', const Size(1280, 800), 96.0, 1.3),
   ]) {
     testWidgets('a $label tablet message takes the chrome\'s width over the '
         'pane', (tester) async {
@@ -163,15 +175,22 @@ void main() {
         tester,
         size: size,
         frame: (start: paneLeft, maxWidth: 560 + 2 * FloatingChrome.sideMargin),
+        interfaceSize: interfaceSize,
       );
       final message = tester.getRect(
         find
             .ancestor(of: find.text('Saved'), matching: find.byType(Material))
             .first,
       );
-      expect(message.width, moreOrLessEquals(560));
-      final paneWidth = size.width - paneLeft;
-      expect(message.center.dx, moreOrLessEquals(paneLeft + paneWidth / 2));
+      // Laid out in the scaled window, measured here in window pixels.
+      final window = MediaQuery.sizeOf(tester.element(find.text('Saved')));
+      final scale = size.width / window.width;
+      expect(message.width, moreOrLessEquals(560 * scale));
+      final paneWidth = window.width - paneLeft;
+      expect(
+        message.center.dx,
+        moreOrLessEquals((paneLeft + paneWidth / 2) * scale),
+      );
     });
   }
 

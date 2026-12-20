@@ -157,6 +157,7 @@ class TrackCard extends StatelessWidget {
     this.titleBadges = const [],
     this.durationLabel,
     this.subtitle,
+    this.columns,
     this.trailing,
     this.background,
     this.style = TrackCardStyle.filled,
@@ -195,6 +196,10 @@ class TrackCard extends StatelessWidget {
   /// content colour of a filled current or selected row, so leave text
   /// uncoloured rather than reading a colour from outside the row.
   final Widget? subtitle;
+
+  /// Fixed-width information after the text, ahead of the now-playing mark,
+  /// so the columns of a list line up on every row. One `bodyMedium` line.
+  final Widget? columns;
 
   /// Hidden while [isSelectionMode] is active, so the row cannot be acted on
   /// while the user is picking items. On a filled Material row it reads a
@@ -579,6 +584,15 @@ class TrackCard extends StatelessWidget {
                       ],
                     ),
                   ),
+                  if (columns case final columns?) ...[
+                    SizedBox(width: tokens.gapLg),
+                    DefaultTextStyle.merge(
+                      style: theme.textTheme.bodyMedium?.merge(supportingStyle),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      child: columns,
+                    ),
+                  ],
                   if (current) ...[
                     SizedBox(width: tokens.gapSm),
                     NowPlayingIndicator(

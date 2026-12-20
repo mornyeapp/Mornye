@@ -244,8 +244,11 @@ class _DesktopCoverHoverState extends State<DesktopCoverHover> {
                         decoration: BoxDecoration(
                           color: background,
                           shape: BoxShape.circle,
-                          boxShadow: const [
-                            BoxShadow(blurRadius: 6, color: Color(0x33000000)),
+                          boxShadow: [
+                            BoxShadow(
+                              blurRadius: 6,
+                              color: colorScheme.shadow.withValues(alpha: 0.2),
+                            ),
                           ],
                         ),
                         child: Icon(

@@ -7,6 +7,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 
 final _navigatorKey = GlobalKey<NavigatorState>();
 
@@ -17,20 +18,28 @@ Future<void> _pumpApp(
   ThemeData theme, {
   bool reducedMotion = false,
   Size? size,
+  double? interfaceSize,
 }) async {
   if (size != null) {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
   }
+  Widget motion(BuildContext context, Widget child) => MediaQuery(
+    data: MediaQuery.of(context).copyWith(disableAnimations: reducedMotion),
+    child: child,
+  );
   await tester.pumpWidget(
     MaterialApp(
       navigatorKey: _navigatorKey,
       theme: theme,
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: reducedMotion),
-        child: child!,
-      ),
+      // With an [interfaceSize] the app is laid out in a scaled window.
+      builder: (context, child) => interfaceSize == null
+          ? motion(context, child!)
+          : AdaptiveUiScaler(
+              userScale: interfaceSize,
+              child: Builder(builder: (context) => motion(context, child!)),
+            ),
       home: const Scaffold(body: Text('home')),
     ),
   );
@@ -217,48 +226,57 @@ void main() {
     expect(tester.getTopLeft(find.byType(Scaffold)).dx, 0);
   });
 
-  testWidgets('a wide Android window moves its pages as far as a phone', (
-    tester,
-  ) async {
-    await _pumpApp(
-      tester,
-      material.copyWith(platform: TargetPlatform.android),
-      size: const Size(1280, 800),
-    );
-    _push('page');
-    await tester.pump();
-    // Its first frame starts about as far in as a large phone's does, and
-    // the page below moves no further either.
-    await _frames(tester, 1);
-    final first = tester.getTopLeft(find.byType(Scaffold).last).dx;
-    expect(first, inInclusiveRange(150, 160));
-    var furthest = 0.0;
-    for (var frame = 0; frame < 30; frame++) {
+  for (final interfaceSize in <double?>[null, 0.8, 1.3]) {
+    testWidgets('a wide Android window moves its pages as far as a phone '
+        '(interface size: $interfaceSize)', (tester) async {
+      await _pumpApp(
+        tester,
+        material.copyWith(platform: TargetPlatform.android),
+        size: const Size(1280, 800),
+        interfaceSize: interfaceSize,
+      );
+      // Distances are in the app's dp; the rects here are window pixels. A
+      // tablet's own scale comes on top of the Interface size.
+      final scale =
+          1280 / MediaQuery.sizeOf(tester.element(find.text('home'))).width;
+      _push('page');
+      await tester.pump();
+      // Its first frame starts about as far in as a large phone's does, and
+      // the page below moves no further either.
       await _frames(tester, 1);
-      final pages = find.byType(Scaffold);
-      if (pages.evaluate().length < 2) break;
-      final dx = tester.getTopLeft(pages.first).dx;
-      if (dx < furthest) furthest = dx;
-    }
-    expect(furthest, inInclusiveRange(-120, -80));
-    await tester.pumpAndSettle();
-    expect(tester.getTopLeft(find.byType(Scaffold).last).dx, 0);
-    expect(tester.binding.hasScheduledFrame, isFalse);
+      final first = tester.getTopLeft(find.byType(Scaffold).last).dx;
+      expect(first, inInclusiveRange(150 * scale, 160 * scale));
+      var furthest = 0.0;
+      for (var frame = 0; frame < 30; frame++) {
+        await _frames(tester, 1);
+        final pages = find.byType(Scaffold);
+        if (pages.evaluate().length < 2) break;
+        final dx = tester.getTopLeft(pages.first).dx;
+        if (dx < furthest) furthest = dx;
+      }
+      expect(furthest, inInclusiveRange(-120 * scale, -80 * scale));
+      await tester.pumpAndSettle();
+      expect(tester.getTopLeft(find.byType(Scaffold).last).dx, 0);
+      expect(tester.binding.hasScheduledFrame, isFalse);
 
-    // On Back the card draws in by 32 dp a side at most.
-    _navigatorKey.currentState!.pop();
-    await tester.pump();
-    var narrowest = 1280.0;
-    for (var frame = 0; frame < 12; frame++) {
-      await _frames(tester, 1);
-      final pages = find.byType(Scaffold);
-      if (pages.evaluate().length < 2) break;
-      final card = tester.getRect(pages.last).width;
-      if (card < narrowest) narrowest = card;
-    }
-    expect(narrowest, inInclusiveRange(1280 - 64.5, 1280 - 20));
-    await tester.pumpAndSettle();
-  });
+      // On Back the card draws in by 32 dp a side at most.
+      _navigatorKey.currentState!.pop();
+      await tester.pump();
+      var narrowest = 1280.0;
+      for (var frame = 0; frame < 12; frame++) {
+        await _frames(tester, 1);
+        final pages = find.byType(Scaffold);
+        if (pages.evaluate().length < 2) break;
+        final card = tester.getRect(pages.last).width;
+        if (card < narrowest) narrowest = card;
+      }
+      expect(
+        narrowest,
+        inInclusiveRange(1280 - 64.5 * scale, 1280 - 20 * scale),
+      );
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('low-end Material Android scales a live card without a filter', (
     tester,
@@ -340,6 +358,35 @@ void main() {
     expect(await startsAt(412), closeTo(0.92, 0.0001));
     expect(700 * (1 - await startsAt(700)), closeTo(36, 0.01));
   });
+
+  for (final interfaceSize in [0.8, 1.3]) {
+    testWidgets('a wide tab page moves 36 dp at interface size '
+        '$interfaceSize', (tester) async {
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const page = ValueKey('tab page');
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: material,
+          builder: (context, child) =>
+              AdaptiveUiScaler(userScale: interfaceSize, child: child!),
+          home: MaterialTabTransition(
+            scale: const AlwaysStoppedAnimation(
+              MaterialTabTransition.enterScale,
+            ),
+            opacity: kAlwaysCompleteAnimation,
+            child: const SizedBox.expand(key: page),
+          ),
+        ),
+      );
+      // The page is laid out in dp and measured here in window pixels.
+      final scale =
+          1280 / MediaQuery.sizeOf(tester.element(find.byKey(page))).width;
+      final travel = 1280 - tester.getRect(find.byKey(page)).width;
+      expect(travel / scale, closeTo(36, 0.01));
+    });
+  }
 
   testWidgets('low-end Material tabs fade through the solid shell color', (
     tester,
