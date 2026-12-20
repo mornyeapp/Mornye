@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -40,6 +41,7 @@ List<String> _platform({bool supported = true}) {
 Future<ProviderContainer> _open(
   WidgetTester tester, {
   Map<String, Object> prefs = const {},
+  Locale? locale,
 }) async {
   SharedPreferences.setMockInitialValues(prefs);
   final stored = await SharedPreferences.getInstance();
@@ -61,7 +63,8 @@ Future<ProviderContainer> _open(
           theme: light,
           darkTheme: dark,
           themeMode: mode,
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          locale: locale,
+          localizationsDelegates: appLocalizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: const MornyeSettingsTheme(
             child: Scaffold(
@@ -145,6 +148,34 @@ void main() {
       handle.dispose();
     });
   }
+
+  group('in the app font', () {
+    setUpAll(
+      () => (FontLoader(
+        'Google Sans Flex',
+      )..addFont(rootBundle.load('assets/fonts/GoogleSansFlex.ttf'))).load(),
+    );
+
+    testWidgets('the match switch title takes one line in Indonesian at 393', (
+      tester,
+    ) async {
+      _platform();
+      await _open(tester, locale: const Locale('id'));
+      final title = tester.renderObject<RenderParagraph>(
+        find.text(_l10n.appIconMatchColor),
+      );
+      final lines = {
+        for (final box in title.getBoxesForSelection(
+          TextSelection(
+            baseOffset: 0,
+            extentOffset: _l10n.appIconMatchColor.length,
+          ),
+        ))
+          box.top,
+      };
+      expect(lines, hasLength(1), reason: _l10n.appIconMatchColor);
+    });
+  });
 
   testWidgets('matching the app color marks the icon it lands on', (
     tester,

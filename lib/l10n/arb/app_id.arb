@@ -12832,7 +12832,7 @@
   "playbackVibration": "Getaran",
   "listeningStatsHint": "Lihat apa dan seberapa banyak yang kamu dengarkan",
   "appIconTitle": "Ikon aplikasi",
-  "appIconMatchColor": "Samakan dengan warna aplikasi",
+  "appIconMatchColor": "Ikuti warna aplikasi",
   "appIconMatchColorSubtitle": "Memakai ikon yang paling mirip dengan warna aplikasi",
   "appIconLeaveNote": "Ikon berganti setelah kamu keluar dari aplikasi. Di beberapa layar utama, ikonnya perlu ditambahkan lagi.",
   "appIconTeal": "Hijau kebiruan (default)",
