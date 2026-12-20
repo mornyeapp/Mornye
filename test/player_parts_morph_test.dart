@@ -320,6 +320,8 @@ void main() {
       final seen = <double>[];
       // The cover's width as drawn, by how far open.
       final widths = <(double, double)>[];
+      // Closing, a row of controls fades before the edge reaches it.
+      var closing = false;
       Future<void> follow() async {
         for (var frame = 0; frame < 40; frame++) {
           await tester.pump(const Duration(milliseconds: 16));
@@ -350,7 +352,9 @@ void main() {
             }
           }
           if (open > 0.6) {
-            expect(_shown(tester, play), greaterThan(0.9), reason: '$open');
+            if (!closing) {
+              expect(_shown(tester, play), greaterThan(0.9), reason: '$open');
+            }
             expect(
               _inside(tester, play, screen),
               greaterThan(0.9),
@@ -395,6 +399,7 @@ void main() {
 
       builds.clear();
       seen.clear();
+      closing = true;
       route.navigator!.pop();
       await tester.pump();
       await follow();
@@ -707,6 +712,62 @@ void main() {
     await tester.pumpAndSettle();
     expect(route.isActive, isFalse);
     expect(held.mounted, isFalse);
+  });
+
+  testWidgets('a phone player shrinking shows no control cut by its edge', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1080, 2424);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final routes = _Routes();
+    await tester.pumpWidget(_app(routes, square: false));
+    await _arrive(tester);
+    final mini = tester.getRect(find.byType(MiniPlayer));
+    await tester.tapAt(Offset(mini.left + 120, mini.center.dy));
+    await tester.pumpAndSettle();
+    final route = routes.last! as NowPlayingRoute;
+    final bands = tester
+        .renderObjectList<RenderPlayerMorphPart>(find.byType(PlayerMorphPart))
+        .where((part) => part.role == PlayerMorphRole.band)
+        .toList();
+    expect(bands, isNotEmpty);
+
+    /// Every row of controls still showing is whole above the edge.
+    void noneCut() {
+      final surface = find.byKey(_surface);
+      if (surface.evaluate().isEmpty) return;
+      final edge = tester.getRect(surface).bottom;
+      for (final part in bands) {
+        final row = part.child;
+        if (row == null || !part.attached || part.shown < 0.02) continue;
+        final foot = row.localToGlobal(Offset(0, row.size.height)).dy;
+        expect(
+          foot,
+          lessThanOrEqualTo(edge + 0.5),
+          reason:
+              '${route.morphFrame?.closing} ${route.morphFrame?.open} '
+              '${part.shown} ${row.size.height}',
+        );
+      }
+    }
+
+    final gesture = await tester.startGesture(const Offset(180, 300));
+    var faded = false;
+    for (var step = 0; step < 14; step++) {
+      await gesture.moveBy(const Offset(0, 30));
+      await tester.pump(const Duration(milliseconds: 16));
+      noneCut();
+    }
+    await gesture.up();
+    for (var frame = 0; frame < 60; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      if (route.morphFrame == null) break;
+      noneCut();
+      faded |= bands.any((part) => part.shown == 0);
+    }
+    expect(faded, isTrue);
+    await tester.pumpAndSettle();
   });
 
   for (final scale in [0.8, 1.0, 1.3]) {

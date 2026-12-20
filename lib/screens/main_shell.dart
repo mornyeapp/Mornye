@@ -751,19 +751,23 @@ class _MainShellState extends ConsumerState<MainShell>
         });
   }
 
-  /// Jumps to the page of [_currentIndex] and fades it in.
+  /// Jumps to the page of [_currentIndex] and fades it in. The fade starts a
+  /// frame along, so the frame of the jump already shows the new page.
   void _showCurrentTabPage() {
     _tabLeaving = false;
     _jumpToPage(_currentIndex);
-    _playTabFadeThrough();
+    _playTabFadeThrough(along: _oneFrame);
     _tabExitController.value = 1;
   }
+
+  /// One frame at 60 Hz.
+  static const _oneFrame = Duration(microseconds: 16667);
 
   /// Fades the Material tab view in after a destination change: opacity on
   /// the effects spring, a scale up from 92 percent on the standard spatial
   /// spring, whose overshoot stays far below a pixel, so the page never
   /// spills over the rail. Reduced motion shows the page at once.
-  void _playTabFadeThrough() {
+  void _playTabFadeThrough({Duration along = Duration.zero}) {
     if (!materialExpressiveEnabled(context)) {
       _tabJumpTransitionController.value = 1;
       return;
@@ -790,7 +794,7 @@ class _MainShellState extends ConsumerState<MainShell>
     );
     _tabJumpTransitionController
       ..duration = total
-      ..forward(from: 0);
+      ..forward(from: (along.inMicroseconds / micros).clamp(0.0, 1.0));
   }
 
   bool _jumpingToPage = false;

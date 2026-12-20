@@ -82,6 +82,16 @@ double _opacityAbove(WidgetTester tester, String label) => tester
     )
     .fold(1.0, (opacity, fade) => opacity * fade.opacity.value);
 
+/// How much of the page holding [label] shows through the veils and scrims
+/// laid over it.
+double _shownBelow(WidgetTester tester, String label) => tester
+    .widgetList<DecoratedBox>(
+      find.ancestor(of: find.text(label), matching: find.byType(DecoratedBox)),
+    )
+    .where((box) => box.position == DecorationPosition.foreground)
+    .map((box) => (box.decoration as BoxDecoration).color?.a ?? 0)
+    .fold(1.0, (shown, veil) => shown * (1 - veil));
+
 void main() {
   final material = AppTheme.light();
   final mornye = MornyeTheme.build(Brightness.light);
@@ -152,7 +162,7 @@ void main() {
     final first = tester.getTopLeft(find.byType(Scaffold).last).dx;
     // Shown one frame in, with the page below it one frame out.
     expect(first, greaterThan(width / 3 * 0.95));
-    expect(_opacityAbove(tester, 'page'), inExclusiveRange(0, 0.6));
+    expect(_opacityAbove(tester, 'page'), inInclusiveRange(0, 0.6));
     expect(
       tester.getTopLeft(find.byType(Scaffold).first).dx,
       inExclusiveRange(-width * 0.25 * 0.05, 0),
@@ -189,7 +199,7 @@ void main() {
     await _frames(tester, 1);
 
     expect(find.byType(SnapshotWidget), findsNothing);
-    expect(_opacityAbove(tester, 'page'), inExclusiveRange(0.25, 1));
+    expect(_opacityAbove(tester, 'page'), inExclusiveRange(0, 1));
     final arriving = tester.getTopLeft(find.byType(Scaffold).last).dx;
     expect(arriving, inExclusiveRange(0, width / 3));
     // The page it covers moves the other way.
@@ -226,6 +236,116 @@ void main() {
     expect(tester.getTopLeft(find.byType(Scaffold)).dx, 0);
   });
 
+  testWidgets('a Material phone push hides the page below before the new '
+      'one is solid', (tester) async {
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
+    _push('page');
+    await tester.pump();
+    var arrived = false;
+    while (find.text('home').evaluate().isNotEmpty) {
+      // A route lays out offstage for its first frame.
+      if (find.text('page').evaluate().isEmpty) {
+        await _frames(tester, 1);
+        continue;
+      }
+      final arriving = _opacityAbove(tester, 'page');
+      final below = _shownBelow(tester, 'home');
+      // Never two pages read through each other, and never a blank frame.
+      expect(arriving > 0.3 && below > 0.3, isFalse);
+      expect(arriving + below, greaterThan(0.25));
+      // Once the new page is solid, its last few dp uncover nothing.
+      if (arriving == 1) {
+        arrived = true;
+        expect(below, 0);
+      }
+      await _frames(tester, 1);
+      if (tester.binding.hasScheduledFrame == false) break;
+    }
+    expect(arrived, isTrue);
+  });
+
+  testWidgets('a Material phone push lands as the card a pop leaves as', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
+    final width = tester.getSize(find.byType(Scaffold)).width;
+    bool outlined() => tester
+        .widgetList<DecoratedBox>(
+          find.ancestor(
+            of: find.text('page'),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .any(
+          (box) =>
+              box.position == DecorationPosition.foreground &&
+              (box.decoration as BoxDecoration).border != null,
+        );
+    _push('page');
+    await tester.pump();
+    await _frames(tester, 3);
+    expect(
+      tester.getRect(find.byType(Scaffold).last).width,
+      lessThan(width - 1),
+    );
+    expect(outlined(), isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(Scaffold).last).width, width);
+    expect(outlined(), isFalse);
+  });
+
+  testWidgets('a Material phone pop keeps the page below apart from the '
+      'card', (tester) async {
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
+    final width = tester.getSize(find.byType(Scaffold)).width;
+    _push('page');
+    await tester.pumpAndSettle();
+    _navigatorKey.currentState!.pop();
+    await tester.pump();
+    var outlined = false;
+    var frames = 0;
+    while (find.text('page').evaluate().isNotEmpty) {
+      final card = tester.getRect(find.byType(Scaffold).last);
+      final below = _shownBelow(tester, 'home');
+      // Solid all the way off, so it is never read through.
+      expect(_opacityAbove(tester, 'page'), 1);
+      // Under most of the card the page below stays faded to the page
+      // colour, whatever that colour is, and clears as the card leaves.
+      if (card.left < width / 2) expect(below, lessThanOrEqualTo(0.75));
+      if (card.width < width - 1) {
+        outlined |= tester
+            .widgetList<DecoratedBox>(
+              find.ancestor(
+                of: find.text('page'),
+                matching: find.byType(DecoratedBox),
+              ),
+            )
+            .any(
+              (box) =>
+                  box.position == DecorationPosition.foreground &&
+                  (box.decoration as BoxDecoration).border != null,
+            );
+      }
+      await _frames(tester, 1);
+      if (++frames > 40) break;
+    }
+    expect(outlined, isTrue);
+    await tester.pumpAndSettle();
+    expect(_shownBelow(tester, 'home'), 1);
+  });
+
   for (final interfaceSize in <double?>[null, 0.8, 1.3]) {
     testWidgets('a wide Android window moves its pages as far as a phone '
         '(interface size: $interfaceSize)', (tester) async {
@@ -244,7 +364,8 @@ void main() {
       // Its first frame starts about as far in as a large phone's does, and
       // the page below moves no further either.
       await _frames(tester, 1);
-      final first = tester.getTopLeft(find.byType(Scaffold).last).dx;
+      // Measured at the centre: the page lands as a card drawn in around it.
+      final first = tester.getCenter(find.byType(Scaffold).last).dx - 640;
       expect(first, inInclusiveRange(150 * scale, 160 * scale));
       var furthest = 0.0;
       for (var frame = 0; frame < 30; frame++) {

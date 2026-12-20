@@ -128,6 +128,20 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('no frame of a pick is blank', (tester) async {
+    await pump(tester);
+    go(2);
+    await tester.pump();
+    var frames = 0;
+    do {
+      await tester.pump(const Duration(milliseconds: 16));
+      // The page leaving or the page picked is always on screen.
+      expect(opacity(tester), greaterThan(0.02), reason: 'frame $frames');
+      expect(++frames, lessThan(60));
+    } while (opacity(tester) != 1 || shift(tester) != 0);
+    expect(controller.page, 2);
+  });
+
   testWidgets('right to left reading slides the other way', (tester) async {
     await pump(tester, direction: TextDirection.rtl);
     go(2);
