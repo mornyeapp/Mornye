@@ -13,6 +13,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/top_bar_frost.dart' show FrostedBarSpace;
 
 import 'support/tooltip_finder.dart';
@@ -402,6 +403,55 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
     });
   }
+
+  testWidgets('a Material tablet keeps the failure row on the facts group\'s '
+      'edges', (tester) async {
+    tester.view.physicalSize = const Size(800, 1280);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    messenger.setMockMethodCallHandler(backend, (call) async {
+      if (call.method != 'getProviderMetadata') return null;
+      throw PlatformException(code: 'offline');
+    });
+    await tester.runAsync(PlatformBridge.clearTrackCache);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ConcertDetailScreen(
+            artistName: 'Example Artist',
+            providerId: 'example.metadata',
+            concert: event('failed-edges'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The tonal row has no margin of its own, so it lines up with the
+    // connected rows above it; a margin on it would pull it inside.
+    final facts = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Example Hall').last,
+            matching: find.byType(Material),
+          )
+          .first,
+    );
+    final row = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(ErrorCard),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    expect(row.top, greaterThan(facts.bottom));
+    expect((row.left, row.right), (facts.left, facts.right));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 1));
+  });
 
   for (final (width, stacked) in [(277.0, true), (600.0, false)]) {
     testWidgets('a ${width.round()} dp Mornye phone sets the concert actions '

@@ -541,6 +541,48 @@ void main() {
     });
   }
 
+  testWidgets('a Material tablet keeps the failure row on the switch '
+      'group\'s edges', (tester) async {
+    tester.view.physicalSize = const Size(800, 1280);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          listeningSummaryProvider.overrideWith(
+            (ref, period) async => throw StateError('offline'),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ListeningStatisticsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The tonal row has no margin of its own, so it lines up with the
+    // group above it; a margin on it would pull it inside.
+    final group = tester.getRect(
+      find
+          .ancestor(of: find.text('Rewind'), matching: find.byType(Material))
+          .first,
+    );
+    final row = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(ErrorCard),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    expect(row.top, greaterThan(group.bottom));
+    expect((row.left, row.right), (group.left, group.right));
+    expect(tester.takeException(), isNull);
+  });
+
   _desktopReleaseTests();
 }
 
