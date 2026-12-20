@@ -22,8 +22,9 @@ class FloatingChromeSurface extends StatelessWidget {
   final bool blur;
   final Widget child;
 
-  /// How much of the fill covers the blurred page.
-  static const double frostedOpacity = 0.76;
+  /// How much of the fill covers the blurred page: the page's colours still
+  /// come through the shapes.
+  static const double frostedOpacity = 0.56;
 
   /// The blur of the page behind the fill.
   static const double blurSigma = 24;

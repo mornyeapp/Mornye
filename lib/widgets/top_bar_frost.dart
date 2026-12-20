@@ -8,8 +8,8 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart';
 
 /// The top counterpart of [FloatingChrome] behind a Material phone's pinned
 /// bar: the page passes under the bar's title and buttons instead of being
-/// cut by a solid band. With blur the bar is clear and only softens the
-/// page a little; without, the page fades into its colour under the title.
+/// cut by a solid band. With blur the bar is a light frost of the page;
+/// without, the page fades into its colour under the title.
 ///
 /// Place it in the bar's flexible space, from the top of the screen down to
 /// the bar's bottom edge, over the header's own backdrop and under the bar's
@@ -28,13 +28,13 @@ class TopBarFrost extends StatelessWidget {
   /// How far the page passes under the bar before the frost is whole.
   static const double ramp = 32;
 
-  /// How much of the page's colour covers the softened page: none, so the
-  /// bar is clear and never reads as a band.
-  static const double frostedOpacity = 0;
+  /// How much of the page's colour covers the softened page: enough to
+  /// carry the title, well short of a band.
+  static const double frostedOpacity = 0.3;
 
-  /// The blur when the frost is whole: far lighter than the bottom chrome's,
-  /// enough to keep the page's text from clashing with the title.
-  static const double blurSigma = 3;
+  /// The blur when the frost is whole: lighter than the bottom chrome's, so
+  /// the page still shows through as shapes.
+  static const double blurSigma = 10;
 
   /// How far below the bar the page fades into its colour without blur.
   static const double fadeBelow = FloatingChrome.gap;
