@@ -98,6 +98,16 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    // The status bar and the size live in the Layout and Home part.
+    final part = find.text('Layout and Home');
+    await tester.scrollUntilVisible(
+      part,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(part);
+    await tester.pumpAndSettle();
   }
 
   testWidgets('Appearance saves the choice on a phone', (tester) async {

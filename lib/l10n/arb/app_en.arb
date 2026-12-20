@@ -4176,6 +4176,46 @@
   "@appSettingsUpdates": {
     "description": "Section label over the app and extension update options on a phone"
   },
+  "appearancePartLayout": "Layout and Home",
+  "@appearancePartLayout": {
+    "description": "Title of the Appearance part with Interface size, the status bar, the Library view and Home's sections"
+  },
+  "appearancePartLayoutHint": "Interface size {size}, the Library view and Home",
+  "@appearancePartLayoutHint": {
+    "description": "Line under the Layout and Home row of Appearance; size is the current Interface size",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "100%"
+      }
+    }
+  },
+  "appearancePartTextMotion": "Text and motion",
+  "@appearancePartTextMotion": {
+    "description": "Title of the Appearance part with the app's font, animations and blur"
+  },
+  "appearancePartTextMotionHint": "Font, animation speed {speed} and blur",
+  "@appearancePartTextMotionHint": {
+    "description": "Line under the Text and motion row of Appearance; speed is the current animation speed",
+    "placeholders": {
+      "speed": {
+        "type": "String",
+        "example": "100%"
+      }
+    }
+  },
+  "appearanceGroupFont": "Font",
+  "@appearanceGroupFont": {
+    "description": "Section label over the app font options"
+  },
+  "appearanceGroupMotion": "Motion",
+  "@appearanceGroupMotion": {
+    "description": "Section label over the animation options"
+  },
+  "appearanceGroupEffects": "Effects",
+  "@appearanceGroupEffects": {
+    "description": "Section label over the blur option"
+  },
   "appearanceInterfaceSizeDescription": "Makes everything in the app smaller or larger. Smaller sizes also make buttons smaller to tap.",
   "@appearanceInterfaceSizeDescription": {
     "description": "Explanation under the Interface size slider"
