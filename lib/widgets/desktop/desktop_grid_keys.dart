@@ -9,11 +9,12 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/clear_of_bars.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
+import 'package:mornye/widgets/desktop/list_tab_stop.dart';
 
 /// Moves a cover grid's selection with the keys on a computer: Left and
 /// Right by a cell, running on across rows, Up and Down by a row of cells,
-/// Home and End to the ends, Shift to grow it. Each cell that selects wraps
-/// itself in a [DesktopGridCell].
+/// Home and End to the ends, Shift to grow it. The cells are one Tab stop.
+/// Each cell that selects wraps itself in a [DesktopGridCell].
 class DesktopGridKeys extends StatefulWidget {
   const DesktopGridKeys({
     super.key,
@@ -172,10 +173,10 @@ class _DesktopGridKeysState extends State<DesktopGridKeys> {
   /// Where Up and Down start with nothing selected: the [focused] cell, else
   /// the cell clicked or reached last, the playing cell, or the first cell,
   /// each only where it shows.
-  String? _startCell(List<String> ids, {String? focused}) {
+  String? _startCell(List<String> ids, {String? focused, bool playing = true}) {
     if (focused != null && ids.contains(focused)) return focused;
     String? cursor;
-    String? playing;
+    String? current;
     String? first;
     var firstIndex = ids.length;
     for (final MapEntry(key: id, value: cell) in _cells.entries) {
@@ -185,13 +186,30 @@ class _DesktopGridKeysState extends State<DesktopGridKeys> {
       final center = box.localToGlobal(box.size.center(Offset.zero));
       if (!clickReaches(cell, box, center)) continue;
       if (id == _cursorId) cursor = id;
-      if (widget.isCurrent?.call(id) ?? false) playing = id;
+      if (playing && (widget.isCurrent?.call(id) ?? false)) current = id;
       if (index < firstIndex) {
         firstIndex = index;
         first = id;
       }
     }
-    return cursor ?? playing ?? first;
+    return cursor ?? current ?? first;
+  }
+
+  /// The cell Tab enters the grid on: the first selected one that is built,
+  /// else the one reached last or the first one, where it shows.
+  BuildContext? _tabEntry() {
+    final ids = widget.orderedIds();
+    for (final id in ids) {
+      if (!widget.selectedIds.contains(id)) continue;
+      final cell = _cells[id];
+      if (cell != null && _boxOf(cell) != null) return cell;
+    }
+    return _cells[_startCell(ids, playing: false)];
+  }
+
+  BuildContext? _cellOf(BuildContext control) {
+    final cell = control.findAncestorStateOfType<_DesktopGridCellState>();
+    return cell?._grid == this ? cell!.context : null;
   }
 
   void _reveal(String id) {
@@ -254,7 +272,14 @@ class _DesktopGridKeysState extends State<DesktopGridKeys> {
     final active = DesktopGridKeys.activeFor(context);
     _claim(active);
     if (!active) return widget.sliver;
-    return _GridKeysScope(state: this, child: widget.sliver);
+    return _GridKeysScope(
+      state: this,
+      child: ListTabStop(
+        itemOf: _cellOf,
+        entry: _tabEntry,
+        child: widget.sliver,
+      ),
+    );
   }
 }
 

@@ -153,7 +153,7 @@ class _KeyboardFocusRingState extends State<KeyboardFocusRing> {
       if (!mounted || context == null || !context.mounted) return;
       if (FocusManager.instance.primaryFocus != node) return;
       scrollClearOfBars(
-        context,
+        _drawnControl(context),
         margin: KeyboardFocusRing.gap + KeyboardFocusRing.width,
       );
     });
@@ -181,6 +181,19 @@ class _KeyboardFocusRingState extends State<KeyboardFocusRing> {
       ],
     );
   }
+}
+
+/// The control as it is drawn: a text field's whole box, not only its text.
+BuildContext _drawnControl(BuildContext context) {
+  if (context.findAncestorWidgetOfExactType<EditableText>() == null) {
+    return context;
+  }
+  BuildContext? field;
+  context.visitAncestorElements((element) {
+    if (element.widget is TextField) field = element;
+    return field == null && element.widget is! Scrollable;
+  });
+  return field ?? context;
 }
 
 /// The shape of the control that owns [context]'s focus: its ink's border,

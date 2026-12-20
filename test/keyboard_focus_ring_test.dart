@@ -249,6 +249,58 @@ void main() {
       expect(ring.clip!.bottom, closeTo(bar.top, 1));
     });
 
+    testWidgets('Tab wrapping back to a field brings it out from under a '
+        'pinned title', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.light(),
+          builder: (context, child) => KeyboardFocusRing(child: child!),
+          home: Scaffold(
+            body: SizedBox(
+              width: 400,
+              height: 600,
+              child: CustomScrollView(
+                slivers: [
+                  const SliverAppBar(
+                    pinned: true,
+                    toolbarHeight: 64,
+                    title: Text('Page'),
+                  ),
+                  SliverList.list(
+                    children: [
+                      const TextField(key: Key('field')),
+                      for (var i = 0; i < 10; i++)
+                        SizedBox(
+                          height: 64,
+                          child: TextButton(
+                            onPressed: () {},
+                            child: Text('Button $i'),
+                          ),
+                        ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 11; i++) {
+        await _tab(tester);
+        await tester.pumpAndSettle();
+      }
+      final title = tester.getRect(find.byType(AppBar));
+      expect(button(tester, 9).bottom, lessThanOrEqualTo(600));
+      // Past the last button Tab wraps to the field at the page's top.
+      await _tab(tester);
+      await tester.pumpAndSettle();
+      expect(
+        tester.getRect(find.byKey(const Key('field'))).top,
+        greaterThanOrEqualTo(title.bottom),
+      );
+    });
+
     testWidgets('the Mornye style leaves the list where it was', (
       tester,
     ) async {

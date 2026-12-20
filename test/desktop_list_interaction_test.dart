@@ -65,6 +65,8 @@ class _TableHost extends StatefulWidget {
     this.pinnedBar = false,
     this.toolsAbove = false,
     this.selectionBar = false,
+    this.barHeight,
+    this.buttons = false,
   });
 
   final List<TrackTableRow> rows;
@@ -80,6 +82,12 @@ class _TableHost extends StatefulWidget {
   /// A selection bar floats over the page while rows are selected, and the
   /// list ends with room for it, as in the Library.
   final bool selectionBar;
+
+  /// The selection bar's height, 140 when null.
+  final ValueListenable<double>? barHeight;
+
+  /// A button before the table and one after it.
+  final bool buttons;
 
   @override
   State<_TableHost> createState() => _TableHostState();
@@ -108,11 +116,16 @@ class _TableHostState extends State<_TableHost>
         // nothing.
         _bar.show(
           context,
-          (_) => const IgnorePointer(
+          (_) => IgnorePointer(
             child: ColoredBox(
-              key: Key('selection-bar'),
+              key: const Key('selection-bar'),
               color: Colors.blueGrey,
-              child: SizedBox(height: 140, width: double.infinity),
+              child: ValueListenableBuilder(
+                valueListenable:
+                    widget.barHeight ?? const AlwaysStoppedAnimation(140.0),
+                builder: (_, height, _) =>
+                    SizedBox(height: height, width: double.infinity),
+              ),
             ),
           ),
         );
@@ -137,6 +150,7 @@ class _TableHostState extends State<_TableHost>
             const SliverToBoxAdapter(
               child: SizedBox(height: 200, child: Text('Tools')),
             ),
+          if (widget.buttons) _button('Before'),
           SliverTrackTable(
             rows: widget.rows,
             columns: const [
@@ -149,6 +163,7 @@ class _TableHostState extends State<_TableHost>
             onSelect: applyDesktopClick,
             onActivate: (id) => widget.onActivate?.call(id),
           ),
+          if (widget.buttons) _button('After'),
           if (widget.selectionBar)
             SliverToBoxAdapter(
               child: SelectionBarRoom(
@@ -161,6 +176,13 @@ class _TableHostState extends State<_TableHost>
       ),
     );
   }
+
+  Widget _button(String label) => SliverToBoxAdapter(
+    child: Align(
+      alignment: Alignment.centerLeft,
+      child: TextButton(onPressed: () {}, child: Text(label)),
+    ),
+  );
 }
 
 const _rows = [
@@ -755,6 +777,44 @@ void main() {
       });
     }
 
+    testWidgets('the room under the last row stays while the selection bar '
+        'slides away under its More sheet and comes back', (tester) async {
+      final rows = [
+        for (var i = 0; i < 60; i++)
+          TrackTableRow(id: 'r$i', number: i + 1, title: 'Song $i'),
+      ];
+      final barHeight = ValueNotifier(140.0);
+      addTearDown(barHeight.dispose);
+      await tester.pumpWidget(
+        _app(
+          SelectionOverlayHost(
+            child: _TableHost(
+              rows: rows,
+              selectionBar: true,
+              barHeight: barHeight,
+            ),
+          ),
+        ),
+      );
+      await _click(tester, find.text('Song 0'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      final list = Scrollable.of(tester.element(find.text('Song 59'))).position;
+      final end = list.pixels;
+
+      barHeight.value = 0;
+      await tester.pumpAndSettle();
+      expect(list.pixels, end, reason: 'the list does not jump');
+
+      barHeight.value = 140;
+      await tester.pumpAndSettle();
+      final bar = tester.getRect(find.byKey(const Key('selection-bar')));
+      expect(
+        tester.getRect(find.text('Song 59')).bottom,
+        lessThanOrEqualTo(bar.top),
+      );
+    });
+
     testWidgets('Home brings the page back to its very top', (tester) async {
       final rows = [
         for (var i = 0; i < 80; i++)
@@ -898,6 +958,119 @@ void main() {
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
       await tester.pump();
       expect(editing(), isFalse);
+    });
+
+    for (final look in ['Material', 'Mornye']) {
+      testWidgets('with focus resting on the page, the first Down acts on '
+          'the list ($look)', (tester) async {
+        await tester.pumpWidget(
+          _app(const _TableHost(rows: _rows), mornye: look == 'Mornye'),
+        );
+        await tester.pumpAndSettle();
+        final state = tester.state<_TableHostState>(find.byType(_TableHost));
+        // As after a click on the page's tab: the page's scope has focus.
+        final page = FocusScope.of(tester.element(find.byType(Scaffold)));
+        page.requestScopeFocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pump();
+        if (look == 'Material') {
+          expect(state.selectedIds, {'b'});
+        } else {
+          expect(state.selectedIds, isEmpty);
+          expect(
+            FocusManager.instance.primaryFocus,
+            isNot(
+              isA<FocusScopeNode>().having(
+                (node) => node.debugLabel,
+                'label',
+                'DesktopListScope',
+              ),
+            ),
+          );
+        }
+      });
+    }
+
+    testWidgets('the rows are one Tab stop: Tab enters on the selected row, '
+        'else the first that shows, and leaves for what follows', (
+      tester,
+    ) async {
+      final rows = [
+        for (var i = 0; i < 6; i++)
+          TrackTableRow(
+            id: 'r$i',
+            number: i + 1,
+            title: 'Song $i',
+            trailing: IconButton(
+              tooltip: 'More $i',
+              onPressed: () {},
+              icon: const Icon(Icons.more_horiz),
+            ),
+          ),
+      ];
+      await tester.pumpWidget(_app(_TableHost(rows: rows, buttons: true)));
+      await tester.pumpAndSettle();
+      final state = tester.state<_TableHostState>(find.byType(_TableHost));
+      Rect focused() {
+        final box =
+            FocusManager.instance.primaryFocus!.context!.findRenderObject()!
+                as RenderBox;
+        return box.localToGlobal(Offset.zero) & box.size;
+      }
+
+      // Where focus is: a button by its label, a row by its number, or the
+      // table's header.
+      String stop() {
+        final at = focused().center;
+        for (final label in ['Before', 'After']) {
+          if (tester
+              .getRect(find.widgetWithText(TextButton, label))
+              .contains(at)) {
+            return label;
+          }
+        }
+        for (var i = 0; i < 6; i++) {
+          if ((tester.getCenter(find.text('Song $i')).dy - at.dy).abs() < 20) {
+            return 'row $i';
+          }
+        }
+        return 'header';
+      }
+
+      Future<void> tab({bool shift = false}) async {
+        if (shift) await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        if (shift) await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        await tester.pumpAndSettle();
+      }
+
+      final stops = <String>[];
+      for (var i = 0; i < 24 && stops.lastOrNull != 'After'; i++) {
+        await tab();
+        stops.add(stop());
+      }
+      // One row and its button, then on past the table. The sortable column
+      // headers stay stops of their own.
+      expect(stops.where((stop) => stop != 'header'), [
+        'Before',
+        'row 0',
+        'row 0',
+        'After',
+      ]);
+
+      state.applyDesktopClick('r3', DesktopClick.replace, [
+        for (final row in rows) row.id,
+      ]);
+      await tester.pumpAndSettle();
+      await tab(shift: true);
+      expect(stop(), 'row 3');
+      // The arrows move inside; Tab still leaves.
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(state.selectedIds, {'r4'});
+      await tab();
+      expect(stop(), 'After');
     });
 
     for (final look in ['Mornye', 'a tablet']) {

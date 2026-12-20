@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -257,6 +258,28 @@ class _DesktopListScopeState extends State<DesktopListScope> {
   }
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final shown = TickerMode.valuesOf(context).enabled;
+    if (shown && !_shown) {
+      SchedulerBinding.instance.addPostFrameCallback((_) => _takeIdleFocus());
+    }
+    _shown = shown;
+  }
+
+  // Whether this list's page or tab is the one on screen.
+  bool _shown = false;
+
+  /// On a Material computer the list shown takes focus that rests above it,
+  /// as after a click on its tab, so the first arrow key acts on it.
+  void _takeIdleFocus() {
+    if (!mounted || !_shown || !isDesktopPlatform || context.isMornye) return;
+    final primary = FocusManager.instance.primaryFocus;
+    if (primary == null || !_node.ancestors.contains(primary)) return;
+    _node.requestScopeFocus();
+  }
+
+  @override
   void dispose() {
     FocusManager.instance.removeListener(_updateFocused);
     _lifecycle.dispose();
@@ -284,6 +307,7 @@ class _DesktopListScopeState extends State<DesktopListScope> {
     final primary = FocusManager.instance.primaryFocus;
     if (primary == null || _node.ancestors.contains(primary)) {
       _focused.value = false;
+      if (primary != null) scheduleMicrotask(_takeIdleFocus);
     }
   }
 

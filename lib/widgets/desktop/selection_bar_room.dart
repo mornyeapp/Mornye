@@ -35,7 +35,7 @@ class _SelectionBarRoomState extends State<SelectionBarRoom> {
       widget.selecting && isDesktopPlatform && !context.isMornye;
 
   // Measured after every frame while selecting: the bar arrives a frame or
-  // two late, and grows with its More panel and the Interface size.
+  // two late and grows with its labels and the Interface size.
   void _measureSoon() {
     if (_armed) return;
     _armed = true;
@@ -55,7 +55,8 @@ class _SelectionBarRoomState extends State<SelectionBarRoom> {
     final height = viewport.size.height;
     final barTop = viewport.globalToLocal(Offset(0, top)).dy;
     final cover = math.max(0.0, height - barTop) + context.tokens.gapSm;
-    if ((cover - _cover).abs() > 0.5) setState(() => _cover = cover);
+    // Never less: the bar slides away under its More sheet and comes back.
+    if (cover > _cover + 0.5) setState(() => _cover = cover);
   }
 
   @override

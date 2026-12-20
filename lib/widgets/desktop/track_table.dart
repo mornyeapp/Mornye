@@ -27,6 +27,7 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
+import 'package:mornye/widgets/desktop/list_tab_stop.dart';
 import 'package:mornye/widgets/desktop/row_action_reveal.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -372,7 +373,11 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   /// Where Up and Down start with nothing selected: the [focused] row, else
   /// the row clicked or reached last, the playing row, or the first row,
   /// each only where it shows.
-  String? _startRow(List<String> ids, {String? focused}) {
+  String? _startRow(
+    List<String> ids, {
+    String? focused,
+    bool withPlaying = true,
+  }) {
     if (focused != null && ids.contains(focused)) return focused;
     final container = ProviderScope.containerOf(context, listen: false);
     final rows = {for (final row in widget.rows) row.id: row};
@@ -387,7 +392,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
       final center = box.localToGlobal(box.size.center(Offset.zero));
       if (!clickReaches(built, box, center)) continue;
       if (id == _cursorId) cursor = id;
-      final playback = rows[id]?.playback;
+      final playback = withPlaying ? rows[id]?.playback : null;
       if (playback != null && container.read(playback).isCurrent) {
         playing = id;
       }
@@ -398,6 +403,23 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
       }
     }
     return cursor ?? playing ?? first;
+  }
+
+  /// The row Tab enters the table on: the first selected one that is built,
+  /// else the one reached last or the first one, where it shows.
+  BuildContext? _tabEntry() {
+    final ids = _orderedIds;
+    for (final id in ids) {
+      if (!widget.selectedIds.contains(id)) continue;
+      final row = _rowContexts[id];
+      if (row != null && row.mounted) return row;
+    }
+    return _rowContexts[_startRow(ids, withPlaying: false)];
+  }
+
+  BuildContext? _rowOf(BuildContext control) {
+    final row = control.findAncestorStateOfType<_RowAnchorState>();
+    return identical(row?.widget.rows, _rowContexts) ? row!.context : null;
   }
 
   // The row to scroll into view after this frame.
@@ -900,63 +922,72 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
               ),
             ),
           ),
-        _rowGroup(
-          context,
-          rowList((context, index) {
-            final row = rows[index];
-            Widget rowView({
-              Key? key,
-              bool current = false,
-              bool playing = false,
-            }) => _TrackTableRowView(
-              key: key,
-              row: row,
-              first: index == 0,
-              last: index == rows.length - 1,
-              columns: columns,
-              widths: layout?.widths,
-              hasTrailing: hasTrailing,
-              trailingWidth: widget.trailingWidth,
-              selected: widget.selectedIds.contains(row.id),
-              current: current,
-              playing: playing,
-              onTap: () => _clickRow(row.id, orderedIds),
-              onContextMenu: widget.onContextMenu == null
-                  ? null
-                  : (position) => widget.onContextMenu!(row.id, position),
-            );
-            final rowPlayback = row.playback;
-            // A row the keyboard can reach carries its key on its anchor.
-            final key = keyboardRows ? null : ValueKey(row.id);
-            final Widget item;
-            if (rowPlayback == null || context.isMornye) {
-              item = rowView(key: key);
-            } else {
-              // Each row follows only its own track, so a track change
-              // rebuilds the two rows involved rather than the whole table.
-              item = Consumer(
+        _rowTabStop(
+          keyboardRows,
+          _rowGroup(
+            context,
+            rowList((context, index) {
+              final row = rows[index];
+              Widget rowView({
+                Key? key,
+                bool current = false,
+                bool playing = false,
+              }) => _TrackTableRowView(
                 key: key,
-                builder: (context, ref, _) {
-                  final playback = ref.watch(rowPlayback);
-                  return rowView(
-                    current: playback.isCurrent,
-                    playing: playback.isPlaying,
-                  );
-                },
+                row: row,
+                first: index == 0,
+                last: index == rows.length - 1,
+                columns: columns,
+                widths: layout?.widths,
+                hasTrailing: hasTrailing,
+                trailingWidth: widget.trailingWidth,
+                selected: widget.selectedIds.contains(row.id),
+                current: current,
+                playing: playing,
+                onTap: () => _clickRow(row.id, orderedIds),
+                onContextMenu: widget.onContextMenu == null
+                    ? null
+                    : (position) => widget.onContextMenu!(row.id, position),
               );
-            }
-            if (!keyboardRows) return item;
-            return _RowAnchor(
-              key: ValueKey(row.id),
-              id: row.id,
-              rows: _rowContexts,
-              child: item,
-            );
-          }),
+              final rowPlayback = row.playback;
+              // A row the keyboard can reach carries its key on its anchor.
+              final key = keyboardRows ? null : ValueKey(row.id);
+              final Widget item;
+              if (rowPlayback == null || context.isMornye) {
+                item = rowView(key: key);
+              } else {
+                // Each row follows only its own track, so a track change
+                // rebuilds the two rows involved rather than the whole table.
+                item = Consumer(
+                  key: key,
+                  builder: (context, ref, _) {
+                    final playback = ref.watch(rowPlayback);
+                    return rowView(
+                      current: playback.isCurrent,
+                      playing: playback.isPlaying,
+                    );
+                  },
+                );
+              }
+              if (!keyboardRows) return item;
+              return _RowAnchor(
+                key: ValueKey(row.id),
+                id: row.id,
+                rows: _rowContexts,
+                child: item,
+              );
+            }),
+          ),
         ),
       ],
     );
   }
+
+  /// The rows a keyboard reaches are one Tab stop; the arrow keys move
+  /// between them.
+  Widget _rowTabStop(bool keyboardRows, Widget rows) => keyboardRows
+      ? ListTabStop(itemOf: _rowOf, entry: _tabEntry, child: rows)
+      : rows;
 
   /// Material rows sit on one group surface, as a settings group does;
   /// their own fills show only for hover, selection and the current track.
