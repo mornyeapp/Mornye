@@ -25,6 +25,7 @@
     <string name="player_widget_layout_classic">Klasik</string>
     <string name="player_widget_layout_detailed_description">Menambah garis progres, waktu, dan tombol lain kalau widget cukup besar.</string>
     <string name="player_widget_layout_classic_description">Tampilan lama: sampul, judul, dan tombol putar saja.</string>
+    <string name="player_widget_layout_no_length">Yang sedang diputar tidak punya durasi, jadi garisnya tidak tampil.</string>
     <string name="player_widget_shuffle_on">Acak hidup</string>
     <string name="player_widget_shuffle_off">Putar berurutan</string>
     <string name="player_widget_repeat_off">Ulangi mati</string>

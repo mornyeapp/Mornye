@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
@@ -18,6 +19,19 @@ enum DesktopClick {
   /// Shift-click: selects the range from the anchor to the item.
   extend,
 }
+
+/// A key that moves a list's selection on a computer.
+enum DesktopArrow { up, down, left, right, home, end }
+
+/// Moves a list's selection for [arrow], growing it with [extend]; [from]
+/// is the control in the list the key was pressed on, if any. Returns
+/// whether it moved.
+typedef DesktopArrowHandler =
+    bool Function(
+      DesktopArrow arrow, {
+      required bool extend,
+      BuildContext? from,
+    });
 
 /// Applies a desktop click of [kind] on [target] to [selected] and returns
 /// the new range anchor. [orderedIds] lists the visible items in display
@@ -158,8 +172,9 @@ abstract interface class DesktopContextMenuTarget {
 /// itself, so Space still toggles playback). While it has focus:
 /// Cmd/Ctrl+A runs [onSelectAll], Escape runs [onClearSelection], Delete or
 /// Backspace runs [onDelete], Enter runs [onActivate], and Shift+F10 or the
-/// Menu key opens the context menu of the item clicked last. Text fields keep
-/// their own keys. Phones and tablets get [child] unchanged.
+/// Menu key opens the context menu of the item clicked last, and Up, Down,
+/// Home and End go to a list that asked for them with [markArrows]. Text
+/// fields keep their own keys. Phones and tablets get [child] unchanged.
 class DesktopListScope extends StatefulWidget {
   const DesktopListScope({
     super.key,
@@ -199,6 +214,22 @@ class DesktopListScope extends StatefulWidget {
         handler;
   }
 
+  /// Lets [handler] answer the arrow keys, Home and End, with whether Shift
+  /// is held and, for a key pressed on a control in the list, that control;
+  /// it returns whether the selection moved. Call the returned function to
+  /// let go again.
+  static VoidCallback? markArrows(
+    BuildContext context,
+    DesktopArrowHandler handler,
+  ) {
+    final scope = context.findAncestorStateOfType<_DesktopListScopeState>();
+    if (scope == null) return null;
+    scope._arrows = handler;
+    return () {
+      if (scope._arrows == handler) scope._arrows = null;
+    };
+  }
+
   /// Whether the list around [context] has focus in an active window, with
   /// no text field being edited. Null on phones, tablets and outside a scope.
   static ValueListenable<bool>? focusOf(BuildContext context) {
@@ -216,6 +247,7 @@ class _DesktopListScopeState extends State<DesktopListScope> {
   late final AppLifecycleListener _lifecycle;
   DesktopContextMenuTarget? _current;
   bool Function()? _activate;
+  DesktopArrowHandler? _arrows;
 
   @override
   void initState() {
@@ -287,6 +319,45 @@ class _DesktopListScopeState extends State<DesktopListScope> {
       onClear();
       return KeyEventResult.handled;
     }
+    // Page Up and Down keep scrolling the page.
+    final arrow = switch (key) {
+      LogicalKeyboardKey.arrowUp => DesktopArrow.up,
+      LogicalKeyboardKey.arrowDown => DesktopArrow.down,
+      LogicalKeyboardKey.arrowLeft => DesktopArrow.left,
+      LogicalKeyboardKey.arrowRight => DesktopArrow.right,
+      LogicalKeyboardKey.home => DesktopArrow.home,
+      LogicalKeyboardKey.end => DesktopArrow.end,
+      _ => null,
+    };
+    if (arrow != null &&
+        !context.isMornye &&
+        !desktopPrimaryModifierPressed &&
+        !keyboard.isAltPressed) {
+      final primary = FocusManager.instance.primaryFocus;
+      final onRows = primary != _node;
+      if (_arrows?.call(
+            arrow,
+            extend: keyboard.isShiftPressed,
+            from: onRows ? primary?.context : null,
+          ) ??
+          false) {
+        // The selection moved: the list holds focus again, off the control.
+        if (onRows) _node.requestScopeFocus();
+        return KeyEventResult.handled;
+      }
+      // Arrows move between controls as before, but never into a text field.
+      final direction = switch (arrow) {
+        DesktopArrow.up => TraversalDirection.up,
+        DesktopArrow.down => TraversalDirection.down,
+        DesktopArrow.left => TraversalDirection.left,
+        DesktopArrow.right => TraversalDirection.right,
+        DesktopArrow.home || DesktopArrow.end => null,
+      };
+      if (direction != null && !keyboard.isShiftPressed) {
+        _moveFocusPastFields(direction);
+        return KeyEventResult.handled;
+      }
+    }
     // A focused button or row keeps Enter and Delete for itself.
     if (FocusManager.instance.primaryFocus != _node) {
       return KeyEventResult.ignored;
@@ -308,6 +379,28 @@ class _DesktopListScopeState extends State<DesktopListScope> {
       }
     }
     return KeyEventResult.ignored;
+  }
+
+  /// Moves focus toward [direction] as the app's arrow keys do, passing over
+  /// the list's text fields.
+  void _moveFocusPastFields(TraversalDirection direction) {
+    final primary = FocusManager.instance.primaryFocus;
+    if (primary == null) return;
+    final fields = [
+      for (final node in _node.traversalDescendants)
+        if (node.context?.findAncestorStateOfType<EditableTextState>() != null)
+          node,
+    ];
+    for (final field in fields) {
+      field.skipTraversal = true;
+    }
+    try {
+      primary.focusInDirection(direction);
+    } finally {
+      for (final field in fields) {
+        field.skipTraversal = false;
+      }
+    }
   }
 
   void _claimFocus(PointerDownEvent event) {

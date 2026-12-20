@@ -2,8 +2,8 @@ import 'dart:async';
 
 import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/gestures.dart'
-    show PointerDeviceKind, kDoubleTapTimeout;
-import 'package:flutter/services.dart' show SystemChannels;
+    show PointerDeviceKind, kDoubleTapTimeout, kSecondaryMouseButton;
+import 'package:flutter/services.dart' show LogicalKeyboardKey, SystemChannels;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -264,6 +264,90 @@ void main() {
       expect(find.text('Recently visited artist'), findsNothing);
       expect(find.byType(ShimmerLoading), findsNothing);
       expect(tester.getRect(find.byType(TextField)), searchRect);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final desktop in [true, false]) {
+    testWidgets('a Material ${desktop ? 'computer' : 'tablet'} feed tile '
+        'offers what its click and cover long press do on a right click', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1280, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final explore = _StartupExplore();
+      await _pumpStartupHome(
+        tester,
+        _StartupExtensions(),
+        explore,
+        mornye: false,
+        mode: HomeTabMode.search,
+      );
+      explore.update(
+        const ExploreState(
+          sections: [
+            ExploreSection(
+              uri: 'example:featured',
+              title: 'Featured albums',
+              items: [
+                ExploreItem(
+                  id: 'album-1',
+                  uri: 'example:album:1',
+                  type: 'album',
+                  name: 'Feed album',
+                  artists: 'Feed artist',
+                  coverUrl: 'https://example.com/album.jpg',
+                ),
+                ExploreItem(
+                  id: 'track-1',
+                  uri: 'example:track:1',
+                  type: 'track',
+                  name: 'Feed song',
+                  artists: 'Feed artist',
+                  coverUrl: 'https://example.com/track.jpg',
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(seconds: 1));
+
+      Future<void> rightClick(String text) async {
+        final gesture = await tester.startGesture(
+          tester.getCenter(find.text(text)),
+          kind: PointerDeviceKind.mouse,
+          buttons: kSecondaryMouseButton,
+        );
+        await gesture.up();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 400));
+      }
+
+      await rightClick('Feed album');
+      if (!desktop) {
+        expect(find.text('Open'), findsNothing);
+        expect(find.text('Save Cover Art'), findsNothing);
+        return;
+      }
+      expect(find.text('Open'), findsOneWidget);
+      expect(find.text('Save Cover Art'), findsOneWidget);
+      await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+      await tester.pump(const Duration(milliseconds: 400));
+
+      // A song's menu is the one its click opens, with the cover's save.
+      await rightClick('Feed song');
+      expect(find.text('Go to Album'), findsOneWidget);
+      await tester.tap(find.text('Save Cover Art'));
+      // The chosen row blinks before it acts.
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 120));
+      await tester.pump();
+      expect(find.text('Downloading...'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
   }

@@ -53,6 +53,8 @@ class TrackCollectionQuickActions extends ConsumerWidget {
   /// and tablets, a context menu at [position] or under [context] on
   /// desktop. [onAction] hears the options that show interest in the song.
   /// [held] is for a long press: Mornye then shows the song over its menu.
+  /// [onSaveCover] adds Save Cover Art to the desktop menu, for rows whose
+  /// cover saves on a long press.
   static void showTrackOptionsSheet(
     BuildContext context,
     WidgetRef ref,
@@ -61,6 +63,7 @@ class TrackCollectionQuickActions extends ConsumerWidget {
     Offset? position,
     bool held = false,
     ValueChanged<SuggestionAction>? onAction,
+    VoidCallback? onSaveCover,
   }) {
     if (isDesktopPlatform) {
       final origin =
@@ -70,13 +73,23 @@ class TrackCollectionQuickActions extends ConsumerWidget {
       showContextMenu(
         context,
         position: origin,
-        groups: trackOptionMenuGroups(
-          context,
-          ref,
-          track,
-          hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
-          onAction: onAction,
-        ),
+        groups: [
+          ...trackOptionMenuGroups(
+            context,
+            ref,
+            track,
+            hasLocalPlaybackCandidate: hasLocalPlaybackCandidate,
+            onAction: onAction,
+          ),
+          if (onSaveCover != null)
+            [
+              ContextMenuAction(
+                icon: Icons.image_outlined,
+                label: context.l10n.trackSaveCoverArt,
+                onSelected: onSaveCover,
+              ),
+            ],
+        ],
       );
       return;
     }

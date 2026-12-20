@@ -150,4 +150,116 @@ void main() {
     expect(focusedOn('Hidden'), isTrue);
     expect(_ring(tester), isNull);
   });
+
+  group('a bar over a list', () {
+    // Ten 64 dp buttons in a 600 dp list, under a 120 dp bar at its bottom
+    // that takes clicks, as the player and selection bars do. With [room]
+    // the list scrolls past its last button far enough to clear the bar.
+    Widget page({bool mornye = false, bool room = true}) => MaterialApp(
+      theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),
+      builder: (context, child) => KeyboardFocusRing(child: child!),
+      home: Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: 400,
+            height: 600,
+            child: Stack(
+              children: [
+                ListView(
+                  children: [
+                    for (var i = 0; i < 10; i++)
+                      SizedBox(
+                        height: 64,
+                        child: TextButton(
+                          onPressed: () {},
+                          child: Text('Button $i'),
+                        ),
+                      ),
+                    if (room) const SizedBox(height: 140),
+                  ],
+                ),
+                const Positioned(
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                  height: 120,
+                  child: ColoredBox(
+                    key: Key('bar'),
+                    color: Colors.blueGrey,
+                    child: SizedBox.expand(),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+
+    Rect button(WidgetTester tester, int i) => tester.getRect(
+      find.ancestor(
+        of: find.text('Button $i'),
+        matching: find.byType(TextButton),
+      ),
+    );
+
+    testWidgets('Tab scrolls the focused control clear of the bar', (
+      tester,
+    ) async {
+      await tester.pumpWidget(page());
+      await tester.pumpAndSettle();
+      final bar = tester.getRect(find.byKey(const Key('bar')));
+      for (var i = 0; i < 10; i++) {
+        await _tab(tester);
+        await tester.pumpAndSettle();
+        expect(
+          button(tester, i).bottom,
+          lessThanOrEqualTo(bar.top - KeyboardFocusRing.gap),
+          reason: 'Button $i',
+        );
+        expect(_ring(tester)?.clip, isNull);
+      }
+    });
+
+    testWidgets('a ring is cut where the bar covers its control, and not '
+        'drawn under it', (tester) async {
+      await tester.pumpWidget(page(room: false));
+      await tester.pumpAndSettle();
+      final bar = tester.getRect(find.byKey(const Key('bar')));
+      // The list ends at Button 9, so the last three stay at least partly
+      // under the bar.
+      for (var i = 0; i < 10; i++) {
+        await _tab(tester);
+        await tester.pumpAndSettle();
+      }
+      final last = button(tester, 9);
+      expect(last.top, greaterThanOrEqualTo(bar.top));
+      expect(_ring(tester), isNull, reason: 'covered whole');
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await _tab(tester);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pumpAndSettle();
+      final partly = button(tester, 8);
+      expect(partly.top, lessThan(bar.top));
+      expect(partly.bottom, greaterThan(bar.top));
+      final ring = _ring(tester)!;
+      expect(ring.clip, isNotNull);
+      expect(ring.clip!.bottom, closeTo(bar.top, 1));
+    });
+
+    testWidgets('the Mornye style leaves the list where it was', (
+      tester,
+    ) async {
+      await tester.pumpWidget(page(mornye: true));
+      await tester.pumpAndSettle();
+      final bar = tester.getRect(find.byKey(const Key('bar')));
+      for (var i = 0; i < 8; i++) {
+        await _tab(tester);
+        await tester.pumpAndSettle();
+      }
+      expect(button(tester, 7).bottom, greaterThan(bar.top));
+    });
+  });
 }

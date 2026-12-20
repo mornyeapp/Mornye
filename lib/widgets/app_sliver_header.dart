@@ -542,7 +542,10 @@ class AppSliverHeader extends StatelessWidget {
         ? null
         // Expressive app bars hold navigation in a tonal circle.
         : ownLeading == null && !context.isMornye
-        ? BarBackButton(onPressed: onBack ?? () => Navigator.pop(context))
+        ? BarBackButton(
+            onPressed: onBack ?? () => Navigator.pop(context),
+            leavesPage: onBack == null,
+          )
         : _BackTarget(
             enabled: barGlass && ownLeading == null,
             inset: tokens.gapLg,

@@ -146,6 +146,7 @@ import 'package:mornye/widgets/desktop/desktop_link_transfer_actions.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/home_pin_action.dart';
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
+import 'package:mornye/widgets/desktop/desktop_grid_keys.dart';
 import 'package:mornye/widgets/desktop/desktop_info_section.dart'
     show desktopInfoLabelGap, desktopInfoLabelWidth, desktopInfoNoteStyle;
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
@@ -158,6 +159,7 @@ import 'package:mornye/widgets/desktop/desktop_table_columns.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_track_menu.dart';
 import 'package:mornye/widgets/desktop/row_action_reveal.dart';
+import 'package:mornye/widgets/desktop/selection_bar_room.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 
 part 'queue_tab_helpers.dart';
@@ -213,6 +215,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   bool _hasMoreSelectableTracks = false;
   Object? _pendingSelectAll;
   bool _isDraggingLibraryTrack = false;
+  // The hold that started the selection still drags: Material's banner and
+  // tools wait for the finger to lift before they fold.
+  bool _foldWaitsForDrag = false;
   // Watched in build: the pager builds its pages after build returns.
   bool _desktopSongsTable = true;
   final Set<String> _selectedIds = {};

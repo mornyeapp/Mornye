@@ -784,6 +784,7 @@ class AlbumDetailHeader extends StatelessWidget {
           ? BarBackButton(
               scheme: headerScheme,
               onPressed: () => Navigator.pop(context),
+              leavesPage: true,
             )
           : Padding(
               padding: EdgeInsetsDirectional.only(start: iosEdgeInset),

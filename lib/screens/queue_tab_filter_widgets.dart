@@ -591,12 +591,13 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       return trackTile(item, grid: false);
     }
 
+    // A hold that starts a selection keeps the tools and the banner, as
+    // they were, until it lifts.
+    final toolsUp = !_isSelectionMode || _foldWaitsForDrag;
     // Songs, not Singles, offer Shuffle while the tools show. Another app
     // takes one song at a time, so there is nothing to shuffle there.
     final showShuffle =
-        filterMode == 'all' &&
-        !_isSelectionMode &&
-        ref.watch(playerUiEnabledProvider);
+        filterMode == 'all' && toolsUp && ref.watch(playerUiEnabledProvider);
     void shuffleSongs() => _shuffleLibrarySongs(
       allFilteredUnifiedItems,
       complete: allFilteredUnifiedItems.length >= totalTrackCount,
@@ -638,21 +639,19 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           // Material keeps Shuffle with the page's tools; Mornye shows its
           // capsule above this row. Material folds them while songs are
           // picked.
-          if (rootLibrary && !_isSelectionMode)
+          if (rootLibrary && toolsUp)
             ..._buildLibraryTools(
               context,
               viewMode: historyViewMode,
               onShuffle: showShuffle && !context.isMornye ? shuffleSongs : null,
             )
-          else if (!_isSelectionMode) ...[
+          else if (toolsUp) ...[
             if (showShuffle && !context.isMornye)
               _buildLibraryShuffleButton(context, onPressed: shuffleSongs),
             _buildFilterButton(context),
           ],
           // The root Library creates playlists from the Playlists page.
-          if (!rootLibrary &&
-              !_isSelectionMode &&
-              filteredUnifiedItems.isNotEmpty)
+          if (!rootLibrary && toolsUp && filteredUnifiedItems.isNotEmpty)
             ExpressiveButton(
               text: true,
               onPressed: () => _showCreatePlaylistDialog(context),
@@ -662,7 +661,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
         ],
         leading: leading,
-        toolsShown: !_isSelectionMode,
+        toolsShown: toolsUp,
       ),
     );
 
@@ -699,7 +698,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             listeningStatisticsEnabled)
           SliverToBoxAdapter(
             child: FoldAway(
-              shown: !_isSelectionMode,
+              shown: toolsUp,
               child: ListeningRewindBanner(
                 margin: EdgeInsets.fromLTRB(edge, 8, edge, 4),
               ),
@@ -927,47 +926,67 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             (filterMode == 'singles' &&
                 (filteredUnifiedItems.isNotEmpty || leadCount > 0)))
           if (historyViewMode == 'grid')
-            SliverPadding(
-              padding: EdgeInsets.symmetric(horizontal: edge),
-              sliver: AnimatedLibrarySliverGrid(
-                maxCrossAxisExtent: _QueueTabState._libraryGridDefaultExtent,
-                extentListenable: _libraryGridExtent,
-                mainAxisSpacing: 8,
-                crossAxisSpacing: 8,
-                childAspectRatio: 0.66,
-                captionExtent: _computerGridCaption(
-                  context,
-                  context.tokens.gapXs + 2,
-                  Theme.of(context).textTheme.bodySmall,
-                  Theme.of(context).textTheme.labelSmall,
-                ),
-                delegate: SliverChildBuilderDelegate(
-                  (context, index) {
-                    if (index < collectionCount) {
-                      return _buildAllTabGridCollectionItem(
-                        context: context,
-                        colorScheme: colorScheme,
-                        entry: collectionEntries[index],
-                        collectionState: collectionState,
-                        filteredUnifiedItems: filteredUnifiedItems,
-                      );
-                    }
-                    final afterCollections = index - collectionCount;
-                    if (afterCollections < leadCount) {
-                      return leadGridCell(afterCollections);
-                    }
-                    final trackIndex = afterCollections - leadCount;
-                    if (trackIndex < filteredUnifiedItems.length) {
-                      final item = filteredUnifiedItems[trackIndex];
-                      return KeyedSubtree(
-                        key: ValueKey(item.id),
-                        child: trackTile(item, grid: true),
-                      );
-                    }
-                    return const SizedBox.shrink();
-                  },
-                  childCount:
-                      leadCount + collectionCount + filteredUnifiedItems.length,
+            DesktopGridKeys(
+              orderedIds: () => [
+                for (final song in filteredUnifiedItems) song.id,
+              ],
+              selectedIds: _selectedIds,
+              onSelect: _applyDesktopClick,
+              isCurrent: (id) {
+                for (final song in filteredUnifiedItems) {
+                  if (song.id != id) continue;
+                  final key = _libraryPlaybackKey(song);
+                  return ref.read(mediaItemPlaybackUiProvider(key)).isCurrent;
+                }
+                return false;
+              },
+              sliver: SliverPadding(
+                padding: EdgeInsets.symmetric(horizontal: edge),
+                sliver: AnimatedLibrarySliverGrid(
+                  maxCrossAxisExtent: _QueueTabState._libraryGridDefaultExtent,
+                  extentListenable: _libraryGridExtent,
+                  mainAxisSpacing: 8,
+                  crossAxisSpacing: 8,
+                  childAspectRatio: 0.66,
+                  captionExtent: _computerGridCaption(
+                    context,
+                    context.tokens.gapXs + 2,
+                    Theme.of(context).textTheme.bodySmall,
+                    Theme.of(context).textTheme.labelSmall,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      if (index < collectionCount) {
+                        return _buildAllTabGridCollectionItem(
+                          context: context,
+                          colorScheme: colorScheme,
+                          entry: collectionEntries[index],
+                          collectionState: collectionState,
+                          filteredUnifiedItems: filteredUnifiedItems,
+                        );
+                      }
+                      final afterCollections = index - collectionCount;
+                      if (afterCollections < leadCount) {
+                        return leadGridCell(afterCollections);
+                      }
+                      final trackIndex = afterCollections - leadCount;
+                      if (trackIndex < filteredUnifiedItems.length) {
+                        final item = filteredUnifiedItems[trackIndex];
+                        return KeyedSubtree(
+                          key: ValueKey(item.id),
+                          child: DesktopGridCell(
+                            id: item.id,
+                            child: trackTile(item, grid: true),
+                          ),
+                        );
+                      }
+                      return const SizedBox.shrink();
+                    },
+                    childCount:
+                        leadCount +
+                        collectionCount +
+                        filteredUnifiedItems.length,
+                  ),
                 ),
               ),
             )
@@ -1077,11 +1096,12 @@ extension _QueueTabFilterWidgets on _QueueTabState {
 
         // Empty stripes run on below the table's last song.
         if (stripedTable)
-          Builder(
-            builder: (context) => SliverTrackTableFill(
+          SelectionBarRoom(
+            selecting: _isSelectionMode || _isPlaylistSelectionMode,
+            base: _isSelectionMode ? 100 : 16,
+            builder: (context, room) => SliverTrackTableFill(
               rowCount: filteredUnifiedItems.length,
-              minExtent:
-                  (_isSelectionMode ? 100 : 16) + context.navBarBottomInset,
+              minExtent: room + context.navBarBottomInset,
             ),
           )
         else ...[
@@ -1093,7 +1113,11 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               (filterMode == 'playlists' &&
                   (playlistIndexes.isNotEmpty || specialEntries.isNotEmpty)))
             SliverToBoxAdapter(
-              child: SizedBox(height: _isSelectionMode ? 100 : 16),
+              child: SelectionBarRoom(
+                selecting: _isSelectionMode || _isPlaylistSelectionMode,
+                base: _isSelectionMode ? 100 : 16,
+                builder: (_, room) => SizedBox(height: room),
+              ),
             ),
           const NavBarSliverSpacer(),
         ],

@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/desktop/desktop_commands.dart';
 
 /// The fill of a Material bar's controls, its back button and its actions,
 /// from [scheme]; a disabled control fades as Material's do.
@@ -42,13 +43,22 @@ List<Widget>? barActions(
 /// a 48 dp target, at the header edge inset of a 56 dp row. Give the bar a
 /// `leadingWidth` of [slotWidth].
 class BarBackButton extends StatelessWidget {
-  const BarBackButton({super.key, this.onPressed, this.scheme});
+  const BarBackButton({
+    super.key,
+    this.onPressed,
+    this.scheme,
+    this.leavesPage = false,
+  });
 
   /// Pops the route when null.
   final VoidCallback? onPressed;
 
   /// The bar's colours, as a cover's header palette; the theme's when null.
   final ColorScheme? scheme;
+
+  /// Whether [onPressed] only leaves the page, as the Back shortcut does;
+  /// the tooltip then names the shortcut, as it does without [onPressed].
+  final bool leavesPage;
 
   /// The leading slot that sets the circle at the header edge inset.
   static double slotWidth(BuildContext context) =>
@@ -58,10 +68,18 @@ class BarBackButton extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
     padding: EdgeInsetsDirectional.only(start: detailHeaderEdgeInset(context)),
     child: AppIconButton.filledTonal(
-      tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+      tooltip: _tooltip(context),
       icon: const AppIcon(Icons.arrow_back),
       style: barControlStyle(scheme ?? Theme.of(context).colorScheme),
       onPressed: onPressed ?? () => Navigator.maybePop(context),
     ),
   );
+
+  /// Back, and on a computer the Back shortcut when the button does what
+  /// the shortcut does.
+  String _tooltip(BuildContext context) {
+    final label = MaterialLocalizations.of(context).backButtonTooltip;
+    if (onPressed != null && !leavesPage) return label;
+    return desktopTooltip(context, label, DesktopCommand.back);
+  }
 }

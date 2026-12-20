@@ -73,6 +73,19 @@ class SelectionOverlayHost extends StatefulWidget {
     context,
   )?.widget.bottomBarKey?.currentContext?.getInheritedWidgetOfExactType();
 
+  /// The global top of a shown selection bar's box. Null without one, and
+  /// for an [over] that is part of the bar.
+  static double? barTopOf(BuildContext context, {RenderObject? over}) {
+    final host = _maybeOf(context);
+    if (host == null || host._owner == null) return null;
+    final bar = host._barKey.currentContext?.findRenderObject();
+    if (bar is! RenderBox || !bar.attached || !bar.hasSize) return null;
+    for (var inside = over; inside != null; inside = inside.parent) {
+      if (inside == bar) return null;
+    }
+    return bar.localToGlobal(Offset.zero).dy;
+  }
+
   @override
   State<SelectionOverlayHost> createState() => _SelectionOverlayHostState();
 }

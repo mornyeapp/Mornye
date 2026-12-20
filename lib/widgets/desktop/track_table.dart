@@ -4,7 +4,12 @@ import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart'
     show ValueListenable, listEquals, setEquals;
 import 'package:flutter/gestures.dart' show DragStartBehavior;
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:flutter/rendering.dart'
+    show
+        OverflowBoxFit,
+        RenderAbstractViewport,
+        RenderSliver,
+        RenderViewportBase;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show ProviderListenable;
@@ -15,7 +20,9 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/clear_of_bars.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
@@ -268,6 +275,190 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   String? _ownMark;
   String? get _markedId => widget.markedRow?.value ?? _ownMark;
 
+  // A Material computer's row clicked or moved to last: where a Shift range
+  // and the arrow keys start. Rows register their contexts to be scrolled to.
+  String? _cursorId;
+  final _rowContexts = <String, BuildContext>{};
+  VoidCallback? _releaseArrows;
+
+  bool get _keyboardRows =>
+      isDesktopPlatform &&
+      !context.isMornye &&
+      !widget.albumLayout &&
+      !widget.libraryLayout;
+
+  void _claimArrows(bool keyboardRows) {
+    if (keyboardRows == (_releaseArrows != null)) return;
+    _releaseArrows?.call();
+    _releaseArrows = keyboardRows
+        ? DesktopListScope.markArrows(context, _moveCursor) ?? () {}
+        : null;
+  }
+
+  void _clickRow(String id, List<String> orderedIds) {
+    final keyboardRows = _keyboardRows;
+    handleDesktopRowClick(
+      id,
+      select: (kind) {
+        // A Shift range with nothing selected starts at the row clicked last.
+        final cursor = _cursorId;
+        if (keyboardRows &&
+            kind == DesktopClick.extend &&
+            widget.selectedIds.isEmpty &&
+            cursor != null &&
+            cursor != id &&
+            orderedIds.contains(cursor)) {
+          widget.onSelect(cursor, DesktopClick.replace, orderedIds);
+        }
+        widget.onSelect(id, kind, orderedIds);
+      },
+      activate: () => widget.onActivate(id),
+    );
+    if (keyboardRows) _cursorId = id;
+  }
+
+  /// Moves the selection a row up or down from the last row reached, or to
+  /// the first or last row, or grows it there with [extend], and scrolls the
+  /// row into view. With nothing selected, Up and Down select the row to
+  /// start from. Keys pressed on a control outside the rows, [from], are not
+  /// the table's.
+  bool _moveCursor(
+    DesktopArrow arrow, {
+    required bool extend,
+    BuildContext? from,
+  }) {
+    final ids = _orderedIds;
+    if (!mounted || ids.isEmpty || !_keyboardRows) return false;
+    final fromRow = from?.findAncestorWidgetOfExactType<_RowAnchor>();
+    if (from != null && !identical(fromRow?.rows, _rowContexts)) return false;
+    final step = switch (arrow) {
+      DesktopArrow.up => -1,
+      DesktopArrow.down => 1,
+      DesktopArrow.home => -ids.length,
+      DesktopArrow.end => ids.length,
+      DesktopArrow.left || DesktopArrow.right => 0,
+    };
+    if (step == 0) return false;
+    var at = _cursorId == null ? -1 : ids.indexOf(_cursorId!);
+    if (at < 0) at = ids.indexWhere(widget.selectedIds.contains);
+    if (step.abs() == 1 &&
+        (widget.selectedIds.isEmpty || !ids.any(widget.selectedIds.contains))) {
+      final start = _startRow(ids, focused: fromRow?.id);
+      if (start == null) return false;
+      widget.onSelect(start, DesktopClick.replace, ids);
+      _cursorId = start;
+      _reveal(start);
+      return true;
+    }
+    final to = at < 0
+        ? (step > 0 ? ids.length - 1 : 0)
+        : (at + step).clamp(0, ids.length - 1);
+    if (extend && at >= 0 && widget.selectedIds.isEmpty) {
+      widget.onSelect(ids[at], DesktopClick.replace, ids);
+    }
+    final id = ids[to];
+    widget.onSelect(
+      id,
+      extend && at >= 0 ? DesktopClick.extend : DesktopClick.replace,
+      ids,
+    );
+    _cursorId = id;
+    // Home goes back to the page's very top, as a wheel does.
+    if (to == 0 && arrow == DesktopArrow.home) scrollListsToStart(context);
+    _reveal(id);
+    return true;
+  }
+
+  /// Where Up and Down start with nothing selected: the [focused] row, else
+  /// the row clicked or reached last, the playing row, or the first row,
+  /// each only where it shows.
+  String? _startRow(List<String> ids, {String? focused}) {
+    if (focused != null && ids.contains(focused)) return focused;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final rows = {for (final row in widget.rows) row.id: row};
+    String? cursor;
+    String? playing;
+    String? first;
+    var firstTop = double.infinity;
+    for (final MapEntry(key: id, value: built) in _rowContexts.entries) {
+      final box = built.mounted ? built.findRenderObject() : null;
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      if (!ids.contains(id)) continue;
+      final center = box.localToGlobal(box.size.center(Offset.zero));
+      if (!clickReaches(built, box, center)) continue;
+      if (id == _cursorId) cursor = id;
+      final playback = rows[id]?.playback;
+      if (playback != null && container.read(playback).isCurrent) {
+        playing = id;
+      }
+      final top = box.localToGlobal(Offset.zero).dy;
+      if (top < firstTop) {
+        firstTop = top;
+        first = id;
+      }
+    }
+    return cursor ?? playing ?? first;
+  }
+
+  // The row to scroll into view after this frame.
+  String? _revealId;
+
+  void _reveal(String id) {
+    final pending = _revealId != null;
+    _revealId = id;
+    if (!pending) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealNow(0));
+    }
+  }
+
+  // Measured by hand: the viewport's reveal offsets miss the table's pinned
+  // header inside its group, so a row would stay under it or past the end.
+  void _revealNow(int pass) {
+    final id = _revealId;
+    final ids = _orderedIds;
+    final to = ids.indexOf(id ?? '');
+    final target = _rowContexts[id];
+    // The row itself, or one built row to count whole rows from.
+    final measured = [
+      if (target != null) MapEntry(id!, target),
+      ..._rowContexts.entries,
+    ];
+    for (final MapEntry(key: builtId, value: built) in measured) {
+      if (!mounted || to < 0) break;
+      final box = built.mounted ? built.findRenderObject() : null;
+      final at = ids.indexOf(builtId);
+      if (box is! RenderBox || !box.attached || !box.hasSize || at < 0) {
+        continue;
+      }
+      final viewport = RenderAbstractViewport.maybeOf(box);
+      if (viewport is! RenderViewportBase) break;
+      // The viewport's own child holding the row.
+      RenderObject? sliver = box;
+      while (sliver != null && sliver.parent != viewport) {
+        sliver = sliver.parent;
+      }
+      if (sliver is! RenderSliver) break;
+      // Pinned bars before the table cover its start, then its own header.
+      final shown = scrollClearOfBars(
+        built,
+        offset: (to - at) * box.size.height,
+        topRoom:
+            sliver.constraints.overlap +
+            (widget.showHeader ? TrackTableLayout.headerHeightFor(context) : 0),
+      );
+      // Counted from another row, or held at the list's end until the room
+      // for a selection bar arrives: measure again next frame.
+      if ((builtId != id || !shown) && pass < 4) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _revealNow(pass + 1),
+        );
+        return;
+      }
+      break;
+    }
+    _revealId = null;
+  }
+
   TrackTableSort? get _sort => widget.onSort == null ? _localSort : widget.sort;
 
   @override
@@ -288,6 +479,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   @override
   void dispose() {
     widget.markedRow?.removeListener(_sharedMarkChanged);
+    _releaseArrows?.call();
     super.dispose();
   }
 
@@ -538,6 +730,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
   @override
   Widget build(BuildContext context) {
     _updateRows();
+    _claimArrows(_keyboardRows);
     if (widget.albumLayout) return _buildAlbumList();
     final table = _buildTable();
     if (widget.libraryLayout || context.isMornye) return table;
@@ -645,6 +838,7 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     final sort = _sort;
     final orderedIds = _orderedIds;
     final hasTrailing = _hasTrailing;
+    final keyboardRows = _keyboardRows;
     Widget rowList(IndexedWidgetBuilder builder) {
       if (widget.uniformRowHeight &&
           rows.isNotEmpty &&
@@ -726,30 +920,37 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
               selected: widget.selectedIds.contains(row.id),
               current: current,
               playing: playing,
-              onTap: () => handleDesktopRowClick(
-                row.id,
-                select: (kind) => widget.onSelect(row.id, kind, orderedIds),
-                activate: () => widget.onActivate(row.id),
-              ),
+              onTap: () => _clickRow(row.id, orderedIds),
               onContextMenu: widget.onContextMenu == null
                   ? null
                   : (position) => widget.onContextMenu!(row.id, position),
             );
             final rowPlayback = row.playback;
+            // A row the keyboard can reach carries its key on its anchor.
+            final key = keyboardRows ? null : ValueKey(row.id);
+            final Widget item;
             if (rowPlayback == null || context.isMornye) {
-              return rowView(key: ValueKey(row.id));
+              item = rowView(key: key);
+            } else {
+              // Each row follows only its own track, so a track change
+              // rebuilds the two rows involved rather than the whole table.
+              item = Consumer(
+                key: key,
+                builder: (context, ref, _) {
+                  final playback = ref.watch(rowPlayback);
+                  return rowView(
+                    current: playback.isCurrent,
+                    playing: playback.isPlaying,
+                  );
+                },
+              );
             }
-            // Each row follows only its own track, so a track change
-            // rebuilds the two rows involved rather than the whole table.
-            return Consumer(
+            if (!keyboardRows) return item;
+            return _RowAnchor(
               key: ValueKey(row.id),
-              builder: (context, ref, _) {
-                final playback = ref.watch(rowPlayback);
-                return rowView(
-                  current: playback.isCurrent,
-                  playing: playback.isPlaying,
-                );
-              },
+              id: row.id,
+              rows: _rowContexts,
+              child: item,
             );
           }),
         ),
@@ -1221,6 +1422,56 @@ class _TrackTableHeader extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Keeps a built row's context in [rows], so the keyboard can scroll to it.
+class _RowAnchor extends StatefulWidget {
+  const _RowAnchor({
+    super.key,
+    required this.id,
+    required this.rows,
+    required this.child,
+  });
+
+  final String id;
+  final Map<String, BuildContext> rows;
+  final Widget child;
+
+  @override
+  State<_RowAnchor> createState() => _RowAnchorState();
+}
+
+class _RowAnchorState extends State<_RowAnchor> {
+  @override
+  void initState() {
+    super.initState();
+    widget.rows[widget.id] = context;
+  }
+
+  @override
+  void didUpdateWidget(covariant _RowAnchor oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.id == widget.id && identical(oldWidget.rows, widget.rows)) {
+      return;
+    }
+    _forget(oldWidget);
+    widget.rows[widget.id] = context;
+  }
+
+  @override
+  void dispose() {
+    _forget(widget);
+    super.dispose();
+  }
+
+  void _forget(_RowAnchor anchor) {
+    if (identical(anchor.rows[anchor.id], context)) {
+      anchor.rows.remove(anchor.id);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.child;
 }
 
 class _TrackTableRowView extends StatefulWidget {

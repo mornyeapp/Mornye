@@ -512,8 +512,17 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
     }
     // A phone row is a box of its own group, so it keeps a row's inset.
     final phone = materialPhoneLayout(context);
+    // A computer's right click offers the copies a long press offers.
+    final rightClick = isDesktopPlatform
+        ? (Offset position) => _showMetadataCopyMenu(
+            context,
+            position,
+            metadata: item,
+            allMetadata: all,
+          )
+        : null;
     // Its box gives under the finger, as the rows of Settings do.
-    return ConnectedRowPress(
+    final row = ConnectedRowPress(
       enabled: true,
       child: InkWell(
         onTap: onTap,
@@ -569,6 +578,8 @@ extension _TrackMetadataCards on _TrackMetadataScreenState {
         ),
       ),
     );
+    if (rightClick == null) return row;
+    return DesktopContextMenuRegion(onContextMenu: rightClick, child: row);
   }
 
   /// Opens the song in the service its catalog ID belongs to.
