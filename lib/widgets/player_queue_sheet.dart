@@ -1,5 +1,3 @@
-import 'dart:ui' show lerpDouble;
-
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -18,7 +16,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
-import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/motion/selected_row_morph.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
@@ -439,12 +437,17 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                           ? queueEntrySwipe(controller, item)
                           : null,
                       materialRadius: radius,
+                      // A Material row gives under a press; the song that
+                      // starts playing takes the fill and rounds into a pill.
                       child: refreshed
-                          ? _RefreshedQueueRow(
-                              current: isCurrent,
-                              radius: radius,
+                          ? SelectedRowMorph(
+                              selected: isCurrent,
+                              restShape: RoundedRectangleBorder(
+                                borderRadius: radius,
+                              ),
+                              selectedShape: const StadiumBorder(),
                               restColor: rowColor,
-                              playingColor: playing.primaryContainer,
+                              selectedColor: playing.primaryContainer,
                               onTap: () => controller.jumpTo(i),
                               builder: (context, selection) => tile(selection),
                             )
@@ -666,116 +669,6 @@ bool _pointerPlatform(BuildContext context) =>
       TargetPlatform.linux => true,
       _ => false,
     };
-
-/// A Material queue row at any size: it gives under a press, and the song
-/// that starts playing takes the fill and rounds its ends into a pill, as
-/// the Library's playing row does, while the one it leaves eases back.
-class _RefreshedQueueRow extends StatefulWidget {
-  const _RefreshedQueueRow({
-    required this.current,
-    required this.radius,
-    required this.restColor,
-    required this.playingColor,
-    required this.onTap,
-    required this.builder,
-  });
-
-  final bool current;
-
-  /// The row's corners in its connected run.
-  final BorderRadius radius;
-  final Color restColor;
-  final Color playingColor;
-  final VoidCallback onTap;
-
-  /// The row's content for a selection from 0 at rest to 1 playing.
-  final Widget Function(BuildContext context, double selection) builder;
-
-  @override
-  State<_RefreshedQueueRow> createState() => _RefreshedQueueRowState();
-}
-
-class _RefreshedQueueRowState extends State<_RefreshedQueueRow>
-    with SingleTickerProviderStateMixin {
-  static const _still = AppMotionSpec(Duration.zero, Curves.linear);
-
-  /// Made on the first change, so a row that never plays has no ticker.
-  AnimationController? _move;
-  late double _from = widget.current ? 1 : 0;
-  late double _to = _from;
-  Curve _shapeCurve = Curves.linear;
-  Curve _fillCurve = Curves.linear;
-
-  double get _progress => _move?.value ?? 1;
-
-  /// The shape moves on the spatial spring, the fill on the effects spring.
-  double get _shape =>
-      lerpDouble(_from, _to, _shapeCurve.transform(_progress))!.clamp(0, 1);
-  double get _fill =>
-      lerpDouble(_from, _to, _fillCurve.transform(_progress))!.clamp(0, 1);
-
-  @override
-  void didUpdateWidget(_RefreshedQueueRow oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.current == widget.current) return;
-    final target = widget.current ? 1.0 : 0.0;
-    final shape = AppMotion.spatial(context, _still);
-    final fill = AppMotion.effects(context, _still);
-    final total = shape.duration > fill.duration
-        ? shape.duration
-        : fill.duration;
-    // A move cut short goes on from the fill on screen.
-    _from = _fill;
-    _to = target;
-    if (total == Duration.zero) {
-      _move?.value = 1;
-      _from = target;
-      return;
-    }
-    double part(Duration duration) =>
-        duration.inMicroseconds / total.inMicroseconds;
-    _shapeCurve = Interval(0, part(shape.duration), curve: shape.curve);
-    _fillCurve = Interval(0, part(fill.duration), curve: fill.curve);
-    (_move ??= AnimationController(vsync: this))
-      ..duration = total
-      ..forward(from: 0);
-  }
-
-  @override
-  void dispose() {
-    _move?.dispose();
-    super.dispose();
-  }
-
-  // The row gives wherever the shared press moves; the tree is the same at
-  // every size.
-  @override
-  Widget build(BuildContext context) => ExpressivePressable.builder(
-    builder: (context, onHighlightChanged) => AnimatedBuilder(
-      animation: _move ?? kAlwaysCompleteAnimation,
-      builder: (context, _) {
-        final shape = _shape;
-        final fill = _fill;
-        final rest = RoundedRectangleBorder(borderRadius: widget.radius);
-        return Material(
-          color: Color.lerp(widget.restColor, widget.playingColor, fill),
-          shape: switch (shape) {
-            0.0 => rest,
-            1.0 => const StadiumBorder(),
-            _ => ShapeBorder.lerp(rest, const StadiumBorder(), shape),
-          },
-          clipBehavior: Clip.antiAlias,
-          animationDuration: Duration.zero,
-          child: InkWell(
-            onTap: widget.onTap,
-            onHighlightChanged: onHighlightChanged,
-            child: widget.builder(context, fill),
-          ),
-        );
-      },
-    ),
-  );
-}
 
 /// Morphs a queue row's artwork corner radius lazily so non-current rows avoid
 /// allocating an [AnimationController] or [Ticker].
