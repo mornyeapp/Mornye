@@ -1,5 +1,7 @@
 import 'package:audio_service/audio_service.dart';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart' show kLongPressTimeout;
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -13,6 +15,7 @@ import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
 import 'package:mornye/widgets/player_queue_dismissible.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -156,6 +159,53 @@ void main() {
       expect(player.removed, isEmpty);
       await tester.tap(find.text('Last'));
       expect(player.jumpedTo, 2);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final (name, locked, editable) in [
+    ('an editable queue lifts the row', false, true),
+    ('a locked queue never lifts a row', true, true),
+    ('a queue that takes no edits never lifts a row', false, false),
+  ]) {
+    testWidgets('$name held and dragged on a phone', (tester) async {
+      final played = <Object?>[];
+      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        SystemChannels.platform,
+        (call) async {
+          if (call.method == 'HapticFeedback.vibrate') {
+            played.add(call.arguments);
+          }
+          return null;
+        },
+      );
+      addTearDown(
+        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+          SystemChannels.platform,
+          null,
+        ),
+      );
+      final (player, _) = await _pump(
+        tester,
+        mornye: false,
+        locked: locked,
+        editable: editable,
+      );
+      final fixed = locked || !editable;
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Next')),
+      );
+      await tester.pump(kLongPressTimeout + const Duration(milliseconds: 50));
+      for (var i = 0; i < 6; i++) {
+        await gesture.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(find.byType(ReorderLift), fixed ? findsNothing : findsOneWidget);
+      expect(played, fixed ? isEmpty : ['HapticFeedbackType.selectionClick']);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(find.byType(ReorderLift), findsNothing);
+      if (fixed) expect(player.moved, isEmpty);
       expect(tester.takeException(), isNull);
     });
   }
