@@ -12,6 +12,7 @@ import 'package:mornye/widgets/app_shape.dart' show AppShapeClip;
 import 'package:mornye/widgets/artist_concerts_button.dart';
 import 'package:mornye/widgets/desktop/artist_album_sections.dart';
 import 'package:mornye/widgets/mornye_artist_header.dart';
+import 'package:mornye/widgets/top_bar_frost.dart' show FrostedBarSpace;
 
 import 'support/tooltip_finder.dart';
 
@@ -334,4 +335,55 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  for (final (label, size, computer) in [
+    ('tablet', const Size(1000, 900), false),
+    ('computer', const Size(1200, 900), true),
+  ]) {
+    testWidgets('a wide Material $label frosts the bar and reads the dates '
+        'down two columns', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      debugDesktopPlatformOverride = computer ? true : null;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      final cities = ['North', 'East', 'South', 'West'];
+      await tester.pumpWidget(
+        app(
+          ArtistConcertsScreen(
+            artistName: 'Example Artist',
+            concerts: ArtistConcert.parseList([
+              for (final (index, city) in cities.indexed)
+                {
+                  ...event(
+                    id: 'event-$index',
+                    date: '2026-10-0${index + 1}T01:00:00Z',
+                  ),
+                  'location': city,
+                },
+            ]),
+          ),
+          mornye: false,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.byType(FrostedBarSpace), findsOneWidget);
+      final half = size.width / 2;
+      Rect row(String city) => tester.getRect(
+        find
+            .ancestor(of: find.text(city), matching: find.byType(Material))
+            .first,
+      );
+      // The first two dates fill the first column, the rest the second.
+      expect(row('North').left, 16);
+      expect(row('East').left, 16);
+      expect(row('East').top, greaterThan(row('North').top));
+      expect(row('South').top, row('North').top);
+      expect(row('South').left, greaterThan(half));
+      expect(row('North').right, lessThan(half));
+      expect(tester.takeException(), isNull);
+    });
+  }
 }

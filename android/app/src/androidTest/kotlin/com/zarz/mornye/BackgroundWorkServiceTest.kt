@@ -60,7 +60,7 @@ class BackgroundWorkServiceTest {
             awaitState { !BackgroundWorkService.isActive(kind) && runningService() == null }
             // Bringing the app back to the foreground restores its allowance.
             val activity = instrumentation.startActivitySync(
-                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(context, MornyeActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
             )
             try {
                 assertTrue(BackgroundWorkService.start(context, kind, "Work after returning", ""))

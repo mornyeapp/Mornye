@@ -22,6 +22,8 @@ import 'package:mornye/widgets/app_refresh_indicator.dart';
 import 'package:mornye/widgets/open_audio_button.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
+import 'package:mornye/widgets/desktop/desktop_now_playing.dart'
+    show desktopPanelOnScreen, toggleDesktopPanel;
 import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
@@ -69,7 +71,7 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
 
   Future<Object?> _localRequest(String op) async {
     if (!mounted || !ref.read(playerUiEnabledProvider)) return null;
-    final lyrics = desktopInspectorPanel.value == DesktopInspectorPanel.lyrics;
+    final lyrics = desktopPanelOnScreen() == DesktopInspectorPanel.lyrics;
     switch (op) {
       case 'status':
         return localPlayerSnapshot(
@@ -234,9 +236,9 @@ class _DesktopShortcutsState extends ConsumerState<DesktopShortcuts> {
           unawaited(leaveDesktopWindowMode());
         }
       case DesktopCommand.lyrics:
-        toggleDesktopInspector(DesktopInspectorPanel.lyrics);
+        toggleDesktopPanel(DesktopInspectorPanel.lyrics);
       case DesktopCommand.upNext:
-        toggleDesktopInspector(DesktopInspectorPanel.upNext);
+        toggleDesktopPanel(DesktopInspectorPanel.upNext);
       case DesktopCommand.toggleSidebar:
         toggleDesktopSidebar();
       case DesktopCommand.refresh:

@@ -3086,6 +3086,10 @@
   "downloadPartNetworkFailuresHint": "Hanya WiFi, berapa sekaligus, coba layanan lain",
   "downloadPartNetwork": "Jaringan",
   "downloadPartFallback": "Kalau download gagal",
+  "downloadTroubleshooting": "Pemecahan masalah",
+  "downloadNativeWorkerHint": "Nyalakan kalau download berhenti saat kamu keluar dari aplikasi",
+  "downloadNetworkCompatibilityModeHint": "Nyalakan kalau download gagal di jaringan yang memblokir atau menyaring layanan",
+  "downloadAllowLocalNetworkHint": "Nyalakan untuk memakai proxy atau server DNS di jaringanmu sendiri",
   "downloadAutoConvertHint": "File asli diganti hanya setelah konversi berhasil",
   "downloadRedownloadFakeHiResHint": "Ganti file Hi-Res hasil upsample; file asli tetap ada kalau pemeriksaan gagal",
   "downloadDirectory": "Folder Download",
@@ -3184,6 +3188,8 @@
   "appearanceGroupFont": "Font",
   "appearanceGroupMotion": "Animasi",
   "appearanceGroupEffects": "Efek",
+  "appSettingsDownloadHistory": "Histori download",
+  "appSettingsTroubleshooting": "Pemecahan masalah",
   "appearanceInterfaceSizeDescription": "Memperkecil atau memperbesar semua yang ada di aplikasi. Ukuran lebih kecil juga membuat tombol lebih kecil untuk diketuk.",
   "@appearanceInterfaceSizeDescription": {
     "description": "Explanation under the Interface size slider"
@@ -12815,5 +12821,17 @@
   "playbackControlsComputerHint": "Tombol lompat dan yang diputar saat antrean kosong",
   "playbackAccounts": "Akun terhubung",
   "playbackVibration": "Getaran",
-  "listeningStatsHint": "Lihat apa dan seberapa banyak yang kamu dengarkan"
+  "listeningStatsHint": "Lihat apa dan seberapa banyak yang kamu dengarkan",
+  "appIconTitle": "Ikon aplikasi",
+  "appIconMatchColor": "Samakan dengan warna aplikasi",
+  "appIconMatchColorSubtitle": "Memakai ikon yang paling mirip dengan warna aplikasi",
+  "appIconLeaveNote": "Ikon berganti setelah kamu keluar dari aplikasi. Di beberapa layar utama, ikonnya perlu ditambahkan lagi.",
+  "appIconTeal": "Hijau kebiruan (default)",
+  "appIconGreen": "Hijau",
+  "appIconPurple": "Ungu",
+  "appIconBlue": "Biru",
+  "appIconRed": "Merah",
+  "appIconOrange": "Oranye",
+  "appIconPink": "Merah muda",
+  "appIconBlack": "Hitam"
 }

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+  <background android:drawable="@color/app_icon_red_background"/>
+  <foreground>
+      <bitmap
+          android:src="@drawable/ic_launcher_foreground"
+          android:tint="@color/app_icon_red_mark" />
+  </foreground>
+  <monochrome>
+      <inset
+          android:drawable="@drawable/ic_launcher_monochrome"
+          android:inset="0%" />
+  </monochrome>
+</adaptive-icon>

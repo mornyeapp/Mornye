@@ -1,0 +1,148 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
+import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/collection_header_actions.dart';
+
+const _cover = ValueKey('cover');
+const _actions = ValueKey('actions');
+
+class _Collections extends LibraryCollectionsNotifier {
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
+}
+
+final _tracks = [
+  for (var i = 0; i < 10; i++)
+    Track(
+      id: 'example-$i',
+      name: 'Song $i',
+      artistName: 'Example Artist',
+      albumName: 'Example Album',
+      duration: 180,
+    ),
+];
+
+/// The floating player and navigation bar a phone or tablet page scrolls
+/// under, as the shell passes them on.
+const _chrome = 170.0;
+
+/// The header's own title, not the bar's.
+final _title = find.byWidgetPredicate(
+  (widget) =>
+      widget is Text && widget.data == 'Example Album' && widget.maxLines == 3,
+);
+
+/// A collection page in a window of [size] dp. Phones and tablets get the
+/// status bar and the floating chrome as padding.
+Future<void> _pump(WidgetTester tester, Size size, {bool computer = false}) {
+  tester.view.physicalSize = size;
+  tester.view.devicePixelRatio = 1;
+  if (!computer) {
+    tester.view.padding = const FakeViewPadding(top: 24, bottom: _chrome);
+  }
+  addTearDown(tester.view.reset);
+  return tester.pumpWidget(
+    ProviderScope(
+      overrides: [libraryCollectionsProvider.overrideWith(_Collections.new)],
+      child: MaterialApp(
+        theme: AppTheme.dark(),
+        localizationsDelegates: AppLocalizations.localizationsDelegates,
+        supportedLocales: AppLocalizations.supportedLocales,
+        home: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              AlbumDetailHeader(
+                title: 'Example Album',
+                subtitle: const Text('Example Artist'),
+                expandedHeight: 534,
+                showTitleInAppBar: false,
+                background: const ColoredBox(color: Colors.transparent),
+                coverBuilder: (context, size) =>
+                    const SizedBox.expand(key: _cover),
+                actions: CollectionHeaderActions(
+                  key: _actions,
+                  tracks: _tracks,
+                  onLoveAll: () {},
+                  downloadIcon: Icons.download_rounded,
+                  onDownloadAll: () {},
+                  addToPlaylistIcon: Icons.add_rounded,
+                  onAddToPlaylist: () {},
+                ),
+              ),
+              const SliverToBoxAdapter(child: SizedBox(height: 2000)),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+void main() {
+  testWidgets('a landscape tablet sets the details beside the cover, '
+      'above the floating chrome', (tester) async {
+    // A landscape tablet at the largest interface size.
+    await _pump(tester, const Size(820, 513));
+    await tester.pump();
+    final cover = tester.getRect(find.byKey(_cover));
+    final title = tester.getRect(_title);
+    expect(title.left, greaterThan(cover.right));
+    expect(cover.width, lessThanOrEqualTo(513 * 0.4));
+    expect(
+      tester.getRect(find.byKey(_actions)).bottom,
+      lessThanOrEqualTo(513 - _chrome),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a short portrait page gives way with its cover', (tester) async {
+    await _pump(tester, const Size(360, 560));
+    await tester.pump();
+    final cover = tester.getRect(find.byKey(_cover));
+    // The details stay under the cover, and the actions above the chrome.
+    expect(tester.getRect(_title).top, greaterThan(cover.bottom));
+    expect(cover.width, lessThan(200));
+    expect(
+      tester.getRect(find.byKey(_actions)).bottom,
+      lessThanOrEqualTo(560 - _chrome),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a tall phone keeps its full cover', (tester) async {
+    await _pump(tester, const Size(393, 852));
+    await tester.pump();
+    final cover = tester.getRect(find.byKey(_cover));
+    expect(cover.width, materialHeaderCoverSize(393));
+    expect(tester.getRect(_title).top, greaterThan(cover.bottom));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the smallest computer window keeps the header actions whole', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    // The page beside the sidebar of an 800 x 600 window at the largest
+    // interface size.
+    await _pump(tester, const Size(519, 461), computer: true);
+    await tester.pump();
+    expect(tester.takeException(), isNull);
+    final add = find.byWidgetPredicate(
+      (widget) =>
+          widget is HeaderCircleButton && widget.tooltip == 'Add to Playlist',
+    );
+    expect(add, findsOneWidget);
+    expect(tester.getRect(add).right, lessThanOrEqualTo(519));
+    expect(
+      tester.getSize(find.byKey(_cover)).height,
+      lessThanOrEqualTo(461 * 0.4),
+    );
+  });
+}

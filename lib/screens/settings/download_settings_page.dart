@@ -69,8 +69,8 @@ DownloadSettingsSection? downloadSectionFor(
 class DownloadSettingsPage extends ConsumerStatefulWidget {
   const DownloadSettingsPage({super.key, this.section});
 
-  /// The part a phone shows; null shows the service, the quality and the
-  /// list of parts. Other layouts keep every part on one page.
+  /// The part the refreshed Material layout shows; null shows the service,
+  /// the quality and the list of parts. Mornye and TV keep one page.
   final DownloadSettingsSection? section;
 
   @override
@@ -129,8 +129,8 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   Widget build(BuildContext context) {
     _settings = ref.watch(settingsProvider);
     _extensionState = ref.watch(extensionProvider);
-    // A phone splits the page into the everyday choices and a few parts.
-    final phone = materialPhoneLayout(context);
+    // Material splits the page into the everyday choices and a few parts.
+    final phone = materialRefreshedLayout(context);
     final section = phone ? widget.section ?? _searchSection : null;
 
     return PopScope(
@@ -157,7 +157,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
     );
   }
 
-  /// Every part in one list, as on a tablet, a computer and in Mornye.
+  /// Every part in one list, as in Mornye and on a TV.
   List<Widget> _allSlivers() => [
     ...settingsSectionSlivers(
       title: context.l10n.sectionService,
@@ -395,71 +395,85 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   }
 
   /// How downloads use the network and what happens when one fails, under
-  /// their own labels, with the rare rows of both behind one Advanced.
+  /// their own labels, with the rare fixes of both last.
   List<Widget> _networkSlivers() {
     final order = _fallbackOrder();
+    // A wide page sets each drawing beside its own rows, so each leads a
+    // group of its own there.
+    final wide = materialWideLayout(context);
+    final network = [
+      SettingsPreviewRow(
+        height: DownloadNetworkPreview.height,
+        child: DownloadNetworkPreview(
+          wifiOnly: settings.downloadNetworkMode == 'wifi_only',
+        ),
+      ),
+      _networkRow(),
+    ];
+    final concurrent = [
+      SettingsPreviewRow(
+        height: ConcurrentDownloadsPreview.height,
+        child: ConcurrentDownloadsPreview(count: settings.concurrentDownloads),
+      ),
+      _concurrentRow(),
+    ];
+    final orderDrawing = SettingsPreviewRow(
+      height: FallbackOrderPreview.heightFor(order.length),
+      child: FallbackOrderPreview(names: order, on: settings.autoFallback),
+    );
     return [
       SliverToBoxAdapter(
         child: SettingsSectionHeader(title: context.l10n.downloadPartNetwork),
       ),
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
-          children: [
-            SettingsPreviewRow(
-              height: DownloadNetworkPreview.height,
-              child: DownloadNetworkPreview(
-                wifiOnly: settings.downloadNetworkMode == 'wifi_only',
-              ),
-            ),
-            _networkRow(),
-            SettingsPreviewRow(
-              height: ConcurrentDownloadsPreview.height,
-              child: ConcurrentDownloadsPreview(
-                count: settings.concurrentDownloads,
-              ),
-            ),
-            _concurrentRow(),
-          ],
+      if (wide) ...[
+        SliverToBoxAdapter(child: SettingsRevealGroup(children: network)),
+        SliverToBoxAdapter(child: SettingsRevealGroup(children: concurrent)),
+      ] else
+        SliverToBoxAdapter(
+          child: SettingsRevealGroup(children: [...network, ...concurrent]),
         ),
-      ),
       SliverToBoxAdapter(
         child: SettingsSectionHeader(title: context.l10n.downloadPartFallback),
       ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            // One service alone has no order to show.
-            SettingsReveal(
-              visible: order.length > 1,
-              child: SettingsPreviewRow(
-                height: FallbackOrderPreview.heightFor(order.length),
-                child: FallbackOrderPreview(
-                  names: order,
-                  on: settings.autoFallback,
-                ),
-              ),
+            // One service alone has no order to show. Beside the rows the
+            // drawing must lead the group unwrapped; keys hold the rest.
+            if (!wide)
+              SettingsReveal(visible: order.length > 1, child: orderDrawing)
+            else if (order.length > 1)
+              orderDrawing,
+            KeyedSubtree(
+              key: const ValueKey('auto-fallback'),
+              child: _autoFallbackRow(),
             ),
-            _autoFallbackRow(),
             SettingsReveal(
+              key: const ValueKey('fallback-extensions'),
               visible: settings.autoFallback,
               child: _fallbackExtensionsRow(),
             ),
-            _autoExportRow(),
+            KeyedSubtree(
+              key: const ValueKey('auto-export'),
+              child: _autoExportRow(),
+            ),
           ],
         ),
       ),
-      // Spaced off, as it holds rows of both groups.
-      SliverPadding(
-        padding: const EdgeInsets.only(top: 16),
-        sliver: SliverToBoxAdapter(
-          child: SettingsRevealGroup(
-            advanced: [
-              if (Platform.isAndroid) _nativeWorkerRow(),
-              _compatibilityRow(),
-              _localNetworkRow(),
-              _regionRow(),
-            ],
-          ),
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(
+          title: context.l10n.downloadTroubleshooting,
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: SettingsGroup(
+          connected: true,
+          children: [
+            if (Platform.isAndroid) _nativeWorkerRow(),
+            _compatibilityRow(),
+            _localNetworkRow(),
+            _regionRow(),
+          ],
         ),
       ),
     ];
@@ -512,8 +526,8 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   Widget _fakeHiResRow() => SettingsSwitchItem(
     icon: Icons.verified_outlined,
     title: context.l10n.downloadRedownloadFakeHiRes,
-    // A phone's drawing shows the check; one line keeps its promise.
-    subtitle: materialPhoneLayout(context)
+    // Material's drawing shows the check; one line keeps its promise.
+    subtitle: materialRefreshedLayout(context)
         ? context.l10n.downloadRedownloadFakeHiResHint
         : context.l10n.downloadRedownloadFakeHiResSubtitle,
     value: settings.redownloadFakeHiRes,
@@ -523,7 +537,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   Widget _autoConvertRow() => SettingsSwitchItem(
     icon: Icons.auto_fix_high_outlined,
     title: context.l10n.downloadAutoConvert,
-    subtitle: materialPhoneLayout(context)
+    subtitle: materialRefreshedLayout(context)
         ? context.l10n.downloadAutoConvertHint
         : context.l10n.downloadAutoConvertAllFormatsSubtitle,
     value: settings.autoConvertDownloads,
@@ -680,9 +694,11 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   Widget _nativeWorkerRow() => SettingsSwitchItem(
     icon: Icons.downloading_outlined,
     title: context.l10n.downloadNativeWorker,
-    subtitle: hasDownloadExtensions
-        ? context.l10n.downloadNativeWorkerSubtitle
-        : context.l10n.extensionsNoDownloadProvider,
+    subtitle: !hasDownloadExtensions
+        ? context.l10n.extensionsNoDownloadProvider
+        : materialRefreshedLayout(context)
+        ? context.l10n.downloadNativeWorkerHint
+        : context.l10n.downloadNativeWorkerSubtitle,
     value: settings.nativeDownloadWorkerEnabled && nativeWorkerAvailable,
     enabled: nativeWorkerAvailable,
     onChanged: (value) => _notifier.setNativeDownloadWorkerEnabled(value),
@@ -691,7 +707,10 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   Widget _compatibilityRow() => SettingsSwitchItem(
     icon: Icons.security_outlined,
     title: context.l10n.downloadNetworkCompatibilityMode,
-    subtitle: settings.networkCompatibilityMode
+    // Material says when to turn it on; the switch shows the state.
+    subtitle: materialRefreshedLayout(context)
+        ? context.l10n.downloadNetworkCompatibilityModeHint
+        : settings.networkCompatibilityMode
         ? context.l10n.downloadNetworkCompatibilityModeEnabled
         : context.l10n.downloadNetworkCompatibilityModeDisabled,
     value: settings.networkCompatibilityMode,
@@ -701,7 +720,9 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   Widget _localNetworkRow() => SettingsSwitchItem(
     icon: Icons.lan_outlined,
     title: context.l10n.downloadAllowLocalNetwork,
-    subtitle: settings.allowLocalNetwork
+    subtitle: materialRefreshedLayout(context)
+        ? context.l10n.downloadAllowLocalNetworkHint
+        : settings.allowLocalNetwork
         ? context.l10n.downloadAllowLocalNetworkEnabled
         : context.l10n.downloadAllowLocalNetworkDisabled,
     value: settings.allowLocalNetwork,

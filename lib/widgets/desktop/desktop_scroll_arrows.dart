@@ -147,8 +147,9 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
   }
 
   /// How far Mornye's glass inspector reaches over this shelf, so the forward
-  /// paddle stays beside it instead of beneath it.
-  double _glassCover(BuildContext context) {
+  /// paddle stays beside it instead of beneath it. It measures the shelf
+  /// itself, laid out already when the paddles are first built.
+  double _glassCover() {
     if (desktopInspectorPanel.value == null) return 0;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return 0;
@@ -173,7 +174,7 @@ class _DesktopScrollArrowsState extends State<DesktopScrollArrows> {
       // A tall glass paddle stays close to the edge of the shelf.
       return PositionedDirectional(
         start: forward ? null : 6,
-        end: forward ? 6 + _glassCover(context) : null,
+        end: forward ? 6 + _glassCover() : null,
         top: 0,
         bottom: 0,
         child: Center(

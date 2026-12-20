@@ -15,6 +15,7 @@ import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_icon_setting.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -246,6 +247,8 @@ class AppearanceSettingsPage extends ConsumerWidget {
                   ),
                 ),
             ],
+
+            const SliverToBoxAdapter(child: AppIconSetting()),
 
             ...settingsSectionSlivers(
               title: context.l10n.sectionTheme,
@@ -527,6 +530,7 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
           ],
         ),
       ),
+      _box(const AppIconSetting()),
       _header(l10n.sectionLanguage),
       _box(
         SettingsGroup(
