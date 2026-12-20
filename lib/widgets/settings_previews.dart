@@ -9,9 +9,12 @@ import 'package:mornye/widgets/settings_group.dart';
 /// A drawing that leads a settings group, such as a [SettingsPreviewRow].
 mixin SettingsDrawing on Widget {}
 
-/// A drawing of a phone or a window at its own size, which a wide band
-/// draws larger, as in a [SettingsPreviewRow] with `mockup`.
-mixin SettingsMockup on Widget {}
+/// A drawing of a window or of phones side by side at its own size, which
+/// a wide band draws larger, as in a [SettingsPreviewRow] with `mockup`.
+mixin SettingsMockup on Widget {
+  /// False where it draws a lone phone, which keeps a phone's size.
+  bool get scalesOnWide => true;
+}
 
 /// The room a phone gives a drawing, which a mock-up is drawn for.
 const double _phoneBandWidth = 336;
@@ -33,15 +36,19 @@ class SettingsPreviewRow extends StatelessWidget with SettingsDrawing {
   final Widget child;
   final double height;
 
-  /// Whether [child] draws a phone or a window at its own size; a
-  /// [SettingsMockup] child does too.
+  /// Whether [child] draws a window or phones side by side at its own
+  /// size; a [SettingsMockup] child says so itself.
   final bool mockup;
 
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
     final wide = materialWideLayout(context);
-    final Widget drawing = wide && (mockup || child is SettingsMockup)
+    final scales = switch (child) {
+      final SettingsMockup drawing => drawing.scalesOnWide,
+      _ => mockup,
+    };
+    final Widget drawing = wide && scales
         ? LayoutBuilder(builder: _scaled)
         : SizedBox(
             height: height,

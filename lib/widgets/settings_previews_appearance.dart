@@ -1182,7 +1182,7 @@ class _BarValues {
 /// A small phone on the page the app opens on, under the mini player and
 /// the bar: Home, Library, Radio while it is a tab, the Repo while [repo]
 /// shows it, and Search. The page opened on holds the bar's pill.
-class StartupTabPreview extends StatelessWidget with SettingsMockup {
+class StartupTabPreview extends StatelessWidget {
   const StartupTabPreview({
     super.key,
     required this.tab,
@@ -1390,6 +1390,10 @@ class BlurPreview extends StatelessWidget with SettingsMockup {
   const BlurPreview({super.key, required this.frosted});
 
   final bool frosted;
+
+  // A lone phone elsewhere; only the computer's window grows.
+  @override
+  bool get scalesOnWide => isDesktopPlatform;
 
   @override
   Widget build(BuildContext context) {
