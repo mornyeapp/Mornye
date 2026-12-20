@@ -290,7 +290,8 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('Could not check new releases.'), findsOneWidget);
+    // Said as the failure row's plain title.
+    expect(find.text('Could not check new releases'), findsOneWidget);
     expect(find.textContaining('Pull to refresh'), findsNothing);
     expect(find.text('Retry'), findsOneWidget);
   });

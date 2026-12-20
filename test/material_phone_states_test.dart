@@ -222,30 +222,51 @@ void main() {
     expect(find.text('Details'), findsNothing);
   });
 
-  for (final (name, mornye, size) in [
-    ('Mornye phone', true, const Size(400, 800)),
-    ('Material tablet', false, const Size(800, 1280)),
-  ]) {
-    testWidgets('a $name keeps the earlier look', (tester) async {
-      await _pump(
-        tester,
-        Column(
-          children: [
-            _empty(inline: true),
-            Builder(
-              builder: (context) => ErrorCard(
-                error: 'Plain failure.',
-                colorScheme: Theme.of(context).colorScheme,
-                inline: true,
-              ),
-            ),
-          ],
+  Widget states({bool inline = true}) => Column(
+    children: [
+      _empty(inline: true),
+      Builder(
+        builder: (context) => ErrorCard(
+          error: 'Plain failure.',
+          colorScheme: Theme.of(context).colorScheme,
+          inline: inline,
+          onRetry: () {},
         ),
-        mornye: mornye,
-        size: size,
+      ),
+    ],
+  );
+
+  testWidgets('a Mornye phone keeps the earlier look', (tester) async {
+    await _pump(tester, states(), mornye: true);
+    expect(find.byType(StateBadge), findsNothing);
+    expect(find.text('Plain failure.'), findsOneWidget);
+    expect(find.byType(AppContentCard), findsOneWidget);
+  });
+
+  for (final inline in [true, false]) {
+    testWidgets('a Material tablet says a failure in a tonal row '
+        '(${inline ? 'inline' : 'page'})', (tester) async {
+      await _pump(tester, states(inline: inline), size: const Size(800, 1280));
+      // No solid error block; a failure badge, plain words and Retry.
+      expect(find.byType(AppContentCard), findsNothing);
+      final badge = tester.widget<StateBadge>(find.byType(StateBadge));
+      expect(badge.failure, isTrue);
+      expect(badge.size, StateBadge.inlineSize);
+      expect(find.text('Plain failure'), findsOneWidget);
+      expect(find.widgetWithText(ExpressiveButton, 'Retry'), findsOneWidget);
+      final box = find.ancestor(
+        of: find.byType(StateBadge),
+        matching: find.byType(DecoratedBox),
       );
-      expect(find.byType(StateBadge), findsNothing);
-      expect(find.text('Plain failure.'), findsOneWidget);
+      final context = tester.element(find.byType(StateBadge));
+      expect(
+        (tester.widget<DecoratedBox>(box.first).decoration as BoxDecoration)
+            .color
+            ?.toARGB32(),
+        settingsGroupColor(context).toARGB32(),
+      );
+      // The empty state keeps its earlier, centered look.
+      expect(find.text('No folders yet'), findsOneWidget);
     });
   }
 }
