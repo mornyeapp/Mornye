@@ -78,6 +78,13 @@ class _ExtensionDetailsScreenState
 
     final isDownloading = storeState.downloadingId == liveExtension.id;
     final colorScheme = Theme.of(context).colorScheme;
+    // Material's failure row has no card margin; it keeps the cards' edges.
+    final noticePadding =
+        const EdgeInsets.fromLTRB(16, 0, 16, 16) +
+        EdgeInsets.symmetric(horizontal: wideListInset(context)) +
+        (materialRefreshedLayout(context)
+            ? const EdgeInsets.all(4)
+            : EdgeInsets.zero);
 
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(
@@ -109,9 +116,7 @@ class _ExtensionDetailsScreenState
             if (merged.sourceMissing)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding:
-                      const EdgeInsets.fromLTRB(16, 0, 16, 16) +
-                      EdgeInsets.symmetric(horizontal: wideListInset(context)),
+                  padding: noticePadding,
                   child: ErrorCard(
                     key: const ValueKey('store-source-missing'),
                     error: canChangeSource
@@ -125,9 +130,7 @@ class _ExtensionDetailsScreenState
             if (liveExtension.requiresNewerApp)
               SliverToBoxAdapter(
                 child: Padding(
-                  padding:
-                      const EdgeInsets.fromLTRB(16, 0, 16, 16) +
-                      EdgeInsets.symmetric(horizontal: wideListInset(context)),
+                  padding: noticePadding,
                   child: ErrorCard(
                     key: const ValueKey('store-requires-newer-app'),
                     error: context.l10n.storeRequiresNewerApp(

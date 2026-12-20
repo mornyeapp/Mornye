@@ -434,13 +434,50 @@ void main() {
       }
 
       await open('999.0.0');
-      expect(
-        find.text(
-          'This version needs app version 999.0.0 or newer. '
-          'Update the app first.',
-        ),
-        findsOneWidget,
-      );
+      final notice = find.byKey(const ValueKey('store-requires-newer-app'));
+      expect(notice, findsOneWidget);
+      Finder said(String text) =>
+          find.descendant(of: notice, matching: find.text(text));
+      if (mornye) {
+        expect(
+          said(
+            'This version needs app version 999.0.0 or newer. '
+            'Update the app first.',
+          ),
+          findsOneWidget,
+        );
+      } else {
+        // A Material tablet says it as a failure row: a title, then what to do.
+        expect(
+          said('This version needs app version 999.0.0 or newer'),
+          findsOneWidget,
+        );
+        expect(said('Update the app first.'), findsOneWidget);
+        expect(
+          tester.getRect(said('Update the app first.')).top,
+          greaterThan(
+            tester
+                .getRect(
+                  said('This version needs app version 999.0.0 or newer'),
+                )
+                .bottom,
+          ),
+        );
+        // The row keeps the info card's edges, as the red card did.
+        final card = find.byType(ExtensionRepoCard).first;
+        final cardBox = tester
+            .widget<ExtensionRepoCard>(card)
+            .margin
+            .resolve(TextDirection.ltr)
+            .deflateRect(tester.getRect(card));
+        final row = tester.getRect(
+          find
+              .descendant(of: notice, matching: find.byType(DecoratedBox))
+              .first,
+        );
+        expect(row.left, cardBox.left);
+        expect(row.right, cardBox.right);
+      }
       await open('1.0.0');
       expect(
         find.byKey(const ValueKey('store-requires-newer-app')),
