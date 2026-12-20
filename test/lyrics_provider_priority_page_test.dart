@@ -9,10 +9,12 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/lyrics_provider_priority_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 class _Extensions extends ExtensionNotifier {
   @override
@@ -151,6 +153,90 @@ void main() {
             )
             .dx,
         mornye ? 16 : 24,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  for (final desktop in [false, true]) {
+    testWidgets('Material: a ${desktop ? 'computer' : 'tablet'} priority page '
+        'looks like the other settings pages', (tester) async {
+      SharedPreferences.setMockInitialValues({});
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.physicalSize = const Size(1280, 2600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            initialSettingsProvider.overrideWithValue(
+              const AppSettings(lyricsProviders: ['lrclib', 'genius']),
+            ),
+            extensionProvider.overrideWith(_Extensions.new),
+          ],
+          child: MaterialApp(
+            theme: AppTheme.light(),
+            locale: const Locale('en'),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const LyricsProviderPriorityPage(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final page = tester.element(find.byType(LyricsProviderPriorityPage));
+      final l10n = AppLocalizations.of(page);
+      final back = tester.widget<AppIconButton>(
+        find.byWidgetPredicate(
+          (widget) =>
+              widget is AppIconButton &&
+              widget.tooltip ==
+                  MaterialLocalizations.of(page).backButtonTooltip,
+        ),
+      );
+      expect(
+        back.style?.backgroundColor?.resolve({}),
+        Theme.of(page).colorScheme.surfaceContainerHighest,
+      );
+      // Enabled and turned-off rows both take the settings group fill.
+      final fills = {
+        for (final name in ['LRCLIB', 'Netease'])
+          tester
+              .widget<Material>(
+                find
+                    .ancestor(
+                      of: find.text(name),
+                      matching: find.byType(Material),
+                    )
+                    .first,
+              )
+              .color,
+      };
+      expect(fills, {settingsGroupColor(page)});
+      // The note starts under the title, the info card on the rows' edge.
+      final row = tester.getTopLeft(
+        find
+            .ancestor(of: find.text('LRCLIB'), matching: find.byType(Material))
+            .first,
+      );
+      expect(
+        tester.getTopLeft(find.text(l10n.lyricsProvidersDescription)).dx,
+        row.dx + 8,
+      );
+      await tester.scrollUntilVisible(find.byType(SettingsInfoCard), 400);
+      expect(
+        tester
+            .getTopLeft(
+              find
+                  .descendant(
+                    of: find.byType(SettingsInfoCard),
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .first,
+            )
+            .dx,
+        row.dx,
       );
       expect(tester.takeException(), isNull);
     });
