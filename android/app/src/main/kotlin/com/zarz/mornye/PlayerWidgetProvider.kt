@@ -64,6 +64,10 @@ internal fun playerWidgetClassicSize(width: Int, height: Int): PlayerWidgetSize 
 internal fun playerWidgetClassicPadding(width: Int, height: Int): Int =
     ((minOf(width, height) - 52) / 2).coerceIn(0, 12)
 
+/** How far a [width] by [height] dp widget shrinks to fit the settings sheet's preview. */
+internal fun playerWidgetPreviewScale(width: Int, height: Int, maxWidth: Int, maxHeight: Int): Float =
+    minOf(1f, maxWidth / width.toFloat(), maxHeight / height.toFloat())
+
 /** The layout for a widget with the stored [look] at [width] by [height] dp. */
 internal fun playerWidgetLayoutSize(look: String?, width: Int, height: Int): PlayerWidgetSize =
     if (look == PLAYER_WIDGET_CLASSIC) playerWidgetClassicSize(width, height) else playerWidgetSize(width, height)
