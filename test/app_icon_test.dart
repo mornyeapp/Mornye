@@ -7,6 +7,7 @@ import 'package:mornye/theme/material_symbols.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 
 Widget _host(Widget child, {bool mornye = false, bool reduceMotion = false}) {
   return MaterialApp(
@@ -90,6 +91,42 @@ void main() {
     expect(symbolIconWidget(plain), isA<AppIcon>());
     const other = SizedBox();
     expect(identical(symbolIconWidget(other), other), isTrue);
+  });
+
+  testWidgets('a swapping glyph keeps the symbol of its glyph', (tester) async {
+    const key = ValueKey('swap');
+    final swapped = symbolIconWidget(
+      const GlyphSwap(
+        key: key,
+        value: true,
+        kind: GlyphSwapKind.love,
+        child: Icon(Icons.favorite, size: 20),
+      ),
+    );
+    expect(swapped, isA<GlyphSwap>());
+    swapped as GlyphSwap;
+    expect(swapped.key, key);
+    expect(swapped.value, isTrue);
+    expect(swapped.kind, GlyphSwapKind.love);
+    expect(swapped.child, isA<AppIcon>());
+    expect((swapped.child as AppIcon).icon, Icons.favorite);
+    // Anything else in the swap stays as it is.
+    const spinner = GlyphSwap(value: 1, child: SizedBox());
+    expect(identical(symbolIconWidget(spinner), spinner), isTrue);
+    // Mornye draws the Cupertino glyph, as for the glyph alone.
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: MornyeTheme.build(Brightness.light),
+        home: AppIconButton(
+          onPressed: () {},
+          icon: const GlyphSwap(value: true, child: Icon(Icons.favorite)),
+        ),
+      ),
+    );
+    final glyph = tester.widget<Icon>(
+      find.descendant(of: find.byType(GlyphSwap), matching: find.byType(Icon)),
+    );
+    expect(glyph.icon, CupertinoIcons.heart_fill);
   });
 
   testWidgets('AppIconButton uses the expressive button for default sizes', (
