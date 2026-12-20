@@ -31,6 +31,21 @@ extension _HomeTabRecentUI on _HomeTabState {
               );
             },
           )
+        else if (view.uniqueItems.isNotEmpty &&
+            isDesktopPlatform &&
+            _plainSearchRows(context))
+          SliverPadding(
+            padding:
+                const EdgeInsets.fromLTRB(8, 0, 8, 8) +
+                EdgeInsets.symmetric(horizontal: homeContentInset(context)),
+            sliver: SliverLayoutBuilder(
+              builder: (context, constraints) => _recentRuns(
+                view,
+                colorScheme,
+                _recentColumns(constraints.crossAxisExtent),
+              ),
+            ),
+          )
         else if (view.uniqueItems.isNotEmpty)
           SliverPadding(
             // Material rows are one connected run that sets its edges.
@@ -63,6 +78,52 @@ extension _HomeTabRecentUI on _HomeTabState {
             ),
           ),
       ],
+    );
+  }
+
+  /// How many runs a computer sets the recents in across [width], as the
+  /// Library's Genres: two from 840, three from 1400.
+  int _recentColumns(double width) => width >= 1400
+      ? 3
+      : width >= 840
+      ? 2
+      : 1;
+
+  /// A computer's recents in [columns] connected runs, read across, 16 apart.
+  Widget _recentRuns(
+    _RecentAccessView view,
+    ColorScheme colorScheme,
+    int columns,
+  ) {
+    final items = view.uniqueItems;
+    final lines = (items.length + columns - 1) ~/ columns;
+    return SliverList.builder(
+      itemCount: lines,
+      itemBuilder: (context, line) => Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          for (var column = 0; column < columns; column++)
+            Expanded(
+              child: switch (line * columns + column) {
+                final index when index < items.length => KeyedSubtree(
+                  key: ValueKey('${items[index].type.name}:${items[index].id}'),
+                  child: ConnectedGroupRow(
+                    index: line,
+                    count: (items.length - column + columns - 1) ~/ columns,
+                    pressable: true,
+                    side: 8,
+                    child: _buildRecentAccessItem(
+                      items[index],
+                      colorScheme,
+                      view.downloadFilePathByRecentKey,
+                    ),
+                  ),
+                ),
+                _ => const SizedBox.shrink(),
+              },
+            ),
+        ],
+      ),
     );
   }
 

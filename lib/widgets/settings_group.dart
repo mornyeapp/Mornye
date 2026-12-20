@@ -720,6 +720,7 @@ class ConnectedGroupRow extends StatelessWidget {
     required this.count,
     required this.child,
     this.pressable = false,
+    this.side = 16,
   });
 
   final int index;
@@ -730,11 +731,14 @@ class ConnectedGroupRow extends StatelessWidget {
   /// box gives under a finger on it ([ConnectedRowPress]).
   final bool pressable;
 
+  /// The margin on either side of the box.
+  final double side;
+
   @override
   Widget build(BuildContext context) {
     if (context.isMornye) return child;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, index == 0 ? 4 : 2, 16, 0),
+      padding: EdgeInsets.fromLTRB(side, index == 0 ? 4 : 2, side, 0),
       child: _ConnectedRowsScope(
         child: _PressableRowBox(
           row: child,
