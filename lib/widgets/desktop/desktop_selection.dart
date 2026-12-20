@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
 
@@ -316,13 +317,12 @@ class _DesktopListScopeState extends State<DesktopListScope> {
     // selection still works.
     if (_editingText) {
       final box = primary?.context?.findRenderObject();
-      if (box is RenderBox &&
-          box.attached &&
-          box.hasSize &&
-          (box.localToGlobal(Offset.zero) & box.size).contains(
-            event.position,
-          )) {
-        return;
+      if (box is RenderBox && box.attached && box.hasSize) {
+        // Compared in the layout's units, which the field's size is in.
+        Offset layout(Offset window) =>
+            AdaptiveUiScale.fromWindow(context, window);
+        final field = layout(box.localToGlobal(Offset.zero)) & box.size;
+        if (field.contains(layout(event.position))) return;
       }
       // A field that lets go on a click outside sends focus above the list,
       // so the list takes it once that has happened.

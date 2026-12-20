@@ -189,7 +189,7 @@ extension _QueueTabFilterSheet on _QueueTabState {
             onPressed: canReset ? reset : null,
             child: Text(context.l10n.libraryFilterReset),
           );
-          if (materialPhoneLayout(context)) {
+          if (materialRefreshedLayout(context)) {
             return AppBottomSheet(
               title: context.l10n.libraryFilterTitle,
               titleTrailing: resetButton,

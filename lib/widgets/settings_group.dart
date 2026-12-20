@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math';
 
+import 'package:flutter/rendering.dart' show OverflowBoxFit;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -1530,33 +1531,11 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (materialExpressiveEnabled(context)) {
-      final index = options.indexWhere((option) => option.value == selected);
       return MaterialExpressiveScope(
         skipAutofocus: true,
-        child: M3EButtonGroup(
-          type: M3EButtonGroupType.connected,
-          style: M3EButtonStyle.filled,
-          // Connected segments get no inflated target; keep 48 dp.
-          size: M3EButtonSize.sm.copyWith(height: 48),
-          selectedIndex: index < 0 ? null : index,
-          selectionRequired: true,
-          onSelectedIndexChanged: (index) {
-            if (index != null) onChanged(options[index].value);
-          },
-          semanticLabel: semanticLabel,
-          actions: [
-            for (final option in options)
-              M3EButtonGroupAction(
-                enabled: enabled,
-                icon: option.icon == null
-                    ? null
-                    : AppIcon.adaptive(option.icon!, size: 18, fill: 0),
-                selectedIcon: option.icon == null
-                    ? null
-                    : AppIcon.adaptive(option.icon!, size: 18, fill: 1),
-                label: Text(option.label),
-              ),
-          ],
+        child: LayoutBuilder(
+          builder: (context, constraints) =>
+              _expressive(context, constraints.maxWidth),
         ),
       );
     }
@@ -1570,20 +1549,9 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
       );
     }
     if (!context.isMornye) {
-      return SegmentedButton<T>(
-        showSelectedIcon: false,
-        expandedInsets: EdgeInsets.zero,
-        segments: [
-          for (final option in options)
-            ButtonSegment(
-              value: option.value,
-              enabled: enabled,
-              label: Text(option.label),
-              icon: option.icon == null ? null : AppIcon(option.icon!),
-            ),
-        ],
-        selected: {selected},
-        onSelectionChanged: (value) => onChanged(value.first),
+      return LayoutBuilder(
+        builder: (context, constraints) =>
+            _segmented(context, constraints.maxWidth),
       );
     }
     return Row(
@@ -1602,6 +1570,276 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
         ],
       ],
     );
+  }
+
+  /// The labels' widths in [style], unscaled by the choice's own fitting.
+  List<double> _labelWidths(BuildContext context, TextStyle? style) {
+    final painter = TextPainter(
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    );
+    final widths = [
+      for (final option in options)
+        (painter
+              ..text = TextSpan(text: option.label, style: style)
+              ..layout())
+            .width,
+    ];
+    painter.dispose();
+    return widths;
+  }
+
+  /// A label at [scale] of its size; at 1 the plain label, as before.
+  Widget _label(
+    SettingsSegmentOption<T> option,
+    TextStyle? style,
+    double scale,
+  ) {
+    if (scale == 1) return Text(option.label);
+    final size = style?.fontSize ?? 14;
+    return Text(option.label, style: TextStyle(fontSize: size * scale));
+  }
+
+  /// Rows of segments, stacked with a small gap when there is more than one.
+  Widget _stack(List<Widget> rows) {
+    if (rows.length == 1) return rows.single;
+    return Semantics(
+      container: true,
+      label: semanticLabel,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 8,
+        children: rows,
+      ),
+    );
+  }
+
+  Widget _expressive(BuildContext context, double width) {
+    final index = options.indexWhere((option) => option.value == selected);
+    final style = M3ETheme.of(context).typeScale.labelMedium;
+    // A small segment pads its label by 16 on each side; an icon and its
+    // gap take 26 more.
+    final fit = width.isFinite
+        ? _SegmentFit.of(
+            _labelWidths(context, style),
+            icons: [for (final option in options) option.icon == null ? 0 : 26],
+            paddings: (16, 8),
+            gap: 2,
+            width: width,
+          )
+        : _SegmentFit.single(options.length, 16);
+    Widget row(List<int> members, List<double>? widths) {
+      final chosen = members.indexOf(index);
+      final group = M3EButtonGroup(
+        type: M3EButtonGroupType.connected,
+        style: M3EButtonStyle.filled,
+        // Connected segments get no inflated target; keep 48 dp.
+        size: fit.padding == 16
+            ? M3EButtonSize.sm.copyWith(height: 48)
+            : M3EButtonSize.sm.copyWith(height: 48, hPadding: fit.padding),
+        selectedIndex: chosen < 0 ? null : chosen,
+        selectionRequired: true,
+        onSelectedIndexChanged: (index) {
+          if (index != null) onChanged(options[members[index]].value);
+        },
+        semanticLabel: fit.rows.length == 1 ? semanticLabel : null,
+        actions: [
+          for (final (slot, member) in members.indexed)
+            M3EButtonGroupAction(
+              enabled: enabled,
+              // The group's own touch minimum keeps a fixed width from
+              // applying, so a segment's width is its floor instead.
+              minWidth: widths?[slot],
+              icon: options[member].icon == null
+                  ? null
+                  : AppIcon.adaptive(options[member].icon!, size: 18, fill: 0),
+              selectedIcon: options[member].icon == null
+                  ? null
+                  : AppIcon.adaptive(options[member].icon!, size: 18, fill: 1),
+              label: _label(options[member], style, fit.scale),
+            ),
+        ],
+      );
+      if (widths == null) return group;
+      // Segments sized to their labels lay out at their own widths.
+      return OverflowBox(
+        fit: OverflowBoxFit.deferToChild,
+        minWidth: 0,
+        maxWidth: double.infinity,
+        alignment: AlignmentDirectional.centerStart,
+        child: group,
+      );
+    }
+
+    return _stack([
+      for (final (members, widths) in fit.rows) row(members, widths),
+    ]);
+  }
+
+  Widget _segmented(BuildContext context, double width) {
+    final style = Theme.of(context).textTheme.labelLarge;
+    // A segment pads its label by 12 on each side and its border takes 1;
+    // an icon and its gap take 26 more.
+    final fit = width.isFinite
+        ? _SegmentFit.of(
+            _labelWidths(context, style),
+            icons: [for (final option in options) option.icon == null ? 2 : 28],
+            paddings: (12, 6),
+            gap: 0,
+            width: width,
+            equalOnly: true,
+          )
+        : _SegmentFit.single(options.length, 12);
+    return _stack([
+      for (final (members, _) in fit.rows)
+        SegmentedButton<T>(
+          showSelectedIcon: false,
+          expandedInsets: EdgeInsets.zero,
+          style: fit.padding == 12
+              ? null
+              : SegmentedButton.styleFrom(
+                  padding: EdgeInsets.symmetric(horizontal: fit.padding),
+                ),
+          emptySelectionAllowed: fit.rows.length > 1,
+          segments: [
+            for (final member in members)
+              ButtonSegment(
+                value: options[member].value,
+                enabled: enabled,
+                label: _label(options[member], style, fit.scale),
+                icon: options[member].icon == null
+                    ? null
+                    : AppIcon(options[member].icon!),
+              ),
+          ],
+          selected: fit.rows.length == 1
+              ? {selected}
+              : {
+                  for (final member in members)
+                    if (options[member].value == selected) selected,
+                },
+          onSelectionChanged: (value) {
+            if (value.isNotEmpty) onChanged(value.first);
+          },
+        ),
+    ]);
+  }
+}
+
+/// How a segmented choice fits its labels into a width without cutting
+/// any: equal segments while every label fits, then segments sized to
+/// their labels, then a tighter side padding, then labels down to 85 %,
+/// then more rows.
+class _SegmentFit {
+  const _SegmentFit(this.rows, this.scale, this.padding);
+
+  _SegmentFit.single(int count, this.padding)
+    : rows = [(List.generate(count, (index) => index), null)],
+      scale = 1;
+
+  /// [icons] is the room each option's icon takes beside its label, and
+  /// [paddings] the side padding a segment has at rest and at its
+  /// tightest.
+  factory _SegmentFit.of(
+    List<double> labels, {
+    required List<double> icons,
+    required (double, double) paddings,
+    required double gap,
+    required double width,
+    bool equalOnly = false,
+  }) {
+    final count = labels.length;
+    final (rest, tight) = paddings;
+    for (var lines = 1; lines <= count; lines++) {
+      final rows = [
+        for (var line = 0; line < lines; line++)
+          List.generate(
+            (count * (line + 1) / lines).ceil() - (count * line / lines).ceil(),
+            (slot) => (count * line / lines).ceil() + slot,
+          ),
+      ];
+      bool fits(double padding, double scale) => rows.every((row) {
+        final room = width - gap * (row.length - 1);
+        final needs = _needs(row, labels, icons, padding, scale);
+        return equalOnly
+            ? needs.reduce(max) * row.length <= room
+            : needs.reduce((a, b) => a + b) <= room;
+      });
+      // The largest label size, down to half, at which every row fits.
+      double scaleAt(double padding) {
+        if (fits(padding, 1)) return 1;
+        var (low, high) = (0.5, 1.0);
+        for (var step = 0; step < 12; step++) {
+          final middle = (low + high) / 2;
+          (low, high) = fits(padding, middle) ? (middle, high) : (low, middle);
+        }
+        return low;
+      }
+
+      final padding = fits(rest, 1) ? rest : tight;
+      final scale = scaleAt(padding);
+      if (scale < 0.85 && lines < count) continue;
+      return _SegmentFit(
+        [
+          for (final row in rows)
+            (
+              row,
+              equalOnly
+                  ? null
+                  : _widths(row, labels, icons, padding, gap, width, scale),
+            ),
+        ],
+        scale,
+        padding,
+      );
+    }
+    return _SegmentFit.single(count, rest);
+  }
+
+  /// A little room past the measured text, so no glyph meets the edge.
+  static const _slack = 4.0;
+
+  /// The narrowest a segment gets: its touch target.
+  static const _target = 48.0;
+
+  static List<double> _needs(
+    List<int> row,
+    List<double> labels,
+    List<double> icons,
+    double padding,
+    double scale,
+  ) => [
+    for (final i in row)
+      max(_target, labels[i] * scale + icons[i] + 2 * padding + _slack),
+  ];
+
+  /// Each row's options and, when they cannot share it equally, their
+  /// widths.
+  final List<(List<int>, List<double>?)> rows;
+
+  /// The size the labels take, 1 when they fit as they are.
+  final double scale;
+
+  /// The side padding of each segment.
+  final double padding;
+
+  static List<double>? _widths(
+    List<int> row,
+    List<double> labels,
+    List<double> icons,
+    double padding,
+    double gap,
+    double width,
+    double scale,
+  ) {
+    final room = width - gap * (row.length - 1);
+    final needs = _needs(row, labels, icons, padding, scale);
+    if (needs.every((need) => need <= room / row.length)) return null;
+    // What is left past the labels' needs is shared out evenly.
+    final spare = (room - needs.reduce((a, b) => a + b)) / row.length;
+    return [for (final need in needs) need + max(0.0, spare)];
   }
 }
 

@@ -20,6 +20,7 @@ import 'package:mornye/widgets/album_detail_header.dart'
     show HeaderFilledButton;
 import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/app_choice_chip.dart' show AppChoiceChipGroup;
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
@@ -31,10 +32,11 @@ import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeSegmentedControl;
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart'
-    show RadioSectionHeading;
+    show MediaRowColumns, RadioSectionHeading, mediaRowColumns;
 import 'package:mornye/widgets/settings_group.dart';
 
 export 'package:mornye/providers/listening_statistics_provider.dart';
@@ -92,8 +94,8 @@ class _ListeningStatisticsScreenState
     if (context.isMornye && isDesktopPlatform) {
       return _buildDesktop(context, period, summary);
     }
-    // A Material phone joins Rewind to the switch as one connected group.
-    final phone = materialPhoneLayout(context);
+    // Material joins Rewind to the switch as one connected group.
+    final joined = materialRefreshedLayout(context);
     return MornyeSettingsTheme(
       child: Scaffold(
         body: AppRefreshIndicator(
@@ -125,7 +127,7 @@ class _ListeningStatisticsScreenState
                                 .setListeningStatisticsEnabled(value),
                             showDivider: false,
                           ),
-                          if (phone)
+                          if (joined)
                             SettingsItem(
                               icon: Icons.auto_awesome,
                               title: context.l10n.listeningRewind,
@@ -136,54 +138,9 @@ class _ListeningStatisticsScreenState
                         ],
                       ),
                     ),
-                    if (!phone)
+                    if (!joined)
                       const SliverToBoxAdapter(child: ListeningRewindEntry()),
-                    SliverPadding(
-                      padding: const EdgeInsets.all(16),
-                      sliver: SliverToBoxAdapter(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            SettingsSegmentedChoice<int>(
-                              selected: _days,
-                              onChanged: (days) => setState(() => _days = days),
-                              semanticLabel: context.l10n.listeningStats,
-                              options: [
-                                for (final days in [7, 30, 0])
-                                  SettingsSegmentOption(
-                                    value: days,
-                                    label: days == 0
-                                        ? '$_year'
-                                        : context.l10n.listeningStatsDays(days),
-                                  ),
-                              ],
-                            ),
-                            if (_days == 0) ...[
-                              const SizedBox(height: 8),
-                              Row(
-                                mainAxisAlignment: MainAxisAlignment.end,
-                                children: [
-                                  AppIconButton(
-                                    tooltip:
-                                        context.l10n.listeningStatsPreviousYear,
-                                    onPressed: () => setState(() => _year--),
-                                    icon: const Icon(Icons.chevron_left),
-                                  ),
-                                  AppIconButton(
-                                    tooltip:
-                                        context.l10n.listeningStatsNextYear,
-                                    onPressed: _year >= DateTime.now().year
-                                        ? null
-                                        : () => setState(() => _year++),
-                                    icon: const Icon(Icons.chevron_right),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
+                    _periodSliver(context),
                     ...summary.when(
                       loading: () => [
                         SliverToBoxAdapter(child: _summarySkeleton(context)),
@@ -224,6 +181,92 @@ class _ListeningStatisticsScreenState
               const NavBarSliverSpacer(),
             ],
           ),
+        ),
+      ),
+    );
+  }
+
+  /// The period: a connected group across a phone; on a wider Material pane
+  /// pills sized to their labels, as the Library's views, with the year's
+  /// arrows ending their row.
+  Widget _periodSliver(BuildContext context) {
+    String label(int days) =>
+        days == 0 ? '$_year' : context.l10n.listeningStatsDays(days);
+    final arrows = [
+      AppIconButton(
+        tooltip: context.l10n.listeningStatsPreviousYear,
+        onPressed: () => setState(() => _year--),
+        icon: const Icon(Icons.chevron_left),
+      ),
+      AppIconButton(
+        tooltip: context.l10n.listeningStatsNextYear,
+        onPressed: _year >= DateTime.now().year
+            ? null
+            : () => setState(() => _year++),
+        icon: const Icon(Icons.chevron_right),
+      ),
+    ];
+    if (materialWideLayout(context)) {
+      return SliverPadding(
+        // Pills carry 4 of their gap on each side.
+        padding: const EdgeInsetsDirectional.fromSTEB(12, 16, 16, 16),
+        sliver: SliverToBoxAdapter(
+          child: Row(
+            children: [
+              Expanded(
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: Semantics(
+                    container: true,
+                    label: context.l10n.listeningStats,
+                    child: AppChoiceChipGroup(
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          for (final days in _periods)
+                            LibraryPill(
+                              key: ValueKey('listening-period-$days'),
+                              label: label(days),
+                              selection: days == _days ? 1 : 0,
+                              selected: days == _days,
+                              onTap: () {
+                                if (days != _days) {
+                                  setState(() => _days = days);
+                                }
+                              },
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+              if (_days == 0) ...arrows,
+            ],
+          ),
+        ),
+      );
+    }
+    return SliverPadding(
+      padding: const EdgeInsets.all(16),
+      sliver: SliverToBoxAdapter(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            SettingsSegmentedChoice<int>(
+              selected: _days,
+              onChanged: (days) => setState(() => _days = days),
+              semanticLabel: context.l10n.listeningStats,
+              options: [
+                for (final days in _periods)
+                  SettingsSegmentOption(value: days, label: label(days)),
+              ],
+            ),
+            if (_days == 0) ...[
+              const SizedBox(height: 8),
+              Row(mainAxisAlignment: MainAxisAlignment.end, children: arrows),
+            ],
+          ],
         ),
       ),
     );
@@ -654,11 +697,11 @@ class _ListeningStatisticsScreenState
     );
   }
 
-  /// The totals' card. Material phones keep it on the quiet group fill: a
-  /// figure is not an action, so it takes no accent container.
+  /// The totals' card. Material keeps it on the quiet group fill: a figure
+  /// is not an action, so it takes no accent container.
   Widget _heroCard(BuildContext context, {required Widget child}) {
     final mornye = context.isMornye;
-    if (materialPhoneLayout(context)) {
+    if (materialRefreshedLayout(context)) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16),
         child: DecoratedBox(
@@ -681,10 +724,10 @@ class _ListeningStatisticsScreenState
     );
   }
 
-  /// The recent days' bars, in a box of their own on a Material phone.
+  /// The recent days' bars, in a box of their own on Material.
   Widget _activityBox(BuildContext context, List<Widget> rows) {
     final column = Column(children: rows);
-    if (!materialPhoneLayout(context)) {
+    if (!materialRefreshedLayout(context)) {
       return Padding(
         padding: const EdgeInsets.symmetric(horizontal: 24),
         child: column,
@@ -798,9 +841,9 @@ class _ListeningStatisticsScreenState
     final recording = ref.watch(
       settingsProvider.select((s) => s.listeningStatisticsEnabled),
     );
-    final phone = materialPhoneLayout(context);
-    // Rows' covers follow the boxed rows of the other pages on a phone.
-    final cover = phone ? 52.0 : 48.0;
+    final refreshed = materialRefreshedLayout(context);
+    // Rows' covers follow the boxed rows of the other pages.
+    final cover = refreshed ? 52.0 : 48.0;
     return [
       SliverToBoxAdapter(
         child: _heroCard(
@@ -816,9 +859,8 @@ class _ListeningStatisticsScreenState
                     ? textTheme.headlineMedium
                     : textTheme.displaySmall?.copyWith(
                         fontWeight: FontWeight.w700,
-                        // A phone's box stays quiet; the figure takes the
-                        // accent.
-                        color: phone
+                        // The box stays quiet; the figure takes the accent.
+                        color: refreshed
                             ? colors.primary
                             : colors.onPrimaryContainer,
                       ),
@@ -833,7 +875,7 @@ class _ListeningStatisticsScreenState
                 style: mornye
                     ? null
                     : textTheme.bodyLarge?.copyWith(
-                        color: phone
+                        color: refreshed
                             ? colors.onSurfaceVariant
                             : colors.onPrimaryContainer,
                       ),
@@ -842,7 +884,7 @@ class _ListeningStatisticsScreenState
           ),
         ),
       ),
-      if (data.tracks.isEmpty && materialPhoneLayout(context))
+      if (data.tracks.isEmpty && refreshed)
         SliverToBoxAdapter(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -912,14 +954,9 @@ class _ListeningStatisticsScreenState
           ]),
         ),
       ],
-      if (topArtists.isNotEmpty)
-        SliverToBoxAdapter(
-          child: SettingsSectionHeader(
-            title: context.l10n.listeningStatsTopArtists,
-          ),
-        ),
-      SliverList.list(
-        children: [
+      ..._rankedLists(
+        context,
+        artists: [
           for (final (index, artist) in topArtists.indexed)
             _connectedRow(
               context,
@@ -961,15 +998,7 @@ class _ListeningStatisticsScreenState
               ),
             ),
         ],
-      ),
-      if (topTracks.isNotEmpty)
-        SliverToBoxAdapter(
-          child: SettingsSectionHeader(
-            title: context.l10n.listeningStatsTopTracks,
-          ),
-        ),
-      SliverList.list(
-        children: [
+        tracks: [
           for (final (index, total) in topTracks.indexed)
             _connectedRow(
               context,
@@ -978,7 +1007,7 @@ class _ListeningStatisticsScreenState
               child: ListTile(
                 leading: ExcludeSemantics(
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(phone ? 10 : 8),
+                    borderRadius: BorderRadius.circular(refreshed ? 10 : 8),
                     child: SizedBox.square(
                       dimension: cover,
                       child: PlayerArtwork(
@@ -1012,6 +1041,52 @@ class _ListeningStatisticsScreenState
               ),
             ),
         ],
+      ),
+    ];
+  }
+
+  /// The top artists and tracks under their headings: one after the other,
+  /// or side by side from an 840 pane on a tablet or computer, as Mornye's
+  /// computer sets them.
+  List<Widget> _rankedLists(
+    BuildContext context, {
+    required List<Widget> artists,
+    required List<Widget> tracks,
+  }) {
+    final l10n = context.l10n;
+    List<Widget> slivers(String title, List<Widget> rows) => [
+      if (rows.isNotEmpty)
+        SliverToBoxAdapter(child: SettingsSectionHeader(title: title)),
+      SliverList.list(children: rows),
+    ];
+    final stacked = [
+      ...slivers(l10n.listeningStatsTopArtists, artists),
+      ...slivers(l10n.listeningStatsTopTracks, tracks),
+    ];
+    if (!materialWideLayout(context) || artists.isEmpty || tracks.isEmpty) {
+      return stacked;
+    }
+    Widget column(String title, List<Widget> rows) => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SettingsSectionHeader(title: title),
+        ...rows,
+      ],
+    );
+    return [
+      SliverLayoutBuilder(
+        builder: (context, constraints) {
+          final width = constraints.crossAxisExtent;
+          if (mediaRowColumns(context, width) < 2) {
+            return SliverMainAxisGroup(slivers: stacked);
+          }
+          return SliverToBoxAdapter(
+            child: MediaRowColumns.halves(width, [
+              column(l10n.listeningStatsTopArtists, artists),
+              column(l10n.listeningStatsTopTracks, tracks),
+            ]),
+          );
+        },
       ),
     ];
   }

@@ -9,6 +9,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// [header] at rest in a window of [size] at Interface size [scale], over a
@@ -20,6 +21,7 @@ Future<void> _pump(
   required double band,
   required double scale,
   required bool pushed,
+  ScrollController? controller,
 }) async {
   tester.view.physicalSize = size * 2;
   tester.view.devicePixelRatio = 2;
@@ -27,6 +29,7 @@ Future<void> _pump(
   final navigator = GlobalKey<NavigatorState>();
   Widget page(BuildContext context) => Scaffold(
     body: CustomScrollView(
+      controller: controller,
       slivers: [
         header,
         const SliverToBoxAdapter(child: SizedBox(height: 3000)),
@@ -172,4 +175,50 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
   });
+
+  for (final (name, size, scale) in [
+    ('a 393 dp phone at 0.8', const Size(393, 852), 0.8),
+    ('a 360 dp phone at 1.3', const Size(360, 780), 1.3),
+  ]) {
+    testWidgets('on $name the latch turns where the line meets the row', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await _pump(
+        tester,
+        const AppSliverHeader.tabRoot(title: 'Good evening', markTitle: 'Home'),
+        size: size,
+        band: 32,
+        scale: scale,
+        pushed: false,
+        controller: controller,
+      );
+      final scaffold = find.byType(Scaffold).last;
+      final inner = tester.renderObject<RenderBox>(scaffold);
+      Rect rect(Finder finder) {
+        final box = tester.renderObject<RenderBox>(finder);
+        return box.localToGlobal(Offset.zero, ancestor: inner) & box.size;
+      }
+
+      final top = MediaQuery.paddingOf(tester.element(scaffold)).top;
+      // The mark stands in the row under the status bar.
+      expect(
+        rect(find.byType(MarkTitle)).center.dy,
+        closeTo(top + kToolbarHeight / 2, 1),
+      );
+      final latchAt =
+          rect(find.text('Good evening')).center.dy - (top + kToolbarHeight);
+      double progress() =>
+          tester.widget<MarkTitle>(find.byType(MarkTitle)).progress.value;
+
+      controller.jumpTo(latchAt - 2);
+      await tester.pumpAndSettle();
+      expect(progress(), 0);
+      controller.jumpTo(latchAt + 2);
+      await tester.pumpAndSettle();
+      expect(progress(), 1);
+    });
+  }
 }

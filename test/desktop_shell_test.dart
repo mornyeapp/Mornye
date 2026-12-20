@@ -698,8 +698,9 @@ void main() {
       expect(tester.takeException(), isNull);
       if (mornye) return;
 
-      // Below the breakpoints the inspector floats and the rail collapses.
-      tester.view.physicalSize = const Size(1000, 800);
+      // The rail collapses below its breakpoint; the inspector floats once
+      // the page beside it would be narrower than 560 dp.
+      tester.view.physicalSize = const Size(900, 800);
       await tester.pumpAndSettle();
       expect(
         find.descendant(
@@ -1080,6 +1081,108 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('desktop-player-shuffle')));
       await tester.tap(find.byKey(const ValueKey('desktop-player-repeat')));
       expect(controller.calls, ['shuffle true', 'repeat all']);
+    });
+
+    // The page keeps 560 dp beside the 340 dp inspector and the 96 dp rail.
+    for (final (width, floats) in [(995.0, true), (1000.0, false)]) {
+      testWidgets('the inspector floats only when the page beside it would be '
+          'narrow ($width dp)', (tester) async {
+        addTearDown(() => desktopInspectorPanel.value = null);
+        await pumpShell(tester, mornye: false, width: width);
+        desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+        await tester.pumpAndSettle();
+        Finder inspectorIn(String key) => find.descendant(
+          of: find.byKey(ValueKey('desktop-inspector-$key')),
+          matching: find.byType(DesktopInspector),
+        );
+        expect(inspectorIn('overlay'), floats ? findsOneWidget : findsNothing);
+        expect(inspectorIn('beside'), floats ? findsNothing : findsOneWidget);
+        // Escape closes it only while it floats.
+        expect(canDismissDesktopPlayerLayer(width), floats);
+        final page = tester.getRect(contentPage());
+        final sheet = tester.widget<Container>(
+          find.byKey(const ValueKey('desktop-inspector-upNext')),
+        );
+        final look = sheet.decoration! as BoxDecoration;
+        final scheme = Theme.of(
+          tester.element(find.byType(DesktopInspector)),
+        ).colorScheme;
+        final surface = tester
+            .widgetList<Material>(
+              find.descendant(
+                of: find.byType(DesktopInspector),
+                matching: find.byType(Material),
+              ),
+            )
+            .first
+            .color;
+        final rail = tester.getRect(find.byType(DesktopNavigationRail)).right;
+        if (!floats) {
+          // Beside the page: no edge line, its tone alone.
+          expect(look.border, isNull);
+          expect(look.boxShadow, isNull);
+          expect(surface, scheme.surfaceContainerLow);
+          expect(page.width, width - rail - 340);
+          expect(page.width, greaterThanOrEqualTo(560));
+          return;
+        }
+        // Over the page: a side sheet a step up, rounded on the page side,
+        // with a shadow on the page.
+        expect(page.width, width - rail);
+        expect(surface, scheme.surfaceContainer);
+        expect(look.borderRadius, isNotNull);
+        expect(look.boxShadow, isNotEmpty);
+        // A click on the page closes it.
+        await tester.tapAt(Offset(rail + 100, 300));
+        await tester.pumpAndSettle();
+        expect(desktopInspectorPanel.value, isNull);
+        expect(inspectorIn('overlay'), findsNothing);
+      });
+    }
+
+    testWidgets('Mornye still floats its glass below the window breakpoint', (
+      tester,
+    ) async {
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await pumpShell(tester, mornye: true, width: 1000);
+      desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('desktop-inspector-overlay')),
+          matching: find.byType(DesktopInspector),
+        ),
+        findsOneWidget,
+      );
+      expect(canDismissDesktopPlayerLayer(1000), isTrue);
+    });
+
+    testWidgets('the page takes its final width once as the inspector opens '
+        'beside it', (tester) async {
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await pumpShell(tester, mornye: false, width: 1400);
+      final full = tester.getSize(contentPage()).width;
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      final widths = <double>{};
+      final slides = <double>[];
+      final inspector = find.byType(DesktopInspector);
+      for (var frame = 0; frame < 30; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        widths.add(tester.getSize(contentPage()).width);
+        slides.add(tester.getRect(inspector).left);
+      }
+      expect(widths, {full - 340});
+      // The panel slides in from the window's edge rather than appearing.
+      expect(slides.first, greaterThan(slides.last));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(inspector).left, 1400 - 340);
+
+      desktopInspectorPanel.value = null;
+      await tester.pump(const Duration(milliseconds: 16));
+      // It leaves before the page widens, once.
+      expect(tester.getSize(contentPage()).width, full - 340);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(contentPage()).width, full);
     });
 
     // 800 x 600 and 1000 x 700 at an Interface size of 1.3, then 1280 x 800.

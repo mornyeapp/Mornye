@@ -137,6 +137,11 @@ class AdaptiveUiScale extends InheritedWidget {
     return scale == 1 ? position : position / scale;
   }
 
+  /// [box]'s rect on the window, as a share sheet's anchor wants it:
+  /// `localToGlobal` gives its corner there but not its size.
+  static Rect windowRectOf(BuildContext context, RenderBox box) =>
+      box.localToGlobal(Offset.zero) & box.size * of(context);
+
   @override
   bool updateShouldNotify(AdaptiveUiScale oldWidget) =>
       scale != oldWidget.scale || userScale != oldWidget.userScale;

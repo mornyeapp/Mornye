@@ -874,18 +874,21 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
               ),
             ),
           ),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: [
-            for (final value in values)
-              _choice(
-                cs,
-                label: labelOf(value),
-                selected: value == selected,
-                onTap: () => setState(() => onSelect(value)),
-              ),
-          ],
+        // A single choice, so its selection travels between the chips.
+        AppChoiceChipGroup(
+          child: Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final value in values)
+                _choice(
+                  cs,
+                  label: labelOf(value),
+                  selected: value == selected,
+                  onTap: () => setState(() => onSelect(value)),
+                ),
+            ],
+          ),
         ),
         if (description != null)
           Padding(
