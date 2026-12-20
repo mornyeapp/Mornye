@@ -151,7 +151,18 @@ class LinkPhoneSession {
     client.send({
       'type': LinkQueueControl.clientFeatures,
       'features': const [LinkQueueControl.phoneFeature],
+      LinkQueueControl.allows: [
+        for (final permission in LinkPermission.values)
+          if (allows?.call(client.server.serverId, permission) ?? true)
+            permission.wire,
+      ],
     });
+  }
+
+  /// Tells the host again what this phone lets it do, after the person
+  /// changed it here.
+  void announceAllows() {
+    if (!_disposed && _connected) _announce();
   }
 
   void dispose() {

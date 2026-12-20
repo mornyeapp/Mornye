@@ -211,10 +211,18 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(pushes, hasLength(1));
 
-    // The tablet announces it answers: now it can take playback.
+    // The tablet answers commands but has not let this host control its
+    // player; once it does, it can take playback.
     backend.message('p2', {
       'type': LinkQueueControl.clientFeatures,
       'features': [LinkQueueControl.phoneFeature],
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(row(pushes.last, 'p2'), containsPair('canPlay', false));
+    backend.message('p2', {
+      'type': LinkQueueControl.clientFeatures,
+      'features': [LinkQueueControl.phoneFeature],
+      LinkQueueControl.allows: [LinkPermission.player.wire],
     });
     await tester.pump(const Duration(milliseconds: 300));
     expect(row(pushes.last, 'p2'), containsPair('canPlay', true));

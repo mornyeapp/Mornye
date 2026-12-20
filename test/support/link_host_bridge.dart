@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_phone_session.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
@@ -132,6 +133,7 @@ class LinkBridgedPhone {
     List<String>? hostFeatures,
     List<LinkLocalTrack> tracks = const [],
     bool answers = true,
+    LinkComputerAllows? allows,
   }) : client = LinkHostBridgeClient(backend, deviceId, features: hostFeatures),
        player = FakePhonePlayer(),
        lookup = FakeLibraryLookup([...tracks]) {
@@ -149,6 +151,7 @@ class LinkBridgedPhone {
         refs: refs,
         handoff: handoff,
         openUrl: (_) {},
+        allows: allows,
         debounce: Duration.zero,
       )..start();
     }

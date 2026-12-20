@@ -830,7 +830,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     _devicesTimer = null;
     _devicesListeners.clear();
     _devicesTold.clear();
+    _phoneGrants.clear();
     _soundedLast = _movedTo = null;
+    _owedPauses.clear();
     unawaited(refreshDevices());
   }
 
@@ -878,7 +880,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// and the Subsonic playlist, star and scrobble ops.
   void _registerFeatures(LinkHostRouter router) {
     (_ops ??= _createOps()).register(router);
-    router.register(LinkOps.devices, _devicesOp);
+    router
+      ..register(LinkOps.devices, _devicesOp)
+      ..register(LinkOps.transfer, _transferOp);
     if (_phone) {
       // A phone host neither downloads for other phones nor opens their
       // links, and runs no file changes; it announces so in `features`.
@@ -1236,7 +1240,11 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       return;
     }
     if (event.type == LinkQueueControl.clientFeatures) {
-      _onPhoneFeatures(event.deviceId, event.message['features']);
+      _onPhoneFeatures(
+        event.deviceId,
+        event.message['features'],
+        event.message[LinkQueueControl.allows],
+      );
       return;
     }
     if (event.type == LinkQueueControl.commandResult) {
@@ -1293,8 +1301,14 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
 
   /// A connected phone told what it does, as it does first on each
   /// connection; the commands it has not answered go again.
-  void _onPhoneFeatures(String deviceId, Object? features) {
+  void _onPhoneFeatures(String deviceId, Object? features, Object? allows) {
     if (!state.clients.any((client) => client.deviceId == deviceId)) return;
+    // Null from a phone that does not say: it grants nothing here.
+    _phoneGrants[deviceId] = {
+      if (allows is List)
+        for (final name in allows)
+          if (name is String) name,
+    };
     state = state.copyWith(
       phoneFeatures: {
         ...state.phoneFeatures,
@@ -1401,6 +1415,15 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// This host in the `devices` list and as a `target`: its server id.
   String get _hostId => state.server?.serverId ?? '';
 
+  /// The permission names each phone itself grants this host, as its
+  /// `client.features` said on its current connection.
+  final _phoneGrants = <String, Set<String>>{};
+
+  /// Whether the phone [deviceId] lets this host control its player: its
+  /// own choice, which this host's [LinkDesktopHostState.mayPlayOn] is not.
+  bool _phoneLetsPlay(String deviceId) =>
+      _phoneGrants[deviceId]?.contains(LinkPermission.player.wire) ?? false;
+
   bool _connected(String deviceId) =>
       state.clients.any((client) => client.deviceId == deviceId);
 
@@ -1435,8 +1458,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
 
   /// Whether [requester] may move playback to [deviceId]: here and to
   /// itself always, to another phone only one that is connected, says when
-  /// it started and may play here. While this host plays together with a
-  /// phone, nothing else.
+  /// it started, may play here and itself lets this host control its
+  /// player. While this host plays together with a phone, nothing else.
   bool canPlayFor(String requester, String deviceId) {
     if (deviceId == requester) return true;
     final together = (_together?.active ?? false) ? _together?.deviceId : null;
@@ -1446,7 +1469,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     return together == null &&
         _connected(deviceId) &&
         state.phoneControlsQueue(deviceId) &&
-        state.mayPlayOn(deviceId);
+        state.mayPlayOn(deviceId) &&
+        _phoneLetsPlay(deviceId);
   }
 
   /// The `devices` list as [requester] sees it: itself first, then this
@@ -1608,6 +1632,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         if (!result.ok) throw _refusal(target, result);
         return const {'ok': true};
       case LinkOps.handoffCurrent:
+        // Its queue leaves it only with the phone's own leave.
+        if (!_phoneLetsPlay(target)) throw _notLetting(target);
         final player = state.phoneStates[target];
         if (player == null || player.track == null) {
           throw LinkException(LinkDeviceErrors.nothing, '$name plays nothing');
@@ -1739,6 +1765,13 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     );
   }
 
+  /// The refusal when the phone [deviceId] does not let this host control
+  /// its player.
+  LinkException _notLetting(String deviceId) => LinkException(
+    LinkDeviceErrors.refused,
+    '${_deviceName(deviceId)} does not allow this',
+  );
+
   /// The plain refusal for [result], an answer of [deviceId].
   LinkException _refusal(String deviceId, LinkCommandResult result) {
     final name = _deviceName(deviceId);
@@ -1790,6 +1823,151 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       if (state.mayPlayOn(to)) state = state.copyWith(followedPhone: to);
     }
     _devicesChanged();
+  }
+
+  /// `POST transfer {"target"}`: [movePlayback] for the requester, which
+  /// then gets its list and `skipped`.
+  Future<Object?> _transferOp(LinkRequest request) async {
+    final target = request.args['target'];
+    if (target is! String || target.isEmpty) {
+      throw const LinkException(
+        LinkDeviceErrors.unsupported,
+        'Unreadable target',
+      );
+    }
+    final skipped = await movePlayback(target, requester: request.deviceId);
+    return {...devicesFor(request.deviceId), 'skipped': skipped};
+  }
+
+  /// Moves what sounds, or the song last heard, to [target]: a phone's
+  /// id, or this host's. The target starts first; the source pauses once
+  /// the target said it started, so a failure leaves the source playing.
+  /// [requester] is this host's own Devices list when null. Tells how many
+  /// songs the target did not find; throws a plain [LinkException].
+  Future<int> movePlayback(String target, {String? requester}) =>
+      _move(() => _movePlayback(target, requester ?? _hostId));
+
+  Future<int> _movePlayback(String target, String requester) async {
+    final host = _hostId;
+    if (_together?.active ?? false) {
+      throw const LinkException(
+        LinkDeviceErrors.cannotPlay,
+        'Play together is on',
+      );
+    }
+    final source = activeDevice();
+    if (source == null) {
+      throw const LinkException(LinkDeviceErrors.nothing, 'Nothing plays');
+    }
+    if (source == target) return 0;
+    if (target != host && !_connected(target)) {
+      throw LinkException(
+        LinkDeviceErrors.away,
+        '${_deviceName(target)} is not connected',
+      );
+    }
+    if (!canPlayFor(requester, target)) {
+      throw LinkException(
+        LinkDeviceErrors.cannotPlay,
+        '${_deviceName(target)} cannot take playback from here',
+      );
+    }
+    if (source != host && !state.mayPlayOn(source)) {
+      throw LinkException(
+        LinkDeviceErrors.cannotPlay,
+        '${_deviceName(source)} may not be paused from here',
+      );
+    }
+    // Its queue goes to another device only with the phone's own leave.
+    if (source != host && !_phoneLetsPlay(source)) throw _notLetting(source);
+    final now = DateTime.now().millisecondsSinceEpoch;
+    if (source == host) {
+      final current = _ops?.state();
+      if (current == null ||
+          current.track?.kind.isSong != true ||
+          current.index < 0) {
+        throw const LinkException(LinkDeviceErrors.nothing, 'Nothing plays');
+      }
+      final result = await _startOn(
+        target,
+        LinkCommand(LinkActions.playQueue, {
+          ...linkHandoffArgs(current, playing: true),
+          'positionMs': current.positionAt(now),
+        }),
+      );
+      if (!result.ok) throw _refusal(target, result);
+      if (!ref.mounted) return result.missing.length;
+      await _player?.pause();
+      _moved(from: host, to: target);
+      return result.missing.length;
+    }
+    final playing = state.phoneStates[source];
+    if (playing == null || playing.track?.kind.isSong != true) {
+      throw const LinkException(LinkDeviceErrors.nothing, 'Nothing plays');
+    }
+    final args = {
+      ...linkHandoffArgs(playing, playing: true),
+      'positionMs': playing.positionAt(now),
+    };
+    final int skipped;
+    if (target == host) {
+      final ops = _ops;
+      if (ops == null) {
+        throw const LinkException(LinkDeviceErrors.failed, 'Not ready');
+      }
+      final reply = await ops.playHandoff(args);
+      final resolved = reply['resolved'];
+      if (resolved is! int || resolved == 0) {
+        throw LinkException(
+          LinkDeviceErrors.noneFound,
+          '${state.name} has none of these songs',
+        );
+      }
+      skipped = (reply['missing'] as List?)?.length ?? 0;
+    } else {
+      final result = await _startOn(
+        target,
+        LinkCommand(LinkActions.playQueue, args),
+      );
+      if (!result.ok) throw _refusal(target, result);
+      skipped = result.missing.length;
+    }
+    if (!ref.mounted) return skipped;
+    final paused = await runOnPhone(
+      source,
+      const LinkCommand(LinkActions.pause),
+    );
+    if (!ref.mounted) return skipped;
+    if (paused.reason == linkForbiddenCode) {
+      // The source keeps playing: the target stops again.
+      if (target == host) {
+        await _player?.pause();
+      } else {
+        unawaited(runOnPhone(target, const LinkCommand(LinkActions.pause)));
+      }
+      throw _refusal(source, paused);
+    }
+    if (!paused.ok && !_connected(source)) {
+      _owedPauses[source] = DateTime.now().millisecondsSinceEpoch;
+    }
+    _moved(from: source, to: target);
+    return skipped;
+  }
+
+  /// Sources that left during a move, and when: one back within
+  /// [commandTimeout] is paused, as the move meant.
+  final _owedPauses = <String, int>{};
+
+  void _payOwedPauses() {
+    final now = DateTime.now().millisecondsSinceEpoch;
+    _owedPauses.removeWhere(
+      (_, ms) => now - ms > commandTimeout.inMilliseconds,
+    );
+    for (final id in [..._owedPauses.keys]) {
+      if (!_connected(id)) continue;
+      _owedPauses.remove(id);
+      unawaited(sendCommand(id, const LinkCommand(LinkActions.pause)));
+    }
   }
 
   /// Whether the desktop's own player played when last heard from.
@@ -1988,7 +2166,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
           !clients.any((c) => c.deviceId == id && c.connectedMs == connectedMs),
     );
     _devicesTold.removeWhere((id, _) => !_devicesListeners.containsKey(id));
+    _phoneGrants.removeWhere((id, _) => !kept.contains(id));
     _devicesChanged();
+    _payOwedPauses();
     final updates = _downloadUpdates;
     updates?.keepConnected(clients);
     if (updates != null) unawaited(updates.publish(snapshotsOnly: true));

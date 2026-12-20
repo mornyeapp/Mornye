@@ -8,10 +8,12 @@ import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/desktop/link_host_files.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_phone_player.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_host_router.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/together/link_together_coordinator.dart';
 import 'package:mornye/services/music_player_service.dart';
@@ -149,8 +151,9 @@ void main() {
       /// The requester and the target run the phone session; the older
       /// phone only reports its player.
       Future<({LinkBridgedPhone requester, LinkBridgedPhone target})> connect(
-        WidgetTester tester,
-      ) async {
+        WidgetTester tester, {
+        LinkComputerAllows? targetAllows,
+      }) async {
         backend.connect(const [_requester, _target, _older]);
         await flush(tester);
         final requester = LinkBridgedPhone(
@@ -168,6 +171,7 @@ void main() {
           backend,
           'p2',
           hostFeatures: const [LinkHostFeatures.connectDevices],
+          allows: targetAllows,
           tracks: [
             LinkLocalTrack(_song('mine-on-2', title: 'Mine', artist: 'Band')),
           ],
@@ -414,6 +418,68 @@ void main() {
 
         // This host's own player never moved.
         expect(player.calls, isEmpty);
+        await finish(tester);
+      });
+
+      testWidgets('a phone that does not let this host control its player '
+          'hands no queue on, also once it withdrew that', (tester) async {
+        var grants = false;
+        await boot(tester);
+        final (:requester, :target) = await connect(
+          tester,
+          targetAllows: (_, permission) =>
+              permission != LinkPermission.player || grants,
+        );
+        target.player.update(
+          LinkPhoneSnapshot(
+            queue: [linkMediaItem(_mine)],
+            index: 0,
+            playing: true,
+          ),
+        );
+        await flush(tester);
+        requester.player.calls.clear();
+
+        Future<void> refused() async {
+          final asked = requester.client.asked.length;
+          final error =
+              await refusal(
+                    tester,
+                    requester.handoff.continueOnPhone(target: 'p2'),
+                  )
+                  as LinkException;
+          expect(error.code, LinkDeviceErrors.refused);
+          // The one answer it got carries no queue, and nothing played.
+          expect(requester.client.asked.sublist(asked), hasLength(1));
+          expect(requester.player.calls, isEmpty);
+          expect(target.player.calls, isNot(contains('pause')));
+        }
+
+        await refused();
+        final list =
+            await run(tester, requester.client.get(LinkOps.devices)) as Map;
+        expect(
+          (list['devices'] as List).cast<Map<String, dynamic>>().firstWhere(
+            (device) => device['id'] == 'p2',
+          ),
+          containsPair('canPlay', false),
+        );
+
+        // Granted, the queue moves; withdrawn again, it stays.
+        grants = true;
+        target.session!.announceAllows();
+        await flush(tester);
+        final taken = await run(
+          tester,
+          requester.handoff.continueOnPhone(target: 'p2'),
+        );
+        expect(taken.started, isTrue);
+        grants = false;
+        target.session!.announceAllows();
+        await flush(tester);
+        requester.player.calls.clear();
+        target.player.calls.clear();
+        await refused();
         await finish(tester);
       });
 

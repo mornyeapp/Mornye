@@ -420,6 +420,10 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
       if (ref.mounted) session.pushState();
     });
   });
+  // The host reads from it whether it may hand this phone's queue on.
+  ref.listen(linkComputerPermissionsProvider, (_, _) {
+    session.announceAllows();
+  });
   ref.onDispose(session.dispose);
   return session;
 });

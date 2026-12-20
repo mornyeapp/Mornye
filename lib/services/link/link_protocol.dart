@@ -598,6 +598,10 @@ abstract final class LinkQueueControl {
   /// answers its commands.
   static const phoneFeature = 'queue.control';
 
+  /// In [clientFeatures]: the permission names the phone itself grants
+  /// this host (section 20). Sent again when they change there.
+  static const allows = 'allows';
+
   /// Host feature: `remove {"indexes"}` removes entries of one state at once.
   static const hostRemoveMany = 'queue.remove.many';
 

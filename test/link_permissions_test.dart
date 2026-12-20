@@ -648,6 +648,7 @@ void main() {
           LinkTogetherOps.start,
           'collections',
           LinkOps.devices,
+          LinkOps.transfer,
         ]),
       );
       // Ops only the server sends never reach a device's request.

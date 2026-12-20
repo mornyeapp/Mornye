@@ -606,6 +606,26 @@ void main() {
       ]);
     });
 
+    test('says what it lets this host do, and again when that changes', () {
+      var grants = true;
+      final linked = session(
+        null,
+        null,
+        (_, permission) => permission != LinkPermission.player || grants,
+      )..start();
+      addTearDown(linked.dispose);
+      grants = false;
+      linked.announceAllows();
+      final allowed = [
+        for (final message in client.sent)
+          if (message['type'] == LinkQueueControl.clientFeatures)
+            (message[LinkQueueControl.allows] as List).contains(
+              LinkPermission.player.wire,
+            ),
+      ];
+      expect(allowed, [true, false]);
+    });
+
     test('Play next and Add to queue keep the current song playing', () async {
       player = FakePhonePlayer(
         LinkPhoneSnapshot(
