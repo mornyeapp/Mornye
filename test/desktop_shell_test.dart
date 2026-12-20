@@ -26,6 +26,7 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
@@ -269,6 +270,7 @@ void main() {
     UserProfile profile = const UserProfile(name: 'Ada Lovelace'),
     Widget? nowPlaying,
     bool reducedMotion = false,
+    double? interfaceSize,
   }) async {
     tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1;
@@ -293,12 +295,21 @@ void main() {
               : AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(disableAnimations: reducedMotion),
-            child: child!,
-          ),
+          builder: (context, child) {
+            Widget motion(BuildContext context) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(disableAnimations: reducedMotion),
+              child: child!,
+            );
+            final scale = interfaceSize;
+            return scale == null
+                ? motion(context)
+                : AdaptiveUiScaler(
+                    userScale: scale,
+                    child: Builder(builder: motion),
+                  );
+          },
           home: Scaffold(
             body: DesktopShellLayout(
               destinations: _destinations(),
@@ -1156,6 +1167,28 @@ void main() {
       );
       expect(canDismissDesktopPlayerLayer(1000), isTrue);
     });
+
+    for (final size in [0.8, 1.0]) {
+      testWidgets('the collapsed rail leaves the window controls their room '
+          'at Interface size $size', (tester) async {
+        debugDesktopTitleBarInContentOverride = true;
+        // A collapsed rail at both sizes: 1125 dp at 0.8.
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 900,
+          interfaceSize: size == 1 ? null : size,
+        );
+        expect(desktopSidebarCollapsed.value, isFalse);
+        // The rail's column keeps the 96 px it has at the default size, so
+        // the window buttons stay over it.
+        expect(tester.getRect(contentPage()).left, closeTo(96, 0.01));
+        final rail = tester.getRect(find.byType(DesktopNavigationRail));
+        expect(rail.width, closeTo(desktopCollapsedRailWidth * size, 0.01));
+        expect(rail.center.dx, closeTo(48, 0.01));
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     testWidgets('the page takes its final width once as the inspector opens '
         'beside it', (tester) async {

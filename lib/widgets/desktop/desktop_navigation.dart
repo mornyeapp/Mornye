@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -12,6 +13,7 @@ import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -331,11 +333,18 @@ class DesktopShellLayout extends ConsumerWidget {
                 color: railBackground,
                 child: Column(
                   children: [
-                    // The traffic lights sit above the rail.
+                    // The traffic lights sit above the rail, in at least
+                    // the window width the rail has at the default size.
                     if (desktopTitleBarInContentFor(context))
                       SizedBox(
                         height: desktopTitleBarHeightFor(context),
-                        width: desktopWindowControlsWidthFor(context),
+                        width: math.max(
+                          desktopWindowControlsWidthFor(context),
+                          (materialExpressiveEnabled(context)
+                                  ? desktopCollapsedRailWidth
+                                  : 80) /
+                              AdaptiveUiScale.of(context),
+                        ),
                         child: const DesktopWindowDragArea(
                           zoomOnDoubleClick: true,
                         ),
