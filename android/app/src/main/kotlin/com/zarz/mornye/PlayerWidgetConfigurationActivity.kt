@@ -239,10 +239,16 @@ class PlayerWidgetConfigurationActivity : Activity() {
                 (width * scale * density).toInt(), (height * scale * density).toInt(), Gravity.CENTER_HORIZONTAL,
             ),
         )
-        findViewById<TextView>(R.id.config_look_description).setText(
-            if (look == PLAYER_WIDGET_CLASSIC) R.string.player_widget_layout_classic_description
+        val classic = look == PLAYER_WIDGET_CLASSIC
+        val detail = getString(
+            if (classic) R.string.player_widget_layout_classic_description
             else R.string.player_widget_layout_detailed_description,
         )
+        // A station has no length, so its widget draws no line in either layout.
+        val lineless = !classic && state.optBoolean("canPlay") && state.optLong("duration") <= 0 &&
+            playerWidgetShowsProgress(playerWidgetSize(width, height), height)
+        findViewById<TextView>(R.id.config_look_description).text =
+            if (lineless) "$detail ${getString(R.string.player_widget_layout_no_length)}" else detail
         // A see-through widget needs something behind it to be judged.
         preview.background = if (transparency > 0) wallpaperStandIn else null
         findViewById<TextView>(R.id.config_transparency_value).text =
