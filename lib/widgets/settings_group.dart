@@ -18,6 +18,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
+import 'package:mornye/widgets/settings_title_line.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -49,6 +50,20 @@ Widget _rowMeasure(BuildContext context, Widget text) =>
         child: text,
       )
     : text;
+
+/// A row's title line: the title alone, or with [trailing] beside it while
+/// every word fits there and under it when one would break.
+Widget _titleLine(BuildContext context, Text title, Widget? trailing) =>
+    trailing == null
+    ? Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [Flexible(child: title)],
+      )
+    : SettingsTitleLine(
+        title: title,
+        trailing: trailing,
+        runGap: context.tokens.gapXs,
+      );
 
 /// Marks content drawn on a sheet's raised surface, where a group needs a
 /// stronger step than on the page to stand out.
@@ -1046,21 +1061,15 @@ class SettingsItem extends StatelessWidget {
                     children: [
                       _rowMeasure(
                         context,
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                title,
-                                style: Theme.of(context).textTheme.bodyLarge
-                                    ?.copyWith(color: titleColor),
-                              ),
-                            ),
-                            if (titleTrailing != null) ...[
-                              const SizedBox(width: 8),
-                              titleTrailing!,
-                            ],
-                          ],
+                        _titleLine(
+                          context,
+                          Text(
+                            title,
+                            style: Theme.of(
+                              context,
+                            ).textTheme.bodyLarge?.copyWith(color: titleColor),
+                          ),
+                          titleTrailing,
                         ),
                       ),
                       if (subtitle != null) ...[
@@ -1196,25 +1205,18 @@ class SettingsSwitchItem extends StatelessWidget {
                     children: [
                       _rowMeasure(
                         context,
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Flexible(
-                              child: Text(
-                                title,
-                                style: Theme.of(context).textTheme.bodyLarge
-                                    ?.copyWith(
-                                      color: isDisabled
-                                          ? colorScheme.outline
-                                          : null,
-                                    ),
-                              ),
-                            ),
-                            if (titleTrailing != null) ...[
-                              const SizedBox(width: 8),
-                              titleTrailing!,
-                            ],
-                          ],
+                        _titleLine(
+                          context,
+                          Text(
+                            title,
+                            style: Theme.of(context).textTheme.bodyLarge
+                                ?.copyWith(
+                                  color: isDisabled
+                                      ? colorScheme.outline
+                                      : null,
+                                ),
+                          ),
+                          titleTrailing,
                         ),
                       ),
                       if (subtitle != null) ...[
