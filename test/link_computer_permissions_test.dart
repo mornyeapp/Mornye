@@ -255,14 +255,21 @@ void main() {
     SettingsSwitchItem item(WidgetTester tester, LinkPermission permission) =>
         tester.widget<SettingsSwitchItem>(switchOf(permission));
 
+    /// The rows of a host that lists no devices: other phones reach none.
+    final rows = LinkPermission.all.difference({LinkPermission.relay});
+
     Set<LinkPermission> shown(WidgetTester tester) => {
       for (final permission in LinkPermission.values)
-        if (item(tester, permission).value) permission,
+        if (switchOf(permission).evaluate().isNotEmpty &&
+            item(tester, permission).value)
+          permission,
     };
 
     Set<LinkPermission> usable(WidgetTester tester) => {
       for (final permission in LinkPermission.values)
-        if (item(tester, permission).enabled) permission,
+        if (switchOf(permission).evaluate().isNotEmpty &&
+            item(tester, permission).enabled)
+          permission,
     };
 
     for (final mornye in [false, true]) {
@@ -283,26 +290,61 @@ void main() {
           find.text(_l10n.linkComputerPermissionsIntro('Studio PC')),
           findsOneWidget,
         );
-        expect(shown(tester), LinkPermission.all);
+        expect(shown(tester), rows);
+        expect(switchOf(LinkPermission.relay), findsNothing);
         expect(
           item(tester, LinkPermission.player).subtitle,
           _l10n.linkComputerPermissionPlayerSubtitle('Studio PC'),
         );
       });
 
-      testWidgets('$style: a computer that moves playback between devices '
-          'says the player switch covers that too', (tester) async {
-        await pumpPage(
-          tester,
-          mornye: mornye,
-          server: linkTestServer.copyWith(
-            features: const [LinkHostFeatures.connectDevices],
-          ),
-        );
-        expect(
-          item(tester, LinkPermission.player).subtitle,
-          _l10n.linkComputerPermissionPlayerMoveSubtitle('Studio PC'),
-        );
+      testWidgets('$style: a host that lists its devices asks whether other '
+          'phones may reach this one: yes on a computer, no on a phone', (
+        tester,
+      ) async {
+        for (final (platform, on) in [('macos', true), ('android', false)]) {
+          await pumpPage(
+            tester,
+            mornye: mornye,
+            server: linkTestServer.copyWith(
+              platform: platform,
+              features: const [LinkHostFeatures.connectDevices],
+            ),
+          );
+          expect(
+            item(tester, LinkPermission.player).subtitle,
+            _l10n.linkComputerPermissionPlayerSubtitle('Studio PC'),
+          );
+          expect(
+            item(tester, LinkPermission.relay).title,
+            _l10n.linkComputerPermissionRelayTitle,
+          );
+          expect(
+            item(tester, LinkPermission.relay).subtitle,
+            _l10n.linkComputerPermissionRelaySubtitle('Studio PC'),
+          );
+          expect(
+            item(tester, LinkPermission.relay).value,
+            on,
+            reason: platform,
+          );
+          final allows = container
+              .read(linkComputerPermissionsProvider)
+              .allows(
+                linkTestServer.serverId,
+                LinkPermission.relay,
+                phoneHost: platform == 'android',
+              );
+          expect(allows, on, reason: platform);
+
+          // It needs the player switch.
+          await tester.tap(switchOf(LinkPermission.player));
+          await tester.pump();
+          expect(item(tester, LinkPermission.relay).enabled, isFalse);
+          await tester.tap(switchOf(LinkPermission.player));
+          await tester.pump();
+          await tester.pumpWidget(const SizedBox());
+        }
       });
 
       testWidgets('$style: what needs a switch that is off shows off', (
@@ -318,7 +360,7 @@ void main() {
         );
         expect(
           shown(tester),
-          LinkPermission.all.difference({
+          rows.difference({
             LinkPermission.catalog,
             LinkPermission.stream,
             LinkPermission.files,
@@ -326,10 +368,7 @@ void main() {
         );
         expect(
           usable(tester),
-          LinkPermission.all.difference({
-            LinkPermission.stream,
-            LinkPermission.files,
-          }),
+          rows.difference({LinkPermission.stream, LinkPermission.files}),
         );
         final needs = _l10n.linkPermissionNeeds(
           _l10n.linkComputerPermissionCatalogTitle,
@@ -339,7 +378,7 @@ void main() {
         // Back on, the choices made with it come back.
         await tester.tap(switchOf(LinkPermission.catalog));
         await tester.pump();
-        expect(shown(tester), LinkPermission.all);
+        expect(shown(tester), rows);
         expect(
           container
               .read(linkComputerPermissionsProvider)
@@ -390,7 +429,7 @@ void main() {
       await tester.tap(switchOf(LinkPermission.player));
       await tester.pump();
       await tester.pump();
-      expect(shown(tester), LinkPermission.all);
+      expect(shown(tester), rows);
       expect(
         container
             .read(linkComputerPermissionsProvider)

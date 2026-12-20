@@ -401,6 +401,14 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
     handoff: handoff,
     openUrl: ref.watch(linkOpenUrlProvider),
     allows: linkComputerAllowsFrom(ref),
+    letsRelay: (server) => ref
+        .read(linkComputerPermissionsProvider)
+        .allows(
+          server.serverId,
+          LinkPermission.relay,
+          phoneHost: server.isPhone,
+        ),
+    queueLocked: () => ref.read(settingsProvider).queueLocked,
     lyricsTranslations: LinkLyricsTranslations(
       sharing: ref.watch(lyricsTranslationSharingProvider),
       send: (message, _) {

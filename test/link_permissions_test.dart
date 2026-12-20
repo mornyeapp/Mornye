@@ -137,6 +137,7 @@ void main() {
       expect(linkEffectivePermissions(noLibrary), {
         LinkPermission.player,
         LinkPermission.settings,
+        LinkPermission.relay,
       });
       // The Library back on brings back what was chosen with it.
       expect(
@@ -162,6 +163,7 @@ void main() {
         'collections',
         'settings',
         'files',
+        'relay',
       ]);
       expect(linkPermissionsFromJson(['catalog', 'later', 'stream']), {
         LinkPermission.catalog,

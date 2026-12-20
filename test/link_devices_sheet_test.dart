@@ -868,6 +868,21 @@ void main() {
         expect(lit('phone-2'), isTrue);
         expect(lit('window-1'), isFalse);
         expect(lit('phone-1'), isFalse);
+        // Play together waits for the move too.
+        expect(row(tester, 'link-play-together').onTap, isNull);
+        expect(
+          tester
+              .widget<SettingsDimmed>(
+                find
+                    .ancestor(
+                      of: find.byKey(const ValueKey('link-play-together')),
+                      matching: find.byType(SettingsDimmed),
+                    )
+                    .first,
+              )
+              .enabled,
+          isFalse,
+        );
 
         client.holdPost!.complete();
         await tester.pump();
@@ -888,7 +903,86 @@ void main() {
         await tester.tap(find.text('Tablet'));
         await tester.pump();
         await tester.pump(const Duration(milliseconds: 500));
-        expect(find.text("Tablet doesn't allow this."), findsOneWidget);
+        expect(
+          find.textContaining("Tablet doesn't allow this."),
+          findsOneWidget,
+        );
+
+        // A locked queue, and a source that refuses, each named.
+        for (final (code, text) in [
+          (
+            LinkDeviceErrors.locked,
+            'Tablet has its queue locked, so nothing moved.',
+          ),
+          (
+            LinkDeviceErrors.sourceRefused,
+            "Studio PC doesn't let its music move. It can be allowed in "
+                'Mornye Link on Studio PC.',
+          ),
+        ]) {
+          answer = LinkException(code, 'No');
+          ScaffoldMessenger.of(
+            tester.element(find.text('Open')),
+          ).removeCurrentSnackBar();
+          await open(tester);
+          await tester.tap(find.text('Tablet'));
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(find.text(text), findsOneWidget);
+        }
+      });
+
+      testWidgets('this phone takes another phone\'s music by moving it, as '
+          'any other move', (tester) async {
+        final client = FakeLinkClient(
+          server: linkTestServer.copyWith(
+            features: const [LinkHostFeatures.connectDevices],
+          ),
+          onGet: (op, _) => switch (op) {
+            LinkOps.devices => {
+              'activeId': 'phone-2',
+              'targetId': 'window-1',
+              'devices': [
+                {
+                  'id': 'phone-1',
+                  'name': 'Phone',
+                  'kind': 'phone',
+                  'canPlay': true,
+                  'self': true,
+                },
+                {
+                  'id': 'window-1',
+                  'name': 'Studio PC',
+                  'kind': 'window',
+                  'canPlay': true,
+                },
+                {
+                  'id': 'phone-2',
+                  'name': 'Tablet',
+                  'kind': 'phone',
+                  'canPlay': true,
+                  'active': true,
+                },
+              ],
+            },
+            LinkOps.state => _desktopState(),
+            LinkOps.downloads => _downloads(),
+            _ => null,
+          },
+          onPost: (op, body) => op == LinkOps.transfer ? {'skipped': 0} : null,
+        );
+        await tester.pumpWidget(host(theme: theme, client: client));
+        await open(tester);
+        await tester.tap(
+          find.byKey(const ValueKey('link-connect-device-phone-1')),
+        );
+        await tester.pump();
+        await tester.pump();
+
+        expect(client.posts.single.op, LinkOps.transfer);
+        expect(client.posts.single.body['target'], 'phone-1');
+        expect(client.gets, isNot(contains(LinkOps.handoffCurrent)));
+        await tester.pump(const Duration(seconds: 5));
       });
 
       testWidgets('choosing the desktop moves what the phone plays there', (

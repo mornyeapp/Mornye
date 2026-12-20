@@ -30,7 +30,8 @@ class LinkComputerPermissionsItem extends ConsumerWidget {
     final l10n = context.l10n;
     final limited = ref.watch(
       linkComputerPermissionsProvider.select(
-        (computers) => computers.limited(server.serverId),
+        (computers) =>
+            computers.limited(server.serverId, phoneHost: server.isPhone),
       ),
     );
     return SettingsItem(
@@ -51,11 +52,16 @@ class LinkComputerPermissionsItem extends ConsumerWidget {
   }
 }
 
-/// What a paired computer may do on this phone, by heading.
+/// What a paired computer may do on this phone, by heading. [relay]: it
+/// lists its devices, so other phones may reach this one through it.
 List<(String, List<LinkPermission>)> linkComputerPermissionGroups(
-  AppLocalizations l10n,
-) => [
-  (l10n.linkPermissionsSectionPlayback, const [LinkPermission.player]),
+  AppLocalizations l10n, {
+  bool relay = false,
+}) => [
+  (
+    l10n.linkPermissionsSectionPlayback,
+    [LinkPermission.player, if (relay) LinkPermission.relay],
+  ),
   (
     l10n.linkComputerPermissionsSectionSongs,
     const [
@@ -80,19 +86,16 @@ String _title(AppLocalizations l10n, LinkPermission permission) =>
       LinkPermission.collections => l10n.linkPermissionCollectionsTitle,
       LinkPermission.settings => l10n.linkPermissionSettingsTitle,
       LinkPermission.files => l10n.linkComputerPermissionFilesTitle,
+      LinkPermission.relay => l10n.linkComputerPermissionRelayTitle,
     };
 
-/// [moves]: the computer moves playback between its devices, which hands
-/// one this phone's queue under the same switch.
 String _allows(
   AppLocalizations l10n,
   LinkPermission permission,
-  String name, {
-  bool moves = false,
-}) => switch (permission) {
-  LinkPermission.player when moves =>
-    l10n.linkComputerPermissionPlayerMoveSubtitle(name),
+  String name,
+) => switch (permission) {
   LinkPermission.player => l10n.linkComputerPermissionPlayerSubtitle(name),
+  LinkPermission.relay => l10n.linkComputerPermissionRelaySubtitle(name),
   LinkPermission.catalog => l10n.linkComputerPermissionCatalogSubtitle(name),
   LinkPermission.stream => l10n.linkComputerPermissionStreamSubtitle(name),
   LinkPermission.transfers => l10n.linkComputerPermissionTransfersSubtitle(
@@ -123,7 +126,12 @@ class LinkComputerPermissionsPage extends ConsumerWidget {
     final l10n = context.l10n;
     final computers = ref.watch(linkComputerPermissionsProvider);
     // A choice whose requirement is off shows off: it does nothing yet.
-    final granted = linkComputerEffective(computers.chosenFor(server.serverId));
+    final granted = linkComputerEffective(
+      computers.chosenFor(server.serverId, phoneHost: server.isPhone),
+    );
+    // Only a host that said it lists devices lets phones reach each other.
+    final relay =
+        server.features?.contains(LinkHostFeatures.connectDevices) ?? false;
     final unreadable =
         computers.loaded && computers.unreadableFor(server.serverId);
     return Scaffold(
@@ -145,7 +153,10 @@ class LinkComputerPermissionsPage extends ConsumerWidget {
               ].join('\n'),
             ),
           ),
-          for (final (title, permissions) in linkComputerPermissionGroups(l10n))
+          for (final (title, permissions) in linkComputerPermissionGroups(
+            l10n,
+            relay: relay,
+          ))
             ...settingsSectionSlivers(
               title: title,
               children: [
@@ -180,13 +191,7 @@ class LinkComputerPermissionsPage extends ConsumerWidget {
     for (final required in linkComputerRequires(permission)) {
       if (!granted.contains(required)) missing = required;
     }
-    final allows = _allows(
-      l10n,
-      permission,
-      server.name,
-      moves:
-          server.features?.contains(LinkHostFeatures.connectDevices) ?? false,
-    );
+    final allows = _allows(l10n, permission, server.name);
     final usable = loaded && missing == null;
     return SettingsSwitchItem(
       key: switchKey(permission),
@@ -214,7 +219,12 @@ class LinkComputerPermissionsPage extends ConsumerWidget {
     try {
       await ref
           .read(linkComputerPermissionsProvider.notifier)
-          .setOne(server.serverId, permission, allowed: allowed);
+          .setOne(
+            server.serverId,
+            permission,
+            allowed: allowed,
+            phoneHost: server.isPhone,
+          );
     } on Object {
       if (context.mounted) {
         showAppSnackBar(

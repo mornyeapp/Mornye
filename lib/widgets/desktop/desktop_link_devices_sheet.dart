@@ -185,7 +185,12 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
         if (skipped > 0) message = l10n.linkDeviceMoveSkipped(skipped, name);
       } on Object catch (error) {
         message =
-            linkDeviceMoveErrorText(l10n, error, name) ??
+            linkDeviceMoveErrorText(
+              l10n,
+              error,
+              name,
+              source: source == null ? null : host.deviceName(source),
+            ) ??
             l10n.linkDeviceMoveFailed(name);
       }
       if (context.mounted) Navigator.pop(context);
@@ -240,6 +245,9 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
         ? l10n.linkDeviceWhyUpdate
         : whyNot(phone) == LinkDeviceWhy.notAllowed
         ? l10n.linkDeviceWhyNotAllowed
+        // Says what a click does: it is not the choice of a phone.
+        : movesTo(phone)
+        ? l10n.linkDeviceMovesHere(host.deviceName(source!))
         : chosen != phone.deviceId
         ? l10n.linkConnectionConnected
         : !phone.connected
@@ -338,7 +346,8 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
                   title: l10n.linkDesktopSectionComputer,
                   subtitle: computerSubtitle,
                   selected: onComputer,
-                  trailing: onComputer ? check : null,
+                  // A row that acts draws no page chevron.
+                  trailing: onComputer ? check : const SizedBox.shrink(),
                   onTap: computerTap,
                   showDivider: phones.isNotEmpty,
                 ),
@@ -353,7 +362,8 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
                     subtitle: phoneSubtitle(phone),
                     footer: phoneActions(phone),
                     selected: selected == phone.deviceId,
-                    trailing: phoneTrailing(phone, check),
+                    trailing:
+                        phoneTrailing(phone, check) ?? const SizedBox.shrink(),
                     onTap: phoneTap(phone),
                     showDivider: i < phones.length - 1,
                   ),

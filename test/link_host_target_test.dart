@@ -389,9 +389,19 @@ void main() {
           expect(error.code, LinkDeviceErrors.away, reason: op);
         }
 
-        // An older phone cannot say it started: no songs go there; a
-        // transport command is delivered as before.
-        for (final op in [LinkOps.handoffPlay, LinkOps.queueAdd]) {
+        // An older phone granted nothing: nothing reaches it, not even a
+        // pause, a skip or the volume.
+        for (final (op, args) in [
+          (LinkOps.handoffPlay, const <String, Object>{}),
+          (LinkOps.queueAdd, const <String, Object>{}),
+          (LinkOps.handoffCurrent, const <String, Object>{}),
+          for (final action in [
+            LinkActions.pause,
+            LinkActions.next,
+            LinkActions.volume,
+          ])
+            (LinkOps.command, {'action': action, 'value': 0.0}),
+        ]) {
           final error =
               await refusal(
                     tester,
@@ -399,26 +409,20 @@ void main() {
                       'queue': [
                         const TrackRef(title: 'Mine', artist: 'Band').toJson(),
                       ],
+                      ...args,
                       'target': 'p3',
                     }),
                   )
                   as LinkException;
           expect(error.code, LinkDeviceErrors.cannotPlay, reason: op);
         }
-        await run(
-          tester,
-          requester.client.post(LinkOps.command, {
-            ...const LinkCommand(LinkActions.pause).toJson(),
-            'target': 'p3',
-          }),
-        );
         expect(
           backend.sent.where(
             (sent) =>
                 sent.deviceId == 'p3' &&
                 sent.message['type'] == LinkMessageTypes.command,
           ),
-          hasLength(1),
+          isEmpty,
         );
 
         // This host's own player never moved.

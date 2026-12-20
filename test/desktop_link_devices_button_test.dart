@@ -594,6 +594,14 @@ void main() {
         findsOneWidget,
       );
       expect(lit(rowOf('p3')), isFalse);
+      // The second line says what a click does.
+      expect(
+        find.descendant(
+          of: rowOf('p2'),
+          matching: find.text('Moves what Pixel plays here'),
+        ),
+        findsOneWidget,
+      );
 
       await tester.tap(rowOf('p2'));
       await settle(tester);
@@ -622,7 +630,13 @@ void main() {
       });
       await settle(tester);
       expect(sheet(), findsNothing);
-      expect(find.text("Tablet doesn't allow this."), findsOneWidget);
+      expect(
+        find.text(
+          "Tablet doesn't allow this. It can be allowed in Mornye Link on "
+          'Tablet.',
+        ),
+        findsOneWidget,
+      );
       expect(
         backend.sent.where(
           (entry) =>
@@ -632,7 +646,36 @@ void main() {
         isEmpty,
       );
       expect(player.calls, isEmpty);
+
+      // Again: the tablet starts, the Pixel refuses its pause. The message
+      // names the Pixel.
+      ScaffoldMessenger.of(tester.element(button())).removeCurrentSnackBar();
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      await tester.tap(rowOf('p2'));
+      await settle(tester);
+      answerLast('p2');
+      await settle(tester);
+      final pause = lastCommand();
+      expect(backend.sent.last.deviceId, 'p1');
+      expect(pause['action'], LinkActions.pause);
+      backend.message('p1', {
+        'type': LinkQueueControl.commandResult,
+        LinkQueueControl.commandId: pause[LinkQueueControl.commandId],
+        'ok': false,
+        'reason': 'forbidden',
+      });
+      await settle(tester);
+      expect(
+        find.text(
+          "Pixel doesn't let its music move. It can be allowed in Mornye "
+          'Link on Pixel.',
+        ),
+        findsOneWidget,
+      );
       expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 30));
     });
   }
 

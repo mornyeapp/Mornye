@@ -26,6 +26,7 @@ void main() {
   late int desktopStarts;
   late LyricsTranslationSharing sharing;
   var now = 1000;
+  var queueLocked = false;
 
   LinkPhoneSession session([
     FakeLibraryLookup? lookup,
@@ -46,6 +47,7 @@ void main() {
       ),
       openUrl: opened.add,
       allows: allows,
+      queueLocked: () => queueLocked,
       onDesktopPlaybackStarted: () => desktopStarts++,
       lyricsTranslations: LinkLyricsTranslations(
         sharing: sharing,
@@ -78,6 +80,7 @@ void main() {
     desktopStarts = 0;
     sharing = LyricsTranslationSharing();
     now = 1000;
+    queueLocked = false;
   });
   tearDown(() => sharing.dispose());
 
@@ -607,6 +610,11 @@ void main() {
     });
 
     test('says what it lets this host do, and again when that changes', () {
+      client = FakeLinkClient(
+        server: linkTestServer.copyWith(
+          features: const [LinkHostFeatures.connectDevices],
+        ),
+      );
       var grants = true;
       final linked = session(
         null,
@@ -624,6 +632,47 @@ void main() {
             ),
       ];
       expect(allowed, [true, false]);
+    });
+
+    test('songs another device sends: a locked queue refuses them, an '
+        'empty queue takes them without starting', () async {
+      final library = FakeLibraryLookup([
+        LinkLocalTrack(linkLocalMedia('c', title: 'Song C')),
+      ]);
+      queueLocked = true;
+      final linked = session(library)..start();
+      addTearDown(linked.dispose);
+      final refused = await run(linked, LinkActions.playQueue, {
+        'queue': [ref('Song C')],
+        'index': 0,
+        LinkQueueControl.relayed: true,
+      });
+      expect(answers().single, {
+        'type': 'command.result',
+        'commandId': refused,
+        'ok': false,
+        'reason': LinkQueueControl.locked,
+      });
+      expect(player.calls, isEmpty);
+      // The person's own computer is not another device.
+      await run(linked, LinkActions.playQueue, {
+        'queue': [ref('Song C')],
+        'index': 0,
+      });
+      expect(player.calls, contains('playQueue'));
+
+      queueLocked = false;
+      player = FakePhonePlayer(const LinkPhoneSnapshot());
+      final empty = session(library)..start();
+      addTearDown(empty.dispose);
+      await run(empty, LinkQueueControl.enqueue, {
+        'queue': [ref('Song C')],
+        'next': false,
+        LinkQueueControl.relayed: true,
+      });
+      expect(player.played!.items.single.title, 'Song C');
+      expect(player.played!.playing, isFalse);
+      expect(player.snapshot.playing, isFalse);
     });
 
     test('Play next and Add to queue keep the current song playing', () async {

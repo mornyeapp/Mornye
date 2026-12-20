@@ -123,6 +123,7 @@ void main() {
   Future<({LinkBridgedPhone pixel, LinkBridgedPhone tablet})> connect(
     WidgetTester tester, {
     LinkComputerAllows? pixelAllows,
+    LinkComputerAllows? tabletAllows,
     bool pixelPlays = true,
   }) async {
     backend.connect(const [_pixel, _tablet]);
@@ -139,6 +140,7 @@ void main() {
       'p2',
       hostFeatures: const [LinkHostFeatures.connectDevices],
       tracks: [LinkLocalTrack(_song('first-2', 'First'))],
+      allows: tabletAllows,
     );
     phones.addAll([pixel, tablet]);
     if (pixelPlays) {
@@ -206,6 +208,48 @@ void main() {
     return code;
   }
 
+  /// The code a move to [target] ends with, null when it moved; unflushed.
+  Future<String?> moveRefusalAfter(String target) => host()
+      .movePlayback(target)
+      .then<String?>(
+        (_) => null,
+        onError: (Object failure) => (failure as LinkException).code,
+      );
+
+  /// [deviceId] says it takes commands and lets everyone reach it, but
+  /// answers none.
+  void rawAnnounce(String deviceId) => backend.message(deviceId, {
+    'type': LinkQueueControl.clientFeatures,
+    'features': [LinkQueueControl.phoneFeature],
+    LinkQueueControl.allows: [
+      for (final permission in LinkPermission.values) permission.wire,
+    ],
+  });
+
+  /// [deviceId] announces itself as [rawAnnounce] and plays "First".
+  void rawPhonePlays(String deviceId) {
+    rawAnnounce(deviceId);
+    backend.message(deviceId, {
+      'type': LinkMessageTypes.playerState,
+      'state': LinkPlayerState(
+        track: const TrackRef(title: 'First', artist: 'Band'),
+        playing: true,
+        positionMs: 1000,
+        updatedMs: DateTime.now().millisecondsSinceEpoch,
+        queue: const [TrackRef(title: 'First', artist: 'Band')],
+        index: 0,
+      ).toJson(),
+    });
+  }
+
+  /// The actions of the commands sent to [deviceId].
+  List<Object?> commandsTo(String deviceId) => [
+    for (final sent in backend.sent)
+      if (sent.deviceId == deviceId &&
+          sent.message['type'] == LinkMessageTypes.command)
+        sent.message['action'],
+  ];
+
   Future<void> finish(WidgetTester tester) async {
     for (final list in lists) {
       list.dispose();
@@ -228,7 +272,13 @@ void main() {
     expect(list.read(linkConnectDevicesProvider).activeId, 'p1');
     pixel.player.calls.clear();
 
+    // Until the tablet says it started, the Pixel goes on.
+    final hold = tablet.player.holdPlayQueue = Completer<void>();
     final reply = pixel.client.post(LinkOps.transfer, {'target': 'p2'});
+    await flush(tester);
+    expect(commandsTo('p2'), [LinkActions.playQueue]);
+    expect(pixel.player.calls, isEmpty);
+    hold.complete();
     await flush(tester);
     expect(((await reply)! as Map)['skipped'], 1);
     expect(tablet.player.played!.items.single.title, 'First');
@@ -368,17 +418,17 @@ void main() {
           permission != LinkPermission.player || pause,
     );
     // The Pixel lets this host control its player, then withdraws it
-    // without telling: its own gate refuses the pause.
+    // without telling: its own gate refuses the pause, and the refusal
+    // names the Pixel, not the tablet.
     pause = false;
-    expect(await moveRefusal(tester, 'p2'), LinkDeviceErrors.refused);
+    expect(await moveRefusal(tester, 'p2'), LinkDeviceErrors.sourceRefused);
     expect(pixel.player.snapshot.playing, isTrue);
     expect(tablet.player.calls, containsAllInOrder(['playQueue', 'pause']));
     await finish(tester);
   });
 
-  testWidgets('a source that leaves mid-move is paused when it is back', (
-    tester,
-  ) async {
+  testWidgets('a source that leaves mid-move is paused when it is back, '
+      'also minutes later', (tester) async {
     await boot(tester);
     final (:pixel, :tablet) = await connect(tester);
     final hold = tablet.player.holdPlayQueue = Completer<void>();
@@ -391,11 +441,15 @@ void main() {
     await flush(tester);
     hold.complete();
     await flush(tester);
+    await tester.pump(LinkDesktopHost.sourcePauseWait);
+    await flush(tester);
     expect(await moving, 1);
     expect(tablet.player.snapshot.playing, isTrue);
     expect(pixel.player.snapshot.playing, isTrue);
 
-    pixel.client.setConnection(LinkConnectionState.connected);
+    // Back after the command wait: the client list first, as Rust sends
+    // it, then the phone's own frames.
+    await tester.pump(const Duration(minutes: 2));
     backend.connect(const [
       LinkClientInfo(
         deviceId: 'p1',
@@ -406,15 +460,350 @@ void main() {
       _tablet,
     ]);
     await flush(tester);
+    pixel.client.setConnection(LinkConnectionState.connected);
+    await flush(tester);
     expect(pixel.player.snapshot.playing, isFalse);
     expect(tablet.player.snapshot.playing, isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('a start that comes after a timed-out move is paused again, '
+      'also when a refused move or a move elsewhere came between', (
+    tester,
+  ) async {
+    await boot(tester);
+    final (:pixel, :tablet) = await connect(tester);
+    // Refused at once ('nobody'), then moved to this computer instead.
+    for (final (between, code) in [
+      ('nobody', LinkDeviceErrors.away),
+      ('server-1', null),
+    ]) {
+      final hold = tablet.player.holdPlayQueue = Completer<void>();
+      tablet.player.calls.clear();
+      final first = moveRefusalAfter('p2');
+      await flush(tester);
+      await tester.pump(LinkDesktopHost.commandTimeout);
+      await flush(tester);
+      expect(await first, LinkDeviceErrors.noAnswer);
+      expect(await moveRefusal(tester, between), code);
+      hold.complete();
+      await flush(tester);
+      expect(tablet.player.calls, containsAllInOrder(['playQueue', 'pause']));
+      expect(tablet.player.snapshot.playing, isFalse, reason: between);
+    }
+    // The music went to this computer only.
+    expect(pixel.player.snapshot.playing, isFalse);
+    expect(player.playedPlaying, isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('a target that started while away is asked again when back '
+      'and paused, since the move said nothing moved', (tester) async {
+    await boot(tester);
+    final (:pixel, :tablet) = await connect(tester);
+    final hold = tablet.player.holdPlayQueue = Completer<void>();
+    final refused = moveRefusalAfter('p2');
+    await flush(tester);
+    tablet.client.setConnection(LinkConnectionState.disconnected);
+    backend.connect(const [_pixel]);
+    await flush(tester);
+    hold.complete();
+    await flush(tester);
+    await tester.pump(LinkDesktopHost.commandTimeout);
+    await flush(tester);
+    expect(await refused, LinkDeviceErrors.noAnswer);
+    expect(tablet.player.snapshot.playing, isTrue);
+
+    backend.connect(const [
+      _pixel,
+      LinkClientInfo(
+        deviceId: 'p2',
+        name: 'Tablet',
+        platform: 'android',
+        connectedMs: 7,
+      ),
+    ]);
+    await flush(tester);
+    tablet.client.setConnection(LinkConnectionState.connected);
+    await flush(tester);
+    expect(tablet.player.snapshot.playing, isFalse);
+    expect(pixel.player.snapshot.playing, isTrue);
+    await finish(tester);
+  });
+
+  testWidgets('a connected source that does not answer its pause owes it: '
+      'the move ends in time and the source is paused once heard again', (
+    tester,
+  ) async {
+    await boot(tester);
+    backend.connect(const [_pixel, _tablet]);
+    await flush(tester);
+    rawPhonePlays('p1');
+    final tablet = LinkBridgedPhone(
+      backend,
+      'p2',
+      hostFeatures: const [LinkHostFeatures.connectDevices],
+      tracks: [LinkLocalTrack(_song('first-2', 'First'))],
+    );
+    phones.add(tablet);
+    await flush(tester);
+    var done = false;
+    host().movePlayback('p2').then((_) => done = true).ignore();
+    await flush(tester);
+    expect(tablet.player.snapshot.playing, isTrue);
+    // Well within the 20 s a request may last.
+    await tester.pump(LinkDesktopHost.sourcePauseWait);
+    await flush(tester);
+    expect(done, isTrue);
+    expect(commandsTo('p1'), [LinkActions.pause]);
+
+    // Heard playing the song that moved: paused again. Later states do not.
+    rawPhonePlays('p1');
+    await flush(tester);
+    expect(commandsTo('p1'), [LinkActions.pause, LinkActions.pause]);
+    rawPhonePlays('p1');
+    await flush(tester);
+    expect(commandsTo('p1'), hasLength(2));
+    await tester.pump(LinkDesktopHost.commandTimeout);
+    await finish(tester);
+  });
+
+  testWidgets('taking another phone\'s music from its own row moves it in '
+      'two steps: this phone starts, the other owes its pause', (tester) async {
+    await boot(tester);
+    backend.connect(const [_pixel, _tablet]);
+    await flush(tester);
+    rawPhonePlays('p1');
+    final tablet = LinkBridgedPhone(
+      backend,
+      'p2',
+      hostFeatures: const [LinkHostFeatures.connectDevices],
+      tracks: [LinkLocalTrack(_song('first-2', 'First'))],
+    );
+    phones.add(tablet);
+    final list = devicesOf(tablet);
+    await flush(tester);
+    await tester.pump(LinkDesktopHost.stateDelay);
+    await flush(tester);
+    expect(list.read(linkConnectDevicesProvider).activeId, 'p1');
+
+    final taking = list
+        .read(linkConnectDevicesProvider.notifier)
+        .transferTo('p2');
+    await flush(tester);
+    // Another move meanwhile waits its turn.
+    expect(await moveRefusal(tester, 'server-1'), LinkDeviceErrors.busy);
+    await tester.pump(LinkDesktopHost.sourcePauseWait);
+    await flush(tester);
+    expect(await taking, 0);
+    expect(tablet.player.snapshot.playing, isTrue);
+    expect(commandsTo('p1'), [LinkActions.pause]);
+    rawPhonePlays('p1');
+    await flush(tester);
+    expect(commandsTo('p1'), [LinkActions.pause, LinkActions.pause]);
+    await tester.pump(LinkDesktopHost.commandTimeout);
+    await finish(tester);
+  });
+
+  testWidgets('music paused long ago does not move; a locked queue refuses '
+      'a move and the source plays on', (tester) async {
+    await boot(tester);
+    final (:pixel, :tablet) = await connect(tester);
+    tablet.queueLocked = true;
+    expect(await moveRefusal(tester, 'p2'), LinkDeviceErrors.locked);
+    expect(tablet.player.snapshot.playing, isFalse);
+    expect(pixel.player.snapshot.playing, isTrue);
+    tablet.queueLocked = false;
+
+    // Paused a minute ago: it moves, and the tablet plays.
+    await pixel.player.pause();
+    await flush(tester);
+    await tester.pump(const Duration(minutes: 1));
+    expect(await moveRefusal(tester, 'p2'), isNull);
+    expect(tablet.player.snapshot.playing, isTrue);
+    expect(pixel.player.snapshot.playing, isFalse);
+
+    // Paused longer ago than that: nothing moves.
+    await tablet.player.pause();
+    await flush(tester);
+    await tester.pump(
+      LinkDesktopHost.moveSourceRecent + const Duration(seconds: 1),
+    );
+    expect(await moveRefusal(tester, 'p1'), LinkDeviceErrors.nothing);
+    expect(pixel.player.snapshot.playing, isFalse);
+    await finish(tester);
+  });
+
+  testWidgets('a waiting command goes again on a new connection only, with '
+      'the same id', (tester) async {
+    await boot(tester);
+    backend.connect(const [_pixel, _tablet]);
+    await flush(tester);
+    rawPhonePlays('p1');
+    rawAnnounce('p2');
+    await flush(tester);
+    final moving = moveRefusalAfter('p2');
+    await flush(tester);
+    expect(commandsTo('p2'), [LinkActions.playQueue]);
+
+    // The same connection says it again: nothing is sent twice.
+    rawAnnounce('p2');
+    await flush(tester);
+    expect(commandsTo('p2'), hasLength(1));
+
+    backend.connect(const [
+      _pixel,
+      LinkClientInfo(
+        deviceId: 'p2',
+        name: 'Tablet',
+        platform: 'android',
+        connectedMs: 9,
+      ),
+    ]);
+    await flush(tester);
+    rawAnnounce('p2');
+    await flush(tester);
+    final sent = [
+      for (final entry in backend.sent)
+        if (entry.deviceId == 'p2' &&
+            entry.message['type'] == LinkMessageTypes.command)
+          entry.message[LinkQueueControl.commandId],
+    ];
+    expect(sent, hasLength(2));
+    expect(sent.toSet(), hasLength(1));
+    await tester.pump(LinkDesktopHost.commandTimeout);
+    await flush(tester);
+    expect(await moving, LinkDeviceErrors.noAnswer);
+    await finish(tester);
+  });
+
+  testWidgets('songs relayed to another phone go 200 at most, around the '
+      'chosen one', (tester) async {
+    await boot(tester);
+    final (:pixel, tablet: _) = await connect(tester, pixelPlays: false);
+    final queue = [
+      for (var i = 0; i < 250; i++)
+        TrackRef(title: 'Song $i', artist: 'Band').toJson(),
+    ];
+    for (final (op, index) in [
+      (LinkOps.handoffPlay, 230),
+      (LinkOps.queueAdd, null),
+    ]) {
+      pixel.client.post(op, {
+        'queue': queue,
+        'index': ?index,
+        'target': 'p2',
+      }).ignore();
+      await flush(tester);
+      final sent = backend.sent
+          .lastWhere(
+            (entry) =>
+                entry.deviceId == 'p2' &&
+                entry.message['type'] == LinkMessageTypes.command,
+          )
+          .message;
+      final args = sent['args'] as Map<String, dynamic>;
+      final songs = (args['queue'] as List).cast<Map<String, dynamic>>();
+      expect(songs, hasLength(LinkDesktopHost.phoneQueueChunk), reason: op);
+      expect(args[LinkQueueControl.relayed], isTrue, reason: op);
+      if (index != null) {
+        expect(songs[args['index'] as int]['title'], 'Song $index');
+      }
+    }
+    await tester.pump(LinkDesktopHost.commandTimeout);
+    await finish(tester);
+  });
+
+  testWidgets('a phone that cannot take a queue cannot move music to '
+      'itself', (tester) async {
+    await boot(tester);
+    final (pixel: _, tablet: _) = await connect(tester);
+    final old = LinkHostBridgeClient(
+      backend,
+      'p3',
+      features: const [LinkHostFeatures.connectDevices],
+    );
+    backend.connect(const [
+      _pixel,
+      _tablet,
+      LinkClientInfo(deviceId: 'p3', name: 'Old Phone', platform: 'android'),
+    ]);
+    await flush(tester);
+    backend.message('p3', {
+      'type': LinkQueueControl.clientFeatures,
+      'features': const <String>[],
+      LinkQueueControl.allows: [
+        for (final permission in LinkPermission.values) permission.wire,
+      ],
+    });
+    await flush(tester);
+    Object? error;
+    old
+        .post(LinkOps.transfer, {'target': 'p3'})
+        .then(
+          (_) {},
+          onError: (Object failure) {
+            error = failure;
+          },
+        )
+        .ignore();
+    await flush(tester);
+    expect((error! as LinkException).code, LinkDeviceErrors.cannotPlay);
+    await old.close();
+    await finish(tester);
+  });
+
+  testWidgets('a phone that lets this host but not other phones reach it '
+      'takes moves from this computer only', (tester) async {
+    await boot(tester);
+    final (:pixel, :tablet) = await connect(
+      tester,
+      tabletAllows: (_, permission) => permission != LinkPermission.relay,
+    );
+    final list = devicesOf(pixel);
+    await flush(tester);
+    expect(
+      (await transfer(tester, list, 'p2'))! as LinkException,
+      isA<LinkException>().having(
+        (e) => e.code,
+        'code',
+        LinkDeviceErrors.refused,
+      ),
+    );
+    expect(tablet.player.calls, isEmpty);
+    expect(await moveRefusal(tester, 'p2'), isNull);
+    expect(tablet.player.snapshot.playing, isTrue);
+    await tester.pump(LinkDesktopHost.sourcePauseWait);
+    await finish(tester);
+  });
+
+  testWidgets('the computer\'s handoff to its chosen phone and a move wait '
+      'for each other', (tester) async {
+    await boot(tester);
+    final (pixel: _, :tablet) = await connect(tester, pixelPlays: false);
+    player.emit(
+      LinkPlayerSnapshot(
+        queue: [playerItem('a')],
+        index: 0,
+        playing: true,
+        updatedMs: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+    await flush(tester);
+    tablet.player.holdPlayQueue = Completer<void>();
+    final moving = moveRefusalAfter('p2');
+    await flush(tester);
+    expect(await host().choosePhone('p1'), isFalse);
+    tablet.player.holdPlayQueue!.complete();
+    await flush(tester);
+    expect(await moving, isNull);
     await finish(tester);
   });
 
   testWidgets('nothing to move, and any move during Play together, are '
       'refused in plain words', (tester) async {
     await boot(tester);
-    final (pixel: _, tablet: _) = await connect(tester, pixelPlays: false);
+    final (pixel: _, :tablet) = await connect(tester, pixelPlays: false);
 
     expect(await moveRefusal(tester, 'p2'), LinkDeviceErrors.nothing);
 
@@ -426,6 +815,19 @@ void main() {
     await flush(tester);
     expect(hostState().togetherPhone, 'p1');
     expect(await moveRefusal(tester, 'p2'), LinkDeviceErrors.cannotPlay);
+    // Taking what the Pixel plays is a move too.
+    Object? taken;
+    tablet.client
+        .get(LinkOps.handoffCurrent, {'target': 'p1'})
+        .then(
+          (_) {},
+          onError: (Object failure) {
+            taken = failure;
+          },
+        )
+        .ignore();
+    await flush(tester);
+    expect((taken! as LinkException).code, LinkDeviceErrors.cannotPlay);
     await finish(tester);
   });
 }

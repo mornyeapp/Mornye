@@ -240,16 +240,25 @@ class LinkDevicesSheet extends ConsumerWidget {
                       : () => choose(playOnDesktop),
                 ),
               ],
-              linkPlayTogetherItem(
-                context,
-                together: together,
-                name: name,
-                check: check,
-                onTap: connected && (phoneHasTrack || desktopHasTrack)
-                    ? () => unawaited(linkStartPlayTogether(context, ref))
-                    : null,
-                // Offline, the device row above already says why.
-                reason: connected ? l10n.linkPlayTogetherNothingPlaying : null,
+              // While a move waits, Play together waits too.
+              SettingsDimmed(
+                enabled: !connectDevices.transferring,
+                child: linkPlayTogetherItem(
+                  context,
+                  together: together,
+                  name: name,
+                  check: check,
+                  onTap:
+                      connected &&
+                          !connectDevices.transferring &&
+                          (phoneHasTrack || desktopHasTrack)
+                      ? () => unawaited(linkStartPlayTogether(context, ref))
+                      : null,
+                  // Offline or moving, the device rows above say why.
+                  reason: connected && !connectDevices.transferring
+                      ? l10n.linkPlayTogetherNothingPlaying
+                      : null,
+                ),
               ),
             ],
           ),
@@ -394,7 +403,16 @@ Future<void> _chooseConnectDevice(
   }
   String? message;
   try {
-    if (device.self) {
+    if (device.self &&
+        active != null &&
+        active.kind == 'phone' &&
+        !active.self &&
+        active.id != routed) {
+      // Another phone plays: the host moves it here in its two steps.
+      final skipped = await devices.transferTo(device.id);
+      playback.set(false);
+      if (skipped > 0) message = l10n.linkDeviceMoveSkipped(skipped, name);
+    } else if (device.self) {
       // Take over the device that plays, which need not be the host's
       // default routing target.
       final from = active == null || active.self ? null : active.id;
@@ -415,7 +433,12 @@ Future<void> _chooseConnectDevice(
     }
   } on Object catch (error) {
     message =
-        linkDeviceMoveErrorText(l10n, error, name) ??
+        linkDeviceMoveErrorText(
+          l10n,
+          error,
+          name,
+          source: active == null ? null : _connectDeviceName(l10n, active),
+        ) ??
         l10n.linkDeviceMoveFailed(name);
   }
   close();

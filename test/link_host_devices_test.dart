@@ -199,39 +199,57 @@ void main() {
         .listen(pushes.add);
     addTearDown(subscription.cancel);
 
+    // The tablet granted nothing: the pixel hears nothing of its playing.
     tabletPlays();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(pushes, hasLength(1));
+    for (final push in pushes) {
+      expect(push.containsKey('activeId'), isFalse);
+      expect(row(push, 'p2').containsKey('state'), isFalse);
+    }
+    expect(devicesSentTo('p2'), isEmpty);
+
+    // It answers commands but lets nobody reach its player, then lets this
+    // host only: still nothing for the pixel.
+    for (final allows in [
+      null,
+      [LinkPermission.player.wire],
+    ]) {
+      backend.message('p2', {
+        'type': LinkQueueControl.clientFeatures,
+        'features': [LinkQueueControl.phoneFeature],
+        LinkQueueControl.allows: ?allows,
+      });
+      await tester.pump(const Duration(milliseconds: 300));
+      expect(row(pushes.last, 'p2'), containsPair('canPlay', false));
+      expect(
+        row(pushes.last, 'p2'),
+        containsPair('why', LinkDeviceWhy.notAllowed),
+      );
+      expect(row(pushes.last, 'p2').containsKey('state'), isFalse);
+      expect(pushes.last.containsKey('activeId'), isFalse);
+    }
+
+    // Once it lets other phones reach it, they see that it plays, not what.
+    backend.message('p2', {
+      'type': LinkQueueControl.clientFeatures,
+      'features': [LinkQueueControl.phoneFeature],
+      LinkQueueControl.allows: [
+        LinkPermission.player.wire,
+        LinkPermission.relay.wire,
+      ],
+    });
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(row(pushes.last, 'p2'), containsPair('canPlay', true));
     expect(pushes.last['activeId'], 'p2');
     final tablet = row(pushes.last, 'p2');
     expect((tablet['state'] as Map)['playing'], isTrue);
     expect((tablet['state'] as Map).containsKey('track'), isFalse);
-    expect(devicesSentTo('p2'), isEmpty);
 
     // Its position moving on tells nothing new.
+    final told = pushes.length;
     tabletPlays();
     await tester.pump(const Duration(milliseconds: 300));
-    expect(pushes, hasLength(1));
-
-    // The tablet answers commands but has not let this host control its
-    // player; once it does, it can take playback.
-    backend.message('p2', {
-      'type': LinkQueueControl.clientFeatures,
-      'features': [LinkQueueControl.phoneFeature],
-    });
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(row(pushes.last, 'p2'), containsPair('canPlay', false));
-    expect(
-      row(pushes.last, 'p2'),
-      containsPair('why', LinkDeviceWhy.notAllowed),
-    );
-    backend.message('p2', {
-      'type': LinkQueueControl.clientFeatures,
-      'features': [LinkQueueControl.phoneFeature],
-      LinkQueueControl.allows: [LinkPermission.player.wire],
-    });
-    await tester.pump(const Duration(milliseconds: 300));
-    expect(row(pushes.last, 'p2'), containsPair('canPlay', true));
+    expect(pushes, hasLength(told));
 
     // Paused, it still holds the song: it stays the active device.
     tabletPlays(playing: false);
@@ -272,6 +290,59 @@ void main() {
     tabletPlays();
     await tester.pump(const Duration(milliseconds: 300));
     expect(pushes, hasLength(before));
+    await finish(tester);
+  });
+
+  testWidgets('a phone before 5.5.6 reads the list but never says what it '
+      'allows: it sees itself and this host and reaches no other phone', (
+    tester,
+  ) async {
+    await boot(tester);
+    final pixel = await connect(tester);
+    tabletPlays();
+    await flush(tester);
+    final old = LinkHostBridgeClient(
+      backend,
+      'p2',
+      features: const [LinkHostFeatures.connectDevices],
+    );
+    final list =
+        await ask(tester, old.get(LinkOps.devices)) as Map<String, dynamic>;
+    expect(
+      [
+        for (final device
+            in (list['devices'] as List).cast<Map<String, dynamic>>())
+          device['id'],
+      ],
+      ['p2', 'server-1'],
+    );
+    expect(list.containsKey('activeId'), isTrue);
+    expect(list['activeId'], 'p2');
+    for (final (op, args) in [
+      (LinkOps.command, const LinkCommand(LinkActions.pause).toJson()),
+      (LinkOps.handoffCurrent, const <String, Object>{}),
+      (LinkOps.transfer, const <String, Object>{}),
+    ]) {
+      Object? error;
+      await ask(
+        tester,
+        old
+            .post(op, {...args, 'target': 'p1'})
+            .then(
+              (_) {},
+              onError: (Object failure) {
+                error = failure;
+              },
+            ),
+      );
+      expect(
+        (error! as LinkException).code,
+        LinkDeviceErrors.unsupported,
+        reason: op,
+      );
+    }
+    expect(pixel.player.calls, isNot(contains('pause')));
+    await old.close();
     await finish(tester);
   });
 

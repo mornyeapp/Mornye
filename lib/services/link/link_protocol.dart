@@ -624,6 +624,11 @@ abstract final class LinkQueueControl {
   /// still its queue, else refuses it [stale].
   static const partOf = 'partOf';
 
+  /// `play_queue` and [enqueue] field: another device sent it through the
+  /// host (section 20). A locked queue refuses it [locked]; an empty queue
+  /// takes the songs without starting them.
+  static const relayed = 'relayed';
+
   /// The `command` field naming it for its result and for retries.
   static const commandId = 'commandId';
 
@@ -639,6 +644,9 @@ abstract final class LinkQueueControl {
   static const invalid = 'invalid';
   static const unknown = 'unknown';
   static const failed = 'failed';
+
+  /// The person locked this phone's queue: nothing [relayed] replaces it.
+  static const locked = 'locked';
 
   /// No answer arrived in time, or the phone is not connected; from a
   /// phone, the command did not finish in time and changed nothing.
@@ -1116,7 +1124,7 @@ abstract final class LinkHostFeatures {
 /// `not_found`, which phones read as an older host.
 abstract final class LinkDeviceErrors {
   /// The device named is not connected.
-  static const away = 'unavailable';
+  static const away = 'device_away';
 
   /// The request cannot go to another device.
   static const unsupported = 'invalid';
@@ -1130,6 +1138,12 @@ abstract final class LinkDeviceErrors {
 
   /// The device does not let this host control its player.
   static const refused = 'device_refused';
+
+  /// The device that plays does not let its music move from here.
+  static const sourceRefused = 'device_source_refused';
+
+  /// The device's queue is locked, so a move does not replace it.
+  static const locked = 'device_locked';
 
   /// None of the songs plays on the device; nothing moved.
   static const noneFound = 'device_none_found';

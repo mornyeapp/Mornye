@@ -152,10 +152,14 @@ class LinkBridgedPhone {
         handoff: handoff,
         openUrl: (_) {},
         allows: allows,
+        queueLocked: () => queueLocked,
         debounce: Duration.zero,
       )..start();
     }
   }
+
+  /// The person locked this phone's queue.
+  bool queueLocked = false;
 
   final LinkHostBridgeClient client;
   final FakePhonePlayer player;

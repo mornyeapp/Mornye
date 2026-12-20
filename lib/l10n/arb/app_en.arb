@@ -10739,7 +10739,7 @@
   "@linkDeviceWhyNotAllowed": {
     "description": "Mornye Link Devices list: under a dimmed phone whose owner turned off control of its player"
   },
-  "linkDeviceWhyOffHere": "Turned off on {name}",
+  "linkDeviceWhyOffHere": "{name} doesn't let it play",
   "@linkDeviceWhyOffHere": {
     "description": "Mornye Link Devices list on a phone: under a dimmed device that the connected computer does not let play; name is that computer",
     "placeholders": {
@@ -10765,9 +10765,45 @@
       }
     }
   },
-  "linkDeviceMoveRefused": "{name} doesn't allow this.",
+  "linkDeviceMoveRefused": "{name} doesn't allow this. It can be allowed in Mornye Link on {name}.",
   "@linkDeviceMoveRefused": {
-    "description": "Mornye Link: message when a device does not let playback move to or from it",
+    "description": "Mornye Link: message when the device playback was moving to does not let it",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDeviceMoveSourceRefused": "{name} doesn't let its music move. It can be allowed in Mornye Link on {name}.",
+  "@linkDeviceMoveSourceRefused": {
+    "description": "Mornye Link: message when the device that plays does not let its music move; name is that device",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDeviceMoveLocked": "{name} has its queue locked, so nothing moved.",
+  "@linkDeviceMoveLocked": {
+    "description": "Mornye Link: message when playback was moving to a device whose queue is locked",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDeviceMoveAway": "{name} isn't connected right now.",
+  "@linkDeviceMoveAway": {
+    "description": "Mornye Link: message when the device playback was moving to has disconnected",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDeviceMovesHere": "Moves what {name} plays here",
+  "@linkDeviceMovesHere": {
+    "description": "Mornye Link Devices list on a computer: under a quiet phone, what clicking it does while another phone plays; name is the phone that plays",
     "placeholders": {
       "name": {
         "type": "String"
@@ -14703,14 +14739,22 @@
       }
     }
   },
-  "linkComputerPermissionPlayerMoveSubtitle": "Play, pause, skip and change the queue here from {name}, and move what plays between this phone and your other devices, queue included",
-  "@linkComputerPermissionPlayerMoveSubtitle": {
-    "description": "Mornye Link on a phone: what the player permission allows when the computer also moves playback between devices; name is the computer",
+  "linkComputerPermissionRelayTitle": "Let other phones move the music",
+  "@linkComputerPermissionRelayTitle": {
+    "description": "Mornye Link on a phone: switch title, whether other phones connected to the same computer may control, take or move this phone's music"
+  },
+  "linkComputerPermissionRelaySubtitle": "Phones connected to {name} may control this phone's player, take what it plays and move music to it",
+  "@linkComputerPermissionRelaySubtitle": {
+    "description": "Mornye Link on a phone: what the other phones switch allows; name is the computer or shared phone they connect to",
     "placeholders": {
       "name": {
         "type": "String"
       }
     }
+  },
+  "linkPermissionRelaySubtitle": "Other connected phones may control this phone's player, take what it plays and move music to it",
+  "@linkPermissionRelaySubtitle": {
+    "description": "Mornye Link: what the other phones permission allows, where no device name is shown"
   },
   "linkComputerPermissionCatalogTitle": "Show this phone's songs",
   "@linkComputerPermissionCatalogTitle": {

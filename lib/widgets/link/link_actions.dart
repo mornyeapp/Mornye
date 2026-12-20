@@ -72,12 +72,19 @@ void _failed(
 String? linkDeviceMoveErrorText(
   AppLocalizations l10n,
   Object error,
-  String name,
-) {
+  String name, {
+  String? source,
+}) {
   if (error is! LinkException) return null;
   return switch (error.code) {
     LinkDeviceErrors.noAnswer => l10n.linkDeviceMoveNoAnswer(name),
     LinkDeviceErrors.refused => l10n.linkDeviceMoveRefused(name),
+    // [source] is the device that plays; the host's words name it too.
+    LinkDeviceErrors.sourceRefused => l10n.linkDeviceMoveSourceRefused(
+      source ?? name,
+    ),
+    LinkDeviceErrors.locked => l10n.linkDeviceMoveLocked(name),
+    LinkDeviceErrors.away => l10n.linkDeviceMoveAway(name),
     LinkDeviceErrors.noneFound => l10n.linkHandoffNotFound(name),
     LinkDeviceErrors.busy => l10n.linkDeviceMoveBusy,
     LinkDeviceErrors.nothing => l10n.linkDeviceMoveNothing,

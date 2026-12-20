@@ -17,8 +17,24 @@ List<LinkPermission> linkComputerRequires(LinkPermission permission) =>
     switch (permission) {
       LinkPermission.stream ||
       LinkPermission.files => const [LinkPermission.catalog],
+      LinkPermission.relay => const [LinkPermission.player],
       _ => const [],
     };
+
+/// Whether other phones may reach this phone's music through a computer,
+/// and through a phone shared with others, until the owner chooses.
+/// Director's choice, owner to confirm.
+const linkRelayDefaultOnComputer = true;
+const linkRelayDefaultOnPhone = false;
+
+/// What a host may do on this phone until the owner chooses: everything,
+/// with [LinkPermission.relay] by the host's kind.
+Set<LinkPermission> linkComputerDefaults({required bool phoneHost}) => {
+  for (final permission in LinkPermission.values)
+    if (permission != LinkPermission.relay ||
+        (phoneHost ? linkRelayDefaultOnPhone : linkRelayDefaultOnComputer))
+      permission,
+};
 
 /// [chosen] without the permissions whose requirements are off.
 Set<LinkPermission> linkComputerEffective(Set<LinkPermission> chosen) => {
@@ -60,12 +76,13 @@ class LinkComputerPermissions {
       (allUnreadable || unreadable.contains(serverId));
 
   /// The owner's choices for [serverId], also those waiting for a
-  /// requirement.
-  Set<LinkPermission> chosenFor(String serverId) => switch (stored[serverId]) {
-    final names? => linkChosenPermissionsFromJson(names)!,
-    null when unreadableFor(serverId) => const {},
-    null => LinkPermission.all,
-  };
+  /// requirement. [phoneHost]: it is a phone shared with others.
+  Set<LinkPermission> chosenFor(String serverId, {bool phoneHost = false}) =>
+      switch (stored[serverId]) {
+        final names? => linkChosenPermissionsFromJson(names)!,
+        null when unreadableFor(serverId) => const {},
+        null => linkComputerDefaults(phoneHost: phoneHost),
+      };
 
   LinkComputerPermissions _withChoice(String serverId, List<String> names) =>
       LinkComputerPermissions(
@@ -76,16 +93,22 @@ class LinkComputerPermissions {
       );
 
   /// What [serverId] may do now.
-  Set<LinkPermission> grantedTo(String serverId) =>
-      loaded ? linkComputerEffective(chosenFor(serverId)) : const {};
+  Set<LinkPermission> grantedTo(String serverId, {bool phoneHost = false}) =>
+      loaded
+      ? linkComputerEffective(chosenFor(serverId, phoneHost: phoneHost))
+      : const {};
 
-  bool allows(String serverId, LinkPermission permission) =>
-      grantedTo(serverId).contains(permission);
+  bool allows(
+    String serverId,
+    LinkPermission permission, {
+    bool phoneHost = false,
+  }) => grantedTo(serverId, phoneHost: phoneHost).contains(permission);
 
-  /// Whether [serverId] may do less than everything.
-  bool limited(String serverId) =>
-      linkComputerEffective(chosenFor(serverId)).length <
-      LinkPermission.all.length;
+  /// Whether [serverId] may do less than it may before the owner chooses.
+  bool limited(String serverId, {bool phoneHost = false}) =>
+      !linkComputerEffective(
+        chosenFor(serverId, phoneHost: phoneHost),
+      ).containsAll(linkComputerDefaults(phoneHost: phoneHost));
 }
 
 /// Keeps [LinkComputerPermissions] in shared preferences. Tests pass
@@ -192,27 +215,33 @@ class LinkComputerPermissionsNotifier
   Future<void> set(String serverId, Set<LinkPermission> chosen) =>
       _change(serverId, (_) => chosen);
 
-  /// Turns [permission] on or off for [serverId], from its newest choices.
+  /// Turns [permission] on or off for [serverId], from its newest choices;
+  /// [phoneHost] as in [LinkComputerPermissions.chosenFor].
   Future<void> setOne(
     String serverId,
     LinkPermission permission, {
     required bool allowed,
+    bool phoneHost = false,
   }) => _change(
     serverId,
     (chosen) => linkWithPermission(chosen, permission, allowed: allowed),
+    phoneHost: phoneHost,
   );
 
   /// Saves changes one after another, each from the choices before it.
   Future<void> _change(
     String serverId,
-    Set<LinkPermission> Function(Set<LinkPermission> chosen) next,
-  ) {
+    Set<LinkPermission> Function(Set<LinkPermission> chosen) next, {
+    bool phoneHost = false,
+  }) {
     final change = _saving.then((_) async {
       await ensureLoaded();
       if (!ref.mounted) return;
       final before = state;
       final names = [
-        ...linkPermissionsToJson(next(before.chosenFor(serverId))),
+        ...linkPermissionsToJson(
+          next(before.chosenFor(serverId, phoneHost: phoneHost)),
+        ),
         // Names of a newer version stay for when it runs again.
         for (final name in before.stored[serverId] ?? const <String>[])
           if (LinkPermission.fromWire(name) == null) name,
