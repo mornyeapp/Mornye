@@ -631,6 +631,58 @@ void main() {
     });
   }
 
+  testWidgets('the Material phone footer fits a narrow window', (tester) async {
+    // A 360 dp phone at the largest Interface size lays out in 277 dp.
+    await pumpNowPlaying(
+      tester,
+      theme: AppTheme.dark(),
+      size: const Size(277, 600),
+    );
+    mediaItems.add(item('first'));
+    await settlePlayer(tester);
+    expect(tester.takeException(), isNull);
+    final lyrics = tester.getRect(
+      find.byKey(const ValueKey('material-lyrics-toggle')),
+    );
+    final output = tester.getRect(find.byType(AudioOutputButton));
+    expect(lyrics.width, greaterThanOrEqualTo(48));
+    expect(lyrics.left, greaterThanOrEqualTo(0));
+    expect(output.right, lessThanOrEqualTo(277));
+    final modes = tester.getRect(find.byType(PlayerPlaybackModeToolbar));
+    expect(modes.left - lyrics.right, greaterThanOrEqualTo(8));
+    expect(output.left - modes.right, greaterThanOrEqualTo(8));
+  });
+
+  // A 393 and a 360 dp phone at the largest Interface size, then a split
+  // screen half too short for the row.
+  for (final (size, kept) in [
+    (const Size(302, 655), true),
+    (const Size(277, 600), true),
+    (const Size(277, 500), false),
+  ]) {
+    testWidgets('a Material phone at $size keeps the volume row: $kept', (
+      tester,
+    ) async {
+      await pumpNowPlaying(tester, theme: AppTheme.dark(), size: size);
+      mediaItems.add(item('first'));
+      await settlePlayer(tester);
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byType(PlayerVolumeControl),
+        kept ? findsOneWidget : findsNothing,
+      );
+      final lowest = tester.getRect(
+        kept
+            ? find.byType(PlayerVolumeControl)
+            : find.byType(PlayerPlaybackControls),
+      );
+      expect(
+        lowest.bottom,
+        lessThanOrEqualTo(tester.getRect(find.byType(AudioOutputButton)).top),
+      );
+    });
+  }
+
   testWidgets('a Material phone without a paired computer keeps no Playing on '
       'row', (tester) async {
     await pumpNowPlaying(
