@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -109,9 +111,19 @@ List<Widget> desktopDetailHeaderSlivers(
   final trailing = [...?appBarActions, ?more];
 
   Widget details(BuildContext context, BoxConstraints constraints) {
+    final fromWidth = desktopDetailArtworkSize(
+      constraints.maxWidth,
+      mornye: mornye,
+    );
+    // A short Material window keeps rows in view under a smaller cover.
     final side =
         compact ??
-        desktopDetailArtworkSize(constraints.maxWidth, mornye: mornye);
+        (mornye
+            ? fromWidth
+            : math.min(
+                fromWidth,
+                math.max(120.0, MediaQuery.sizeOf(context).height * 0.4),
+              ));
     final gap = compact != null ? 20.0 : (mornye ? 32.0 : 28.0);
     final textWidth = (constraints.maxWidth - side - gap).clamp(
       0.0,
