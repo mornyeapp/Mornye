@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' as math show exp;
 import 'dart:math' show Random;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:mornye/widgets/open_audio_button.dart';
@@ -429,6 +430,17 @@ class _QueueTabState extends ConsumerState<QueueTab> {
 
   void _handleLibraryGridPinchEnd() {
     _libraryGridPinchStartExtent = null;
+  }
+
+  /// Ctrl or Cmd with the mouse wheel resizes the grid within the pinch's
+  /// range: wheel up for larger covers.
+  void _handleLibraryGridWheel(double dy) {
+    final nextExtent = (_libraryGridExtent.value * math.exp(-dy / 600)).clamp(
+      _libraryGridMinExtent,
+      _libraryGridMaxExtent,
+    );
+    if (nextExtent == _libraryGridExtent.value) return;
+    _libraryGridExtent.value = nextExtent;
   }
 
   @override

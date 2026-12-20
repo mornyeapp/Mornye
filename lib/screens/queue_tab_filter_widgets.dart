@@ -33,6 +33,11 @@ Widget _libraryPageScroller({
 );
 
 extension _QueueTabFilterWidgets on _QueueTabState {
+  /// Ctrl or Cmd with the mouse wheel sizes a cover grid on a Material
+  /// computer, as a pinch does.
+  ValueChanged<double>? _libraryGridWheel(BuildContext context) =>
+      isDesktopPlatform && !context.isMornye ? _handleLibraryGridWheel : null;
+
   /// [leading] (a wide page's view pills) and the count, if given, at the
   /// start, action buttons at the end, always on one line; on narrow widths
   /// the buttons scale down instead of truncating the count.
@@ -800,6 +805,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             sliver: AnimatedLibrarySliverGrid(
               maxCrossAxisExtent: _QueueTabState._libraryGridDefaultExtent,
               extentListenable: _libraryGridExtent,
+              onWheelZoom: _libraryGridWheel(context),
               extentScale: 1.45,
               minExtent: 150,
               maxExtent: 300,
@@ -893,6 +899,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             sliver: AnimatedLibrarySliverGrid(
               maxCrossAxisExtent: _QueueTabState._libraryGridDefaultExtent,
               extentListenable: _libraryGridExtent,
+              onWheelZoom: _libraryGridWheel(context),
               extentScale: 1.45,
               minExtent: 150,
               maxExtent: 300,
@@ -945,6 +952,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 sliver: AnimatedLibrarySliverGrid(
                   maxCrossAxisExtent: _QueueTabState._libraryGridDefaultExtent,
                   extentListenable: _libraryGridExtent,
+                  onWheelZoom: _libraryGridWheel(context),
                   mainAxisSpacing: 8,
                   crossAxisSpacing: 8,
                   childAspectRatio: 0.66,
