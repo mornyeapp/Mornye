@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:flutter/foundation.dart'
     show ValueListenable, listEquals, setEquals;
-import 'package:flutter/gestures.dart' show DragStartBehavior, HitTestResult;
+import 'package:flutter/gestures.dart' show DragStartBehavior;
 import 'package:flutter/rendering.dart'
     show
         OverflowBoxFit,
@@ -22,6 +22,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/desktop/clear_of_bars.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
@@ -316,28 +317,87 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     if (keyboardRows) _cursorId = id;
   }
 
-  /// Moves the selection [step] rows from the last row reached, or grows it
-  /// there with [extend], and scrolls the row into view.
-  bool _moveCursor(int step, {required bool extend}) {
+  /// Moves the selection a row up or down from the last row reached, or to
+  /// the first or last row, or grows it there with [extend], and scrolls the
+  /// row into view. With nothing selected, Up and Down select the row to
+  /// start from. Keys pressed on a control outside the rows, [from], are not
+  /// the table's.
+  bool _moveCursor(
+    DesktopArrow arrow, {
+    required bool extend,
+    BuildContext? from,
+  }) {
     final ids = _orderedIds;
     if (!mounted || ids.isEmpty || !_keyboardRows) return false;
-    var from = _cursorId == null ? -1 : ids.indexOf(_cursorId!);
-    if (from < 0) from = ids.indexWhere(widget.selectedIds.contains);
-    final to = from < 0
-        ? (step > 0 ? 0 : ids.length - 1)
-        : (from + step).clamp(0, ids.length - 1);
-    if (extend && from >= 0 && widget.selectedIds.isEmpty) {
-      widget.onSelect(ids[from], DesktopClick.replace, ids);
+    final fromRow = from?.findAncestorWidgetOfExactType<_RowAnchor>();
+    if (from != null && !identical(fromRow?.rows, _rowContexts)) return false;
+    final step = switch (arrow) {
+      DesktopArrow.up => -1,
+      DesktopArrow.down => 1,
+      DesktopArrow.home => -ids.length,
+      DesktopArrow.end => ids.length,
+      DesktopArrow.left || DesktopArrow.right => 0,
+    };
+    if (step == 0) return false;
+    var at = _cursorId == null ? -1 : ids.indexOf(_cursorId!);
+    if (at < 0) at = ids.indexWhere(widget.selectedIds.contains);
+    if (step.abs() == 1 &&
+        (widget.selectedIds.isEmpty || !ids.any(widget.selectedIds.contains))) {
+      final start = _startRow(ids, focused: fromRow?.id);
+      if (start == null) return false;
+      widget.onSelect(start, DesktopClick.replace, ids);
+      _cursorId = start;
+      _reveal(start);
+      return true;
+    }
+    final to = at < 0
+        ? (step > 0 ? ids.length - 1 : 0)
+        : (at + step).clamp(0, ids.length - 1);
+    if (extend && at >= 0 && widget.selectedIds.isEmpty) {
+      widget.onSelect(ids[at], DesktopClick.replace, ids);
     }
     final id = ids[to];
     widget.onSelect(
       id,
-      extend && from >= 0 ? DesktopClick.extend : DesktopClick.replace,
+      extend && at >= 0 ? DesktopClick.extend : DesktopClick.replace,
       ids,
     );
     _cursorId = id;
+    // Home goes back to the page's very top, as a wheel does.
+    if (to == 0 && arrow == DesktopArrow.home) scrollListsToStart(context);
     _reveal(id);
     return true;
+  }
+
+  /// Where Up and Down start with nothing selected: the [focused] row, else
+  /// the row clicked or reached last, the playing row, or the first row,
+  /// each only where it shows.
+  String? _startRow(List<String> ids, {String? focused}) {
+    if (focused != null && ids.contains(focused)) return focused;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final rows = {for (final row in widget.rows) row.id: row};
+    String? cursor;
+    String? playing;
+    String? first;
+    var firstTop = double.infinity;
+    for (final MapEntry(key: id, value: built) in _rowContexts.entries) {
+      final box = built.mounted ? built.findRenderObject() : null;
+      if (box is! RenderBox || !box.attached || !box.hasSize) continue;
+      if (!ids.contains(id)) continue;
+      final center = box.localToGlobal(box.size.center(Offset.zero));
+      if (!clickReaches(built, box, center)) continue;
+      if (id == _cursorId) cursor = id;
+      final playback = rows[id]?.playback;
+      if (playback != null && container.read(playback).isCurrent) {
+        playing = id;
+      }
+      final top = box.localToGlobal(Offset.zero).dy;
+      if (top < firstTop) {
+        firstTop = top;
+        first = id;
+      }
+    }
+    return cursor ?? playing ?? first;
   }
 
   // The row to scroll into view after this frame.
@@ -347,13 +407,13 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
     final pending = _revealId != null;
     _revealId = id;
     if (!pending) {
-      WidgetsBinding.instance.addPostFrameCallback((_) => _revealNow(null));
+      WidgetsBinding.instance.addPostFrameCallback((_) => _revealNow(0));
     }
   }
 
   // Measured by hand: the viewport's reveal offsets miss the table's pinned
   // header inside its group, so a row would stay under it or past the end.
-  void _revealNow(String? jumpedFor) {
+  void _revealNow(int pass) {
     final id = _revealId;
     final ids = _orderedIds;
     final to = ids.indexOf(id ?? '');
@@ -371,90 +431,32 @@ class _SliverTrackTableState extends State<SliverTrackTable> {
         continue;
       }
       final viewport = RenderAbstractViewport.maybeOf(box);
-      final position = Scrollable.maybeOf(built)?.position;
-      if (viewport is! RenderViewportBase || position == null) break;
+      if (viewport is! RenderViewportBase) break;
       // The viewport's own child holding the row.
       RenderObject? sliver = box;
       while (sliver != null && sliver.parent != viewport) {
         sliver = sliver.parent;
       }
       if (sliver is! RenderSliver) break;
-      final origin = box.localToGlobal(Offset.zero, ancestor: viewport);
-      final (open, shut) = _openBand(
-        viewport,
-        x: origin.dx + box.size.width / 2,
-      );
       // Pinned bars before the table cover its start, then its own header.
-      final shownTop = math.max(
-        open,
-        sliver.constraints.overlap +
+      final shown = scrollClearOfBars(
+        built,
+        offset: (to - at) * box.size.height,
+        topRoom:
+            sliver.constraints.overlap +
             (widget.showHeader ? TrackTableLayout.headerHeightFor(context) : 0),
       );
-      final shownBottom = math.max(shut, shownTop + box.size.height);
-      final top = origin.dy + (to - at) * box.size.height;
-      final bottom = top + box.size.height;
-      final shift = bottom > shownBottom
-          ? bottom - shownBottom
-          : (top < shownTop ? top - shownTop : 0.0);
-      if (shift != 0) {
-        position.jumpTo(
-          (position.pixels + shift).clamp(
-            position.minScrollExtent,
-            position.maxScrollExtent,
-          ),
+      // Counted from another row, or held at the list's end until the room
+      // for a selection bar arrives: measure again next frame.
+      if ((builtId != id || !shown) && pass < 4) {
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _revealNow(pass + 1),
         );
+        return;
       }
-      if (builtId == id || id == jumpedFor) break;
-      // Counted from another row: measure again once the row is built.
-      WidgetsBinding.instance.addPostFrameCallback((_) => _revealNow(id));
-      return;
+      break;
     }
     _revealId = null;
-  }
-
-  /// The run of [viewport] around its middle that a click at [x] reaches:
-  /// what bars drawn over the list, such as a title or the selection bar,
-  /// leave of it.
-  (double, double) _openBand(RenderBox viewport, {required double x}) {
-    final view = View.of(context).viewId;
-    final height = viewport.size.height;
-    bool reaches(double y) {
-      final result = HitTestResult();
-      WidgetsBinding.instance.hitTestInView(
-        result,
-        viewport.localToGlobal(Offset(x, y)),
-        view,
-      );
-      return result.path.any((entry) => entry.target == viewport);
-    }
-
-    // Out from the middle in coarse steps, then to the pixel at each edge.
-    double edge(double from, double toward) {
-      const step = 16.0;
-      var inside = from;
-      var outside = toward;
-      for (var y = from; (y - toward).abs() >= step;) {
-        y += toward > from ? step : -step;
-        if (!reaches(y)) {
-          outside = y;
-          break;
-        }
-        inside = y;
-      }
-      while ((outside - inside).abs() > 1) {
-        final middle = (inside + outside) / 2;
-        if (reaches(middle)) {
-          inside = middle;
-        } else {
-          outside = middle;
-        }
-      }
-      return inside;
-    }
-
-    final middle = height / 2;
-    if (!reaches(middle)) return (0, height);
-    return (edge(middle, 0), edge(middle, height));
   }
 
   TrackTableSort? get _sort => widget.onSort == null ? _localSort : widget.sort;
