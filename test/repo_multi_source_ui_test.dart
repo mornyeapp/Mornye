@@ -463,6 +463,20 @@ void main() {
                 .bottom,
           ),
         );
+        // The row keeps the info card's edges, as the red card did.
+        final card = find.byType(ExtensionRepoCard).first;
+        final cardBox = tester
+            .widget<ExtensionRepoCard>(card)
+            .margin
+            .resolve(TextDirection.ltr)
+            .deflateRect(tester.getRect(card));
+        final row = tester.getRect(
+          find
+              .descendant(of: notice, matching: find.byType(DecoratedBox))
+              .first,
+        );
+        expect(row.left, cardBox.left);
+        expect(row.right, cardBox.right);
       }
       await open('1.0.0');
       expect(
