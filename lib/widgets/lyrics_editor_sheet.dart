@@ -33,7 +33,10 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart'
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
+import 'package:mornye/widgets/motion/selected_row_morph.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 final _log = AppLogger('LyricsEditor');
 
@@ -742,10 +745,42 @@ class _LyricsEditorSheetState extends ConsumerState<LyricsEditorSheet> {
                 ],
               )
             else
-              ExpressiveButtonGroup(
-                flexible: const {2},
-                spacing: 8,
-                children: tools,
+              LayoutBuilder(
+                builder: (context, constraints) {
+                  // Set time keeps its label: with too little room beside
+                  // the three round tools it takes a row of its own.
+                  final label = TextPainter(
+                    text: TextSpan(
+                      text: l10n.lyricsEditSetTime,
+                      style: theme.textTheme.labelLarge,
+                    ),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    maxLines: 1,
+                  )..layout();
+                  // The glyph, its gap and the button's padding.
+                  final need = label.width + 74;
+                  label.dispose();
+                  if (constraints.maxWidth - 3 * 48 - 3 * 8 >= need) {
+                    return ExpressiveButtonGroup(
+                      flexible: const {2},
+                      spacing: 8,
+                      children: tools,
+                    );
+                  }
+                  return Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      setTime,
+                      const SizedBox(height: 8),
+                      ExpressiveButtonGroup(
+                        spacing: 8,
+                        children: [tools[0], tools[1], tools[3]],
+                      ),
+                    ],
+                  );
+                },
               ),
             const SizedBox(height: 12),
             Row(
@@ -1006,7 +1041,9 @@ class _LyricsEditorRow extends StatelessWidget {
       );
     }
 
-    final timeChip = Tooltip(
+    // [onFill] is the row's ink; [play] runs from 0 to 1 as the line starts
+    // playing.
+    Widget timeChip(Color onFill, double play) => Tooltip(
       message: time == null
           ? l10n.lyricsEditNoTime
           : outOfOrder
@@ -1018,7 +1055,13 @@ class _LyricsEditorRow extends StatelessWidget {
         button: time != null,
         label: time == null ? l10n.lyricsEditNoTime : null,
         child: Material(
-          color: playing ? scheme.primaryContainer : Colors.transparent,
+          color: switch (play) {
+            0.0 => Colors.transparent,
+            1.0 => scheme.primaryContainer,
+            _ => scheme.primaryContainer.withValues(
+              alpha: scheme.primaryContainer.a * play,
+            ),
+          },
           shape: const StadiumBorder(),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
@@ -1039,11 +1082,20 @@ class _LyricsEditorRow extends StatelessWidget {
                         fontFeatures: const [FontFeature.tabularFigures()],
                         color: outOfOrder
                             ? scheme.error
-                            : playing
-                            ? scheme.onPrimaryContainer
-                            : time == null
-                            ? onFill.withValues(alpha: 0.6)
-                            : onFill,
+                            : switch (play) {
+                                1.0 => scheme.onPrimaryContainer,
+                                0.0 =>
+                                  time == null
+                                      ? onFill.withValues(alpha: 0.6)
+                                      : onFill,
+                                _ => Color.lerp(
+                                  time == null
+                                      ? onFill.withValues(alpha: 0.6)
+                                      : onFill,
+                                  scheme.onPrimaryContainer,
+                                  play,
+                                ),
+                              },
                       ),
                     ),
                   ),
@@ -1055,6 +1107,51 @@ class _LyricsEditorRow extends StatelessWidget {
       ),
     );
 
+    if (materialRefreshedLayout(context)) {
+      // The chosen line rounds and fills on the shared springs, and the
+      // playing line's time eases in; the row keeps still under a press.
+      final motion = AppMotion.effectsFast(
+        context,
+        const AppMotionSpec(Duration.zero, Curves.linear),
+      );
+      return DesktopContextMenuRegion(
+        onContextMenu: onMenu,
+        child: SelectedRowMorph(
+          selected: selected,
+          restShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(
+              top: first ? outer : inner,
+              bottom: last ? outer : inner,
+            ),
+          ),
+          selectedShape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.all(outer),
+          ),
+          restColor: scheme.surfaceContainerHighest,
+          selectedColor: scheme.secondaryContainer,
+          onTap: onSelect,
+          pressable: false,
+          builder: (context, selection) {
+            final ink = Color.lerp(
+              scheme.onSurface,
+              scheme.onSecondaryContainer,
+              selection,
+            )!;
+            return _content(
+              context,
+              ink,
+              TweenAnimationBuilder<double>(
+                tween: Tween(end: playing ? 1 : 0),
+                duration: motion.duration,
+                curve: motion.curve,
+                builder: (context, play, _) => timeChip(ink, play),
+              ),
+            );
+          },
+        ),
+      );
+    }
+
     return DesktopContextMenuRegion(
       onContextMenu: onMenu,
       child: Material(
@@ -1063,60 +1160,66 @@ class _LyricsEditorRow extends StatelessWidget {
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           onTap: onSelect,
-          child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(4, 2, 0, 2),
-            child: Row(
-              children: [
-                timeChip,
-                const SizedBox(width: 4),
-                Expanded(
-                  child: ValueListenableBuilder<TextDirection?>(
-                    valueListenable: line.direction,
-                    builder: (context, direction, _) => TextField(
-                      controller: line.text,
-                      focusNode: line.focus,
-                      textDirection: direction,
-                      minLines: 1,
-                      maxLines: null,
-                      // The field grows with its text, so it never needs to
-                      // scroll; a wheel or trackpad over a line then scrolls
-                      // the list instead of nudging the text inside its row.
-                      scrollPhysics: const NeverScrollableScrollPhysics(),
-                      textInputAction: TextInputAction.done,
-                      style: theme.textTheme.bodyLarge?.copyWith(color: onFill),
-                      decoration: InputDecoration(
-                        isDense: true,
-                        border: InputBorder.none,
-                        enabledBorder: InputBorder.none,
-                        focusedBorder: InputBorder.none,
-                        filled: false,
-                        hintText: l10n.lyricsEditLineHint,
-                        hintStyle: theme.textTheme.bodyLarge?.copyWith(
-                          color: onFill.withValues(alpha: 0.5),
-                        ),
-                        contentPadding: const EdgeInsets.symmetric(
-                          vertical: 12,
-                        ),
-                      ),
-                    ),
+          child: _content(context, onFill, timeChip(onFill, playing ? 1 : 0)),
+        ),
+      ),
+    );
+  }
+
+  /// The row's time, text field and actions, in [onFill] ink.
+  Widget _content(BuildContext context, Color onFill, Widget timeChip) {
+    final l10n = context.l10n;
+    final theme = Theme.of(context);
+    final mornye = context.isMornye;
+    return Padding(
+      padding: const EdgeInsetsDirectional.fromSTEB(4, 2, 0, 2),
+      child: Row(
+        children: [
+          timeChip,
+          const SizedBox(width: 4),
+          Expanded(
+            child: ValueListenableBuilder<TextDirection?>(
+              valueListenable: line.direction,
+              builder: (context, direction, _) => TextField(
+                controller: line.text,
+                focusNode: line.focus,
+                textDirection: direction,
+                minLines: 1,
+                maxLines: null,
+                // The field grows with its text, so it never needs to
+                // scroll; a wheel or trackpad over a line then scrolls
+                // the list instead of nudging the text inside its row.
+                scrollPhysics: const NeverScrollableScrollPhysics(),
+                textInputAction: TextInputAction.done,
+                style: theme.textTheme.bodyLarge?.copyWith(color: onFill),
+                decoration: InputDecoration(
+                  isDense: true,
+                  border: InputBorder.none,
+                  enabledBorder: InputBorder.none,
+                  focusedBorder: InputBorder.none,
+                  filled: false,
+                  hintText: l10n.lyricsEditLineHint,
+                  hintStyle: theme.textTheme.bodyLarge?.copyWith(
+                    color: onFill.withValues(alpha: 0.5),
                   ),
+                  contentPadding: const EdgeInsets.symmetric(vertical: 12),
                 ),
-                Builder(
-                  builder: (buttonContext) => AppIconButton(
-                    tooltip: l10n.lyricsEditLineActions,
-                    color: onFill.withValues(alpha: 0.8),
-                    onPressed: () => onMenu(
-                      contextMenuPositionBelow(buttonContext) ?? Offset.zero,
-                    ),
-                    icon: AppIcon.adaptive(
-                      mornye ? CupertinoIcons.ellipsis : Icons.more_vert,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
           ),
-        ),
+          Builder(
+            builder: (buttonContext) => AppIconButton(
+              tooltip: l10n.lyricsEditLineActions,
+              color: onFill.withValues(alpha: 0.8),
+              onPressed: () => onMenu(
+                contextMenuPositionBelow(buttonContext) ?? Offset.zero,
+              ),
+              icon: AppIcon.adaptive(
+                mornye ? CupertinoIcons.ellipsis : Icons.more_vert,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

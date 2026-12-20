@@ -41,8 +41,8 @@ class AppearanceSettingsPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // A Material phone gets short groups, each led by a drawing of it.
-    if (materialPhoneLayout(context)) return const _AppearancePhonePage();
+    // Material gets short groups, each led by a drawing of it, at every size.
+    if (materialRefreshedLayout(context)) return const _AppearancePhonePage();
     final themeSettings = ref.watch(themeProvider);
     // Returning from Edit Home only needs to refresh the settings shared
     // with this page. Moving or hiding other shelves leaves the preview alone.
@@ -330,8 +330,8 @@ class AppearanceSettingsPage extends ConsumerWidget {
   }
 }
 
-/// Appearance on a Material phone: short groups, led by a drawing where the
-/// option shows somewhere else. Type and motion wait behind Advanced.
+/// Appearance in Material: short groups, led by a drawing where the option
+/// shows somewhere else. Type and motion wait behind Advanced.
 class _AppearancePhonePage extends ConsumerWidget {
   const _AppearancePhonePage();
 
@@ -414,10 +414,19 @@ class _AppearancePhonePage extends ConsumerWidget {
           box(
             SettingsRevealGroup(
               children: [
-                _appearancePreview(
-                  ref,
-                  child: const _ThemePreviewCard(inGroup: true),
-                ),
+                // A wide page sets the card beside the color rows.
+                if (materialWideLayout(context))
+                  _ThemeDrawing(
+                    child: _appearancePreview(
+                      ref,
+                      child: const _ThemePreviewCard(inGroup: true),
+                    ),
+                  )
+                else
+                  _appearancePreview(
+                    ref,
+                    child: const _ThemePreviewCard(inGroup: true),
+                  ),
                 SettingsSwitchItem(
                   icon: Icons.wallpaper,
                   title: l10n.appearanceDynamicColor,
@@ -456,15 +465,18 @@ class _AppearancePhonePage extends ConsumerWidget {
           box(
             SettingsRevealGroup(
               children: [
+                // A computer has a window mode and no status bar.
+                if (isDesktopPlatform) const DesktopWindowModeSetting(),
                 const _InterfaceSizeSlider(short: true),
-                SettingsSwitchItem(
-                  key: const ValueKey('hide-status-bar'),
-                  icon: Icons.fullscreen,
-                  title: l10n.appearanceHideStatusBar,
-                  subtitle: l10n.appearanceHideStatusBarSubtitle,
-                  value: settings.hideStatusBar,
-                  onChanged: notifier.setHideStatusBar,
-                ),
+                if (!isDesktopPlatform)
+                  SettingsSwitchItem(
+                    key: const ValueKey('hide-status-bar'),
+                    icon: Icons.fullscreen,
+                    title: l10n.appearanceHideStatusBar,
+                    subtitle: l10n.appearanceHideStatusBarSubtitle,
+                    value: settings.hideStatusBar,
+                    onChanged: notifier.setHideStatusBar,
+                  ),
               ],
             ),
           ),

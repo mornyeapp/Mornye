@@ -413,22 +413,25 @@ class _DownloadServicePickerState extends ConsumerState<DownloadServicePicker>
                           width: double.infinity,
                           child: Padding(
                             padding: EdgeInsets.all(context.tokens.rowPaddingH),
-                            child: Wrap(
-                              spacing: 8,
-                              runSpacing: 8,
-                              children: [
-                                for (final ext in downloadExtensions)
-                                  AppChoiceChip(
-                                    key: ValueKey(ext.id),
-                                    label: Text(ext.displayName),
-                                    selected: _selectedService == ext.id,
-                                    singleChoice: true,
-                                    leading: _serviceMarks(ext),
-                                    recommended:
-                                        widget.recommendedService == ext.id,
-                                    onSelected: (_) => _selectService(ext),
-                                  ),
-                              ],
+                            // The chosen fill travels to the new service.
+                            child: AppChoiceChipGroup(
+                              child: Wrap(
+                                spacing: 8,
+                                runSpacing: 8,
+                                children: [
+                                  for (final ext in downloadExtensions)
+                                    AppChoiceChip(
+                                      key: ValueKey(ext.id),
+                                      label: Text(ext.displayName),
+                                      selected: _selectedService == ext.id,
+                                      singleChoice: true,
+                                      leading: _serviceMarks(ext),
+                                      recommended:
+                                          widget.recommendedService == ext.id,
+                                      onSelected: (_) => _selectService(ext),
+                                    ),
+                                ],
+                              ),
                             ),
                           ),
                         ),
