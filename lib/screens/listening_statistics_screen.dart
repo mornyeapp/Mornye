@@ -113,6 +113,7 @@ class _ListeningStatisticsScreenState
                   slivers: [
                     SliverToBoxAdapter(
                       child: SettingsGroup(
+                        margin: joined ? _groupMargin : null,
                         children: [
                           SettingsSwitchItem(
                             icon: Icons.insights_outlined,
@@ -697,6 +698,21 @@ class _ListeningStatisticsScreenState
     );
   }
 
+  /// The page's padding already centers it, so on Material its groups and
+  /// headings keep the cards' 16 instead of adding the wide inset again.
+  static const _groupMargin = EdgeInsets.symmetric(horizontal: 16, vertical: 4);
+
+  Widget _heading(BuildContext context, String title) {
+    if (!materialRefreshedLayout(context)) {
+      return SettingsSectionHeader(title: title);
+    }
+    return Padding(
+      // The group's margin plus its rows' own 16.
+      padding: const EdgeInsets.symmetric(horizontal: 32),
+      child: SettingsSectionHeader(title: title, horizontalInset: false),
+    );
+  }
+
   /// The totals' card. Material keeps it on the quiet group fill: a figure
   /// is not an action, so it takes no accent container.
   Widget _heroCard(BuildContext context, {required Widget child}) {
@@ -735,6 +751,7 @@ class _ListeningStatisticsScreenState
     }
     return SettingsGroup(
       connected: false,
+      margin: _groupMargin,
       children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
@@ -759,7 +776,7 @@ class _ListeningStatisticsScreenState
               ],
             ),
           ),
-          SettingsSectionHeader(title: context.l10n.listeningStatsActivity),
+          _heading(context, context.l10n.listeningStatsActivity),
           _activityBox(context, [
             for (var index = 0; index < 7; index++)
               const Padding(
@@ -778,8 +795,9 @@ class _ListeningStatisticsScreenState
               ),
           ]),
           for (final artists in [true, false]) ...[
-            SettingsSectionHeader(
-              title: artists
+            _heading(
+              context,
+              artists
                   ? context.l10n.listeningStatsTopArtists
                   : context.l10n.listeningStatsTopTracks,
             ),
@@ -913,9 +931,7 @@ class _ListeningStatisticsScreenState
         ),
       if (days.isNotEmpty) ...[
         SliverToBoxAdapter(
-          child: SettingsSectionHeader(
-            title: context.l10n.listeningStatsActivity,
-          ),
+          child: _heading(context, context.l10n.listeningStatsActivity),
         ),
         SliverToBoxAdapter(
           child: _activityBox(context, [
@@ -1055,8 +1071,7 @@ class _ListeningStatisticsScreenState
   }) {
     final l10n = context.l10n;
     List<Widget> slivers(String title, List<Widget> rows) => [
-      if (rows.isNotEmpty)
-        SliverToBoxAdapter(child: SettingsSectionHeader(title: title)),
+      if (rows.isNotEmpty) SliverToBoxAdapter(child: _heading(context, title)),
       SliverList.list(children: rows),
     ];
     final stacked = [
@@ -1068,10 +1083,7 @@ class _ListeningStatisticsScreenState
     }
     Widget column(String title, List<Widget> rows) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        SettingsSectionHeader(title: title),
-        ...rows,
-      ],
+      children: [_heading(context, title), ...rows],
     );
     return [
       SliverLayoutBuilder(

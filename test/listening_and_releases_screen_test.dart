@@ -15,9 +15,11 @@ import 'package:mornye/services/listening_statistics.dart';
 import 'package:mornye/services/weekly_releases.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
@@ -436,6 +438,150 @@ void main() {
       expect(tester.takeException(), isNull);
     });
   }
+
+  for (final state in ['loading', 'failed', 'empty', 'loaded']) {
+    testWidgets('a wide Material window keeps the $state statistics on the '
+        'edges of the switch group', (tester) async {
+      debugDesktopPlatformOverride = true;
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            listeningSummaryProvider.overrideWith((ref, period) async {
+              switch (state) {
+                case 'loading':
+                  return Completer<ListeningSummary>().future;
+                case 'failed':
+                  throw StateError('offline');
+                case 'empty':
+                  return ListeningSummary.fromRows(const []);
+              }
+              return ListeningSummary.fromRows([
+                {
+                  'day': '2026-10-01',
+                  'track_key': 'one',
+                  'title': 'One',
+                  'artist': 'Artist',
+                  'album': 'Album',
+                  'milliseconds': 120000,
+                  'plays': 1,
+                },
+              ]);
+            }),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ListeningStatisticsScreen(),
+          ),
+        ),
+      );
+      for (var i = 0; i < 5; i++) {
+        await tester.pump(const Duration(milliseconds: 200));
+      }
+      Rect surface(Finder of, Type type) => tester.getRect(
+        find.ancestor(of: of, matching: find.byType(type)).first,
+      );
+      // The page already centers its content, so the group sits on the
+      // same edges as the cards, pills and rows below it.
+      final group = surface(find.text('Rewind'), Material);
+      void spans(Rect rect) =>
+          expect((rect.left, rect.right), (group.left, group.right));
+      expect(group.left, 96);
+      expect(
+        tester
+            .getRect(
+              find.descendant(
+                of: find.byKey(const ValueKey('listening-period-7')),
+                matching: find.byType(ExpressivePressable),
+              ),
+            )
+            .left,
+        group.left,
+      );
+      switch (state) {
+        case 'loading':
+          spans(surface(find.byType(SkeletonBox).first, DecoratedBox));
+        case 'failed':
+          spans(
+            tester.getRect(
+              find
+                  .descendant(
+                    of: find.byType(ErrorCard),
+                    matching: find.byType(DecoratedBox),
+                  )
+                  .first,
+            ),
+          );
+        case 'empty':
+          spans(surface(find.text('0 min'), DecoratedBox));
+        case 'loaded':
+          spans(surface(find.text('2 min').first, DecoratedBox));
+          spans(surface(find.text('Oct 1'), Material));
+          expect(
+            tester.getTopLeft(find.text('Recent listening days · minutes')).dx,
+            group.left + 16,
+          );
+          // The two ranked lists share the group's width.
+          expect(surface(find.text('Artist').first, Material).left, group.left);
+          expect(surface(find.text('One'), Material).right, group.right);
+          expect(
+            tester.getTopLeft(find.text('Top artists')).dx,
+            group.left + 16,
+          );
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a Material tablet keeps the failure row on the switch '
+      'group\'s edges', (tester) async {
+    tester.view.physicalSize = const Size(800, 1280);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          settingsProvider.overrideWith(FixedSettingsNotifier.new),
+          listeningSummaryProvider.overrideWith(
+            (ref, period) async => throw StateError('offline'),
+          ),
+        ],
+        child: MaterialApp(
+          theme: ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const ListeningStatisticsScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // The tonal row has no margin of its own, so it lines up with the
+    // group above it; a margin on it would pull it inside.
+    final group = tester.getRect(
+      find
+          .ancestor(of: find.text('Rewind'), matching: find.byType(Material))
+          .first,
+    );
+    final row = tester.getRect(
+      find
+          .descendant(
+            of: find.byType(ErrorCard),
+            matching: find.byType(DecoratedBox),
+          )
+          .first,
+    );
+    expect(row.top, greaterThan(group.bottom));
+    expect((row.left, row.right), (group.left, group.right));
+    expect(tester.takeException(), isNull);
+  });
 
   _desktopReleaseTests();
 }
