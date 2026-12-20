@@ -79,6 +79,8 @@ String _paintFingerprint(WidgetTester tester) {
 /// without a picture took the tonal placeholder there; the others did not.
 /// The Material phone, tablet and desktop values were re-recorded when every
 /// refreshed bar became see-through, header lines only; Mornye did not change.
+/// The Material tablet and desktop values were re-recorded when their
+/// filter chips took the phone's pill; the phone and Mornye did not change.
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
@@ -87,9 +89,9 @@ const _baseFingerprints = {
   'phone Mornye': '059dfc1b88202475ca1baf0d98c02c194bad7ba8',
   'landscape phone Material': '7ff223fd184f5571a297ff6ca8d93291c92f2342',
   'landscape phone Mornye': 'ff442c40551f21d319aab76a5bb314ad2f6627dd',
-  'portrait tablet Material': 'bfdd9086829c6ffefb67902c4a0c41738c4c92cf',
+  'portrait tablet Material': '28bae0a2ea791f055339dc3bdf43c211c1ffaf03',
   'portrait tablet Mornye': '91ea867ef9db7f0c0609ac5c0e8ea603846593f3',
-  'narrow desktop window Material': '7adc8e882fa2c9be4bf717fec7bc73f8d232aff5',
+  'narrow desktop window Material': 'ee76c1bd12078a042ab4066226193bfbb236b714',
   'narrow desktop window Mornye': '6a1ea9d29f5985d59aa90f7189e37b6ffb996740',
 };
 
