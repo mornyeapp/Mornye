@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart';
+import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -20,6 +21,7 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart';
 import 'package:mornye/widgets/metadata_text_field.dart'
     show MetadataTextField, metadataEditorLabelWidth;
 import 'package:mornye/widgets/mornye_squircle_border.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import '../l10n/app_localizations.dart';
 import 'package:mornye/services/batch_metadata_re_enrich.dart';
 import 'package:mornye/services/cover_image_picker.dart';
@@ -460,6 +462,7 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
     final l10n = AppLocalizations.of(context);
     final colorScheme = Theme.of(context).colorScheme;
     if (context.isMornye && isDesktopPlatform) return _desktop(context, l10n);
+    final refreshed = materialRefreshedLayout(context);
 
     return SafeArea(
       top: false,
@@ -509,7 +512,8 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
                 ),
               ],
             ),
-            if (_mode == ReEnrichBatchMode.selectedFields) ...[
+            if (refreshed) _modeSection(context, l10n),
+            if (!refreshed && _mode == ReEnrichBatchMode.selectedFields) ...[
               const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -540,7 +544,7 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
                 ],
               ),
             ],
-            if (_mode == ReEnrichBatchMode.manualValues) ...[
+            if (!refreshed && _mode == ReEnrichBatchMode.manualValues) ...[
               const SizedBox(height: 8),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -638,16 +642,99 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               child: SizedBox(
                 width: double.infinity,
-                child: AppActionButton(
-                  onPressed: _review(context),
-                  icon: const Icon(Icons.preview_outlined, size: 18),
-                  label: Text(l10n.trackReEnrichReview),
+                // The refreshed fields have no change callback, so Review
+                // follows them.
+                child: ListenableBuilder(
+                  listenable: Listenable.merge(_manualControllers.values),
+                  builder: (context, _) => AppActionButton(
+                    onPressed: _review(context),
+                    icon: const Icon(Icons.preview_outlined, size: 18),
+                    label: Text(l10n.trackReEnrichReview),
+                  ),
                 ),
               ),
             ),
           ],
         ),
       ),
+    );
+  }
+
+  /// What the chosen mode asks for, on the refreshed Material look: tags to
+  /// tick or values to type, under the app's section headings. A new mode's
+  /// part fades in as the sheet takes its height, as a provider switch does.
+  Widget _modeSection(BuildContext context, AppLocalizations l10n) {
+    final section = switch (_mode) {
+      ReEnrichBatchMode.selectedFields => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          SettingsSectionHeader(title: l10n.trackReEnrichFieldsTitle),
+          _options(
+            children: [
+              _fieldToggle(
+                title: l10n.trackReEnrichSelectAll,
+                value: _allSelected,
+                onChanged: _toggleAll,
+              ),
+              for (final field in ReEnrichFields.all)
+                _fieldToggle(
+                  icon: _iconFor(field),
+                  title: _labelFor(field, l10n),
+                  value: _selected.contains(field),
+                  onChanged: (value) => _toggle(field, value),
+                ),
+            ],
+          ),
+        ],
+      ),
+      ReEnrichBatchMode.manualValues => LayoutBuilder(
+        builder: (context, constraints) {
+          final edge = settingsHorizontalInset(context, constraints.maxWidth);
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SettingsSectionHeader(title: l10n.trackReEnrichManualFieldsTitle),
+              Padding(
+                // Under the heading's text, as a note to the fields.
+                padding: EdgeInsets.fromLTRB(edge + 16, 0, edge + 16, 8),
+                child: Text(
+                  l10n.trackReEnrichManualHint,
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+              if (widget.covers != null)
+                SettingsGroup(connected: true, children: [_coverRow(l10n)]),
+              // The fields of the song editor, on the sheet itself.
+              Padding(
+                padding: EdgeInsets.fromLTRB(edge, 12, edge, 0),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (final field in manualBatchMetadataFields)
+                      MetadataTextField(
+                        Theme.of(context).colorScheme,
+                        _manualLabelFor(field, l10n),
+                        _manualControllers[field]!,
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
+      ),
+      _ => const SizedBox(width: double.infinity),
+    };
+    final swap = StepSwap(value: _mode, step: 0, child: section);
+    final size = AppMotion.surface(context);
+    if (size.duration == Duration.zero) return swap;
+    return AnimatedSize(
+      duration: size.duration,
+      curve: size.curve,
+      alignment: Alignment.topCenter,
+      child: swap,
     );
   }
 
@@ -658,6 +745,24 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
     final name = cover?.name ?? l10n.trackCoverPick;
     final onPick = _pickingCover ? null : _pickCover;
     final error = _coverError;
+    if (materialRefreshedLayout(context)) {
+      // A sheet option, whose box gives under a press like the rows above.
+      return AppSheetOption(
+        leading: _coverThumbnail(scheme),
+        title: Text(l10n.editMetadataFieldCover),
+        subtitle: error != null
+            ? Text(error, style: TextStyle(color: scheme.error))
+            : Text(name, maxLines: 1, overflow: TextOverflow.ellipsis),
+        trailing: cover == null
+            ? null
+            : AppIconButton(
+                tooltip: l10n.trackCoverClearSelected,
+                onPressed: _clearCover,
+                icon: const Icon(Icons.close),
+              ),
+        onTap: onPick,
+      );
+    }
     if (!context.isMornye) {
       return ListTile(
         leading: _coverThumbnail(scheme),
@@ -816,6 +921,16 @@ class _ReEnrichFieldSheetState extends State<_ReEnrichFieldSheet> {
   }) {
     void select() => setState(() => _mode = mode);
     final scheme = Theme.of(context).colorScheme;
+    if (materialRefreshedLayout(context)) {
+      // The app's choice row: its box gives and the check eases across.
+      return SettingsItem.choice(
+        icon: icon,
+        title: title,
+        subtitle: subtitle,
+        selected: _mode == mode,
+        onTap: select,
+      );
+    }
     if (!context.isMornye) {
       return ListTile(
         leading: Icon(icon),
