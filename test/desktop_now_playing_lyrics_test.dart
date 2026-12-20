@@ -674,6 +674,163 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
     });
+
+    const upNextTip = 'Up next (Ctrl+Shift+U)';
+    const lyricsTip = 'Lyrics (Ctrl+Shift+L)';
+    bool lit(WidgetTester tester, String tip) =>
+        tester
+            .widget<IconButton>(
+              find
+                  .ancestor(
+                    of: findByTooltip(tip).first,
+                    matching: find.byType(IconButton),
+                  )
+                  .first,
+            )
+            .isSelected ??
+        false;
+    double columnCenter(WidgetTester tester) =>
+        tester.getCenter(find.byType(PlayerPlaybackControls).first).dx;
+    Future<void> press(WidgetTester tester, String tip) async {
+      await tester.tap(findByTooltip(tip).first);
+      await settle(tester);
+    }
+
+    testWidgets('Material hides the Up next it rests on and brings it back, '
+        'leaving the inspector alone', (tester) async {
+      await pumpPage(tester, readMetadata: withLyrics);
+      expect(showsQueue(tester), isTrue);
+      expect(lit(tester, upNextTip), isTrue);
+      final beside = columnCenter(tester);
+      expect(beside, lessThan(1520 / 2));
+
+      await tester.tap(findByTooltip(upNextTip).first);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      // The panel's own motion carries the column to the middle.
+      expect(columnCenter(tester), greaterThan(beside));
+      expect(columnCenter(tester), lessThan(1520 / 2));
+      await settle(tester);
+      expect(sideShown(tester), isFalse);
+      expect(lit(tester, upNextTip), isFalse);
+      // As the released page shows no panel: the cover column alone, centred.
+      expect(columnCenter(tester), 1520 / 2);
+      expect(desktopInspectorPanel.value, isNull);
+
+      await press(tester, upNextTip);
+      expect(showsQueue(tester), isTrue);
+      expect(lit(tester, upNextTip), isTrue);
+      expect(columnCenter(tester), beside);
+      expect(desktopInspectorPanel.value, isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('a hidden Up next stays hidden when the page opens again', (
+      tester,
+    ) async {
+      await pumpPage(tester, readMetadata: withLyrics);
+      await press(tester, upNextTip);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpPage(tester, readMetadata: withLyrics);
+      expect(sideShown(tester), isFalse);
+      expect(lit(tester, upNextTip), isFalse);
+      expect(columnCenter(tester), 1520 / 2);
+
+      // An Up next chosen in the shell hides from the page the same way, and
+      // closes the inspector as it always did.
+      desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+      await settle(tester);
+      expect(showsQueue(tester), isTrue);
+      await press(tester, upNextTip);
+      expect(sideShown(tester), isFalse);
+      expect(desktopInspectorPanel.value, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await pumpPage(tester, readMetadata: withLyrics);
+      expect(sideShown(tester), isFalse);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('lyrics replace Up next and give back what showed before '
+        'them', (tester) async {
+      await pumpPage(tester, readMetadata: withLyrics);
+      await press(tester, lyricsTip);
+      expect(showsLyrics(tester), isTrue);
+      expect(lit(tester, lyricsTip), isTrue);
+      expect(lit(tester, upNextTip), isFalse);
+      await press(tester, lyricsTip);
+      expect(showsQueue(tester), isTrue);
+      expect(lit(tester, upNextTip), isTrue);
+
+      await press(tester, upNextTip);
+      await press(tester, lyricsTip);
+      expect(showsLyrics(tester), isTrue);
+      await press(tester, lyricsTip);
+      expect(sideShown(tester), isFalse);
+      expect(lit(tester, lyricsTip), isFalse);
+      expect(lit(tester, upNextTip), isFalse);
+      expect(columnCenter(tester), 1520 / 2);
+      expect(desktopInspectorPanel.value, isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('one press of the Up next shortcut hides the Up next the page '
+        'shows', (tester) async {
+      addTearDown(() => desktopNowPlayingOpen.value = false);
+      desktopNowPlayingOpen.value = true;
+      await pumpPage(tester, readMetadata: withLyrics, shortcuts: true);
+      expect(desktopPanelOnScreen(), DesktopInspectorPanel.upNext);
+      Future<void> shortcut() async {
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+        await tester.sendKeyEvent(LogicalKeyboardKey.keyU);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+        await settle(tester);
+      }
+
+      await shortcut();
+      expect(sideShown(tester), isFalse);
+      expect(desktopPanelOnScreen(), isNull);
+      expect(desktopInspectorPanel.value, isNull);
+      await shortcut();
+      expect(showsQueue(tester), isTrue);
+      expect(desktopPanelOnScreen(), DesktopInspectorPanel.upNext);
+      expect(desktopInspectorPanel.value, isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('Mornye and a one pane window keep Up next on the stored '
+        'choice', (tester) async {
+      await pumpPage(tester, readMetadata: withLyrics, mornye: true);
+      expect(find.byType(MornyePlayerQueue), findsNothing);
+      await press(tester, upNextTip);
+      expect(desktopInspectorPanel.value, DesktopInspectorPanel.upNext);
+      expect(find.byType(MornyePlayerQueue), findsWidgets);
+      await press(tester, upNextTip);
+      expect(desktopInspectorPanel.value, isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+
+      await pumpPage(
+        tester,
+        readMetadata: withLyrics,
+        window: const Size(615, 461),
+      );
+      expect(sideShown(tester), isFalse);
+      await press(tester, upNextTip);
+      expect(desktopInspectorPanel.value, DesktopInspectorPanel.upNext);
+      expect(showsQueue(tester), isTrue);
+      expect(playerOpacity(tester), 0);
+      await press(tester, upNextTip);
+      expect(desktopInspectorPanel.value, isNull);
+      expect(sideShown(tester), isFalse);
+      expect(playerOpacity(tester), 1);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   });
 
   for (final mornye in [false, true]) {

@@ -67,10 +67,10 @@ import 'package:mornye/widgets/song_share_sheet.dart';
 /// leading side, lyrics or Up Next ([desktopInspectorPanel]) on the trailing
 /// side, the volume at the top and the panel toggles at the bottom. With no
 /// panel chosen, Material rests on the panel last shown (Up Next at first,
-/// lyrics only while the song has them) and Mornye's cover column stands
-/// alone in the middle. A Material window too small for both panes shows
-/// one at a time. Close or Escape return to the shell
-/// ([desktopNowPlayingOpen]).
+/// lyrics only while the song has them) until Up Next is hidden, and
+/// Mornye's cover column stands alone in the middle. A Material window too
+/// small for both panes shows one at a time. Close or Escape return to the
+/// shell ([desktopNowPlayingOpen]).
 class DesktopNowPlaying extends ConsumerStatefulWidget {
   const DesktopNowPlaying({super.key, this.metadataControllerFactory});
 
@@ -80,6 +80,7 @@ class DesktopNowPlaying extends ConsumerStatefulWidget {
   @visibleForTesting
   static void debugResetRestingPanel() {
     _restingPanel.value = DesktopInspectorPanel.upNext;
+    _upNextHidden.value = false;
     _previousPanel = desktopInspectorPanel.value;
     desktopShownPanel.value = null;
   }
@@ -93,6 +94,14 @@ class DesktopNowPlaying extends ConsumerStatefulWidget {
 final _restingPanel = ValueNotifier(DesktopInspectorPanel.upNext);
 DesktopInspectorPanel? _previousPanel;
 bool _restingPanelBound = false;
+
+/// Whether the person hid the Up Next a Material page rests on. It stays
+/// hidden for the run until Up Next opens again; lyrics give it back.
+final _upNextHidden = ValueNotifier(false);
+
+/// Whether the open page rests on a panel while none is chosen: Material in
+/// a window that holds both panes.
+bool _pageRests = false;
 
 void _bindRestingPanel() {
   if (_restingPanelBound) return;
@@ -113,10 +122,28 @@ DesktopInspectorPanel? desktopPanelOnScreen() => desktopNowPlayingOpen.value
 
 /// Shows or hides [panel] as its button does, against what is on screen.
 void toggleDesktopPanel(DesktopInspectorPanel panel) {
-  if (panel == DesktopInspectorPanel.lyrics && desktopNowPlayingOpen.value) {
+  if (!desktopNowPlayingOpen.value) {
+    toggleDesktopInspector(panel);
+  } else if (panel == DesktopInspectorPanel.lyrics) {
     _toggleLyrics(desktopShownPanel.value);
   } else {
-    toggleDesktopInspector(panel);
+    _toggleUpNext(desktopShownPanel.value);
+  }
+}
+
+/// Up Next on the page hides as it shows. A chosen one closes the inspector
+/// as it always did; a resting one hides and returns on the page alone.
+void _toggleUpNext(DesktopInspectorPanel? shown) {
+  final chosen = desktopInspectorPanel.value;
+  if (shown == DesktopInspectorPanel.upNext) {
+    if (chosen == DesktopInspectorPanel.upNext) {
+      desktopInspectorPanel.value = null;
+    }
+    if (_pageRests) _upNextHidden.value = true;
+  } else if (_pageRests && chosen == null && _upNextHidden.value) {
+    _upNextHidden.value = false;
+  } else {
+    toggleDesktopInspector(DesktopInspectorPanel.upNext);
   }
 }
 
@@ -136,6 +163,7 @@ void _followInspectorPanel() {
   final hidLyrics =
       panel == null && _previousPanel == DesktopInspectorPanel.lyrics;
   _previousPanel = panel;
+  if (panel == DesktopInspectorPanel.upNext) _upNextHidden.value = false;
   if (panel != null) {
     _restingPanel.value = panel;
   } else if (hidLyrics &&
@@ -169,6 +197,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
   late final _panelChanges = Listenable.merge([
     desktopInspectorPanel,
     _restingPanel,
+    _upNextHidden,
     _songMayHaveLyrics,
   ]);
 
@@ -184,11 +213,12 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     MediaItem? mediaItem,
   ) {
     if (context.isMornye) return null;
-    return _restingPanel.value == DesktopInspectorPanel.lyrics &&
-            mediaKindOf(mediaItem).isSong &&
-            _songMayHaveLyrics.value
-        ? DesktopInspectorPanel.lyrics
-        : DesktopInspectorPanel.upNext;
+    if (_restingPanel.value == DesktopInspectorPanel.lyrics &&
+        mediaKindOf(mediaItem).isSong &&
+        _songMayHaveLyrics.value) {
+      return DesktopInspectorPanel.lyrics;
+    }
+    return _upNextHidden.value ? null : DesktopInspectorPanel.upNext;
   }
 
   /// The panel on show in a window of [window]: the chosen one, or the
@@ -249,6 +279,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
     _metadata.dispose();
     _seekPreview.dispose();
     desktopShownPanel.value = null;
+    _pageRests = false;
     super.dispose();
   }
 
@@ -430,6 +461,10 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                   child: Consumer(
                     builder: (context, ref, upNext) {
                       final kind = ref.watch(playerMediaKindProvider);
+                      // The test [_shownPanel] makes, for the shortcuts.
+                      _pageRests =
+                          !mornye &&
+                          _holdsBothPanes(MediaQuery.sizeOf(context));
                       return Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
@@ -497,8 +532,7 @@ class _DesktopNowPlayingState extends ConsumerState<DesktopNowPlaying> {
                           : Icons.queue_music,
                       selected:
                           shownPanel(context) == DesktopInspectorPanel.upNext,
-                      onPressed: () =>
-                          toggleDesktopInspector(DesktopInspectorPanel.upNext),
+                      onPressed: () => _toggleUpNext(shownPanel(context)),
                     ),
                   ),
                 ),
