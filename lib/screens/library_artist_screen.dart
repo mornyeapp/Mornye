@@ -12,6 +12,8 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// A Library artist: their albums, or every song of theirs, whichever view
 /// was chosen last on an artist.
@@ -161,8 +163,10 @@ class _ArtistToolbar extends ConsumerWidget {
     void choose(int index) => ref
         .read(settingsProvider.notifier)
         .setLibraryArtistShowsSongs(index == 1);
+    // Material's toggle is pills, which carry 4dp of their gap at the start.
+    final pills = materialRefreshedLayout(context) && isDesktopPlatform;
     return Padding(
-      padding: EdgeInsets.fromLTRB(inset, 8, inset, 8),
+      padding: EdgeInsets.fromLTRB(pills ? inset - 4 : inset, 8, inset, 8),
       child: Row(
         children: [
           // A Material phone switches with the page's pills.

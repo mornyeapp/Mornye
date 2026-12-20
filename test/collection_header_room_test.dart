@@ -5,8 +5,10 @@ import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/models/track.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/collection_header_actions.dart';
 
 const _cover = ValueKey('cover');
@@ -40,7 +42,13 @@ final _title = find.byWidgetPredicate(
 
 /// A collection page in a window of [size] dp. Phones and tablets get the
 /// status bar and the floating chrome as padding.
-Future<void> _pump(WidgetTester tester, Size size, {bool computer = false}) {
+Future<void> _pump(
+  WidgetTester tester,
+  Size size, {
+  bool computer = false,
+  bool coverless = false,
+  bool mornye = false,
+}) {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   if (!computer) {
@@ -51,7 +59,7 @@ Future<void> _pump(WidgetTester tester, Size size, {bool computer = false}) {
     ProviderScope(
       overrides: [libraryCollectionsProvider.overrideWith(_Collections.new)],
       child: MaterialApp(
-        theme: AppTheme.dark(),
+        theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.dark(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
         home: Scaffold(
@@ -63,6 +71,7 @@ Future<void> _pump(WidgetTester tester, Size size, {bool computer = false}) {
                 expandedHeight: 534,
                 showTitleInAppBar: false,
                 background: const ColoredBox(color: Colors.transparent),
+                blurAndScrimBackground: !coverless,
                 coverBuilder: (context, size) =>
                     const SizedBox.expand(key: _cover),
                 actions: CollectionHeaderActions(
@@ -115,6 +124,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final size in [const Size(393, 852), const Size(820, 513)]) {
+    testWidgets('a coverless header keeps the bar circles apart from it '
+        '(${size.width.toInt()} dp wide)', (tester) async {
+      await _pump(tester, size, coverless: true);
+      await tester.pump();
+      final back = find.byType(BarBackButton);
+      expect(back, findsOneWidget);
+      final circle = tester
+          .widget<Material>(
+            find.descendant(of: back, matching: find.byType(Material)).first,
+          )
+          .color!;
+      // The backdrop is the first layer of the header's space.
+      final backdrop = tester
+          .widget<ColoredBox>(
+            find
+                .descendant(
+                  of: find.byType(FlexibleSpaceBar),
+                  matching: find.byType(ColoredBox),
+                )
+                .first,
+          )
+          .color;
+      final lighter = circle.computeLuminance() > backdrop.computeLuminance()
+          ? (circle, backdrop)
+          : (backdrop, circle);
+      final ratio =
+          (lighter.$1.computeLuminance() + 0.05) /
+          (lighter.$2.computeLuminance() + 0.05);
+      expect(ratio, greaterThan(1.25));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a tall phone keeps its full cover', (tester) async {
     await _pump(tester, const Size(393, 852));
     await tester.pump();
@@ -145,4 +188,26 @@ void main() {
       lessThanOrEqualTo(461 * 0.4),
     );
   });
+
+  // The pane of the smallest window at the default size, then at the
+  // largest interface size.
+  for (final (width, below) in [(592.0, false), (519.0, true)]) {
+    testWidgets('a Mornye computer header ${below ? 'sets its actions under '
+                  'the cover' : 'keeps its actions beside the cover'} '
+        '($width dp pane)', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _pump(tester, Size(width, 461), computer: true, mornye: true);
+      await tester.pump();
+      expect(tester.takeException(), isNull);
+      final cover = tester.getRect(find.byKey(_cover));
+      final actions = tester.getRect(find.byKey(_actions));
+      if (below) {
+        expect(actions.top, greaterThan(cover.bottom));
+      } else {
+        expect(actions.left, greaterThan(cover.right));
+      }
+      expect(actions.right, lessThanOrEqualTo(width));
+    });
+  }
 }
