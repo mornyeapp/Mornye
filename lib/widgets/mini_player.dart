@@ -1331,17 +1331,17 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                   : 1,
               child: cover,
             ),
-            // Songs put in the queue by hand bump the cover as they land.
-            child: QueueAddedNudge(
-              child: _MiniPlayerCover(
-                mediaItem: mediaItem,
-                colorScheme: colorScheme,
-              ),
+            child: _MiniPlayerCover(
+              mediaItem: mediaItem,
+              colorScheme: colorScheme,
             ),
           ),
         ),
       ),
     );
+    // Songs put in the queue by hand lift the whole cover, clip and all;
+    // at rest the scale is 1, so the Hero's rect is as without it.
+    final nudged = QueueAddedNudge(child: cover);
     // The lines follow a sideways swipe; the cover stays.
     final titles = QueuedTrackCrossfade(
       key: _titlesKey,
@@ -1389,7 +1389,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
               ? Stack(
                   children: [
                     _floatingRow(
-                      cover: cover,
+                      cover: nudged,
                       titles: titles,
                       buttons: _floatingButtons(
                         context,
@@ -1450,7 +1450,7 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                       ),
                       child: Row(
                         children: [
-                          cover,
+                          nudged,
                           SizedBox(width: compact ? 8 : 12),
                           Expanded(child: titles),
                           if (!compact &&

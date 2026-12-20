@@ -28,6 +28,7 @@ Widget _app(
   Stream<MediaItem?> songs, {
   bool reduceMotion = false,
   bool bar = true,
+  bool docked = false,
 }) => ProviderScope(
   overrides: [
     currentMediaItemProvider.overrideWithBuild((ref, notifier) => songs),
@@ -51,20 +52,22 @@ Widget _app(
       body: Align(
         alignment: Alignment.bottomCenter,
         // Beside a rail the card floats alone, with no gap under it.
-        child: FloatingChrome(
-          child: bar
-              ? const Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    SizedBox(height: FloatingChrome.gap),
-                    MiniPlayer(
-                      floating: true,
-                      bottomPadding: FloatingChrome.gap,
-                    ),
-                  ],
-                )
-              : const MiniPlayer(floating: true, bottomPadding: 0),
-        ),
+        child: docked
+            ? const MiniPlayer(bottomPadding: 0)
+            : FloatingChrome(
+                child: bar
+                    ? const Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox(height: FloatingChrome.gap),
+                          MiniPlayer(
+                            floating: true,
+                            bottomPadding: FloatingChrome.gap,
+                          ),
+                        ],
+                      )
+                    : const MiniPlayer(floating: true, bottomPadding: 0),
+              ),
       ),
     ),
   ),
@@ -320,4 +323,77 @@ void main() {
     await _play(tester, songs, null);
     expect(_card, findsNothing);
   });
+
+  for (final docked in [false, true]) {
+    for (final tablet in [false, true]) {
+      final where =
+          '${tablet ? 'tablet' : 'phone'} ${docked ? 'docked' : 'floating'}';
+      testWidgets('a $where mini player lifts its whole cover when songs '
+          'are queued by hand, and nothing cuts it', (tester) async {
+        tester.view.physicalSize = tablet
+            ? const Size(2560, 1600)
+            : const Size(1080, 2424);
+        tester.view.devicePixelRatio = tablet ? 2 : 3;
+        addTearDown(tester.view.reset);
+        final songs = StreamController<MediaItem?>();
+        addTearDown(songs.close);
+        await tester.pumpWidget(_app(songs.stream, docked: docked));
+        await _play(tester, songs, _song);
+        await tester.pumpAndSettle();
+
+        final rest = _paintedCover(tester);
+        final hero = tester.getRect(find.byType(Hero));
+        queueAddedByHand.value++;
+        var peak = rest;
+        var frames = 0;
+        await tester.pump();
+        while (tester.binding.transientCallbackCount > 0 && frames < 60) {
+          await tester.pump(const Duration(milliseconds: 16));
+          frames++;
+          final painted = _paintedCover(tester);
+          if (painted.height > peak.height) peak = painted;
+        }
+        // The clip itself grows, corners and all, about 12 to 15 percent.
+        expect(peak.height / rest.height, inInclusiveRange(1.12, 1.15));
+        expect(peak.center.dx, moreOrLessEquals(rest.center.dx));
+        expect(peak.center.dy, moreOrLessEquals(rest.center.dy));
+        // Long enough to see: 350 to 450 ms at Animation speed 1.
+        expect(frames * 16, inInclusiveRange(350, 470));
+        // At rest the cover and the Hero's rect are where they were.
+        expect(_paintedCover(tester), rest);
+        expect(tester.getRect(find.byType(Hero)), hero);
+      });
+    }
+  }
+}
+
+/// The cover's clip as painted on screen: through every transform above it,
+/// cut by every clip above it.
+Rect _paintedCover(WidgetTester tester) {
+  final clip = tester.renderObject<RenderBox>(
+    find
+        .descendant(of: find.byType(Hero), matching: find.byType(ClipRRect))
+        .first,
+  );
+  var painted = MatrixUtils.transformRect(
+    clip.getTransformTo(null),
+    Offset.zero & clip.size,
+  );
+  for (var node = clip.parent; node != null; node = node.parent) {
+    final clips = switch (node) {
+      RenderClipRect(:final clipBehavior) ||
+      RenderClipRRect(:final clipBehavior) ||
+      RenderClipPath(:final clipBehavior) => clipBehavior != Clip.none,
+      _ => false,
+    };
+    if (clips && node is RenderBox) {
+      painted = painted.intersect(
+        MatrixUtils.transformRect(
+          node.getTransformTo(null),
+          Offset.zero & node.size,
+        ),
+      );
+    }
+  }
+  return painted;
 }
