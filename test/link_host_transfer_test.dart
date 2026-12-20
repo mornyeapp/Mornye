@@ -498,11 +498,11 @@ void main() {
   });
 
   /// A move to the tablet that it starts while away, given up on; the
-  /// tablet back [after] that, with [pixelPlays] said first.
+  /// tablet back [after] that, with [meanwhile] done first.
   Future<({LinkBridgedPhone pixel, LinkBridgedPhone tablet})> startedAway(
     WidgetTester tester, {
     required Duration after,
-    bool pixelPlays = true,
+    Future<void> Function(LinkBridgedPhone pixel)? meanwhile,
   }) async {
     final (:pixel, :tablet) = await connect(tester);
     final hold = tablet.player.holdPlayQueue = Completer<void>();
@@ -518,7 +518,7 @@ void main() {
     expect(await refused, LinkDeviceErrors.noAnswer);
     expect(tablet.player.snapshot.playing, isTrue);
 
-    if (!pixelPlays) await pixel.player.pause();
+    await meanwhile?.call(pixel);
     await tester.pump(after);
     backend.connect(const [
       _pixel,
@@ -551,6 +551,35 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('a target that started the moved song while away is paused '
+      'when back while the song plays where it went next', (tester) async {
+    await boot(tester);
+    final (:pixel, :tablet) = await startedAway(
+      tester,
+      after: const Duration(minutes: 2),
+      // Told nothing moved, the person sends the music to this computer,
+      // whose player then says it plays that song.
+      meanwhile: (_) async {
+        expect(await moveRefusal(tester, 'server-1'), isNull);
+        final song = player.playedQueue![player.playedIndex!];
+        player.emit(
+          LinkPlayerSnapshot(
+            queue: [LinkPlayerItem.fromMediaItem(song.toMediaItem())],
+            index: 0,
+            playing: true,
+            updatedMs: 0,
+          ),
+        );
+        await flush(tester);
+      },
+    );
+    expect(commandsTo('p2'), [LinkActions.playQueue, LinkActions.pause]);
+    expect(tablet.player.snapshot.playing, isFalse);
+    expect(pixel.player.snapshot.playing, isFalse);
+    expect(player.playedPlaying, isTrue);
+    await finish(tester);
+  });
+
   for (final (left, after, pixelPlays) in [
     ('when it plays alone', const Duration(minutes: 2), false),
     ('after the owed pause ran out', const Duration(minutes: 11), true),
@@ -561,7 +590,7 @@ void main() {
       final (:pixel, :tablet) = await startedAway(
         tester,
         after: after,
-        pixelPlays: pixelPlays,
+        meanwhile: pixelPlays ? null : (pixel) => pixel.player.pause(),
       );
       expect(commandsTo('p2'), [LinkActions.playQueue]);
       expect(tablet.player.snapshot.playing, isTrue);

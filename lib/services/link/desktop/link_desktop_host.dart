@@ -1793,10 +1793,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       LinkQueueControl.relayed: true,
     });
     final result = playing
-        ? await _move(
-            target,
-            () => _startOn(target, command, source: requester),
-          )
+        ? await _move(target, () => _startOn(target, command))
         : await runOnPhone(target, command);
     final missing = [for (final i in result.missing) i + window.start];
     if (result.ok) {
@@ -1849,13 +1846,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   String? _startedOn;
   int _starts = 0;
 
-  /// Starts [command] on [target] for a move from [source]. Given up on, it
-  /// pauses [target] on a late answer, or as owed while [source] plays on.
-  Future<LinkCommandResult> _startOn(
-    String target,
-    LinkCommand command, {
-    required String source,
-  }) async {
+  /// Starts [command] on [target] for a move. Given up on, it pauses
+  /// [target] on a late answer, or as owed while another device plays.
+  Future<LinkCommandResult> _startOn(String target, LinkCommand command) async {
     final start = ++_starts;
     _startedOn = target;
     _owedPauses.remove(target);
@@ -1878,7 +1871,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         track: queue is List && index is int && index >= 0
             ? TrackRef.fromJson(queue.elementAtOrNull(index))
             : null,
-        whilePlays: source,
+        whileAnotherPlays: true,
       );
     }
     return result;
@@ -2049,7 +2042,6 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
           'positionMs': current.positionAt(now),
           LinkQueueControl.relayed: true,
         }),
-        source: host,
       );
       if (!result.ok) throw _refusal(target, result);
       if (!ref.mounted) return result.missing.length;
@@ -2085,7 +2077,6 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       final result = await _startOn(
         target,
         LinkCommand(LinkActions.playQueue, args),
-        source: source,
       );
       if (!result.ok) throw _refusal(target, result);
       skipped = result.missing.length;
@@ -2108,7 +2099,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       _owedPauses[source] = (
         ms: _now(),
         track: playing.track,
-        whilePlays: null,
+        whileAnotherPlays: false,
       );
       unawaited(
         pausing.then((late) {
@@ -2147,9 +2138,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   }
 
   /// Devices a move owes a pause: sources it did not hear pause and targets
-  /// of a start given up on, with when, the song and the device it needs.
+  /// of a start given up on, which pay only beside another player.
   final _owedPauses =
-      <String, ({int ms, TrackRef? track, String? whilePlays})>{};
+      <String, ({int ms, TrackRef? track, bool whileAnotherPlays})>{};
 
   /// How long a move's pause stays owed to a device that is away.
   static const owedPauseKept = Duration(minutes: 10);
@@ -2162,15 +2153,26 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     if (owed == null || moved == null || track == null) return;
     if (!_plays(player) || !linkSameTrack(moved, track)) return;
     if (_now() - owed.ms > owedPauseKept.inMilliseconds) return;
-    // A target left playing alone keeps playing.
-    if (owed.whilePlays case final other? when !_playsNow(other)) return;
+    // A target left playing it alone keeps playing.
+    if (owed.whileAnotherPlays && !_anotherPlays(deviceId, moved)) return;
     unawaited(runOnPhone(deviceId, const LinkCommand(LinkActions.pause)));
   }
 
-  /// Whether [deviceId], this host or a connected phone, plays now.
-  bool _playsNow(String deviceId) => deviceId == _hostId
-      ? _localPlaying
-      : _connected(deviceId) && _plays(state.phoneStates[deviceId]);
+  /// Whether a device other than [deviceId], this host included, plays
+  /// [track] now.
+  bool _anotherPlays(String deviceId, TrackRef track) {
+    final here = _ops?.state().track;
+    if (_localPlaying && here != null && linkSameTrack(track, here)) {
+      return true;
+    }
+    return state.phoneStates.entries.any(
+      (entry) =>
+          entry.key != deviceId &&
+          _connected(entry.key) &&
+          _plays(entry.value) &&
+          linkSameTrack(track, entry.value.track!),
+    );
+  }
 
   /// Whether [deviceId] plays, or stopped within [moveSourceRecent].
   bool _playedLately(String deviceId) {
