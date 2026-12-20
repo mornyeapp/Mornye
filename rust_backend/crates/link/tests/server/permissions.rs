@@ -659,3 +659,87 @@ fn permissions_change_while_stopped_and_last_across_restarts() {
         json!(["player"])
     );
 }
+
+// Resumed transfers (contract 13.8 to 13.10, feat/link-resume).
+
+/// A request whose body never comes, answered within 5 s or the test fails.
+fn answered_without_body(fixture: &Fixture, request: http::request::Builder) -> Response {
+    let request = request
+        .header("host", "mornye.local")
+        .header("content-length", "4")
+        .body(StreamBody::new(futures_util::stream::pending::<
+            Result<Frame<Bytes>, Infallible>,
+        >()))
+        .unwrap();
+    let port = fixture.server().port();
+    let fingerprint = fixture.server().fingerprint().to_owned();
+    fixture
+        .run(async move {
+            tokio::time::timeout(Duration::from_secs(5), send(port, fingerprint, request)).await
+        })
+        .expect("answered before its body")
+}
+
+#[test]
+fn a_resumed_upload_is_refused_before_its_body_is_read() {
+    let fixture = Fixture::new();
+    let player = narrowed(&fixture, "player", &[Permission::Player]);
+    let transfers = narrowed(&fixture, "transfers", &[Permission::Transfers]);
+    let at = |query: &str| format!("{UPLOAD}?{query}");
+    let held = "version=v1&size=8&for=transfers";
+    assert_refused(&fixture.get(&at(held), Some(&player)), "transfers");
+    assert_eq!(fixture.get(&at(held), Some(&transfers)).json()["offset"], 0);
+    // The rest of a song, named for Save to this computer, to a device
+    // that may only play here: refused before a byte is read or hashed.
+    let rest = http::Request::builder()
+        .method("PUT")
+        .uri(at("version=v1&size=8&offset=4&for=transfers"))
+        .header("authorization", format!("Bearer {player}"))
+        .header("repr-digest", "sha-256=:AAAA:");
+    assert_refused(&answered_without_body(&fixture, rest), "transfers");
+    let received = fixture.dir.path().join("link").join("received");
+    let parts = std::fs::read_dir(&received).map_or(0, |dir| dir.count());
+    assert_eq!(parts, 0, "nothing kept of it");
+    assert!(forwarded(&fixture, "player").is_empty());
+}
+
+#[test]
+fn a_proof_of_a_resumed_download_needs_stream() {
+    let fixture = Fixture::new();
+    with_song(&fixture);
+    let catalog = narrowed(&fixture, "catalog", &[Permission::Catalog]);
+    let stream = narrowed(&fixture, "stream", &[Permission::Stream]);
+    let proof = |key: &str| {
+        let request = http::Request::builder()
+            .method("GET")
+            .uri(format!("/rest/download?id=s&f=json&apiKey={key}"))
+            .header("host", "mornye.local")
+            .header("range", "bytes=4095-")
+            .header("want-repr-digest", "sha-256=1")
+            .body(Full::new(Bytes::new()))
+            .unwrap();
+        let port = fixture.server().port();
+        let fingerprint = fixture.server().fingerprint().to_owned();
+        fixture.run(send(port, fingerprint, request))
+    };
+    let refused = proof(&catalog);
+    assert_eq!(refused.status, 403);
+    assert_subsonic_refused(&refused, "stream");
+    let proven = proof(&stream);
+    assert_eq!(proven.status, 206, "{}", proven.text());
+    assert_eq!(proven.body.as_ref(), [7]);
+}
+
+#[test]
+fn a_phone_getting_a_song_ready_is_heard_whatever_it_may_do() {
+    let fixture = Fixture::new();
+    let key = narrowed(&fixture, "phone", &[]);
+    let (mut socket, _) = session_with(&fixture, "phone", &key, json!(["permissions"]));
+    // Its answer to this host's files.request, like files.sending.
+    let preparing = json!({"type": "files.preparing", "name": "song.flac"});
+    send_json(&fixture, &mut socket, &preparing);
+    assert_eq!(
+        fixture.host.wait_event("linkMessage", 1),
+        json!({"deviceId": "phone", "message": preparing})
+    );
+}

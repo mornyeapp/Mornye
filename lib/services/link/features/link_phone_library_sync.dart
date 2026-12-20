@@ -331,6 +331,9 @@ class LinkPhoneFileRequests {
 
   /// The smaller copy the desktop has, by the name it asked for.
   final _held = <String, String>{};
+
+  /// The names the desktop asked for to keep.
+  final _keep = <String>{};
   int _uploading = 0;
   bool _disposed = false;
 
@@ -381,7 +384,11 @@ class LinkPhoneFileRequests {
     final name = message['name'];
     final held = message['held'];
     if (name is String && name.isNotEmpty) {
-      request(name, held: held is String ? held : null);
+      request(
+        name,
+        held: held is String ? held : null,
+        keep: message['keep'] == true,
+      );
     }
   }
 
@@ -491,9 +498,12 @@ class LinkPhoneFileRequests {
 
   /// Sends the song the desktop knows as [name] (`<fileId>.<suffix>`), or
   /// tells it to keep [held], the smaller copy it has, while copies are sent.
-  void request(String name, {String? held}) {
+  /// A song to [keep] on the computer goes as it is, and goes on from what
+  /// an earlier try left there (contract 13.10).
+  void request(String name, {String? held, bool keep = false}) {
     if (_disposed || !_requested.add(name)) return;
     if (held != null) _held[name] = held;
+    if (keep) _keep.add(name);
     _waiting.add(name);
     _next();
   }
@@ -514,9 +524,11 @@ class LinkPhoneFileRequests {
 
   Future<void> _send(String name) async {
     final held = _held.remove(name);
+    final asked = _keep.remove(name);
     try {
       // A transfer keeps the song on the computer, so it goes as it is.
       final transfer = offered?.call(name);
+      // A song asked for to keep is gated as one asked for to play.
       if (transfer == null && !_may(LinkPermission.stream)) {
         _say({
           'type': LinkMessageTypes.filesFailed,
@@ -526,11 +538,12 @@ class LinkPhoneFileRequests {
         });
         return;
       }
+      final keep = transfer != null || asked;
       final file = transfer ?? await library.fileNamed(name);
       if (file == null) {
         throw const LinkException('not_found', 'Not a song of this phone');
       }
-      if (transfer == null &&
+      if (!keep &&
           files.compresses &&
           held != null &&
           held == '${file.fileId}.$linkUploadCopyExtension' &&
@@ -548,13 +561,19 @@ class LinkPhoneFileRequests {
         client,
         file,
         purpose: LinkPermission.transfers,
-        compress: transfer == null,
+        compress: !keep,
+        // A song to keep goes on from what an earlier try left there.
+        resumable: keep,
+        // The computer's wait for files.sending starts again (13.10).
+        onPreparing: () => _say({'type': linkFilesPreparing, 'name': name}),
         onStart: (start) => _say({
           'type': LinkMessageTypes.filesSending,
           'name': name,
           'file': start.name,
           'size': start.size,
           'streamable': start.streamable,
+          // Its bytes go to a part of its own (contract 13.10).
+          if (start.resumable) 'resumable': true,
         }),
       );
     } on Object catch (error) {

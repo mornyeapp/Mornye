@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/link/desktop/link_arriving_files.dart';
 import 'package:mornye/services/link/desktop/link_catalog_index.dart';
 import 'package:mornye/services/link/desktop/link_desktop_transfers.dart';
 import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
@@ -495,6 +496,97 @@ void main() {
           expect(fetched, hasLength(1));
         },
       );
+
+      test('asks once more for a song whose upload broke off, only when the '
+          'phone sent it resumable', () async {
+        for (final resumable in [true, false]) {
+          var calls = 0;
+          fetch = (name, _) async {
+            // The phone keeps what it sent; the next try sends the rest.
+            if (++calls == 1) {
+              throw LinkUploadBrokeOff('unavailable', 'stalled', resumable);
+            }
+            return receivedFile(name);
+          };
+          fetched.clear();
+          final engine = transfers();
+          final id = _transferId(resumable ? 0x51 : 0x52);
+          await offer(engine, [song(1).toJson()], transferId: id, wait: true);
+          await until(() => finished(id));
+          final status = store().byId(id)!.status;
+          expect(status.saved, resumable ? 1 : 0, reason: '$resumable');
+          expect(fetched, hasLength(resumable ? 2 : 1));
+        }
+
+        // Save to this computer goes by the same mark, whatever the phone.
+        for (final resumable in [true, false]) {
+          var calls = 0;
+          fetch = (name, _) async {
+            if (++calls == 1) {
+              throw LinkUploadBrokeOff('unavailable', 'stalled', resumable);
+            }
+            return receivedFile(name);
+          };
+          fetched.clear();
+          final saving = transfers().receive(_phone, [
+            (song: song(1), coverPath: null),
+          ]).single;
+          await until(() => finished(saving.id));
+          final status = store().byId(saving.id)!.status;
+          expect(
+            status.failed,
+            resumable ? isEmpty : [0],
+            reason: '$resumable',
+          );
+          expect(fetched, hasLength(resumable ? 2 : 1));
+        }
+      });
+
+      test('asks for a song once more at most, through a drop and a '
+          'broken upload', () async {
+        var calls = 0;
+        fetch = (name, _) async {
+          // Song 1 cut off by the drop, then broken off twice; song 2 broken
+          // off once.
+          if (++calls == 1) return Completer<String>().future;
+          if (calls <= 4) {
+            throw const LinkUploadBrokeOff('unavailable', 'stalled', true);
+          }
+          return receivedFile(name);
+        };
+        final engine = transfers();
+        final id = _transferId(0x51);
+        await offer(engine, [song(1).toJson(), song(2).toJson()], wait: true);
+        await until(() => fetched.isNotEmpty);
+        drop(engine);
+        await until(() => store().byId(id)!.status.waiting);
+        back(engine);
+        await until(() => finished(id));
+        final status = store().byId(id)!.status;
+        expect(status.failed, [0]);
+        // The next song has an ask of its own.
+        expect(status.saved, 1);
+        expect(fetched, [
+          '${_fileId(1)}.flac',
+          '${_fileId(1)}.flac',
+          '${_fileId(1)}.flac',
+          '${_fileId(2)}.flac',
+          '${_fileId(2)}.flac',
+        ]);
+      });
+
+      test('a computer out of room stops the transfer as no_space', () async {
+        fetch = (name, _) async =>
+            throw const LinkUploadBrokeOff(linkTransferNoSpace, 'full');
+        final engine = transfers();
+        final id = _transferId(0x51);
+        await offer(engine, [song(1).toJson(), song(2).toJson()], wait: true);
+        await until(() => finished(id));
+        final status = store().byId(id)!.status;
+        expect(status.state, LinkTransferState.failed);
+        expect(status.reason, linkTransferNoSpace);
+        expect(fetched, hasLength(1));
+      });
 
       test('fails once the window passes without the phone', () async {
         hangOnce(1);

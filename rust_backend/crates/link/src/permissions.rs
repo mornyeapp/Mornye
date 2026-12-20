@@ -353,6 +353,8 @@ const MESSAGES: &[(&str, Need)] = &[
     ("client.features", Need::Nothing),
     ("command.result", Need::Nothing),
     ("files.sending", Need::Nothing),
+    // The phone is still getting a song asked for ready (contract 13.10).
+    ("files.preparing", Need::Nothing),
     ("files.failed", Need::Nothing),
     ("files.lyrics", Need::Nothing),
     ("files.deleted", Need::Nothing),
@@ -436,7 +438,7 @@ pub(crate) fn for_body(op: &str, args: &Map<String, Value>) -> Need {
 }
 
 /// `PUT /mornye/v1/files/<name>`: songs sent for Play on this device, or
-/// copied here.
+/// copied here. Also its resumable forms (contract 13.10).
 const UPLOAD: Need = Need::Any(&[Permission::Player, Permission::Transfers]);
 
 /// What an upload needs. A device names its `purpose` (`?for=player` or

@@ -427,6 +427,13 @@ async fn upload(state: &Arc<State>, name: &str, request: http::Request<Incoming>
     if let Err(refusal) = permissions::check(&record, Surface::Mornye, need) {
         return forbidden(&refusal);
     }
+    // Resumable uploads (contract 13.10, feat/link-resume): refused above
+    // before any body is read or hashed.
+    if files::names_a_version(request.uri().query()) {
+        state.store.touch(&record.device_id);
+        let dir = files::received_dir(&state.shared.config.state_dir);
+        return files::resumable(&dir, &record.device_id, name, request).await;
+    }
     if request.method() != Method::PUT {
         return method_not_allowed();
     }
@@ -442,6 +449,8 @@ async fn upload(state: &Arc<State>, name: &str, request: http::Request<Incoming>
         Ok(size) => json(200, &object!({"name": name, "size": size})),
         Err(ReceiveError::TooLarge) => BodyError::TooLarge.response(),
         Err(ReceiveError::Unreadable) => BodyError::Unreadable.response(),
+        // 507 `no_space` (contract 13.10, feat/link-resume).
+        Err(ReceiveError::Storage(error)) if files::is_full(&error) => files::no_space(),
         Err(ReceiveError::Storage(error)) => json(
             500,
             &object!({"error": "internal", "message": format!("The file could not be saved: {error}")}),

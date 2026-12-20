@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:mornye/services/link/desktop/link_arriving_files.dart';
 import 'package:mornye/services/link/desktop/link_phone_sources.dart';
 import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
 import 'package:mornye/services/link/link_host_router.dart';
@@ -47,6 +48,9 @@ class _Incoming {
   /// Its phone keeps answering file requests through a drop, so the
   /// transfer waits for it instead of failing (contract 13.8).
   bool canWait;
+
+  /// Whether the song in flight was asked for once more already.
+  bool askedAgain = false;
   final skipped = <int>[];
   final failed = <int>[];
   var _stop = Completer<void>();
@@ -396,7 +400,8 @@ class LinkDesktopTransfers {
         ..index = i + 1
         ..received = 0
         ..size = null
-        ..dropped = false;
+        ..dropped = false
+        ..askedAgain = false;
       if (i + 1 < job.songs.length) _report(job, LinkTransferState.running);
     }
     _finish(job, LinkTransferState.done);
@@ -531,9 +536,18 @@ class LinkDesktopTransfers {
         if (job.cancelled || !_connected(job.deviceId)) {
           return _Outcome.stopped;
         }
-        // An upload the drop cut off fails late; it is asked for once more.
-        if (!job.dropped) return _Outcome.failed;
+        if (error is LinkException && error.code == linkTransferNoSpace) {
+          return _Outcome.noSpace;
+        }
+        // Asked for once more at most: an upload the drop cut off fails
+        // late, and one the phone marked resumable sends only the rest.
+        final cutOff = job.dropped;
         job.dropped = false;
+        if (job.askedAgain ||
+            !(cutOff || (error is LinkUploadBrokeOff && error.resumable))) {
+          return _Outcome.failed;
+        }
+        job.askedAgain = true;
       }
     }
     if (job.cancelled) return _Outcome.stopped;

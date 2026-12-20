@@ -230,7 +230,11 @@ bool _validOp(String op) =>
 /// changes; [networkChanged] reconnects immediately and returns to the LAN
 /// when the phone is home again.
 class LinkClientSession
-    implements LinkSession, LinkPublicOriginClient, LinkHostPermissionsClient {
+    implements
+        LinkSession,
+        LinkPublicOriginClient,
+        LinkHostPermissionsClient,
+        LinkResumableUploads {
   LinkClientSession({
     required LinkServerRecord server,
     required String apiKey,
@@ -1072,14 +1076,69 @@ class LinkClientSession
     File file, {
     void Function(int sent)? onProgress,
     String? purpose,
+  }) => _put(name, file, query: {'for': ?purpose}, onProgress: onProgress);
+
+  @override
+  Future<int> heldBytes(
+    String name, {
+    required String version,
+    required int size,
+    String? purpose,
+  }) async {
+    _checkUploadName(name);
+    final answer = await get('files/$name', {
+      'version': version,
+      'size': '$size',
+      'for': ?purpose,
+    });
+    final offset = answer is Map ? answer['offset'] : null;
+    if (answer is! Map ||
+        answer['name'] != name ||
+        offset is! int ||
+        offset < 0 ||
+        offset > size) {
+      throw const LinkException(
+        LinkClientErrors.invalid,
+        'The computer answered for another file',
+      );
+    }
+    return offset;
+  }
+
+  @override
+  Future<void> uploadFrom(
+    String name,
+    File file, {
+    required String version,
+    required int offset,
+    String? sha256,
+    void Function(int sent)? onProgress,
+    String? purpose,
+  }) async => _put(
+    name,
+    file,
+    query: {
+      'version': version,
+      'size': '${await file.length()}',
+      'offset': '$offset',
+      'for': ?purpose,
+    },
+    // RFC 9530: the digest of the whole file, whatever part is sent.
+    digest: sha256 == null ? null : 'sha-256=:$sha256:',
+    offset: offset,
+    onProgress: onProgress,
+  );
+
+  Future<void> _put(
+    String name,
+    File file, {
+    Map<String, String>? query,
+    String? digest,
+    int offset = 0,
+    void Function(int sent)? onProgress,
   }) async {
     _ensureOpen();
-    final dot = name.lastIndexOf('.');
-    if (dot < 0 ||
-        !isLinkFileId(name.substring(0, dot)) ||
-        !linkUploadExtensions.contains(name.substring(dot + 1))) {
-      throw LinkException(LinkClientErrors.invalid, 'Invalid file name $name');
-    }
+    _checkUploadName(name);
     final origin = _origin;
     final LinkHttpResponse response;
     _inFlight++;
@@ -1089,12 +1148,15 @@ class LinkClientSession
         _client,
         origin.replace(
           path: '$linkFilesPath/$name',
-          queryParameters: purpose == null ? null : {'for': purpose},
+          queryParameters: query == null || query.isEmpty ? null : query,
         ),
         file,
-        headers: _authorization,
+        headers: {..._authorization, 'repr-digest': ?digest},
+        offset: offset,
         onProgress: onProgress,
         timeout: _requestTimeout,
+        // The computer reads all of a joined file before it answers.
+        answerTimeout: digest == null ? null : linkTransferProofTimeout,
       );
     } catch (error) {
       throw linkTransportException(error);
@@ -1102,6 +1164,15 @@ class LinkClientSession
       _inFlight--;
     }
     _answer(response);
+  }
+
+  void _checkUploadName(String name) {
+    final dot = name.lastIndexOf('.');
+    if (dot < 0 ||
+        !isLinkFileId(name.substring(0, dot)) ||
+        !linkUploadExtensions.contains(name.substring(dot + 1))) {
+      throw LinkException(LinkClientErrors.invalid, 'Invalid file name $name');
+    }
   }
 
   void _ensureOpen() {

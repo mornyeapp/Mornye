@@ -520,7 +520,13 @@ abstract final class LinkTransferFeatures {
   /// broken-off download from the bytes it holds, and only of that version.
   static const downloadResume = 'download.resume';
 
-  static const all = [wait, downloadResume];
+  /// The host keeps the bytes of a phone's upload that broke off, by device,
+  /// name, version and size, says how many it holds (`GET files/<name>` with
+  /// `version` and `size`) and takes the rest (`PUT` with `offset`), as
+  /// contract 13.10 has it.
+  static const uploadResume = 'upload.resume';
+
+  static const all = [wait, downloadResume, uploadResume];
 }
 
 /// Whether a host's announced [features] include the transfer ability
@@ -539,6 +545,18 @@ const linkTransferRevivable = Duration(days: 1);
 /// `reason` of a transfer stopped because the receiving device's storage is
 /// full; older peers show it as a general error.
 const linkTransferNoSpace = 'no_space';
+
+/// `files.preparing` `{name}`: a phone that hosts announcing
+/// [LinkTransferFeatures.uploadResume] asked for a song is still getting it
+/// ready (copying, hashing) and sends `files.sending` later. It comes every
+/// [linkFilesPreparingInterval]; each one gives the phone the host's answer
+/// time again.
+const linkFilesPreparing = 'files.preparing';
+const linkFilesPreparingInterval = Duration(seconds: 5);
+
+/// How long a device may take to prove a file joined from two tries: it
+/// reads all of it first, from a slow disk perhaps.
+const linkTransferProofTimeout = Duration(minutes: 10);
 
 /// Player command `action` values (`POST command` and the `command`
 /// message).
