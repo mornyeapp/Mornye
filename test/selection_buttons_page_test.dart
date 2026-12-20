@@ -7,6 +7,8 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_quick_actions.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -17,6 +19,7 @@ Future<ProviderContainer> _open(
   List<String> order = const [],
   bool player = true,
   bool reduceMotion = false,
+  List<SelectionActionButton>? offered,
 }) async {
   SharedPreferences.setMockInitialValues({});
   // Tall enough that every row is laid out.
@@ -43,7 +46,7 @@ Future<ProviderContainer> _open(
           ).copyWith(disableAnimations: reduceMotion),
           child: child!,
         ),
-        home: const SelectionButtonsPage(),
+        home: SelectionButtonsPage(offered: offered),
       ),
     ),
   );
@@ -54,6 +57,35 @@ Future<ProviderContainer> _open(
 }
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
+
+/// A Library songs bar: no Play, no Download.
+final _library = [
+  for (final id in [
+    _Id.playNext,
+    _Id.addToQueue,
+    _Id.addToPlaylist,
+    _Id.saveOffline,
+    _Id.hiResCheck,
+    _Id.reEnrich,
+    _Id.convert,
+    _Id.replayGain,
+    _Id.delete,
+  ])
+    SelectionActionButton(
+      icon: selectionActionIcon(id),
+      label: _name(id),
+      onPressed: () {},
+      colorScheme: const ColorScheme.light(),
+      destructive: id == _Id.delete,
+      id: id,
+    ),
+];
+
+/// The note on a row its bar does not offer.
+Finder _notHere(_Id id) => find.descendant(
+  of: _row(id),
+  matching: find.text(_l10n.selectionButtonsNotHere),
+);
 
 String _name(_Id id) => selectionActionName(_l10n, id);
 
@@ -313,10 +345,73 @@ void main() {
 
     await tester.tap(reset);
     await tester.pumpAndSettle();
-    await tester.tap(find.text(_l10n.libraryFilterReset));
+    // The confirm names what it does, not a bare "Reset".
+    await tester.tap(
+      find.widgetWithText(AppDialogAction, _l10n.selectionButtonsReset),
+    );
     await tester.pumpAndSettle();
     expect(container.read(settingsProvider).selectionBarOrder, isEmpty);
     expect(_barOf(tester), [_Id.play, _Id.playNext, _Id.addToQueue]);
+  });
+
+  testWidgets('from a bar, the drawing is that bar and its missing rows say '
+      'so', (tester) async {
+    final container = await _open(tester, offered: _library);
+    // Nothing saved: the bar as it ships, with what it offers.
+    expect(_barOf(tester), [_Id.playNext, _Id.addToQueue, _Id.addToPlaylist]);
+    expect(find.text(_l10n.selectionButtonsHintHere), findsOneWidget);
+    expect(find.text(_l10n.selectionButtonsHint), findsNothing);
+    for (final id in [_Id.play, _Id.download, _Id.linkSend]) {
+      expect(_notHere(id), findsOneWidget, reason: id.name);
+    }
+    for (final id in [_Id.playNext, _Id.convert, _Id.delete]) {
+      expect(_notHere(id), findsNothing, reason: id.name);
+    }
+
+    // Download into the bar draws nothing new here; Convert does.
+    final from = tester.getCenter(_handleOf(_Id.download)).dy;
+    final to = tester.getCenter(_handleOf(_Id.play)).dy;
+    var gesture = await _drag(tester, _Id.download, to - from - 12);
+    expect(_barOf(tester), [_Id.playNext, _Id.addToQueue, _Id.addToPlaylist]);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(
+      selectionActionOrder(
+        container.read(settingsProvider).selectionBarOrder,
+      ).first,
+      _Id.download,
+    );
+    // The row stays where it was put, marked.
+    expect(_rows(tester).first, _name(_Id.download));
+    expect(_notHere(_Id.download), findsOneWidget);
+
+    final convert = tester.getCenter(_handleOf(_Id.convert)).dy;
+    final top = tester.getCenter(_handleOf(_Id.download)).dy;
+    gesture = await _drag(tester, _Id.convert, top - convert - 12);
+    expect(_barOf(tester), [_Id.convert, _Id.playNext, _Id.addToQueue]);
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(_barOf(tester), [_Id.convert, _Id.playNext, _Id.addToQueue]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a bar of four or fewer is drawn whole, without More', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      offered: [
+        for (final action in _library)
+          if (const {
+            _Id.download,
+            _Id.addToPlaylist,
+            _Id.delete,
+          }.contains(action.id))
+            action,
+      ],
+    );
+    expect(_barOf(tester), [_Id.addToPlaylist, _Id.delete]);
+    expect(_drawn(tester), [Icons.playlist_add, Icons.delete_outline]);
   });
 
   testWidgets('without the built-in player the queue actions are not listed '

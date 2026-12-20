@@ -998,7 +998,7 @@ class _MaterialPhoneSelectionBarState
         (
           icon: Icons.more_horiz,
           label: MaterialLocalizations.of(context).moreButtonTooltip,
-          onPressed: () => _openMore(groups),
+          onPressed: () => _openMore(groups, actions),
           destructive: false,
         ),
     ];
@@ -1125,7 +1125,10 @@ class _MaterialPhoneSelectionBarState
     );
   }
 
-  Future<void> _openMore(List<List<SelectionActionButton>> groups) async {
+  Future<void> _openMore(
+    List<List<SelectionActionButton>> groups,
+    List<SelectionActionButton> actions,
+  ) async {
     final scheme = Theme.of(context).colorScheme;
     setState(() => _sheetOpen = true);
     final picked = await showAppBottomSheet<VoidCallback>(
@@ -1171,7 +1174,8 @@ class _MaterialPhoneSelectionBarState
                   key: const ValueKey('selection-buttons-customize'),
                   leading: const Icon(Icons.tune),
                   title: Text(sheetContext.l10n.selectionButtonsCustomize),
-                  onTap: () => Navigator.pop(sheetContext, _customize),
+                  onTap: () =>
+                      Navigator.pop(sheetContext, () => _customize(actions)),
                 ),
               ],
             ),
@@ -1184,11 +1188,14 @@ class _MaterialPhoneSelectionBarState
     picked?.call();
   }
 
-  /// The page that chooses the bar's buttons, over the whole app.
-  void _customize() => Navigator.of(
-    context,
-    rootNavigator: true,
-  ).push(SteadyPageRoute<void>(builder: (_) => const SelectionButtonsPage()));
+  /// The page that chooses the bar's buttons, over the whole app; it draws
+  /// this bar with [actions], what it offers now.
+  void _customize(List<SelectionActionButton> actions) =>
+      Navigator.of(context, rootNavigator: true).push(
+        SteadyPageRoute<void>(
+          builder: (_) => SelectionButtonsPage(offered: actions),
+        ),
+      );
 }
 
 /// One action of the phone bar: a tonal pill with the icon over a short
