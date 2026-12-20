@@ -129,6 +129,11 @@ class _AdjustableHeaderState extends State<_AdjustableHeader> {
   double _dragOrigin = 0;
   double _initialWidth = 0;
 
+  // The divider moves under the pointer, so the window's position is read,
+  // in the columns' units.
+  double _pointerX(Offset window) =>
+      AdaptiveUiScale.fromWindow(context, window).dx;
+
   void _fit([int? index]) {
     if (!mounted) return;
     final layout = widget.widths;
@@ -224,12 +229,13 @@ class _AdjustableHeaderState extends State<_AdjustableHeader> {
                   behavior: HitTestBehavior.opaque,
                   dragStartBehavior: DragStartBehavior.down,
                   onHorizontalDragStart: (details) {
-                    _dragOrigin = details.globalPosition.dx;
+                    _dragOrigin = _pointerX(details.globalPosition);
                     _initialWidth = layout.widths[i];
                   },
                   onHorizontalDragUpdate: (details) {
                     final delta =
-                        (details.globalPosition.dx - _dragOrigin) * direction;
+                        (_pointerX(details.globalPosition) - _dragOrigin) *
+                        direction;
                     final next = {...preferences.value}..remove(column.name);
                     next[column.name] = layout.constrain(
                       i,
