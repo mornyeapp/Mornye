@@ -25,8 +25,6 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
-import 'support/settings_advanced.dart';
-
 void main() {
   for (final mornye in [false, true]) {
     testWidgets('personalization switch persists and is searchable ($mornye)', (
@@ -248,8 +246,6 @@ void main() {
           ),
         ),
       );
-      // A phone keeps the outcomes behind Advanced.
-      await openSettingsAdvanced(tester);
       final reset = find.text('Reset recommendation learning');
       await tester.scrollUntilVisible(
         reset,
@@ -371,7 +367,6 @@ void main() {
           ),
         ),
       );
-      await openSettingsAdvanced(tester);
       final clear = find.text('Clear song analysis');
       await tester.scrollUntilVisible(
         clear,
@@ -405,7 +400,8 @@ void main() {
       expect(clearItem.footer, isNull);
       expect(clearItem.onTap, isNotNull);
 
-      final label = find.text('Song analysis');
+      // Material's group heading above it carries the same name.
+      final label = find.text('Song analysis').last;
       await tester.ensureVisible(label);
       await tester.pumpAndSettle();
       await tester.tap(label);
@@ -423,9 +419,7 @@ void main() {
       expect(store.rows, isEmpty);
       expect(clear, findsNothing);
 
-      final l10n = AppLocalizations.of(
-        tester.element(find.text('Song analysis')),
-      );
+      final l10n = AppLocalizations.of(tester.element(label));
       expect(
         SettingsSearchCatalog(
           l10n,

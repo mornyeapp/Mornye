@@ -40,10 +40,10 @@ class AppSettingsPage extends ConsumerWidget {
           body: CustomScrollView(
             slivers: [
               AppSliverHeader.page(title: context.l10n.settingsApp),
-              // A Material phone leads with the bar the app opens on and
-              // keeps the rare rows behind Advanced.
-              if (materialPhoneLayout(context))
-                ..._phoneSlivers(context, rows, settings)
+              // Material groups the rows by purpose at every size, the rare
+              // ones last; Mornye and a TV keep the long list.
+              if (materialRefreshedLayout(context))
+                ..._materialSlivers(context, rows, settings)
               else
                 ..._allSlivers(context, rows, settings),
               const SliverToBoxAdapter(child: SizedBox(height: 32)),
@@ -55,7 +55,7 @@ class AppSettingsPage extends ConsumerWidget {
     );
   }
 
-  /// The page as every style and size but a Material phone shows it.
+  /// The page as Mornye and a TV show it.
   List<Widget> _allSlivers(
     BuildContext context,
     _AppRows rows,
@@ -87,7 +87,7 @@ class AppSettingsPage extends ConsumerWidget {
     ),
   ];
 
-  List<Widget> _phoneSlivers(
+  List<Widget> _materialSlivers(
     BuildContext context,
     _AppRows rows,
     AppSettings settings,
@@ -97,14 +97,16 @@ class AppSettingsPage extends ConsumerWidget {
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            SettingsPreviewRow(
-              height: 128,
-              child: StartupTabPreview(
-                tab: settings.effectiveStartupTab,
-                radio: settings.showsRadioTab,
-                repo: settings.showExtensionStore,
+            // The drawing shows a phone's tab bar, which wider screens lack.
+            if (materialPhoneLayout(context))
+              SettingsPreviewRow(
+                height: 128,
+                child: StartupTabPreview(
+                  tab: settings.effectiveStartupTab,
+                  radio: settings.showsRadioTab,
+                  repo: settings.showExtensionStore,
+                ),
               ),
-            ),
             rows.startupTab(),
             rows.extensionStore(),
           ],
@@ -126,21 +128,20 @@ class AppSettingsPage extends ConsumerWidget {
           ],
         ),
       ),
-      SliverToBoxAdapter(child: SettingsSectionHeader(title: l10n.sectionData)),
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: l10n.appSettingsDownloadHistory),
+      ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
-          children: [rows.saveHistory(), rows.clearHistory()],
+          children: [rows.saveHistory(), rows.clearHistory(), rows.cleanup()],
         ),
       ),
-      const SliverToBoxAdapter(child: SizedBox(height: 16)),
+      SliverToBoxAdapter(
+        child: SettingsSectionHeader(title: l10n.appSettingsTroubleshooting),
+      ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
-          advancedLabels: [l10n.extensionVerificationBrowserTitle],
-          advanced: [
-            rows.cleanup(),
-            rows.verificationBrowser(),
-            rows.logging(),
-          ],
+          children: [rows.verificationBrowser(), rows.logging()],
         ),
       ),
     ];

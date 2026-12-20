@@ -58,8 +58,10 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+        <!-- The app's activity; its code is MainActivity. The launcher entries
+             are the aliases below it, so the person can pick the icon. -->
         <activity
-            android:name=".MainActivity"
+            android:name=".MornyeActivity"
             android:exported="true"
             android:launchMode="singleTask"
             android:theme="@style/LaunchTheme"
@@ -70,12 +72,6 @@
             <meta-data
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme" />
-
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN"/>
-                <category android:name="android.intent.category.LAUNCHER"/>
-                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
-            </intent-filter>
 
             <!-- Local audio grants are imported asynchronously by AudioOpenBridge. -->
             <intent-filter>
@@ -154,6 +150,120 @@
                 <data android:scheme="mornye" android:host="session-grant" />
             </intent-filter>
         </activity>
+
+        <!-- Launcher entries, one enabled at a time (AppIcons.kt). The brand
+             entry keeps the name home screens saved before icons could change. -->
+        <activity-alias
+            android:name=".MainActivity"
+            android:targetActivity=".MornyeActivity"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+                <category android:name="android.intent.category.LEANBACK_LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconGreen"
+            android:targetActivity=".MornyeActivity"
+            android:icon="@mipmap/app_icon_green"
+            android:enabled="false"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconPurple"
+            android:targetActivity=".MornyeActivity"
+            android:icon="@mipmap/app_icon_purple"
+            android:enabled="false"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconBlue"
+            android:targetActivity=".MornyeActivity"
+            android:icon="@mipmap/app_icon_blue"
+            android:enabled="false"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconRed"
+            android:targetActivity=".MornyeActivity"
+            android:icon="@mipmap/app_icon_red"
+            android:enabled="false"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconOrange"
+            android:targetActivity=".MornyeActivity"
+            android:icon="@mipmap/app_icon_orange"
+            android:enabled="false"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconPink"
+            android:targetActivity=".MornyeActivity"
+            android:icon="@mipmap/app_icon_pink"
+            android:enabled="false"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
+        <activity-alias
+            android:name=".AppIconInk"
+            android:targetActivity=".MornyeActivity"
+            android:icon="@mipmap/app_icon_ink"
+            android:enabled="false"
+            android:exported="true">
+            <meta-data
+                android:name="io.flutter.embedding.android.NormalTheme"
+                android:resource="@style/NormalTheme" />
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN"/>
+                <category android:name="android.intent.category.LAUNCHER"/>
+            </intent-filter>
+        </activity-alias>
 
         <receiver
             android:name=".PlayerWidgetProvider"

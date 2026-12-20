@@ -136,7 +136,7 @@ class DownloadQueueWidgetProvider : AppWidgetProvider() {
             val launch = PendingIntent.getActivity(
                 context,
                 0,
-                Intent(context, MainActivity::class.java).apply {
+                Intent(context, MornyeActivity::class.java).apply {
                     flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 },
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,

@@ -23,6 +23,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart';
+import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowFullScreen;
 import 'package:mornye/widgets/mornye_player_queue.dart';
@@ -34,6 +35,7 @@ import 'package:mornye/widgets/player_playback_controls.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/empty_lyrics_sidecar.dart';
+import 'support/fixed_settings.dart';
 import 'support/tooltip_finder.dart';
 
 const _track = MediaItem(
@@ -419,6 +421,7 @@ void main() {
       required Future<Map<String, dynamic>> Function() readMetadata,
       bool mornye = false,
       Size window = const Size(1520, 1000),
+      bool shortcuts = false,
     }) async {
       tester.view.physicalSize = window;
       tester.view.devicePixelRatio = 1;
@@ -439,6 +442,8 @@ void main() {
               (ref) => Stream.value(const [_track]),
             ),
             systemVolumeProvider.overrideWith((ref) => Stream.value(0.5)),
+            if (shortcuts)
+              settingsProvider.overrideWith(FixedSettingsNotifier.new),
           ],
           child: MaterialApp(
             theme: mornye
@@ -446,6 +451,9 @@ void main() {
                 : AppTheme.dark(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
+            builder: shortcuts
+                ? (context, child) => DesktopShortcuts(child: child!)
+                : null,
             home: Scaffold(
               body: DesktopNowPlaying(
                 metadataControllerFactory: () => PlayerMetadataController(
@@ -586,6 +594,37 @@ void main() {
       await settle(tester);
       expect(showsLyrics(tester), isFalse);
       expect(showsQueue(tester), isTrue);
+      expect(desktopInspectorPanel.value, isNull);
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('one press of the lyrics shortcut hides lyrics the page '
+        'rests on, and the page reports what it shows', (tester) async {
+      addTearDown(() => desktopWindowFullScreen.value = false);
+      addTearDown(() => desktopNowPlayingOpen.value = false);
+      await pumpPage(tester, readMetadata: withLyrics);
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      await settle(tester);
+      // Closed in full screen, the next opening rests on the lyrics.
+      desktopWindowFullScreen.value = true;
+      desktopInspectorPanel.value = null;
+      await tester.pumpWidget(const SizedBox.shrink());
+      desktopNowPlayingOpen.value = true;
+      await pumpPage(tester, readMetadata: withLyrics, shortcuts: true);
+      expect(showsLyrics(tester), isTrue);
+      expect(desktopPanelOnScreen(), DesktopInspectorPanel.lyrics);
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.control);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shift);
+      await tester.sendKeyEvent(LogicalKeyboardKey.keyL);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shift);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.control);
+      await settle(tester);
+      expect(showsLyrics(tester), isFalse);
+      expect(showsQueue(tester), isTrue);
+      expect(desktopPanelOnScreen(), DesktopInspectorPanel.upNext);
+      // The stored choice stays, so the shell opens no panel after.
       expect(desktopInspectorPanel.value, isNull);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());

@@ -4056,6 +4056,22 @@
   "@downloadPartFallback": {
     "description": "Label of the group with Auto Fallback, Fallback Extensions and exporting failed downloads"
   },
+  "downloadTroubleshooting": "Troubleshooting",
+  "@downloadTroubleshooting": {
+    "description": "Label of the last group of the download network part: rarely needed fixes such as network compatibility, local network access and the link region"
+  },
+  "downloadNativeWorkerHint": "Turn on if downloads stop when you leave the app",
+  "@downloadNativeWorkerHint": {
+    "description": "One line under Native download worker in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadNetworkCompatibilityModeHint": "Turn on if downloads fail on a network that blocks or filters services",
+  "@downloadNetworkCompatibilityModeHint": {
+    "description": "One line under Network Compatibility Mode in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadAllowLocalNetworkHint": "Turn on to use a proxy or DNS server on your own network",
+  "@downloadAllowLocalNetworkHint": {
+    "description": "One line under Allow Local Network Access in the Troubleshooting group, saying when to turn it on"
+  },
   "downloadAutoConvertHint": "The original is replaced only after conversion succeeds",
   "@downloadAutoConvertHint": {
     "description": "One line under Auto-convert after download on a phone, where a drawing shows the conversion"
@@ -4215,6 +4231,34 @@
   "appearanceGroupEffects": "Effects",
   "@appearanceGroupEffects": {
     "description": "Section label over the blur option"
+  },
+  "appSettingsDownloadHistory": "Download history",
+  "@appSettingsDownloadHistory": {
+    "description": "Section label over saving, clearing and cleaning up the download history in App settings"
+  },
+  "appSettingsTroubleshooting": "Troubleshooting",
+  "@appSettingsTroubleshooting": {
+    "description": "Section label over the verification browser and detailed logging in App settings"
+  },
+  "linkPartSharing": "Sharing and sync",
+  "@linkPartSharing": {
+    "description": "Row on the Devices page opening what this phone shows, shares and keeps in sync, and that page's title"
+  },
+  "linkPartSharingHint": "Songs to show, songs to share and what stays in sync",
+  "@linkPartSharingHint": {
+    "description": "Subtitle of the Sharing and sync row on the Devices page"
+  },
+  "linkPartTheirSongs": "Songs from other devices",
+  "@linkPartTheirSongs": {
+    "description": "Section label over showing songs from paired devices on this phone"
+  },
+  "linkPartYourSongs": "Your songs on other devices",
+  "@linkPartYourSongs": {
+    "description": "Section label over sharing this phone's songs with paired devices"
+  },
+  "linkPartKeepInSync": "Keep in sync",
+  "@linkPartKeepInSync": {
+    "description": "Section label over following playback and syncing the library, sound, profile and settings"
   },
   "appearanceInterfaceSizeDescription": "Makes everything in the app smaller or larger. Smaller sizes also make buttons smaller to tap.",
   "@appearanceInterfaceSizeDescription": {
@@ -9018,7 +9062,7 @@
   "@optionsEmbedMetadataSubtitleOn": {
     "description": "Subtitle when metadata embedding is enabled"
   },
-  "optionsEmbedMetadataSubtitleOff": "Disabled (advanced): skip all metadata embedding",
+  "optionsEmbedMetadataSubtitleOff": "Disabled: skip all metadata embedding",
   "@optionsEmbedMetadataSubtitleOff": {
     "description": "Subtitle when metadata embedding is disabled"
   },
@@ -11902,6 +11946,30 @@
   "playbackSoundHint": "Loudness, hearing protection and audio output",
   "@playbackSoundHint": {
     "description": "One plain line under Sound on the phone Playback page"
+  },
+  "playbackAudioOutputHint": "Spatial audio, playback engine and USB DACs",
+  "@playbackAudioOutputHint": {
+    "description": "One plain line under Audio output on the Playback page"
+  },
+  "playbackLoudness": "Loudness",
+  "@playbackLoudness": {
+    "description": "Heading of the volume normalization group on the Volume settings page"
+  },
+  "playbackVolumeBar": "Volume bar",
+  "@playbackVolumeBar": {
+    "description": "Heading of the group for how the player's volume bar behaves: loud volume warning and finer steps"
+  },
+  "playbackEngine": "Playback engine",
+  "@playbackEngine": {
+    "description": "Heading of the group with the new playback engine and skip silence"
+  },
+  "playbackUsbDacs": "USB DACs and hi-res players",
+  "@playbackUsbDacs": {
+    "description": "Heading of the group with bit-perfect output and its USB DAC options, named for who needs it"
+  },
+  "playbackOwnArtwork": "Your own artwork",
+  "@playbackOwnArtwork": {
+    "description": "Heading of the group that shows covers from a folder of the user's own image files"
   },
   "gaplessPlaybackHint": "No silence between songs",
   "@gaplessPlaybackHint": {
@@ -17289,5 +17357,53 @@
   "listeningStatsHint": "See what and how much you listen to",
   "@listeningStatsHint": {
     "description": "One plain line under Listening statistics on the phone Playback page"
+  },
+  "appIconTitle": "App icon",
+  "@appIconTitle": {
+    "description": "Heading of the Appearance group that picks the app's icon on the home screen"
+  },
+  "appIconMatchColor": "Match the app color",
+  "@appIconMatchColor": {
+    "description": "Toggle: the home screen icon takes the color chosen for the app"
+  },
+  "appIconMatchColorSubtitle": "Uses the icon closest to the app's color",
+  "@appIconMatchColorSubtitle": {
+    "description": "Subtitle of the Match the app color toggle: the icon whose color is nearest the app's color is used and changes with it"
+  },
+  "appIconLeaveNote": "The icon changes once you leave the app. Some home screens then need it added again.",
+  "@appIconLeaveNote": {
+    "description": "Note under the Android app icon choices: Android swaps the icon after the person leaves the app, and some launchers drop the old icon from the home screen"
+  },
+  "appIconTeal": "Teal (default)",
+  "@appIconTeal": {
+    "description": "Name of the default app icon, the brand's teal; tooltip and screen reader label"
+  },
+  "appIconGreen": "Green",
+  "@appIconGreen": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconPurple": "Purple",
+  "@appIconPurple": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconBlue": "Blue",
+  "@appIconBlue": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconRed": "Red",
+  "@appIconRed": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconOrange": "Orange",
+  "@appIconOrange": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconPink": "Pink",
+  "@appIconPink": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconBlack": "Black",
+  "@appIconBlack": {
+    "description": "Name of the near-black app icon; tooltip and screen reader label"
   }
 }

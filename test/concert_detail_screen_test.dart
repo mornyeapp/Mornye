@@ -13,6 +13,7 @@ import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/animation_utils.dart';
+import 'package:mornye/widgets/top_bar_frost.dart' show FrostedBarSpace;
 
 import 'support/tooltip_finder.dart';
 
@@ -325,4 +326,118 @@ void main() {
       expect(detail.artistName, isNull);
     },
   );
+
+  for (final (label, size, computer) in [
+    ('phone', const Size(390, 1000), false),
+    ('tablet', const Size(1000, 900), false),
+    ('computer', const Size(1200, 900), true),
+  ]) {
+    testWidgets('a Material $label frosts the bar and, from 840, sets the '
+        'facts beside the header', (tester) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      messenger.setMockMethodCallHandler(backend, (call) async {
+        if (call.method != 'getProviderMetadata') return null;
+        return {
+          'concert': {
+            'venue': 'Example Hall',
+            'address': '123 Example Street',
+            'start_at': '2026-10-07T01:00:00Z',
+            'set_list': {'id': 'list-1', 'name': 'Example Set List'},
+          },
+        };
+      });
+      // The lookup cache would otherwise wait in an earlier test's zone. A
+      // computer calls the native backend, so the cache answers it there.
+      await tester.runAsync(() async {
+        await PlatformBridge.clearTrackCache();
+        await PlatformBridge.getProviderMetadata(
+          'example.metadata',
+          'concert',
+          'wide-$label',
+        );
+      });
+      debugDesktopPlatformOverride = computer ? true : null;
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: ConcertDetailScreen(
+              artistName: 'Example Artist',
+              providerId: 'example.metadata',
+              concert: event('wide-$label'),
+            ),
+          ),
+        ),
+      );
+      // The cached answer comes back outside the test's fake clock.
+      for (var i = 0; i < 3; i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 50)),
+        );
+        await tester.pump(const Duration(milliseconds: 300));
+      }
+      await tester.pumpAndSettle();
+      expect(find.byType(FrostedBarSpace), findsOneWidget);
+      final artist = tester.getRect(find.text('Example Artist'));
+      final venue = tester.getRect(find.text('Example Hall'));
+      final list = tester.getRect(find.text('Example Set List'));
+      if (label == 'phone') {
+        expect(venue.top, greaterThan(artist.bottom));
+      } else {
+        // The facts and the set list start at the photo's height, beside
+        // the header.
+        expect(artist.right, lessThan(size.width / 2));
+        expect(venue.left, greaterThan(size.width / 2));
+        expect(venue.top, lessThan(artist.top));
+        expect(list.left, greaterThan(size.width / 2));
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
+  testWidgets('a narrow Material phone sets the concert actions one over '
+      'the other', (tester) async {
+    tester.view.physicalSize = const Size(277, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    messenger.setMockMethodCallHandler(backend, (call) async {
+      if (call.method != 'getProviderMetadata') return null;
+      return {
+        'concert': {
+          'start_at': '2026-10-07T01:00:00Z',
+          'ticket_url': 'https://example.com/tickets/1',
+          'set_list': {'id': 'list-1', 'name': 'Example Set List'},
+        },
+      };
+    });
+    await PlatformBridge.clearTrackCache();
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: ThemeData(),
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: ConcertDetailScreen(
+            artistName: 'Example Artist',
+            providerId: 'example.metadata',
+            concert: event('narrow-actions'),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final tickets = tester.getRect(find.text('Get Tickets'));
+    final setList = tester.getRect(find.text('Set List'));
+    expect(setList.top, greaterThan(tickets.bottom));
+    expect(tester.takeException(), isNull);
+    await tester.pump(const Duration(seconds: 1));
+  });
 }

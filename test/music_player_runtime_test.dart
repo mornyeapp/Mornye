@@ -14,6 +14,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/services/app_state_database.dart';
 import 'package:mornye/services/autoplay_personalization.dart';
 import 'package:mornye/services/autoplay_history.dart';
@@ -2374,6 +2375,29 @@ void main() {
       expect(store.preview?['media'], containsPair('id', _track.id));
     });
   }
+
+  test('a new launcher icon closing the task does not stop the song', () async {
+    final decks = <_Deck>[];
+    final runtime = _runtime(
+      settings: const AppSettings(stopWhenClearedFromRecents: true),
+      decks: decks,
+    );
+    final handler = await runtime.initialize();
+    await handler.setQueueAndPlay([_track]);
+    addTearDown(AppIconService.debugReset);
+    AppIconService();
+    const channel = MethodChannel('com.zarz.mornye/app_icon');
+    await TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .handlePlatformMessage(
+          channel.name,
+          channel.codec.encodeMethodCall(const MethodCall('taskRemovalAhead')),
+          (_) {},
+        );
+
+    await handler.onTaskRemoved();
+    expect(decks.single.state, PlaybackDeckState.playing);
+    expect(handler.playbackState.value.playing, isTrue);
+  });
 
   test(
     'external startup does not initialize the internal player or restore a session',

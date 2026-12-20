@@ -132,12 +132,12 @@ class _QualityOption extends StatelessWidget {
   }
 }
 
-/// A Material phone sets the hand-built rows on the standard row's padding
-/// and type, so they line up with the rows around them.
+/// Material sets the hand-built rows on the standard row's padding and
+/// type, so they line up with the rows around them.
 EdgeInsetsGeometry _choiceRowPadding(
   BuildContext context,
   EdgeInsetsGeometry elsewhere,
-) => materialPhoneLayout(context)
+) => materialRefreshedLayout(context)
     ? EdgeInsets.symmetric(
         horizontal: context.tokens.rowPaddingH,
         vertical: context.tokens.rowPaddingV,
@@ -146,14 +146,14 @@ EdgeInsetsGeometry _choiceRowPadding(
 
 TextStyle? _choiceRowTitle(BuildContext context) {
   final textTheme = Theme.of(context).textTheme;
-  return materialPhoneLayout(context)
+  return materialRefreshedLayout(context)
       ? textTheme.bodyLarge
       : textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w500);
 }
 
 TextStyle? _choiceRowNote(BuildContext context, Color color) {
   final textTheme = Theme.of(context).textTheme;
-  return (materialPhoneLayout(context)
+  return (materialRefreshedLayout(context)
           ? textTheme.bodySmall
           : textTheme.bodyMedium)
       ?.copyWith(color: color);
@@ -207,8 +207,8 @@ class _ServiceSelector extends ConsumerWidget {
       );
     }
 
-    // On a Material phone the note sits where a row's icon and title do.
-    final phone = materialPhoneLayout(context);
+    // In Material the note sits where a row's icon and title do.
+    final phone = materialRefreshedLayout(context);
     return Padding(
       padding: _choiceRowPadding(context, const EdgeInsets.all(12)),
       child: extensionProviders.isEmpty

@@ -11,7 +11,6 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/widgets/app_action_button.dart';
 
 class _Storage extends NetworkStorageService {
   _Storage(this._events, this._fail);
@@ -118,10 +117,8 @@ void main() {
             ),
           );
           await tester.pumpAndSettle();
-          final button = find.widgetWithText(
-            AppActionButton,
-            'Download to this folder',
-          );
+          // A button on Mornye, a row of the actions' group on Material.
+          final button = find.text('Download to this folder');
           await tester.ensureVisible(button);
           await tester.tap(button);
           await tester.pumpAndSettle();
