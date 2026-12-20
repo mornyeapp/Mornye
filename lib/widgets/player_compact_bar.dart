@@ -20,6 +20,9 @@ import 'package:mornye/widgets/playback_tempo_sheet.dart';
 /// transport) instead of hiding it, so the lyrics take the room the full
 /// player leaves while skipping and seeking stay at hand. A tap elsewhere
 /// brings the full player back.
+/// The compact transport at rest: previous, play and next with their gaps.
+const double _transportWidth = 56 + 80 + 56 + 2 * 8;
+
 class PlayerCompactBar extends ConsumerWidget {
   const PlayerCompactBar({
     super.key,
@@ -199,43 +202,64 @@ class PlayerCompactBar extends ConsumerWidget {
             ),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 28),
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerLeft,
-                      child: RepaintBoundary(
-                        child: ValueListenableBuilder<Duration?>(
-                          valueListenable: seekPreview,
-                          builder: (context, preview, _) => Consumer(
-                            builder: (context, ref, _) {
-                              final visible = TickerMode.valuesOf(
-                                context,
-                              ).enabled;
-                              final position = visible
-                                  ? ref.watch(playbackPositionProvider)
-                                  : ref.read(playbackPositionProvider);
-                              return Text(
-                                formatClock((preview ?? position).inSeconds),
-                                style: timeStyle,
-                              );
-                            },
-                          ),
+              child: LayoutBuilder(
+                builder: (context, row) {
+                  final elapsed = RepaintBoundary(
+                    child: ValueListenableBuilder<Duration?>(
+                      valueListenable: seekPreview,
+                      builder: (context, preview, _) => Consumer(
+                        builder: (context, ref, _) {
+                          final visible = TickerMode.valuesOf(context).enabled;
+                          final position = visible
+                              ? ref.watch(playbackPositionProvider)
+                              : ref.read(playbackPositionProvider);
+                          return Text(
+                            formatClock((preview ?? position).inSeconds),
+                            style: timeStyle,
+                          );
+                        },
+                      ),
+                    ),
+                  );
+                  final totalText = formatClock(duration.inSeconds);
+                  final total = Text(totalText, style: timeStyle);
+                  final label = TextPainter(
+                    text: TextSpan(text: totalText, style: timeStyle),
+                    textScaler: MediaQuery.textScalerOf(context),
+                    textDirection: TextDirection.ltr,
+                    maxLines: 1,
+                  )..layout();
+                  final labelWidth = label.width;
+                  label.dispose();
+                  // A narrow window puts the times over the transport
+                  // instead of squeezing them beside it.
+                  if (row.maxWidth < _transportWidth + 2 * (labelWidth + 8)) {
+                    return Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(children: [elapsed, const Spacer(), total]),
+                        transport,
+                      ],
+                    );
+                  }
+                  return Row(
+                    children: [
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: elapsed,
                         ),
                       ),
-                    ),
-                  ),
-                  transport,
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.centerRight,
-                      child: Text(
-                        formatClock(duration.inSeconds),
-                        style: timeStyle,
+                      transport,
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerRight,
+                          child: total,
+                        ),
                       ),
-                    ),
-                  ),
-                ],
+                    ],
+                  );
+                },
               ),
             ),
           ],
