@@ -1,5 +1,20 @@
 part of 'queue_tab.dart';
 
+/// A touch layout's album cover fades in over its tile once decoded; one
+/// already decoded shows at once.
+Widget _fadeInTileCover(
+  BuildContext context,
+  Widget child,
+  int? frame,
+  bool wasSynchronouslyLoaded,
+) => wasSynchronouslyLoaded
+    ? child
+    : _LocalCoverFade(
+        loaded: frame != null,
+        backdrop: const SizedBox(),
+        child: child,
+      );
+
 // The shell changes its bottom padding as the player and navigation bar
 // move. Only the thumb and NavBarSliverSpacer need to follow that inset.
 Widget _libraryPageScroller({
@@ -1333,6 +1348,9 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                   height: double.infinity,
                   cacheWidth: 300,
                   cacheHeight: 300,
+                  frameBuilder: _touchLibrary(context)
+                      ? _fadeInTileCover
+                      : null,
                   errorBuilder: (context, error, stackTrace) =>
                       _albumPlaceholder(colorScheme),
                 )
@@ -1386,6 +1404,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 height: double.infinity,
                 cacheWidth: 300,
                 cacheHeight: 300,
+                frameBuilder: _touchLibrary(context) ? _fadeInTileCover : null,
                 errorBuilder: (context, error, stackTrace) =>
                     _albumPlaceholder(colorScheme),
               )
@@ -1624,7 +1643,11 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           aspectRatio: 1,
           child: ClipRRect(
             borderRadius: BorderRadius.circular(materialTileCoverRadius),
-            child: SizedBox.expand(child: cover),
+            // The tile is there at once; its cover fades in over it.
+            child: ColoredBox(
+              color: theme.colorScheme.surfaceContainerHighest,
+              child: SizedBox.expand(child: cover),
+            ),
           ),
         ),
         const SizedBox(height: 8),
