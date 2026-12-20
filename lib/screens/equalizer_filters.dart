@@ -657,7 +657,7 @@ class _FilterSlider extends StatelessWidget {
         SliderValueHeader(
           title: title,
           value: label,
-          trailing: IconButton(
+          trailing: AppIconButton(
             tooltip: typeLabel,
             icon: const AppIcon(Icons.edit_outlined),
             onPressed: () => _type(context),

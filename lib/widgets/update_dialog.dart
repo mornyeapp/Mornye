@@ -19,7 +19,8 @@ import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialWideLayout;
 import 'package:mornye/widgets/desktop/desktop_alert_panel.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -507,6 +508,7 @@ class _UpdateDialogState extends State<UpdateDialog> {
       return _buildDesktopPanel(context);
     }
     if (materialPhoneLayout(context)) return _buildPhoneSheet(context);
+    final wide = materialWideLayout(context);
     final notice = Text(
       widget.forced
           ? context.l10n.updateRequiredNotice(widget.updateInfo.releasesBehind)
@@ -684,6 +686,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
                   ),
                   const SizedBox(height: 8),
                   Container(
+                    // A wide Material prompt's notes span its whole width.
+                    width: wide ? double.infinity : null,
                     constraints: const BoxConstraints(maxHeight: 180),
                     // The scroll well uses the next tonal step above the
                     // dialog surface.
@@ -792,7 +796,9 @@ class _UpdateDialogState extends State<UpdateDialog> {
                             const SizedBox(width: 8),
                             Expanded(
                               child: AppDialogAction(
-                                outlined: true,
+                                // A wide Material prompt keeps Later as quiet
+                                // as Don't remind, as the phone's sheet does.
+                                outlined: !wide,
                                 onPressed: () {
                                   widget.onDismiss();
                                   Navigator.pop(context);

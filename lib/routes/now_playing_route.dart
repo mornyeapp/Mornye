@@ -288,6 +288,10 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
   /// past its resting place. The bar draws itself that much lower.
   static final ValueNotifier<double> landingDip = ValueNotifier(0);
 
+  /// How far open a phone player growing out of its mini player is drawn,
+  /// so the page behind recedes in step; 0 for every other player.
+  static final ValueNotifier<double> growth = ValueNotifier(0);
+
   /// The mini player's bounds while the player grows out of them.
   ({Rect surface, Rect artwork})? _openFrom;
   MiniPlayerTitle? _openTitle;
@@ -561,6 +565,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
     // A route removed while it moves never reports that it stopped.
     moving.value = false;
     coverLanding.value = false;
+    if (_morphFrame != null) growth.value = 0;
     // The bar rebuilds for this, which a tree being taken down forbids.
     if (_landing != null) scheduleMicrotask(_endLanding);
     _endShrink();
@@ -1175,6 +1180,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
       }
     }
     _morphFrame = frame;
+    growth.value = frame?.open.clamp(0.0, 1.0) ?? 0;
   }
 
   @override

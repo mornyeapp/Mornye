@@ -84,30 +84,36 @@ double _drawnScale(WidgetTester tester, int index) {
 }
 
 void main() {
-  testWidgets('a Material phone artist album gives under a press', (
-    tester,
-  ) async {
-    await _pumpArtist(tester, mornye: false);
-    await tester.scrollUntilVisible(
-      _card(1),
-      200,
-      scrollable: find.byType(Scrollable).first,
-    );
-    await tester.pumpAndSettle();
-    expect(_press(1), findsOneWidget);
-    final rest = _drawnScale(tester, 1);
-    final gesture = await tester.startGesture(tester.getCenter(_card(1)));
-    await tester.pump(const Duration(milliseconds: 200));
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(_drawnScale(tester, 1), lessThan(rest - 0.01));
-    // Let go without opening the album: it springs back and rests.
-    await gesture.cancel();
-    await tester.pumpAndSettle();
-    expect(_drawnScale(tester, 1), moreOrLessEquals(rest));
-    expect(tester.binding.hasScheduledFrame, isFalse);
-    await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-  });
+  // The press gives at every Material size, a tablet's too.
+  for (final (label, size) in [
+    ('phone', const Size(390, 844)),
+    ('tablet', const Size(1000, 1300)),
+  ]) {
+    testWidgets('a Material $label artist album gives under a press', (
+      tester,
+    ) async {
+      await _pumpArtist(tester, mornye: false, size: size);
+      await tester.scrollUntilVisible(
+        _card(1),
+        200,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(_press(1), findsOneWidget);
+      final rest = _drawnScale(tester, 1);
+      final gesture = await tester.startGesture(tester.getCenter(_card(1)));
+      await tester.pump(const Duration(milliseconds: 200));
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(_drawnScale(tester, 1), lessThan(rest - 0.01));
+      // Let go without opening the album: it springs back and rests.
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(_drawnScale(tester, 1), moreOrLessEquals(rest));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpAndSettle();
+    });
+  }
 
   testWidgets('a held Material phone album still starts a selection', (
     tester,
@@ -131,21 +137,18 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  for (final (label, mornye, size) in [
-    ('Mornye phone', true, const Size(390, 844)),
-    ('Material tablet', false, const Size(1000, 1300)),
-  ]) {
-    testWidgets('a $label artist album keeps its plain tap', (tester) async {
-      await _pumpArtist(tester, mornye: mornye, size: size);
-      await tester.scrollUntilVisible(
-        _card(1),
-        200,
-        scrollable: find.byType(Scrollable).first,
-      );
-      await tester.pumpAndSettle();
-      expect(_press(1), findsNothing);
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpAndSettle();
-    });
-  }
+  testWidgets('a Mornye phone artist album keeps its plain tap', (
+    tester,
+  ) async {
+    await _pumpArtist(tester, mornye: true);
+    await tester.scrollUntilVisible(
+      _card(1),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.pumpAndSettle();
+    expect(_press(1), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpAndSettle();
+  });
 }

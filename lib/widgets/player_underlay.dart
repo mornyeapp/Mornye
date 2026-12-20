@@ -1,3 +1,4 @@
+import 'package:flutter/rendering.dart' show PipelineOwner, RenderTransform;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/routes/now_playing_route.dart';
 import 'package:mornye/widgets/transition_snapshot.dart';
@@ -184,17 +185,77 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
   }
 
   @override
-  Widget build(BuildContext context) => Listener(
-    behavior: HitTestBehavior.translucent,
-    onPointerDown: _touch,
-    child: SnapshotWidget(
-      controller: _picture,
-      painter: _painter,
-      mode: SnapshotMode.permissive,
-      autoresize: true,
-      child: _UnderlayScope(child: widget.child),
+  Widget build(BuildContext context) => _Recede(
+    fill: Theme.of(context).colorScheme.surface,
+    child: Listener(
+      behavior: HitTestBehavior.translucent,
+      onPointerDown: _touch,
+      child: SnapshotWidget(
+        controller: _picture,
+        painter: _painter,
+        mode: SnapshotMode.permissive,
+        autoresize: true,
+        child: _UnderlayScope(child: widget.child),
+      ),
     ),
   );
+}
+
+/// The page shrinking about its centre as a phone player grows over it,
+/// on its own colour. Only painted: nothing under it builds again.
+class _Recede extends SingleChildRenderObjectWidget {
+  const _Recede({required this.fill, super.child});
+
+  final Color fill;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderRecede(fill);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderRecede renderObject) {
+    renderObject.fill = fill;
+  }
+}
+
+class _RenderRecede extends RenderTransform {
+  _RenderRecede(this._fill)
+    : super(transform: Matrix4.identity(), alignment: Alignment.center);
+
+  /// How much smaller the page is under a fully open player.
+  static const _depth = 0.06;
+
+  Color _fill;
+  set fill(Color value) {
+    if (_fill == value) return;
+    _fill = value;
+    if (NowPlayingRoute.growth.value > 0) markNeedsPaint();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    NowPlayingRoute.growth.addListener(_follow);
+    _follow();
+  }
+
+  @override
+  void detach() {
+    NowPlayingRoute.growth.removeListener(_follow);
+    super.detach();
+  }
+
+  void _follow() {
+    final scale = 1 - _depth * NowPlayingRoute.growth.value;
+    transform = Matrix4.diagonal3Values(scale, scale, 1);
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (NowPlayingRoute.growth.value > 0) {
+      context.canvas.drawRect(offset & size, Paint()..color = _fill);
+    }
+    super.paint(context, offset);
+  }
 }
 
 /// Marks what an underlay draws, and so what its picture would freeze.

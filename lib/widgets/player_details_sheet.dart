@@ -165,8 +165,10 @@ class _MetadataList extends StatelessWidget {
         ],
       ),
     );
-    // A phone splits the facts under quiet labels, as the song page does.
     final phone = materialPhoneLayout(context);
+    // The facts split under quiet labels, as the song page does; a
+    // television keeps one group.
+    final sectioned = materialRefreshedLayout(context);
 
     // The sheet header names the track, so the rows sit in one group below
     // it instead of a titled card.
@@ -187,7 +189,7 @@ class _MetadataList extends StatelessWidget {
               ),
             ),
           )
-        else if (!phone)
+        else if (!sectioned)
           SettingsGroup(
             connected: true,
             children: [for (final fact in rows) row(fact)],

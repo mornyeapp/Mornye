@@ -5,7 +5,6 @@ import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
-import 'package:mornye/widgets/track_card.dart';
 
 /// The directory stations matching [query] as a sliver, a page of
 /// [RadioStationQuery.limit] at a time: the next page loads as the list
@@ -104,7 +103,7 @@ class _RadioPagedStationsState extends ConsumerState<RadioPagedStations> {
       );
     }
     if (pending != null && stations.isEmpty) {
-      return radioStationSkeletonSliver(context);
+      return radioStationSkeletonSliver(context, across: true);
     }
     if (stations.isEmpty) {
       return SliverFillRemaining(
@@ -119,27 +118,24 @@ class _RadioPagedStationsState extends ConsumerState<RadioPagedStations> {
     return SliverMainAxisGroup(
       slivers: [
         _list(stations, loadMore: !end && pending == null),
-        if (pending != null) radioStationSkeletonSliver(context, count: 2),
+        if (pending != null)
+          radioStationSkeletonSliver(context, count: 2, across: true),
       ],
     );
   }
 
+  /// The stations, two to a row on a wide pane.
   Widget _list(List<RadioStation> stations, {required bool loadMore}) {
     final among = List<RadioStation>.unmodifiable(stations);
-    return SliverPadding(
-      padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
-      sliver: SliverList.builder(
-        itemCount: stations.length,
-        itemBuilder: (context, index) {
-          if (loadMore && index >= stations.length - 8) _more(_pages);
-          return TrackCardSegment.at(
-            key: ValueKey(stations[index].id),
-            index: index,
-            count: stations.length,
-            child: RadioStationTile(station: stations[index], among: among),
-          );
-        },
-      ),
+    return MediaRowColumns(
+      inset: radioPageInset(context),
+      count: stations.length,
+      across: true,
+      itemKey: (index) => ValueKey(stations[index].id),
+      itemBuilder: (context, index) {
+        if (loadMore && index >= stations.length - 8) _more(_pages);
+        return RadioStationTile(station: stations[index], among: among);
+      },
     );
   }
 }
