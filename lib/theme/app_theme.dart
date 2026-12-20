@@ -72,6 +72,7 @@ class AppTheme {
       tabBarTheme: _tabBarTheme(scheme, family),
       dividerTheme: _dividerTheme(scheme),
       tooltipTheme: _tooltipTheme(scheme, family),
+      scrollbarTheme: _scrollbarTheme(scheme),
       extensions: <ThemeExtension<dynamic>>[
         isDesktopPlatform ? AppTokens.desktop : AppTokens.standard,
       ],
@@ -123,6 +124,7 @@ class AppTheme {
       tabBarTheme: _tabBarTheme(scheme, family),
       dividerTheme: _dividerTheme(scheme),
       tooltipTheme: _tooltipTheme(scheme, family),
+      scrollbarTheme: _scrollbarTheme(scheme),
       extensions: <ThemeExtension<dynamic>>[
         isDesktopPlatform ? AppTokens.desktop : AppTokens.standard,
       ],
@@ -505,4 +507,28 @@ class AppTheme {
           ),
         )
       : null;
+
+  /// A computer's scrollbar thumb rests thin and grows under the pointer or
+  /// while dragged, darkening in the scheme's content colour.
+  static ScrollbarThemeData? _scrollbarTheme(ColorScheme scheme) {
+    if (!isDesktopPlatform) return null;
+    final dark = scheme.brightness == Brightness.dark;
+    return ScrollbarThemeData(
+      thickness: WidgetStateProperty.resolveWith(
+        (states) =>
+            states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.dragged)
+            ? 12
+            : 8,
+      ),
+      thumbColor: WidgetStateProperty.resolveWith((states) {
+        final alpha = states.contains(WidgetState.dragged)
+            ? (dark ? 0.75 : 0.6)
+            : states.contains(WidgetState.hovered)
+            ? (dark ? 0.65 : 0.5)
+            : (dark ? 0.3 : 0.1);
+        return scheme.onSurface.withValues(alpha: alpha);
+      }),
+    );
+  }
 }
