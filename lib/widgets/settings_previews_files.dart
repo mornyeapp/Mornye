@@ -856,7 +856,7 @@ extension on _Levels {
 
 /// This phone beside the other device, joined while they are connected.
 /// Songs that come over the connection show in the other screen's list.
-class LinkDevicesPreview extends StatelessWidget {
+class LinkDevicesPreview extends StatelessWidget with SettingsMockup {
   const LinkDevicesPreview({
     super.key,
     required this.paired,

@@ -781,6 +781,7 @@ class PlayerLyricLinePreview extends StatelessWidget with SettingsDrawing {
     );
     return SettingsPreviewRow(
       height: _phoneSize.height,
+      mockup: true,
       child: SettingsPreviewMotion<Offset>(
         value: Offset(line ? 1 : 0, translation ? 1 : 0),
         lerp: _lerpOffset,
@@ -926,6 +927,7 @@ class LockScreenLyricsPreview extends StatelessWidget with SettingsDrawing {
     const cardHeight = 52.0;
     return SettingsPreviewRow(
       height: cardHeight + tokens.gapMd + _phoneSize.height,
+      mockup: true,
       child: SettingsPreviewMotion<_LockValues>(
         value: _LockValues(
           flag(on),

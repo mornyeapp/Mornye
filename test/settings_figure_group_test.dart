@@ -151,6 +151,50 @@ void main() {
     expect(phone.width, greaterThan(phoneRow.width - 48));
   });
 
+  testWidgets('a wide band draws a mock-up larger, up to its height cap', (
+    tester,
+  ) async {
+    Future<Rect> drawingAt(
+      Size size, {
+      bool mockup = true,
+      double height = 100,
+    }) async {
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: AppTheme.dark(),
+          home: Scaffold(
+            body: SettingsRevealGroup(
+              children: [
+                SettingsPreviewRow(
+                  height: height,
+                  mockup: mockup,
+                  child: const SizedBox.expand(key: Key('phone')),
+                ),
+                const SettingsItem(icon: Icons.tune, title: 'First'),
+              ],
+            ),
+          ),
+        ),
+      );
+      return tester.getRect(find.byKey(const Key('phone')));
+    }
+
+    addTearDown(tester.view.reset);
+    // Drawn for a 336 band, scaled to the 720 cap: 720 / 336 of its size.
+    final wide = await drawingAt(const Size(1600, 900));
+    expect(wide.width, moreOrLessEquals(settingsDrawingMaxWidth));
+    expect(wide.height, moreOrLessEquals(100 * 720 / 336));
+    // A tall mock-up stops at 240, centred in the band.
+    final tall = await drawingAt(const Size(1600, 900), height: 200);
+    expect(tall.height, moreOrLessEquals(240));
+    expect(tall.width, moreOrLessEquals(settingsDrawingMaxWidth));
+    // Other drawings and phones keep the height they were given.
+    expect((await drawingAt(const Size(1600, 900), mockup: false)).height, 100);
+    expect((await drawingAt(_phone)).height, 100);
+  });
+
   testWidgets('a figure group leaves the row look to its group by default', (
     tester,
   ) async {
