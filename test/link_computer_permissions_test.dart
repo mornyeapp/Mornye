@@ -217,6 +217,7 @@ void main() {
       LinkComputerPermissions initial = const LinkComputerPermissions(
         loaded: true,
       ),
+      LinkServerRecord server = linkTestServer,
     }) async {
       SharedPreferences.setMockInitialValues({});
       tester.view.physicalSize = const Size(600, 1600);
@@ -236,8 +237,8 @@ void main() {
                 : AppTheme.light(),
             localizationsDelegates: AppLocalizations.localizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
-            home: const MornyeSettingsTheme(
-              child: LinkComputerPermissionsPage(server: linkTestServer),
+            home: MornyeSettingsTheme(
+              child: LinkComputerPermissionsPage(server: server),
             ),
           ),
         ),
@@ -283,6 +284,25 @@ void main() {
           findsOneWidget,
         );
         expect(shown(tester), LinkPermission.all);
+        expect(
+          item(tester, LinkPermission.player).subtitle,
+          _l10n.linkComputerPermissionPlayerSubtitle('Studio PC'),
+        );
+      });
+
+      testWidgets('$style: a computer that moves playback between devices '
+          'says the player switch covers that too', (tester) async {
+        await pumpPage(
+          tester,
+          mornye: mornye,
+          server: linkTestServer.copyWith(
+            features: const [LinkHostFeatures.connectDevices],
+          ),
+        );
+        expect(
+          item(tester, LinkPermission.player).subtitle,
+          _l10n.linkComputerPermissionPlayerMoveSubtitle('Studio PC'),
+        );
       });
 
       testWidgets('$style: what needs a switch that is off shows off', (

@@ -6,6 +6,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_permissions.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -81,11 +82,16 @@ String _title(AppLocalizations l10n, LinkPermission permission) =>
       LinkPermission.files => l10n.linkComputerPermissionFilesTitle,
     };
 
+/// [moves]: the computer moves playback between its devices, which hands
+/// one this phone's queue under the same switch.
 String _allows(
   AppLocalizations l10n,
   LinkPermission permission,
-  String name,
-) => switch (permission) {
+  String name, {
+  bool moves = false,
+}) => switch (permission) {
+  LinkPermission.player when moves =>
+    l10n.linkComputerPermissionPlayerMoveSubtitle(name),
   LinkPermission.player => l10n.linkComputerPermissionPlayerSubtitle(name),
   LinkPermission.catalog => l10n.linkComputerPermissionCatalogSubtitle(name),
   LinkPermission.stream => l10n.linkComputerPermissionStreamSubtitle(name),
@@ -174,7 +180,13 @@ class LinkComputerPermissionsPage extends ConsumerWidget {
     for (final required in linkComputerRequires(permission)) {
       if (!granted.contains(required)) missing = required;
     }
-    final allows = _allows(l10n, permission, server.name);
+    final allows = _allows(
+      l10n,
+      permission,
+      server.name,
+      moves:
+          server.features?.contains(LinkHostFeatures.connectDevices) ?? false,
+    );
     final usable = loaded && missing == null;
     return SettingsSwitchItem(
       key: switchKey(permission),

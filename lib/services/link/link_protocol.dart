@@ -1144,6 +1144,22 @@ abstract final class LinkDeviceErrors {
   static const failed = 'device_failed';
 }
 
+/// `why` of a built-in host's `devices` row with `canPlay` false, contract
+/// section 20. A phone shows an unknown one as plain "can't play".
+abstract final class LinkDeviceWhy {
+  /// Play together runs on this host.
+  static const together = 'together';
+
+  /// The device is too old to say when it started.
+  static const update = 'update';
+
+  /// The device itself does not let this host control its player.
+  static const notAllowed = 'not_allowed';
+
+  /// This host does not let the device play (section 17).
+  static const offHere = 'off_here';
+}
+
 /// `GET /mornye/v1/info`.
 class LinkServerInfo {
   const LinkServerInfo({

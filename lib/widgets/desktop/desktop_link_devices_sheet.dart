@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/desktop/link_phone_playback.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -106,7 +107,8 @@ Future<void> showDesktopLinkDevicesSheet(BuildContext context) =>
 /// the selected device, so this sheet needs no separate transport controls.
 /// While this computer plays together with a phone, a checked Play together
 /// row says so and no device is checked; choosing this computer or that
-/// phone ends it there.
+/// phone ends it there. While a phone plays, choosing a silent one moves
+/// that playback to it, or says in its row why it cannot take it.
 class DesktopLinkDevicesSheet extends ConsumerWidget {
   const DesktopLinkDevicesSheet({super.key, this.scrollController});
 
@@ -163,7 +165,38 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
     // A chosen phone is checked also before it takes this computer's song.
     final selected = chosen ?? state.followedPhone;
     final onComputer = selected == null && together == null;
-    final VoidCallback? computerTap = together != null
+    // While another phone plays, choosing a silent one moves that playback
+    // there; the sheet stays open, the row waiting, until it started.
+    final source = host.movableSource();
+    final moving = state.movingTo;
+    bool movesTo(_PhoneRow phone) =>
+        source != null &&
+        phone.connected &&
+        phone.deviceId != source &&
+        state.phoneStates[phone.deviceId]?.playing != true;
+    String? whyNot(_PhoneRow phone) =>
+        movesTo(phone) ? host.whyNotHere(phone.deviceId) : null;
+    Future<void> move(String deviceId) async {
+      final root = Navigator.of(context, rootNavigator: true).context;
+      final name = host.deviceName(deviceId);
+      String? message;
+      try {
+        final skipped = await host.movePlayback(deviceId);
+        if (skipped > 0) message = l10n.linkDeviceMoveSkipped(skipped, name);
+      } on Object catch (error) {
+        message =
+            linkDeviceMoveErrorText(l10n, error, name) ??
+            l10n.linkDeviceMoveFailed(name);
+      }
+      if (context.mounted) Navigator.pop(context);
+      if (message != null && root.mounted) {
+        showAppSnackBar(root, content: Text(message));
+      }
+    }
+
+    final VoidCallback? computerTap = moving != null
+        ? null
+        : together != null
         ? () => choose(() => host.endTogether(keepHere: true))
         : onComputer
         ? null
@@ -179,19 +212,34 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
       if (state.chosenPhoneAway)
         (deviceId: chosen!, name: host.deviceName(chosen), connected: false),
     ];
-    VoidCallback? phoneTap(_PhoneRow phone) => together != null
+    VoidCallback? phoneTap(_PhoneRow phone) => moving != null
+        ? null
+        : together != null
         ? together == phone.deviceId
               ? () => choose(() => host.endTogether(keepHere: false))
               : null
-        : !phone.connected ||
-              chosen == phone.deviceId ||
-              !state.mayPlayOn(phone.deviceId) ||
+        : !phone.connected || !state.mayPlayOn(phone.deviceId)
+        ? null
+        : movesTo(phone)
+        ? whyNot(phone) == null
+              ? () => unawaited(move(phone.deviceId))
+              : null
+        : chosen == phone.deviceId ||
               (state.followedPhone == phone.deviceId &&
                   !state.phoneControlsQueue(phone.deviceId))
         ? null
         : () => choose(() => host.choosePhone(phone.deviceId));
-    String phoneSubtitle(_PhoneRow phone) => !state.mayPlayOn(phone.deviceId)
+    // Lit while it can be chosen, or while playback moves to it.
+    bool phoneLit(_PhoneRow phone) =>
+        moving == null ? whyNot(phone) == null : moving == phone.deviceId;
+    String phoneSubtitle(_PhoneRow phone) => moving == phone.deviceId
+        ? l10n.linkDeviceMoveWaiting
+        : !state.mayPlayOn(phone.deviceId)
         ? l10n.linkDesktopPhoneMayNotPlay
+        : whyNot(phone) == LinkDeviceWhy.update
+        ? l10n.linkDeviceWhyUpdate
+        : whyNot(phone) == LinkDeviceWhy.notAllowed
+        ? l10n.linkDeviceWhyNotAllowed
         : chosen != phone.deviceId
         ? l10n.linkConnectionConnected
         : !phone.connected
@@ -245,14 +293,23 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
     final computerSubtitle = chosen == null
         ? state.name
         : l10n.linkDesktopContinueHere;
+    Widget? phoneTrailing(_PhoneRow phone, Widget check) =>
+        moving == phone.deviceId
+        ? linkDeviceMovingIndicator(context)
+        : selected == phone.deviceId
+        ? check
+        : null;
     if (context.isMornye && isDesktopPlatform) {
       return _DesktopDevicesList(
         scrollController: scrollController,
         computerSubtitle: computerSubtitle,
         phones: phones,
         onComputer: onComputer,
+        computerLit: moving == null,
         followedPhone: selected,
         phoneSubtitle: phoneSubtitle,
+        phoneTrailing: phoneTrailing,
+        phoneLit: phoneLit,
         phoneActions: phoneActions,
         togetherName: together == null ? null : host.deviceName(together),
         activeJobs: activeJobs,
@@ -273,27 +330,33 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
         children: [
           SettingsGroup(
             children: [
-              SettingsItem(
-                key: const ValueKey('link-device-computer'),
-                icon: Icons.computer,
-                title: l10n.linkDesktopSectionComputer,
-                subtitle: computerSubtitle,
-                selected: onComputer,
-                trailing: onComputer ? check : null,
-                onTap: computerTap,
-                showDivider: phones.isNotEmpty,
+              SettingsDimmed(
+                enabled: moving == null,
+                child: SettingsItem(
+                  key: const ValueKey('link-device-computer'),
+                  icon: Icons.computer,
+                  title: l10n.linkDesktopSectionComputer,
+                  subtitle: computerSubtitle,
+                  selected: onComputer,
+                  trailing: onComputer ? check : null,
+                  onTap: computerTap,
+                  showDivider: phones.isNotEmpty,
+                ),
               ),
               for (final (i, phone) in phones.indexed)
-                SettingsItem(
-                  key: ValueKey('link-device-phone-${phone.deviceId}'),
-                  icon: Icons.phone_android,
-                  title: phone.name,
-                  subtitle: phoneSubtitle(phone),
-                  footer: phoneActions(phone),
-                  selected: selected == phone.deviceId,
-                  trailing: selected == phone.deviceId ? check : null,
-                  onTap: phoneTap(phone),
-                  showDivider: i < phones.length - 1,
+                SettingsDimmed(
+                  enabled: phoneLit(phone),
+                  child: SettingsItem(
+                    key: ValueKey('link-device-phone-${phone.deviceId}'),
+                    icon: Icons.phone_android,
+                    title: phone.name,
+                    subtitle: phoneSubtitle(phone),
+                    footer: phoneActions(phone),
+                    selected: selected == phone.deviceId,
+                    trailing: phoneTrailing(phone, check),
+                    onTap: phoneTap(phone),
+                    showDivider: i < phones.length - 1,
+                  ),
                 ),
             ],
           ),
@@ -339,8 +402,11 @@ class _DesktopDevicesList extends StatelessWidget {
     required this.computerSubtitle,
     required this.phones,
     required this.onComputer,
+    required this.computerLit,
     required this.followedPhone,
     required this.phoneSubtitle,
+    required this.phoneTrailing,
+    required this.phoneLit,
     required this.phoneActions,
     required this.togetherName,
     required this.activeJobs,
@@ -355,8 +421,11 @@ class _DesktopDevicesList extends StatelessWidget {
   final String computerSubtitle;
   final List<_PhoneRow> phones;
   final bool onComputer;
+  final bool computerLit;
   final String? followedPhone;
   final String Function(_PhoneRow phone) phoneSubtitle;
+  final Widget? Function(_PhoneRow phone, Widget check) phoneTrailing;
+  final bool Function(_PhoneRow phone) phoneLit;
   final Widget? Function(_PhoneRow phone) phoneActions;
   final String? togetherName;
   final int activeJobs;
@@ -388,27 +457,33 @@ class _DesktopDevicesList extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          DesktopPlainRow(
-            key: const ValueKey('link-device-computer'),
-            icon: CupertinoIcons.desktopcomputer,
-            title: l10n.linkDesktopSectionComputer,
-            subtitle: computerSubtitle,
-            selected: onComputer,
-            trailing: onComputer ? check : null,
-            onTap: onComputerTap,
-            rule: phones.isNotEmpty,
+          SettingsDimmed(
+            enabled: computerLit,
+            child: DesktopPlainRow(
+              key: const ValueKey('link-device-computer'),
+              icon: CupertinoIcons.desktopcomputer,
+              title: l10n.linkDesktopSectionComputer,
+              subtitle: computerSubtitle,
+              selected: onComputer,
+              trailing: onComputer ? check : null,
+              onTap: onComputerTap,
+              rule: phones.isNotEmpty,
+            ),
           ),
           for (final (i, phone) in phones.indexed)
-            DesktopPlainRow(
-              key: ValueKey('link-device-phone-${phone.deviceId}'),
-              icon: CupertinoIcons.device_phone_portrait,
-              title: phone.name,
-              subtitle: phoneSubtitle(phone),
-              footer: phoneActions(phone),
-              selected: followedPhone == phone.deviceId,
-              trailing: followedPhone == phone.deviceId ? check : null,
-              onTap: onPhoneTap(phone),
-              rule: i < phones.length - 1,
+            SettingsDimmed(
+              enabled: phoneLit(phone),
+              child: DesktopPlainRow(
+                key: ValueKey('link-device-phone-${phone.deviceId}'),
+                icon: CupertinoIcons.device_phone_portrait,
+                title: phone.name,
+                subtitle: phoneSubtitle(phone),
+                footer: phoneActions(phone),
+                selected: followedPhone == phone.deviceId,
+                trailing: phoneTrailing(phone, check),
+                onTap: onPhoneTap(phone),
+                rule: i < phones.length - 1,
+              ),
             ),
           LinkDesktopPlayTogether(name: togetherName),
           const DesktopPlainDivider(),

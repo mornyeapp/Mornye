@@ -180,7 +180,9 @@ void main() {
     expect(row(list, 'p2'), containsPair('kind', 'phone'));
     // The tablet never said it answers commands: it cannot be a target.
     expect(row(list, 'p2'), containsPair('canPlay', false));
+    expect(row(list, 'p2'), containsPair('why', LinkDeviceWhy.update));
     expect(row(list, 'p2'), containsPair('self', false));
+    expect(row(list, 'server-1').containsKey('why'), isFalse);
     await finish(tester);
   });
 
@@ -219,6 +221,10 @@ void main() {
     });
     await tester.pump(const Duration(milliseconds: 300));
     expect(row(pushes.last, 'p2'), containsPair('canPlay', false));
+    expect(
+      row(pushes.last, 'p2'),
+      containsPair('why', LinkDeviceWhy.notAllowed),
+    );
     backend.message('p2', {
       'type': LinkQueueControl.clientFeatures,
       'features': [LinkQueueControl.phoneFeature],
@@ -249,6 +255,7 @@ void main() {
     await host().setPermissions('p2', {LinkPermission.catalog});
     await tester.pump(const Duration(milliseconds: 300));
     expect(row(pushes.last, 'p2'), containsPair('canPlay', false));
+    expect(row(pushes.last, 'p2'), containsPair('why', LinkDeviceWhy.offHere));
 
     // A new connection of the pixel hears nothing until it reads again.
     final before = pushes.length;

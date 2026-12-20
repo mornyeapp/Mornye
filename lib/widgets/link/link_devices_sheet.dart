@@ -183,20 +183,23 @@ class LinkDevicesSheet extends ConsumerWidget {
                   connectDevices.devices.isNotEmpty) ...[
                 for (final device in connectDevices.devices)
                   SettingsDimmed(
-                    enabled: device.canPlay,
+                    // While a move waits, only its row stays lit.
+                    enabled:
+                        device.canPlay &&
+                        (connectDevices.transferringTo ?? device.id) ==
+                            device.id,
                     child: _connectDeviceItem(
                       context,
                       device,
                       state: connectDevices,
                       check: check,
-                      onChoose: () => choose(
-                        (root) => unawaited(
-                          _chooseConnectDevice(
-                            root,
-                            ref,
-                            device,
-                            activeConnectDevice(),
-                          ),
+                      hostName: name,
+                      onChoose: () => unawaited(
+                        _chooseConnectDevice(
+                          context,
+                          ref,
+                          device,
+                          activeConnectDevice(),
                         ),
                       ),
                     ),
@@ -306,17 +309,33 @@ String _connectDeviceName(AppLocalizations l10n, LinkConnectDevice device) {
   return _connectDeviceKind(l10n, device.kind) ?? l10n.linkDeviceUnnamed;
 }
 
+/// Why [device] cannot play, in a few words; [host] names the host.
+String _connectDeviceWhy(
+  AppLocalizations l10n,
+  LinkConnectDevice device,
+  String host,
+) => switch (device.why) {
+  LinkDeviceWhy.update => l10n.linkDeviceWhyUpdate,
+  LinkDeviceWhy.notAllowed => l10n.linkDeviceWhyNotAllowed,
+  LinkDeviceWhy.offHere => l10n.linkDeviceWhyOffHere(host),
+  LinkDeviceWhy.together => l10n.linkDeviceWhyTogether,
+  _ => l10n.linkDeviceCannotPlay,
+};
+
 /// One device a `connect.devices` host lists: its kind under the name (the
-/// Mornye style shows no row icons), or why it cannot play.
+/// Mornye style shows no row icons), why it cannot play, or that playback
+/// moving to it waits for it to start.
 SettingsItem _connectDeviceItem(
   BuildContext context,
   LinkConnectDevice device, {
   required LinkConnectDevicesState state,
   required Widget check,
+  required String hostName,
   required VoidCallback onChoose,
 }) {
   final l10n = context.l10n;
   final selected = state.selectedId == device.id;
+  final moving = state.transferringTo == device.id;
   final kind = device.self || device.name.isEmpty
       ? null
       : _connectDeviceKind(l10n, device.kind);
@@ -324,12 +343,13 @@ SettingsItem _connectDeviceItem(
     key: ValueKey('link-connect-device-${device.id}'),
     icon: _connectDeviceIcon(device.kind),
     title: _connectDeviceName(l10n, device),
-    subtitle: device.canPlay ? kind : l10n.linkDeviceCannotPlay,
-    trailing: state.transferringTo == device.id
-        ? const SizedBox.square(
-            dimension: 20,
-            child: AppProgressIndicator.circular(strokeWidth: 2, wavy: false),
-          )
+    subtitle: moving
+        ? l10n.linkDeviceMoveWaiting
+        : device.canPlay
+        ? kind
+        : _connectDeviceWhy(l10n, device, hostName),
+    trailing: moving
+        ? linkDeviceMovingIndicator(context)
         : selected
         ? check
         : const SizedBox.shrink(),
@@ -338,31 +358,25 @@ SettingsItem _connectDeviceItem(
   );
 }
 
-Future<void> _transferToConnectDevice(
-  BuildContext context,
-  WidgetRef ref,
-  LinkConnectDevice device,
-) async {
-  try {
-    await ref.read(linkConnectDevicesProvider.notifier).transferTo(device.id);
-  } on Object {
-    if (!context.mounted) return;
-    final l10n = context.l10n;
-    showAppSnackBar(
-      context,
-      content: Text(
-        l10n.linkDeviceMoveFailed(_connectDeviceName(l10n, device)),
-      ),
-    );
-  }
-}
-
+/// Moves playback to [device]. The sheet of [context] stays open with that
+/// row waiting until the move ends, then closes and the outcome shows.
+/// Play on the host itself, which may first send a song, closes it at once.
 Future<void> _chooseConnectDevice(
   BuildContext context,
   WidgetRef ref,
   LinkConnectDevice device,
   LinkConnectDevice? active,
 ) async {
+  final root = Navigator.of(context, rootNavigator: true).context;
+  final l10n = context.l10n;
+  final devices = ref.read(linkConnectDevicesProvider.notifier);
+  final routed = ref.read(linkConnectDevicesProvider).targetId;
+  final playback = ref.read(linkPlaysOnDesktopProvider.notifier);
+  final name = _connectDeviceName(l10n, device);
+  void close() {
+    if (context.mounted) Navigator.pop(context);
+  }
+
   final together = ref.read(linkPlayTogetherProvider);
   if (together.active) {
     await ref
@@ -370,20 +384,43 @@ Future<void> _chooseConnectDevice(
         .stop(onPhone: device.self);
   }
   if (!context.mounted) return;
-  if (device.self) {
-    // Take over the device that plays, which need not be the host's default
-    // routing target.
-    await linkContinueOnPhone(
-      context,
-      ref,
-      target: active == null || active.self ? null : active.id,
-    );
-  } else if (active == null || active.self) {
-    // Nothing plays elsewhere: what the phone holds moves there, with the
-    // songs only the phone has. `transfer` would find nothing to move.
-    await linkPlayOnDesktop(context, ref, target: device.id);
-  } else {
-    await _transferToConnectDevice(context, ref, device);
+  // Nothing plays elsewhere: what the phone holds moves there, with the
+  // songs only the phone has. `transfer` would find nothing to move.
+  final fromHere = !device.self && (active == null || active.self);
+  if (fromHere && (routed == null || device.id == routed)) {
+    close();
+    await linkPlayOnDesktop(root, ref, target: device.id);
+    return;
+  }
+  String? message;
+  try {
+    if (device.self) {
+      // Take over the device that plays, which need not be the host's
+      // default routing target.
+      final from = active == null || active.self ? null : active.id;
+      await devices.moving(
+        device.id,
+        () => linkContinueOnPhone(root, ref, target: from),
+      );
+    } else if (fromHere) {
+      await devices.moving(
+        device.id,
+        () => linkPlayOnDesktop(root, ref, target: device.id),
+      );
+    } else {
+      final skipped = await devices.transferTo(device.id);
+      // This phone shows the host's player only where that one plays.
+      playback.set(device.id == routed);
+      if (skipped > 0) message = l10n.linkDeviceMoveSkipped(skipped, name);
+    }
+  } on Object catch (error) {
+    message =
+        linkDeviceMoveErrorText(l10n, error, name) ??
+        l10n.linkDeviceMoveFailed(name);
+  }
+  close();
+  if (message != null && root.mounted) {
+    showAppSnackBar(root, content: Text(message));
   }
 }
 

@@ -22,6 +22,7 @@ class LinkHostDevice {
     required this.name,
     required this.kind,
     required this.canPlay,
+    this.why,
     this.self = false,
     this.state,
   });
@@ -33,6 +34,9 @@ class LinkHostDevice {
   /// Whether playback can move here and this device says when it started.
   final bool canPlay;
 
+  /// Why it cannot, a [LinkDeviceWhy] value.
+  final String? why;
+
   /// The requester itself.
   final bool self;
   final LinkPlayerState? state;
@@ -42,6 +46,7 @@ class LinkHostDevice {
     'name': name,
     'kind': kind,
     'canPlay': canPlay,
+    if (!canPlay) 'why': ?why,
     'active': id == activeId,
     'self': self,
     if (state case final state?) 'state': state.toJson(),

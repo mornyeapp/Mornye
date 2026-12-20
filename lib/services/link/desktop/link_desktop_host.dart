@@ -144,6 +144,7 @@ class LinkDesktopHostState {
     this.phoneFeatures = const {},
     this.chosenPhone,
     this.pickWaiting = false,
+    this.movingTo,
   });
 
   /// Whether the saved settings were read.
@@ -197,6 +198,9 @@ class LinkDesktopHostState {
   /// here.
   final bool pickWaiting;
 
+  /// The device playback moves to while that move waits for it to start.
+  final String? movingTo;
+
   /// Whether [chosenPhone] has no connection now.
   bool get chosenPhoneAway {
     final chosen = chosenPhone;
@@ -246,6 +250,7 @@ class LinkDesktopHostState {
     Map<String, List<String>>? phoneFeatures,
     Object? chosenPhone = _keep,
     bool? pickWaiting,
+    Object? movingTo = _keep,
   }) => LinkDesktopHostState(
     loaded: loaded ?? this.loaded,
     enabled: enabled ?? this.enabled,
@@ -273,6 +278,7 @@ class LinkDesktopHostState {
         ? this.chosenPhone
         : chosenPhone as String?,
     pickWaiting: pickWaiting ?? this.pickWaiting,
+    movingTo: identical(movingTo, _keep) ? this.movingTo : movingTo as String?,
   );
 }
 
@@ -1460,18 +1466,40 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// itself always, to another phone only one that is connected, says when
   /// it started, may play here and itself lets this host control its
   /// player. While this host plays together with a phone, nothing else.
-  bool canPlayFor(String requester, String deviceId) {
-    if (deviceId == requester) return true;
+  bool canPlayFor(String requester, String deviceId) =>
+      whyNotFor(requester, deviceId) == null;
+
+  /// Why [requester] may not move playback to [deviceId], a [LinkDeviceWhy]
+  /// value; null when it may ([canPlayFor]).
+  String? whyNotFor(String requester, String deviceId) {
+    if (deviceId == requester) return null;
     final together = (_together?.active ?? false) ? _together?.deviceId : null;
     if (deviceId == _hostId) {
-      return together == null || together == requester;
+      return together == null || together == requester
+          ? null
+          : LinkDeviceWhy.together;
     }
-    return together == null &&
-        _connected(deviceId) &&
-        state.phoneControlsQueue(deviceId) &&
-        state.mayPlayOn(deviceId) &&
-        _phoneLetsPlay(deviceId);
+    if (together != null) return LinkDeviceWhy.together;
+    if (!_connected(deviceId) || !state.phoneControlsQueue(deviceId)) {
+      return LinkDeviceWhy.update;
+    }
+    if (!state.mayPlayOn(deviceId)) return LinkDeviceWhy.offHere;
+    if (!_phoneLetsPlay(deviceId)) return LinkDeviceWhy.notAllowed;
+    return null;
   }
+
+  /// The phone whose playback choosing another device in this host's own
+  /// Devices choices moves: a connected phone that sounds and lets this
+  /// host control its player. Null while this host plays or nothing does.
+  String? movableSource() {
+    final active = activeDevice();
+    if (active == null || active == _hostId) return null;
+    if (!_plays(state.phoneStates[active])) return null;
+    return state.mayPlayOn(active) && _phoneLetsPlay(active) ? active : null;
+  }
+
+  /// [whyNotFor] this host's own Devices choices.
+  String? whyNotHere(String deviceId) => whyNotFor(_hostId, deviceId);
 
   /// The `devices` list as [requester] sees it: itself first, then this
   /// host, then the other connected clients. Another phone shows only
@@ -1481,11 +1509,13 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     final hostState = _ops?.state();
     LinkHostDevice phone(String id, String name, String platform) {
       final player = state.phoneStates[id];
+      final why = whyNotFor(requester, id);
       return LinkHostDevice(
         id: id,
         name: name,
         kind: linkHostDeviceKind(platform),
-        canPlay: canPlayFor(requester, id),
+        canPlay: why == null,
+        why: why,
         self: id == requester,
         state: player == null
             ? null
@@ -1516,6 +1546,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
               ? LinkHostDeviceKinds.phone
               : LinkHostDeviceKinds.computer,
           canPlay: canPlayFor(requester, host),
+          why: whyNotFor(requester, host),
           state: hostState == null ? null : linkHostDeviceState(hostState),
         ),
         for (final client in state.clients)
@@ -1708,7 +1739,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         if (args[key] != null) key: args[key],
     });
     final result = playing
-        ? await _move(() => _startOn(target, command))
+        ? await _move(target, () => _startOn(target, command))
         : await runOnPhone(target, command);
     if (result.ok) {
       if (playing) _moved(from: requester, to: target);
@@ -1734,7 +1765,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// Counts moves, so a late start answer of an older one is left alone.
   int _moves = 0;
 
-  Future<T> _move<T>(Future<T> Function() run) async {
+  /// Runs [run], a move to [target], unless one already waits; the Devices
+  /// choices show [target] waiting meanwhile.
+  Future<T> _move<T>(String target, Future<T> Function() run) async {
     if (_moving) {
       throw const LinkException(
         LinkDeviceErrors.busy,
@@ -1743,10 +1776,12 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     }
     _moving = true;
     _moves++;
+    state = state.copyWith(movingTo: target);
     try {
       return await run();
     } finally {
       _moving = false;
+      if (ref.mounted) state = state.copyWith(movingTo: null);
     }
   }
 
@@ -1845,7 +1880,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// [requester] is this host's own Devices list when null. Tells how many
   /// songs the target did not find; throws a plain [LinkException].
   Future<int> movePlayback(String target, {String? requester}) =>
-      _move(() => _movePlayback(target, requester ?? _hostId));
+      _move(target, () => _movePlayback(target, requester ?? _hostId));
 
   Future<int> _movePlayback(String target, String requester) async {
     final host = _hostId;

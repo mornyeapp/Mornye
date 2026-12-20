@@ -10731,6 +10731,69 @@
       }
     }
   },
+  "linkDeviceWhyUpdate": "Needs a newer app version",
+  "@linkDeviceWhyUpdate": {
+    "description": "Mornye Link Devices list: under a dimmed device that cannot take playback because its app is too old to confirm it started"
+  },
+  "linkDeviceWhyNotAllowed": "Doesn't allow control",
+  "@linkDeviceWhyNotAllowed": {
+    "description": "Mornye Link Devices list: under a dimmed phone whose owner turned off control of its player"
+  },
+  "linkDeviceWhyOffHere": "Turned off on {name}",
+  "@linkDeviceWhyOffHere": {
+    "description": "Mornye Link Devices list on a phone: under a dimmed device that the connected computer does not let play; name is that computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDeviceWhyTogether": "Busy playing together",
+  "@linkDeviceWhyTogether": {
+    "description": "Mornye Link Devices list: under a dimmed device that cannot take playback while Play together runs"
+  },
+  "linkDeviceMoveWaiting": "Waiting for it to start",
+  "@linkDeviceMoveWaiting": {
+    "description": "Mornye Link Devices list: under the device playback is moving to, while it has not said it started"
+  },
+  "linkDeviceMoveNoAnswer": "{name} didn't answer, so playback stayed where it was.",
+  "@linkDeviceMoveNoAnswer": {
+    "description": "Mornye Link: message when the device playback was moving to did not answer in time; nothing moved",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDeviceMoveRefused": "{name} doesn't allow this.",
+  "@linkDeviceMoveRefused": {
+    "description": "Mornye Link: message when a device does not let playback move to or from it",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDeviceMoveBusy": "Playback is still moving to another device. Try again in a moment.",
+  "@linkDeviceMoveBusy": {
+    "description": "Mornye Link: message when a move of playback is asked for while another one has not finished"
+  },
+  "linkDeviceMoveNothing": "Nothing is playing to move.",
+  "@linkDeviceMoveNothing": {
+    "description": "Mornye Link: message when playback was asked to move but no device plays or holds a song"
+  },
+  "linkDeviceMoveSkipped": "{count, plural, =1{Playing on {name}. 1 song isn't there and was left out.} other{Playing on {name}. {count} songs aren't there and were left out.}}",
+  "@linkDeviceMoveSkipped": {
+    "description": "Mornye Link: message after playback moved to another device that lacks some songs of the queue",
+    "placeholders": {
+      "count": {
+        "type": "int"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "linkPlayTogether": "Play together",
   "@linkPlayTogether": {
     "description": "Mornye Link Devices sheet: plays the same queue on this phone and the paired desktop at the same time"
@@ -14634,6 +14697,15 @@
   "linkComputerPermissionPlayerSubtitle": "Play, pause, skip and change the queue here from {name}",
   "@linkComputerPermissionPlayerSubtitle": {
     "description": "Mornye Link on a phone: what the player permission allows; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionPlayerMoveSubtitle": "Play, pause, skip and change the queue here from {name}, and move what plays between this phone and your other devices, queue included",
+  "@linkComputerPermissionPlayerMoveSubtitle": {
+    "description": "Mornye Link on a phone: what the player permission allows when the computer also moves playback between devices; name is the computer",
     "placeholders": {
       "name": {
         "type": "String"

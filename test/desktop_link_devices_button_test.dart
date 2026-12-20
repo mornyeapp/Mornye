@@ -546,6 +546,94 @@ void main() {
       expect(find.text('Plays what you pick here'), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('$style: a phone that plays moves to a silent one, which '
+        'waits in its row; an old phone says why it cannot take it', (
+      tester,
+    ) async {
+      await pumpButton(tester, mornye: mornye);
+      backend.connect(const [
+        _phone,
+        LinkClientInfo(deviceId: 'p2', name: 'Tablet', platform: 'android'),
+        LinkClientInfo(deviceId: 'p3', name: 'Old Phone', platform: 'android'),
+      ]);
+      await settle(tester);
+      for (final id in ['p1', 'p2']) {
+        backend.message(id, {
+          'type': LinkQueueControl.clientFeatures,
+          'features': [LinkQueueControl.phoneFeature],
+          LinkQueueControl.allows: [LinkPermission.player.wire],
+        });
+      }
+      backend.message('p1', {
+        'type': LinkMessageTypes.playerState,
+        'state': LinkPlayerState(
+          track: const TrackRef(title: 'Phone song', artist: 'Phone artist'),
+          queue: const [TrackRef(title: 'Phone song', artist: 'Phone artist')],
+          index: 0,
+          playing: true,
+          positionMs: 30000,
+          durationMs: 200000,
+          updatedMs: DateTime.now().millisecondsSinceEpoch,
+        ).toJson(),
+      });
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      Finder rowOf(String id) => find.byKey(ValueKey('link-device-phone-$id'));
+      bool lit(Finder row) => tester
+          .widget<SettingsDimmed>(
+            find.ancestor(of: row, matching: find.byType(SettingsDimmed)),
+          )
+          .enabled;
+      expect(
+        find.descendant(
+          of: rowOf('p3'),
+          matching: find.text('Needs a newer app version'),
+        ),
+        findsOneWidget,
+      );
+      expect(lit(rowOf('p3')), isFalse);
+
+      await tester.tap(rowOf('p2'));
+      await settle(tester);
+      final play = lastCommand();
+      expect(backend.sent.last.deviceId, 'p2');
+      expect(play['action'], LinkActions.playQueue);
+      // The sheet stays open; only the tablet's row is lit, and it waits.
+      expect(sheet(), findsOneWidget);
+      expect(
+        find.descendant(
+          of: rowOf('p2'),
+          matching: find.text('Waiting for it to start'),
+        ),
+        findsOneWidget,
+      );
+      expect(lit(rowOf('p2')), isTrue);
+      expect(lit(rowOf('p1')), isFalse);
+      expect(lit(find.byKey(const ValueKey('link-device-computer'))), isFalse);
+
+      // The tablet refuses: the Pixel never got a pause.
+      backend.message('p2', {
+        'type': LinkQueueControl.commandResult,
+        LinkQueueControl.commandId: play[LinkQueueControl.commandId],
+        'ok': false,
+        'reason': 'forbidden',
+      });
+      await settle(tester);
+      expect(sheet(), findsNothing);
+      expect(find.text("Tablet doesn't allow this."), findsOneWidget);
+      expect(
+        backend.sent.where(
+          (entry) =>
+              entry.deviceId == 'p1' &&
+              entry.message['type'] == LinkMessageTypes.command,
+        ),
+        isEmpty,
+      );
+      expect(player.calls, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
   }
 
   testWidgets('failed phone delivery preserves the computer selection', (

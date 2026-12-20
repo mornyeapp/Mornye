@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
 import 'package:material_ui/material_ui.dart';
@@ -18,6 +20,7 @@ import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/beta_badge.dart';
@@ -637,7 +640,11 @@ void main() {
 
           Finder spinnerIn(String id) => find.descendant(
             of: find.byKey(ValueKey('link-connect-device-$id')),
-            matching: find.byType(AppProgressIndicator),
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is AppProgressIndicator ||
+                  widget is AppLoadingIndicator,
+            ),
           );
           // Only the device playback moves to spins.
           expect(spinnerIn('cast-1'), findsOneWidget);
@@ -651,7 +658,11 @@ void main() {
             row(tester, 'link-connect-device-cast-1').title,
             'Cast device',
           );
-          expect(row(tester, 'link-connect-device-cast-1').subtitle, isNull);
+          // The row playback moves to says so in place of its kind.
+          expect(
+            row(tester, 'link-connect-device-cast-1').subtitle,
+            'Waiting for it to start',
+          );
           expect(
             row(tester, 'link-connect-device-future-1').title,
             'Unnamed device',
@@ -774,6 +785,112 @@ void main() {
         );
       });
 
+      testWidgets('a move waits on its row with the others dimmed, then says '
+          'in plain words why nothing moved', (tester) async {
+        Object? answer = const LinkException(
+          LinkDeviceErrors.noAnswer,
+          'No answer',
+        );
+        final client = FakeLinkClient(
+          server: linkTestServer.copyWith(
+            features: const [LinkHostFeatures.connectDevices],
+          ),
+          onGet: (op, _) => switch (op) {
+            LinkOps.devices => {
+              'activeId': 'window-1',
+              'targetId': 'window-1',
+              'devices': [
+                {'id': 'phone-1', 'name': 'Phone', 'kind': 'phone'},
+                {
+                  'id': 'window-1',
+                  'name': 'Studio PC',
+                  'kind': 'window',
+                  'canPlay': true,
+                  'active': true,
+                },
+                {
+                  'id': 'phone-2',
+                  'name': 'Tablet',
+                  'kind': 'phone',
+                  'canPlay': true,
+                },
+                {
+                  'id': 'phone-3',
+                  'name': 'Old Phone',
+                  'kind': 'phone',
+                  'canPlay': false,
+                  'why': LinkDeviceWhy.update,
+                },
+                {
+                  'id': 'phone-4',
+                  'name': 'Shared Phone',
+                  'kind': 'phone',
+                  'canPlay': false,
+                  'why': LinkDeviceWhy.notAllowed,
+                },
+              ],
+            },
+            LinkOps.state => _desktopState(),
+            LinkOps.downloads => _downloads(),
+            _ => null,
+          },
+          onPost: (op, body) => answer,
+        )..holdPost = Completer<void>();
+        await tester.pumpWidget(host(theme: theme, client: client));
+        await open(tester);
+
+        // A device that cannot play says why in a few words.
+        expect(
+          row(tester, 'link-connect-device-phone-3').subtitle,
+          'Needs a newer app version',
+        );
+        expect(
+          row(tester, 'link-connect-device-phone-4').subtitle,
+          "Doesn't allow control",
+        );
+
+        bool lit(String id) => tester
+            .widget<SettingsDimmed>(
+              find.ancestor(
+                of: find.byKey(ValueKey('link-connect-device-$id')),
+                matching: find.byType(SettingsDimmed),
+              ),
+            )
+            .enabled;
+        await tester.tap(find.text('Tablet'));
+        await tester.pump();
+        // The sheet stays open while the tablet has not started.
+        expect(
+          row(tester, 'link-connect-device-phone-2').subtitle,
+          'Waiting for it to start',
+        );
+        expect(row(tester, 'link-connect-device-phone-2').onTap, isNull);
+        expect(lit('phone-2'), isTrue);
+        expect(lit('window-1'), isFalse);
+        expect(lit('phone-1'), isFalse);
+
+        client.holdPost!.complete();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text('Waiting for it to start'), findsNothing);
+        expect(
+          find.text("Tablet didn't answer, so playback stayed where it was."),
+          findsOneWidget,
+        );
+
+        // A refusal names it too.
+        answer = const LinkException(LinkDeviceErrors.refused, 'No');
+        client.holdPost = null;
+        ScaffoldMessenger.of(
+          tester.element(find.text('Open')),
+        ).removeCurrentSnackBar();
+        await open(tester);
+        await tester.tap(find.text('Tablet'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(find.text("Tablet doesn't allow this."), findsOneWidget);
+      });
+
       testWidgets('choosing the desktop moves what the phone plays there', (
         tester,
       ) async {
@@ -793,6 +910,68 @@ void main() {
 
         expect(client.posts.single.op, LinkOps.handoffPlay);
         expect(playsOnDesktop(tester), isTrue);
+        await tester.pump(const Duration(seconds: 5));
+      });
+
+      testWidgets('moving to another phone names it and keeps this phone off '
+          "the host's player", (tester) async {
+        final client = FakeLinkClient(
+          server: linkTestServer.copyWith(
+            features: const [LinkHostFeatures.connectDevices],
+          ),
+          onGet: (op, _) => switch (op) {
+            LinkOps.devices => {
+              'activeId': 'phone-1',
+              'targetId': 'window-1',
+              'devices': [
+                {
+                  'id': 'phone-1',
+                  'name': 'Phone',
+                  'kind': 'phone',
+                  'canPlay': true,
+                  'active': true,
+                  'self': true,
+                },
+                {
+                  'id': 'window-1',
+                  'name': 'Studio PC',
+                  'kind': 'window',
+                  'canPlay': true,
+                },
+                {
+                  'id': 'phone-2',
+                  'name': 'Tablet',
+                  'kind': 'phone',
+                  'canPlay': true,
+                },
+              ],
+            },
+            LinkOps.state => _desktopState(),
+            LinkOps.downloads => _downloads(),
+            _ => null,
+          },
+          onPost: (op, body) => {'resolved': 1, 'missing': <int>[]},
+        );
+        await tester.pumpWidget(
+          host(
+            theme: theme,
+            client: client,
+            item: phoneItem,
+            phonePlaying: true,
+          ),
+        );
+        await open(tester);
+        await tester.tap(find.text('Tablet'));
+        await tester.pump();
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+
+        final play = client.posts.last;
+        expect(play.op, LinkOps.handoffPlay);
+        expect(play.body['target'], 'phone-2');
+        // The host's player is not where it plays.
+        expect(playsOnDesktop(tester), isFalse);
+        expect(find.text('Playing on Tablet'), findsOneWidget);
         await tester.pump(const Duration(seconds: 5));
       });
 
