@@ -171,6 +171,82 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  for (final (device, size, desktop) in [
+    ('tablet', _tablet, false),
+    ('computer', _desktop, true),
+  ]) {
+    testWidgets('a Material $device sets the collections beside the songs', (
+      tester,
+    ) async {
+      await pumpSearchFixture(
+        tester,
+        size: size,
+        mornye: false,
+        desktop: desktop,
+        results: SearchFixtureResults(count: 3, songCount: 4),
+        filters: searchFixtureAllFilters,
+      );
+      final artist = tester.getTopLeft(find.text('Found artist 0'));
+      final album = tester.getTopLeft(find.text('Found album 0'));
+      final song = tester.getTopLeft(find.text('Found track 0'));
+      // Each section keeps its order, in its own column.
+      expect(album.dx, artist.dx);
+      expect(album.dy, greaterThan(artist.dy));
+      expect(song.dx, greaterThan(size.width / 2));
+      expect(song.dy, artist.dy);
+      // The phone's headings.
+      final heading = tester.widget<Text>(find.text('Songs').last);
+      expect(heading.style?.fontSize, isNot(lessThan(20)));
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a Material $device spreads one kind across the width', (
+      tester,
+    ) async {
+      await pumpSearchFixture(
+        tester,
+        size: size,
+        mornye: false,
+        desktop: desktop,
+        results: SearchFixtureResults(count: 3, songCount: 4),
+        filters: searchFixtureAllFilters,
+      );
+      await tester.tap(find.text('Songs filter'));
+      await tester.pumpAndSettle();
+      // Songs set their album and length in columns before More.
+      final title = tester.getTopLeft(find.text('Found track 0'));
+      final album = tester.getTopLeft(find.text('Example album 0'));
+      expect(album.dy, closeTo(title.dy, 24));
+      expect(album.dx, greaterThan(size.width / 2));
+      expect(tester.getTopLeft(find.text('Example album 1')).dx, album.dx);
+
+      await tester.tap(find.text('Albums filter'));
+      await tester.pumpAndSettle();
+      // Albums become tiles, side by side.
+      final first = tester.getTopLeft(find.text('Found album 0'));
+      final second = tester.getTopLeft(find.text('Found album 1'));
+      expect(second.dy, first.dy);
+      expect(second.dx, greaterThan(first.dx));
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a Material phone keeps one column of results', (tester) async {
+    await pumpSearchFixture(
+      tester,
+      size: const Size(400, 1800),
+      mornye: false,
+      results: SearchFixtureResults(count: 3, songCount: 4),
+      filters: searchFixtureAllFilters,
+    );
+    final artist = tester.getTopLeft(find.text('Found artist 0'));
+    final song = tester.getTopLeft(find.text('Found track 0'));
+    expect(song.dx, artist.dx);
+    expect(song.dy, greaterThan(artist.dy));
+    expect(find.text('Example album 0'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final mornye in [false, true]) {
     final style = mornye ? 'Mornye' : 'Material';
 
