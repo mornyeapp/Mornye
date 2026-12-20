@@ -9,6 +9,7 @@ import 'package:mornye/services/link/features/link_phone_player.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/playable_media.dart';
 
@@ -60,7 +61,7 @@ MediaItem linkMediaItem(PlayableMedia media) => MediaItem(
 
 /// A [LinkClientApi] that records what the features send and answers from
 /// [onGet] and [onPost].
-class FakeLinkClient implements LinkClientApi {
+class FakeLinkClient implements LinkClientApi, LinkHostPermissionsClient {
   FakeLinkClient({
     this.server = linkTestServer,
     this.connectionState = LinkConnectionState.connected,
@@ -98,6 +99,23 @@ class FakeLinkClient implements LinkClientApi {
   void setConnection(LinkConnectionState state) {
     connectionState = state;
     _states.add(state);
+  }
+
+  /// What the host allows; null, as an older host says.
+  @override
+  Set<LinkPermission>? hostPermissions;
+
+  final _permissions = StreamController<Set<LinkPermission>?>.broadcast(
+    sync: true,
+  );
+
+  @override
+  Stream<Set<LinkPermission>?> get hostPermissionChanges => _permissions.stream;
+
+  /// The host allows [next] from now on.
+  void setHostPermissions(Set<LinkPermission>? next) {
+    hostPermissions = next;
+    _permissions.add(next);
   }
 
   /// The `player.state` messages sent so far.
@@ -143,12 +161,17 @@ class FakeLinkClient implements LinkClientApi {
   /// The file names uploaded so far, with their bytes.
   final uploads = <({String name, List<int> bytes})>[];
 
+  /// What each file name was uploaded for.
+  final purposes = <String, String?>{};
+
   @override
   Future<void> upload(
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
   }) async {
+    purposes[name] = purpose;
     final failure = onUpload?.call(name);
     if (failure != null) throw failure;
     final bytes = await file.readAsBytes();
@@ -164,6 +187,7 @@ class FakeLinkClient implements LinkClientApi {
   Future<void> close() async {
     await _states.close();
     await _messages.close();
+    await _permissions.close();
   }
 }
 

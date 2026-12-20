@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
 
@@ -236,9 +237,11 @@ Future<LinkHttpResponse> _readResponse(
 }
 
 /// The [LinkException] for a failed response: the body's
-/// `{"error","message"}` when present, else a code from the status.
+/// `{"error","message"}` when present, else a code from the status. A
+/// refusal ([LinkRefused]) names the permission it needs.
 LinkException linkResponseException(LinkHttpResponse response) {
   final body = response.body;
+  if (linkRefusedFromJson(body) case final refused?) return refused;
   if (body is Map && body['error'] is String) {
     final message = body['message'];
     return LinkException(

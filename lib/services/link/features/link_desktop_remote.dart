@@ -5,6 +5,7 @@ import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_clock_offset.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 
 /// What the phone knows about the paired desktop: its connection, its
@@ -114,10 +115,16 @@ class LinkDesktopRemote extends Notifier<LinkRemoteState> {
       state = state.copyWith(connection: connection);
       if (connection == LinkConnectionState.connected) unawaited(refresh());
     });
+    // The player and the queue the host held back come again with it.
+    final regranted = linkOnRegranted(client, const {
+      LinkPermission.player,
+      LinkPermission.transfers,
+    }, () => _client == client && ref.mounted ? unawaited(refresh()) : null);
     ref.onDispose(() {
       _generation++;
       unawaited(messages.cancel());
       unawaited(connections.cancel());
+      unawaited(regranted?.cancel());
     });
     Future.microtask(refresh);
     return LinkRemoteState(connection: client.connectionState, loading: true);

@@ -93,6 +93,7 @@ class _FakeClient implements LinkClientApi {
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
   }) => throw UnimplementedError();
 
   Future<void> close() async {

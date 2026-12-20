@@ -20,6 +20,7 @@ import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
 import 'package:mornye/services/link/desktop/link_web_covers.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/link_host_router.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/playable_media.dart';
 
@@ -180,6 +181,20 @@ class FakeLinkBackend implements LinkDesktopBackend {
       for (final device in deviceList)
         if (device.deviceId != deviceId) device,
     ];
+  }
+
+  @override
+  Future<Set<LinkPermission>> setPermissions(
+    String deviceId,
+    Set<LinkPermission> permissions,
+  ) async {
+    final granted = linkEffectivePermissions(permissions);
+    calls.add('setPermissions:$deviceId:${linkPermissionsToJson(granted)}');
+    deviceList = [
+      for (final device in deviceList)
+        device.deviceId == deviceId ? device.withPermissions(granted) : device,
+    ];
+    return granted;
   }
 
   @override

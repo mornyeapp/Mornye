@@ -119,6 +119,10 @@
   "linkFileSavingCover": "Saving cover art...",
   "linkFileCancelHint": "Stop after the current song",
   "linkFileJobCancelled": "Stopped",
+  "linkFileJobNotAllowed": "Not allowed",
+  "@linkFileJobNotAllowed": {
+    "description": "Status of a file change the requesting device may no longer make on the computer, so it stopped"
+  },
   "linkFileJobQueued": "Queued",
   "linkFileJobCompleted": "Finished",
   "linkFileChanged": "The file changed since the preview. Preview it again before saving.",
@@ -10845,6 +10849,78 @@
   "linkRequestFailed": "Could not reach {name}",
   "@linkRequestFailed": {
     "description": "Mornye Link: a request to the paired desktop failed",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkRefusedPlayer": "{name} does not allow this device to control its player. You can allow it in Mornye Link on {name}.",
+  "@linkRefusedPlayer": {
+    "description": "Mornye Link: the other device's owner has not allowed player control for this device",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkRefusedCatalog": "{name} does not allow this device to browse its Library. You can allow it in Mornye Link on {name}.",
+  "@linkRefusedCatalog": {
+    "description": "Mornye Link: the other device's owner has not allowed browsing its Library",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkRefusedStream": "{name} does not allow this device to play its songs. You can allow it in Mornye Link on {name}.",
+  "@linkRefusedStream": {
+    "description": "Mornye Link: the other device's owner has not allowed playing its songs",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkRefusedTransfers": "{name} does not allow this device to copy songs. You can allow it in Mornye Link on {name}.",
+  "@linkRefusedTransfers": {
+    "description": "Mornye Link: the other device's owner has not allowed copying songs between the devices",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkRefusedCollections": "{name} does not allow this device to sync playlists, Loved songs and history. You can allow it in Mornye Link on {name}.",
+  "@linkRefusedCollections": {
+    "description": "Mornye Link: the other device's owner has not allowed syncing playlists, Loved songs and history",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkRefusedSettings": "{name} does not allow this device to sync settings. You can allow it in Mornye Link on {name}.",
+  "@linkRefusedSettings": {
+    "description": "Mornye Link: the other device's owner has not allowed syncing the profile and settings",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkRefusedFiles": "{name} does not allow this device to change or delete its files. You can allow it in Mornye Link on {name}.",
+  "@linkRefusedFiles": {
+    "description": "Mornye Link: the other device's owner has not allowed changing or deleting its files",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkRefusedOther": "{name} does not allow this device to do that. You can allow it in Mornye Link on {name}.",
+  "@linkRefusedOther": {
+    "description": "Mornye Link: the other device's owner has not allowed this request",
     "placeholders": {
       "name": {
         "type": "String"

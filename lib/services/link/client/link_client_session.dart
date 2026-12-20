@@ -6,6 +6,7 @@ import 'dart:math';
 import 'package:mornye/services/link/client/link_client_http.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/utils/logger.dart';
@@ -228,7 +229,8 @@ bool _validOp(String op) =>
 /// over at once elsewhere. The route that worked is kept until the network
 /// changes; [networkChanged] reconnects immediately and returns to the LAN
 /// when the phone is home again.
-class LinkClientSession implements LinkSession, LinkPublicOriginClient {
+class LinkClientSession
+    implements LinkSession, LinkPublicOriginClient, LinkHostPermissionsClient {
   LinkClientSession({
     required LinkServerRecord server,
     required String apiKey,
@@ -290,6 +292,8 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
 
   final _states = StreamController<LinkConnectionState>.broadcast();
   final _messages = StreamController<Map<String, dynamic>>.broadcast();
+  final _permissionChanges = StreamController<Set<LinkPermission>?>.broadcast();
+  Set<LinkPermission>? _hostPermissions;
   HttpClient? _http;
   Uri? _activeOrigin;
   var _activePublic = false;
@@ -351,6 +355,13 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
   LinkSessionIssue? get issue => _issue;
 
   @override
+  Set<LinkPermission>? get hostPermissions => _hostPermissions;
+
+  @override
+  Stream<Set<LinkPermission>?> get hostPermissionChanges =>
+      _permissionChanges.stream;
+
+  @override
   Uri get activeOrigin => _origin;
 
   @override
@@ -383,6 +394,19 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     _state = next;
     _states.add(next);
   }
+
+  void _setHostPermissions(Set<LinkPermission>? next) {
+    if (_disposed || _samePermissions(_hostPermissions, next)) return;
+    _hostPermissions = next == null ? null : Set.unmodifiable(next);
+    _permissionChanges.add(_hostPermissions);
+  }
+
+  static bool _samePermissions(
+    Set<LinkPermission>? a,
+    Set<LinkPermission>? b,
+  ) => a == null || b == null
+      ? a == b
+      : a.length == b.length && a.containsAll(b);
 
   @override
   void start() {
@@ -719,7 +743,20 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
                 if (!welcome.isCompleted) welcome.complete(message);
                 return;
               }
-              if (attempt == _attempt) _messages.add(message);
+              if (attempt != _attempt) return;
+              switch (message['type']) {
+                case LinkPermissionMessages.permissions:
+                  _setHostPermissions(
+                    linkPermissionsFromJson(message['permissions']),
+                  );
+                  return;
+                case LinkPermissionMessages.refused:
+                  _log.w(
+                    'The host refused ${message['about']}: '
+                    '${message['permission']}',
+                  );
+              }
+              _messages.add(message);
             },
             onError: (Object error) {
               if (!welcome.isCompleted) {
@@ -749,6 +786,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
               'platform': _device.platform,
               'appVersion': _device.appVersion,
               'protocol': linkProtocolVersion,
+              'features': const [linkPermissionsFeature],
             }),
           );
           final reply = await beforeDeadline(
@@ -875,6 +913,8 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
         features: linkHostFeaturesFromJson(reply['features']),
         suggestedPublicAddress: suggestedPublicAddress,
       );
+      // An older host says nothing and allows everything.
+      _setHostPermissions(linkPermissionsFromJson(reply['permissions']));
       _issue = null;
       _preferPublic = _activePublic;
       _lanPatience = false;
@@ -1031,6 +1071,7 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
   }) async {
     _ensureOpen();
     final dot = name.lastIndexOf('.');
@@ -1046,7 +1087,10 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
       if (!_activePublic) await _ensureAccess(origin);
       response = await linkHttpUpload(
         _client,
-        origin.replace(path: '$linkFilesPath/$name'),
+        origin.replace(
+          path: '$linkFilesPath/$name',
+          queryParameters: purpose == null ? null : {'for': purpose},
+        ),
         file,
         headers: _authorization,
         onProgress: onProgress,
@@ -1086,5 +1130,6 @@ class LinkClientSession implements LinkSession, LinkPublicOriginClient {
     _http = null;
     await _states.close();
     await _messages.close();
+    await _permissionChanges.close();
   }
 }

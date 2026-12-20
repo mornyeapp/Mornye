@@ -4,6 +4,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 
 /// A device announced by the `connect.devices` extension.
@@ -138,10 +139,14 @@ class LinkConnectDevices extends Notifier<LinkConnectDevicesState> {
         unawaited(refresh());
       }
     });
+    final regranted = linkOnRegranted(client, const {
+      LinkPermission.player,
+    }, () => ref.mounted && _client == client ? unawaited(refresh()) : null);
     ref.onDispose(() {
       _generation++;
       unawaited(messages.cancel());
       unawaited(connections.cancel());
+      unawaited(regranted?.cancel());
     });
     if (client.connectionState == LinkConnectionState.connected) {
       Future<void>.microtask(refresh);

@@ -597,7 +597,8 @@ fn hosts_announce_their_platform_and_features() {
     fixture.start(free_port());
     let info = fixture.get("/mornye/v1/info", None).json();
     assert_eq!(info["platform"], "android");
-    assert_eq!(info["features"], json!([]));
+    // The server adds what it enforces itself.
+    assert_eq!(info["features"], json!(["permissions"]));
 
     let key = fixture.pair("phone-1");
     let mut socket = fixture.socket(&key);
@@ -607,7 +608,7 @@ fn hosts_announce_their_platform_and_features() {
     });
     assert_eq!(welcome["type"], "welcome");
     assert_eq!(welcome["platform"], "android");
-    assert_eq!(welcome["features"], json!([]));
+    assert_eq!(welcome["features"], json!(["permissions"]));
 }
 
 #[test]
@@ -752,7 +753,7 @@ fn pair_requests_wait_for_the_desktops_answer() {
         ..test_tuning()
     });
     let info = fixture.get("/mornye/v1/info", None).json();
-    assert_eq!(info["features"], json!(["pair.request"]));
+    assert_eq!(info["features"], json!(["pair.request", "permissions"]));
 
     let asked = ask(&fixture, "phone-1");
     assert_eq!(asked.status, 202, "{}", asked.text());

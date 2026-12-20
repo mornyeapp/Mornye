@@ -175,11 +175,13 @@ abstract interface class LinkClientApi {
 
   /// `PUT /mornye/v1/files/<name>` with the bytes of [file], `<name>` being
   /// a [TrackRef.fileId] and an audio extension. [onProgress] gets the bytes
-  /// sent so far. Throws [LinkException].
+  /// sent so far. [purpose], the wire name of `player` or `transfers`, says
+  /// what it is for, so a refusal names it. Throws [LinkException].
   Future<void> upload(
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
   });
 }
 

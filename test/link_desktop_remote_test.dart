@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/services/link/features/link_desktop_remote.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 
 import 'support/link_fakes.dart';
@@ -307,6 +308,40 @@ void main() {
         LinkOps.downloads,
       ]);
       expect(read().downloads.single.id, 'd1');
+    },
+  );
+
+  test(
+    'reads and subscribes again when the host gives the queue back',
+    () async {
+      client.hostPermissions = {LinkPermission.player, LinkPermission.catalog};
+      await start();
+      client.sent.clear();
+      client.gets.clear();
+
+      // Nothing the remote follows came back.
+      client.setHostPermissions({
+        LinkPermission.player,
+        LinkPermission.catalog,
+        LinkPermission.stream,
+      });
+      await pumpEventQueue();
+      expect(client.gets, isEmpty);
+
+      client.setHostPermissions(LinkPermission.all);
+      await pumpEventQueue();
+      expect(client.gets, [LinkOps.state, LinkOps.downloads]);
+      expect(client.sent, [
+        {'type': LinkMessageTypes.downloadsSubscribe, 'deltas': 1},
+      ]);
+
+      // Not while the session is away; the connection reads it all again.
+      client
+        ..setConnection(LinkConnectionState.disconnected)
+        ..setHostPermissions({LinkPermission.catalog});
+      client.setHostPermissions(LinkPermission.all);
+      await pumpEventQueue();
+      expect(client.gets, hasLength(2));
     },
   );
 

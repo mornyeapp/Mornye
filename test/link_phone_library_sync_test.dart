@@ -12,6 +12,7 @@ import 'package:mornye/services/link/features/link_phone_library_sync.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/features/link_upload_transcode.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
@@ -437,6 +438,32 @@ void main() {
       publisher.dispose();
     });
 
+    testWidgets('publish again when the computer may copy songs again', (
+      tester,
+    ) async {
+      final client = FakeLinkClient(onGet: (op, _) => {'version': null})
+        ..hostPermissions = {LinkPermission.catalog, LinkPermission.stream};
+      final publisher = LinkPhoneLibraryPublisher(
+        client: client,
+        library: _uriRows(1).library(),
+      )..start();
+      addTearDown(publisher.dispose);
+      await tester.pump();
+      expect(client.gets, [LinkOps.phoneCatalog]);
+
+      client.setHostPermissions({
+        LinkPermission.catalog,
+        LinkPermission.stream,
+        LinkPermission.player,
+      });
+      await tester.pump();
+      expect(client.gets, hasLength(1));
+
+      client.setHostPermissions(LinkPermission.all);
+      await tester.pump();
+      expect(client.gets, [LinkOps.phoneCatalog, LinkOps.phoneCatalog]);
+    });
+
     testWidgets('reuse the list until the Library changes', (tester) async {
       // The desktop holds the last list committed.
       Object? held;
@@ -742,6 +769,8 @@ void main() {
       ]);
       expect(client.uploads.single.name, name);
       expect(client.uploads.single.bytes, File(song).readAsBytesSync());
+      // Its songs show on the computer only while it may copy them.
+      expect(client.purposes[name], 'transfers');
       expect(said(client, LinkMessageTypes.filesFailed), isEmpty);
       handler.dispose();
     });

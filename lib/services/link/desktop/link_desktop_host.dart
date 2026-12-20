@@ -32,6 +32,7 @@ import 'package:mornye/services/link/features/link_library_lookup.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_lyrics_translations.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/services/link/sync/link_app_settings_sync.dart';
@@ -893,6 +894,12 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         isPaired: (deviceId) async => (await _backend.devices()).any(
           (device) => device.deviceId == deviceId && !device.isSubsonicApp,
         ),
+        mayChange: (deviceId) async => (await _backend.devices()).any(
+          (device) =>
+              device.deviceId == deviceId &&
+              !device.isSubsonicApp &&
+              device.allows(LinkPermission.files),
+        ),
         execute: executor.call,
         titleFor: (id) => _index?.songById(id)?.title ?? id,
         notify: (deviceId, job) {
@@ -1016,7 +1023,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   }
 
   /// Removes the songs and Library source of phones no longer in
-  /// [devices].
+  /// [devices]. A phone that may not copy songs keeps them, hidden by
+  /// `linkSourcePresenceProvider`.
   Future<void> _prunePhones(List<LinkPairedDevice> devices) async {
     final catalogs = _phoneCatalogs;
     if (catalogs == null) return;
@@ -1724,6 +1732,30 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       ],
     );
     unawaited(refreshDevices());
+  }
+
+  /// Sets what [deviceId] may do here; its live session follows at once.
+  Future<void> setPermissions(
+    String deviceId,
+    Set<LinkPermission> permissions,
+  ) async {
+    final granted = await _backend.setPermissions(deviceId, permissions);
+    if (!ref.mounted) return;
+    state = state.copyWith(
+      devices: [
+        for (final device in state.devices)
+          device.deviceId == deviceId
+              ? device.withPermissions(granted)
+              : device,
+      ],
+    );
+    // Playing together needs the player; the session cannot go on without.
+    if (!granted.contains(LinkPermission.player)) {
+      _together?.keepConnected({
+        for (final client in state.clients)
+          if (client.deviceId != deviceId) client.deviceId,
+      });
+    }
   }
 
   /// Mints a key for a third-party Subsonic app called [name].

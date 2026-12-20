@@ -9,6 +9,7 @@ import 'package:mornye/services/link/features/link_phone_files.dart';
 import 'package:mornye/services/link/features/link_phone_library.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_cover_shrink.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/playback_metadata.dart';
 import 'package:mornye/utils/logger.dart';
@@ -107,6 +108,7 @@ class LinkPhoneLibraryPublisher {
   final LinkPhoneCoverEncoder _encodeCovers;
 
   StreamSubscription<LinkConnectionState>? _connection;
+  StreamSubscription<void>? _regranted;
   Timer? _debounceTimer;
   Future<void> _running = Future.value();
   bool _busy = false;
@@ -126,6 +128,10 @@ class LinkPhoneLibraryPublisher {
     _connection = client.connectionStates.listen((state) {
       if (state == LinkConnectionState.connected) publish();
     });
+    // The computer drops these songs while it may not copy them.
+    _regranted = linkOnRegranted(client, const {
+      LinkPermission.transfers,
+    }, publish);
     if (_connected) publish();
   }
 
@@ -133,6 +139,7 @@ class LinkPhoneLibraryPublisher {
     _disposed = true;
     _debounceTimer?.cancel();
     unawaited(_connection?.cancel());
+    unawaited(_regranted?.cancel());
   }
 
   /// The phone's Library changed: publishes [debounce] later while
@@ -497,9 +504,11 @@ class LinkPhoneFileRequests {
         });
         return;
       }
+      // This phone's songs show on the computer only while it may copy them.
       await files.upload(
         client,
         file,
+        purpose: LinkPermission.transfers,
         compress: transfer == null,
         onStart: (start) => _say({
           'type': LinkMessageTypes.filesSending,

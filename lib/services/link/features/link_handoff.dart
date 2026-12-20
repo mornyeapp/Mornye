@@ -7,6 +7,7 @@ import 'package:mornye/services/link/features/link_phone_player.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/playable_media.dart';
@@ -426,7 +427,12 @@ class LinkHandoff {
     final files = this.files;
     if (files != null) {
       for (final i in await _missing(queue, phoneFiles, current: 0)) {
-        await files.upload(client, phoneFiles[i]!, onProgress: onSending);
+        await files.upload(
+          client,
+          phoneFiles[i]!,
+          purpose: LinkPermission.player,
+          onProgress: onSending,
+        );
       }
     }
     final reply = await client.post(
@@ -615,6 +621,7 @@ class LinkHandoff {
     final whole = files.upload(
       client,
       file,
+      purpose: LinkPermission.player,
       onStart: (value) => start = value,
       onProgress: (sent, total) {
         if (ready.isCompleted) return;
@@ -681,6 +688,7 @@ class LinkHandoff {
           await files.upload(
             client,
             phoneFiles[at]!,
+            purpose: LinkPermission.player,
             onStart: (start) => size = start.size,
           );
         } on Object catch (error) {

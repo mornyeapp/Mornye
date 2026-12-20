@@ -6,6 +6,7 @@ import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/providers/listening_rewind_provider.dart';
 import 'package:mornye/providers/listening_statistics_provider.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_collection_sync_store.dart';
 import 'package:mornye/services/link/sync/link_history_sync_store.dart';
@@ -126,6 +127,7 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
   ProviderSubscription<LibraryCollectionsState>? _collections;
   StreamSubscription<LinkConnectionState>? _states;
   StreamSubscription<Map<String, dynamic>>? _messages;
+  StreamSubscription<void>? _regranted;
   Timer? _debounce;
   Timer? _historyTimer;
   _SyncRequest? _debounced;
@@ -176,6 +178,10 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
         );
       }
     });
+    // Changes the host held back while collections were off.
+    _regranted = linkOnRegranted(client, const {
+      LinkPermission.collections,
+    }, () => unawaited(_run(_SyncRequest.all)));
     unawaited(_loadLastSynced(client));
     if (client.connectionState == LinkConnectionState.connected) {
       // Never change state while building; start after build returns.
@@ -209,8 +215,10 @@ class LinkSyncRunner extends Notifier<LinkSyncStatus> {
     _collections = null;
     unawaited(_states?.cancel());
     unawaited(_messages?.cancel());
+    unawaited(_regranted?.cancel());
     _states = null;
     _messages = null;
+    _regranted = null;
     _client = null;
   }
 

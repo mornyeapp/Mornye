@@ -60,6 +60,32 @@ void main() {
     presence.dispose();
   });
 
+  testWidgets('a device that may not show its songs stays hidden', (
+    tester,
+  ) async {
+    var changes = 0;
+    final presence = LinkSourcePresence(
+      onChanged: () => changes++,
+      now: () => tester.binding.clock.now(),
+    );
+    presence
+      ..enabled = false
+      ..update(ready: true, isLink: _isLink, connected: {'link-a', 'link-b'});
+    final before = changes;
+    presence.withheld = {'link-a'};
+    expect(changes, before + 1);
+    // Connected, and with disconnected devices shown, still hidden.
+    expect(presence.availability('link-a'), isFalse);
+    expect(presence.availability('link-b'), isTrue);
+    presence.withheld = {'link-a'};
+    expect(changes, before + 1, reason: 'nothing changed');
+
+    presence.withheld = const {};
+    expect(presence.availability('link-a'), isTrue);
+    await tester.pump(linkSourceOfflineGrace + const Duration(seconds: 1));
+    presence.dispose();
+  });
+
   testWidgets('in the background songs wait for a fresh grace', (tester) async {
     var changes = 0;
     final presence = LinkSourcePresence(

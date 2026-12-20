@@ -15,6 +15,7 @@ import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_mirrored_playback.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_playback_details.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/together/link_together_controller.dart';
@@ -90,6 +91,10 @@ class LinkPlaysOnDesktop extends Notifier<bool> {
       }
     });
     ref.onDispose(connections.cancel);
+    final regranted = linkOnRegranted(client, const {
+      LinkPermission.player,
+    }, () => unawaited(readDesktop()));
+    ref.onDispose(() => regranted?.cancel());
     Future<void> pauseDesktop() async {
       try {
         await client.post(

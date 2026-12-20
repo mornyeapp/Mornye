@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:mornye/services/link/features/link_upload_transcode.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/file_access.dart';
@@ -129,10 +130,12 @@ class LinkPhoneFiles {
   /// compressed song is converted whole before its first byte goes, so
   /// [onStart] and [onProgress] tell of the copy: its extension, size and
   /// whether it can start before it is whole. Without [compress] the song
-  /// goes as it is, as a transfer to keep on the computer needs.
+  /// goes as it is, as a transfer to keep on the computer needs. [purpose]
+  /// is what the computer must allow: its player or copying songs.
   Future<void> upload(
     LinkClientApi client,
     LinkPhoneFile file, {
+    LinkPermission? purpose,
     void Function(LinkUploadStart start)? onStart,
     void Function(int sent, int total)? onProgress,
     bool compress = true,
@@ -142,6 +145,7 @@ class LinkPhoneFiles {
       await _upload(
         client,
         file,
+        purpose: purpose,
         onStart: onStart,
         onProgress: onProgress,
         compress: compress,
@@ -154,6 +158,7 @@ class LinkPhoneFiles {
   Future<void> _upload(
     LinkClientApi client,
     LinkPhoneFile file, {
+    required LinkPermission? purpose,
     void Function(LinkUploadStart start)? onStart,
     void Function(int sent, int total)? onProgress,
     required bool compress,
@@ -166,6 +171,7 @@ class LinkPhoneFiles {
         File(file.source),
         onStart,
         onProgress,
+        purpose: purpose,
         compress: compress,
       );
       return;
@@ -187,6 +193,7 @@ class LinkPhoneFiles {
         temporary,
         onStart,
         onProgress,
+        purpose: purpose,
         compress: compress,
       );
     } finally {
@@ -201,6 +208,7 @@ class LinkPhoneFiles {
     File local,
     void Function(LinkUploadStart start)? onStart,
     void Function(int sent, int total)? onProgress, {
+    required LinkPermission? purpose,
     required bool compress,
   }) async {
     final copy = compress ? await _copyOf(local, extension) : null;
@@ -219,6 +227,7 @@ class LinkPhoneFiles {
         onProgress: onProgress == null
             ? null
             : (sent) => onProgress(sent, total),
+        purpose: purpose?.wire,
       );
     } finally {
       if (copy != null) await deleteFileQuietly(copy.file);

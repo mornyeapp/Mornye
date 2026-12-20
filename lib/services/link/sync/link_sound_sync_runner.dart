@@ -8,6 +8,7 @@ import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_protocol.dart';
 import 'package:mornye/services/link/sync/link_sound_sync_store.dart';
@@ -191,6 +192,7 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
   LinkClientApi? _client;
   StreamSubscription<LinkConnectionState>? _states;
   StreamSubscription<Map<String, dynamic>>? _messages;
+  StreamSubscription<void>? _regranted;
   Timer? _debounce;
   bool _debouncedForce = false;
   Future<void>? _running;
@@ -243,6 +245,10 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
         );
       }
     });
+    // Changes the host held back while settings were off.
+    _regranted = linkOnRegranted(client, const {
+      LinkPermission.settings,
+    }, () => unawaited(_run(force: true)));
     if (client.connectionState == LinkConnectionState.connected) {
       // Never start work while building; start after build returns.
       scheduleMicrotask(() {
@@ -258,8 +264,10 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
     _debouncedForce = false;
     unawaited(_states?.cancel());
     unawaited(_messages?.cancel());
+    unawaited(_regranted?.cancel());
     _states = null;
     _messages = null;
+    _regranted = null;
     _client = null;
     _unsupported = false;
   }
