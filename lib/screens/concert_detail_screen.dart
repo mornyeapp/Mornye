@@ -315,12 +315,13 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                       )
                     else ...[
                       if (_detail.ticketUrl != null || hasSetList) ...[
-                        Row(
-                          spacing: 16,
-                          children: [
+                        _sideBySide(
+                          context,
+                          [
                             if (_detail.ticketUrl != null)
-                              Expanded(
-                                child: _action(
+                              (
+                                context.l10n.concertGetTickets,
+                                _action(
                                   context,
                                   CupertinoIcons.tickets_fill,
                                   context.l10n.concertGetTickets,
@@ -328,8 +329,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                                 ),
                               ),
                             if (hasSetList)
-                              Expanded(
-                                child: _action(
+                              (
+                                context.l10n.concertSetListButton,
+                                _action(
                                   context,
                                   CupertinoIcons.play_fill,
                                   context.l10n.concertSetListButton,
@@ -337,6 +339,9 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                                 ),
                               ),
                           ],
+                          gap: 16,
+                          labelStyle: _actionLabel,
+                          chrome: _actionChrome,
                         ),
                         const SizedBox(height: 20),
                       ],
@@ -838,7 +843,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
                           ] else if (hasTicket || hasSetList) ...[
                             const SizedBox(height: 24),
                             // Tickets are the one filled action; the set list is tonal.
-                            _materialActions(context, [
+                            _sideBySide(context, [
                               if (hasTicket)
                                 (
                                   context.l10n.concertGetTickets,
@@ -976,17 +981,29 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
   }
 
   /// The header's actions side by side, or one over the other when a label
-  /// would be cut at half the width.
-  Widget _materialActions(
+  /// would be cut or wrapped at half the width.
+  Widget _sideBySide(
     BuildContext context,
-    List<(String, Widget)> actions,
-  ) => LayoutBuilder(
+    List<(String, Widget)> actions, {
+    double gap = 12,
+    TextStyle Function(BuildContext context)? labelStyle,
+    double chrome = 76,
+  }) => LayoutBuilder(
     builder: (context, constraints) {
-      final half = (constraints.maxWidth - 12) / 2;
+      final half = (constraints.maxWidth - gap) / 2;
+      final style = labelStyle?.call(context);
       if (actions.length < 2 ||
-          actions.every((action) => _labelFits(context, action.$1, half))) {
+          actions.every(
+            (action) => _labelFits(
+              context,
+              action.$1,
+              half,
+              style: style,
+              chrome: chrome,
+            ),
+          )) {
         return Row(
-          spacing: 12,
+          spacing: gap,
           children: [
             for (final (_, button) in actions) Expanded(child: button),
           ],
@@ -994,27 +1011,35 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
       }
       return Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 12,
+        spacing: gap,
         children: [for (final (_, button) in actions) button],
       );
     },
   );
 
-  /// Whether [label] shows whole on an icon button [width] wide: the icon,
-  /// its gap and the button's padding take 76.
-  static bool _labelFits(BuildContext context, String label, double width) {
+  /// Whether [label] in [style] shows whole on an icon button [width] wide:
+  /// the icon, its gap and the button's padding take [chrome].
+  static bool _labelFits(
+    BuildContext context,
+    String label,
+    double width, {
+    TextStyle? style,
+    double chrome = 76,
+  }) {
     final painter = TextPainter(
       text: TextSpan(
         text: label,
-        style: Theme.of(
-          context,
-        ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+        style:
+            style ??
+            Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
       ),
       textDirection: Directionality.of(context),
       textScaler: MediaQuery.textScalerOf(context),
       maxLines: 1,
     )..layout();
-    final fits = painter.width + 76 <= width;
+    final fits = painter.width + chrome <= width;
     painter.dispose();
     return fits;
   }
@@ -1071,6 +1096,15 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
     borderRadius: BorderRadius.circular(28),
     border: Border.all(color: Colors.white.withValues(alpha: 0.16)),
   );
+
+  /// The Mornye action's label, in the page's face at its button's size.
+  static TextStyle _actionLabel(BuildContext context) =>
+      (Theme.of(context).textTheme.labelLarge ?? const TextStyle()).merge(
+        const TextStyle(fontSize: 16, fontWeight: FontWeight.w600),
+      );
+
+  /// The Mornye action's icon, its gap, padding and border.
+  static const double _actionChrome = 19 + 8 + 24 + 2;
 
   Widget _action(
     BuildContext context,

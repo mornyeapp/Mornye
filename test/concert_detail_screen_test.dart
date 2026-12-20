@@ -403,6 +403,47 @@ void main() {
     });
   }
 
+  for (final (width, stacked) in [(277.0, true), (600.0, false)]) {
+    testWidgets('a ${width.round()} dp Mornye phone sets the concert actions '
+        '${stacked ? 'one over the other' : 'side by side'}', (tester) async {
+      tester.view.physicalSize = Size(width, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      messenger.setMockMethodCallHandler(backend, (call) async {
+        if (call.method != 'getProviderMetadata') return null;
+        return {
+          'concert': {
+            'start_at': '2026-10-07T01:00:00Z',
+            'ticket_url': 'https://example.com/tickets/1',
+            'set_list': {'id': 'list-1', 'name': 'Example Set List'},
+          },
+        };
+      });
+      await PlatformBridge.clearTrackCache();
+      await tester.pumpWidget(
+        app(
+          ConcertDetailScreen(
+            artistName: 'Example Artist',
+            providerId: 'example.metadata',
+            concert: event('mornye-actions-${width.round()}'),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final tickets = tester.getRect(find.text('Get Tickets'));
+      final setList = tester.getRect(find.text('Set List'));
+      if (stacked) {
+        expect(setList.top, greaterThan(tickets.bottom));
+      } else {
+        expect(setList.center.dy, closeTo(tickets.center.dy, 1));
+      }
+      // Each label on one line.
+      expect(tickets.height, setList.height);
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(seconds: 1));
+    });
+  }
+
   testWidgets('a narrow Material phone sets the concert actions one over '
       'the other', (tester) async {
     tester.view.physicalSize = const Size(277, 900);
