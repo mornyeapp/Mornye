@@ -1541,20 +1541,24 @@ extension _QueueTabFilterWidgets on _QueueTabState {
     final supporting = theme.textTheme.bodySmall?.copyWith(
       color: theme.colorScheme.onSurfaceVariant,
     );
-    // It gives under a press, as Home's shelf tiles do.
-    return ExpressivePressable.builder(
-      builder: (context, pressed) => ShelfTileInk(
-        onTap: onTap,
-        onHighlightChanged: pressed,
-        borderRadius: BorderRadius.circular(materialTileCoverRadius),
-        child: _phoneAlbumCaption(
-          theme,
-          supporting,
-          albumName: albumName,
-          artistName: artistName,
-          coverUrl: coverUrl,
-          completeness: completeness,
-          cover: cover,
+    // It gives under a press, as Home's shelf tiles do, and its page grows
+    // out of it.
+    return MornyeZoomSource(
+      radius: materialTileCoverRadius,
+      child: ExpressivePressable.builder(
+        builder: (context, pressed) => ShelfTileInk(
+          onTap: onTap,
+          onHighlightChanged: pressed,
+          borderRadius: BorderRadius.circular(materialTileCoverRadius),
+          child: _phoneAlbumCaption(
+            theme,
+            supporting,
+            albumName: albumName,
+            artistName: artistName,
+            coverUrl: coverUrl,
+            completeness: completeness,
+            cover: cover,
+          ),
         ),
       ),
     );

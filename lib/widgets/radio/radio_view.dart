@@ -39,6 +39,8 @@ import 'package:mornye/widgets/radio/radio_station_cards.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout, materialWideLayout;
 import 'package:mornye/widgets/track_card.dart';
 
 /// Live radio: a directory search, the listener's stations as preset
@@ -73,6 +75,9 @@ class _RadioViewState extends ConsumerState<RadioView> {
   static const _searchDelay = Duration(milliseconds: 400);
   static const _recentCount = 12;
   static const _popularCount = 5;
+
+  /// Even, so a wide pane's two columns are as long.
+  static const _widePopularCount = 6;
 
   /// Five columns of the desktop grid's three rows.
   static const _gridCount = 15;
@@ -186,13 +191,22 @@ class _RadioViewState extends ConsumerState<RadioView> {
       context,
       buttons: editing
           ? const []
-          : [
+          : context.isMornye
+          ? [
               IconButton(
                 tooltip: l10n.radioAddStation,
                 icon: const AppIcon.adaptive(Icons.add),
                 onPressed: () => showAddRadioStationSheet(context),
               ),
               RadioToolbarMoreButton(groups: (_) => [_moreActions(context)]),
+            ]
+          : [
+              HeaderCircleButton(
+                icon: Icons.add,
+                tooltip: l10n.radioAddStation,
+                onPressed: () => showAddRadioStationSheet(context),
+              ),
+              HeaderMoreButton(groups: () => [_moreActions(context)]),
             ],
       search: editing ? null : _searchInput(context, compact: true),
     );
@@ -200,7 +214,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
       key: const PageStorageKey('radio-view'),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        ?tabHeader,
+        ...tabHeader,
         if (widget.showHeader)
           AppSliverHeader.page(
             title: l10n.radioTitle,
@@ -218,7 +232,7 @@ class _RadioViewState extends ConsumerState<RadioView> {
             ],
           ),
         AppRefreshIndicator.sliver(),
-        if (!editing && tabHeader == null) _searchField(context),
+        if (!editing && tabHeader.isEmpty) _searchField(context),
         if (searching)
           RadioPagedStations(
             key: ValueKey('radio-search:$_query'),
@@ -291,24 +305,29 @@ class _RadioViewState extends ConsumerState<RadioView> {
             tokens.gapLg,
             0,
           ),
-          child: widget.showHeader
-              ? shown
-              : Row(
-                  children: [
-                    Expanded(child: shown),
-                    SizedBox(width: tokens.gapSm),
-                    HeaderToolbarGroup(
-                      children: [
-                        HeaderCircleButton(
-                          icon: Icons.add,
-                          tooltip: l10n.radioAddStation,
-                          onPressed: () => showAddRadioStationSheet(context),
-                        ),
-                        HeaderMoreButton(groups: () => [_moreActions(context)]),
-                      ],
-                    ),
-                  ],
-                ),
+          child: mediaSearchRowWidth(
+            context,
+            widget.showHeader
+                ? shown
+                : Row(
+                    children: [
+                      Expanded(child: shown),
+                      SizedBox(width: tokens.gapSm),
+                      HeaderToolbarGroup(
+                        children: [
+                          HeaderCircleButton(
+                            icon: Icons.add,
+                            tooltip: l10n.radioAddStation,
+                            onPressed: () => showAddRadioStationSheet(context),
+                          ),
+                          HeaderMoreButton(
+                            groups: () => [_moreActions(context)],
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+          ),
         ),
       ),
     );
@@ -350,8 +369,8 @@ class _RadioViewState extends ConsumerState<RadioView> {
           )
         : RadioPresetGrid(stations: stations, inset: tileInset);
     if (!isLoaded) return [heading, saved(null)];
-    if (favorites.isEmpty && materialPhoneLayout(context)) {
-      // A phone sets the hint in one boxed row, as the station rows below.
+    if (favorites.isEmpty && materialRefreshedLayout(context)) {
+      // Material sets the hint in one boxed row, as the station rows below.
       return [
         heading,
         SliverToBoxAdapter(
@@ -412,17 +431,12 @@ class _RadioViewState extends ConsumerState<RadioView> {
     return [heading, saved(favorites)];
   }
 
-  Widget _stationSliver(List<RadioStation> stations) => SliverPadding(
-    padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
-    sliver: SliverList.builder(
-      itemCount: stations.length,
-      itemBuilder: (context, index) => TrackCardSegment.at(
-        key: ValueKey(stations[index].id),
-        index: index,
-        count: stations.length,
-        child: RadioStationTile(station: stations[index], among: stations),
-      ),
-    ),
+  Widget _stationSliver(List<RadioStation> stations) => MediaRowColumns(
+    inset: radioPageInset(context),
+    count: stations.length,
+    itemKey: (index) => ValueKey(stations[index].id),
+    itemBuilder: (context, index) =>
+        RadioStationTile(station: stations[index], among: stations),
   );
 
   Widget _reorderSliver(BuildContext context, List<RadioStation> order) {
@@ -546,6 +560,8 @@ class _RadioViewState extends ConsumerState<RadioView> {
     final tag = _tag;
     final count = context.isMornye && isDesktopPlatform
         ? _gridCount
+        : materialWideLayout(context)
+        ? _widePopularCount
         : _popularCount;
     final request = RadioTopRequest(countryCode: code, limit: count);
     final tagged = RadioStationQuery(countryCode: code, tag: tag, limit: count);
@@ -603,14 +619,14 @@ class _RadioViewState extends ConsumerState<RadioView> {
         ),
       );
     } else {
-      body = radioStationSkeletonSliver(context, count: _popularCount);
+      body = radioStationSkeletonSliver(context, count: count);
     }
     final selected = _genreTags.indexOf(tag) + 1;
     final country = Semantics(
       hint: l10n.radioChangeCountry,
-      // A phone sets it as a quiet pill before the genre pills.
-      child: materialPhoneLayout(context)
-          ? _PhoneCountryPill(
+      // Material sets it as a quiet pill before the genre pills.
+      child: materialRefreshedLayout(context)
+          ? _CountryPill(
               label: countryLabel,
               onPressed: () => _chooseCountry(context, code),
             )
@@ -857,89 +873,85 @@ class _RadioViewState extends ConsumerState<RadioView> {
         ),
       ),
       SliverToBoxAdapter(child: SizedBox(height: tokens.gapSm)),
-      SliverPadding(
-        padding: EdgeInsets.symmetric(horizontal: radioPageInset(context)),
-        sliver: SliverList.list(
-          children: [
-            for (final (index, entry) in entries.indexed)
-              TrackCardSegment.at(
-                index: index,
-                count: entries.length,
-                child: TrackCard(
-                  style: mediaRowStyle(context),
-                  dense: materialPhoneLayout(context),
-                  // Mornye shows the bare glyph in the accent, as its
-                  // Library rows do; Material sets it on a filled square,
-                  // neutral as a station's placeholder on a phone.
-                  leading: materialPhoneLayout(context)
-                      ? ClipRRect(
-                          borderRadius: mediaRowCoverRadius(context),
-                          child: SizedBox.square(
-                            dimension: mediaRowCoverSize(context),
-                            child: ColoredBox(
-                              color: colors.surfaceContainerHighest,
-                              child: Center(
-                                child: AppIcon.adaptive(
-                                  entry.icon,
-                                  size: 24,
-                                  color: colors.onSurfaceVariant,
-                                ),
-                              ),
-                            ),
-                          ),
-                        )
-                      : context.isMornye
-                      ? SizedBox.square(
-                          dimension: tokens.coverCompact,
-                          child: Center(
-                            child: AppIcon.adaptive(
-                              entry.icon,
-                              size: 24,
-                              color: colors.primary,
-                            ),
-                          ),
-                        )
-                      : ClipRRect(
-                          borderRadius: tokens.borderRadiusThumb,
-                          child: SizedBox.square(
-                            dimension: tokens.coverCompact,
-                            child: ColoredBox(
-                              color: colors.secondaryContainer,
-                              child: Center(
-                                child: AppIcon.adaptive(
-                                  entry.icon,
-                                  size: 22,
-                                  color: colors.onSecondaryContainer,
-                                ),
-                              ),
-                            ),
+      MediaRowColumns(
+        inset: radioPageInset(context),
+        count: entries.length,
+        itemBuilder: (context, index) {
+          final entry = entries[index];
+          final refreshed = materialRefreshedLayout(context);
+          return TrackCard(
+            style: mediaRowStyle(context),
+            dense: refreshed,
+            // Mornye shows the bare glyph in the accent, as its
+            // Library rows do; Material sets it on a filled square,
+            // neutral as a station's placeholder.
+            leading: refreshed
+                ? ClipRRect(
+                    borderRadius: mediaRowCoverRadius(context),
+                    child: SizedBox.square(
+                      dimension: mediaRowCoverSize(context),
+                      child: ColoredBox(
+                        color: colors.surfaceContainerHighest,
+                        child: Center(
+                          child: AppIcon.adaptive(
+                            entry.icon,
+                            size: 24,
+                            color: colors.onSurfaceVariant,
                           ),
                         ),
-                  leadingWidth: materialPhoneLayout(context)
-                      ? mediaRowCoverSize(context)
-                      : tokens.coverCompact,
-                  title: entry.label,
-                  trailing: context.isMornye
-                      ? AppIcon.adaptive(
-                          Icons.chevron_right,
-                          size: 14,
-                          color: colors.onSurfaceVariant,
-                        )
-                      : const AppIcon.adaptive(Icons.chevron_right),
-                  onTap: entry.open,
-                ),
-              ),
-          ],
-        ),
+                      ),
+                    ),
+                  )
+                : context.isMornye
+                ? SizedBox.square(
+                    dimension: tokens.coverCompact,
+                    child: Center(
+                      child: AppIcon.adaptive(
+                        entry.icon,
+                        size: 24,
+                        color: colors.primary,
+                      ),
+                    ),
+                  )
+                : ClipRRect(
+                    borderRadius: tokens.borderRadiusThumb,
+                    child: SizedBox.square(
+                      dimension: tokens.coverCompact,
+                      child: ColoredBox(
+                        color: colors.secondaryContainer,
+                        child: Center(
+                          child: AppIcon.adaptive(
+                            entry.icon,
+                            size: 22,
+                            color: colors.onSecondaryContainer,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+            leadingWidth: refreshed
+                ? mediaRowCoverSize(context)
+                : tokens.coverCompact,
+            title: entry.label,
+            trailing: context.isMornye
+                ? AppIcon.adaptive(
+                    Icons.chevron_right,
+                    size: 14,
+                    color: colors.onSurfaceVariant,
+                  )
+                : const AppIcon.adaptive(Icons.chevron_right),
+            onTap: entry.open,
+          );
+        },
       ),
     ];
   }
 }
 
-/// The country before the genre pills on a Material phone: an assist chip
-/// in the unselected pills' quiet fill that opens the country picker.
-class _PhoneCountryPill extends StatelessWidget {
-  const _PhoneCountryPill({required this.label, required this.onPressed});
+/// The country before the genre pills in Material: an assist chip in the
+/// unselected pills' quiet fill that opens the country picker.
+class _CountryPill extends StatelessWidget {
+  const _CountryPill({required this.label, required this.onPressed});
 
   final String label;
   final VoidCallback onPressed;

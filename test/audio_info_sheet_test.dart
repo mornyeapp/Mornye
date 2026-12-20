@@ -16,6 +16,7 @@ import 'package:mornye/services/playback_equalizer.dart';
 import 'package:mornye/services/saf_siblings.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/audio_info_sheet.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 
 const _route = MethodChannel('com.zarz.mornye/audio_route');
 
@@ -677,6 +678,13 @@ void main() {
       await tester.pump();
       expect(copied, hasLength(1));
       expect(find.text('Audio info copied'), findsOneWidget);
+      // The Material button swaps its glyph for a check on a spring.
+      expect(
+        find.byWidgetPredicate(
+          (widget) => widget is GlyphSwap && widget.value == false,
+        ),
+        mornye ? findsNothing : findsOneWidget,
+      );
       await tester.pump(const Duration(seconds: 2));
       await tester.pumpAndSettle();
       expect(find.text('Copy report'), findsOneWidget);

@@ -247,7 +247,9 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
     // A computer's toolbar takes Add, More and a long shelf's filter.
     final tabHeader = radioTabHeader(
       context,
-      buttons: hasFolders
+      buttons: !hasFolders
+          ? const []
+          : context.isMornye
           ? [
               IconButton(
                 tooltip: context.l10n.audiobookAddFolder,
@@ -258,14 +260,21 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
                 groups: (button) => [_moreActions(button, withAdd: false)],
               ),
             ]
-          : const [],
+          : [
+              HeaderCircleButton(
+                icon: Icons.add,
+                tooltip: context.l10n.audiobookAddFolder,
+                onPressed: _add,
+              ),
+              _moreButton(withAdd: false),
+            ],
       search: loaded && count > _searchFrom ? _searchInput(context) : null,
     );
     final scrollView = CustomScrollView(
       key: const PageStorageKey('audiobooks'),
       physics: const AlwaysScrollableScrollPhysics(),
       slivers: [
-        ?tabHeader,
+        ...tabHeader,
         if (widget.showHeader)
           AppSliverHeader.page(
             title: context.l10n.audiobookTitle,
@@ -298,7 +307,7 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
                 : _PagerToolbar(
                     inset: gutter,
                     count: count,
-                    more: tabHeader == null ? _moreButton(withAdd: true) : null,
+                    more: tabHeader.isEmpty ? _moreButton(withAdd: true) : null,
                   ),
           ),
         ...body,
@@ -320,7 +329,8 @@ class _AudiobooksViewState extends ConsumerState<AudiobooksView> {
     hintText: context.l10n.audiobookSearchHint,
     clearTooltip: context.l10n.dialogClear,
     samplesBackdrop: false,
-    compact: context.isMornye && isDesktopPlatform,
+    compact:
+        (context.isMornye && isDesktopPlatform) || inRadioTabToolbar(context),
     onChanged: (value) => setState(() => _query = value),
     onClear: () {
       _search.clear();

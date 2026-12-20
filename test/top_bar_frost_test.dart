@@ -5,7 +5,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 
@@ -84,6 +87,53 @@ void main() {
     expect(_filters(tester), 0);
   });
 
+  testWidgets('a bar\'s actions wear its back button\'s circle', (
+    tester,
+  ) async {
+    _phone(tester);
+    await tester.pumpWidget(
+      _app(
+        AppSliverHeader.page(
+          title: 'Playlist',
+          actions: [
+            AppIconButton(
+              icon: const Icon(Icons.play_arrow_rounded),
+              tooltip: 'Play',
+              onPressed: () {},
+            ),
+          ],
+        ),
+      ),
+    );
+    // The back button and Play.
+    expect(find.byType(AppIconButton), findsNWidgets(2));
+    final play = find.byType(AppIconButton).last;
+    final tone = AppIconButtonTone.maybeOf(tester.element(play));
+    final scheme = Theme.of(tester.element(play)).colorScheme;
+    expect(tone, isNotNull);
+    expect(tone!.backgroundColor?.resolve({}), scheme.surfaceContainerHighest);
+    expect(tone.foregroundColor?.resolve({}), scheme.onSurface);
+
+    // Mornye keeps its plain glyphs.
+    await tester.pumpWidget(const SizedBox());
+    await tester.pumpWidget(
+      _app(
+        AppSliverHeader.page(
+          title: 'Playlist',
+          actions: [
+            AppIconButton(
+              icon: const Icon(Icons.play_arrow_rounded),
+              tooltip: 'Play',
+              onPressed: () {},
+            ),
+          ],
+        ),
+        theme: MornyeTheme.build(Brightness.dark),
+      ),
+    );
+    expect(find.byType(AppIconButtonTone), findsNothing);
+  });
+
   for (final (name, header) in [
     ('page', const AppSliverHeader.page(title: 'Playback') as Widget),
     ('tab root', const AppSliverHeader.tabRoot(title: 'Library')),
@@ -141,7 +191,7 @@ void main() {
       expect(_frost(tester).progress, 1);
     });
 
-    testWidgets('Mornye and tablets keep their $name bar', (tester) async {
+    testWidgets('Mornye and TV keep their $name bar', (tester) async {
       _phone(tester);
       await tester.pumpWidget(
         _app(header, theme: MornyeTheme.build(Brightness.dark)),
@@ -149,10 +199,27 @@ void main() {
       expect(find.byType(TopBarFrost), findsNothing);
 
       await tester.pumpWidget(const SizedBox());
+      debugAndroidTvOverride = true;
+      addTearDown(() => debugAndroidTvOverride = null);
+      _phone(tester, size: const Size(2640, 1485));
+      await tester.pumpWidget(_app(header));
+      expect(find.byType(TopBarFrost), findsNothing);
+    });
+
+    testWidgets('a tablet and a computer frost their $name bar too', (
+      tester,
+    ) async {
       // 1455 by 873 points: a tablet.
       _phone(tester, size: const Size(4000, 2400));
       await tester.pumpWidget(_app(header));
-      expect(find.byType(TopBarFrost), findsNothing);
+      expect(find.byType(TopBarFrost), findsOneWidget);
+
+      await tester.pumpWidget(const SizedBox());
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      _phone(tester, size: const Size(3520, 2200));
+      await tester.pumpWidget(_app(header));
+      expect(find.byType(TopBarFrost), findsOneWidget);
     });
   }
 }
