@@ -38,6 +38,7 @@ import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/desktop/library_drop_target.dart';
 import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_pair_request_dialog.dart';
+import 'package:mornye/widgets/link/link_refusal_notices.dart';
 import 'package:mornye/widgets/mornye_glass_preparation.dart';
 import 'package:mornye/widgets/playback_feedback.dart';
 import 'package:mornye/widgets/tv_navigation.dart';
@@ -318,9 +319,11 @@ class MornyeApp extends ConsumerWidget {
       // Shares this phone with other phones when the owner turned it on.
       if (!isDesktopPlatform) ref.listen(linkDesktopHostProvider, (_, _) {});
     }
-    // On computers, asks the owner about phones that pair without a PIN.
+    // On computers, asks the owner about phones that pair without a PIN and
+    // says what a phone did not allow.
     if (isDesktopPlatform) {
       ref.listen(linkPairRequestNoticesProvider, (_, _) {});
+      ref.listen(linkRefusalNoticesProvider, (_, _) {});
     }
     final router = ref.watch(_routerProvider);
     final localeString = ref.watch(settingsProvider.select((s) => s.locale));

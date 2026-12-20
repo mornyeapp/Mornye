@@ -13,6 +13,7 @@ import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_icons.dart';
@@ -33,6 +34,7 @@ import 'package:mornye/widgets/download_state_switcher.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart'
     show NetworkDesktopGlyphButton;
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/link/link_permission_texts.dart';
 import 'package:mornye/widgets/link/link_rows_skeleton.dart';
 import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/re_enrich_field_dialog.dart';
@@ -330,8 +332,9 @@ Future<void> runLinkLibraryAction(
                           )
                         : '')
                   : null;
-            } on Object {
-              return l10n.linkRequestFailed(name);
+            } on Object catch (error) {
+              return linkRefusedText(l10n, name, error) ??
+                  l10n.linkRequestFailed(name);
             }
           },
         ),
@@ -377,7 +380,8 @@ Future<void> runLinkLibraryAction(
       notify(
         error.code == 'not_found'
             ? context.l10n.linkFileJobsUnsupported
-            : context.l10n.linkRequestFailed(name),
+            : linkRefusedText(context.l10n, name, error) ??
+                  context.l10n.linkRequestFailed(name),
       );
     }
   } on Object {
@@ -829,10 +833,7 @@ class _LinkLibraryJobRowState extends State<LinkLibraryJobRow> {
             onPressed: _stop,
           )
         : Text(
-            switch (job.status) {
-              LinkLibraryJobStatus.cancelled => l10n.linkFileJobCancelled,
-              _ => l10n.linkFileJobCompleted,
-            },
+            _jobEnd(l10n, job),
             style: theme.textTheme.labelLarge?.copyWith(
               color: colorScheme.onSurfaceVariant,
             ),
@@ -913,10 +914,10 @@ class _LinkLibraryJobRowState extends State<LinkLibraryJobRow> {
               icon: CupertinoIcons.stop_circle,
               onPressed: onCancel,
             )
-          : Text(switch (job.status) {
-              LinkLibraryJobStatus.cancelled => l10n.linkFileJobCancelled,
-              _ => l10n.linkFileJobCompleted,
-            }, style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant)),
+          : Text(
+              _jobEnd(l10n, job),
+              style: TextStyle(fontSize: 12, color: scheme.onSurfaceVariant),
+            ),
       footer: job.active
           ? Padding(
               padding: const EdgeInsets.only(top: 6),
@@ -952,3 +953,11 @@ class _LinkLibraryJobRowState extends State<LinkLibraryJobRow> {
     );
   }
 }
+
+/// How a finished [job] ended.
+String _jobEnd(AppLocalizations l10n, LinkLibraryJob job) => switch (job) {
+  LinkLibraryJob(reason: linkForbiddenCode) => l10n.linkFileJobNotAllowed,
+  LinkLibraryJob(status: LinkLibraryJobStatus.cancelled) =>
+    l10n.linkFileJobCancelled,
+  _ => l10n.linkFileJobCompleted,
+};

@@ -7,6 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/link_device_permissions_page.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -393,52 +394,38 @@ class _DeviceRow extends ConsumerWidget {
           )
         : l10n.linkDesktopDeviceNeverSeen;
     final name = device.name.isEmpty ? device.deviceId : device.name;
+    void revoke() =>
+        unawaited(linkHostRevoke(context, ref, device, phone: phone));
     return SettingsItem(
       key: ValueKey('link-device-${device.deviceId}'),
       icon: device.isSubsonicApp ? Icons.vpn_key_outlined : Icons.phone_android,
       showIconInMornye: phone,
       title: name,
-      subtitle: device.isSubsonicApp
-          ? '${l10n.linkDesktopSubsonicApp} · $status'
-          : status,
+      subtitle: [
+        if (device.isSubsonicApp) l10n.linkDesktopSubsonicApp,
+        status,
+        if (linkDeviceLimited(l10n, device, phone: phone))
+          l10n.linkPermissionsLimited,
+      ].join(' · '),
       showDivider: showDivider,
+      // The device's page holds its permissions and Remove.
+      onTap: () =>
+          unawaited(showLinkDevicePermissions(context, device, phone: phone)),
       trailing: phone
           ? LinkRowAction(
               key: ValueKey('link-revoke-${device.deviceId}'),
               tooltip: l10n.linkDesktopRevoke,
               icon: Icons.link_off,
               cupertinoIcon: CupertinoIcons.minus_circle,
-              onPressed: () => unawaited(_revoke(context, ref, name)),
+              onPressed: revoke,
             )
           : AppIconButton(
               key: ValueKey('link-revoke-${device.deviceId}'),
               tooltip: l10n.linkDesktopRevoke,
               icon: AppIcon.adaptive(Icons.delete_outline, size: 22),
-              onPressed: () => unawaited(_revoke(context, ref, name)),
+              onPressed: revoke,
             ),
     );
-  }
-
-  Future<void> _revoke(BuildContext context, WidgetRef ref, String name) async {
-    final l10n = context.l10n;
-    final confirmed = await showAppConfirmDialog(
-      context,
-      title: l10n.linkDesktopRevokeTitle(name),
-      message: phone
-          ? l10n.linkPhoneHostRevokeMessage
-          : l10n.linkDesktopRevokeMessage,
-      confirmLabel: l10n.linkDesktopRevoke,
-      destructive: true,
-      errorConfirm: true,
-    );
-    if (!confirmed) return;
-    try {
-      await ref.read(linkDesktopHostProvider.notifier).revoke(device.deviceId);
-      // The row leaves the list on the next frame; it is still mounted here.
-      if (context.mounted) _toast(context, l10n.linkDesktopRevoked(name));
-    } on Object catch (error) {
-      if (context.mounted) _toastError(context, error);
-    }
   }
 }
 

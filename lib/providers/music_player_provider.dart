@@ -28,6 +28,13 @@ final musicPlayerRuntimeProvider = Provider<MusicPlayerRuntime>(
 /// The app root overrides it with Mornye Link's paired desktop.
 final activeRemotePlaybackProvider = Provider<RemotePlayback?>((ref) => null);
 
+/// The device songs picked here go to: [activeRemotePlaybackProvider], or
+/// one chosen to take them before it plays in this one's place. The app
+/// root overrides it with Mornye Link's chosen phone.
+final pickRemotePlaybackProvider = Provider<RemotePlayback?>(
+  (ref) => ref.watch(activeRemotePlaybackProvider),
+);
+
 /// Whether this device sounds too while [activeRemotePlaybackProvider]
 /// plays, so its volume controls set its own volume. The app root overrides
 /// it with Mornye Link's Play together.
@@ -423,15 +430,22 @@ class MusicPlayerController {
   MusicPlayerController({
     MusicPlayerRuntime? runtime,
     RemotePlayback? Function()? remote,
+    RemotePlayback? Function()? picks,
   }) : _runtime = runtime ?? musicPlayerRuntime,
-       _remote = remote;
+       _remote = remote,
+       _picks = picks ?? remote;
 
   final MusicPlayerRuntime _runtime;
   final RemotePlayback? Function()? _remote;
+  final RemotePlayback? Function()? _picks;
 
   /// The device playing in this one's place at the moment, or null. Read on
   /// each call, so a button built before a switch drives the new device.
   RemotePlayback? get remote => _remote?.call();
+
+  /// Where songs picked here go: [remote], or a device chosen to take them
+  /// that does not play in this one's place yet.
+  RemotePlayback? get _pickTarget => _picks?.call();
 
   MusicPlayerHandler? get _handler => _runtime.handler;
 
@@ -465,10 +479,10 @@ class MusicPlayerController {
   }) async {
     // A remote device sends on songs only and plays a station, episode or
     // audiobook file picked first on this device.
-    if (remote case final remote?) {
+    if (_pickTarget case final remote?) {
       await remote.playAll(items, initialIndex: initialIndex);
       // The remote cannot take a start; seek wherever the item now plays.
-      if (initialPosition != null) await seek(initialPosition);
+      if (initialPosition != null) await remote.seek(initialPosition);
       return;
     }
     final handler = await ensureInitialized();
@@ -486,7 +500,7 @@ class MusicPlayerController {
     List<PlayableMedia> items, {
     int initialIndex = 0,
   }) async {
-    if (remote case final remote?) {
+    if (_pickTarget case final remote?) {
       return remote.playAll(items, initialIndex: initialIndex);
     }
     final handler = await ensureInitialized();
@@ -534,7 +548,7 @@ class MusicPlayerController {
       ];
     }
     if (media.isEmpty) return false;
-    if (remote case final remote?) {
+    if (_pickTarget case final remote?) {
       await remote.setShuffle(true);
       await remote.playAll(media, initialIndex: Random().nextInt(media.length));
       return true;
@@ -673,7 +687,7 @@ class MusicPlayerController {
       remote?.setRepeatMode(mode) ?? _handler?.setRepeatMode(mode);
 
   Future<void> playNext(PlayableMedia item) async {
-    if (remote case final remote?) {
+    if (_pickTarget case final remote?) {
       await remote.enqueue([item], playNext: true);
     } else {
       await (await ensureInitialized())?.enqueue(item, playNext: true);
@@ -682,7 +696,7 @@ class MusicPlayerController {
   }
 
   Future<void> addToQueue(PlayableMedia item) async {
-    if (remote case final remote?) {
+    if (_pickTarget case final remote?) {
       await remote.enqueue([item]);
     } else {
       await (await ensureInitialized())?.enqueue(item);
@@ -709,7 +723,7 @@ class MusicPlayerController {
     bool playNext = false,
   }) async {
     if (media.isEmpty) return;
-    if (remote case final remote?) {
+    if (_pickTarget case final remote?) {
       await remote.enqueue(media, playNext: playNext);
     } else {
       await (await ensureInitialized())?.enqueueAll(media, playNext: playNext);
@@ -758,15 +772,40 @@ class MusicPlayerController {
 
   /// Removes [items], such as every song after the current one, at once.
   void removeQueuedItems(List<MediaItem> items) {
-    if (remote case final remote?) {
-      for (final item in items) {
-        unawaited(remote.removeQueueItem(item));
-      }
+    if (remote case final RemoteQueueEditing remote) {
+      unawaited(remote.removeQueueItems(items));
+    } else if (remote case final remote?) {
+      // One at a time and last first: each removal shifts the rows after it.
+      unawaited(() async {
+        for (final item in items.reversed) {
+          await remote.removeQueueItem(item);
+        }
+      }());
     } else {
       _handler?.removeQueuedItems(items);
     }
   }
+
+  /// Removes every song after the current one. [shown] are those the queue
+  /// lists, all of them for this device's own player; another device that
+  /// lists part of its queue clears the rest too when it can.
+  void clearUpcoming(List<MediaItem> shown) {
+    if (remote case final RemoteQueueEditing remote) {
+      unawaited(remote.clearUpcoming());
+    } else {
+      removeQueuedItems(shown);
+    }
+  }
 }
+
+/// Whether the queue shown takes reorders and removals: this device's own
+/// always, another device's while it says so.
+final queueEditableProvider = StreamProvider<bool>((ref) {
+  final remote = ref.watch(activeRemotePlaybackProvider);
+  return remote is RemoteQueueEditing
+      ? (remote as RemoteQueueEditing).queueEditable
+      : Stream.value(true);
+});
 
 /// The controller the player screens use: it follows the active remote
 /// device. Features that drive this device's own player build a
@@ -775,5 +814,6 @@ final musicPlayerControllerProvider = Provider<MusicPlayerController>(
   (ref) => MusicPlayerController(
     runtime: ref.watch(musicPlayerRuntimeProvider),
     remote: () => ref.read(activeRemotePlaybackProvider),
+    picks: () => ref.read(pickRemotePlaybackProvider),
   ),
 );

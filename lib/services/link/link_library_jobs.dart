@@ -34,6 +34,7 @@ class LinkLibraryJob {
     this.currentTitle = '',
     this.results = const [],
     this.completedMs = 0,
+    this.reason,
   });
 
   final String id;
@@ -45,6 +46,10 @@ class LinkLibraryJob {
   final String currentTitle;
   final List<Map<String, dynamic>> results;
   final int completedMs;
+
+  /// Why a cancelled job stopped: `forbidden` when its device may no longer
+  /// change files there.
+  final String? reason;
 
   bool get active =>
       status == LinkLibraryJobStatus.queued ||
@@ -65,6 +70,7 @@ class LinkLibraryJob {
       for (final result in json['results'] as List? ?? const [])
         Map<String, dynamic>.from(result as Map),
     ],
+    reason: json['reason'] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -77,6 +83,7 @@ class LinkLibraryJob {
     'currentTitle': currentTitle,
     'results': results,
     'completedMs': completedMs,
+    'reason': ?reason,
   };
 }
 

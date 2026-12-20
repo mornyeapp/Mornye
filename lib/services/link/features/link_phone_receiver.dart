@@ -1,10 +1,13 @@
 import 'dart:async';
 import 'dart:collection';
+import 'dart:math' show min;
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/utils/logger.dart';
@@ -42,6 +45,27 @@ class _Incoming {
 
   /// Songs finished: saved, skipped or failed.
   int done = 0;
+
+  /// Fetches of the song in flight that broke off.
+  int retries = 0;
+
+  /// Whether the try in flight brought any byte.
+  bool delivered = false;
+
+  /// When the try in flight began.
+  DateTime tryStarted = DateTime.now();
+
+  /// Since when the session has been connected without a break; null while
+  /// it is not.
+  DateTime? upSince;
+
+  /// Tries in a row that brought nothing while the session stayed up, and
+  /// when the first of them began.
+  int silent = 0;
+  DateTime? silentSince;
+
+  /// Why the run stopped when it was not the owner's cancel.
+  String? stopReason;
   LinkTransferStatus status;
 
   /// When the last status went out; byte progress waits a while after it.
@@ -64,20 +88,42 @@ class _Incoming {
 /// the desktop `transfers.status`: once queued, as it starts, after each
 /// song, when it stops, and at most every [progressInterval] for the bytes
 /// of the song in flight. A drop of the session does not stop it: songs
-/// download over Subsonic, those it cannot fetch fail, and the status goes
-/// out again once the session is back.
+/// download over Subsonic, and a song whose download breaks off waits up
+/// to [reconnectWindow] for the session and is fetched again (contract
+/// 13.8), at most [maxRetries] times; the status goes out again once the
+/// session is back, the last one too when the transfer ended meanwhile.
+/// When downloads bring nothing for two tries or more while the session
+/// stays up for longer than it takes to notice a dead link
+/// ([sessionProof]), the download address does not answer: the transfer
+/// stops for a Retry.
 class LinkPhoneReceiver {
   LinkPhoneReceiver({
     required this.transfers,
     required this.saver,
     this.acquireWork,
+    this.allows,
+    this.ready,
     String Function()? newId,
     DateTime Function()? now,
     this.progressInterval = const Duration(milliseconds: 250),
+    this.reconnectWindow = linkTransferReconnectWindow,
+    this.retryDelay = const Duration(seconds: 2),
+    this.maxRetries = 6,
+    this.sessionProof = const Duration(seconds: 45),
   }) : _newId = newId ?? newLinkTransferId,
        _now = now ?? DateTime.now;
 
   final LinkTransfers transfers;
+
+  /// Whether a computer may send songs here; null allows every computer.
+  final LinkComputerAllows? allows;
+
+  /// Completes once [allows] can answer; the computer's messages wait for
+  /// it, in order.
+  final Future<void> Function()? ready;
+  bool _ready = false;
+  int _held = 0;
+  Future<void> _inbox = Future.value();
 
   /// Saves the paired desktop's songs, or null while none is paired.
   final LinkOfflineSaver? Function() saver;
@@ -85,6 +131,19 @@ class LinkPhoneReceiver {
 
   /// The shortest time between two byte progress reports.
   final Duration progressInterval;
+
+  /// How long a broken-off song waits for the session to come back.
+  final Duration reconnectWindow;
+
+  /// The pause before a song is fetched again while the session is up.
+  final Duration retryDelay;
+
+  /// How often one song is fetched again before it fails.
+  final int maxRetries;
+
+  /// How long the session must stay up before silent tries count against
+  /// the download address: two of its 20 s pings, so a dead link shows.
+  final Duration sessionProof;
   final String Function() _newId;
   final DateTime Function() _now;
 
@@ -92,6 +151,10 @@ class LinkPhoneReceiver {
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _jobs = <String, _Incoming>{};
   final _waiting = Queue<_Incoming>();
+
+  /// Transfers that ended while the session was gone; their last status
+  /// goes out once it is back.
+  final _unsent = <String, _Incoming>{};
   final _offers = StreamController<LinkTransfer>.broadcast();
   _Incoming? _running;
   Future<void>? _loop;
@@ -126,6 +189,7 @@ class LinkPhoneReceiver {
       job.finish();
     }
     _waiting.clear();
+    _unsent.clear();
     _unsubscribe();
     unawaited(_offers.close());
   }
@@ -169,6 +233,28 @@ class LinkPhoneReceiver {
 
   void _handle(LinkClientApi client, Map<String, dynamic> message) {
     if (_disposed) return;
+    final ready = this.ready;
+    if (ready == null || (_ready && _held == 0)) {
+      _dispatch(client, message);
+      return;
+    }
+    _held++;
+    _inbox = _inbox.then((_) async {
+      try {
+        await ready();
+        _ready = true;
+        if (!_disposed && identical(client, _client)) {
+          _dispatch(client, message);
+        }
+      } on Object catch (error) {
+        _log.w('Dropped a message from the computer: $error');
+      } finally {
+        _held--;
+      }
+    });
+  }
+
+  void _dispatch(LinkClientApi client, Map<String, dynamic> message) {
     switch (message['type']) {
       case LinkMessageTypes.transfersOffer:
         _offer(client, message);
@@ -185,6 +271,20 @@ class LinkPhoneReceiver {
     if (_jobs[id] case final known?) {
       // Offered again: say where it stands.
       _say(known);
+      return;
+    }
+    if (!(allows?.call(client.server.serverId, LinkPermission.transfers) ??
+        true)) {
+      _log.i('Refused a transfer offer this computer may not make');
+      client.send({
+        'type': LinkMessageTypes.transfersStatus,
+        ...LinkTransferStatus(
+          transferId: id,
+          state: LinkTransferState.failed,
+          total: 0,
+          reason: linkForbiddenCode,
+        ).toJson(),
+      });
       return;
     }
     final raw = message['songs'];
@@ -249,7 +349,28 @@ class LinkPhoneReceiver {
     );
     _jobs[id] = job;
     _waiting.add(job);
-    transfers.add(transfer, cancel: () => cancel(id));
+    final serverId = client.server.serverId;
+    transfers.add(
+      transfer,
+      cancel: () => cancel(id),
+      retry: (indexes) async {
+        // Only the same paired desktop's songs are fetched again.
+        final client = _client;
+        final saver = this.saver();
+        if (_disposed) return LinkRetryRefusal.off;
+        if (client == null ||
+            saver == null ||
+            client.server.serverId != serverId ||
+            saver.serverId != serverId ||
+            client.connectionState != LinkConnectionState.connected) {
+          return LinkRetryRefusal.disconnected;
+        }
+        _queue(client, saver, _newId(), [
+          for (final index in indexes) songs[index],
+        ]);
+        return null;
+      },
+    );
     _say(job);
     _pump();
     return transfer;
@@ -285,12 +406,27 @@ class LinkPhoneReceiver {
     } on Object catch (error) {
       _log.w('Could not keep a transfer running in the background: $error');
     }
+    final up = job.client.connectionState == LinkConnectionState.connected;
+    job
+      ..tryStarted = _now()
+      ..upSince = up ? _now() : null;
+    // Silent tries count only while the session stays up.
+    final connections = job.client.connectionStates.listen((state) {
+      if (state != LinkConnectionState.connected) {
+        job
+          ..upSince = null
+          ..silent = 0;
+      } else {
+        job.upSince ??= _now();
+      }
+    });
     try {
       _report(job, _status(job, LinkTransferState.running));
       final result = await job.saver.save(
         job.songs,
         cancel: job.cancel,
         onProgress: (progress) => _progress(job, progress),
+        retry: (error) => _retry(job, error),
         onSong: (index, outcome) {
           switch (outcome) {
             case LinkOfflineOutcome.skipped:
@@ -300,7 +436,11 @@ class LinkPhoneReceiver {
             case LinkOfflineOutcome.saved:
               break;
           }
-          job.done = index + 1;
+          job
+            ..done = index + 1
+            ..retries = 0
+            ..tryStarted = _now()
+            ..delivered = false;
           // After the last song the final state says it.
           if (job.done < job.songs.length) {
             _report(
@@ -310,14 +450,18 @@ class LinkPhoneReceiver {
           }
         },
       );
+      final stopReason = job.stopReason;
       _report(
         job,
         _status(
           job,
-          result.cancelled
+          stopReason != null
+              ? LinkTransferState.failed
+              : result.cancelled
               ? LinkTransferState.cancelled
               : LinkTransferState.done,
           index: job.done,
+          reason: stopReason,
         ),
       );
     } on LinkOfflineNoFolder {
@@ -342,7 +486,103 @@ class LinkPhoneReceiver {
         ),
       );
     } finally {
+      await connections.cancel();
       await release?.call();
+    }
+  }
+
+  /// A song of [job] failed with [error]: a full disk stops the transfer, a
+  /// download that broke off is fetched again once the session is up, and
+  /// anything else fails the song. Two or more tries in a row that brought
+  /// nothing, with the session up from the first of them for [sessionProof]
+  /// on, stop the transfer: the session reaches the desktop, its download
+  /// address does not.
+  Future<bool> _retry(_Incoming job, Object error) async {
+    if (isLinkNoSpaceError(error)) {
+      job.stopReason = linkTransferNoSpace;
+      job.cancel.stop();
+      return false;
+    }
+    if (!isLinkConnectionError(error)) return false;
+    final upSince = job.upSince;
+    if (job.delivered) {
+      job.silent = 0;
+    } else if (upSince != null && !upSince.isAfter(job.tryStarted)) {
+      if (job.silent++ == 0) job.silentSince = job.tryStarted;
+    }
+    // The session has to outlive the silence by [sessionProof]: a dead link
+    // it has not noticed yet waits for it instead.
+    final silentSince = job.silentSince;
+    if (job.silent >= 2 &&
+        silentSince != null &&
+        _now().difference(silentSince) >= sessionProof) {
+      _log.w('The desktop\'s downloads do not get through; transfer stopped');
+      job.stopReason = 'disconnected';
+      // What the song fetched stays for a Retry.
+      job.cancel.stop();
+      return false;
+    }
+    if (job.retries >= maxRetries) return false;
+    job.retries++;
+    final client = job.client;
+    final connected = client.connectionState == LinkConnectionState.connected;
+    if (!connected) {
+      _report(
+        job,
+        _status(job, LinkTransferState.running, index: job.done, waiting: true),
+      );
+      final back = await _connectedWithin(job, reconnectWindow);
+      if (job.cancel.cancelled) return false;
+      if (!back) {
+        _log.w('The desktop did not come back in time for a transfer');
+        job.stopReason = 'disconnected';
+        // What the song fetched stays for a Retry.
+        job.cancel.stop();
+        return false;
+      }
+      _report(job, _status(job, LinkTransferState.running, index: job.done));
+    }
+    // A session that has not noticed the drop yet gets longer each time.
+    final pause = connected
+        ? retryDelay * (1 << min(job.retries - 1, 4))
+        : retryDelay;
+    await Future.any([
+      Future<void>.delayed(pause > _maxPause ? _maxPause : pause),
+      job.cancel.whenCancelled,
+    ]);
+    job
+      ..tryStarted = _now()
+      ..delivered = false;
+    return !job.cancel.cancelled;
+  }
+
+  static const _maxPause = Duration(seconds: 30);
+
+  /// Whether [job]'s session is connected now or within [timeout]; false
+  /// once [job] is cancelled.
+  Future<bool> _connectedWithin(_Incoming job, Duration timeout) async {
+    final client = job.client;
+    if (client.connectionState == LinkConnectionState.connected) return true;
+    if (timeout <= Duration.zero) return false;
+    final back = Completer<bool>();
+    final subscription = client.connectionStates.listen((state) {
+      if (state == LinkConnectionState.connected && !back.isCompleted) {
+        back.complete(true);
+      }
+    });
+    final timer = Timer(timeout, () {
+      if (!back.isCompleted) back.complete(false);
+    });
+    unawaited(
+      job.cancel.whenCancelled.then((_) {
+        if (!back.isCompleted) back.complete(false);
+      }),
+    );
+    try {
+      return await back.future;
+    } finally {
+      timer.cancel();
+      await subscription.cancel();
     }
   }
 
@@ -350,6 +590,9 @@ class LinkPhoneReceiver {
   /// [progressInterval].
   void _progress(_Incoming job, LinkOfflineProgress progress) {
     if (progress.received <= 0) return;
+    job
+      ..delivered = true
+      ..silent = 0;
     final last = job.reportedAt;
     if (last != null && _now().difference(last) < progressInterval) return;
     _report(
@@ -371,6 +614,7 @@ class LinkPhoneReceiver {
     int received = 0,
     int? size,
     String? reason,
+    bool waiting = false,
   }) => LinkTransferStatus(
     transferId: job.id,
     state: state,
@@ -381,6 +625,7 @@ class LinkPhoneReceiver {
     skipped: List.unmodifiable(job.skipped),
     failed: List.unmodifiable(job.failed),
     reason: reason,
+    waiting: waiting,
   );
 
   void _report(_Incoming job, LinkTransferStatus status) {
@@ -391,17 +636,32 @@ class LinkPhoneReceiver {
     _say(job);
   }
 
-  /// Sends [job]'s status to its desktop; dropped while disconnected.
-  void _say(_Incoming job) => job.client.send({
-    'type': LinkMessageTypes.transfersStatus,
-    ...job.status.toJson(),
-  });
+  /// Sends [job]'s status to its desktop; dropped while disconnected, and
+  /// a last status then waits for the session to come back.
+  void _say(_Incoming job) {
+    if (!job.status.state.active &&
+        job.client.connectionState != LinkConnectionState.connected) {
+      _unsent[job.id] = job;
+      while (_unsent.length > 100) {
+        _unsent.remove(_unsent.keys.first);
+      }
+    }
+    job.client.send({
+      'type': LinkMessageTypes.transfersStatus,
+      ...job.status.toJson(),
+    });
+  }
 
   /// Tells [client]'s desktop again where its transfers stand, after the
-  /// session came back.
+  /// session came back, and how those that ended meanwhile ended.
   void _resend(LinkClientApi client) {
     for (final job in [?_running, ..._waiting]) {
       if (identical(job.client, client)) _say(job);
+    }
+    for (final job in [..._unsent.values]) {
+      if (!identical(job.client, client)) continue;
+      _unsent.remove(job.id);
+      _say(job);
     }
   }
 }

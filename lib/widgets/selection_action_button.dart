@@ -6,7 +6,10 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_action_button.dart';
 import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopPushButton;
+import 'package:mornye/models/selection_action_id.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+
+export 'package:mornye/models/selection_action_id.dart';
 
 /// Responsive rows shared by selection-mode action buttons.
 class SelectionActionGrid extends StatelessWidget {
@@ -66,6 +69,9 @@ class SelectionActionButton extends StatelessWidget {
   /// Where the Material phone bar's More sheet lists this action.
   final SelectionActionGroup group;
 
+  /// Its place in the person's order of the bar's buttons.
+  final SelectionActionId? id;
+
   const SelectionActionButton({
     super.key,
     required this.icon,
@@ -74,6 +80,7 @@ class SelectionActionButton extends StatelessWidget {
     required this.colorScheme,
     this.destructive = false,
     this.group = SelectionActionGroup.general,
+    this.id,
   });
 
   @override

@@ -33,6 +33,9 @@ type Socket = WebSocketStream<TlsStream<TcpStream>>;
 
 const WAIT: Duration = Duration::from_secs(5);
 
+#[path = "server/permissions.rs"]
+mod permissions;
+
 /// Records events and answers requests by `op`: `slow` never answers,
 /// `missing` and `broken` fail, `server/files/open` lends `lent`, anything
 /// else echoes its arguments.
@@ -594,7 +597,8 @@ fn hosts_announce_their_platform_and_features() {
     fixture.start(free_port());
     let info = fixture.get("/mornye/v1/info", None).json();
     assert_eq!(info["platform"], "android");
-    assert_eq!(info["features"], json!([]));
+    // The server adds what it enforces itself.
+    assert_eq!(info["features"], json!(["permissions"]));
 
     let key = fixture.pair("phone-1");
     let mut socket = fixture.socket(&key);
@@ -604,7 +608,7 @@ fn hosts_announce_their_platform_and_features() {
     });
     assert_eq!(welcome["type"], "welcome");
     assert_eq!(welcome["platform"], "android");
-    assert_eq!(welcome["features"], json!([]));
+    assert_eq!(welcome["features"], json!(["permissions"]));
 }
 
 #[test]
@@ -749,7 +753,7 @@ fn pair_requests_wait_for_the_desktops_answer() {
         ..test_tuning()
     });
     let info = fixture.get("/mornye/v1/info", None).json();
-    assert_eq!(info["features"], json!(["pair.request"]));
+    assert_eq!(info["features"], json!(["pair.request", "permissions"]));
 
     let asked = ask(&fixture, "phone-1");
     assert_eq!(asked.status, 202, "{}", asked.text());
@@ -1108,6 +1112,100 @@ fn phones_upload_song_files_into_the_received_folder() {
     assert_eq!(too_large.json(), json!({"error": "too_large"}));
     assert_eq!(std::fs::read(received.join(name)).unwrap(), b"fLaC");
     assert!(fixture.host.requests.lock().unwrap().is_empty());
+}
+
+#[test]
+fn phones_resume_an_upload_from_the_bytes_the_desktop_holds() {
+    let fixture = Fixture::new();
+    let key = fixture.pair("phone-1");
+    let other = fixture.pair("phone-2");
+    let name = "0123456789abcdef0123456789abcdef.flac";
+    let at = |query: &str| format!("/mornye/v1/files/{name}?{query}");
+    let held = |key: &str, version: &str| {
+        let answer = fixture.get(&at(&format!("version={version}&size=10")), Some(key));
+        assert_eq!(answer.status, 200, "{}", answer.text());
+        answer.json()
+    };
+    let put = |query: &str, body: &'static [u8]| {
+        fixture.put(&at(query), Some(&key), Full::new(Bytes::from_static(body)))
+    };
+    // A continued upload names the SHA-256 of the whole file.
+    let put_proven = |query: &str, body: &'static [u8], whole: &[u8]| {
+        use base64::Engine;
+        use sha2::Digest;
+        let digest = base64::engine::general_purpose::STANDARD.encode(sha2::Sha256::digest(whole));
+        let request = http::Request::builder()
+            .method("PUT")
+            .uri(at(query))
+            .header("host", "mornye.local")
+            .header("authorization", format!("Bearer {key}"))
+            .header("repr-digest", format!("sha-256=:{digest}:"))
+            .body(Full::new(Bytes::from_static(body)))
+            .unwrap();
+        let port = fixture.server().port();
+        let fingerprint = fixture.server().fingerprint().to_owned();
+        fixture.run(send(port, fingerprint, request))
+    };
+    assert_eq!(held(&key, "v1"), json!({"name": name, "offset": 0}));
+
+    // A body that stops short keeps what came.
+    let short = put("version=v1&size=10&offset=0", b"fLaC ");
+    assert_eq!(short.status, 400, "{}", short.text());
+    assert_eq!(held(&key, "v1")["offset"], 5);
+    let elsewhere = put_proven("version=v1&size=10&offset=2", b"aC audio", b"fLaC audio");
+    assert_eq!(elsewhere.status, 409);
+    assert_eq!(elsewhere.json()["error"], "conflict");
+    assert_eq!(elsewhere.json()["offset"], 5);
+    // Without its digest the rest is refused, the bytes held kept.
+    let unproven = put("version=v1&size=10&offset=5", b"audio");
+    assert_eq!(unproven.status, 400, "{}", unproven.text());
+    assert_eq!(held(&key, "v1")["offset"], 5);
+    // Another file than the phone's: refused, and it starts over.
+    let other_file = put_proven("version=v1&size=10&offset=5", b"audio", b"fLaC AUDIO");
+    assert_eq!(other_file.status, 422, "{}", other_file.text());
+    assert_eq!(other_file.json()["error"], "mismatch");
+    assert_eq!(held(&key, "v1")["offset"], 0);
+    assert_eq!(put("version=v1&size=10&offset=0", b"fLaC ").status, 400);
+    // Only the rest goes.
+    let rest = put_proven("version=v1&size=10&offset=5", b"audio", b"fLaC audio");
+    assert_eq!(rest.status, 200, "{}", rest.text());
+    assert_eq!(rest.json(), json!({"name": name, "size": 10}));
+    let received = fixture.dir.path().join("link").join("received");
+    assert_eq!(std::fs::read(received.join(name)).unwrap(), b"fLaC audio");
+    let left: Vec<_> = std::fs::read_dir(&received)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name())
+        .collect();
+    assert_eq!(left, [name], "no part file left");
+
+    // Another phone, or another version, holds nothing of it.
+    assert_eq!(put("version=v1&size=10&offset=0", b"fLaC ").status, 400);
+    assert_eq!(held(&other, "v1")["offset"], 0);
+    assert_eq!(put("version=v1&size=10&offset=0", b"fLaC ").status, 400);
+    assert_eq!(held(&key, "v2")["offset"], 0);
+    assert_eq!(held(&key, "v1")["offset"], 0);
+    // The whole file from before stays until a new one is whole.
+    assert_eq!(std::fs::read(received.join(name)).unwrap(), b"fLaC audio");
+
+    for refused in [
+        "version=&size=10",
+        "version=v1",
+        "version=a%20b&size=10",
+        "version=v1&size=ten",
+    ] {
+        let answer = fixture.get(&at(refused), Some(&key));
+        assert_eq!(answer.status, 400, "{refused}");
+        assert_eq!(answer.json()["error"], "invalid");
+    }
+    let too_large = fixture.get(&at(&format!("version=v1&size={}", 3u64 << 30)), Some(&key));
+    assert_eq!(too_large.status, 413);
+    assert_eq!(put("version=v1&size=10", b"fLaC audio").status, 400);
+    assert_eq!(put("version=v1&size=10&offset=11", b"").status, 400);
+    let posted = fixture.request("POST", &at("version=v1&size=10"), Some(&key), None);
+    assert_eq!(posted.status, 405);
+    assert_eq!(fixture.get(&at("version=v1&size=10"), None).status, 401);
+    let bad_name = fixture.get("/mornye/v1/files/song.flac?version=v1&size=10", Some(&key));
+    assert_eq!(bad_name.status, 400);
 }
 
 #[test]

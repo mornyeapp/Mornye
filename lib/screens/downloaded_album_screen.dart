@@ -65,7 +65,8 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/queue_swipe.dart';
 import 'package:mornye/widgets/track_detail_actions.dart';
 
-class DownloadedAlbumScreen extends ConsumerStatefulWidget {
+class DownloadedAlbumScreen extends ConsumerStatefulWidget
+    implements WideContentPage {
   final String albumName;
   final String artistName;
   final String? coverUrl;

@@ -17,7 +17,8 @@ import 'package:mornye/widgets/desktop/desktop_sheet_controls.dart'
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show connectedRowRadius, materialRefreshedLayout, settingsGroupColor;
-import 'package:mornye/utils/adaptive_layout.dart' show wideListInset;
+import 'package:mornye/utils/adaptive_layout.dart'
+    show desktopReadingMaxWidth, wideListInset;
 
 /// A short editorial preview below the album controls, with a full reading sheet.
 class AlbumDescription extends StatefulWidget {
@@ -425,6 +426,47 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
       color: colors.onSurfaceVariant,
     );
     final edge = tokens.gapLg + wideListInset(context);
+    final box = LayoutBuilder(
+      builder: (context, constraints) {
+        final hasMore = _measureHasMore(
+          context,
+          constraints.maxWidth - 2 * tokens.gapLg,
+          style,
+        );
+        return ExpressivePressable(
+          color: settingsGroupColor(context),
+          shape: RoundedRectangleBorder(
+            borderRadius: connectedRowRadius(context, first: true, last: true),
+          ),
+          onTap: hasMore ? () => _showFullDescription(context, text) : null,
+          child: Padding(
+            padding: EdgeInsets.all(tokens.gapLg),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.end,
+              children: [
+                Expanded(
+                  child: Text.rich(
+                    text,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: style,
+                  ),
+                ),
+                if (hasMore) ...[
+                  SizedBox(width: tokens.gapSm),
+                  Text(
+                    more,
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      color: colors.onSurface,
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        );
+      },
+    );
     return Padding(
       key: const ValueKey('album-description-box'),
       // The rows below keep their own gap to it.
@@ -434,51 +476,19 @@ class _AlbumDescriptionState extends State<AlbumDescription> {
         edge,
         0,
       ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final hasMore = _measureHasMore(
-            context,
-            constraints.maxWidth - 2 * tokens.gapLg,
-            style,
-          );
-          return ExpressivePressable(
-            color: settingsGroupColor(context),
-            shape: RoundedRectangleBorder(
-              borderRadius: connectedRowRadius(
-                context,
-                first: true,
-                last: true,
+      // A computer keeps the lines to a reading length on a wide column.
+      child: isDesktopPlatform
+          ? Align(
+              alignment: AlignmentDirectional.topStart,
+              heightFactor: 1,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(
+                  maxWidth: desktopReadingMaxWidth,
+                ),
+                child: box,
               ),
-            ),
-            onTap: hasMore ? () => _showFullDescription(context, text) : null,
-            child: Padding(
-              padding: EdgeInsets.all(tokens.gapLg),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Expanded(
-                    child: Text.rich(
-                      text,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: style,
-                    ),
-                  ),
-                  if (hasMore) ...[
-                    SizedBox(width: tokens.gapSm),
-                    Text(
-                      more,
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: colors.onSurface,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          );
-        },
-      ),
+            )
+          : box,
     );
   }
 

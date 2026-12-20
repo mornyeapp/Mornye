@@ -5,6 +5,7 @@
 
 use crate::pair_requests::PairRequests;
 use crate::pairing::Pairing;
+use crate::permissions::{self, Surface};
 use crate::store::Store;
 use crate::types::{Host, HostError, Shared};
 use crate::ws::Clients;
@@ -96,6 +97,16 @@ impl State {
 
     pub(crate) fn port(&self) -> u16 {
         self.local.port()
+    }
+
+    /// Queues `message` for `device_id`, or every client, that may receive
+    /// its `type` now. Returns how many clients it was queued for.
+    pub(crate) fn push(&self, device_id: Option<&str>, message: &Value) -> usize {
+        let need = permissions::for_push(permissions::kind(message));
+        self.clients
+            .send_where(device_id, &message.to_string(), |id| {
+                self.store.check(id, Surface::Mornye, need).is_ok()
+            })
     }
 
     /// `linkClients` with the current client list.

@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -53,8 +55,12 @@ Widget _app(
   bool mornye = false,
   double textScale = 1,
   GlobalKey? chromeKey,
+  AppSettings? settings,
 }) => ProviderScope(
-  overrides: [musicPlayerControllerProvider.overrideWithValue(_Controller())],
+  overrides: [
+    musicPlayerControllerProvider.overrideWithValue(_Controller()),
+    if (settings != null) initialSettingsProvider.overrideWithValue(settings),
+  ],
   child: MaterialApp(
     theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
     localizationsDelegates: AppLocalizations.localizationsDelegates,
@@ -203,6 +209,50 @@ void main() {
     expect(converted, 1);
     expect(find.text('Convert Format'), findsNothing);
     expect(_inBar('3 selected'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the bar shows the buttons the person put first', (tester) async {
+    _phone(tester);
+    await tester.pumpWidget(
+      _app(
+        _libraryBar(),
+        settings: AppSettings(
+          selectionBarOrder: [
+            SelectionActionId.play.name,
+            SelectionActionId.delete.name,
+            SelectionActionId.convert.name,
+            SelectionActionId.reEnrich.name,
+          ],
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    // Play is not offered here; Delete ends the bar in its own colour.
+    final labels = ['Convert Format', 'Re-enrich', 'Delete', 'More'];
+    final lefts = [
+      for (final label in labels) tester.getCenter(findByTooltip(label)).dx,
+    ];
+    expect(lefts, orderedEquals([...lefts]..sort()));
+    final colors = Theme.of(tester.element(findByTooltip('More'))).colorScheme;
+    expect(_barButton(tester, 'Delete').backgroundColor, colors.errorContainer);
+    for (final label in ['Play next', 'Add to queue', 'Add to playlist']) {
+      expect(findByTooltip(label), findsNothing);
+    }
+
+    await tester.tap(findByTooltip('More'));
+    await tester.pumpAndSettle();
+    final order = [
+      'Play next',
+      'Add to queue',
+      'Add to playlist',
+      'Rescan ReplayGain',
+      'Remove ReplayGain',
+    ];
+    final tops = [
+      for (final label in order) tester.getTopLeft(find.text(label)).dy,
+    ];
+    expect(tops, orderedEquals([...tops]..sort()));
     expect(tester.takeException(), isNull);
   });
 

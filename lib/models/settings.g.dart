@@ -220,6 +220,11 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
   libraryLayout: json['libraryLayout'] == null
       ? const LibraryLayout()
       : libraryLayoutFromJson(json['libraryLayout']),
+  selectionBarOrder:
+      (json['selectionBarOrder'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
   separateSingles: json['separateSingles'] as bool? ?? false,
   singleFilenameFormat:
       json['singleFilenameFormat'] as String? ?? '{title} - {artist}',
@@ -476,6 +481,7 @@ Map<String, dynamic> _$AppSettingsToJson(
   'homeRecommendations': instance.homeRecommendations,
   'homeLayout': instance.homeLayout.toJson(),
   'libraryLayout': instance.libraryLayout.toJson(),
+  'selectionBarOrder': instance.selectionBarOrder,
   'separateSingles': instance.separateSingles,
   'singleFilenameFormat': instance.singleFilenameFormat,
   'albumFolderStructure': instance.albumFolderStructure,

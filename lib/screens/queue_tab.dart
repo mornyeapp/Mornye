@@ -174,7 +174,7 @@ part 'queue_tab_filter_sheet.dart';
 
 const _historyItemForCompletionBridge = CompletionBridgeTracker.historyItemFor;
 
-class QueueTab extends ConsumerStatefulWidget {
+class QueueTab extends ConsumerStatefulWidget implements WideContentPage {
   final String? librarySection;
 
   /// Whether the shell shows this tab; it does when this is null. A

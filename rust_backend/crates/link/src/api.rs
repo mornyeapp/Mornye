@@ -9,10 +9,14 @@
 //!   stored as a received song file;
 //! - any other `/mornye/v1/<op>`: Bearer authentication, then forwarded to
 //!   the app as `linkRequest` with `_method` added to the arguments.
+//!
+//! Each authenticated path then asks [`permissions`] what the device may do;
+//! a refusal answers 403 `forbidden` (Subsonic: error 50).
 
 use crate::files::{self, ReceiveError};
 use crate::pair_requests::{RequestError, Status};
 use crate::pairing::{PAIRED, PairError};
+use crate::permissions::{self, Grant, Need, Permissions, Refusal, Surface};
 use crate::server::{MAX_BODY, State};
 use crate::store::DeviceRecord;
 use crate::types::{Device, HttpResponse, SubsonicRequest, json};
@@ -57,7 +61,10 @@ pub(crate) async fn route(
         "pair/wait" if request.method() == Method::POST => pair_wait(state, request).await,
         "ws" if request.method() == Method::GET => {
             match auth::bearer(&state.store, request.headers()) {
-                Some(device) => ws::upgrade(state, device, request),
+                Some(device) => match permissions::check(&device, Surface::Mornye, Need::Nothing) {
+                    Ok(()) => ws::upgrade(state, device, request),
+                    Err(refusal) => forbidden(&refusal),
+                },
                 None => unauthorized(),
             }
         }
@@ -93,11 +100,17 @@ async fn rest(state: &Arc<State>, method: &str, request: http::Request<Incoming>
     match auth::subsonic(&state.store, &params) {
         Ok(record) => {
             state.store.touch(&record.device_id);
+            let need = permissions::for_subsonic(&method);
+            if let Err(refusal) = permissions::check(&record, Surface::Subsonic, need) {
+                let version = &state.shared.config.app_version;
+                return subsonic::refused(version, &params, &method, refusal.permission);
+            }
             let request = SubsonicRequest {
                 method,
                 params,
                 headers: parts.headers,
                 device: record.device(),
+                grant: record.grant(),
             };
             subsonic::handle(&state.shared, request).await
         }
@@ -113,6 +126,7 @@ async fn rest(state: &Arc<State>, method: &str, request: http::Request<Incoming>
                     name: String::new(),
                     platform: String::new(),
                 },
+                grant: Grant::Only(Permissions::NONE),
             };
             subsonic::handle(&state.shared, request).await
         }
@@ -347,24 +361,41 @@ async fn forward(state: &Arc<State>, op: &str, request: http::Request<Incoming>)
         return not_found();
     }
     let (parts, body) = request.into_parts();
-    let (mut args, method) = match parts.method {
-        Method::GET => (query_map(parts.uri.query()), "GET"),
-        Method::POST => {
-            let bytes = match read_body(&parts.headers, body).await {
-                Ok(bytes) => bytes,
-                Err(error) => return error.response(),
-            };
-            if bytes.iter().all(u8::is_ascii_whitespace) {
-                (Map::new(), "POST")
-            } else {
-                match serde_json::from_slice::<Value>(&bytes) {
-                    Ok(Value::Object(map)) => (map, "POST"),
-                    _ => return invalid("The body must be a JSON object"),
-                }
-            }
-        }
+    let post = match parts.method {
+        Method::GET => false,
+        Method::POST => true,
         _ => return method_not_allowed(),
     };
+    // Refused before the body is read, unless the body decides.
+    let early = permissions::for_method(op, post);
+    if let Some(need) = early
+        && let Err(refusal) = permissions::check(&record, Surface::Mornye, need)
+    {
+        return forbidden(&refusal);
+    }
+    let (mut args, method) = if post {
+        let bytes = match read_body(&parts.headers, body).await {
+            Ok(bytes) => bytes,
+            Err(error) => return error.response(),
+        };
+        if bytes.iter().all(u8::is_ascii_whitespace) {
+            (Map::new(), "POST")
+        } else {
+            match serde_json::from_slice::<Value>(&bytes) {
+                Ok(Value::Object(map)) => (map, "POST"),
+                _ => return invalid("The body must be a JSON object"),
+            }
+        }
+    } else {
+        (query_map(parts.uri.query()), "GET")
+    };
+    // Checked once the body says what it asks: a cancel needs nothing.
+    if early.is_none()
+        && let Err(refusal) =
+            permissions::check(&record, Surface::Mornye, permissions::for_body(op, &args))
+    {
+        return forbidden(&refusal);
+    }
     args.insert("_method".to_owned(), Value::from(method));
     state.store.touch(&record.device_id);
     match state
@@ -381,13 +412,28 @@ async fn forward(state: &Arc<State>, op: &str, request: http::Request<Incoming>)
     }
 }
 
-/// `PUT /mornye/v1/files/<name>`: a song file from the phone, streamed to
-/// `<state_dir>/received/<name>`. Replies `{"name","size"}`; 413 beyond
-/// [`files::MAX_UPLOAD`].
+/// `PUT /mornye/v1/files/<name>[?for=player|transfers]`: a song file from
+/// the phone, streamed to `<state_dir>/received/<name>`. Replies
+/// `{"name","size"}`; 413 beyond [`files::MAX_UPLOAD`].
 async fn upload(state: &Arc<State>, name: &str, request: http::Request<Incoming>) -> HttpResponse {
     let Some(record) = auth::bearer(&state.store, request.headers()) else {
         return unauthorized();
     };
+    let purpose = query_map(request.uri().query())
+        .get("for")
+        .and_then(Value::as_str)
+        .map(str::to_owned);
+    let need = permissions::for_upload(purpose.as_deref());
+    if let Err(refusal) = permissions::check(&record, Surface::Mornye, need) {
+        return forbidden(&refusal);
+    }
+    // Resumable uploads (contract 13.10, feat/link-resume): refused above
+    // before any body is read or hashed.
+    if files::names_a_version(request.uri().query()) {
+        state.store.touch(&record.device_id);
+        let dir = files::received_dir(&state.shared.config.state_dir);
+        return files::resumable(&dir, &record.device_id, name, request).await;
+    }
     if request.method() != Method::PUT {
         return method_not_allowed();
     }
@@ -403,6 +449,8 @@ async fn upload(state: &Arc<State>, name: &str, request: http::Request<Incoming>
         Ok(size) => json(200, &object!({"name": name, "size": size})),
         Err(ReceiveError::TooLarge) => BodyError::TooLarge.response(),
         Err(ReceiveError::Unreadable) => BodyError::Unreadable.response(),
+        // 507 `no_space` (contract 13.10, feat/link-resume).
+        Err(ReceiveError::Storage(error)) if files::is_full(&error) => files::no_space(),
         Err(ReceiveError::Storage(error)) => json(
             500,
             &object!({"error": "internal", "message": format!("The file could not be saved: {error}")}),
@@ -476,6 +524,12 @@ async fn read_body(headers: &HeaderMap, body: Incoming) -> Result<Bytes, BodyErr
 
 fn unauthorized() -> HttpResponse {
     json(401, &object!({"error": "unauthorized"}))
+}
+
+/// 403 `{"error":"forbidden","permission","message"}`: the key is valid,
+/// the owner has not allowed this.
+fn forbidden(refusal: &Refusal) -> HttpResponse {
+    json(403, &refusal.body())
 }
 
 fn not_found() -> HttpResponse {

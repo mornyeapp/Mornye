@@ -26,6 +26,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/download_state_switcher.dart';
+import 'package:mornye/widgets/link/link_permission_texts.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -51,7 +52,12 @@ void _notify(BuildContext context, String message) {
 void _failed(BuildContext context, LinkClientApi client, Object error) {
   _log.w('Link request failed: $error');
   if (!context.mounted) return;
-  _notify(context, context.l10n.linkRequestFailed(linkDesktopName(client)));
+  final name = linkDesktopName(client);
+  _notify(
+    context,
+    linkRefusedText(context.l10n, name, error) ??
+        context.l10n.linkRequestFailed(name),
+  );
 }
 
 /// "Play on (desktop)": moves this phone's queue to the desktop, which then
@@ -588,6 +594,7 @@ List<Widget> linkTransferSelectionActions(
   return [
     if (phoneSongs.isNotEmpty)
       SelectionActionButton(
+        id: SelectionActionId.linkSend,
         icon: linkSendToHostIcon(client),
         label: context.l10n.linkSendToDesktop(linkDesktopName(client)),
         colorScheme: colors,
@@ -599,6 +606,7 @@ List<Widget> linkTransferSelectionActions(
       ),
     if (desktopSongs.isNotEmpty)
       SelectionActionButton(
+        id: SelectionActionId.linkSave,
         icon: Icons.phone_android,
         label: context.l10n.linkSaveToPhone,
         colorScheme: colors,

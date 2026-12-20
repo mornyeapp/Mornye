@@ -123,6 +123,8 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
     final autoplay = ref.watch(settingsProvider.select((s) => s.autoplay));
     // Locked: no reordering or swiping songs away here; adding still works.
     final locked = ref.watch(settingsProvider.select((s) => s.queueLocked));
+    // A device that does not take queue edits keeps its order as well.
+    final fixed = locked || !(ref.watch(queueEditableProvider).value ?? true);
     final songs = ref.watch(playerMediaKindProvider).isSong;
     final swipeToPlayNext = queueEntrySwipeEnabled(ref);
     final type = Theme.of(context).textTheme;
@@ -376,7 +378,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                       ),
                       // Measured: Clear is 13 pt systemRed on the title's
                       // baseline.
-                      if (panelLook && count > 0 && !locked)
+                      if (panelLook && count > 0 && !fixed)
                         Padding(
                           padding: const EdgeInsetsDirectional.only(
                             top: 3.75,
@@ -386,9 +388,8 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                             key: const ValueKey('queue-panel-clear'),
                             padding: EdgeInsets.zero,
                             minimumSize: Size.zero,
-                            onPressed: () => controller.removeQueuedItems(
-                              queue.sublist(start),
-                            ),
+                            onPressed: () =>
+                                controller.clearUpcoming(queue.sublist(start)),
                             child: Text(
                               context.l10n.dialogClear,
                               style: type.bodyMedium?.copyWith(
@@ -486,7 +487,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
               key: _listKey,
               itemCount: count,
               onReorderItem: (oldIndex, newIndex) {
-                if (!locked) {
+                if (!fixed) {
                   controller.moveQueueItem(start + oldIndex, start + newIndex);
                 }
               },
@@ -522,13 +523,13 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                       item: item,
                       index: start + index,
                       first: start,
-                      locked: locked,
+                      locked: fixed,
                       anchor: anchor,
                     ),
                   );
                   return KeyedSubtree(
                     key: ObjectKey(item),
-                    child: locked
+                    child: fixed
                         ? row
                         : ReorderableDragStartListener(
                             index: index,
@@ -538,7 +539,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                 }
                 return PlayerQueueDismissible(
                   key: ObjectKey(item),
-                  enabled: !locked,
+                  enabled: !fixed,
                   onRemove: () => controller.removeQueuedItem(item),
                   playNext: swipeToPlayNext
                       ? queueEntrySwipe(controller, item)
@@ -575,7 +576,7 @@ class _MornyePlayerQueueState extends ConsumerState<MornyePlayerQueue> {
                         color: fg.withValues(alpha: 0.7),
                       ),
                     ),
-                    trailing: locked
+                    trailing: fixed
                         ? null
                         : ReorderableDragStartListener(
                             index: index,

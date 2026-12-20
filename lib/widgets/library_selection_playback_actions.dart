@@ -38,6 +38,7 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
     final actions = <SelectionActionButton>[
       if (items.any((item) => networkOfflineOrigin(item) != null))
         SelectionActionButton(
+          id: SelectionActionId.saveOffline,
           icon: Icons.download_for_offline_outlined,
           label: context.l10n.offlineSave,
           colorScheme: colors,
@@ -52,6 +53,7 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
         items,
       ))
         SelectionActionButton(
+          id: SelectionActionId.upload,
           icon: Icons.cloud_upload_outlined,
           label: context.l10n.networkUpload,
           colorScheme: colors,
@@ -62,6 +64,7 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
           },
         ),
       SelectionActionButton(
+        id: SelectionActionId.addToPlaylist,
         icon: Icons.playlist_add,
         label: context.l10n.collectionAddToPlaylist,
         colorScheme: colors,
@@ -79,6 +82,7 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
       ),
       for (final next in showPlayer ? [true, false] : const <bool>[])
         SelectionActionButton(
+          id: next ? SelectionActionId.playNext : SelectionActionId.addToQueue,
           icon: next ? Icons.playlist_play : Icons.queue_music,
           label: next
               ? context.l10n.trackPlayNext
@@ -110,6 +114,7 @@ class LibrarySelectionPlaybackActions extends ConsumerWidget
       ).whereType<SelectionActionButton>(),
       if (hiResCheckableItems(items).isNotEmpty)
         SelectionActionButton(
+          id: SelectionActionId.hiResCheck,
           icon: Icons.verified_outlined,
           label: context.l10n.hiResBatchAction,
           colorScheme: colors,

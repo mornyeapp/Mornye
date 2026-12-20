@@ -14,6 +14,7 @@ import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/logger.dart';
@@ -134,6 +135,7 @@ class LinkAutoKeeper {
 
   LinkClientApi? _client;
   StreamSubscription<LinkConnectionState>? _states;
+  StreamSubscription<void>? _regranted;
   Timer? _timer;
   Future<void>? _running;
   bool _again = false;
@@ -155,7 +157,9 @@ class LinkAutoKeeper {
   void attach(LinkClientApi? client) {
     if (_disposed || identical(client, _client)) return;
     unawaited(_states?.cancel());
+    unawaited(_regranted?.cancel());
     _states = null;
+    _regranted = null;
     _timer?.cancel();
     _failed.clear();
     _client = client;
@@ -167,6 +171,10 @@ class LinkAutoKeeper {
         _timer?.cancel();
       }
     });
+    // Songs refused while streaming was off may be saved now.
+    _regranted = linkOnRegranted(client, const {
+      LinkPermission.stream,
+    }, () => _schedule(retry: true));
     if (client.connectionState == LinkConnectionState.connected) {
       _schedule(retry: true);
     }
@@ -182,7 +190,9 @@ class LinkAutoKeeper {
     _disposed = true;
     _timer?.cancel();
     unawaited(_states?.cancel());
+    unawaited(_regranted?.cancel());
     _states = null;
+    _regranted = null;
     _client = null;
   }
 

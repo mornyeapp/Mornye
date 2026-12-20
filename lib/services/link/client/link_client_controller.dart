@@ -16,6 +16,7 @@ import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
 import 'package:mornye/services/network_storage_service.dart';
@@ -230,6 +231,7 @@ class LinkClientController extends Notifier<LinkClientState> {
   LinkSession? _session;
   StreamSubscription<LinkConnectionState>? _stateSubscription;
   StreamSubscription<Map<String, dynamic>>? _messageSubscription;
+  StreamSubscription<void>? _regrantSubscription;
   LinkDiscovery? _discovery;
   AppLifecycleListener? _lifecycle;
   StreamSubscription<void>? _networkSubscription;
@@ -373,8 +375,10 @@ class LinkClientController extends Notifier<LinkClientState> {
     _session = null;
     await _stateSubscription?.cancel();
     await _messageSubscription?.cancel();
+    await _regrantSubscription?.cancel();
     _stateSubscription = null;
     _messageSubscription = null;
+    _regrantSubscription = null;
     _rescan?.cancel();
     final record = state.activeServer;
     LinkSession? next;
@@ -410,6 +414,10 @@ class LinkClientController extends Notifier<LinkClientState> {
       _messageSubscription = session.messages.listen(
         (message) => _onMessage(session, message),
       );
+      // Its songs were held back with the catalogue; read them again.
+      _regrantSubscription = linkOnRegranted(session, const {
+        LinkPermission.catalog,
+      }, () => _scheduleRescan(session));
     }
     ref.read(linkActiveClientProvider.notifier).set(next);
     state = state.copyWith(
@@ -1077,6 +1085,7 @@ class LinkClientController extends Notifier<LinkClientState> {
     _rescan?.cancel();
     unawaited(_stateSubscription?.cancel());
     unawaited(_messageSubscription?.cancel());
+    unawaited(_regrantSubscription?.cancel());
     final discovery = _discovery;
     _discovery = null;
     unawaited(discovery?.stop());

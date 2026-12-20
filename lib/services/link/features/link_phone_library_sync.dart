@@ -5,10 +5,12 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_phone_files.dart';
 import 'package:mornye/services/link/features/link_phone_library.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_cover_shrink.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/playback_metadata.dart';
 import 'package:mornye/utils/logger.dart';
@@ -107,6 +109,7 @@ class LinkPhoneLibraryPublisher {
   final LinkPhoneCoverEncoder _encodeCovers;
 
   StreamSubscription<LinkConnectionState>? _connection;
+  StreamSubscription<void>? _regranted;
   Timer? _debounceTimer;
   Future<void> _running = Future.value();
   bool _busy = false;
@@ -126,6 +129,10 @@ class LinkPhoneLibraryPublisher {
     _connection = client.connectionStates.listen((state) {
       if (state == LinkConnectionState.connected) publish();
     });
+    // The computer drops these songs while it may not copy them.
+    _regranted = linkOnRegranted(client, const {
+      LinkPermission.transfers,
+    }, publish);
     if (_connected) publish();
   }
 
@@ -133,6 +140,7 @@ class LinkPhoneLibraryPublisher {
     _disposed = true;
     _debounceTimer?.cancel();
     unawaited(_connection?.cancel());
+    unawaited(_regranted?.cancel());
   }
 
   /// The phone's Library changed: publishes [debounce] later while
@@ -285,6 +293,7 @@ class LinkPhoneFileRequests {
     this.maxUploads = 2,
     Future<String> Function(String path)? readLyrics,
     this.deleteSharedFile,
+    this.allows,
   }) : _readLyrics = readLyrics ?? _embeddedLyrics;
 
   static Future<String> _embeddedLyrics(String path) async =>
@@ -307,6 +316,13 @@ class LinkPhoneFileRequests {
   final Future<bool> Function(String path)? deleteSharedFile;
   bool _deleting = false;
 
+  /// What the computer may do with this phone's songs; null allows
+  /// everything. A song a transfer offered needs nothing.
+  final LinkComputerAllows? allows;
+
+  bool _may(LinkPermission permission) =>
+      allows?.call(client.server.serverId, permission) ?? true;
+
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _waiting = Queue<String>();
 
@@ -315,6 +331,9 @@ class LinkPhoneFileRequests {
 
   /// The smaller copy the desktop has, by the name it asked for.
   final _held = <String, String>{};
+
+  /// The names the desktop asked for to keep.
+  final _keep = <String>{};
   int _uploading = 0;
   bool _disposed = false;
 
@@ -331,6 +350,14 @@ class LinkPhoneFileRequests {
 
   void dispose() {
     _disposed = true;
+    // Asked and not started: say so rather than let the computer wait.
+    for (final name in _waiting) {
+      _say({
+        'type': LinkMessageTypes.filesFailed,
+        'name': name,
+        'reason': 'unavailable',
+      });
+    }
     _dropWaiting();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
@@ -357,7 +384,11 @@ class LinkPhoneFileRequests {
     final name = message['name'];
     final held = message['held'];
     if (name is String && name.isNotEmpty) {
-      request(name, held: held is String ? held : null);
+      request(
+        name,
+        held: held is String ? held : null,
+        keep: message['keep'] == true,
+      );
     }
   }
 
@@ -379,13 +410,18 @@ class LinkPhoneFileRequests {
       'requestId': requestId,
       'name': name,
     };
+    final transfer = offered?.call(name);
+    if (transfer == null && !_may(LinkPermission.catalog)) {
+      _say({...reply, ..._forbidden(LinkPermission.catalog)});
+      return;
+    }
     if (_lyricsRequests.length >= 2) {
       _say({...reply, 'error': 'busy'});
       return;
     }
     _lyricsRequests.add(requestId);
     try {
-      final file = offered?.call(name) ?? await library.fileNamed(name);
+      final file = transfer ?? await library.fileNamed(name);
       if (file == null) {
         _say({...reply, 'error': 'not_found'});
         return;
@@ -425,13 +461,21 @@ class LinkPhoneFileRequests {
       _say({...reply, 'error': delete == null ? 'unsupported' : 'busy'});
       return;
     }
+    if (!_may(LinkPermission.files)) {
+      _say({...reply, ..._forbidden(LinkPermission.files)});
+      return;
+    }
     _deleting = true;
     try {
       // Rebuild after a revision change; an older shared list or an offered
       // transfer is not authority to delete a file that is no longer shared.
       final catalog = await library.catalog();
       final file = catalog.fileNamed(name);
-      if (_disposed) return;
+      if (_disposed) {
+        // What the computer may do changed meanwhile; it may ask again.
+        _say({...reply, 'error': 'unavailable'});
+        return;
+      }
       // Content URI uploads determine their extension from a temporary copy,
       // so validate the shared name, not LinkPhoneFile.extension (often null).
       if (file == null || !catalog.songs.any((song) => song.name == name)) {
@@ -454,9 +498,12 @@ class LinkPhoneFileRequests {
 
   /// Sends the song the desktop knows as [name] (`<fileId>.<suffix>`), or
   /// tells it to keep [held], the smaller copy it has, while copies are sent.
-  void request(String name, {String? held}) {
+  /// A song to [keep] on the computer goes as it is, and goes on from what
+  /// an earlier try left there (contract 13.10).
+  void request(String name, {String? held, bool keep = false}) {
     if (_disposed || !_requested.add(name)) return;
     if (held != null) _held[name] = held;
+    if (keep) _keep.add(name);
     _waiting.add(name);
     _next();
   }
@@ -477,14 +524,26 @@ class LinkPhoneFileRequests {
 
   Future<void> _send(String name) async {
     final held = _held.remove(name);
+    final asked = _keep.remove(name);
     try {
       // A transfer keeps the song on the computer, so it goes as it is.
       final transfer = offered?.call(name);
+      // A song asked for to keep is gated as one asked for to play.
+      if (transfer == null && !_may(LinkPermission.stream)) {
+        _say({
+          'type': LinkMessageTypes.filesFailed,
+          'name': name,
+          'reason': linkForbiddenCode,
+          'permission': LinkPermission.stream.wire,
+        });
+        return;
+      }
+      final keep = transfer != null || asked;
       final file = transfer ?? await library.fileNamed(name);
       if (file == null) {
         throw const LinkException('not_found', 'Not a song of this phone');
       }
-      if (transfer == null &&
+      if (!keep &&
           files.compresses &&
           held != null &&
           held == '${file.fileId}.$linkUploadCopyExtension' &&
@@ -497,16 +556,24 @@ class LinkPhoneFileRequests {
         });
         return;
       }
+      // This phone's songs show on the computer only while it may copy them.
       await files.upload(
         client,
         file,
-        compress: transfer == null,
+        purpose: LinkPermission.transfers,
+        compress: !keep,
+        // A song to keep goes on from what an earlier try left there.
+        resumable: keep,
+        // The computer's wait for files.sending starts again (13.10).
+        onPreparing: () => _say({'type': linkFilesPreparing, 'name': name}),
         onStart: (start) => _say({
           'type': LinkMessageTypes.filesSending,
           'name': name,
           'file': start.name,
           'size': start.size,
           'streamable': start.streamable,
+          // Its bytes go to a part of its own (contract 13.10).
+          if (start.resumable) 'resumable': true,
         }),
       );
     } on Object catch (error) {
@@ -514,12 +581,24 @@ class LinkPhoneFileRequests {
       _say({
         'type': LinkMessageTypes.filesFailed,
         'name': name,
-        'reason': error is LinkException ? error.code : 'unavailable',
+        // The computer refused the upload: its own setting, not this phone's.
+        'reason': switch (error) {
+          LinkRefused() => linkHostForbiddenCode,
+          LinkException(:final code) => code,
+          _ => 'unavailable',
+        },
+        if (error is LinkRefused) 'permission': error.permission,
       });
     }
   }
 
-  void _say(Map<String, dynamic> message) {
-    if (!_disposed) client.send(message);
-  }
+  /// The answer to a request the computer may not make.
+  static Map<String, dynamic> _forbidden(LinkPermission permission) => {
+    'error': linkForbiddenCode,
+    'permission': permission.wire,
+  };
+
+  /// Answers what the computer asked, also after [dispose]: it waits for
+  /// the answer.
+  void _say(Map<String, dynamic> message) => client.send(message);
 }

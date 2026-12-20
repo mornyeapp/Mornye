@@ -6,6 +6,7 @@ import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_library_reconcile.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/logger.dart';
 
@@ -49,10 +50,14 @@ class LinkLibraryJobsClient extends Notifier<LinkLibraryJobsState> {
       _schedulePoll();
       if (connection == LinkConnectionState.connected) unawaited(refresh());
     });
+    final regranted = linkOnRegranted(client, const {
+      LinkPermission.files,
+    }, () => unawaited(refresh()));
     ref.onDispose(() {
       _poll?.cancel();
       unawaited(messages.cancel());
       unawaited(connections.cancel());
+      unawaited(regranted?.cancel());
     });
     Future.microtask(refresh);
     return const LinkLibraryJobsState();

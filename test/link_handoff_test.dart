@@ -295,6 +295,7 @@ void main() {
       final fileId = linkFileIdFor(a.extras!['source'] as String, 3);
       expect(client.uploads.single.name, '$fileId.flac');
       expect(client.uploads.single.bytes, [1, 2, 3]);
+      expect(client.purposes['$fileId.flac'], 'player');
       expect(progress.last, (3, 3));
       final check = client.posts.first;
       expect(check.body['check'], isTrue);

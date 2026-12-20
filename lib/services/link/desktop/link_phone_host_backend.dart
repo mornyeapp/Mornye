@@ -5,6 +5,7 @@ import 'package:bonsoir/bonsoir.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:path_provider/path_provider.dart';
@@ -211,6 +212,20 @@ class ChannelLinkHostBackend implements LinkDesktopBackend {
   @override
   Future<void> revoke(String deviceId) =>
       _call('linkRevoke', {'deviceId': deviceId});
+
+  @override
+  Future<Set<LinkPermission>> setPermissions(
+    String deviceId,
+    Set<LinkPermission> permissions,
+  ) async => linkStoredPermissions(
+    _object(
+      await _call('linkSetPermissions', {
+        'deviceId': deviceId,
+        'permissions': linkPermissionsToJson(permissions),
+      }),
+    ),
+    permissions,
+  );
 
   @override
   Future<LinkAppKey> createKey(String name) async => LinkAppKey.fromJson(

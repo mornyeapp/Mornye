@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 
 void main() {
@@ -77,6 +78,49 @@ void main() {
         await insetAt(1524, mornye: false),
         (1524 - desktopMaterialContentMaxWidth) / 2,
       );
+    });
+
+    testWidgets('a computer lets a page of columns or tables run wider', (
+      tester,
+    ) async {
+      addTearDown(tester.view.reset);
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(2000, 1016);
+      Future<double> insetOn({
+        required bool desktop,
+        required bool wide,
+      }) async {
+        debugDesktopPlatformOverride = desktop;
+        late double inset;
+        final probe = Builder(
+          builder: (context) {
+            inset = wideListInset(context);
+            return const SizedBox();
+          },
+        );
+        await tester.pumpWidget(
+          MaterialApp(
+            theme: AppTheme.light(),
+            home: wide ? _WidePage(child: probe) : probe,
+          ),
+        );
+        return inset;
+      }
+
+      // A page of columns or tables on a computer: centered past 1600.
+      expect(
+        await insetOn(desktop: true, wide: true),
+        (2000 - desktopContentMaxWidth) / 2,
+      );
+      // Other computer pages, and every page on a tablet, keep 1280.
+      for (final (desktop, wide) in [(true, false), (false, true)]) {
+        expect(
+          await insetOn(desktop: desktop, wide: wide),
+          (2000 - desktopMaterialContentMaxWidth) / 2,
+          reason: 'desktop: $desktop, wide: $wide',
+        );
+      }
     });
   });
 
@@ -256,4 +300,14 @@ class _CounterState extends State<_Counter> {
 
   @override
   Widget build(BuildContext context) => Text('$count');
+}
+
+/// A page whose content sits in columns or tables.
+class _WidePage extends StatelessWidget implements WideContentPage {
+  const _WidePage({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }

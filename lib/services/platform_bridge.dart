@@ -408,6 +408,17 @@ class PlatformBridge {
   static Future<void> linkRevoke(String deviceId) =>
       _invokeVoid('linkRevoke', {'deviceId': deviceId});
 
+  /// Sets what a paired device may do; returns the `permissions` in force.
+  static Future<Map<String, dynamic>> linkSetPermissions(
+    String deviceId,
+    List<String> permissions,
+  ) async => _linkMap(
+    await _channel.invokeMethod('linkSetPermissions', {
+      'deviceId': deviceId,
+      'permissions': permissions,
+    }),
+  );
+
   /// Mints a key for a third-party Subsonic app: `deviceId` and `apiKey`.
   static Future<Map<String, dynamic>> linkCreateKey(String name) async =>
       _linkMap(await _channel.invokeMethod('linkCreateKey', {'name': name}));
