@@ -23,6 +23,7 @@ import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
@@ -1216,8 +1217,9 @@ typedef _RailFills =
       Widget Function(double opacity) fill,
     );
 
-/// The Material rail's selection fill, a `secondaryContainer` stadium behind
-/// one group of evenly spaced rows in [child].
+/// The Material rail's selection fill, a stadium in the
+/// [navigationPillColors] fill behind one group of evenly spaced rows in
+/// [child].
 ///
 /// Within the group it travels as the phone bar's pill does: the edge in
 /// front leads on the surface spring and the one behind trails on the
@@ -1361,7 +1363,7 @@ class _RailSelectionState extends State<_RailSelection>
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.secondaryContainer;
+    final color = navigationPillColors(Theme.of(context).colorScheme).fill;
     final growCurve = _growSpec.curve;
     final fadeCurve = _fadeSpec.curve;
     return AnimatedBuilder(
@@ -1428,7 +1430,7 @@ class _RailLinkRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final foreground = selected
-        ? colorScheme.onSecondaryContainer
+        ? navigationPillColors(colorScheme).content
         : colorScheme.onSurfaceVariant;
     final press = desktopRowInk(context, content: foreground);
     return Padding(
@@ -1611,7 +1613,7 @@ class _RailDestinationState extends State<_RailDestination> {
   }
 
   Color _foreground(ColorScheme colorScheme) => widget.selected
-      ? colorScheme.onSecondaryContainer
+      ? navigationPillColors(colorScheme).content
       : colorScheme.onSurfaceVariant;
 
   // A stadium with the hover and press layers of the Playlists rows; the

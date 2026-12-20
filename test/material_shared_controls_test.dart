@@ -608,7 +608,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a wide screen takes the wide menu and keeps the package chip', (
+  testWidgets('a wide screen takes the wide menu and the phone pill chip', (
     tester,
   ) async {
     await tester.pumpWidget(
@@ -626,7 +626,8 @@ void main() {
         theme: AppTheme.dark(),
       ),
     );
-    expect(tester.widget<M3EChip>(find.byType(M3EChip)).elevated, isFalse);
+    // An unselected chip takes the quiet fill, not the outline.
+    expect(tester.widget<M3EChip>(find.byType(M3EChip)).elevated, isTrue);
     await tester.tap(findByTooltip('Options'));
     await tester.pumpAndSettle();
     final popup = tester.widget<M3EMenuPopup<Object>>(

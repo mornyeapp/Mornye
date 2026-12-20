@@ -138,6 +138,51 @@ class _LyricsLanguageListState extends State<_LyricsLanguageList>
   }
 }
 
+/// A round player options button's glyph and fill: a light veil at rest,
+/// nearly solid while its menu or editor is open. Material eases between.
+class PlayerOptionsTint extends StatelessWidget {
+  const PlayerOptionsTint({
+    super.key,
+    required this.colorScheme,
+    required this.open,
+    required this.builder,
+  });
+
+  final ColorScheme colorScheme;
+  final bool open;
+  final Widget Function(
+    BuildContext context,
+    Color foreground,
+    Color background,
+  )
+  builder;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!materialRefreshedLayout(context)) {
+      return builder(
+        context,
+        open ? colorScheme.surface : colorScheme.onSurface,
+        colorScheme.onSurface.withValues(alpha: open ? 0.85 : 0.16),
+      );
+    }
+    final motion = AppMotion.effectsFast(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: open ? 1 : 0),
+      duration: motion.duration,
+      curve: motion.curve,
+      builder: (context, t, _) => builder(
+        context,
+        Color.lerp(colorScheme.onSurface, colorScheme.surface, t)!,
+        colorScheme.onSurface.withValues(alpha: 0.16 + 0.69 * t),
+      ),
+    );
+  }
+}
+
 /// The player's lyrics menu: pronunciation and translation toggles, AI
 /// translation once a provider is set up, and the timing of synced lyrics.
 /// Hidden when it would offer nothing.
@@ -386,38 +431,15 @@ class _LyricsOptionsButtonState extends ConsumerState<LyricsOptionsButton> {
     ),
   );
 
-  /// The button's glyph and fill: a light veil at rest, nearly solid while
-  /// its menu or editor is open. Material eases between the two.
   Widget _openTint(
     BuildContext context,
     Widget Function(BuildContext context, Color foreground, Color background)
     builder,
-  ) {
-    final colorScheme = widget.colorScheme;
-    if (!materialRefreshedLayout(context)) {
-      return Builder(
-        builder: (context) => builder(
-          context,
-          _open ? colorScheme.surface : colorScheme.onSurface,
-          colorScheme.onSurface.withValues(alpha: _open ? 0.85 : 0.16),
-        ),
-      );
-    }
-    final motion = AppMotion.effectsFast(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
-    return TweenAnimationBuilder<double>(
-      tween: Tween(end: _open ? 1 : 0),
-      duration: motion.duration,
-      curve: motion.curve,
-      builder: (context, open, _) => builder(
-        context,
-        Color.lerp(colorScheme.onSurface, colorScheme.surface, open)!,
-        colorScheme.onSurface.withValues(alpha: 0.16 + 0.69 * open),
-      ),
-    );
-  }
+  ) => PlayerOptionsTint(
+    colorScheme: widget.colorScheme,
+    open: _open,
+    builder: builder,
+  );
 
   Future<void> _edit() async {
     _setOpen(true);

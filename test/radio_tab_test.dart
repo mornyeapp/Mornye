@@ -7,6 +7,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
@@ -54,6 +55,7 @@ Future<AppLocalizations> _pump(
   WidgetTester tester, {
   required bool mornye,
   List<Widget>? pages,
+  double? interfaceSize,
 }) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
@@ -65,6 +67,11 @@ Future<AppLocalizations> _pump(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        // With an [interfaceSize] the app is laid out in a scaled window.
+        builder: interfaceSize == null
+            ? null
+            : (context, child) =>
+                  AdaptiveUiScaler(userScale: interfaceSize, child: child!),
         home: RadioTab(
           pages: pages ?? [_page('station'), _page('show'), _page('book')],
         ),
@@ -368,10 +375,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final (label, size, computer) in [
-    ('phone pill', const Size(400, 900), false),
-    ('tablet pill', const Size(1000, 900), false),
-    ('computer pill', const Size(1200, 900), true),
+  for (final (label, size, computer, interfaceSize) in [
+    ('phone pill', const Size(400, 900), false, null),
+    ('tablet pill', const Size(1000, 900), false, null),
+    ('computer pill', const Size(1200, 900), true, null),
+    ('small interface pill', const Size(400, 900), false, 0.8),
+    ('large interface pill', const Size(400, 900), false, 1.3),
   ]) {
     testWidgets('a picked Material $label fades to its page past no other', (
       tester,
@@ -391,6 +400,7 @@ void main() {
           _CountedPage('show', created),
           _CountedPage('book', created),
         ],
+        interfaceSize: interfaceSize,
       );
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();

@@ -226,11 +226,11 @@ Future<bool> _showExpressiveContextMenu(
           overlayBox is RenderBox
               ? overlayBox.size
               : MediaQuery.sizeOf(context),
-          width ?? natural,
-          menuTheme!.screenEdgePadding,
+          Size(width ?? natural, _wideMenuHeight(menuTheme!, children)),
+          menuTheme,
           Directionality.of(context),
         )
-      : M3EMenuAnchorPosition.bottomStart;
+      : (position: M3EMenuAnchorPosition.bottomStart, anchor: point);
   late final OverlayEntry entry;
   // Once dismissed, the closing menu lets clicks through to the page.
   var closing = false;
@@ -249,9 +249,9 @@ Future<bool> _showExpressiveContextMenu(
   entry = OverlayEntry(
     builder: (context) {
       Widget popup = M3EMenuPopup<int>(
-        anchor: anchor,
+        anchor: opening.anchor & Size.zero,
         historyRoute: route,
-        position: opening,
+        position: opening.position,
         preferredWidth: width,
         themeOverride: menuTheme,
         children: children,
@@ -454,21 +454,49 @@ class _WideMenuTransitionState extends State<WideMenuTransition>
   );
 }
 
-/// Where a menu opened at [point] hangs: from its leading corner, or from
-/// its trailing one when [width] would run past the window's edge.
-M3EMenuAnchorPosition _pointerMenuOpening(
+/// Where a menu of [size] opened at [point] hangs, as a computer's own menus
+/// do: below the pointer, above it when only that fits, else moved up until
+/// its foot meets the window's edge. It hangs from its trailing corner when
+/// it would run past the window's trailing edge.
+({M3EMenuAnchorPosition position, Offset anchor}) _pointerMenuOpening(
   Offset point,
   Size window,
-  double width,
-  double edge,
+  Size size,
+  M3EMenuTheme theme,
   TextDirection direction,
 ) {
+  final edge = theme.screenEdgePadding;
+  final gap = theme.anchorOffset;
   final overflows = direction == TextDirection.rtl
-      ? point.dx - width < edge
-      : point.dx + width > window.width - edge;
-  return overflows
-      ? M3EMenuAnchorPosition.bottomEnd
-      : M3EMenuAnchorPosition.bottomStart;
+      ? point.dx - size.width < edge
+      : point.dx + size.width > window.width - edge;
+  var y = point.dy;
+  var above = false;
+  if (point.dy + gap + size.height > window.height - edge) {
+    if (point.dy - gap - size.height >= edge) {
+      above = true;
+    } else {
+      y = math.max(edge - gap, window.height - edge - gap - size.height);
+    }
+  }
+  final position = switch ((above, overflows)) {
+    (true, true) => M3EMenuAnchorPosition.topEnd,
+    (true, false) => M3EMenuAnchorPosition.topStart,
+    (false, true) => M3EMenuAnchorPosition.bottomEnd,
+    (false, false) => M3EMenuAnchorPosition.bottomStart,
+  };
+  return (position: position, anchor: Offset(point.dx, y));
+}
+
+/// The height the popup lays [children] out at with [theme]: rows,
+/// dividers, gaps, the surface's padding and the room for its shadow.
+double _wideMenuHeight(M3EMenuTheme theme, List<M3EMenuNode> children) {
+  final dividers = children.whereType<M3EMenuDivider>().length;
+  final rows = children.length - dividers;
+  return 2 * (theme.elevation * 2 + theme.verticalPadding) +
+      rows * theme.entryHeight +
+      dividers * (2 * theme.dividerVerticalPadding + theme.dividerThickness) +
+      math.max(0, children.length - 1) * theme.itemGap;
 }
 
 /// The wide Material menu skin: an [edge] around the surface, the raised

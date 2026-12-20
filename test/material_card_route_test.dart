@@ -7,6 +7,7 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/page_transitions.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 
 final _navigator = GlobalKey<NavigatorState>();
 const _page = ValueKey('page');
@@ -22,6 +23,7 @@ Future<void> _pump(
   bool mornye = false,
   bool reducedMotion = false,
   double scrolled = 0,
+  double interfaceSize = 1,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -32,9 +34,17 @@ Future<void> _pump(
     MaterialApp(
       navigatorKey: _navigator,
       theme: theme.copyWith(platform: TargetPlatform.android),
-      builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(context).copyWith(disableAnimations: reducedMotion),
-        child: child!,
+      // The Interface size setting lays the app out in a scaled window.
+      builder: (context, child) => AdaptiveUiScaler(
+        userScale: interfaceSize,
+        child: Builder(
+          builder: (context) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(disableAnimations: reducedMotion),
+            child: child!,
+          ),
+        ),
       ),
       home: Scaffold(
         body: GridView.count(
@@ -224,6 +234,35 @@ void main() {
     expect(last!.center.dx, lessThan(card.right + 40));
     expect(last.width, lessThan(_phone.width / 2));
   });
+
+  for (final interfaceSize in [0.8, 1.3]) {
+    testWidgets('at interface size $interfaceSize it grows from its card and '
+        'lands back on it', (tester) async {
+      await _pump(tester, interfaceSize: interfaceSize);
+      // Both rects in window pixels, whatever the app's own scale.
+      final card = tester.getRect(find.byType(MornyeZoomSource).at(1));
+      await tester.tap(find.text('card 1'));
+      await tester.pump();
+      expect(_top(), isA<MaterialCardPageRoute<void>>());
+      await tester.pump();
+      final start = _pageRect(tester);
+      expect(start.left, moreOrLessEquals(card.left, epsilon: 0.5));
+      expect(start.top, moreOrLessEquals(card.top, epsilon: 0.5));
+      expect(start.width, moreOrLessEquals(card.width, epsilon: 0.5));
+      await tester.pumpAndSettle();
+      expect(_pageRect(tester), Offset.zero & _phone);
+
+      _navigator.currentState!.pop();
+      await tester.pump();
+      Rect? last;
+      while (find.byKey(_page).evaluate().isNotEmpty) {
+        last = _pageRect(tester);
+        await _frames(tester, 1);
+      }
+      expect(last!.center.dx, moreOrLessEquals(card.center.dx, epsilon: 8));
+      expect(last.width, lessThan(card.width * 1.2));
+    });
+  }
 
   testWidgets('a card mostly scrolled away opens the usual way', (
     tester,

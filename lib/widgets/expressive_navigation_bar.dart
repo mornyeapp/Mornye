@@ -183,9 +183,16 @@ class _ChromeScrimPainter extends CustomPainter {
       solidTail != oldDelegate.solidTail;
 }
 
+/// The chosen destination's pill and its content, for the bar, the tablet
+/// rail and the computer sidebar; light takes the dim fixed secondary.
+({Color fill, Color content}) navigationPillColors(ColorScheme scheme) =>
+    scheme.brightness == Brightness.light
+    ? (fill: scheme.secondaryFixedDim, content: scheme.onSecondaryFixed)
+    : (fill: scheme.secondaryContainer, content: scheme.onSecondaryContainer);
+
 /// The phone's floating navigation bar: a stadium whose selected
-/// destination sits in a `secondaryContainer` pill with its filled icon and
-/// label. The others show their icon only; each keeps a tooltip and a
+/// destination sits in the [navigationPillColors] pill with its filled icon
+/// and label. The others show their icon only; each keeps a tooltip and a
 /// semantics label.
 class FloatingNavigationBar extends StatefulWidget {
   const FloatingNavigationBar({
@@ -418,6 +425,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
 
     final pillLeft = pill.$1 * row;
     final pillWidth = math.max(0.0, (pill.$2 - pill.$1) * row);
+    final chosen = navigationPillColors(scheme);
     final children = <Widget>[
       Positioned(
         left: place(pillLeft, pillWidth),
@@ -427,7 +435,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
         child: DecoratedBox(
           decoration: ShapeDecoration(
             shape: const StadiumBorder(),
-            color: scheme.secondaryContainer,
+            color: chosen.fill,
           ),
         ),
       ),
@@ -447,11 +455,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
             weight: weight,
             labelRoom: room[i],
             labelStyle: style,
-            color: Color.lerp(
-              scheme.onSurfaceVariant,
-              scheme.onSecondaryContainer,
-              weight,
-            )!,
+            color: Color.lerp(scheme.onSurfaceVariant, chosen.content, weight)!,
             onTap: () => widget.onDestinationSelected(i),
           ),
         ),
@@ -660,6 +664,7 @@ class ExpressiveNavigationRail extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final chosen = navigationPillColors(Theme.of(context).colorScheme);
     if (!materialExpressiveEnabled(context)) {
       // The rail needs ~300dp of height for four labeled destinations; on
       // short viewports it must scroll, not overflow.
@@ -673,6 +678,11 @@ class ExpressiveNavigationRail extends StatelessWidget {
                 onDestinationSelected: onDestinationSelected,
                 labelType: NavigationRailLabelType.all,
                 backgroundColor: backgroundColor,
+                indicatorColor: chosen.fill,
+                selectedIconTheme: IconThemeData(
+                  size: 24,
+                  color: chosen.content,
+                ),
                 destinations: [
                   for (final destination in destinations)
                     NavigationRailDestination(
@@ -688,23 +698,36 @@ class ExpressiveNavigationRail extends StatelessWidget {
       );
     }
     return MaterialExpressiveScope(
-      child: M3ENavigationRail(
-        type: M3ENavigationRailType.alwaysCollapse,
-        selectedIndex: selectedIndex,
-        onDestinationSelected: onDestinationSelected,
-        background: backgroundColor,
-        sections: [
-          M3ENavigationRailSection(
-            destinations: [
-              for (final destination in destinations)
-                M3ENavigationRailDestination(
-                  icon: destination.icon,
-                  selectedIcon: destination.selectedIcon,
-                  label: destination.label,
+      child: Builder(
+        builder: (context) {
+          final expressive = M3ETheme.of(context);
+          return M3EInheritedTheme(
+            data: expressive.copyWith(
+              navigationRailTheme: expressive.navigationRailTheme.copyWith(
+                activeIndicatorColor: chosen.fill,
+                activeIconAndLabel: chosen.content,
+              ),
+            ),
+            child: M3ENavigationRail(
+              type: M3ENavigationRailType.alwaysCollapse,
+              selectedIndex: selectedIndex,
+              onDestinationSelected: onDestinationSelected,
+              background: backgroundColor,
+              sections: [
+                M3ENavigationRailSection(
+                  destinations: [
+                    for (final destination in destinations)
+                      M3ENavigationRailDestination(
+                        icon: destination.icon,
+                        selectedIcon: destination.selectedIcon,
+                        label: destination.label,
+                      ),
+                  ],
                 ),
-            ],
-          ),
-        ],
+              ],
+            ),
+          );
+        },
       ),
     );
   }
