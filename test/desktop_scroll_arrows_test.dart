@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 
@@ -257,6 +259,58 @@ void main() {
     });
     expect(lists, 1);
   });
+
+  for (final size in [0.8, 1.0, 1.3]) {
+    testWidgets('Mornye keeps the forward paddle beside the glass inspector '
+        'at Interface size $size', (tester) async {
+      debugDesktopPlatformOverride = true;
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: MaterialApp(
+            theme: MornyeTheme.build(Brightness.dark),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            builder: (context, child) =>
+                AdaptiveUiScaler(userScale: size, child: child!),
+            // The shelf reaches the window's trailing edge, under the panel.
+            home: Align(
+              alignment: Alignment.centerRight,
+              child: SizedBox(
+                width: 500,
+                height: 100,
+                child: DesktopScrollArrows(
+                  builder: (context, scrollController) {
+                    controller = scrollController;
+                    return ListView.builder(
+                      controller: scrollController,
+                      scrollDirection: Axis.horizontal,
+                      itemCount: 20,
+                      itemBuilder: (_, index) =>
+                          SizedBox(width: 100, child: Text('Item $index')),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      final paddle = find.descendant(
+        of: findByTooltip('Scroll forward'),
+        matching: find.byType(MornyeGlassPanel),
+      );
+      // 6 dp clear of the 260 dp inspector at the window's 800 px edge.
+      final right = 800 - (mornyeGlassInspectorWidth + 6) * size;
+      // Already on the first hover, before the shelf scrolls.
+      await hover(tester);
+      expect(tester.getRect(paddle).right, closeTo(right, 0.01));
+      controller.jumpTo(50);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(paddle).right, closeTo(right, 0.01));
+    });
+  }
 
   testWidgets('phones and tablets keep the plain list', (tester) async {
     debugDesktopPlatformOverride = false;

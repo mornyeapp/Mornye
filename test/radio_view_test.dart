@@ -323,6 +323,34 @@ void main() {
         );
       });
 
+      testWidgets('a genre tile gives under a press in Material only', (
+        tester,
+      ) async {
+        await _pump(tester, mornye: mornye, radio: _Radio(), motion: true);
+        final genre = find.descendant(
+          of: find.byType(BrowseTileGrid),
+          matching: find.text('Classical'),
+        );
+        await tester.scrollUntilVisible(
+          genre,
+          300,
+          scrollable: find.byType(Scrollable).first,
+        );
+        await tester.pumpAndSettle();
+        final gesture = await tester.startGesture(tester.getCenter(genre));
+        await tester.pump(kPressTimeout);
+        // Frame by frame, as a screen draws: in a scroll view the press
+        // deepens after its first frames, which one long pump skips.
+        for (var i = 0; i < 12; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+        }
+        final shown = tester.getRect(genre).width;
+        final laid = tester.renderObject<RenderBox>(genre).size.width;
+        expect(shown, mornye ? laid : lessThan(laid));
+        await gesture.cancel();
+        await tester.pumpAndSettle();
+      });
+
       testWidgets('the country button ends the heading in Mornye and leads '
           'the chips in Material', (tester) async {
         await _pump(tester, mornye: mornye, radio: _Radio());
@@ -858,7 +886,11 @@ void main() {
 
       final gesture = await tester.startGesture(tester.getCenter(name));
       await tester.pump(kPressTimeout);
-      await tester.pump(const Duration(milliseconds: 200));
+      // Frame by frame, as a screen draws: in a scroll view the press
+      // deepens after its first frames, which one long pump skips.
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
       expect(scale(tester, name), lessThan(1));
       await gesture.up();
       await tester.pumpAndSettle();

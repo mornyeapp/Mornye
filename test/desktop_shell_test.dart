@@ -26,6 +26,7 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
@@ -47,6 +48,7 @@ import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
+import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -269,6 +271,7 @@ void main() {
     UserProfile profile = const UserProfile(name: 'Ada Lovelace'),
     Widget? nowPlaying,
     bool reducedMotion = false,
+    double? interfaceSize,
   }) async {
     tester.view.physicalSize = Size(width, 800);
     tester.view.devicePixelRatio = 1;
@@ -293,12 +296,21 @@ void main() {
               : AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(disableAnimations: reducedMotion),
-            child: child!,
-          ),
+          builder: (context, child) {
+            Widget motion(BuildContext context) => MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(disableAnimations: reducedMotion),
+              child: child!,
+            );
+            final scale = interfaceSize;
+            return scale == null
+                ? motion(context)
+                : AdaptiveUiScaler(
+                    userScale: scale,
+                    child: Builder(builder: motion),
+                  );
+          },
           home: Scaffold(
             body: DesktopShellLayout(
               destinations: _destinations(),
@@ -698,8 +710,9 @@ void main() {
       expect(tester.takeException(), isNull);
       if (mornye) return;
 
-      // Below the breakpoints the inspector floats and the rail collapses.
-      tester.view.physicalSize = const Size(1000, 800);
+      // The rail collapses below its breakpoint; the inspector floats once
+      // the page beside it would be narrower than 560 dp.
+      tester.view.physicalSize = const Size(900, 800);
       await tester.pumpAndSettle();
       expect(
         find.descendant(
@@ -1082,6 +1095,155 @@ void main() {
       expect(controller.calls, ['shuffle true', 'repeat all']);
     });
 
+    // The page keeps 560 dp beside the 340 dp inspector and the 96 dp rail.
+    for (final (width, floats) in [(995.0, true), (1000.0, false)]) {
+      testWidgets('the inspector floats only when the page beside it would be '
+          'narrow ($width dp)', (tester) async {
+        addTearDown(() => desktopInspectorPanel.value = null);
+        await pumpShell(tester, mornye: false, width: width);
+        desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+        await tester.pumpAndSettle();
+        Finder inspectorIn(String key) => find.descendant(
+          of: find.byKey(ValueKey('desktop-inspector-$key')),
+          matching: find.byType(DesktopInspector),
+        );
+        expect(inspectorIn('overlay'), floats ? findsOneWidget : findsNothing);
+        expect(inspectorIn('beside'), floats ? findsNothing : findsOneWidget);
+        // Escape closes it only while it floats.
+        expect(canDismissDesktopPlayerLayer(width), floats);
+        final page = tester.getRect(contentPage());
+        final sheet = tester.widget<Container>(
+          find.byKey(const ValueKey('desktop-inspector-upNext')),
+        );
+        final look = sheet.decoration! as BoxDecoration;
+        final scheme = Theme.of(
+          tester.element(find.byType(DesktopInspector)),
+        ).colorScheme;
+        final surface = tester
+            .widgetList<Material>(
+              find.descendant(
+                of: find.byType(DesktopInspector),
+                matching: find.byType(Material),
+              ),
+            )
+            .first
+            .color;
+        final rail = tester.getRect(find.byType(DesktopNavigationRail)).right;
+        if (!floats) {
+          // Beside the page: no edge line, its tone alone.
+          expect(look.border, isNull);
+          expect(look.boxShadow, isNull);
+          expect(surface, scheme.surfaceContainerLow);
+          expect(page.width, width - rail - 340);
+          expect(page.width, greaterThanOrEqualTo(560));
+          return;
+        }
+        // Over the page: a side sheet a step up, rounded on the page side,
+        // with a shadow on the page.
+        expect(page.width, width - rail);
+        expect(surface, scheme.surfaceContainer);
+        expect(look.borderRadius, isNotNull);
+        expect(look.boxShadow, isNotEmpty);
+        // A click on the page closes it.
+        await tester.tapAt(Offset(rail + 100, 300));
+        await tester.pumpAndSettle();
+        expect(desktopInspectorPanel.value, isNull);
+        expect(inspectorIn('overlay'), findsNothing);
+      });
+    }
+
+    testWidgets('Mornye still floats its glass below the window breakpoint', (
+      tester,
+    ) async {
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await pumpShell(tester, mornye: true, width: 1000);
+      desktopInspectorPanel.value = DesktopInspectorPanel.upNext;
+      await tester.pumpAndSettle();
+      expect(
+        find.descendant(
+          of: find.byKey(const ValueKey('desktop-inspector-overlay')),
+          matching: find.byType(DesktopInspector),
+        ),
+        findsOneWidget,
+      );
+      expect(canDismissDesktopPlayerLayer(1000), isTrue);
+    });
+
+    testWidgets('Mornye starts the side inspector under the title bar at '
+        'every Interface size', (tester) async {
+      debugDesktopTitleBarInContentOverride = true;
+      addTearDown(() => desktopInspectorPanel.value = null);
+      // 1250 dp at 0.8, so the panel sits beside the content.
+      await pumpShell(tester, mornye: true, width: 1000, interfaceSize: 0.8);
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      await tester.pumpAndSettle();
+      final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
+      expect(lyrics, findsOneWidget);
+      // The traffic lights keep their size, so the row is taller in dp.
+      expect(
+        find.descendant(
+          of: lyrics,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is Padding &&
+                w.padding == EdgeInsets.only(top: desktopTitleBarHeight / 0.8),
+          ),
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final size in [0.8, 1.0]) {
+      testWidgets('the collapsed rail leaves the window controls their room '
+          'at Interface size $size', (tester) async {
+        debugDesktopTitleBarInContentOverride = true;
+        // A collapsed rail at both sizes: 1125 dp at 0.8.
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 900,
+          interfaceSize: size == 1 ? null : size,
+        );
+        expect(desktopSidebarCollapsed.value, isFalse);
+        // The rail's column keeps the 96 px it has at the default size, so
+        // the window buttons stay over it.
+        expect(tester.getRect(contentPage()).left, closeTo(96, 0.01));
+        final rail = tester.getRect(find.byType(DesktopNavigationRail));
+        expect(rail.width, closeTo(desktopCollapsedRailWidth * size, 0.01));
+        expect(rail.center.dx, closeTo(48, 0.01));
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the page takes its final width once as the inspector opens '
+        'beside it', (tester) async {
+      addTearDown(() => desktopInspectorPanel.value = null);
+      await pumpShell(tester, mornye: false, width: 1400);
+      final full = tester.getSize(contentPage()).width;
+      desktopInspectorPanel.value = DesktopInspectorPanel.lyrics;
+      final widths = <double>{};
+      final slides = <double>[];
+      final inspector = find.byType(DesktopInspector);
+      for (var frame = 0; frame < 30; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        widths.add(tester.getSize(contentPage()).width);
+        slides.add(tester.getRect(inspector).left);
+      }
+      expect(widths, {full - 340});
+      // The panel slides in from the window's edge rather than appearing.
+      expect(slides.first, greaterThan(slides.last));
+      await tester.pumpAndSettle();
+      expect(tester.getRect(inspector).left, 1400 - 340);
+
+      desktopInspectorPanel.value = null;
+      await tester.pump(const Duration(milliseconds: 16));
+      // It leaves before the page widens, once.
+      expect(tester.getSize(contentPage()).width, full - 340);
+      await tester.pumpAndSettle();
+      expect(tester.getSize(contentPage()).width, full);
+    });
+
     // 800 x 600 and 1000 x 700 at an Interface size of 1.3, then 1280 x 800.
     for (final width in [615.0, 769.0, 985.0]) {
       testWidgets('a narrow player bar keeps its transport whole ($width dp)', (
@@ -1147,6 +1309,38 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+
+    testWidgets('a 900 px window at Interface size 1.3 keeps the player bar '
+        'whole', (tester) async {
+      // 692 dp of bar: nothing overflows and More holds what does not fit.
+      await pumpShell(
+        tester,
+        mornye: false,
+        width: 900,
+        linkAvailable: true,
+        playing: true,
+        interfaceSize: 1.3,
+      );
+      expect(tester.takeException(), isNull);
+      final window = Offset.zero & const Size(900, 800);
+      final transport = [
+        findByTooltip('Previous track (Ctrl+Left)'),
+        findByTooltip('Pause (Space)'),
+        findByTooltip('Next track (Ctrl+Right)'),
+      ].map(tester.getRect).toList();
+      for (final control in transport) {
+        expect(window.intersect(control), control);
+      }
+      expect(transport[1].center.dx, closeTo(450, 1));
+      final seek = tester.getRect(find.byType(PlaybackSeekSlider));
+      expect(seek.width, greaterThan(100));
+      final more = find.byKey(const ValueKey('desktop-player-more'));
+      expect(tester.getRect(more).right, lessThanOrEqualTo(900));
+      expect(
+        find.byKey(const ValueKey('desktop-player-shuffle')),
+        findsNothing,
+      );
+    });
 
     testWidgets('the player bar keeps every button at its usual width', (
       tester,
@@ -2342,6 +2536,31 @@ void main() {
         DesktopSidebar.width,
       );
     });
+
+    // The smallest window, 800 px wide, at three Interface sizes: 800,
+    // 667 and 615 dp.
+    for (final (size, sidebar) in [(1.0, 208.0), (1.2, 174.67), (1.3, 160.0)]) {
+      testWidgets('the sidebar leaves the page room in an 800 px window at '
+          'Interface size $size', (tester) async {
+        await pumpShell(
+          tester,
+          mornye: true,
+          width: 800,
+          libraryLinks: _libraryLinks,
+          interfaceSize: size == 1 ? null : size,
+        );
+        expect(
+          tester.getSize(find.byType(DesktopSidebar)).width,
+          closeTo(sidebar, 0.01),
+        );
+        // In window pixels, the sidebar's dp times the Interface size.
+        expect(
+          tester.getRect(find.byKey(const ValueKey('desktop-content'))).left,
+          closeTo(sidebar * size, 0.01),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
   });
 
   group('desktop shortcuts', () {

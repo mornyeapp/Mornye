@@ -4056,6 +4056,22 @@
   "@downloadPartFallback": {
     "description": "Label of the group with Auto Fallback, Fallback Extensions and exporting failed downloads"
   },
+  "downloadTroubleshooting": "Troubleshooting",
+  "@downloadTroubleshooting": {
+    "description": "Label of the last group of the download network part: rarely needed fixes such as network compatibility, local network access and the link region"
+  },
+  "downloadNativeWorkerHint": "Turn on if downloads stop when you leave the app",
+  "@downloadNativeWorkerHint": {
+    "description": "One line under Native download worker in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadNetworkCompatibilityModeHint": "Turn on if downloads fail on a network that blocks or filters services",
+  "@downloadNetworkCompatibilityModeHint": {
+    "description": "One line under Network Compatibility Mode in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadAllowLocalNetworkHint": "Turn on to use a proxy or DNS server on your own network",
+  "@downloadAllowLocalNetworkHint": {
+    "description": "One line under Allow Local Network Access in the Troubleshooting group, saying when to turn it on"
+  },
   "downloadAutoConvertHint": "The original is replaced only after conversion succeeds",
   "@downloadAutoConvertHint": {
     "description": "One line under Auto-convert after download on a phone, where a drawing shows the conversion"
@@ -4175,6 +4191,54 @@
   "appSettingsUpdates": "Updates",
   "@appSettingsUpdates": {
     "description": "Section label over the app and extension update options on a phone"
+  },
+  "appearancePartLayout": "Layout and Home",
+  "@appearancePartLayout": {
+    "description": "Title of the Appearance part with Interface size, the status bar, the Library view and Home's sections"
+  },
+  "appearancePartLayoutHint": "Interface size {size}, the Library view and Home",
+  "@appearancePartLayoutHint": {
+    "description": "Line under the Layout and Home row of Appearance; size is the current Interface size",
+    "placeholders": {
+      "size": {
+        "type": "String",
+        "example": "100%"
+      }
+    }
+  },
+  "appearancePartTextMotion": "Text and motion",
+  "@appearancePartTextMotion": {
+    "description": "Title of the Appearance part with the app's font, animations and blur"
+  },
+  "appearancePartTextMotionHint": "Font, animation speed {speed} and blur",
+  "@appearancePartTextMotionHint": {
+    "description": "Line under the Text and motion row of Appearance; speed is the current animation speed",
+    "placeholders": {
+      "speed": {
+        "type": "String",
+        "example": "100%"
+      }
+    }
+  },
+  "appearanceGroupFont": "Font",
+  "@appearanceGroupFont": {
+    "description": "Section label over the app font options"
+  },
+  "appearanceGroupMotion": "Motion",
+  "@appearanceGroupMotion": {
+    "description": "Section label over the animation options"
+  },
+  "appearanceGroupEffects": "Effects",
+  "@appearanceGroupEffects": {
+    "description": "Section label over the blur option"
+  },
+  "appSettingsDownloadHistory": "Download history",
+  "@appSettingsDownloadHistory": {
+    "description": "Section label over saving, clearing and cleaning up the download history in App settings"
+  },
+  "appSettingsTroubleshooting": "Troubleshooting",
+  "@appSettingsTroubleshooting": {
+    "description": "Section label over the verification browser and detailed logging in App settings"
   },
   "appearanceInterfaceSizeDescription": "Makes everything in the app smaller or larger. Smaller sizes also make buttons smaller to tap.",
   "@appearanceInterfaceSizeDescription": {
@@ -5155,7 +5219,7 @@
   "@tutorialWelcomeTitle": {
     "description": "Tutorial welcome page title"
   },
-  "tutorialWelcomeDesc": "Learn how to find music with extensions, choose the quality you want, and manage downloads in Mornye.",
+  "tutorialWelcomeDesc": "Learn how to find music with extensions, choose the quality you want, and keep it in your Library.",
   "@tutorialWelcomeDesc": {
     "description": "Tutorial welcome page description"
   },
@@ -5163,7 +5227,7 @@
   "@tutorialWelcomeTip1": {
     "description": "Tutorial welcome tip 1"
   },
-  "tutorialWelcomeTip2": "Choose from the audio qualities offered by your download provider",
+  "tutorialWelcomeTip2": "Choose from the audio qualities offered by your music provider",
   "@tutorialWelcomeTip2": {
     "description": "Tutorial welcome tip 2"
   },
@@ -5179,11 +5243,11 @@
   "@tutorialSearchDesc": {
     "description": "Tutorial search page description"
   },
-  "tutorialDownloadTitle": "Downloading Music",
+  "tutorialDownloadTitle": "Saving Music",
   "@tutorialDownloadTitle": {
     "description": "Tutorial download page title"
   },
-  "tutorialDownloadDesc": "Pick an available quality, start the download, and follow its progress in the queue.",
+  "tutorialDownloadDesc": "Pick a quality and save the song to listen offline. The queue shows its progress.",
   "@tutorialDownloadDesc": {
     "description": "Tutorial download page description"
   },
@@ -5191,11 +5255,11 @@
   "@tutorialLibraryTitle": {
     "description": "Tutorial library page title"
   },
-  "tutorialLibraryDesc": "Downloaded and locally scanned music is organized in your Library.",
+  "tutorialLibraryDesc": "Saved songs and music on your device are organized in your Library.",
   "@tutorialLibraryDesc": {
     "description": "Tutorial library page description"
   },
-  "tutorialLibraryTip1": "Manage active, pending, and completed downloads from the Library queue",
+  "tutorialLibraryTip1": "See which songs are saving, waiting, or already saved in the Library queue",
   "@tutorialLibraryTip1": {
     "description": "Tutorial library tip 1"
   },
@@ -5211,7 +5275,7 @@
   "@tutorialExtensionsTitle": {
     "description": "Tutorial extensions page title"
   },
-  "tutorialExtensionsDesc": "Extensions add search, download, metadata, lyrics, and other integrations.",
+  "tutorialExtensionsDesc": "Extensions add search, music sources, metadata, lyrics, and other integrations.",
   "@tutorialExtensionsDesc": {
     "description": "Tutorial extensions page description"
   },
@@ -5219,7 +5283,7 @@
   "@tutorialExtensionsTip1": {
     "description": "Tutorial extensions tip 1"
   },
-  "tutorialExtensionsTip2": "Choose providers for search, downloads, metadata, and fallbacks",
+  "tutorialExtensionsTip2": "Choose providers for search, audio, metadata, and fallbacks",
   "@tutorialExtensionsTip2": {
     "description": "Tutorial extensions tip 2"
   },
@@ -5231,11 +5295,11 @@
   "@tutorialSettingsTitle": {
     "description": "Tutorial settings page title"
   },
-  "tutorialSettingsDesc": "Fine-tune downloads, playback, Library behavior, appearance, and storage.",
+  "tutorialSettingsDesc": "Fine-tune audio quality, playback, Library behavior, appearance, and storage.",
   "@tutorialSettingsDesc": {
     "description": "Tutorial settings page description"
   },
-  "tutorialSettingsTip1": "Change download location and folder organization",
+  "tutorialSettingsTip1": "Change the storage location and folder organization",
   "@tutorialSettingsTip1": {
     "description": "Tutorial settings tip 1"
   },
@@ -8958,15 +9022,15 @@
   "@tutorialSearchHint": {
     "description": "Placeholder shown in the tutorial search demo"
   },
-  "tutorialDownloadCompletedSemantics": "Download completed",
+  "tutorialDownloadCompletedSemantics": "Song saved",
   "@tutorialDownloadCompletedSemantics": {
     "description": "Accessibility label for completed download state in tutorial demo"
   },
-  "tutorialDownloadInProgressSemantics": "Download in progress",
+  "tutorialDownloadInProgressSemantics": "Saving song",
   "@tutorialDownloadInProgressSemantics": {
     "description": "Accessibility label for active download state in tutorial demo"
   },
-  "tutorialStartDownloadSemantics": "Start download",
+  "tutorialStartDownloadSemantics": "Save song",
   "@tutorialStartDownloadSemantics": {
     "description": "Accessibility label for idle download button in tutorial demo"
   },
@@ -14382,6 +14446,10 @@
   "lyricsSettingsDownloadsHint": "Lyrics saved with songs, and where they come from",
   "@lyricsSettingsDownloadsHint": {
     "description": "Lyrics settings on a phone: one line under Downloads saying what is inside"
+  },
+  "lyricsSectionFromProviders": "Lyrics from each provider",
+  "@lyricsSectionFromProviders": {
+    "description": "Lyrics settings, Downloads part: section label above the options that each lyrics provider offers (translation, romanization, word sync, language)"
   },
   "lyricsEmbedNeedsMetadata": "Turn on {setting} in {page} settings first",
   "@lyricsEmbedNeedsMetadata": {

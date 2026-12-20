@@ -227,6 +227,19 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a tablet names the version once, under the name', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const ExtensionDetailPage(extensionId: 'ext-b'),
+      size: _tablet,
+    );
+    expect(find.text('v1.0.0'), findsOneWidget);
+    expect(find.textContaining('Version'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a phone lists installed extensions before the priorities', (
     tester,
   ) async {

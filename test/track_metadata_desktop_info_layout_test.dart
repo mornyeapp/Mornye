@@ -250,7 +250,11 @@ void main() {
     final plate = find.text('0123456789012');
     final gesture = await tester.startGesture(tester.getCenter(plate));
     await tester.pump(kPressTimeout);
-    await tester.pump(const Duration(milliseconds: 200));
+    // Frame by frame, as a screen draws: in a scroll view the press
+    // deepens after its first frames, which one long pump skips.
+    for (var i = 0; i < 12; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
     expect(
       tester.getRect(plate).width,
       lessThan(tester.renderObject<RenderBox>(plate).size.width),

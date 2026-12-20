@@ -165,6 +165,11 @@ class _MainShellState extends ConsumerState<MainShell>
   final GlobalKey<NavigatorState> _searchTabNavigatorKey =
       ShellNavigationService.searchTabNavigatorKey;
 
+  /// Settings' own pages where it is a destination; its detail pane
+  /// registers the back navigator with [ShellNavigationService].
+  final GlobalKey<NavigatorState> _settingsTabNavigatorKey =
+      GlobalKey<NavigatorState>();
+
   late final _PreviewStopNavigatorObserver _homePreviewStopObserver;
   late final _PreviewStopNavigatorObserver _libraryPreviewStopObserver;
   late final _PreviewStopNavigatorObserver _repoPreviewStopObserver;
@@ -685,6 +690,11 @@ class _MainShellState extends ConsumerState<MainShell>
       _resetSearchToMain();
       return;
     }
+    // Settings again returns from an open category to the list.
+    if (index == _currentIndex && _tabAt(index) == ShellTab.settings) {
+      _settingsTabNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
 
     if (_currentIndex != index) {
       HapticFeedback.selectionClick();
@@ -1155,7 +1165,7 @@ class _MainShellState extends ConsumerState<MainShell>
     ShellTab.radio => ShellNavigationService.radioTabNavigatorKey.currentState,
     ShellTab.repository => _repoTabNavigatorKey.currentState,
     ShellTab.search => _searchTabNavigatorKey.currentState,
-    ShellTab.settings => null,
+    ShellTab.settings => _settingsTabNavigatorKey.currentState,
   };
 
   @override
@@ -1265,8 +1275,17 @@ class _MainShellState extends ConsumerState<MainShell>
         heroAnimationsEnabled: heroAnimationsEnabled,
         child: const HomeTab(mode: HomeTabMode.search),
       ),
-      // Phones and tablets open Settings as a page instead.
-      if (settingsTab) const SettingsTab(key: ValueKey('tab-settings')),
+      // Phones and tablets open Settings as a page instead. The TV keeps
+      // its categories over the whole screen.
+      if (settingsTab && isAndroidTv)
+        const SettingsTab(key: ValueKey('tab-settings'))
+      else if (settingsTab)
+        _TabNavigator(
+          key: const ValueKey('tab-settings'),
+          navigatorKey: _settingsTabNavigatorKey,
+          heroAnimationsEnabled: heroAnimationsEnabled,
+          child: const SettingsTab(),
+        ),
     ];
 
     final maxIndex = tabs.length - 1;
@@ -1582,8 +1601,12 @@ class _MainShellState extends ConsumerState<MainShell>
     final useNavigationRail = context.isMornye
         ? useNavigationRailForWidth(screenSize.width)
         : useMaterialNavigationRailForWidth(screenSize.width);
+    // The window's class at the default Interface size, so a larger size
+    // keeps an expanded window's compact chrome.
     final compactMornyeChrome =
-        context.isMornye && screenSize.width >= expandedLayoutBreakpoint;
+        context.isMornye &&
+        screenSize.width * AdaptiveUiScale.userOf(context) >=
+            expandedLayoutBreakpoint;
     final canMinimizeChrome = _canMinimizeChromeAt(
       screenSize.width,
       MediaQuery.textScalerOf(context),

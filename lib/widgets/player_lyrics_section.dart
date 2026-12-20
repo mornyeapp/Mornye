@@ -124,7 +124,14 @@ class PlayerLyricsSection extends ConsumerWidget {
                       )
                     : 0,
               ),
-              child: Center(child: _noLyrics(context)),
+              child: Center(
+                child: _noLyrics(
+                  context,
+                  room: constraints.hasBoundedHeight
+                      ? constraints.maxHeight - covered
+                      : null,
+                ),
+              ),
             ),
           );
         },
@@ -204,22 +211,38 @@ class PlayerLyricsSection extends ConsumerWidget {
     );
   }
 
-  Widget _noLyrics(BuildContext context) =>
+  Widget _noLyrics(BuildContext context, {double? room}) =>
       context.isMornye && isDesktopPlatform
       ? _desktopNoLyrics(context)
-      : _phoneNoLyrics(context);
+      : _phoneNoLyrics(context, icon: _noLyricsIconFits(context, room));
 
-  Widget _phoneNoLyrics(BuildContext context) => Padding(
+  /// Whether a Material phone's [room] holds the whole message with its
+  /// icon; a short one leads with the words instead.
+  bool _noLyricsIconFits(BuildContext context, double? room) {
+    if (room == null || context.isMornye) return true;
+    final scaler = MediaQuery.textScalerOf(context);
+    final line = Theme.of(context).textTheme.bodyMedium;
+    final buttons = [
+      if (metadata.canSearchOnline && !metadata.instrumental) 16 + 48.0,
+      if (canEditPlayerLyrics(metadata)) 8 + 48.0,
+    ].fold(0.0, (sum, height) => sum + height);
+    final text = scaler.scale((line?.fontSize ?? 14) * (line?.height ?? 1.43));
+    return room >= 32 + 40 + 12 + text + buttons;
+  }
+
+  Widget _phoneNoLyrics(BuildContext context, {bool icon = true}) => Padding(
     padding: const EdgeInsets.symmetric(vertical: 16),
     child: Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        AppIcon(
-          metadata.instrumental ? Icons.music_note : Icons.lyrics_outlined,
-          size: 40,
-          color: colorScheme.onSurfaceVariant,
-        ),
-        const SizedBox(height: 12),
+        if (icon) ...[
+          AppIcon(
+            metadata.instrumental ? Icons.music_note : Icons.lyrics_outlined,
+            size: 40,
+            color: colorScheme.onSurfaceVariant,
+          ),
+          const SizedBox(height: 12),
+        ],
         Text(
           _noLyricsText(context),
           textAlign: TextAlign.center,

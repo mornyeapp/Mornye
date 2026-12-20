@@ -18,10 +18,12 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_selection_pill.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/collection_scaffold.dart';
 import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
@@ -541,11 +543,11 @@ void main() {
       final appBar = tester.widget<SliverAppBar>(find.byType(SliverAppBar));
       expect(appBar.leadingWidth, kToolbarHeight + 12);
       expect(appBar.actionsPadding, const EdgeInsetsDirectional.only(end: 12));
-      final leadingPadding = appBar.leading! as Padding;
-      expect(
-        leadingPadding.padding,
-        const EdgeInsetsDirectional.only(start: 12),
+      final back = find.descendant(
+        of: find.byType(BarBackButton),
+        matching: find.byType(AppIconButton),
       );
+      expect(tester.getTopLeft(back).dx, 12);
     });
   });
 

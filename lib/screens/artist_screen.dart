@@ -7,6 +7,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
@@ -90,6 +91,31 @@ part 'artist_screen_widgets.dart';
 part 'artist_screen_discography.dart';
 
 final _log = AppLogger('ArtistScreen');
+
+/// The height a refreshed Material artist header rests at: [designed], but
+/// ending above the floating player and bar, down to what its name and
+/// actions under the bar need. Its loading stand-in rests at the same height.
+double materialArtistHeaderHeight(
+  BuildContext context,
+  double designed, {
+  bool concerts = false,
+  bool listeners = false,
+  bool actions = true,
+}) {
+  final scaler = MediaQuery.textScalerOf(context);
+  double line(double size, double height) => scaler.scale(size) * height;
+  final needed =
+      kToolbarHeight +
+      (concerts ? 48 : 0) +
+      2 * line(32, 1.25) +
+      (listeners ? 4 + line(14, 1.43) : 0) +
+      (actions ? 16 + context.tokens.minTouchTarget : 0) +
+      16;
+  return math.min(
+    designed,
+    math.max(needed, collectionHeaderRoom(context)).ceilToDouble(),
+  );
+}
 
 class _ArtistCache {
   static final _cache = TtlCache<_CacheEntry>(

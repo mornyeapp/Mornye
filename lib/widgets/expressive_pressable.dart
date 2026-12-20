@@ -4,6 +4,7 @@ import 'dart:math' as math;
 import 'package:flutter/gestures.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart' show SchedulerBinding;
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
@@ -37,6 +38,7 @@ class ExpressivePressable extends StatefulWidget {
     this.pressedGive,
     this.tapBounce = true,
     this.underlay,
+    this.splashFactory,
   }) : builder = null,
        _tracks = false,
        enabled = true;
@@ -56,6 +58,7 @@ class ExpressivePressable extends StatefulWidget {
        shape = const RoundedRectangleBorder(),
        pressedShape = null,
        underlay = null,
+       splashFactory = null,
        _tracks = false,
        enabled = true;
 
@@ -75,6 +78,7 @@ class ExpressivePressable extends StatefulWidget {
        shape = const RoundedRectangleBorder(),
        pressedShape = null,
        underlay = null,
+       splashFactory = null,
        _tracks = true;
 
   /// How far a pressed surface gives.
@@ -105,6 +109,9 @@ class ExpressivePressable extends StatefulWidget {
   /// now, for a surface that paints its own fill under them (with a null
   /// [color], so nothing clips it), such as a pill in a choice group.
   final Widget Function(ShapeBorder shape, Widget surface)? underlay;
+
+  /// The ink's splash; null takes the theme's.
+  final InteractiveInkFeatureFactory? splashFactory;
 
   /// The scale under a press; 1 keeps the size.
   final double pressedScale;
@@ -357,7 +364,13 @@ class _ExpressivePressableState extends State<ExpressivePressable>
     // In a scroll view the first frames go half as deep; a finger still
     // there after the window, or a mouse, presses all the way.
     _springTo(controller, _tentativeDepth, _inSpring, controller.velocity);
-    _window = Timer(_scrollWindow, _pressFully);
+    _window = Timer(_scrollWindow, () {
+      // Restarted inside a frame, after this one's tick, the deeper spring
+      // moves on the very next frame instead of holding one still.
+      SchedulerBinding.instance
+        ..scheduleFrameCallback((_) => _pressFully())
+        ..ensureVisualUpdate();
+    });
   }
 
   void _pressFully() {
@@ -458,6 +471,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
         onLongPress: widget.onLongPress,
         onHighlightChanged: _onHighlightChanged,
         customBorder: fill == null ? shape : null,
+        splashFactory: widget.splashFactory,
         child: widget.child,
       ),
     );

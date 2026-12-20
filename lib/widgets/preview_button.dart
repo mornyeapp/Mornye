@@ -10,6 +10,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 
 class PreviewButton extends ConsumerWidget {
   final Track track;
@@ -87,7 +88,12 @@ class PreviewButton extends ConsumerWidget {
       final isPlaying = ref.watch(playbackPlayingProvider);
       if (filled) {
         return AppIconButton.filled(
-          icon: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+          // Its own key: a song taking over from its preview is no swap.
+          icon: GlyphSwap(
+            key: const ValueKey('main-track'),
+            value: isPlaying,
+            child: Icon(isPlaying ? Icons.pause : Icons.play_arrow),
+          ),
           tooltip: isPlaying
               ? context.l10n.previewStop
               : context.l10n.previewPlay,
@@ -101,11 +107,15 @@ class PreviewButton extends ConsumerWidget {
         padding: EdgeInsets.zero,
         constraints: _constraints,
         style: _style,
-        icon: Icon(
-          isPlaying
-              ? Icons.pause_circle_filled_rounded
-              : Icons.play_circle_fill_rounded,
-          color: colorScheme.primary,
+        icon: GlyphSwap(
+          key: const ValueKey('main-track'),
+          value: isPlaying,
+          child: Icon(
+            isPlaying
+                ? Icons.pause_circle_filled_rounded
+                : Icons.play_circle_fill_rounded,
+            color: colorScheme.primary,
+          ),
         ),
         tooltip: isPlaying
             ? context.l10n.previewStop
@@ -138,16 +148,19 @@ class PreviewButton extends ConsumerWidget {
 
     if (filled) {
       return AppIconButton.filled(
-        icon: switch (status) {
-          PreviewStatus.loading => AppLoadingIndicator(
-            size: 20,
-            strokeWidth: 2,
-            color: colorScheme.onPrimary,
-          ),
-          PreviewStatus.playing => const Icon(Icons.pause),
-          PreviewStatus.paused ||
-          PreviewStatus.idle => const Icon(Icons.play_arrow),
-        },
+        icon: GlyphSwap(
+          value: status,
+          child: switch (status) {
+            PreviewStatus.loading => AppLoadingIndicator(
+              size: 20,
+              strokeWidth: 2,
+              color: colorScheme.onPrimary,
+            ),
+            PreviewStatus.playing => const Icon(Icons.pause),
+            PreviewStatus.paused ||
+            PreviewStatus.idle => const Icon(Icons.play_arrow),
+          },
+        ),
         tooltip: switch (status) {
           PreviewStatus.loading ||
           PreviewStatus.playing => context.l10n.previewStop,
@@ -194,7 +207,8 @@ class PreviewButton extends ConsumerWidget {
       padding: EdgeInsets.zero,
       constraints: _constraints,
       style: _style,
-      icon: icon,
+      // Play, the spinner and pause trade places on a spring.
+      icon: GlyphSwap(value: status, child: icon),
       tooltip: tooltip,
       onPressed: () => _onPressed(context, ref),
     );

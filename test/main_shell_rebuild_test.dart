@@ -35,15 +35,19 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
+import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/tooltip_finder.dart';
@@ -96,6 +100,7 @@ void main() {
     ),
     Size? size,
     Locale? locale,
+    double? userScale,
   }) async {
     // Whether the Mornye style is on; a test may change it while it runs.
     final mornyeStyle = style ?? ValueNotifier(mornye);
@@ -149,6 +154,14 @@ void main() {
                 : appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             routerConfig: router,
+            // A tablet's own 1.2 times the Interface size, as the app scales.
+            builder: userScale == null
+                ? null
+                : (context, child) => AdaptiveUiScale(
+                    scale: 1.2 * userScale,
+                    userScale: userScale,
+                    child: child!,
+                  ),
           ),
         ),
       ),
@@ -1258,6 +1271,30 @@ void main() {
     }
   }
 
+  // A landscape tablet keeps Mornye's compact tab bar at a larger Interface
+  // size; at 1.3 it is 820 dp, under the expanded breakpoint. A window that
+  // narrow at the default size keeps the full bar.
+  for (final userScale in [null, 1.3]) {
+    testWidgets('a Mornye tab bar keeps its width at Interface size '
+        '${userScale ?? 1}', (tester) async {
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: true,
+        size: _scaledTablet,
+        userScale: userScale,
+      );
+      final bar = tester.getRect(find.byType(MornyeBottomBar));
+      if (userScale == null) {
+        expect(bar.width, greaterThan(600));
+      } else {
+        expect(bar.width, 600);
+        expect(bar.center.dx, _scaledTablet.width / 2);
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   // A narrow bar, such as a 360 dp phone at an Interface size of 1.3, shows
   // a chosen label whole or not at all, decided from its own width.
   for (final locale in [const Locale('en'), const Locale('id')]) {
@@ -1434,6 +1471,92 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  // The selection bar takes a tablet chrome's place, past the rail and as
+  // wide; on a computer it rests above the player bar.
+  for (final (device, size, desktop) in [
+    ('portrait tablet', _portraitTablet, false),
+    ('landscape tablet', _landscapeTablet, false),
+    ('computer', const Size(1280, 800), true),
+  ]) {
+    testWidgets('a selection bar sits where the $device chrome does', (
+      tester,
+    ) async {
+      final items = StreamController<MediaItem?>.broadcast();
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        desktop: desktop,
+        mornye: false,
+        size: size,
+        items: items.stream,
+      );
+      items.add(
+        const MediaItem(
+          id: 'a',
+          title: 'Song a',
+          artist: 'Artist',
+          duration: Duration(minutes: 3),
+        ),
+      );
+      await settle(tester);
+      final page = tester.element(find.byType(HomeTab));
+      final overlay = SelectionOverlayController();
+      overlay.show(
+        page,
+        (_) => SelectionBottomBar(
+          selectedCount: 1,
+          allSelected: false,
+          onClose: () {},
+          onToggleSelectAll: () {},
+          bottomPadding: 0,
+          children: [
+            SelectionActionButton(
+              icon: Icons.download_rounded,
+              label: 'Download',
+              onPressed: () {},
+              colorScheme: Theme.of(page).colorScheme,
+            ),
+          ],
+        ),
+      );
+      await settle(tester);
+      final bar = tester.getRect(
+        find.descendant(
+          of: find.byType(SelectionBottomBar),
+          matching: find.byType(FloatingChromeSurface),
+        ),
+      );
+      if (desktop) {
+        final player = find.byType(DesktopPlayerBar);
+        expect(bar.bottom, lessThanOrEqualTo(tester.getRect(player).top));
+        expect(player.hitTestable(), findsOneWidget);
+      } else {
+        final card = tester.getRect(
+          find.descendant(
+            of: find.byType(MiniPlayer),
+            matching: find.byType(FloatingChromeSurface),
+          ),
+        );
+        expect(bar.left, card.left);
+        expect(bar.right, card.right);
+        if (size == _landscapeTablet) {
+          // The rail's foot is not under the bar's backdrop.
+          final rail = tester.getRect(find.byType(ExpressiveNavigationRail));
+          expect(
+            find
+                .byType(ExpressiveNavigationRail)
+                .hitTestable(at: const Alignment(0, 0.95)),
+            findsOneWidget,
+          );
+          expect(bar.left, greaterThan(rail.right));
+        }
+      }
+      overlay.hide(animate: false);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
 
 /// A portrait tablet: the bar, not the rail, and Settings as a destination.

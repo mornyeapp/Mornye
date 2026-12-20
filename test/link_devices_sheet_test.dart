@@ -1,5 +1,6 @@
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
+import 'package:flutter/rendering.dart' show RenderAnimatedOpacity;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -18,6 +19,7 @@ import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/beta_badge.dart';
@@ -635,9 +637,12 @@ void main() {
           );
           await open(tester);
 
+          // Material holds the busy row's spinner in place of the check.
           Finder spinnerIn(String id) => find.descendant(
             of: find.byKey(ValueKey('link-connect-device-$id')),
-            matching: find.byType(AppProgressIndicator),
+            matching: find.byType(
+              style == 'mornye' ? AppProgressIndicator : AppLoadingIndicator,
+            ),
           );
           // Only the device playback moves to spins.
           expect(spinnerIn('cast-1'), findsOneWidget);
@@ -1085,6 +1090,49 @@ void main() {
           tester.widget<AppSlider>(find.byType(AppSlider)).centered,
           isTrue,
         );
+      });
+
+      testWidgets('the check leaving this phone eases out in Material', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          host(
+            theme: theme,
+            client: desktop(),
+            item: phoneItem,
+            phonePlaying: true,
+            together: _Together(),
+          ),
+        );
+        await open(tester);
+        final phoneCheck = find.descendant(
+          of: find.byKey(const ValueKey('link-device-phone')),
+          matching: find.byWidgetPredicate(
+            (widget) => widget is AppIcon && widget.icon == Icons.check,
+          ),
+        );
+        expect(phoneCheck, findsOneWidget);
+        await tester.tap(find.text('Play together'));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(row(tester, 'link-device-phone').selected, isFalse);
+        // Material fades the shared check out; Mornye drops it at once.
+        if (style == 'mornye') {
+          expect(phoneCheck, findsNothing);
+          return;
+        }
+        double opacity() => tester
+            .renderObject<RenderAnimatedOpacity>(
+              find.ancestor(
+                of: phoneCheck,
+                matching: find.byType(AnimatedOpacity),
+              ),
+            )
+            .opacity
+            .value;
+        expect(opacity(), allOf(greaterThan(0), lessThan(1)));
+        await tester.pump(const Duration(seconds: 1));
+        expect(opacity(), 0);
       });
 
       for (final (label, choice) in [

@@ -80,7 +80,7 @@ void main() {
           child: const MetadataSettingsPage(),
         ),
       );
-      // The tag switches have no heading on a phone; Comment comes first.
+      // A search for the tags lands on their first switch, Comment.
       final found = find.text(
         label == l10n.downloadMetadataTags
             ? l10n.editMetadataFieldComment
@@ -93,9 +93,7 @@ void main() {
     });
   }
 
-  testWidgets('a search for a tag opens Advanced on its switches', (
-    tester,
-  ) async {
+  testWidgets('a search for a tag shows the tag switches', (tester) async {
     await _pump(
       tester,
       SettingsSearchHighlightScope(
@@ -108,24 +106,18 @@ void main() {
     expect(find.text(l10n.editMetadataFieldUpc), findsWidgets);
   });
 
-  testWidgets('the tag card follows the switches behind Advanced', (
-    tester,
-  ) async {
+  testWidgets('the tag card follows the tag switches', (tester) async {
     final container = await _pump(tester, const MetadataSettingsPage());
-    MetadataTagPreview card() =>
-        tester.widget<MetadataTagPreview>(find.byType(MetadataTagPreview));
+    MetadataTagPreview card() => tester.widget<MetadataTagPreview>(
+      find.byType(MetadataTagPreview, skipOffstage: false),
+    );
     expect(card().embed, isTrue);
     expect(card().tags.every((tag) => tag.on || tag.key == 'replaygain'), true);
     expect(card().coverLabel, l10n.trackConvertOriginal);
-    expect(find.text(l10n.settingsAdvancedCount(7)), findsOneWidget);
     final comment = find.widgetWithText(
       SettingsSwitchItem,
       l10n.editMetadataFieldComment,
     );
-    expect(comment, findsNothing);
-
-    await tester.tap(find.text(l10n.settingsAdvanced));
-    await tester.pumpAndSettle();
     await _scrollTo(tester, comment);
     await tester.tap(comment);
     await tester.pumpAndSettle();
@@ -157,7 +149,7 @@ void main() {
       l10n.optionsReplayGain,
       l10n.optionsArtistTagMode,
       l10n.metadataSeparators,
-      l10n.settingsAdvanced,
+      l10n.downloadMetadataTags,
       ...tagTitles,
     ]) {
       expect(_outsidePreviews(find.text(title)), isEmpty, reason: title);
@@ -188,23 +180,52 @@ void main() {
     expect(preview.values, [preview.first]);
   });
 
-  for (final mornye in [false, true]) {
-    testWidgets('a ${mornye ? 'Mornye phone' : 'tablet'} keeps the Metadata '
-        'page without previews', (tester) async {
-      await _pump(
-        tester,
-        const MetadataSettingsPage(),
-        mornye: mornye,
-        size: mornye ? _phone : const Size(1200, 1600),
-      );
-      expect(find.byType(SettingsPreviewRow), findsNothing);
-      expect(find.text(l10n.settingsAdvanced), findsNothing);
-      for (final title in [l10n.downloadMetadataTags, ...tagTitles]) {
-        await _scrollTo(tester, find.text(title));
-        expect(find.text(title), findsOneWidget, reason: title);
+  // Every option is a row on the page itself; nothing waits to be opened.
+  for (final size in [_phone, const Size(1200, 1600)]) {
+    testWidgets('every option shows by scrolling alone (${size.width})', (
+      tester,
+    ) async {
+      await _pump(tester, const MetadataSettingsPage(), size: size);
+      if (size != _phone) {
+        // A tablet takes the phone's page, drawings included.
+        expect(find.byType(MetadataTagPreview), findsOneWidget);
+      }
+      for (final title in [
+        l10n.optionsEmbedMetadata,
+        l10n.optionsEmbeddedCoverSize,
+        l10n.optionsReplayGain,
+        l10n.optionsArtistTagMode,
+        l10n.metadataSeparators,
+        l10n.downloadMetadataTags,
+        ...tagTitles,
+        l10n.metadataProvidersTitle,
+        l10n.downloadDeduplication,
+        l10n.downloadQualityVariants,
+      ]) {
+        // The tag card shows some of these titles too; find the row's.
+        final row = find.byElementPredicate(
+          (element) =>
+              element.widget is Text &&
+              (element.widget as Text).data == title &&
+              element.findAncestorWidgetOfExactType<SettingsPreviewRow>() ==
+                  null,
+        );
+        await _scrollTo(tester, row.first);
+        expect(row, findsWidgets, reason: title);
       }
     });
   }
+
+  testWidgets('a Mornye phone keeps the Metadata page without previews', (
+    tester,
+  ) async {
+    await _pump(tester, const MetadataSettingsPage(), mornye: true);
+    expect(find.byType(SettingsPreviewRow), findsNothing);
+    for (final title in [l10n.downloadMetadataTags, ...tagTitles]) {
+      await _scrollTo(tester, find.text(title));
+      expect(find.text(title), findsOneWidget, reason: title);
+    }
+  });
 
   testWidgets(
     'the phone page meets tap target, label and contrast guidelines',
@@ -215,8 +236,6 @@ void main() {
         const MetadataSettingsPage(),
         size: const Size(412, 2400),
       );
-      await tester.tap(find.text(l10n.settingsAdvanced));
-      await tester.pumpAndSettle();
       await expectLater(tester, meetsGuideline(androidTapTargetGuideline));
       await expectLater(tester, meetsGuideline(labeledTapTargetGuideline));
       await expectLater(tester, meetsGuideline(textContrastGuideline));

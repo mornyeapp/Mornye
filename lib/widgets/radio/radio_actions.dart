@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/radio_provider.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -56,7 +57,7 @@ Future<void> exportRadioStations(BuildContext context, WidgetRef ref) async {
   final files = ref.read(radioStationFilesProvider);
   final box = context.findRenderObject();
   final origin = box is RenderBox && box.hasSize
-      ? box.localToGlobal(Offset.zero) & box.size
+      ? AdaptiveUiScale.windowRectOf(context, box)
       : null;
   try {
     final text = await ref.read(radioProvider.notifier).exportFavoritesM3u();
