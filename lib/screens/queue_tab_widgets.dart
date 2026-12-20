@@ -1,6 +1,6 @@
 part of 'queue_tab.dart';
 
-class _QueueItemSliverRow extends ConsumerWidget {
+class _QueueItemSliverRow extends ConsumerStatefulWidget {
   final String itemId;
   final ColorScheme colorScheme;
   final Widget Function(BuildContext, DownloadItem, ColorScheme) itemBuilder;
@@ -13,15 +13,34 @@ class _QueueItemSliverRow extends ConsumerWidget {
   });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final item = ref.watch(
+  ConsumerState<_QueueItemSliverRow> createState() =>
+      _QueueItemSliverRowState();
+}
+
+class _QueueItemSliverRowState extends ConsumerState<_QueueItemSliverRow> {
+  /// What the row last showed, which a Material row removed from the queue
+  /// keeps while it closes up.
+  DownloadItem? _shown;
+
+  @override
+  Widget build(BuildContext context) {
+    final itemId = widget.itemId;
+    final live = ref.watch(
       downloadQueueLookupProvider.select((lookup) => lookup.byItemId[itemId]),
     );
+    final item =
+        live ??
+        (materialRefreshedLayout(context) && _shown?.id == itemId
+            ? _shown
+            : null);
+    _shown = item;
     if (item == null) {
       return const SizedBox.shrink();
     }
 
-    return RepaintBoundary(child: itemBuilder(context, item, colorScheme));
+    return RepaintBoundary(
+      child: widget.itemBuilder(context, item, widget.colorScheme),
+    );
   }
 }
 

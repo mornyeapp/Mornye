@@ -128,6 +128,7 @@ import 'package:mornye/widgets/download_service_picker.dart';
 import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/motion/selection_shift.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
@@ -187,6 +188,9 @@ class QueueTab extends ConsumerStatefulWidget {
 
 class _QueueTabState extends ConsumerState<QueueTab> {
   static const int _libraryPageSize = 300;
+
+  /// Downloads just finished or removed, kept while their rows close up.
+  final _leavingDownloads = LeavingRows<String>();
   final LibraryFileAvailabilityCache _fileExistsCache =
       LibraryFileAvailabilityCache();
   late final CompletionBridgePlayableProbeCache _completionBridgePlayableProbe;
@@ -1017,6 +1021,13 @@ class _QueueTabState extends ConsumerState<QueueTab> {
       final colors = Theme.of(context).colorScheme;
       // Mornye on a computer keeps the queue's tools in the page toolbar.
       final desktopList = context.isMornye && isDesktopPlatform;
+      final slots = _leavingDownloads.slots(
+        ids,
+        animate:
+            materialRefreshedLayout(context) &&
+            !MediaQuery.disableAnimationsOf(context),
+      );
+      final live = ids.toSet();
       return CustomScrollView(
         slivers: [
           AppSliverHeader.page(
@@ -1031,17 +1042,32 @@ class _QueueTabState extends ConsumerState<QueueTab> {
           SliverPadding(
             padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
             sliver: SliverList.builder(
-              itemCount: ids.length,
-              itemBuilder: (context, index) => TrackCardSegment.at(
-                key: ValueKey(ids[index]),
-                index: index,
-                count: ids.length,
-                child: _QueueItemSliverRow(
-                  itemId: ids[index],
-                  colorScheme: colors,
-                  itemBuilder: _buildQueueItem,
-                ),
-              ),
+              itemCount: slots.length,
+              findChildIndexCallback: materialRefreshedLayout(context)
+                  ? (key) => LeavingRows.slotOf(slots, key)
+                  : null,
+              itemBuilder: (context, index) {
+                final id = slots[index];
+                final row = TrackCardSegment.at(
+                  key: ValueKey(id),
+                  index: index,
+                  count: slots.length,
+                  child: _QueueItemSliverRow(
+                    itemId: id,
+                    colorScheme: colors,
+                    itemBuilder: _buildQueueItem,
+                  ),
+                );
+                // A finished or removed download closes up where it stood.
+                return live.contains(id)
+                    ? LeavingRow.live(_leavingDownloads, id, row)
+                    : LeavingRow.gone(
+                        _leavingDownloads,
+                        id,
+                        onGone: () =>
+                            setState(() => _leavingDownloads.gone(id)),
+                      );
+              },
             ),
           ),
           if (ids.isEmpty && materialPhoneLayout(context))

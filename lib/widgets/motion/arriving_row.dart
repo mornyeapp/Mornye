@@ -3,6 +3,17 @@ import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
 
+/// The room a row opens or closes in a list, by Animation speed: long
+/// enough for an eye to follow the rows around it move, none under reduced
+/// motion.
+AppMotionSpec rowRoomMotion(BuildContext context) =>
+    MediaQuery.disableAnimationsOf(context)
+    ? const AppMotionSpec(Duration.zero, Curves.linear)
+    : AppMotionSpec(
+        MotionPace.duration(const Duration(milliseconds: 350)),
+        Curves.fastOutSlowIn,
+      );
+
 /// A row that just joined an open list, as a song put in the queue: it
 /// opens its room from nothing while it fades in, so the rows after it
 /// slide down to make way instead of jumping.
@@ -34,7 +45,7 @@ class _ArrivingRowState extends State<ArrivingRow>
     super.didChangeDependencies();
     if (_controller != null || !widget.arrived) return;
     if (!materialRefreshedLayout(context)) return;
-    final room = AppMotion.surface(context);
+    final room = rowRoomMotion(context);
     final fade = AppMotion.effects(context, _still);
     if (room.duration == Duration.zero) return;
     final length = room.duration > fade.duration

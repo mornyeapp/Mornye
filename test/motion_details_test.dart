@@ -11,10 +11,13 @@ import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/motion/arriving_row.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
+import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/motion/queue_added_nudge.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/motion/turn_on_change.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 enum _Look { phone, reducedMotion, mornye, tablet, tv }
 
@@ -277,6 +280,40 @@ void main() {
     }
   });
 
+  group('LeavingRows', () {
+    Widget list(bool removed) => _LeavingList(removed: removed);
+    double room(WidgetTester tester) =>
+        tester.getTopLeft(find.byKey(const ValueKey('row c'))).dy -
+        tester.getBottomLeft(find.byKey(const ValueKey('row a'))).dy;
+
+    testWidgets('a phone closes a removed row where it stood, so the row '
+        'after it slides up, then drops it', (tester) async {
+      final flag = await _pump(tester, list, from: false);
+      expect(room(tester), 64);
+      flag.value = true;
+      await tester.pump();
+      // The gone row still stands, fading, and takes no touch.
+      expect(find.byKey(const ValueKey('row b')), findsOneWidget);
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(room(tester), inExclusiveRange(1, 63));
+      await _settle(tester);
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(find.byKey(const ValueKey('row b')), findsNothing);
+      expect(room(tester), 0);
+    });
+
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
+      testWidgets('${look.name} drops the row at once', (tester) async {
+        final flag = await _pump(tester, list, look: look);
+        flag.value = true;
+        await tester.pump();
+        expect(find.byKey(const ValueKey('row b')), findsNothing);
+        expect(room(tester), 0);
+        expect(tester.binding.transientCallbackCount, 0);
+      });
+    }
+  });
+
   group('QueueAddedNudge', () {
     Widget cover(bool on) => const QueueAddedNudge(
       child: SizedBox(key: ValueKey('cover'), width: 48, height: 48),
@@ -387,4 +424,47 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
     });
   });
+}
+
+/// Three rows, the middle one [removed] on a flip, as a song taken out of a
+/// playlist.
+class _LeavingList extends StatefulWidget {
+  const _LeavingList({required this.removed});
+
+  final bool removed;
+
+  @override
+  State<_LeavingList> createState() => _LeavingListState();
+}
+
+class _LeavingListState extends State<_LeavingList> {
+  final _rows = LeavingRows<String>();
+
+  @override
+  Widget build(BuildContext context) {
+    final keys = ['a', if (!widget.removed) 'b', 'c'];
+    final slots = _rows.slots(
+      keys,
+      animate:
+          materialRefreshedLayout(context) &&
+          !MediaQuery.disableAnimationsOf(context),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final key in slots)
+          keys.contains(key)
+              ? LeavingRow.live(
+                  _rows,
+                  key,
+                  SizedBox(key: ValueKey('row $key'), height: 64, width: 100),
+                )
+              : LeavingRow.gone(
+                  _rows,
+                  key,
+                  onGone: () => setState(() => _rows.gone(key)),
+                ),
+      ],
+    );
+  }
 }

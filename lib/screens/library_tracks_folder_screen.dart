@@ -64,6 +64,7 @@ import 'package:mornye/controllers/library_tracks_folder_data.dart';
 import 'package:mornye/controllers/local_track_batch_actions.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/widgets/collection_reorder_sliver.dart';
+import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/collection_track_sort_button.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/error_card.dart';
@@ -109,6 +110,9 @@ class _LibraryTracksFolderScreenState
         CollapsingHeaderScrollMixin<LibraryTracksFolderScreen> {
   UserPlaylistCollection? playlist;
   final _folderData = LibraryTracksFolderData();
+
+  /// Songs just removed, kept on screen while their rows close up.
+  final _leavingRows = LeavingRows<String>();
 
   List<CollectionTrackEntry>? _orderDraft;
   List<String> _orderBefore = const [];
@@ -486,6 +490,19 @@ class _LibraryTracksFolderScreenState
     final rowHistory = !isDesktopPlatform && !_editingOrder
         ? _folderData.historyForRows
         : null;
+    final rowKeys = [for (final entry in entries) entry.key];
+    final rowSlots = _leavingRows.slots(
+      rowKeys,
+      animate:
+          rowHistory != null &&
+          materialRefreshedLayout(context) &&
+          !MediaQuery.disableAnimationsOf(context),
+      identity: (widget.mode, widget.playlistId, sort),
+    );
+    // Only while a row closes up do slots and songs differ.
+    final rowIndex = identical(rowSlots, rowKeys)
+        ? null
+        : {for (var i = 0; i < entries.length; i++) entries[i].key: i};
     final needsSongFiles =
         TrackArtworkFolder.instance.enabled ||
         (isDesktopPlatform && _folderData.needsDesktopCoverLookup);
@@ -622,35 +639,57 @@ class _LibraryTracksFolderScreenState
               horizontal: wideListInset(context),
             ).copyWith(top: collectionRunTopGap(context)),
             sliver: SliverList(
-              delegate: SliverChildBuilderDelegate((context, index) {
-                final entry = entries[index];
-                final isSelected = selectedIds.contains(entry.key);
-                return TrackCardSegment.at(
-                  key: ValueKey(entry.key),
-                  index: index,
-                  count: entries.length,
-                  child: slideSelectRow(
-                    entry.key,
-                    StaggeredListItem(
-                      index: index,
-                      child: _CollectionTrackTile(
-                        entry: entry,
-                        artworkSource: artworkSources?[index],
-                        mode: widget.mode,
-                        folderTracks: folderTracks,
-                        trackIndex: index,
-                        history: rowHistory(index),
-                        isSelectionMode: isSelectionMode,
-                        isSelected: isSelected,
-                        onTap: isSelectionMode
-                            ? () => toggleSelection(entry.key)
-                            : null,
-                        onLongPress: () => holdToSelect(entry.key),
+              delegate: SliverChildBuilderDelegate(
+                (context, slot) {
+                  final key = rowSlots[slot];
+                  // A song just removed closes up where it stood.
+                  final index = rowIndex == null ? slot : rowIndex[key];
+                  if (index == null) {
+                    return LeavingRow.gone(
+                      _leavingRows,
+                      key,
+                      onGone: () => setState(() => _leavingRows.gone(key)),
+                    );
+                  }
+                  final entry = entries[index];
+                  final isSelected = selectedIds.contains(entry.key);
+                  return LeavingRow.live(
+                    _leavingRows,
+                    key,
+                    TrackCardSegment.at(
+                      key: ValueKey(entry.key),
+                      index: slot,
+                      count: rowSlots.length,
+                      child: slideSelectRow(
+                        entry.key,
+                        StaggeredListItem(
+                          index: index,
+                          child: _CollectionTrackTile(
+                            entry: entry,
+                            artworkSource: artworkSources?[index],
+                            mode: widget.mode,
+                            folderTracks: folderTracks,
+                            trackIndex: index,
+                            history: rowHistory(index),
+                            isSelectionMode: isSelectionMode,
+                            isSelected: isSelected,
+                            onTap: isSelectionMode
+                                ? () => toggleSelection(entry.key)
+                                : null,
+                            onLongPress: () => holdToSelect(entry.key),
+                          ),
+                        ),
                       ),
                     ),
-                  ),
-                );
-              }, childCount: entries.length),
+                  );
+                },
+                childCount: rowSlots.length,
+                // By song, so the rows after one that closes keep their
+                // state instead of being built again a place up.
+                findChildIndexCallback: materialRefreshedLayout(context)
+                    ? (key) => LeavingRows.slotOf(rowSlots, key)
+                    : null,
+              ),
             ),
           ),
         if (playlist case final playlist?
