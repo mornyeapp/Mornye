@@ -58,6 +58,24 @@ class SharedAxisPageSwitch extends StatefulWidget {
 
 final _switches = Expando<_SharedAxisPageSwitchState>();
 
+/// [simulation] as it is one frame (at 60 Hz) after it starts.
+class _Along extends Simulation {
+  _Along(this.simulation) : super(tolerance: simulation.tolerance);
+
+  static const _oneFrame = 1 / 60;
+
+  final Simulation simulation;
+
+  @override
+  double x(double time) => simulation.x(time + _oneFrame);
+
+  @override
+  double dx(double time) => simulation.dx(time + _oneFrame);
+
+  @override
+  bool isDone(double time) => simulation.isDone(time + _oneFrame);
+}
+
 class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
     with TickerProviderStateMixin {
   static final _fadeSpring = M3EMotion.effectsDefault.toDescription();
@@ -167,14 +185,18 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
     final from = _shownPage();
     final toward = (page > from ? 1 : -1) * _forward;
     widget.controller.jumpToPage(page);
+    // Both start a frame along, so the frame of the jump already shows the
+    // picked page.
     fade
         .animateWith(
-          SpringSimulation(
-            MotionPace.spring(_fadeSpring),
-            0,
-            1,
-            0,
-            tolerance: _fadeTolerance,
+          _Along(
+            SpringSimulation(
+              MotionPace.spring(_fadeSpring),
+              0,
+              1,
+              0,
+              tolerance: _fadeTolerance,
+            ),
           ),
         )
         .then((_) {
@@ -183,12 +205,14 @@ class _SharedAxisPageSwitchState extends State<SharedAxisPageSwitch>
     // The slide outlasts the fade; once still it rests exactly in place.
     slide
         .animateWith(
-          SpringSimulation(
-            MotionPace.spring(_slideSpring),
-            -toward * SharedAxisPageSwitch.distance,
-            0,
-            0,
-            tolerance: _slideTolerance,
+          _Along(
+            SpringSimulation(
+              MotionPace.spring(_slideSpring),
+              -toward * SharedAxisPageSwitch.distance,
+              0,
+              0,
+              tolerance: _slideTolerance,
+            ),
           ),
         )
         .then((_) {

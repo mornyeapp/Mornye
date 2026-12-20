@@ -1250,6 +1250,7 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
           parts: playerMorphParts(this),
           shift: shift,
           handedOver: _handOver(open),
+          closing: true,
         );
         // Solid to the end: the page's own parts shrink into the mini
         // player's places, where its copy takes over.
@@ -1294,6 +1295,8 @@ class NowPlayingRoute extends PageRoute<void> with SteadyStartRoute<void> {
           from: _morphOrigin(_openFrom!, _openTitle, 0),
           parts: playerMorphParts(this),
           handedOver: _handOver(open),
+          // A finger pulling the open player down shrinks it.
+          closing: _morphDrag,
         );
         // A phone's page is there from the first frame, under a copy of the
         // mini player that rides its top edge and hands over to its parts.

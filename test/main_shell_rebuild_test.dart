@@ -530,6 +530,22 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
+    testWidgets('no frame of a Material destination change is blank '
+        '($platform)', (tester) async {
+      await pumpShell(tester, desktop: desktop, mornye: false);
+      ShellNavigationService.requestTab(ShellTab.library);
+      await tester.pump();
+      var arrived = false;
+      for (var frame = 0; frame < 40 && !arrived; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        // The page leaving or the page arriving is always on screen.
+        expect(tabOpacity(tester), greaterThan(0.02), reason: 'frame $frame');
+        arrived = tabPage(tester) == 1.0 && tabOpacity(tester) == 1;
+      }
+      expect(arrived, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+
     testWidgets('a destination change during the fade in fades out from '
         'where it is ($platform)', (tester) async {
       await pumpShell(tester, desktop: desktop, mornye: false);

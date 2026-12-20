@@ -97,7 +97,11 @@ class PlayerMorphFrame {
     required Set<RenderPlayerMorphPart> parts,
     this.shift = 0,
     this.handedOver = true,
+    this.closing = false,
   }) : _parts = parts;
+
+  /// Whether the player is shrinking back into the mini player.
+  final bool closing;
 
   /// How far open, from the mini player (0) to the open page (1).
   final double open;
@@ -544,9 +548,20 @@ class RenderPlayerMorphPart extends RenderProxyBox {
     final drop = frame._bandDrop;
     final top = place.top + drop;
     final inside = (frame.window.bottom - top) / place.height;
+    if (!frame.closing) {
+      return _Look(
+        Matrix4.translationValues(0, drop, 0),
+        opacity: inside.clamp(0.0, 1.0),
+      );
+    }
+    // Shrinking, a row is gone before the edge reaches its foot, so no
+    // control is seen cut; over its height, or the room it had under it.
+    final room = (_page?.size.height ?? frame.window.bottom) - place.bottom;
+    final span = math.max(1.0, math.min(place.height, room));
+    final clear = frame.window.bottom - (top + place.height);
     return _Look(
       Matrix4.translationValues(0, drop, 0),
-      opacity: inside.clamp(0.0, 1.0),
+      opacity: (clear / span).clamp(0.0, 1.0),
     );
   }
 
