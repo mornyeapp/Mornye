@@ -889,6 +889,13 @@ void main() {
         find.byKey(const ValueKey('library-filter-desktop')),
         findsNothing,
       );
+      // Apply stays at the foot, as on a phone, while the choices scroll.
+      final apply = find.text(l10n.libraryFilterApply);
+      expect(apply, findsOneWidget);
+      expect(
+        find.ancestor(of: apply, matching: find.byType(SingleChildScrollView)),
+        findsNothing,
+      );
     });
 
     testWidgets('a click marks a row, a double click or Enter plays', (
