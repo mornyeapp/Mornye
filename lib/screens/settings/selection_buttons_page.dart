@@ -13,6 +13,7 @@ import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
+import 'package:mornye/widgets/reorder_lift.dart' show reorderPickUpTick;
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/selection_quick_actions.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -108,11 +109,20 @@ class SelectionButtonsPage extends ConsumerStatefulWidget {
 }
 
 class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
-    with SingleTickerProviderStateMixin {
-  /// Where the list's items and the dragged row last painted, by index;
-  /// the dragged row is -1.
-  final _painted = <int, RenderBox>{};
+    with TickerProviderStateMixin {
   late final Ticker _follow = createTicker((_) => _readDrag());
+
+  // The list's own reorder motion, for the rows a drop sends across the
+  // heading.
+  late final AnimationController _ease = AnimationController(vsync: this)
+    ..addStatusListener((status) {
+      if (status.isCompleted) _places.was.clear();
+    });
+  late final _easeCurve = CurvedAnimation(
+    parent: _ease,
+    curve: Curves.easeInOut,
+  );
+  late final _places = _Places(_easeCurve);
 
   /// The list's items while a drag runs: rows with the heading as null.
   List<SelectionActionId?> _items = const [];
@@ -125,6 +135,8 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
   @override
   void dispose() {
     _follow.dispose();
+    _easeCurve.dispose();
+    _ease.dispose();
     super.dispose();
   }
 
@@ -158,8 +170,9 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
   }
 
   void _onReorderStart(int index) {
+    reorderPickUpTick(context)?.call(index);
     _dragIndex = index;
-    _painted.remove(-1);
+    _places.boxes.remove(-1);
     if (!_follow.isActive) _follow.start();
   }
 
@@ -178,7 +191,7 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
   /// the list paints them, and the bar that would make.
   void _readDrag() {
     final from = _dragIndex;
-    final proxy = _painted[-1];
+    final proxy = _places.boxes[-1];
     if (from == null || proxy == null || !proxy.attached || !proxy.hasSize) {
       return;
     }
@@ -186,7 +199,7 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
         box.localToGlobal(Offset(0, box.size.height / 2)).dy;
     final at = middle(proxy);
     final shown = [
-      for (final MapEntry(key: index, value: box) in _painted.entries)
+      for (final MapEntry(key: index, value: box) in _places.boxes.entries)
         if (index >= 0 && index != from && box.attached && box.hasSize)
           (index, box),
     ];
@@ -208,6 +221,24 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
     if (listEquals(rows, before)) {
       setState(() {});
       return;
+    }
+    // Where each item stands as the drop lands, so the rows the settle
+    // moves across the heading ease there from it.
+    if (!MediaQuery.disableAnimationsOf(context)) {
+      _places.was
+        ..clear()
+        ..addAll({
+          for (final MapEntry(key: index, value: box) in _places.boxes.entries)
+            if (index >= 0 &&
+                index != from &&
+                index < _items.length &&
+                box.attached &&
+                box.hasSize)
+              _items[index]: box.localToGlobal(Offset.zero).dy,
+        });
+      _ease
+        ..duration = MotionPace.duration(const Duration(milliseconds: 250))
+        ..forward(from: 0);
     }
     // Rows the list does not show keep their places in the saved order.
     var next = 0;
@@ -255,10 +286,11 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
     final side = wideListInset(context);
     final base = priorityDragProxy(context);
     final list = SliverReorderableList(
-      proxyDecorator: (child, index, animation) => _Painted(
-        index: -1,
-        painted: _painted,
-        child: base(child, index, animation),
+      // Measured inside the shared lift, where the row is drawn.
+      proxyDecorator: (child, index, animation) => base(
+        _Painted(index: -1, item: null, places: _places, child: child),
+        index,
+        animation,
       ),
       itemCount: _items.length,
       onReorderStart: _onReorderStart,
@@ -270,7 +302,8 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
           return _Painted(
             key: const ValueKey('selection-buttons-more'),
             index: index,
-            painted: _painted,
+            item: null,
+            places: _places,
             // Lined up with the heading over the bar's rows.
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
@@ -285,7 +318,8 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
         return _Painted(
           key: ValueKey(id),
           index: index,
-          painted: _painted,
+          item: id,
+          places: _places,
           child: _ActionRow(
             id: id,
             index: index,
@@ -566,50 +600,102 @@ class SelectionBarDrawing extends StatelessWidget {
   }
 }
 
-/// Tells [painted] where its child paints, under [index].
+/// Where the list's items paint, and how the rows a drop moved ease to
+/// their new places.
+class _Places {
+  _Places(this.settle);
+
+  final Animation<double> settle;
+
+  /// The items as they last painted, by index; the dragged row is -1.
+  final boxes = <int, RenderBox>{};
+
+  /// Each item's top as a drop landed, by item, the heading as null.
+  final was = <SelectionActionId?, double>{};
+}
+
+/// Tells [places] where its child paints, under [index], and moves it from
+/// where [item] stood when a drop landed.
 class _Painted extends SingleChildRenderObjectWidget {
   const _Painted({
     super.key,
     required this.index,
-    required this.painted,
+    required this.item,
+    required this.places,
     required super.child,
   });
 
   final int index;
-  final Map<int, RenderBox> painted;
+  final SelectionActionId? item;
+  final _Places places;
 
   @override
   RenderObject createRenderObject(BuildContext context) =>
-      _RenderPainted(index, painted);
+      _RenderPainted(index, item, places);
 
   @override
   void updateRenderObject(BuildContext context, _RenderPainted renderObject) {
-    renderObject.index = index;
+    renderObject
+      ..index = index
+      ..item = item;
   }
 }
 
 class _RenderPainted extends RenderProxyBox {
-  _RenderPainted(this._index, this._painted);
+  _RenderPainted(this._index, this.item, this._places);
 
   int _index;
-  final Map<int, RenderBox> _painted;
+  SelectionActionId? item;
+  final _Places _places;
+
+  /// How far above its place the item stood when the drop landed.
+  double _drift = 0;
+
+  Offset get _shift => Offset(0, _drift * (1 - _places.settle.value));
 
   set index(int value) {
     if (value == _index) return;
-    if (_painted[_index] == this) _painted.remove(_index);
+    if (_places.boxes[_index] == this) _places.boxes.remove(_index);
     _index = value;
-    if (attached) _painted[_index] = this;
+    if (attached) _places.boxes[_index] = this;
   }
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    _painted[_index] = this;
+    _places.boxes[_index] = this;
+    _places.settle.addListener(markNeedsPaint);
   }
 
   @override
   void detach() {
-    if (_painted[_index] == this) _painted.remove(_index);
+    _places.settle.removeListener(markNeedsPaint);
+    if (_places.boxes[_index] == this) _places.boxes.remove(_index);
     super.detach();
   }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (_index >= 0 && _places.was.containsKey(item)) {
+      final drift = _places.was.remove(item)! - localToGlobal(Offset.zero).dy;
+      _drift = drift.abs() < 0.5 ? 0 : drift;
+    }
+    if (_places.settle.isCompleted) _drift = 0;
+    super.paint(context, offset + _shift);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    super.applyPaintTransform(child, transform);
+    transform.translateByDouble(0, _shift.dy, 0, 1);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintOffset(
+        offset: _shift,
+        position: position,
+        hitTest: (result, position) =>
+            super.hitTestChildren(result, position: position),
+      );
 }
