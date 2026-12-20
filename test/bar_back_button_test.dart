@@ -12,6 +12,7 @@ import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/bar_back_button.dart';
+import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
 
 const _band = 32.0;
@@ -131,6 +132,31 @@ void main() {
         await tester.pumpWidget(const SizedBox());
       }
       expect(backs.last, backs.first);
+    });
+  }
+
+  for (final desktop in [true, false]) {
+    testWidgets('a ${desktop ? 'computer' : 'tablet'}\'s back button '
+        '${desktop ? 'names' : 'leaves out'} the Back shortcut', (
+      tester,
+    ) async {
+      debugDesktopPlatformOverride = desktop;
+      _window(tester, const Size(1280, 800), band: 0);
+      final shortcut = desktopShortcutLabel(
+        desktopCommandShortcut(DesktopCommand.back)!,
+      );
+      for (final header in <Widget>[
+        const AppSliverHeader.page(title: 'Playback'),
+        _album(),
+      ]) {
+        await _pump(tester, header);
+        final tooltip = tester.widget<AppIconButton>(_back()).tooltip;
+        expect(tooltip, desktop ? 'Back ($shortcut)' : 'Back');
+        await tester.pumpWidget(const SizedBox());
+      }
+      // A page that does more than leave keeps the plain name.
+      await _pump(tester, AppSliverHeader.page(title: 'Edit', onBack: () {}));
+      expect(tester.widget<AppIconButton>(_back()).tooltip, 'Back');
     });
   }
 

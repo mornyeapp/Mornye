@@ -10,7 +10,8 @@ import 'tooltip_finder.dart';
 /// and Cupertino libraries, so it misses the `material_ui` and `cupertino_ui`
 /// ones the app builds.
 Future<void> pageBack(WidgetTester tester) async {
-  var backButton = findByTooltip('Back');
+  // A computer's tooltip also names the Back shortcut.
+  var backButton = findByTooltip(RegExp(r'^Back( \(.+\))?$'));
   if (backButton.evaluate().isEmpty) {
     backButton = find.byType(CupertinoNavigationBarBackButton);
   }

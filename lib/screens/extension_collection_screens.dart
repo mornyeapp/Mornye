@@ -535,7 +535,10 @@ class _ArtistLoadingScaffold extends StatelessWidget {
             ),
             leadingWidth: BarBackButton.slotWidth(context),
             leading: refreshed
-                ? BarBackButton(onPressed: () => Navigator.pop(context))
+                ? BarBackButton(
+                    onPressed: () => Navigator.pop(context),
+                    leavesPage: true,
+                  )
                 : Padding(
                     padding: EdgeInsetsDirectional.only(start: edgeInset),
                     // Centered so the tight leading slot cannot stretch it.

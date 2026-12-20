@@ -176,9 +176,8 @@ void main() {
       );
       expect(title.style?.color, cover.onSurface);
 
-      final back = findByTooltip(
-        const DefaultMaterialLocalizations().backButtonTooltip,
-      );
+      // The tooltip also names the Back shortcut.
+      final back = findByTooltip(RegExp(r'^Back \(.+\)$'));
       expect(_schemeAt(tester, back), theme.colorScheme);
       final row = find.text('Alpha');
       expect(_schemeAt(tester, row), theme.colorScheme);
