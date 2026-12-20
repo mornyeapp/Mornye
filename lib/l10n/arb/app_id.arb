@@ -9067,7 +9067,7 @@
   "linkDeviceMoveSourceRefused": "{name} tidak mengizinkan musiknya dipindahkan. Izin ini bisa diaktifkan di Mornye Link pada {name}.",
   "linkDeviceMoveLocked": "Antrean {name} dikunci, jadi tidak ada yang dipindahkan.",
   "linkDeviceMoveAway": "{name} sedang tidak terhubung.",
-  "linkDeviceMovesHere": "Pindahkan yang diputar {name} ke sini",
+  "linkDeviceTakesOver": "Mengambil alih dari {name}",
   "linkDeviceMoveBusy": "Pemutaran masih dipindahkan ke perangkat lain. Tunggu sebentar, lalu coba lagi.",
   "linkDeviceMoveNothing": "Tidak ada yang diputar untuk dipindahkan.",
   "linkDeviceMoveSkipped": "{count, plural, other{Diputar di {name}. {count} lagu tidak ada di sana dan dilewati.}}",

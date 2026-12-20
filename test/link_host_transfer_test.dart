@@ -497,9 +497,13 @@ void main() {
     await finish(tester);
   });
 
-  testWidgets('a target that started while away is asked again when back '
-      'and paused, since the move said nothing moved', (tester) async {
-    await boot(tester);
+  /// A move to the tablet that it starts while away, given up on; the
+  /// tablet back [after] that, with [pixelPlays] said first.
+  Future<({LinkBridgedPhone pixel, LinkBridgedPhone tablet})> startedAway(
+    WidgetTester tester, {
+    required Duration after,
+    bool pixelPlays = true,
+  }) async {
     final (:pixel, :tablet) = await connect(tester);
     final hold = tablet.player.holdPlayQueue = Completer<void>();
     final refused = moveRefusalAfter('p2');
@@ -514,6 +518,8 @@ void main() {
     expect(await refused, LinkDeviceErrors.noAnswer);
     expect(tablet.player.snapshot.playing, isTrue);
 
+    if (!pixelPlays) await pixel.player.pause();
+    await tester.pump(after);
     backend.connect(const [
       _pixel,
       LinkClientInfo(
@@ -526,8 +532,105 @@ void main() {
     await flush(tester);
     tablet.client.setConnection(LinkConnectionState.connected);
     await flush(tester);
+    // The start is never sent again.
+    expect(commandsTo('p2').where((sent) => sent == LinkActions.playQueue), [
+      LinkActions.playQueue,
+    ]);
+    return (pixel: pixel, tablet: tablet);
+  }
+
+  testWidgets('a target that started the moved song while away is paused '
+      'when back within minutes while the source still plays', (tester) async {
+    await boot(tester);
+    final (:pixel, :tablet) = await startedAway(
+      tester,
+      after: const Duration(minutes: 2),
+    );
     expect(tablet.player.snapshot.playing, isFalse);
     expect(pixel.player.snapshot.playing, isTrue);
+    await finish(tester);
+  });
+
+  for (final (left, after, pixelPlays) in [
+    ('when it plays alone', const Duration(minutes: 2), false),
+    ('after the owed pause ran out', const Duration(minutes: 11), true),
+  ]) {
+    testWidgets('a target that started the moved song while away is not '
+        'paused $left', (tester) async {
+      await boot(tester);
+      final (:pixel, :tablet) = await startedAway(
+        tester,
+        after: after,
+        pixelPlays: pixelPlays,
+      );
+      expect(commandsTo('p2'), [LinkActions.playQueue]);
+      expect(tablet.player.snapshot.playing, isTrue);
+      expect(pixel.player.snapshot.playing, pixelPlays);
+      await finish(tester);
+    });
+  }
+
+  testWidgets('a target back an hour after a start given up on keeps its '
+      'own queue and is not paused', (tester) async {
+    await boot(tester);
+    backend.connect(const [_pixel, _tablet]);
+    await flush(tester);
+    final pixel = LinkBridgedPhone(
+      backend,
+      'p1',
+      hostFeatures: const [LinkHostFeatures.connectDevices],
+      tracks: [LinkLocalTrack(_first)],
+    );
+    phones.add(pixel);
+    pixel.player.update(
+      LinkPhoneSnapshot(queue: [linkMediaItem(_first)], index: 0),
+    );
+    await pixel.player.play();
+    // The tablet takes commands, but nothing reaches it.
+    rawAnnounce('p2');
+    await flush(tester);
+    final moving = moveRefusalAfter('p2');
+    await flush(tester);
+    await tester.pump(LinkDesktopHost.commandTimeout);
+    await flush(tester);
+    expect(await moving, LinkDeviceErrors.noAnswer);
+    backend.connect(const [_pixel]);
+    await flush(tester);
+
+    // An hour later the tablet is back, playing a song of its own.
+    await tester.pump(const Duration(hours: 1));
+    final mine = _song('mine', 'Mine');
+    final tablet = LinkBridgedPhone(
+      backend,
+      'p2',
+      hostFeatures: const [LinkHostFeatures.connectDevices],
+      tracks: [LinkLocalTrack(_song('first-2', 'First')), LinkLocalTrack(mine)],
+    );
+    phones.add(tablet);
+    tablet.client.setConnection(LinkConnectionState.disconnected);
+    await flush(tester);
+    tablet.player.update(
+      LinkPhoneSnapshot(queue: [linkMediaItem(mine)], index: 0),
+    );
+    await tablet.player.play();
+    backend.connect(const [
+      _pixel,
+      LinkClientInfo(
+        deviceId: 'p2',
+        name: 'Tablet',
+        platform: 'android',
+        connectedMs: 9,
+      ),
+    ]);
+    await flush(tester);
+    tablet.player.calls.clear();
+    tablet.client.setConnection(LinkConnectionState.connected);
+    await flush(tester);
+    expect(commandsTo('p2'), [LinkActions.playQueue]);
+    expect(tablet.player.calls, isNot(contains('playQueue')));
+    expect(tablet.player.calls, isNot(contains('pause')));
+    expect(tablet.player.snapshot.queue.single.title, 'Mine');
+    expect(tablet.player.snapshot.playing, isTrue);
     await finish(tester);
   });
 

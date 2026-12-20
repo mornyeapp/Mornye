@@ -154,9 +154,8 @@ class LinkPhoneSession {
     _restartHeartbeat();
   }
 
-  /// Tells the host, before any state, what this phone takes from it beyond
-  /// the first Link release, and a host that lists its devices what this
-  /// phone lets it do. Older hosts ignore the message.
+  /// Tells the host, before any state, what this phone takes from it and,
+  /// to a host that lists its devices, what it lets that host do.
   void _announce() {
     final server = client.server;
     bool lets(LinkPermission permission) => permission == LinkPermission.relay
@@ -568,12 +567,14 @@ class LinkPhoneSession {
       case LinkActions.remove:
         result = await _remove(args);
       case LinkQueueControl.enqueue:
+        if (_lockedAgainst(args)) {
+          return const LinkCommandResult.refused(LinkQueueControl.locked);
+        }
         result = await _enqueue(args, cancelled, begin);
       case LinkQueueControl.clearUpcoming:
         result = await _clearUpcoming();
       case LinkActions.playQueue:
-        if (args[LinkQueueControl.relayed] == true &&
-            (queueLocked?.call() ?? false)) {
+        if (_lockedAgainst(args)) {
           return const LinkCommandResult.refused(LinkQueueControl.locked);
         }
         var begun = begin == null;
@@ -713,6 +714,10 @@ class LinkPhoneSession {
     if (upcoming.isNotEmpty) await player.remove(upcoming);
     return const LinkCommandResult(ok: true);
   }
+
+  /// Whether [args] came from another device while this queue is locked.
+  bool _lockedAgainst(Map<String, dynamic> args) =>
+      args[LinkQueueControl.relayed] == true && (queueLocked?.call() ?? false);
 
   /// `queue_add {"queue","next","start","partOf"}`: adds the songs the phone
   /// has or streams from the host, as its own Play next and Add to queue do,

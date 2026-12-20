@@ -29,6 +29,8 @@ import 'package:mornye/services/link/desktop/link_phone_sources.dart';
 import 'package:mornye/services/link/desktop/link_player.dart';
 import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
 import 'package:mornye/services/link/desktop/link_web_covers.dart';
+import 'package:mornye/services/link/features/link_handoff.dart'
+    show linkSameTrack;
 import 'package:mornye/services/link/features/link_library_lookup.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_host_router.dart';
@@ -1310,15 +1312,11 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   final _pendingCommands = <String, _PendingCommand>{};
 
   /// Commands given up on that may still be answered, by id, with what a
-  /// late answer does and, for a start, the message asked again.
+  /// late answer does.
   final _gaveUp =
       <
         String,
-        ({
-          String deviceId,
-          void Function(LinkCommandResult result) late,
-          Map<String, dynamic>? again,
-        })
+        ({String deviceId, void Function(LinkCommandResult result) late})
       >{};
   static const _gaveUpKept = 64;
 
@@ -1359,12 +1357,6 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
           unawaited(_send(pending.message, deviceId: deviceId));
         }
       }
-      // A start answered while away is asked again: its late answer stops it.
-      for (final given in _gaveUp.values) {
-        if (given.deviceId == deviceId && given.again != null) {
-          unawaited(_send(given.again!, deviceId: deviceId));
-        }
-      }
       _resumeTail(deviceId);
     }
     _devicesChanged();
@@ -1383,11 +1375,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     final pending = _pendingCommands[id];
     if (pending == null) return;
     if (pending.late case final late?) {
-      _gaveUp[id] = (
-        deviceId: pending.deviceId,
-        late: late,
-        again: pending.again ? pending.message : null,
-      );
+      _gaveUp[id] = (deviceId: pending.deviceId, late: late);
       while (_gaveUp.length > _gaveUpKept) {
         _gaveUp.remove(_gaveUp.keys.first);
       }
@@ -1411,15 +1399,13 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// Runs [command] on the phone [deviceId] and tells how it went. A phone
   /// that answers gets it with an id, [id] to send one again, which it runs
   /// once; it goes again when the phone reconnects within [commandTimeout].
-  /// [late] gets an answer that comes after that, also one asked [again] on
-  /// the phone's next connection. An older phone tells nothing, so
-  /// delivery stands for success.
+  /// [late] gets an answer that comes after that. An older phone tells
+  /// nothing, so delivery stands for success.
   Future<LinkCommandResult> runOnPhone(
     String deviceId,
     LinkCommand command, {
     String? id,
     void Function(LinkCommandResult result)? late,
-    bool again = false,
   }) async {
     if (!state.clients.any((client) => client.deviceId == deviceId)) {
       return const LinkCommandResult.refused(LinkQueueControl.timeout);
@@ -1431,16 +1417,11 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     }
     final commandId = id ?? newLinkCommandId();
     _gaveUp.remove(commandId);
-    final pending = _pendingCommands[commandId] ??= _PendingCommand(
-      deviceId,
-      {
-        'type': LinkMessageTypes.command,
-        ...command.toJson(),
-        LinkQueueControl.commandId: commandId,
-      },
-      late: late,
-      again: again,
-    );
+    final pending = _pendingCommands[commandId] ??= _PendingCommand(deviceId, {
+      'type': LinkMessageTypes.command,
+      ...command.toJson(),
+      LinkQueueControl.commandId: commandId,
+    }, late: late);
     pending.timer ??= Timer(commandTimeout, () => _giveUp(commandId));
     // One the socket did not take goes again once the phone is back.
     unawaited(_send(pending.message, deviceId: deviceId));
@@ -1495,7 +1476,6 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   final _playedMs = <String, int>{};
 
   /// How long after a device stopped a move still takes its song from it.
-  /// Director's choice, owner to confirm.
   static const moveSourceRecent = Duration(minutes: 5);
 
   bool _connected(String deviceId) =>
@@ -1535,8 +1515,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       whyNotFor(requester, deviceId) == null;
 
   /// Why [requester] may not move playback to [deviceId], a [LinkDeviceWhy]
-  /// value; null when it may. Another phone must be connected, say when it
-  /// started, may play here and let the requester reach it itself.
+  /// value; null when it may.
   String? whyNotFor(String requester, String deviceId) {
     if (deviceId == requester) return null;
     final together = (_together?.active ?? false) ? _together?.deviceId : null;
@@ -1575,10 +1554,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// [whyNotFor] this host's own Devices choices.
   String? whyNotHere(String deviceId) => whyNotFor(_hostId, deviceId);
 
-  /// The `devices` list as [requester] sees it: itself first, then this
-  /// host, then the other connected clients. Another phone shows only
-  /// whether it plays, and only when it lets the requester reach it. A
-  /// phone before 5.5.6, which sends no `allows`, sees itself and this host.
+  /// The `devices` list as [requester] sees it: itself, this host, then the
+  /// other clients, each phone's playing shown only if it lets [requester].
   Map<String, dynamic> devicesFor(String requester) {
     final host = _hostId;
     final hostState = _ops?.state();
@@ -1789,10 +1766,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     );
   }
 
-  /// `handoff/play` for [target]: the requester's songs around its current
-  /// one as a `play_queue` there; once they started, this host pauses the
-  /// requester too. With none found it plays on. Song files go to this
-  /// host, which cannot pass them on, so a `check` asks for none.
+  /// `handoff/play` for [target]: the requester's songs there as a
+  /// `play_queue`, then the requester paused. A `check` asks for no files.
   Future<Map<String, dynamic>> _playOn(
     String requester,
     String target,
@@ -1818,7 +1793,10 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       LinkQueueControl.relayed: true,
     });
     final result = playing
-        ? await _move(target, () => _startOn(target, command))
+        ? await _move(
+            target,
+            () => _startOn(target, command, source: requester),
+          )
         : await runOnPhone(target, command);
     final missing = [for (final i in result.missing) i + window.start];
     if (result.ok) {
@@ -1871,24 +1849,39 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   String? _startedOn;
   int _starts = 0;
 
-  /// Runs [command], which starts playback, on [target] for a move. An
-  /// answer that comes after the move gave up pauses [target] again, unless
-  /// a newer start went to the same device. One lost in a drop is asked
-  /// again when [target] is back.
-  Future<LinkCommandResult> _startOn(String target, LinkCommand command) {
+  /// Starts [command] on [target] for a move from [source]. Given up on, it
+  /// pauses [target] on a late answer, or as owed while [source] plays on.
+  Future<LinkCommandResult> _startOn(
+    String target,
+    LinkCommand command, {
+    required String source,
+  }) async {
     final start = ++_starts;
     _startedOn = target;
     _owedPauses.remove(target);
-    return runOnPhone(
+    final id = newLinkCommandId();
+    final result = await runOnPhone(
       target,
       command,
-      again: true,
+      id: id,
       late: (result) {
         if (!result.ok || !ref.mounted) return;
         if (_starts != start && _startedOn == target) return;
         unawaited(runOnPhone(target, const LinkCommand(LinkActions.pause)));
       },
     );
+    if (_gaveUp.containsKey(id)) {
+      final queue = command.args['queue'];
+      final index = command.args['index'];
+      _owedPauses[target] = (
+        ms: _now(),
+        track: queue is List && index is int && index >= 0
+            ? TrackRef.fromJson(queue.elementAtOrNull(index))
+            : null,
+        whilePlays: source,
+      );
+    }
+    return result;
   }
 
   /// The refusal when the phone [deviceId] does not let this host control
@@ -2056,6 +2049,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
           'positionMs': current.positionAt(now),
           LinkQueueControl.relayed: true,
         }),
+        source: host,
       );
       if (!result.ok) throw _refusal(target, result);
       if (!ref.mounted) return result.missing.length;
@@ -2091,6 +2085,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       final result = await _startOn(
         target,
         LinkCommand(LinkActions.playQueue, args),
+        source: source,
       );
       if (!result.ok) throw _refusal(target, result);
       skipped = result.missing.length;
@@ -2110,7 +2105,11 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     }
     if (!paused.ok) {
       // Paused once it is heard playing this song again, or answers late.
-      _owedPauses[source] = (ms: _now(), track: playing.track);
+      _owedPauses[source] = (
+        ms: _now(),
+        track: playing.track,
+        whilePlays: null,
+      );
       unawaited(
         pausing.then((late) {
           if (late.ok) _owedPauses.remove(source);
@@ -2147,20 +2146,31 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     return result.future;
   }
 
-  /// Sources a move did not hear pause, with when and the song that moved.
-  final _owedPauses = <String, ({int ms, TrackRef? track})>{};
+  /// Devices a move owes a pause: sources it did not hear pause and targets
+  /// of a start given up on, with when, the song and the device it needs.
+  final _owedPauses =
+      <String, ({int ms, TrackRef? track, String? whilePlays})>{};
 
-  /// How long a move's pause stays owed to a source that is away.
+  /// How long a move's pause stays owed to a device that is away.
   static const owedPauseKept = Duration(minutes: 10);
 
   /// [player], the first state of [deviceId] after a move owed it a pause:
   /// still playing the song that moved, it is paused now.
   void _payOwedPause(String deviceId, LinkPlayerState player) {
     final owed = _owedPauses.remove(deviceId);
-    if (owed == null || !_plays(player) || player.track != owed.track) return;
+    final (moved, track) = (owed?.track, player.track);
+    if (owed == null || moved == null || track == null) return;
+    if (!_plays(player) || !linkSameTrack(moved, track)) return;
     if (_now() - owed.ms > owedPauseKept.inMilliseconds) return;
+    // A target left playing alone keeps playing.
+    if (owed.whilePlays case final other? when !_playsNow(other)) return;
     unawaited(runOnPhone(deviceId, const LinkCommand(LinkActions.pause)));
   }
+
+  /// Whether [deviceId], this host or a connected phone, plays now.
+  bool _playsNow(String deviceId) => deviceId == _hostId
+      ? _localPlaying
+      : _connected(deviceId) && _plays(state.phoneStates[deviceId]);
 
   /// Whether [deviceId] plays, or stopped within [moveSourceRecent].
   bool _playedLately(String deviceId) {
@@ -2794,10 +2804,14 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     if (_moving || !state.mayPlayOn(deviceId)) return false;
     _owedPauses.remove(deviceId);
     // While another phone plays, this computer's paused song stays here.
-    final anotherPlays = state.phoneStates.entries.any(
-      (entry) =>
-          entry.key != deviceId && _connected(entry.key) && _plays(entry.value),
-    );
+    final anotherPlays =
+        !_localPlaying &&
+        state.phoneStates.entries.any(
+          (entry) =>
+              entry.key != deviceId &&
+              _connected(entry.key) &&
+              _plays(entry.value),
+        );
     final handOver =
         state.followedPhone == null && hasCurrentTrack() && !anotherPlays;
     if (!state.phoneControlsQueue(deviceId)) {
@@ -3599,14 +3613,11 @@ class _LinkTail {
 
 /// A command sent to a phone that answers, waiting for that answer.
 class _PendingCommand {
-  _PendingCommand(this.deviceId, this.message, {this.late, this.again = false});
+  _PendingCommand(this.deviceId, this.message, {this.late});
 
   final String deviceId;
   final Map<String, dynamic> message;
   final void Function(LinkCommandResult result)? late;
-
-  /// Asked again on the phone's next connection after it was given up.
-  final bool again;
   final answer = Completer<LinkCommandResult>();
   Timer? timer;
 }

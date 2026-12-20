@@ -23,7 +23,6 @@ List<LinkPermission> linkComputerRequires(LinkPermission permission) =>
 
 /// Whether other phones may reach this phone's music through a computer,
 /// and through a phone shared with others, until the owner chooses.
-/// Director's choice, owner to confirm.
 const linkRelayDefaultOnComputer = true;
 const linkRelayDefaultOnPhone = false;
 

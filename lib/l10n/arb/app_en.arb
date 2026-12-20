@@ -10801,8 +10801,8 @@
       }
     }
   },
-  "linkDeviceMovesHere": "Moves what {name} plays here",
-  "@linkDeviceMovesHere": {
+  "linkDeviceTakesOver": "Takes over from {name}",
+  "@linkDeviceTakesOver": {
     "description": "Mornye Link Devices list on a computer: under a quiet phone, what clicking it does while another phone plays; name is the phone that plays",
     "placeholders": {
       "name": {

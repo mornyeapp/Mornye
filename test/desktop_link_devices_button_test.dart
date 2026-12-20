@@ -598,7 +598,7 @@ void main() {
       expect(
         find.descendant(
           of: rowOf('p2'),
-          matching: find.text('Moves what Pixel plays here'),
+          matching: find.text('Takes over from Pixel'),
         ),
         findsOneWidget,
       );

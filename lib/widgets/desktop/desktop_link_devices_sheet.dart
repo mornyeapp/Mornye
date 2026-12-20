@@ -247,7 +247,7 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
         ? l10n.linkDeviceWhyNotAllowed
         // Says what a click does: it is not the choice of a phone.
         : movesTo(phone)
-        ? l10n.linkDeviceMovesHere(host.deviceName(source!))
+        ? l10n.linkDeviceTakesOver(host.deviceName(source!))
         : chosen != phone.deviceId
         ? l10n.linkConnectionConnected
         : !phone.connected

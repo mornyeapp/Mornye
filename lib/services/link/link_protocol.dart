@@ -625,8 +625,7 @@ abstract final class LinkQueueControl {
   static const partOf = 'partOf';
 
   /// `play_queue` and [enqueue] field: another device sent it through the
-  /// host (section 20). A locked queue refuses it [locked]; an empty queue
-  /// takes the songs without starting them.
+  /// host. A locked queue refuses it [locked]; an empty one does not start.
   static const relayed = 'relayed';
 
   /// The `command` field naming it for its result and for retries.

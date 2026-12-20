@@ -653,6 +653,18 @@ void main() {
         'ok': false,
         'reason': LinkQueueControl.locked,
       });
+      // An add is refused the same way.
+      final added = await run(linked, LinkQueueControl.enqueue, {
+        'queue': [ref('Song C')],
+        'next': true,
+        LinkQueueControl.relayed: true,
+      });
+      expect(answers().last, {
+        'type': 'command.result',
+        'commandId': added,
+        'ok': false,
+        'reason': LinkQueueControl.locked,
+      });
       expect(player.calls, isEmpty);
       // The person's own computer is not another device.
       await run(linked, LinkActions.playQueue, {
