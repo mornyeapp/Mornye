@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/services/spatial_audio.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -135,6 +136,13 @@ class SettingsSearchCatalog {
              title: l10n.sectionColor,
              keywords: const ['palette', 'seed color', 'accent'],
            ),
+           if (AppIconService.platformOffers)
+             SettingsSearchEntry(
+               icon: Icons.apps_outlined,
+               title: l10n.appIconTitle,
+               subtitle: l10n.appIconMatchColor,
+               keywords: const ['launcher', 'logo', 'home screen', 'ikon'],
+             ),
            SettingsSearchEntry(
              icon: Icons.contrast,
              title: l10n.sectionTheme,

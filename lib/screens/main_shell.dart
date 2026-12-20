@@ -1605,8 +1605,12 @@ class _MainShellState extends ConsumerState<MainShell>
     final useNavigationRail = context.isMornye
         ? useNavigationRailForWidth(screenSize.width)
         : useMaterialNavigationRailForWidth(screenSize.width);
+    // The window's class at the default Interface size, so a larger size
+    // keeps an expanded window's compact chrome.
     final compactMornyeChrome =
-        context.isMornye && screenSize.width >= expandedLayoutBreakpoint;
+        context.isMornye &&
+        screenSize.width * AdaptiveUiScale.userOf(context) >=
+            expandedLayoutBreakpoint;
     final canMinimizeChrome = _canMinimizeChromeAt(
       screenSize.width,
       MediaQuery.textScalerOf(context),

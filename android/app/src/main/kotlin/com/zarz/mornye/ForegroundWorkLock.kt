@@ -106,6 +106,6 @@ internal fun Context.mainActivityContentIntent(): PendingIntent =
     PendingIntent.getActivity(
         this,
         0,
-        Intent(this, MainActivity::class.java),
+        Intent(this, MornyeActivity::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )

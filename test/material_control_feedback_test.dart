@@ -12,9 +12,11 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_checkbox.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
@@ -821,6 +823,39 @@ void main() {
               .ancestor(of: find.text('Lone'), matching: find.byType(ListTile))
               .first,
         ),
+        (
+          'checkbox row',
+          SettingsGroup(
+            connected: true,
+            children: [
+              AppCheckboxListTile(
+                title: const Text('Check'),
+                value: false,
+                onChanged: (_) => taps++,
+              ),
+              AppCheckboxListTile(
+                title: const Text('Other'),
+                value: true,
+                onChanged: (_) {},
+              ),
+            ],
+          ),
+          () => find
+              .ancestor(of: find.text('Check'), matching: find.byType(Material))
+              .first,
+        ),
+        (
+          'list tile row',
+          SettingsGroup(
+            children: [
+              ListTile(title: const Text('Tile'), onTap: () => taps++),
+              const ListTile(title: Text('Info')),
+            ],
+          ),
+          () => find
+              .ancestor(of: find.text('Tile'), matching: find.byType(Material))
+              .first,
+        ),
       ]) {
         await tester.pumpWidget(_host(row));
         final before = taps;
@@ -833,6 +868,37 @@ void main() {
         expect(tester.binding.transientCallbackCount, 0, reason: name);
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('a list tile that does nothing stays still, and a finger on '
+        'a row\'s own checkbox leaves the box to it', (tester) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(
+        _host(
+          SettingsGroup(
+            connected: true,
+            children: [
+              const ListTile(title: Text('Info')),
+              AppCheckboxListTile(
+                title: const Text('Check'),
+                value: false,
+                onChanged: (_) {},
+              ),
+            ],
+          ),
+        ),
+      );
+      Finder box(String text) => find
+          .ancestor(of: find.text(text), matching: find.byType(Material))
+          .first;
+      var gesture = await _hold(tester, find.text('Info'));
+      expect(_drawnScale(tester, box('Info')), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      gesture = await _hold(tester, find.byType(M3ECheckbox));
+      expect(_drawnScale(tester, box('Check')), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
     });
   });
 
@@ -909,6 +975,22 @@ void main() {
       expect(singles.own, [chosen]);
       expect([...albums.travelling, ...singles.travelling], isEmpty);
       expect(tester.binding.transientCallbackCount, 0);
+      // No splash washes the arriving fill; a pill alone keeps the theme's.
+      InkWell inkOf(Finder pill) => tester.widget<InkWell>(
+        find.descendant(of: pill, matching: find.byType(InkWell)),
+      );
+      expect(inkOf(pill('Singles')).splashFactory, NoSplash.splashFactory);
+      await tester.pumpWidget(
+        _host(
+          LibraryPill(
+            label: 'Alone',
+            selection: 0,
+            selected: false,
+            onTap: () {},
+          ),
+        ),
+      );
+      expect(inkOf(pill('Alone')).splashFactory, isNull);
     });
 
     testWidgets('pills that follow a swipe keep following it, and a count '
@@ -1237,6 +1319,172 @@ void main() {
     });
   });
 
+  group('sheet resize', () {
+    late StateSetter setBody;
+    var tall = false;
+
+    Future<void> open(
+      WidgetTester tester, {
+      Size size = _phone,
+      ThemeData? theme,
+      bool reduceMotion = false,
+      bool settle = true,
+    }) async {
+      _view(tester, size);
+      tall = false;
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppBottomSheet<void>(
+                context: context,
+                title: 'Sheet',
+                builder: (_) => StatefulBuilder(
+                  builder: (context, setState) {
+                    setBody = setState;
+                    return SizedBox(
+                      key: const ValueKey('body'),
+                      height: tall ? 400 : 100,
+                    );
+                  },
+                ),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+          theme: theme,
+          reduceMotion: reduceMotion,
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      if (settle) await tester.pumpAndSettle();
+    }
+
+    double height(WidgetTester tester) =>
+        tester.getSize(find.byType(BottomSheet)).height;
+
+    /// The height the sheet's content lays out at.
+    double content(WidgetTester tester) =>
+        tester.getSize(find.byType(AppBottomSheet)).height;
+
+    testWidgets('a risen sheet eases to its content\'s new height both ways, '
+        'and nothing ticks at rest', (tester) async {
+      for (final size in [_phone, _tablet]) {
+        await open(tester, size: size);
+        final short = height(tester);
+        setBody(() => tall = true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final rising = height(tester);
+        expect(rising, greaterThan(short + 10), reason: '$size');
+        expect(rising, lessThan(short + 290), reason: '$size');
+        await tester.pumpAndSettle();
+        expect(height(tester), closeTo(short + 300, 0.5), reason: '$size');
+        expect(tester.binding.transientCallbackCount, 0, reason: '$size');
+        setBody(() => tall = false);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(height(tester), greaterThan(short + 10), reason: '$size');
+        await tester.pumpAndSettle();
+        expect(height(tester), closeTo(short, 0.5), reason: '$size');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('reduced motion, and a change while the sheet still rises, '
+        'take the new height at once', (tester) async {
+      await open(tester, reduceMotion: true);
+      final short = height(tester);
+      setBody(() => tall = true);
+      await tester.pump();
+      expect(height(tester), closeTo(short + 300, 0.5));
+      await tester.pumpWidget(const SizedBox());
+
+      await open(tester, settle: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final before = content(tester);
+      setBody(() => tall = true);
+      await tester.pump();
+      expect(content(tester), closeTo(before + 300, 0.5));
+      expect(height(tester), content(tester));
+      await tester.pumpAndSettle();
+
+      // A keyboard lifts the sheet with it, frame by frame.
+      for (final inset in [80.0, 160.0, 240.0]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: inset);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(height(tester), content(tester), reason: '$inset');
+      }
+      await tester.pumpAndSettle();
+      final lifted = height(tester);
+      setBody(() => tall = false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(height(tester), greaterThan(content(tester) + 10));
+      await tester.pumpAndSettle();
+      expect(height(tester), closeTo(lifted - 300, 0.5));
+    });
+
+    testWidgets('a sheet that drags its own height is never trailed', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppChoiceSheet<int>(
+                context: context,
+                title: 'Pick',
+                selected: 0,
+                choices: [
+                  for (var i = 0; i < 20; i++)
+                    AppChoice(i, Icons.tune, 'Choice $i'),
+                ],
+                onSelected: (_) {},
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final own = find.byType(AppScrollableSheet);
+      final start = height(tester);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Choice 1')),
+      );
+      for (var i = 0; i < 8; i++) {
+        await gesture.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(height(tester), tester.getSize(own).height, reason: 'step $i');
+      }
+      expect(height(tester), lessThan(start - 40));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Mornye and TV keep their old sheet, which changes at once', (
+      tester,
+    ) async {
+      addTearDown(() => debugAndroidTvOverride = null);
+      for (final (name, size, theme, tv) in [
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark), false),
+        ('TV', const Size(1280, 720), AppTheme.dark(), true),
+      ]) {
+        debugAndroidTvOverride = tv;
+        await open(tester, size: size, theme: theme);
+        final short = height(tester);
+        setBody(() => tall = true);
+        await tester.pump();
+        expect(height(tester), closeTo(short + 300, 0.5), reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
   group('SettingsSegmentedChoice', () {
     const numbers = ['0.5x', '0.75x', '1x', '1.25x', '1.5x'];
     const words = ['Pendek', 'Sedang', 'Panjang'];
@@ -1335,6 +1583,60 @@ void main() {
         await pump(tester, numbers, width: width, selected: 3);
         final after = [for (final label in numbers) widthOf(tester, label)];
         expect(after, before, reason: '$width');
+      }
+    });
+
+    testWidgets('on a tablet a row keeps its text to a reading measure and a '
+        'choice to 480 dp from the start; a phone row spans the width', (
+      tester,
+    ) async {
+      final note = List.filled(12, 'A long note that runs on').join(' ');
+      for (final (size, wide) in [
+        (const Size(1280, 800), true),
+        (_phone, false),
+      ]) {
+        _view(tester, size);
+        await tester.pumpWidget(
+          _host(
+            Column(
+              children: [
+                SettingsSwitchItem(
+                  title: 'Pause when muted',
+                  subtitle: note,
+                  value: true,
+                  onChanged: (_) {},
+                ),
+                SettingsSegmentedChoice<int>(
+                  key: const ValueKey('choice'),
+                  selected: 0,
+                  onChanged: (_) {},
+                  options: const [
+                    SettingsSegmentOption(value: 0, label: 'Short'),
+                    SettingsSegmentOption(value: 1, label: 'Long'),
+                  ],
+                ),
+              ],
+            ),
+            scroll: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final row = tester.getRect(find.byType(SettingsSwitchItem));
+        final text = tester.getRect(find.text(note));
+        final toggle = tester.getRect(find.byType(AppSwitch));
+        final choice = tester.getRect(find.byKey(const ValueKey('choice')));
+        final segments = tester.getRect(find.byType(M3EButtonGroup).first);
+        if (wide) {
+          expect(text.width, lessThanOrEqualTo(560));
+          expect(segments.width, lessThanOrEqualTo(480));
+          expect(segments.left, choice.left);
+        } else {
+          expect(text.width, greaterThan(row.width / 2));
+          expect(segments.width, choice.width);
+        }
+        // The switch stays at the row's end either way.
+        expect(row.right - toggle.right, lessThan(32), reason: '$size');
+        await tester.pumpWidget(const SizedBox());
       }
     });
 

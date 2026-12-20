@@ -22,7 +22,7 @@ import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart'
     show DesktopSidebar;
 import 'package:mornye/widgets/desktop/desktop_window.dart'
-    show desktopTitleBarHeight, desktopWindowFullScreen;
+    show desktopTitleBarHeightFor, desktopWindowFullScreen;
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_player_queue.dart';
@@ -251,7 +251,7 @@ class DesktopInspector extends ConsumerWidget {
             ? 12.0
             : panel == DesktopInspectorPanel.upNext && hasTrack
             ? 8.0
-            : desktopTitleBarHeight;
+            : desktopTitleBarHeightFor(context);
         return Padding(
           padding: EdgeInsets.only(top: top),
           child: body,

@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
+import 'package:intl/intl.dart' show NumberFormat;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -14,12 +15,14 @@ import 'package:mornye/screens/settings/home_layout_page.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/app_icon_setting.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/transition_snapshot.dart';
+import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_choice_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_form_choice.dart';
@@ -36,13 +39,47 @@ import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
 
 part 'appearance_settings_page_widgets.dart';
 
+/// A part of the Appearance page that Material shows as a page of its own.
+enum AppearanceSettingsSection { layout, textAndMotion }
+
+/// The Material part holding the row a Settings search result names by
+/// [label], or null for a row on the Appearance page itself.
+AppearanceSettingsSection? appearanceSectionFor(
+  AppLocalizations l10n,
+  String label,
+) {
+  const layout = AppearanceSettingsSection.layout;
+  const textAndMotion = AppearanceSettingsSection.textAndMotion;
+  return <String, AppearanceSettingsSection>{
+    l10n.sectionLayout: layout,
+    l10n.desktopWindowMode: layout,
+    l10n.appearanceInterfaceSize: layout,
+    l10n.appearanceHideStatusBar: layout,
+    l10n.appearanceHistoryView: layout,
+    l10n.homeContinueListening: layout,
+    l10n.homeRecommendedForYou: layout,
+    l10n.homeEdit: layout,
+    l10n.appearanceUseSystemFont: textAndMotion,
+    l10n.appearanceCustomFont: textAndMotion,
+    l10n.appearanceHeroAnimations: textAndMotion,
+    l10n.appearanceAnimationSpeed: textAndMotion,
+    l10n.appearanceForceBlur: textAndMotion,
+  }[label];
+}
+
 class AppearanceSettingsPage extends ConsumerWidget {
-  const AppearanceSettingsPage({super.key});
+  const AppearanceSettingsPage({super.key, this.section});
+
+  /// The part Material shows; null shows the page with its everyday choices
+  /// and the rows that open its parts. Mornye and a TV keep one page.
+  final AppearanceSettingsSection? section;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // Material gets short groups, each led by a drawing of it, at every size.
-    if (materialRefreshedLayout(context)) return const _AppearancePhonePage();
+    if (materialRefreshedLayout(context)) {
+      return _AppearancePhonePage(section: section);
+    }
     final themeSettings = ref.watch(themeProvider);
     // Returning from Edit Home only needs to refresh the settings shared
     // with this page. Moving or hiding other shelves leaves the preview alone.
@@ -211,6 +248,8 @@ class AppearanceSettingsPage extends ConsumerWidget {
                 ),
             ],
 
+            const SliverToBoxAdapter(child: AppIconSetting()),
+
             ...settingsSectionSlivers(
               title: context.l10n.sectionTheme,
               connected: true,
@@ -330,22 +369,219 @@ class AppearanceSettingsPage extends ConsumerWidget {
   }
 }
 
-/// Appearance in Material: short groups, led by a drawing where the option
-/// shows somewhere else. Type and motion wait behind Advanced.
-class _AppearancePhonePage extends ConsumerWidget {
-  const _AppearancePhonePage();
+/// Appearance in Material: the everyday look on the page, then a part for
+/// layout and Home and one for type and motion. A drawing leads a group
+/// where the option shows somewhere else.
+class _AppearancePhonePage extends ConsumerStatefulWidget {
+  const _AppearancePhonePage({this.section});
+
+  final AppearanceSettingsSection? section;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_AppearancePhonePage> createState() =>
+      _AppearancePhonePageState();
+}
+
+class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
+  /// The part a Settings search result lives in, which this page then shows
+  /// in place of its own rows.
+  AppearanceSettingsSection? _searchSection;
+  bool _searchResolved = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_searchResolved) return;
+    _searchResolved = true;
+    final target = settingsSearchTargetOf(context);
+    if (widget.section == null && target != null) {
+      _searchSection = appearanceSectionFor(context.l10n, target);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final section = widget.section ?? _searchSection;
+    return Scaffold(
+      body: CustomScrollView(
+        slivers: [
+          AppSliverHeader.page(
+            title: switch (section) {
+              null => l10n.appearanceTitle,
+              AppearanceSettingsSection.layout => l10n.appearancePartLayout,
+              AppearanceSettingsSection.textAndMotion =>
+                l10n.appearancePartTextMotion,
+            },
+          ),
+          ...switch (section) {
+            null => _pageSlivers(),
+            AppearanceSettingsSection.layout => _layoutSlivers(),
+            AppearanceSettingsSection.textAndMotion => _textMotionSlivers(),
+          },
+          const SliverToBoxAdapter(child: SizedBox(height: 32)),
+          const NavBarSliverSpacer(),
+        ],
+      ),
+    );
+  }
+
+  SliverToBoxAdapter _box(Widget child) => SliverToBoxAdapter(child: child);
+
+  SliverToBoxAdapter _header(String title) =>
+      _box(SettingsSectionHeader(title: title));
+
+  void _openSection(AppearanceSettingsSection section) => pushPage<void>(
+    context,
+    (_) => MornyeSettingsTheme(child: AppearanceSettingsPage(section: section)),
+  );
+
+  /// Style, theme, color and language, then the rows of the two parts.
+  List<Widget> _pageSlivers() {
     final l10n = context.l10n;
     final theme = ref.watch(themeProvider);
     final themes = ref.read(themeProvider.notifier);
+    final (locale, scale, speed) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.locale, s.interfaceScale, s.animationSpeed),
+      ),
+    );
+    final percent = NumberFormat.percentPattern(l10n.localeName);
+    return [
+      _header(l10n.appearanceStyle),
+      _box(
+        SettingsRevealGroup(
+          children: [
+            for (final style in AppThemeStyle.values)
+              SettingsItem(
+                title: style == AppThemeStyle.mornye ? 'Mornye' : 'Material',
+                titleTrailing: style == AppThemeStyle.mornye
+                    ? const BetaBadge()
+                    : null,
+                icon: style == AppThemeStyle.mornye
+                    ? Icons.music_note_outlined
+                    : Icons.palette_outlined,
+                trailing: SettingsChoiceMark(
+                  selected: theme.style == style,
+                  icon: Icons.check_circle,
+                ),
+                selected: theme.style == style,
+                onTap: () => themes.setStyle(style),
+              ),
+          ],
+        ),
+      ),
+      _header(l10n.sectionTheme),
+      _box(
+        SettingsRevealGroup(
+          children: [
+            _ThemeModeSelector(
+              currentMode: theme.themeMode,
+              onChanged: themes.setThemeMode,
+            ),
+            // Pure black only shows in the dark.
+            SettingsReveal(
+              visible: Theme.of(context).brightness == Brightness.dark,
+              child: SettingsSwitchItem(
+                icon: Icons.brightness_2,
+                title: l10n.appearanceAmoledDark,
+                subtitle: l10n.appearanceAmoledDarkSubtitle,
+                value: theme.useAmoled,
+                onChanged: themes.setUseAmoled,
+              ),
+            ),
+          ],
+        ),
+      ),
+      _header(l10n.sectionColor),
+      _box(
+        SettingsRevealGroup(
+          children: [
+            // A wide page sets the card beside the color rows.
+            if (materialWideLayout(context))
+              _ThemeDrawing(
+                child: _appearancePreview(
+                  ref,
+                  child: const _ThemePreviewCard(inGroup: true),
+                ),
+              )
+            else
+              _appearancePreview(
+                ref,
+                child: const _ThemePreviewCard(inGroup: true),
+              ),
+            SettingsSwitchItem(
+              icon: Icons.wallpaper,
+              title: l10n.appearanceDynamicColor,
+              subtitle: l10n.appearanceDynamicColorSubtitle,
+              value: theme.useDynamicColor,
+              onChanged: themes.setUseDynamicColor,
+            ),
+            SettingsReveal(
+              visible: !theme.useDynamicColor,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: _ColorPalettePicker(
+                  currentColor: theme.seedColorValue,
+                  onColorSelected: themes.setSeedColor,
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+      _box(const AppIconSetting()),
+      _header(l10n.sectionLanguage),
+      _box(
+        SettingsGroup(
+          connected: true,
+          children: [
+            _LanguageSelector(
+              currentLocale: locale,
+              onChanged: ref.read(settingsProvider.notifier).setLocale,
+            ),
+          ],
+        ),
+      ),
+      // A section's worth of space, so the parts do not read as language.
+      SliverPadding(
+        padding: const EdgeInsets.only(top: 16),
+        sliver: _box(
+          SettingsGroup(
+            connected: true,
+            children: [
+              SettingsCategoryRow(
+                icon: Icons.dashboard_outlined,
+                title: l10n.appearancePartLayout,
+                description: l10n.appearancePartLayoutHint(
+                  percent.format(scale),
+                ),
+                onTap: () => _openSection(AppearanceSettingsSection.layout),
+              ),
+              SettingsCategoryRow(
+                icon: Icons.text_fields,
+                title: l10n.appearancePartTextMotion,
+                description: l10n.appearancePartTextMotionHint(
+                  percent.format(speed),
+                ),
+                onTap: () =>
+                    _openSection(AppearanceSettingsSection.textAndMotion),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ];
+  }
+
+  /// Interface size and the status bar, then the Library and Home, each led
+  /// by a drawing of that tab.
+  List<Widget> _layoutSlivers() {
+    final l10n = context.l10n;
+    final notifier = ref.read(settingsProvider.notifier);
     final settings = ref.watch(
       settingsProvider.select(
         (s) => (
-          heroAnimationsEnabled: s.heroAnimationsEnabled,
-          forceBackdropBlur: s.forceBackdropBlur,
-          locale: s.locale,
           hideStatusBar: s.hideStatusBar,
           historyViewMode: s.historyViewMode,
           usesBuiltInPlayer: s.usesBuiltInPlayer,
@@ -354,233 +590,147 @@ class _AppearancePhonePage extends ConsumerWidget {
         ),
       ),
     );
-    final notifier = ref.read(settingsProvider.notifier);
-    SliverToBoxAdapter box(Widget child) => SliverToBoxAdapter(child: child);
-    SliverToBoxAdapter header(String title) =>
-        box(SettingsSectionHeader(title: title));
+    return [
+      // Size and the status bar change this page itself, so only the
+      // Library, another tab, gets a drawing.
+      _header(l10n.sectionLayout),
+      _box(
+        SettingsRevealGroup(
+          children: [
+            // A computer has a window mode and no status bar.
+            if (isDesktopPlatform) const DesktopWindowModeSetting(),
+            const _InterfaceSizeSlider(short: true),
+            if (!isDesktopPlatform)
+              SettingsSwitchItem(
+                key: const ValueKey('hide-status-bar'),
+                icon: Icons.fullscreen,
+                title: l10n.appearanceHideStatusBar,
+                subtitle: l10n.appearanceHideStatusBarSubtitle,
+                value: settings.hideStatusBar,
+                onChanged: notifier.setHideStatusBar,
+              ),
+          ],
+        ),
+      ),
+      _header(l10n.navLibrary),
+      _box(
+        SettingsRevealGroup(
+          children: [
+            SettingsPreviewRow(
+              height: 128,
+              child: LibraryViewPreview(
+                grid: settings.historyViewMode == 'grid',
+              ),
+            ),
+            _HistoryViewSelector(
+              currentMode: settings.historyViewMode,
+              onChanged: notifier.setHistoryViewMode,
+            ),
+          ],
+        ),
+      ),
+      _header(l10n.navHome),
+      _box(
+        SettingsRevealGroup(
+          children: [
+            const SettingsPreviewRow(
+              height: 128,
+              child: _HomeSectionsPreview(),
+            ),
+            if (settings.usesBuiltInPlayer)
+              SettingsSwitchItem(
+                key: const ValueKey('home-continue-listening'),
+                icon: Icons.play_circle_outline,
+                title: l10n.homeContinueListening,
+                subtitle: l10n.appearanceContinueListeningSubtitle,
+                value: settings.homeContinueListening,
+                onChanged: notifier.setHomeContinueListening,
+              ),
+            SettingsSwitchItem(
+              key: const ValueKey('home-recommendations'),
+              icon: Icons.auto_awesome_outlined,
+              title: l10n.homeRecommendedForYou,
+              subtitle: l10n.appearanceRecommendationsSubtitle,
+              value: settings.homeRecommendations,
+              onChanged: notifier.setHomeRecommendations,
+            ),
+            SettingsItem(
+              key: const ValueKey('home-edit'),
+              icon: Icons.tune,
+              title: l10n.homeEdit,
+              subtitle: l10n.homeEditSubtitle,
+              onTap: () =>
+                  pushPage<void>(context, (_) => const HomeLayoutPage()),
+            ),
+          ],
+        ),
+      ),
+    ];
+  }
 
-    return Scaffold(
-      body: CustomScrollView(
-        slivers: [
-          AppSliverHeader.page(title: l10n.appearanceTitle),
-          header(l10n.appearanceStyle),
-          box(
-            SettingsRevealGroup(
-              children: [
-                for (final style in AppThemeStyle.values)
-                  SettingsItem(
-                    title: style == AppThemeStyle.mornye
-                        ? 'Mornye'
-                        : 'Material',
-                    titleTrailing: style == AppThemeStyle.mornye
-                        ? const BetaBadge()
-                        : null,
-                    icon: style == AppThemeStyle.mornye
-                        ? Icons.music_note_outlined
-                        : Icons.palette_outlined,
-                    trailing: SettingsChoiceMark(
-                      selected: theme.style == style,
-                      icon: Icons.check_circle,
-                    ),
-                    selected: theme.style == style,
-                    onTap: () => themes.setStyle(style),
-                  ),
-              ],
-            ),
-          ),
-          header(l10n.sectionTheme),
-          box(
-            SettingsRevealGroup(
-              children: [
-                _ThemeModeSelector(
-                  currentMode: theme.themeMode,
-                  onChanged: themes.setThemeMode,
-                ),
-                // Pure black only shows in the dark.
-                SettingsReveal(
-                  visible: Theme.of(context).brightness == Brightness.dark,
-                  child: SettingsSwitchItem(
-                    icon: Icons.brightness_2,
-                    title: l10n.appearanceAmoledDark,
-                    subtitle: l10n.appearanceAmoledDarkSubtitle,
-                    value: theme.useAmoled,
-                    onChanged: themes.setUseAmoled,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          header(l10n.sectionColor),
-          box(
-            SettingsRevealGroup(
-              children: [
-                // A wide page sets the card beside the color rows.
-                if (materialWideLayout(context))
-                  _ThemeDrawing(
-                    child: _appearancePreview(
-                      ref,
-                      child: const _ThemePreviewCard(inGroup: true),
-                    ),
-                  )
-                else
-                  _appearancePreview(
-                    ref,
-                    child: const _ThemePreviewCard(inGroup: true),
-                  ),
-                SettingsSwitchItem(
-                  icon: Icons.wallpaper,
-                  title: l10n.appearanceDynamicColor,
-                  subtitle: l10n.appearanceDynamicColorSubtitle,
-                  value: theme.useDynamicColor,
-                  onChanged: themes.setUseDynamicColor,
-                ),
-                SettingsReveal(
-                  visible: !theme.useDynamicColor,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: _ColorPalettePicker(
-                      currentColor: theme.seedColorValue,
-                      onColorSelected: themes.setSeedColor,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          header(l10n.sectionLanguage),
-          box(
-            SettingsGroup(
-              connected: true,
-              children: [
-                _LanguageSelector(
-                  currentLocale: settings.locale,
-                  onChanged: notifier.setLocale,
-                ),
-              ],
-            ),
-          ),
-          // Size and the status bar change this page itself, so only the
-          // Library, another tab, gets a drawing.
-          header(l10n.sectionLayout),
-          box(
-            SettingsRevealGroup(
-              children: [
-                // A computer has a window mode and no status bar.
-                if (isDesktopPlatform) const DesktopWindowModeSetting(),
-                const _InterfaceSizeSlider(short: true),
-                if (!isDesktopPlatform)
-                  SettingsSwitchItem(
-                    key: const ValueKey('hide-status-bar'),
-                    icon: Icons.fullscreen,
-                    title: l10n.appearanceHideStatusBar,
-                    subtitle: l10n.appearanceHideStatusBarSubtitle,
-                    value: settings.hideStatusBar,
-                    onChanged: notifier.setHideStatusBar,
-                  ),
-              ],
-            ),
-          ),
-          header(l10n.navLibrary),
-          box(
-            SettingsRevealGroup(
-              children: [
-                SettingsPreviewRow(
-                  height: 128,
-                  child: LibraryViewPreview(
-                    grid: settings.historyViewMode == 'grid',
-                  ),
-                ),
-                _HistoryViewSelector(
-                  currentMode: settings.historyViewMode,
-                  onChanged: notifier.setHistoryViewMode,
-                ),
-              ],
-            ),
-          ),
-          header(l10n.navHome),
-          box(
-            SettingsRevealGroup(
-              children: [
-                const SettingsPreviewRow(
-                  height: 128,
-                  child: _HomeSectionsPreview(),
-                ),
-                if (settings.usesBuiltInPlayer)
-                  SettingsSwitchItem(
-                    key: const ValueKey('home-continue-listening'),
-                    icon: Icons.play_circle_outline,
-                    title: l10n.homeContinueListening,
-                    subtitle: l10n.appearanceContinueListeningSubtitle,
-                    value: settings.homeContinueListening,
-                    onChanged: notifier.setHomeContinueListening,
-                  ),
-                SettingsSwitchItem(
-                  key: const ValueKey('home-recommendations'),
-                  icon: Icons.auto_awesome_outlined,
-                  title: l10n.homeRecommendedForYou,
-                  subtitle: l10n.appearanceRecommendationsSubtitle,
-                  value: settings.homeRecommendations,
-                  onChanged: notifier.setHomeRecommendations,
-                ),
-                SettingsItem(
-                  key: const ValueKey('home-edit'),
-                  icon: Icons.tune,
-                  title: l10n.homeEdit,
-                  subtitle: l10n.homeEditSubtitle,
-                  onTap: () =>
-                      pushPage<void>(context, (_) => const HomeLayoutPage()),
-                ),
-              ],
-            ),
-          ),
-          // Type and motion: a group of its own, closed until asked for.
-          const SliverToBoxAdapter(child: SizedBox(height: 16)),
-          box(
-            SettingsRevealGroup(
-              advancedLabels: [
-                l10n.appearanceCustomFont,
-                l10n.appearanceAnimationSpeed,
-                l10n.appearanceForceBlur,
-              ],
-              advanced: [
-                SettingsSwitchItem(
-                  icon: Icons.font_download_outlined,
-                  title: l10n.appearanceUseSystemFont,
-                  subtitle: l10n.appearanceUseSystemFontSubtitle,
-                  value: theme.useSystemFont,
-                  onChanged: themes.setUseSystemFont,
-                ),
-                const CustomFontSetting(),
-                SettingsSwitchItem(
-                  icon: Icons.animation,
-                  title: l10n.appearanceHeroAnimations,
-                  subtitle: l10n.appearanceHeroAnimationsSubtitle,
-                  value: settings.heroAnimationsEnabled,
-                  onChanged: notifier.setHeroAnimationsEnabled,
-                ),
-                const _PhoneAnimationSpeed(),
-                _WithPreview(
-                  preview: SettingsPreviewRow(
-                    height: 112,
-                    child: BlurPreview(
-                      frosted: ref.watch(backdropBlurEnabledProvider),
-                    ),
-                  ),
-                  child: SettingsSwitchItem(
-                    icon: Icons.blur_on,
-                    title: l10n.appearanceForceBlur,
-                    subtitle: l10n.appearanceForceBlurShort,
-                    value: settings.forceBackdropBlur,
-                    onChanged: notifier.setForceBackdropBlur,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SliverToBoxAdapter(child: SizedBox(height: 32)),
-          const NavBarSliverSpacer(),
-        ],
+  /// The app's font, its motion and the blur behind its bars.
+  List<Widget> _textMotionSlivers() {
+    final l10n = context.l10n;
+    final theme = ref.watch(themeProvider);
+    final themes = ref.read(themeProvider.notifier);
+    final notifier = ref.read(settingsProvider.notifier);
+    final (hero, blur) = ref.watch(
+      settingsProvider.select(
+        (s) => (s.heroAnimationsEnabled, s.forceBackdropBlur),
       ),
     );
+    return [
+      // The page's own text shows the font, so the group has no drawing.
+      _header(l10n.appearanceGroupFont),
+      _box(
+        SettingsRevealGroup(
+          children: [
+            SettingsSwitchItem(
+              icon: Icons.font_download_outlined,
+              title: l10n.appearanceUseSystemFont,
+              subtitle: l10n.appearanceUseSystemFontSubtitle,
+              value: theme.useSystemFont,
+              onChanged: themes.setUseSystemFont,
+            ),
+            const CustomFontSetting(),
+          ],
+        ),
+      ),
+      _header(l10n.appearanceGroupMotion),
+      _box(
+        SettingsRevealGroup(
+          children: [
+            SettingsSwitchItem(
+              icon: Icons.animation,
+              title: l10n.appearanceHeroAnimations,
+              subtitle: l10n.appearanceHeroAnimationsSubtitle,
+              value: hero,
+              onChanged: notifier.setHeroAnimationsEnabled,
+            ),
+            const _PhoneAnimationSpeed(),
+          ],
+        ),
+      ),
+      _header(l10n.appearanceGroupEffects),
+      _box(
+        SettingsRevealGroup(
+          children: [
+            SettingsPreviewRow(
+              height: 112,
+              child: BlurPreview(
+                frosted: ref.watch(backdropBlurEnabledProvider),
+              ),
+            ),
+            SettingsSwitchItem(
+              icon: Icons.blur_on,
+              title: l10n.appearanceForceBlur,
+              subtitle: l10n.appearanceForceBlurShort,
+              value: blur,
+              onChanged: notifier.setForceBackdropBlur,
+            ),
+          ],
+        ),
+      ),
+    ];
   }
 }

@@ -1,5 +1,15 @@
 part of 'files_settings_page.dart';
 
+/// The folder tree as a drawing, which a wide page sets beside its rows.
+class _TreeDrawing extends StatelessWidget with SettingsDrawing {
+  const _TreeDrawing({required this.child});
+
+  final FolderTreePreview child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 class _FolderOption extends StatelessWidget {
   final String title;
   final String subtitle;

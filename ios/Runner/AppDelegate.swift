@@ -40,6 +40,7 @@ import UniformTypeIdentifiers
 
     private var pendingDirectoryPickerResult: FlutterResult?
     private var audioOpenChannel: FlutterMethodChannel?
+    private var appIconChannel: FlutterMethodChannel?
     private var pendingAudio: [[String]] = []
     private var audioOpenReady = false
     private let audioOpenQueue = DispatchQueue(label: "com.zarz.mornye.open_audio", qos: .userInitiated)
@@ -110,6 +111,54 @@ import UniformTypeIdentifiers
         return super.application(application, didFinishLaunchingWithOptions: launchOptions)
     }
 
+    // Icon ids of lib/models/app_icon.dart to the asset catalog's alternate
+    // icon sets; the brand icon is the primary AppIcon.
+    private static let alternateIcons: [String: String] = [
+        "green": "AppIconGreen",
+        "purple": "AppIconPurple",
+        "blue": "AppIconBlue",
+        "red": "AppIconRed",
+        "orange": "AppIconOrange",
+        "pink": "AppIconPink",
+        "ink": "AppIconInk",
+    ]
+
+    private func appIconState() -> [String: Any] {
+        let name = UIApplication.shared.alternateIconName
+        let id = AppDelegate.alternateIcons.first { $0.value == name }?.key ?? "brand"
+        return ["supported": UIApplication.shared.supportsAlternateIcons, "icon": id, "applied": true]
+    }
+
+    private func configureAppIconChannel(_ messenger: FlutterBinaryMessenger) {
+        let channel = FlutterMethodChannel(name: "com.zarz.mornye/app_icon", binaryMessenger: messenger)
+        appIconChannel = channel
+        channel.setMethodCallHandler { [weak self] call, result in
+            guard let self else { result(nil); return }
+            switch call.method {
+            case "state":
+                result(self.appIconState())
+            case "choose":
+                let name = AppDelegate.alternateIcons[call.arguments as? String ?? ""]
+                let app = UIApplication.shared
+                guard app.supportsAlternateIcons, app.alternateIconName != name else {
+                    result(self.appIconState())
+                    return
+                }
+                // iOS shows its own notice that the icon changed.
+                app.setAlternateIconName(name) { error in
+                    DispatchQueue.main.async {
+                        if let error {
+                            NSLog("Could not change the app icon: %@", error.localizedDescription)
+                        }
+                        result(self.appIconState())
+                    }
+                }
+            default:
+                result(FlutterMethodNotImplemented)
+            }
+        }
+    }
+
     private func configureFlutterEngine(_ messenger: FlutterBinaryMessenger, registry: FlutterPluginRegistry) {
         let audioChannel = FlutterMethodChannel(name: "com.zarz.mornye/open_audio", binaryMessenger: messenger)
         audioOpenChannel = audioChannel
@@ -124,6 +173,7 @@ import UniformTypeIdentifiers
             self?.activeWindow?.rootViewController
         }
         PlayerWidgetBridge.shared.attach(messenger)
+        configureAppIconChannel(messenger)
         let channel = FlutterMethodChannel(
             name: CHANNEL,
             binaryMessenger: messenger

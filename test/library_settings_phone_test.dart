@@ -13,6 +13,7 @@ import 'package:mornye/screens/settings/library_settings_page.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -68,9 +69,10 @@ Future<ProviderContainer> _pump(
   Widget page, {
   bool mornye = false,
   AppSettings settings = const AppSettings(localLibraryEnabled: true),
+  Size size = _phone,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = _phone;
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final container = ProviderContainer(
@@ -399,12 +401,62 @@ void main() {
     expect(find.byType(SettingsInfoCard, skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('a tablet keeps the single Local Library page', (tester) async {
-    await _pump(tester, const LibrarySettingsPage());
-    tester.view.physicalSize = const Size(1200, 1600);
-    await tester.pumpAndSettle();
-    expect(find.byType(SettingsCategoryRow), findsNothing);
-    expect(find.byType(SettingsPreviewRow), findsNothing);
-    expect(find.text(l10n.libraryDefaultView), findsOneWidget);
+  testWidgets('a Material tablet lists the parts, drawings beside their rows', (
+    tester,
+  ) async {
+    const tablet = Size(1200, 1600);
+    await _pump(tester, const LibrarySettingsPage(), size: tablet);
+    expect(find.byType(SettingsCategoryRow), findsNWidgets(2));
+    expect(
+      find.ancestor(of: find.text('120'), matching: find.byType(SettingsGroup)),
+      findsOneWidget,
+    );
+    expect(find.byType(StorageShareBar), findsNothing);
+
+    final beside = find.byKey(const ValueKey('settings-figure-beside'));
+    await _pump(
+      tester,
+      const LibrarySettingsPage(section: LibrarySettingsSection.display),
+      size: tablet,
+    );
+    expect(
+      find.descendant(
+        of: beside,
+        matching: find.byType(LibraryOpenViewPreview),
+      ),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(find.byType(LibraryOpenViewPreview)).dx,
+      greaterThan(tester.getTopRight(find.text(l10n.libraryDefaultView)).dx),
+    );
+
+    // A drawing in a reveal stands beside while it shows.
+    await _pump(
+      tester,
+      const LibrarySettingsPage(section: LibrarySettingsSection.tools),
+      size: tablet,
+    );
+    expect(
+      find.descendant(of: beside, matching: find.byType(InLibraryMarkPreview)),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material computer lists the parts without the queue swipe', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pump(
+      tester,
+      const LibrarySettingsPage(section: LibrarySettingsSection.display),
+      size: const Size(1280, 1600),
+    );
+    expect(find.byType(LibraryOpenViewPreview), findsOneWidget);
+    expect(find.text(l10n.swipeToQueue), findsNothing);
+    expect(find.byType(QueueSwipePreview), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

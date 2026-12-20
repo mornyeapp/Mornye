@@ -213,7 +213,7 @@ class PlayerWidgetProvider : AppWidgetProvider() {
 
         fun launchIntent(context: Context, command: String): PendingIntent = PendingIntent.getActivity(
             context, 8100 + command.hashCode(),
-            Intent(context, MainActivity::class.java).apply {
+            Intent(context, MornyeActivity::class.java).apply {
                 flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
                 putExtra(COMMAND, command)
             },

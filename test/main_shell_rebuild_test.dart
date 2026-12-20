@@ -35,6 +35,7 @@ import 'package:mornye/services/shell_navigation_service.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/player_artwork_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -99,6 +100,7 @@ void main() {
     ),
     Size? size,
     Locale? locale,
+    double? userScale,
   }) async {
     // Whether the Mornye style is on; a test may change it while it runs.
     final mornyeStyle = style ?? ValueNotifier(mornye);
@@ -152,6 +154,14 @@ void main() {
                 : appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             routerConfig: router,
+            // A tablet's own 1.2 times the Interface size, as the app scales.
+            builder: userScale == null
+                ? null
+                : (context, child) => AdaptiveUiScale(
+                    scale: 1.2 * userScale,
+                    userScale: userScale,
+                    child: child!,
+                  ),
           ),
         ),
       ),
@@ -1275,6 +1285,30 @@ void main() {
         expect(tester.takeException(), isNull);
       });
     }
+  }
+
+  // A landscape tablet keeps Mornye's compact tab bar at a larger Interface
+  // size; at 1.3 it is 820 dp, under the expanded breakpoint. A window that
+  // narrow at the default size keeps the full bar.
+  for (final userScale in [null, 1.3]) {
+    testWidgets('a Mornye tab bar keeps its width at Interface size '
+        '${userScale ?? 1}', (tester) async {
+      await pumpShell(
+        tester,
+        desktop: false,
+        mornye: true,
+        size: _scaledTablet,
+        userScale: userScale,
+      );
+      final bar = tester.getRect(find.byType(MornyeBottomBar));
+      if (userScale == null) {
+        expect(bar.width, greaterThan(600));
+      } else {
+        expect(bar.width, 600);
+        expect(bar.center.dx, _scaledTablet.width / 2);
+      }
+      expect(tester.takeException(), isNull);
+    });
   }
 
   // A narrow bar, such as a 360 dp phone at an Interface size of 1.3, shows

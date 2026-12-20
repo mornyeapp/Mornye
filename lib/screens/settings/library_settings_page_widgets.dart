@@ -445,11 +445,11 @@ class _LibraryHeroCard extends StatelessWidget {
     );
   }
 
-  /// The big count. A Material phone rolls it to each new value, so a scan
-  /// counts up and a finished one settles on the library's size.
+  /// The big count. Material rolls it to each new value, so a scan counts
+  /// up and a finished one settles on the library's size.
   Widget _count(BuildContext context, int count) {
     final theme = Theme.of(context);
-    if (!materialPhoneLayout(context)) {
+    if (!materialRefreshedLayout(context)) {
       return Text(
         count.toString(),
         style: TextStyle(
@@ -477,7 +477,7 @@ class _LibraryHeroCard extends StatelessWidget {
     );
   }
 
-  /// A Material phone's summary: the count and the scan line in one group
+  /// Material's summary: the count and the scan line in one group
   /// box, as Storage & Cache heads its page.
   Widget _buildPhone(
     BuildContext context, {
@@ -639,7 +639,7 @@ class _LibraryHeroCard extends StatelessWidget {
         ),
       );
     }
-    if (materialPhoneLayout(context)) {
+    if (materialRefreshedLayout(context)) {
       return _buildPhone(
         context,
         displayCount: displayCount,

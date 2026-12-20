@@ -155,8 +155,8 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        // A Material phone keeps the row in the Folder Organization part.
-        if (!mornye && !desktop) {
+        // Material keeps the row in the Folder Organization part.
+        if (!mornye) {
           await tester.tap(find.text('Folder Organization'));
           await tester.pumpAndSettle();
         }
