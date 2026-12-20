@@ -359,15 +359,16 @@ void main() {
 
       answer.complete();
       await _settle(tester);
-      expect(find.text('2 missing songs in 1 album'), findsOneWidget);
+      // Material's prompt reads both lines as one message.
+      expect(find.textContaining('2 missing songs in 1 album'), findsOneWidget);
       expect(
-        find.text('2 albums were not found in the edition you have'),
+        find.textContaining('2 albums were not found in the edition you have'),
         findsOneWidget,
       );
 
       await tester.tap(find.text('Download 2 songs'));
       await _settle(tester);
-      expect(find.text('2 missing songs in 1 album'), findsNothing);
+      expect(find.textContaining('2 missing songs in 1 album'), findsNothing);
       // The harness has no extension to download with, and the flow says so.
       expect(find.text('No extensions with download provider'), findsOneWidget);
       expect(tester.takeException(), isNull);
@@ -397,9 +398,12 @@ void main() {
 
       await tester.tap(find.byType(HeaderCircleButton));
       await _settle(tester);
-      expect(find.text('No missing songs were found'), findsOneWidget);
       expect(
-        find.text('1 album was not found in the edition you have'),
+        find.textContaining('No missing songs were found'),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining('1 album was not found in the edition you have'),
         findsOneWidget,
       );
       expect(find.textContaining('Download 0'), findsNothing);
