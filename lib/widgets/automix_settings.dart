@@ -203,8 +203,9 @@ class _AutoMixSettingsState extends ConsumerState<AutoMixSettings> {
           enabled: enabled && settings.autoMixEffect != AutoMixEffect.crossfade,
           onSelected: notifier.setAutoMixMatching,
         ),
-        // The form picks the effect from a pop-up; phones keep their sheet.
-        if (MornyeSettingsForm.of(context))
+        // The form picks the effect from a pop-up and Material from the
+        // shared choice sheet; Mornye phones and television keep theirs.
+        if (MornyeSettingsForm.of(context) || materialRefreshedLayout(context))
           SettingsChoiceItem<AutoMixEffect>(
             icon: Icons.tune,
             title: l10n.autoMixEffect,
