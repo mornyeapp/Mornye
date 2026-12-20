@@ -15,6 +15,7 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -817,6 +818,136 @@ void main() {
         expect(tester.binding.transientCallbackCount, 0, reason: name);
         await tester.pumpWidget(const SizedBox());
       }
+    });
+  });
+
+  group('LibraryPill in a group', () {
+    /// The opaque fills [finder] paints: its own (a path) and its share of
+    /// the travelling one (a rounded rect).
+    ({List<int> own, List<int> travelling}) fillsOf(
+      WidgetTester tester,
+      Finder finder,
+    ) {
+      final own = <int>[];
+      final travelling = <int>[];
+      expect(
+        tester.renderObject(finder),
+        paints..everything((method, arguments) {
+          if (method == #drawPath || method == #drawRRect) {
+            final color = (arguments[1] as Paint).color;
+            if (color.a > 0) {
+              (method == #drawPath ? own : travelling).add(color.toARGB32());
+            }
+          }
+          return true;
+        }),
+      );
+      return (own: own, travelling: travelling);
+    }
+
+    Finder pill(String label) => find.byWidgetPredicate(
+      (widget) => widget is LibraryPill && widget.label == label,
+    );
+
+    testWidgets('the Albums | Singles pills pass the chosen fill along, and '
+        'the new pill takes it over unseen', (tester) async {
+      _view(tester, _phone);
+      var selected = 0;
+      await tester.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (context, setState) => Center(
+              child: LibraryViewToggle(
+                labels: const ['Albums', 'Singles'],
+                selected: selected,
+                onChanged: (index) => setState(() => selected = index),
+              ),
+            ),
+          ),
+        ),
+      );
+      final scheme = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme;
+      final chosen = scheme.secondaryContainer.toARGB32();
+      final quiet = scheme.surfaceContainerLow.toARGB32();
+      expect(fillsOf(tester, pill('Albums')).own, [chosen]);
+      expect(fillsOf(tester, pill('Singles')).own, [quiet]);
+      await tester.tap(find.text('Singles'));
+      await tester.pump();
+      var passed = false;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final albums = fillsOf(tester, pill('Albums'));
+        final singles = fillsOf(tester, pill('Singles'));
+        // Neither pill crossfades: the old one rests, the new one waits.
+        expect(albums.own, [quiet]);
+        expect(singles.own, [quiet]);
+        if (singles.travelling.contains(chosen)) passed = true;
+      }
+      expect(passed, isTrue);
+      await tester.pumpAndSettle();
+      expect(selected, 1);
+      final albums = fillsOf(tester, pill('Albums'));
+      final singles = fillsOf(tester, pill('Singles'));
+      expect(albums.own, [quiet]);
+      expect(singles.own, [chosen]);
+      expect([...albums.travelling, ...singles.travelling], isEmpty);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('pills that follow a swipe keep following it, and a count '
+        'keeps its lighter weight', (tester) async {
+      _view(tester, _phone);
+      Future<void> pumpAt(double page) => tester.pumpWidget(
+        _host(
+          Center(
+            child: AppChoiceChipGroup(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (index, label) in ['One', 'Two'].indexed)
+                    LibraryPill(
+                      label: label,
+                      count: 12,
+                      selection: (1 - (page - index).abs()).clamp(0.0, 1.0),
+                      selected: page.round() == index,
+                      onTap: () {},
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpAt(0);
+      final chosen = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme.secondaryContainer.toARGB32();
+      // The swipe passes the middle and settles; nothing travels.
+      for (var step = 1; step <= 10; step++) {
+        await pumpAt(step / 10);
+        await tester.pump();
+        expect(fillsOf(tester, pill('One')).travelling, isEmpty);
+        expect(fillsOf(tester, pill('Two')).travelling, isEmpty);
+      }
+      expect(fillsOf(tester, pill('Two')).own, [chosen]);
+      final count =
+          tester
+                  .widget<RichText>(
+                    find.descendant(
+                      of: pill('Two'),
+                      matching: find.byType(RichText),
+                    ),
+                  )
+                  .text
+              as TextSpan;
+      final label = count.children!.single as TextSpan;
+      expect(label.text, 'Two');
+      final countSpan = label.children!.single as TextSpan;
+      expect(countSpan.text, '  12');
+      expect(countSpan.style!.fontWeight, FontWeight.w400);
+      expect(countSpan.style!.color!.a, closeTo(0.86, 0.01));
     });
   });
 

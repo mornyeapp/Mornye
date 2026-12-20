@@ -504,8 +504,9 @@ extension _QueueTabSelectionActions on _QueueTabState {
       bottomPadding: bottomPadding,
       allSelectedLabel: context.l10n.selectionAllPlaylistsSelected,
       tapToSelectLabel: context.l10n.selectionTapPlaylistsToSelect,
-      // The phone bar lays out plain actions; its title carries the count.
-      children: materialPhoneLayout(context)
+      // The refreshed bar lays out plain actions; its title carries the
+      // count.
+      children: materialRefreshedLayout(context)
           ? [
               SelectionActionButton(
                 icon: Icons.download_rounded,

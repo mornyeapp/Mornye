@@ -257,6 +257,16 @@ class _ThemePreviewCard extends StatelessWidget {
   }
 }
 
+/// The theme card as the drawing a wide page sets beside the color rows.
+class _ThemeDrawing extends StatelessWidget with SettingsDrawing {
+  const _ThemeDrawing({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
+}
+
 /// A row led by the drawing of what it does, both on one surface.
 class _WithPreview extends StatelessWidget {
   const _WithPreview({required this.preview, required this.child});

@@ -81,6 +81,30 @@ void main() {
     expect(figure.height, greaterThanOrEqualTo(row.height - 0.5));
   });
 
+  testWidgets('a portrait tablet at its own scale keeps it beside', (
+    tester,
+  ) async {
+    // 800 x 1280 at the automatic 120%: rows near a phone's width remain.
+    await _pump(tester, size: const Size(667, 1067));
+    final figure = find.byKey(_figure).first;
+    expect(tester.getSize(figure).width, greaterThanOrEqualTo(260));
+    final row = find
+        .ancestor(
+          of: find.text(_l10n.gaplessPlayback),
+          matching: find.byType(SettingsSwitchItem),
+        )
+        .first;
+    expect(tester.getSize(row).width, greaterThan(340));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a group narrower than that keeps the drawing on top', (
+    tester,
+  ) async {
+    await _pump(tester, size: const Size(600, 960));
+    expect(find.byKey(_figure), findsNothing);
+  });
+
   testWidgets('a phone keeps the drawing above its rows', (tester) async {
     await _pump(tester, size: _phone);
     expect(find.byKey(_figure), findsNothing);

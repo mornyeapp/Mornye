@@ -362,38 +362,150 @@ class _RefreshedChip extends StatefulWidget {
   State<_RefreshedChip> createState() => _RefreshedChipState();
 }
 
-/// A grouped chip's part in a travelling selection.
-enum _Role { own, leaving, arriving }
+/// A member's part in the selection travelling in an [AppChoiceChipGroup].
+enum AppChoiceGroupRole {
+  /// At rest, or only passed over: it shows its own fill.
+  own,
+
+  /// The travelling fill sets out from it: its own fill shows unchosen.
+  leaving,
+
+  /// The travelling fill is on its way to it: it holds its own fill until
+  /// the fill arrives, then takes it over unseen.
+  arriving,
+}
+
+/// Lets a single-choice control join an [AppChoiceChipGroup] as an
+/// [AppChoiceChip] does, so one travel serves every kind of choice.
+///
+/// The state reports [choiceSelected], rebuilds with [choiceGroup], wraps
+/// its drawn pill (inside its press give, under its label) in
+/// [choiceGroupPill], and sets its own fill by [choiceGroupRole]; a label
+/// takes the chosen colour by [choiceGroupCoverage].
+mixin AppChoiceGroupMember<T extends StatefulWidget> on State<T> {
+  final _entry = _ChipEntry();
+  _ChipGroup? _group;
+  AppChoiceGroupRole _role = AppChoiceGroupRole.own;
+  bool _reported = false;
+
+  /// Whether the control is chosen.
+  bool get choiceSelected;
+
+  /// The group to rebuild with while its fill travels; null outside one.
+  Listenable? get choiceGroup => _group;
+
+  /// Whether a fill is travelling in the group now.
+  bool get choiceGroupTravelling => _group?.travelling ?? false;
+
+  AppChoiceGroupRole get choiceGroupRole => _role;
+
+  /// How much of the control's width the travelling fill covers, 0 to 1.
+  double get choiceGroupCoverage => _group?.coverage(_entry) ?? 0;
+
+  /// Whether a change of [choiceSelected] since [oldWidget] sets the fill
+  /// travelling; false where the control already shows its new state, such
+  /// as a pill that followed a swipe.
+  @protected
+  bool choiceTravels(covariant T oldWidget) => true;
+
+  /// Called after the group joins or leaves, or [choiceGroupRole] changes.
+  @protected
+  void didChangeChoiceGroup(AppChoiceGroupRole previous) {}
+
+  /// [child], the control's drawn pill, with the control's share of the
+  /// travelling fill painted under it in [travelling]; [fill], the
+  /// control's own fill, is painted first in [shape] (a stadium when null)
+  /// unless transparent.
+  @protected
+  Widget choiceGroupPill({
+    required Color fill,
+    required Color travelling,
+    required Widget child,
+    ShapeBorder? shape,
+  }) {
+    final group = _group;
+    if (group == null) return child;
+    return _GroupPill(
+      entry: _entry,
+      group: group,
+      fill: fill,
+      travelling: travelling,
+      shape: shape,
+      child: child,
+    );
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final group = _ChipGroupScope.maybeOf(context);
+    if (identical(group, _group)) return;
+    _group?.removeListener(_onGroup);
+    _group?.remove(_entry);
+    _group = group;
+    final previous = _role;
+    _role = AppChoiceGroupRole.own;
+    _reported = choiceSelected;
+    group?.add(_entry, selected: _reported);
+    group?.addListener(_onGroup);
+    didChangeChoiceGroup(previous);
+  }
+
+  @override
+  void didUpdateWidget(covariant T oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    final selected = choiceSelected;
+    if (selected == _reported) return;
+    _reported = selected;
+    _group?.changed(
+      _entry,
+      selected: selected,
+      travel: choiceTravels(oldWidget),
+      lead: AppMotion.surface(context),
+      trail: AppMotion.spatial(context, AppChoiceChip._still),
+    );
+  }
+
+  @override
+  void dispose() {
+    _group?.removeListener(_onGroup);
+    _group?.remove(_entry);
+    super.dispose();
+  }
+
+  void _onGroup() {
+    final group = _group!;
+    final role = group.leaving(_entry)
+        ? AppChoiceGroupRole.leaving
+        : group.arriving(_entry)
+        ? AppChoiceGroupRole.arriving
+        : AppChoiceGroupRole.own;
+    if (role == _role) return;
+    final previous = _role;
+    _role = role;
+    didChangeChoiceGroup(previous);
+  }
+}
 
 class _RefreshedChipState extends State<_RefreshedChip>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, AppChoiceGroupMember<_RefreshedChip> {
   /// The chip's own fill, from quiet (0) to chosen (1).
   late final AnimationController _fill = AnimationController(
     vsync: this,
     value: widget.selected ? 1 : 0,
   );
-  final _entry = _ChipEntry();
-  _ChipGroup? _group;
   late Listenable _changes = _fill;
-  _Role _role = _Role.own;
   bool _held = false;
   Timer? _tintDelay;
 
   AppMotionSpec _ease() => AppMotion.effects(context, AppChoiceChip._still);
 
   @override
+  bool get choiceSelected => widget.selected;
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final group = _ChipGroupScope.maybeOf(context);
-    if (!identical(group, _group)) {
-      _group?.removeListener(_onGroup);
-      _group?.remove(_entry);
-      _group = group;
-      _role = _Role.own;
-      group?.add(_entry, selected: widget.selected);
-      group?.addListener(_onGroup);
-      _changes = group == null ? _fill : Listenable.merge([_fill, group]);
-    }
     if (_ease().duration == Duration.zero) {
       _held = false;
       _fill.value = widget.selected ? 1 : 0;
@@ -408,22 +520,12 @@ class _RefreshedChipState extends State<_RefreshedChip>
       _tintDelay = null;
       _held = false;
     }
-    if (oldWidget.selected != widget.selected) {
-      _group?.changed(
-        _entry,
-        selected: widget.selected,
-        lead: AppMotion.surface(context),
-        trail: AppMotion.spatial(context, AppChoiceChip._still),
-      );
-    }
     _settle();
   }
 
   @override
   void dispose() {
     _tintDelay?.cancel();
-    _group?.removeListener(_onGroup);
-    _group?.remove(_entry);
     _fill.dispose();
     super.dispose();
   }
@@ -449,7 +551,7 @@ class _RefreshedChipState extends State<_RefreshedChip>
 
   /// Eases the chip's own fill to where it rests now.
   void _settle() {
-    if (_role != _Role.own) return;
+    if (choiceGroupRole != AppChoiceGroupRole.own) return;
     final target = widget.selected
         ? 1.0
         : _held
@@ -464,21 +566,15 @@ class _RefreshedChipState extends State<_RefreshedChip>
     }
   }
 
-  void _onGroup() {
-    final group = _group!;
-    final role = group.leaving(_entry)
-        ? _Role.leaving
-        : group.arriving(_entry)
-        ? _Role.arriving
-        : _Role.own;
-    if (role == _role) return;
-    final was = _role;
-    _role = role;
-    switch (role) {
-      case _Role.leaving:
+  @override
+  void didChangeChoiceGroup(AppChoiceGroupRole previous) {
+    final group = choiceGroup;
+    _changes = group == null ? _fill : Listenable.merge([_fill, group]);
+    switch (choiceGroupRole) {
+      case AppChoiceGroupRole.leaving:
         // The travelling fill sets out over this chip and covers it.
         _fill.value = 0;
-      case _Role.arriving:
+      case AppChoiceGroupRole.arriving:
         // Held at the press tint until the travelling fill covers it.
         if (_fill.value < _pressTint) {
           final ease = _ease();
@@ -490,8 +586,8 @@ class _RefreshedChipState extends State<_RefreshedChip>
         } else {
           _fill.stop();
         }
-      case _Role.own:
-        if (was == _Role.arriving && widget.selected) {
+      case AppChoiceGroupRole.own:
+        if (previous == AppChoiceGroupRole.arriving && widget.selected) {
           // The travelling fill has arrived over it: take it over unseen.
           _fill.value = 1;
         } else {
@@ -511,12 +607,10 @@ class _RefreshedChipState extends State<_RefreshedChip>
       child: AnimatedBuilder(
         animation: _changes,
         builder: (context, _) {
-          final group = _group;
+          final grouped = choiceGroup != null;
           final fill = _fill.value;
           // A label crosses as the travelling fill passes over it.
-          final shown = group == null
-              ? fill
-              : math.max(fill, group.coverage(_entry));
+          final shown = math.max(fill, choiceGroupCoverage);
           final leading = widget.leading;
           final chip = M3ETheme(
             data: AppChoiceChip._phoneTheme(
@@ -524,7 +618,7 @@ class _RefreshedChipState extends State<_RefreshedChip>
               quiet: widget.quiet,
               selected: widget.selected,
               shown: shown,
-              fill: group == null ? null : Colors.transparent,
+              fill: grouped ? Colors.transparent : null,
               tints: tints,
             ),
             child: widget.chip(
@@ -547,10 +641,7 @@ class _RefreshedChipState extends State<_RefreshedChip>
                     ),
             ),
           );
-          if (group == null) return chip;
-          return _GroupPill(
-            entry: _entry,
-            group: group,
+          return choiceGroupPill(
             fill: AppChoiceChip._mix(
               widget.quiet,
               scheme.secondaryContainer,
@@ -574,6 +665,7 @@ class _RefreshedChipState extends State<_RefreshedChip>
 ///
 /// Put it directly around the `Wrap` or `Row` that holds the chips, inside
 /// any scroll view. Chips that toggle on their own (filters) need no group.
+/// Other single-choice pills join through [AppChoiceGroupMember].
 class AppChoiceChipGroup extends StatefulWidget {
   const AppChoiceChipGroup({super.key, required this.child});
 
@@ -709,6 +801,9 @@ class _ChipGroup extends ChangeNotifier {
   /// Where a fill already on its way was when the change came.
   Rect? _setOut;
 
+  /// Whether a member already shows the change, so nothing travels.
+  bool _stays = false;
+
   /// The frame the change was built in, so the fill moves on the frame
   /// after it, as the bottom bar's pill does.
   Duration? _changedAt;
@@ -732,6 +827,7 @@ class _ChipGroup extends ChangeNotifier {
   void changed(
     _ChipEntry entry, {
     required bool selected,
+    required bool travel,
     required AppMotionSpec lead,
     required AppMotionSpec trail,
   }) {
@@ -742,8 +838,12 @@ class _ChipGroup extends ChangeNotifier {
     }
     _leadSpec = lead;
     _trailSpec = trail;
-    if (_pending) return;
+    if (_pending) {
+      _stays |= !travel;
+      return;
+    }
     _pending = true;
+    _stays = !travel;
     // Mid-way, the fill sets out again from where it is.
     _setOut = indicator;
     final scheduler = SchedulerBinding.instance;
@@ -771,7 +871,8 @@ class _ChipGroup extends ChangeNotifier {
     final total = _leadSpec.duration > _trailSpec.duration
         ? _leadSpec.duration
         : _trailSpec.duration;
-    if (lost == null ||
+    if (_stays ||
+        lost == null ||
         from == null ||
         to == null ||
         total == Duration.zero ||
@@ -815,6 +916,8 @@ class _ChipGroup extends ChangeNotifier {
     _fromRect = null;
     notifyListeners();
   }
+
+  bool get travelling => _from != null;
 
   bool leaving(_ChipEntry entry) => _from != null && identical(_from, entry);
 
@@ -890,6 +993,7 @@ class _GroupPill extends SingleChildRenderObjectWidget {
     required this.group,
     required this.fill,
     required this.travelling,
+    this.shape,
     super.child,
   });
 
@@ -898,9 +1002,12 @@ class _GroupPill extends SingleChildRenderObjectWidget {
   final Color fill;
   final Color travelling;
 
+  /// The own fill's shape; null draws a stadium.
+  final ShapeBorder? shape;
+
   @override
   _RenderGroupPill createRenderObject(BuildContext context) =>
-      _RenderGroupPill(entry, group, fill, travelling);
+      _RenderGroupPill(entry, group, fill, travelling, shape);
 
   @override
   void updateRenderObject(BuildContext context, _RenderGroupPill renderObject) {
@@ -908,12 +1015,26 @@ class _GroupPill extends SingleChildRenderObjectWidget {
       ..entry = entry
       ..group = group
       ..fill = fill
-      ..travelling = travelling;
+      ..travelling = travelling
+      ..shape = shape;
   }
 }
 
 class _RenderGroupPill extends RenderProxyBox {
-  _RenderGroupPill(this._entry, this._group, this._fill, this._travelling);
+  _RenderGroupPill(
+    this._entry,
+    this._group,
+    this._fill,
+    this._travelling,
+    this._shape,
+  );
+
+  ShapeBorder? _shape;
+  set shape(ShapeBorder? value) {
+    if (value == _shape) return;
+    _shape = value;
+    markNeedsPaint();
+  }
 
   _ChipEntry _entry;
   set entry(_ChipEntry value) {
@@ -986,10 +1107,15 @@ class _RenderGroupPill extends RenderProxyBox {
     if (child == null) return;
     final canvas = context.canvas;
     final pill = offset & child.size;
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(pill, Radius.circular(pill.shortestSide / 2)),
-      Paint()..color = _fill,
-    );
+    final shape = _shape;
+    if (_fill.a > 0 && shape != null) {
+      canvas.drawPath(shape.getOuterPath(pill), Paint()..color = _fill);
+    } else if (_fill.a > 0) {
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(pill, Radius.circular(pill.shortestSide / 2)),
+        Paint()..color = _fill,
+      );
+    }
     final travelling = _group.indicator;
     final box = _group.box;
     final cell = travelling == null ? null : _group.cellOf(_entry);
