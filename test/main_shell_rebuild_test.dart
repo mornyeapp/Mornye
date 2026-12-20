@@ -1117,12 +1117,15 @@ void main() {
     });
   }
 
-  // A tablet floats the phone's shapes too: centred at most 560 dp wide, and
-  // beside the rail over the pane alone.
+  // Material floats its shapes centred at most 560 dp wide in any window,
+  // beside the rail over the pane alone: a tablet, a landscape phone, and a
+  // tablet whose Interface size gives it the phone arrangement.
   for (final (device, size) in [
     ('phone', null),
     ('portrait tablet', _portraitTablet),
     ('landscape tablet', _landscapeTablet),
+    ('landscape phone', _landscapePhone),
+    ('scaled tablet', _scaledTablet),
   ]) {
     for (final blur in [false, true]) {
       testWidgets('the floating chrome keeps the app scheme on song change '
@@ -1159,7 +1162,7 @@ void main() {
         );
         await settle(tester);
         final window = size ?? const Size(430, 932);
-        final rail = size == _landscapeTablet;
+        final rail = size == _landscapeTablet || size == _landscapePhone;
         final app = Theme.of(
           tester.element(find.byType(MainShell)),
         ).colorScheme;
@@ -1200,22 +1203,24 @@ void main() {
           blur,
         );
         expect(FloatingChromeSurface.frostedOpacity, lessThan(0.8));
-        // The shapes span the phone less 12 dp a side; on a tablet they are
-        // 560 dp wide, centred in the space beside the rail.
+        // The shapes span the phone less 12 dp a side; in a wider pane they
+        // are 560 dp wide, centred in the space beside the rail.
         final card = tester.getRect(
           find.descendant(
             of: mini,
             matching: find.byType(FloatingChromeSurface),
           ),
         );
-        final paneLeft = rail ? ExpressiveNavigationRail.width : 0.0;
+        // A phone's rail keeps its divider.
+        final divider = size == _landscapePhone ? 1.0 : 0.0;
+        final paneLeft = rail ? ExpressiveNavigationRail.width + divider : 0.0;
         final paneWidth = window.width - paneLeft;
         // Messages can read where the shapes sit.
         final frame = tester.widget<FloatingChromeFrame>(
           find.byType(FloatingChromeFrame),
         );
         expect(frame.start, paneLeft);
-        expect(frame.maxWidth, size == null ? isNull : 560 + 24);
+        expect(frame.maxWidth, 560 + 24);
         expect(card.height, 64);
         expect(card.center.dx, paneLeft + paneWidth / 2);
         if (size == null) {
@@ -1225,13 +1230,13 @@ void main() {
         }
         if (rail) {
           expect(card.bottom, window.height - FloatingChrome.bottomMargin);
-          // The rail stands apart from the page by its tone alone.
+          // A tablet's rail stands apart from the page by its tone alone.
           expect(
             find.descendant(
               of: find.byType(MainShell),
               matching: find.byType(VerticalDivider),
             ),
-            findsNothing,
+            size == _landscapePhone ? findsOneWidget : findsNothing,
           );
         } else {
           // Two shapes of one width with an 8 dp gap between them.
@@ -1375,6 +1380,13 @@ const _portraitTablet = Size(800, 1280);
 
 /// A landscape tablet: the rail, and the mini player beside it.
 const _landscapeTablet = Size(1280, 800);
+
+/// A landscape phone: the phone arrangement with the rail.
+const _landscapePhone = Size(915, 411);
+
+/// A landscape tablet at an Interface size of 1.3 over its own 1.2: the
+/// phone arrangement in a window wider than the chrome.
+const _scaledTablet = Size(820, 513);
 
 /// Answers each cover's scheme at once, without decoding an image.
 class _Palette extends PlayerArtworkPalette {
