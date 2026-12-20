@@ -15,6 +15,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_switch.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
@@ -909,6 +910,22 @@ void main() {
       expect(singles.own, [chosen]);
       expect([...albums.travelling, ...singles.travelling], isEmpty);
       expect(tester.binding.transientCallbackCount, 0);
+      // No splash washes the arriving fill; a pill alone keeps the theme's.
+      InkWell inkOf(Finder pill) => tester.widget<InkWell>(
+        find.descendant(of: pill, matching: find.byType(InkWell)),
+      );
+      expect(inkOf(pill('Singles')).splashFactory, NoSplash.splashFactory);
+      await tester.pumpWidget(
+        _host(
+          LibraryPill(
+            label: 'Alone',
+            selection: 0,
+            selected: false,
+            onTap: () {},
+          ),
+        ),
+      );
+      expect(inkOf(pill('Alone')).splashFactory, isNull);
     });
 
     testWidgets('pills that follow a swipe keep following it, and a count '
@@ -1335,6 +1352,60 @@ void main() {
         await pump(tester, numbers, width: width, selected: 3);
         final after = [for (final label in numbers) widthOf(tester, label)];
         expect(after, before, reason: '$width');
+      }
+    });
+
+    testWidgets('on a tablet a row keeps its text to a reading measure and a '
+        'choice to 480 dp from the start; a phone row spans the width', (
+      tester,
+    ) async {
+      final note = List.filled(12, 'A long note that runs on').join(' ');
+      for (final (size, wide) in [
+        (const Size(1280, 800), true),
+        (_phone, false),
+      ]) {
+        _view(tester, size);
+        await tester.pumpWidget(
+          _host(
+            Column(
+              children: [
+                SettingsSwitchItem(
+                  title: 'Pause when muted',
+                  subtitle: note,
+                  value: true,
+                  onChanged: (_) {},
+                ),
+                SettingsSegmentedChoice<int>(
+                  key: const ValueKey('choice'),
+                  selected: 0,
+                  onChanged: (_) {},
+                  options: const [
+                    SettingsSegmentOption(value: 0, label: 'Short'),
+                    SettingsSegmentOption(value: 1, label: 'Long'),
+                  ],
+                ),
+              ],
+            ),
+            scroll: true,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final row = tester.getRect(find.byType(SettingsSwitchItem));
+        final text = tester.getRect(find.text(note));
+        final toggle = tester.getRect(find.byType(AppSwitch));
+        final choice = tester.getRect(find.byKey(const ValueKey('choice')));
+        final segments = tester.getRect(find.byType(M3EButtonGroup).first);
+        if (wide) {
+          expect(text.width, lessThanOrEqualTo(560));
+          expect(segments.width, lessThanOrEqualTo(480));
+          expect(segments.left, choice.left);
+        } else {
+          expect(text.width, greaterThan(row.width / 2));
+          expect(segments.width, choice.width);
+        }
+        // The switch stays at the row's end either way.
+        expect(row.right - toggle.right, lessThan(32), reason: '$size');
+        await tester.pumpWidget(const SizedBox());
       }
     });
 

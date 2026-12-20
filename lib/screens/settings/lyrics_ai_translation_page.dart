@@ -87,9 +87,10 @@ class _LyricsAiTranslationPageState
         : apiKey.isEmpty
         ? l10n.lyricsAiTestNeedsKey
         : l10n.lyricsAiTestNeedsModel;
-    final phone = materialPhoneLayout(context);
-    // A row's description and its notes: a phone takes the short
-    // description and a line each, elsewhere they stay paragraphs.
+    // Material at every size: the short layout below.
+    final phone = materialRefreshedLayout(context);
+    // A row's description and its notes: Material takes the short
+    // description and a line each, Mornye keeps paragraphs.
     String notes(String short, String full, [List<String> more = const []]) =>
         [phone ? short : full, ...more].join(phone ? '\n' : '\n\n');
 
@@ -312,7 +313,7 @@ class _LyricsAiTranslationPageState
         body: CustomScrollView(
           slivers: [
             AppSliverHeader.page(title: l10n.lyricsAiTranslation),
-            // A phone: the drawing over the translation rows, the rare
+            // Material: the drawing with the translation rows, the rare
             // ones behind Advanced and the notice as the provider's last row.
             if (phone) ...[
               SliverToBoxAdapter(

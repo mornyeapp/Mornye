@@ -12,6 +12,7 @@ import 'package:mornye/screens/settings/lyrics_settings_page.dart';
 import 'package:mornye/services/lyrics_translation.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -357,38 +358,126 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final tablet in [false, true]) {
-    testWidgets('${tablet ? 'a tablet' : 'Mornye'} keeps one page', (
+  testWidgets('Mornye keeps one page', (tester) async {
+    await _pump(
       tester,
-    ) async {
-      await _pump(
-        tester,
-        const LyricsSettingsPage(section: LyricsSettingsSection.view),
-        mornye: !tablet,
-        tablet: tablet,
-      );
-      final l10n = _l10n(tester);
-      expect(find.byType(SettingsPreviewRow), findsNothing);
-      expect(find.byType(SettingsCategoryRow), findsNothing);
-      expect(
-        find.widgetWithText(SettingsSectionHeader, l10n.sectionLyrics),
-        findsOneWidget,
-      );
-      expect(find.text(l10n.optionsEmbedLyrics), findsOneWidget);
-      expect(find.text(l10n.downloadEmbedLyricsDisabled), findsNothing);
+      const LyricsSettingsPage(section: LyricsSettingsSection.view),
+      mornye: true,
+      tablet: true,
+    );
+    final l10n = _l10n(tester);
+    expect(find.byType(SettingsPreviewRow), findsNothing);
+    expect(find.byType(SettingsCategoryRow), findsNothing);
+    expect(
+      find.widgetWithText(SettingsSectionHeader, l10n.sectionLyrics),
+      findsOneWidget,
+    );
+    expect(find.text(l10n.optionsEmbedLyrics), findsOneWidget);
+    expect(find.text(l10n.downloadEmbedLyricsDisabled), findsNothing);
 
-      await _pump(
-        tester,
-        const LyricsAiTranslationPage(),
-        mornye: !tablet,
-        tablet: tablet,
-      );
-      expect(find.byType(SettingsInfoCard), findsOneWidget);
-      expect(find.byType(SettingsPreviewRow), findsNothing);
-      expect(find.text(l10n.lyricsAiClearCache), findsOneWidget);
-      expect(tester.takeException(), isNull);
-    });
-  }
+    await _pump(
+      tester,
+      const LyricsAiTranslationPage(),
+      mornye: true,
+      tablet: true,
+    );
+    expect(find.byType(SettingsInfoCard), findsOneWidget);
+    expect(find.byType(SettingsPreviewRow), findsNothing);
+    expect(find.text(l10n.lyricsAiClearCache), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material tablet lists the parts, drawings beside their rows', (
+    tester,
+  ) async {
+    await _pump(tester, const LyricsSettingsPage(), tablet: true);
+    final l10n = _l10n(tester);
+    expect(
+      [
+        for (final row in tester.widgetList<SettingsCategoryRow>(
+          find.byType(SettingsCategoryRow),
+        ))
+          row.title,
+      ],
+      [
+        l10n.lyricsSettingsView,
+        l10n.lyricsSettingsLine,
+        l10n.lyricsAiTranslation,
+        l10n.lyricsSettingsDownloads,
+      ],
+    );
+
+    await _pump(
+      tester,
+      const LyricsSettingsPage(section: LyricsSettingsSection.view),
+      tablet: true,
+    );
+    final beside = find.byKey(const ValueKey('settings-figure-beside'));
+    expect(
+      find.descendant(of: beside, matching: find.byType(RomanizationPreview)),
+      findsOneWidget,
+    );
+    expect(
+      tester.getTopLeft(find.byType(RomanizationPreview)).dx,
+      greaterThan(tester.getTopRight(_switch(l10n.lyricsRomanize)).dx - 1),
+    );
+    // The lock screen keeps its part on a tablet.
+    expect(find.byType(PlayerLyricLinePreview), findsNothing);
+
+    await _pump(tester, const LyricsAiTranslationPage(), tablet: true);
+    expect(find.byType(SettingsInfoCard), findsNothing);
+    expect(
+      find.descendant(
+        of: beside,
+        matching: find.byType(LyricsTranslationPreview),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material computer keeps the player line in the view', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pump(tester, const LyricsSettingsPage(), tablet: true);
+    final l10n = _l10n(tester);
+    expect(find.text(l10n.lyricsSettingsLine), findsNothing);
+
+    await _pump(
+      tester,
+      const LyricsSettingsPage(section: LyricsSettingsSection.view),
+      tablet: true,
+    );
+    expect(
+      find.byType(PlayerLyricLinePreview, skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(
+      find.byType(LockScreenLyricsPreview, skipOffstage: false),
+      findsNothing,
+    );
+
+    // A search for the line opens the view.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await _pump(
+      tester,
+      SettingsSearchHighlightScope(
+        targetLabel: l10n.lyricsPlayerPreview,
+        child: const LyricsSettingsPage(),
+      ),
+      tablet: true,
+    );
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text(l10n.lyricsSettingsView), findsWidgets);
+    expect(
+      find.byKey(ValueKey('settings-highlight:${l10n.lyricsPlayerPreview}')),
+      findsOneWidget,
+    );
+    await tester.pumpAndSettle(const Duration(seconds: 2));
+    expect(tester.takeException(), isNull);
+  });
 
   for (final dark in [false, true]) {
     testWidgets('phone parts meet tap target, label and contrast guidelines '

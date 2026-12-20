@@ -266,7 +266,7 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
 
     final entries = _entries();
     final ownRows = widget.children.length;
-    // A drawing that leads two rows or more may stand beside them instead.
+    // A drawing that leads the rows may stand beside them instead.
     final figure = _figureApplies(context, widget.children);
     entries.take(ownRows).forEach(add);
     final hasAdvanced = _hasAdvanced;
@@ -301,19 +301,31 @@ const double settingsFigureBesideWidth = 600;
 /// a wide Material layout and a drawing over at least one row.
 bool _figureApplies(BuildContext context, List<Widget> children) =>
     children.length > 1 &&
-    children.first is SettingsDrawing &&
+    _leadsWithDrawing(children.first) &&
     materialWideLayout(context);
+
+/// A drawing, or one in a reveal that shows it now; a hidden one leaves
+/// the rows stacked rather than set a row beside the others.
+bool _leadsWithDrawing(Widget first) =>
+    first is SettingsDrawing ||
+    first is SettingsReveal && first.visible && first.child is SettingsDrawing;
 
 /// A plain group whose leading drawing stands beside its rows where the
 /// page is wide enough; elsewhere exactly [SettingsGroup].
 class SettingsFigureGroup extends StatelessWidget {
-  const SettingsFigureGroup({super.key, required this.children});
+  const SettingsFigureGroup({
+    super.key,
+    this.connected,
+    required this.children,
+  });
 
+  /// As [SettingsGroup.connected], for the stacked group.
+  final bool? connected;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
-    final group = SettingsGroup(children: children);
+    final group = SettingsGroup(connected: connected, children: children);
     if (!_figureApplies(context, children)) return group;
     return _FigureOrStack(stacked: group, rows: children);
   }
