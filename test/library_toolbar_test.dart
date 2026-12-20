@@ -1280,50 +1280,66 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the tools wait for the hold that starts a selection to lift', (
-    tester,
-  ) async {
-    await pumpLibrary(
-      tester,
-      size: const Size(412, 915),
-      dates: [
-        DateTime(2026, 1, 10),
-        DateTime(2026, 1, 9),
-        DateTime(2026, 1, 8),
-      ],
-    );
-    bool toolsShown() => tester.widget<FoldAway>(find.byType(FoldAway)).shown;
-    Future<void> frames(int count) async {
-      for (var i = 0; i < count; i++) {
-        await tester.pump(const Duration(milliseconds: 50));
+  for (final view in ['list', 'grid']) {
+    testWidgets('the $view stays still under the hold that starts a '
+        'selection; the tools fold after it lifts', (tester) async {
+      await pumpLibrary(
+        tester,
+        size: const Size(412, 915),
+        settings: AppSettings(
+          defaultLibraryView: 'all',
+          historyViewMode: view,
+          listeningStatisticsEnabled: false,
+        ),
+        dates: [
+          DateTime(2026, 1, 10),
+          DateTime(2026, 1, 9),
+          DateTime(2026, 1, 8),
+        ],
+      );
+      bool toolsShown() => tester.widget<FoldAway>(find.byType(FoldAway)).shown;
+      double firstTop() => tester.getTopLeft(find.text('Song 0')).dy;
+      final rest = firstTop();
+      Future<void> frames(int count) async {
+        for (var i = 0; i < count; i++) {
+          await tester.pump(const Duration(milliseconds: 50));
+        }
       }
-    }
 
-    expect(toolsShown(), isTrue);
-    // The hold selects and starts a drag; the grid stays under the finger.
-    var gesture = await tester.startGesture(
-      tester.getCenter(find.text('Song 1').hitTestable()),
-    );
-    await frames(12);
-    expect(find.text(l10nOf(tester).selectionSelected(1)), findsNothing);
-    expect(toolsShown(), isTrue);
-    await gesture.up();
-    await frames(2);
-    expect(toolsShown(), isFalse);
-    await frames(10);
-    expect(find.text(l10nOf(tester).selectionSelected(1)), findsOneWidget);
+      expect(toolsShown(), isTrue);
+      // The hold selects and starts a drag: nothing above the songs
+      // changes, so the first one stays where it was.
+      var gesture = await tester.startGesture(
+        tester.getCenter(find.text('Song 1').hitTestable()),
+      );
+      for (var i = 0; i < 16; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+        expect(firstTop(), rest, reason: 'frame $i under the finger');
+      }
+      expect(find.text(l10nOf(tester).selectionSelected(1)), findsNothing);
+      expect(toolsShown(), isTrue);
+      await gesture.up();
+      await frames(2);
+      expect(toolsShown(), isFalse);
+      await frames(10);
+      expect(find.text(l10nOf(tester).selectionSelected(1)), findsOneWidget);
+      // Folded: the songs moved up into the tools' room.
+      final folded = firstTop();
+      expect(folded, lessThan(rest));
 
-    // Once selecting, a drag of the batch leaves them folded.
-    gesture = await tester.startGesture(
-      tester.getCenter(find.text('Song 1').hitTestable()),
-    );
-    await frames(12);
-    expect(toolsShown(), isFalse);
-    await gesture.up();
-    await frames(10);
-    expect(toolsShown(), isFalse);
-    expect(tester.takeException(), isNull);
-  });
+      // Once selecting, a drag of the batch leaves them folded.
+      gesture = await tester.startGesture(
+        tester.getCenter(find.text('Song 1').hitTestable()),
+      );
+      await frames(12);
+      expect(toolsShown(), isFalse);
+      expect(firstTop(), folded);
+      await gesture.up();
+      await frames(10);
+      expect(toolsShown(), isFalse);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   for (final mornye in [false, true]) {
     testWidgets('a playlist card names its playlist in the main text colour '

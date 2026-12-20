@@ -591,12 +591,13 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       return trackTile(item, grid: false);
     }
 
+    // A hold that starts a selection keeps the tools and the banner, as
+    // they were, until it lifts.
+    final toolsUp = !_isSelectionMode || _foldWaitsForDrag;
     // Songs, not Singles, offer Shuffle while the tools show. Another app
     // takes one song at a time, so there is nothing to shuffle there.
     final showShuffle =
-        filterMode == 'all' &&
-        !_isSelectionMode &&
-        ref.watch(playerUiEnabledProvider);
+        filterMode == 'all' && toolsUp && ref.watch(playerUiEnabledProvider);
     void shuffleSongs() => _shuffleLibrarySongs(
       allFilteredUnifiedItems,
       complete: allFilteredUnifiedItems.length >= totalTrackCount,
@@ -638,21 +639,19 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           // Material keeps Shuffle with the page's tools; Mornye shows its
           // capsule above this row. Material folds them while songs are
           // picked.
-          if (rootLibrary && !_isSelectionMode)
+          if (rootLibrary && toolsUp)
             ..._buildLibraryTools(
               context,
               viewMode: historyViewMode,
               onShuffle: showShuffle && !context.isMornye ? shuffleSongs : null,
             )
-          else if (!_isSelectionMode) ...[
+          else if (toolsUp) ...[
             if (showShuffle && !context.isMornye)
               _buildLibraryShuffleButton(context, onPressed: shuffleSongs),
             _buildFilterButton(context),
           ],
           // The root Library creates playlists from the Playlists page.
-          if (!rootLibrary &&
-              !_isSelectionMode &&
-              filteredUnifiedItems.isNotEmpty)
+          if (!rootLibrary && toolsUp && filteredUnifiedItems.isNotEmpty)
             ExpressiveButton(
               text: true,
               onPressed: () => _showCreatePlaylistDialog(context),
@@ -662,7 +661,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
         ],
         leading: leading,
-        toolsShown: !_isSelectionMode || _foldWaitsForDrag,
+        toolsShown: toolsUp,
       ),
     );
 
@@ -699,8 +698,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             listeningStatisticsEnabled)
           SliverToBoxAdapter(
             child: FoldAway(
-              // Not under a finger that still holds: after it lifts.
-              shown: !_isSelectionMode || _foldWaitsForDrag,
+              shown: toolsUp,
               child: ListeningRewindBanner(
                 margin: EdgeInsets.fromLTRB(edge, 8, edge, 4),
               ),
