@@ -21,7 +21,7 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
-    show FloatingChrome, FloatingChromeSurface;
+    show FloatingChrome, FloatingChromeFrame, FloatingChromeSurface;
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/settings_group.dart'
@@ -61,6 +61,11 @@ class SelectionOverlayHost extends StatefulWidget {
     if (below is! RenderBox || !below.hasSize) return 0;
     return below.size.height;
   }
+
+  /// Where the shell's floating chrome sits, read under its bottom bar.
+  static FloatingChromeFrame? chromeFrameOf(BuildContext context) => _maybeOf(
+    context,
+  )?.widget.bottomBarKey?.currentContext?.getInheritedWidgetOfExactType();
 
   @override
   State<SelectionOverlayHost> createState() => _SelectionOverlayHostState();
@@ -870,7 +875,8 @@ class _MaterialPhoneSelectionBarState
   /// The faded band above the bar's solid backdrop.
   static const _fade = 24.0;
 
-  /// The widest the bar grows, as the download sheet on a wide screen.
+  /// The widest the bar grows with no shell chrome to match, as the
+  /// download sheet on a computer.
   static const _wideMaxWidth = 640.0;
 
   bool _sheetOpen = false;
@@ -1070,33 +1076,41 @@ class _MaterialPhoneSelectionBarState
     // so one floating shape shows, and blocks taps on them. Where the bar
     // sits in the root overlay, above every route, it hides under its own
     // More sheet.
+    // On a tablet the bar takes the chrome's place: past the rail, as wide.
+    final frame = SelectionOverlayHost.chromeFrameOf(context);
+    final maxWidth = frame == null
+        ? _wideMaxWidth
+        : (frame.maxWidth ?? double.infinity) - 2 * FloatingChrome.sideMargin;
     return IgnorePointer(
       ignoring: _sheetOpen,
       child: Opacity(
         opacity: _sheetOpen ? 0 : 1,
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          child: CustomPaint(
-            painter: _BackdropPainter(color: scheme.surface, fade: _fade),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: SelectionOverlayHost.chromeHeightOf(context) + _fade,
-              ),
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                heightFactor: 1,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    FloatingChrome.sideMargin,
-                    _fade,
-                    FloatingChrome.sideMargin,
-                    FloatingChrome.bottomMargin +
-                        MediaQuery.viewPaddingOf(context).bottom,
-                  ),
-                  // A wide screen keeps the bar to a sheet's readable width.
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: _wideMaxWidth),
-                    child: bar,
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(start: frame?.start ?? 0),
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            child: CustomPaint(
+              painter: _BackdropPainter(color: scheme.surface, fade: _fade),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight:
+                      SelectionOverlayHost.chromeHeightOf(context) + _fade,
+                ),
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      FloatingChrome.sideMargin,
+                      _fade,
+                      FloatingChrome.sideMargin,
+                      FloatingChrome.bottomMargin +
+                          MediaQuery.viewPaddingOf(context).bottom,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxWidth),
+                      child: bar,
+                    ),
                   ),
                 ),
               ),

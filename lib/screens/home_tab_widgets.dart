@@ -1,13 +1,15 @@
 part of 'home_tab.dart';
 
-/// Whether Search takes the Material phone layout: boxed rows in connected
-/// runs, bold headings, pills. Mornye, tablets, TV (directional navigation)
-/// and desktop keep their own rows.
+/// Whether Search takes the refreshed Material layout: boxed rows in
+/// connected runs, bold headings, pills, on phones, tablets and computers.
+/// Mornye and TV (directional navigation) keep their own rows.
 bool _plainSearchRows(BuildContext context) =>
-    !context.isMornye &&
-    !isDesktopPlatform &&
-    MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
-    MediaQuery.sizeOf(context).shortestSide < 600;
+    materialRefreshedLayout(context) &&
+    MediaQuery.navigationModeOf(context) != NavigationMode.directional;
+
+/// From this pane width Search sets runs side by side: Quick picks pages
+/// and the All view's sections.
+const double _searchColumnsMinWidth = expandedLayoutBreakpoint;
 
 /// Row cover of the Material phone Search rows, and its corner radius.
 const double _plainRowCover = 52;
@@ -285,6 +287,10 @@ class _TrackItemWithStatus extends ConsumerWidget {
 
   final ProviderListenable<bool> history;
 
+  /// Sets the album and length in columns before More, for a wide list of
+  /// songs alone.
+  final bool columns;
+
   const _TrackItemWithStatus({
     super.key,
     required this.track,
@@ -295,6 +301,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
     required this.thumbnailSizesByExtensionId,
     required this.history,
     required this.onSaveCover,
+    this.columns = false,
   });
 
   @override
@@ -335,7 +342,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
     final hasCover = track.coverUrl?.isNotEmpty == true;
 
     if (_plainSearchRows(context)) {
-      return _buildPlain(
+      final row = _buildPlain(
         context,
         ref,
         isQueued: isQueued,
@@ -343,6 +350,18 @@ class _TrackItemWithStatus extends ConsumerWidget {
         isInLocalLibrary: isInLocalLibrary,
         thumbWidth: thumbWidth,
         thumbHeight: thumbHeight,
+      );
+      if (!isDesktopPlatform) return row;
+      return DesktopContextMenuRegion(
+        onContextMenu: (position) =>
+            TrackCollectionQuickActions.showTrackOptionsSheet(
+              context,
+              ref,
+              track,
+              position: position,
+              hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
+            ),
+        child: row,
       );
     }
 
@@ -603,6 +622,31 @@ class _TrackItemWithStatus extends ConsumerWidget {
                 ],
               ),
             ),
+            if (columns) ...[
+              SizedBox(width: context.tokens.gapLg),
+              SizedBox(
+                width: (MediaQuery.widthOf(context) * 0.18).clamp(140, 260),
+                child: Text(
+                  track.albumName,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: supporting,
+                ),
+              ),
+              SizedBox(width: context.tokens.gapLg),
+              SizedBox(
+                width: 44,
+                child: Text(
+                  track.duration > 0 ? formatClock(track.duration) : '',
+                  maxLines: 1,
+                  textAlign: TextAlign.end,
+                  style: supporting?.copyWith(
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+              SizedBox(width: context.tokens.gapSm),
+            ],
             TrackCollectionQuickActions(
               track: track,
               hasLocalPlaybackCandidate: hasLocalCandidate,
@@ -1058,8 +1102,26 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, constraints) => _buildPages(
+      context,
+      // A wide pane shows two pages at once, side by side.
+      columns:
+          _plainSearchRows(context) &&
+              widget.totalPages > 1 &&
+              constraints.maxWidth >= _searchColumnsMinWidth
+          ? 2
+          : 1,
+    ),
+  );
+
+  Widget _buildPages(BuildContext context, {required int columns}) {
     final plain = _plainSearchRows(context);
+    final totalPages = (widget.totalPages / columns).ceil();
+    // A pane grown past the breakpoint holds fewer pages.
+    if (totalPages > 0 && _currentPage >= totalPages) {
+      _currentPage = totalPages - 1;
+    }
     // A phone page is one connected run: boxed rows 2 dp apart, 4 above.
     final rowHeight = MediaQuery.textScalerOf(context).scale(plain ? 68 : 64);
     final pageHeight = plain
@@ -1089,7 +1151,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                         ),
                 ),
               ),
-              if (isDesktopPlatform && widget.totalPages > 1) ...[
+              if (isDesktopPlatform && totalPages > 1) ...[
                 AppIconButton(
                   tooltip: MaterialLocalizations.of(
                     context,
@@ -1117,7 +1179,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                 AppIconButton(
                   tooltip: MaterialLocalizations.of(context).nextPageTooltip,
                   icon: const AppIcon.adaptive(Icons.chevron_right),
-                  onPressed: _currentPage < widget.totalPages - 1
+                  onPressed: _currentPage < totalPages - 1
                       ? () => _pageController.nextPage(
                           duration: AppMotion.spatial(
                             context,
@@ -1144,48 +1206,62 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
           height: pageHeight,
           child: PageView.builder(
             controller: _pageController,
-            itemCount: widget.totalPages,
+            itemCount: totalPages,
             onPageChanged: (page) {
               setState(() => _currentPage = page);
             },
             itemBuilder: (context, pageIndex) {
-              final startIndex = pageIndex * widget.itemsPerPage;
-              final endIndex = (startIndex + widget.itemsPerPage).clamp(
-                0,
-                widget.section.items.length,
-              );
-              final pageItemCount = endIndex - startIndex;
+              Widget run(int runIndex) {
+                final startIndex = runIndex * widget.itemsPerPage;
+                if (startIndex >= widget.section.items.length) {
+                  return const SizedBox.shrink();
+                }
+                final endIndex = (startIndex + widget.itemsPerPage).clamp(
+                  0,
+                  widget.section.items.length,
+                );
+                final pageItemCount = endIndex - startIndex;
 
-              return Column(
-                children: List.generate(pageItemCount, (index) {
-                  final item = widget.section.items[startIndex + index];
-                  final row = Builder(
-                    builder: (itemContext) =>
-                        _buildQuickPickItem(itemContext, item),
-                  );
-                  return KeyedSubtree(
-                    key: ValueKey(
-                      'quick-pick-${item.type}-${item.id}-${item.uri}',
-                    ),
-                    child: plain
-                        ? ConnectedGroupRow(
-                            index: index,
-                            count: pageItemCount,
-                            child: row,
-                          )
-                        : row,
-                  );
-                }),
+                return Column(
+                  children: List.generate(pageItemCount, (index) {
+                    final item = widget.section.items[startIndex + index];
+                    final row = Builder(
+                      builder: (itemContext) =>
+                          _buildQuickPickItem(itemContext, item),
+                    );
+                    return KeyedSubtree(
+                      key: ValueKey(
+                        'quick-pick-${item.type}-${item.id}-${item.uri}',
+                      ),
+                      child: plain
+                          ? ConnectedGroupRow(
+                              index: index,
+                              count: pageItemCount,
+                              child: row,
+                            )
+                          : row,
+                    );
+                  }),
+                );
+              }
+
+              if (columns == 1) return run(pageIndex);
+              return Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  for (var column = 0; column < columns; column++)
+                    Expanded(child: run(pageIndex * columns + column)),
+                ],
               );
             },
           ),
         ),
-        if (widget.totalPages > 1)
+        if (totalPages > 1)
           Padding(
             padding: const EdgeInsets.only(top: 8, bottom: 4),
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: List.generate(widget.totalPages, (index) {
+              children: List.generate(totalPages, (index) {
                 final isActive = index == _currentPage;
                 // A small indicator: the fast spatial spring; reduced
                 // motion switches at once.

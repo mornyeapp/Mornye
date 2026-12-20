@@ -276,7 +276,8 @@ void main() {
       await _pumpStartupHome(tester, extensions, explore, mornye: mornye);
       expect(find.byType(ShimmerLoading), findsNothing);
       expect(find.byType(TextField), findsNothing);
-      expect(find.text('Shortcuts'), mornye ? findsNothing : findsOneWidget);
+      // Material's shortcut pills, which name themselves only to a reader.
+      expect(find.text('Equalizer'), mornye ? findsNothing : findsOneWidget);
 
       extensions.update(
         const ExtensionState(extensions: [_feedExtension], isInitialized: true),
@@ -300,7 +301,7 @@ void main() {
       await tester.pump(const Duration(seconds: 1));
       expect(find.text('Featured albums'), findsNothing);
       expect(find.byType(TextField), findsNothing);
-      expect(find.text('Shortcuts'), mornye ? findsNothing : findsOneWidget);
+      expect(find.text('Equalizer'), mornye ? findsNothing : findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox());
       await tester.pump(const Duration(seconds: 1));
@@ -1394,7 +1395,7 @@ void main() {
                     uri: 'example:songs',
                     title: 'Quick songs',
                     isQuickPicks: true,
-                    items: [for (var i = 0; i < 3; i++) item('track', i)],
+                    items: [for (var i = 0; i < 10; i++) item('track', i)],
                   ),
                 ],
               ),
@@ -1417,6 +1418,13 @@ void main() {
       final shelf = tester.getTopLeft(find.text('New albums'));
       expect(shelf.dx, greaterThan(16));
       expect(tester.getTopLeft(find.text('Quick songs')).dx, shelf.dx);
+      if (!mornye) {
+        // Material sets two pages of five side by side.
+        final first = tester.getTopLeft(find.text('Feed track 0'));
+        final sixth = tester.getTopLeft(find.text('Feed track 5'));
+        expect(sixth.dy, first.dy);
+        expect(sixth.dx, greaterThan(first.dx + 400));
+      }
       expect(tester.takeException(), isNull);
     });
   }

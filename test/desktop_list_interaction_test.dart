@@ -11,6 +11,7 @@ import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
@@ -510,6 +511,48 @@ void main() {
       ]);
     });
   });
+
+  for (final size in [0.8, 1.3]) {
+    testWidgets('a press in a focused field keeps it at Interface size $size', (
+      tester,
+    ) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) =>
+              AdaptiveUiScaler(userScale: size, child: child!),
+          home: Scaffold(
+            body: DesktopListScope(
+              child: Column(
+                children: [
+                  const SizedBox(width: 400, child: TextField()),
+                  for (var i = 0; i < 3; i++) ListTile(title: Text('Row $i')),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      final field = find.byType(TextField);
+      await tester.tap(field, kind: PointerDeviceKind.mouse);
+      await tester.pump();
+      bool editing() =>
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorStateOfType<EditableTextState>() !=
+          null;
+      expect(editing(), isTrue);
+
+      // A press near the field's far end, as to drag over its text.
+      final rect = tester.getRect(field);
+      final press = await tester.startGesture(
+        Offset(rect.right - 24, rect.center.dy),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump();
+      expect(editing(), isTrue);
+      await press.up();
+      await tester.pump();
+    });
+  }
 
   group('hover play button', () {
     Widget tile(VoidCallback onPlay) => _app(

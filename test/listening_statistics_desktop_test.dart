@@ -129,7 +129,11 @@ void main() {
       tester,
     ) async {
       await _pump(tester, mornye: mornye, desktop: desktop);
-      expect(find.byType(AppContentCard), findsOneWidget);
+      // Material sets the totals on the quiet group fill instead of a card.
+      expect(
+        find.byType(AppContentCard),
+        mornye ? findsOneWidget : findsNothing,
+      );
       expect(find.byType(SettingsSwitchItem), findsOneWidget);
       expect(find.byType(DesktopRankRow), findsNothing);
       expect(find.byType(DesktopCheckRow), findsNothing);
