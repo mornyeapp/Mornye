@@ -41,18 +41,29 @@ Future<_MetadataSearchResult?> _searchMetadataProviders(
   int limit = 5,
   String? sourceProviderId,
 }) async {
-  final providerIds = _metadataSearchProviderCandidates(
-    context,
+  final container = ProviderScope.containerOf(context, listen: false);
+  final state = container.read(extensionProvider);
+  final providerIds = metadataLookupOrder(
+    extensionState: state,
+    allMetadataProviders: container
+        .read(extensionProvider.notifier)
+        .getAllMetadataProviders(),
     sourceProviderId: sourceProviderId,
+    searchProvider: container.read(settingsProvider).searchProvider,
   );
+  final byId = {
+    for (final extension in state.extensions) extension.id: extension,
+  };
 
   for (final providerId in providerIds) {
     try {
-      final items = await _searchMetadataProvider(
+      // Each catalog declares its own filter IDs, even for the same kind.
+      final filterId =
+          byId[providerId]?.searchBehavior?.filterIdForKind(filter) ?? filter;
+      final items = await PlatformBridge.customSearchWithExtension(
         providerId,
         query,
-        filter: filter,
-        limit: limit,
+        options: {'filter': filterId, 'limit': limit},
       );
       if (items.isNotEmpty) {
         return _MetadataSearchResult(providerId: providerId, items: items);
@@ -65,34 +76,6 @@ Future<_MetadataSearchResult?> _searchMetadataProviders(
   }
 
   return null;
-}
-
-Future<List<Map<String, dynamic>>> _searchMetadataProvider(
-  String providerId,
-  String query, {
-  required String filter,
-  required int limit,
-}) async {
-  return PlatformBridge.customSearchWithExtension(
-    providerId,
-    query,
-    options: {'filter': filter, 'limit': limit},
-  );
-}
-
-List<String> _metadataSearchProviderCandidates(
-  BuildContext context, {
-  String? sourceProviderId,
-}) {
-  final container = ProviderScope.containerOf(context, listen: false);
-  return metadataLookupOrder(
-    extensionState: container.read(extensionProvider),
-    allMetadataProviders: container
-        .read(extensionProvider.notifier)
-        .getAllMetadataProviders(),
-    sourceProviderId: sourceProviderId,
-    searchProvider: container.read(settingsProvider).searchProvider,
-  );
 }
 
 /// The extensions a lookup by name asks, in order: the item's own provider,

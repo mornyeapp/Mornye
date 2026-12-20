@@ -345,7 +345,10 @@ extension _DownloadQueueFinalization on DownloadQueueNotifier {
       artistName: historyArtist,
       albumName: historyAlbum,
       albumArtist: normalizeOptionalString(trackToDownload.albumArtist),
-      coverUrl: normalizeCoverReference(trackToDownload.coverUrl),
+      coverUrl:
+          normalizeCoverReference(trackToDownload.coverUrl) ??
+          _downloadAlbumCover(trackToDownload, result) ??
+          normalizeCoverReference(item.track.coverUrl),
       filePath: filePath,
       storageMode: filePath.startsWith('network://')
           ? 'network'

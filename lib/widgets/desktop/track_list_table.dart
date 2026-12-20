@@ -168,6 +168,7 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
       final track = tracks[i];
       final cover = _Artwork(
         url: covers != null ? covers[i] : track.coverUrl,
+        songFile: widget.artworkSources?[i],
         title: track.name,
         onSave: onSaveCover == null ? null : () => widget.onSaveCover?.call(i),
       );
@@ -285,9 +286,15 @@ class _TrackListTableState extends ConsumerState<TrackListTable> {
 }
 
 class _Artwork extends StatelessWidget {
-  const _Artwork({required this.url, required this.title, this.onSave});
+  const _Artwork({
+    required this.url,
+    required this.title,
+    this.songFile,
+    this.onSave,
+  });
 
   final String? url;
+  final String? songFile;
   final String title;
 
   /// Saves the cover on a long press.
@@ -296,12 +303,10 @@ class _Artwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final url = this.url;
-    if (url == null || url.isEmpty) {
-      return const TrackCoverPlaceholder(size: 32);
-    }
     // Collection tracks can carry a local artwork path.
     final image = LocalOrNetworkCoverImage(
-      url: url,
+      url: url ?? '',
+      songFile: songFile,
       width: 32,
       height: 32,
       borderRadius: BorderRadius.circular(4),
@@ -310,7 +315,7 @@ class _Artwork extends StatelessWidget {
       placeholder: (_) => const TrackCoverPlaceholder(size: 32),
     );
     final onSave = this.onSave;
-    if (onSave == null) return image;
+    if (onSave == null || url == null || url.isEmpty) return image;
     return Semantics(
       label:
           '${context.l10n.dialogDownload} '

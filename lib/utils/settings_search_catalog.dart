@@ -105,7 +105,7 @@ class SettingsSearchCatalog {
        ],
        appearance = _forPlayer(
          builtInPlayer,
-         {l10n.homeContinueListening},
+         {l10n.homeContinueListening, l10n.appearancePlayerWidget},
          [
            SettingsSearchEntry(
              icon: Icons.palette_outlined,
@@ -217,6 +217,19 @@ class SettingsSearchCatalog {
                  'immersive',
                  'clock',
                  'notifications',
+               ],
+             ),
+           if (defaultTargetPlatform == TargetPlatform.android && !isAndroidTv)
+             SettingsSearchEntry(
+               icon: Icons.widgets_outlined,
+               title: l10n.appearancePlayerWidget,
+               subtitle: l10n.appearancePlayerWidgetSubtitle,
+               keywords: const [
+                 'widget',
+                 'launcher',
+                 'home screen',
+                 'opacity',
+                 'layar utama',
                ],
              ),
            SettingsSearchEntry(
@@ -1583,6 +1596,18 @@ class SettingsSearchCatalog {
            title: l10n.cacheTrackLookup,
            subtitle: l10n.cacheTrackLookupDesc,
            keywords: const ['search cache'],
+         ),
+         SettingsSearchEntry(
+           icon: Icons.image_search_outlined,
+           title: l10n.cacheRepairArtwork,
+           subtitle: l10n.cacheRepairArtworkDesc,
+           keywords: const [
+             'artwork',
+             'album cover',
+             'csv',
+             'playlist',
+             'sampul',
+           ],
          ),
          SettingsSearchEntry(
            icon: Icons.cleaning_services_outlined,

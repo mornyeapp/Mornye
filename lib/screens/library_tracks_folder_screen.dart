@@ -486,8 +486,10 @@ class _LibraryTracksFolderScreenState
     final rowHistory = !isDesktopPlatform && !_editingOrder
         ? _folderData.historyForRows
         : null;
-    final artworkSources =
-        TrackArtworkFolder.instance.enabled && folderTracks.isNotEmpty
+    final needsSongFiles =
+        TrackArtworkFolder.instance.enabled ||
+        (isDesktopPlatform && _folderData.needsDesktopCoverLookup);
+    final artworkSources = needsSongFiles && folderTracks.isNotEmpty
         ? ref.watch(collectionArtworkSourcesProvider(folderTracks)).value
         : null;
     final ids = _folderData.ids;
@@ -609,7 +611,9 @@ class _LibraryTracksFolderScreenState
             ),
             showArtwork: true,
             showAlbum: true,
-            covers: _folderData.desktopCovers(resolvedCovers),
+            covers: _folderData.needsDesktopCoverLookup
+                ? _folderData.desktopCovers(resolvedCovers)
+                : null,
             artworkSources: artworkSources,
           )
         else if (rowHistory != null)
@@ -1112,6 +1116,12 @@ class _LibraryTracksFolderScreenState
     final hasCustomCover =
         customCoverPath != null && customCoverPath.isNotEmpty;
     final hasCoverUrl = coverUrl != null;
+    Future<String?>? sample;
+    Future<String?> findSongFile() => sample ??= firstTrackSongFile(
+      [for (final entry in entries.take(16)) entry.track],
+      library: LibraryDatabase.instance,
+      history: HistoryDatabase.instance,
+    );
     // Desktop: Mornye Link transfers of the whole collection while a phone
     // is connected.
     final linkTransfers =
@@ -1155,15 +1165,19 @@ class _LibraryTracksFolderScreenState
             fadeInDuration: Duration.zero,
             placeholder: (_) => coverFallback,
           )
-        : hasCoverUrl
+        : hasCoverUrl || (isPlaylistMode && entries.isNotEmpty)
         ? LocalOrNetworkCoverImage(
-            url: coverUrl,
+            key: ValueKey(playlist?.id),
+            url: coverUrl ?? '',
+            findSongFile: findSongFile,
             fit: BoxFit.cover,
             localCacheWidth: cacheWidth,
             networkCacheWidth: cacheWidth,
             fadeInDuration: Duration.zero,
             urlTransform: (u) => highResCoverUrl(u) ?? u,
-            placeholder: (_) => Container(color: colorScheme.surface),
+            placeholder: (_) => hasCoverUrl
+                ? Container(color: colorScheme.surface)
+                : coverFallback,
           )
         : coverFallback;
     final sortable = !_editingOrder && !isSelectionMode && entries.length > 1;
@@ -1266,6 +1280,7 @@ class _LibraryTracksFolderScreenState
             title: title,
             child: LocalOrNetworkCoverImage(
               url: coverUrl,
+              findSongFile: findSongFile,
               fit: BoxFit.cover,
               width: coverSize,
               height: coverSize,
@@ -1274,6 +1289,17 @@ class _LibraryTracksFolderScreenState
               urlTransform: (u) => highResCoverUrl(u) ?? u,
               placeholder: (_) => squarePlaceholder(),
             ),
+          );
+        }
+        if (isPlaylistMode && entries.isNotEmpty) {
+          return LocalOrNetworkCoverImage(
+            key: ValueKey(playlist?.id),
+            url: '',
+            width: coverSize,
+            height: coverSize,
+            localCacheWidth: cacheWidth,
+            findSongFile: findSongFile,
+            placeholder: (_) => squarePlaceholder(),
           );
         }
         return squarePlaceholder();
@@ -1638,15 +1664,13 @@ class _CollectionTrackTile extends ConsumerWidget {
                 artist: track.artistName,
                 album: track.albumName,
                 size: size,
-                child: effectiveCoverUrl != null && effectiveCoverUrl.isNotEmpty
-                    ? _buildTrackCover(
-                        context,
-                        effectiveCoverUrl,
-                        size,
-                        songFile: inMemoryHistoryItem?.filePath,
-                        hasFile: hasFile,
-                      )
-                    : TrackCoverPlaceholder(size: size),
+                child: _buildTrackCover(
+                  context,
+                  effectiveCoverUrl ?? inMemoryHistoryItem?.coverUrl ?? '',
+                  size,
+                  songFile: inMemoryHistoryItem?.filePath ?? artworkSource,
+                  hasFile: hasFile,
+                ),
               ),
             );
             return heroTag != null
@@ -1753,6 +1777,7 @@ class _CollectionTrackTile extends ConsumerWidget {
     );
 
     return LocalOrNetworkCoverImage(
+      key: ValueKey(entry.key),
       url: coverUrl,
       width: size,
       height: size,

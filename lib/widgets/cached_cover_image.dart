@@ -232,6 +232,7 @@ class LocalOrNetworkCoverImage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (url.isEmpty) return _clip(_unavailable(context));
     if (isHttpCoverUrl(url)) {
       return CachedCoverImage(
         imageUrl: urlTransform?.call(url) ?? url,

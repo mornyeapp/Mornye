@@ -102,9 +102,19 @@ fn track(
     album: &str,
     duration: i64,
     isrc: Option<&str>,
+    cover: Option<&str>,
 ) -> Value {
     json!({"id": id, "name": title, "artistName": artist, "albumName": album,
-        "duration": duration, "coverUrl": null, "isrc": isrc})
+        "duration": duration, "coverUrl": cover, "isrc": isrc})
+}
+
+// An imported file must not select a local file as the song's image.
+fn is_cover_url(value: &str) -> bool {
+    (value.starts_with("https://") || value.starts_with("http://"))
+        && !value.chars().any(char::is_whitespace)
+        && url::Url::parse(value).is_ok_and(|url| {
+            url.has_host() && url.username().is_empty() && url.password().is_none()
+        })
 }
 
 fn parse_csv(
@@ -140,6 +150,8 @@ fn parse_csv(
         let artist = get(&["artist name(s)", "artist name", "artist", "artists"]);
         let album = get(&["album name", "album"]);
         let isrc = get(&["isrc"]);
+        let cover = get(&["album image url", "cover url", "cover_url", "artwork url"])
+            .filter(|value| is_cover_url(value));
         // A link travels in the id; enrichment resolves it before matching text.
         let url =
             get(&["url", "link", "track url", "track link"]).filter(|value| !value.is_empty());
@@ -170,6 +182,7 @@ fn parse_csv(
                 album.as_deref().unwrap_or("Unknown Album"),
                 0,
                 isrc.as_deref(),
+                cover.as_deref(),
             ));
         }
     }
@@ -261,6 +274,7 @@ fn parse_m3u(
                 "Unknown Album",
                 duration.unwrap_or(0).max(0),
                 None,
+                None,
             ));
         }
         duration = None;
@@ -322,6 +336,19 @@ mod tests {
         let without_id = parse_csv("title,artist\nA,B\n\nC,D", 42, &|| Ok(())).unwrap();
         assert_eq!(without_id[0]["id"], "csv_42_1");
         assert_eq!(without_id[1]["id"], "csv_42_3");
+    }
+
+    #[test]
+    fn csv_keeps_album_images_separate_from_track_links() {
+        let tracks = parse_csv(
+            "Track URI,Track Name,Album Image URL\n1,A,\"https://example.test/a,b.jpg\"\n2,B,file:///private.png\n3,C,\n4,D,https://\n",
+            1,
+            &|| Ok(()),
+        )
+        .unwrap();
+        assert_eq!(tracks[0]["id"], "1");
+        assert_eq!(tracks[0]["coverUrl"], "https://example.test/a,b.jpg");
+        assert!(tracks[1..].iter().all(|row| row["coverUrl"].is_null()));
     }
 
     #[test]

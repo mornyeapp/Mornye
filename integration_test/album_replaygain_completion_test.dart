@@ -59,11 +59,13 @@ class _SimultaneousHistory extends DownloadHistoryNotifier {
   @override
   Future<void> addToHistory(
     DownloadHistoryItem item, {
+    Track? requestedTrack,
     bool preserveTrackVariant = false,
     bool existingFile = false,
   }) async {
     await super.addToHistory(
       item,
+      requestedTrack: requestedTrack,
       preserveTrackVariant: preserveTrackVariant,
       existingFile: existingFile,
     );
@@ -80,6 +82,7 @@ class _FailOnceHistory extends DownloadHistoryNotifier {
   @override
   Future<void> addToHistory(
     DownloadHistoryItem item, {
+    Track? requestedTrack,
     bool preserveTrackVariant = false,
     bool existingFile = false,
   }) async {
@@ -89,6 +92,7 @@ class _FailOnceHistory extends DownloadHistoryNotifier {
     }
     await super.addToHistory(
       item,
+      requestedTrack: requestedTrack,
       preserveTrackVariant: preserveTrackVariant,
       existingFile: existingFile,
     );

@@ -102,6 +102,7 @@ open class MainActivity: DiscordRpcActivity() {
     private val nativeBackendMethods = setOf(
         "isAndroidTv",
         "getAndroidSdkVersion",
+        "openPlayerWidgetSettings",
         "setScreenAwake",
         "isCharging",
         "getBackendImplementations",
@@ -599,6 +600,10 @@ open class MainActivity: DiscordRpcActivity() {
                     when (call.method) {
                         "isAndroidTv" -> result.success(isTelevisionDevice())
                         "getAndroidSdkVersion" -> result.success(Build.VERSION.SDK_INT)
+                        "openPlayerWidgetSettings" -> {
+                            PlayerWidgetConfigurationActivity.openFromSettings(this@MainActivity)
+                            result.success(true)
+                        }
                         "processPendingExtensionCallbacks" -> {
                             processPendingExtensionCallbacks()
                             result.success(null)
