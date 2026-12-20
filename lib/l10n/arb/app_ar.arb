@@ -553,7 +553,7 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "عرض السجل",
+  "appearanceHistoryView": "عرض المكتبة",
   "@appearanceHistoryView": {
     "description": "Layout style for history"
   },

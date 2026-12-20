@@ -1317,9 +1317,9 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "History View",
+  "appearanceHistoryView": "Library view",
   "@appearanceHistoryView": {
-    "description": "Layout style for history"
+    "description": "Setting title: list or grid layout of the Library tab"
   },
   "appearanceHistoryViewList": "List",
   "@appearanceHistoryViewList": {
