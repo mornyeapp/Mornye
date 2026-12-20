@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/library_fast_scroller.dart';
 
 void main() {
@@ -10,8 +11,14 @@ void main() {
     required ScrollController controller,
     int itemCount = 400,
     bool mornye = false,
+    double interfaceSize = 1,
   }) => MaterialApp(
     theme: mornye ? MornyeTheme.build(Brightness.light) : null,
+    // The default 800x600 test window would take a tablet's own scale.
+    builder: interfaceSize == 1
+        ? null
+        : (context, child) =>
+              AdaptiveUiScaler(userScale: interfaceSize, child: child!),
     home: Scaffold(
       body: LibraryFastScroller(
         labelAt: (fraction) =>
@@ -132,6 +139,41 @@ void main() {
     expect(updates, 3);
     expect(tester.takeException(), isNull);
   });
+
+  for (final size in [0.8, 1.3]) {
+    testWidgets('a quick sweep keeps the thumb with the finger at Interface '
+        'size $size', (tester) async {
+      tester.view.physicalSize = const Size(400, 600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      await tester.pumpWidget(
+        host(controller: controller, interfaceSize: size),
+      );
+      controller.jumpTo(10);
+      await tester.pump();
+      final gesture = await tester.startGesture(tester.getCenter(thumb()));
+      var time = const Duration(milliseconds: 16);
+      Future<void> sweep() async {
+        time += const Duration(milliseconds: 1);
+        await gesture.moveBy(const Offset(0, 40), timeStamp: time);
+        await tester.pump();
+      }
+
+      // Past the slop and up to full speed, the thumb moves as the finger.
+      for (var i = 0; i < 5; i++) {
+        await sweep();
+      }
+      final from = tester.getCenter(thumb()).dy;
+      for (var i = 0; i < 3; i++) {
+        await sweep();
+      }
+      expect(tester.getCenter(thumb()).dy - from, closeTo(120, 1));
+      await gesture.up();
+      await tester.pump(const Duration(seconds: 2));
+    });
+  }
 
   testWidgets('thumb follows the actual scroll position', (tester) async {
     final controller = ScrollController();

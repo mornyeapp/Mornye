@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 
 /// A draggable scroll thumb for long library lists, with a bubble naming the
 /// section under the thumb (a letter or a month).
@@ -137,9 +138,14 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
     });
   }
 
+  // The thumb moves under the finger, so its own local position would not
+  // do; the window's is turned into the track's units.
+  double _fingerY(Offset window) =>
+      AdaptiveUiScale.fromWindow(context, window).dy;
+
   void _startDrag(DragStartDetails details) {
     HapticFeedback.selectionClick();
-    _lastDragDy = details.globalPosition.dy;
+    _lastDragDy = _fingerY(details.globalPosition);
     _lastDragTime = details.sourceTimeStamp;
     _dragTravel = 0;
     _dragDirection = 0;
@@ -153,12 +159,13 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
     final position = _position;
     if (position == null || !position.hasContentDimensions) return;
     final travel = math.max(1.0, trackHeight - _thumbHeight);
-    final dy = details.globalPosition.dy - _lastDragDy;
+    final fingerY = _fingerY(details.globalPosition);
+    final dy = fingerY - _lastDragDy;
     final timestamp = details.sourceTimeStamp;
     final elapsed = timestamp != null && _lastDragTime != null
         ? (timestamp - _lastDragTime!).inMicroseconds / 1e6
         : 0.0;
-    _lastDragDy = details.globalPosition.dy;
+    _lastDragDy = fingerY;
     _lastDragTime = timestamp;
     if (dy != 0 && dy.sign != _dragDirection) {
       _dragTravel = 0;
