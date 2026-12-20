@@ -238,7 +238,9 @@ class _ExpressiveMenuAnchorState<T extends Object>
     );
     _entry = OverlayEntry(
       builder: (context) => themes.wrap(
-        MaterialExpressiveScope(child: _menuScrollbar(context, popup)),
+        MaterialExpressiveScope(
+          child: menuScrollbar(context, popup, theme: fit.theme),
+        ),
       ),
     );
     overlay.insert(_entry!);
@@ -253,13 +255,35 @@ class _ExpressiveMenuAnchorState<T extends Object>
 }
 
 /// The popup draws no scrollbar of its own, so a computer's stays shown
-/// while a menu is longer than its box.
-Widget _menuScrollbar(BuildContext context, Widget popup) => ScrollbarTheme(
-  data: ScrollbarTheme.of(
-    context,
-  ).copyWith(thumbVisibility: const WidgetStatePropertyAll(true)),
-  child: popup,
-);
+/// while a menu is longer than its box: a thin one inside the menu's card.
+Widget menuScrollbar(
+  BuildContext context,
+  Widget popup, {
+  M3EMenuTheme? theme,
+}) {
+  final metrics =
+      theme ??
+      M3ETheme.of(context).menuTheme.metricsFor(M3EMenuVariant.vertical);
+  // The popup pads its list by twice the elevation for the shadow.
+  final shadow = metrics.elevation * 2;
+  return ScrollbarTheme(
+    data: ScrollbarTheme.of(context).copyWith(
+      thumbVisibility: const WidgetStatePropertyAll(true),
+      // Thinner than a page's, clear of a row's label and highlight.
+      thickness: WidgetStateProperty.resolveWith(
+        (states) =>
+            states.contains(WidgetState.hovered) ||
+                states.contains(WidgetState.dragged)
+            ? 8
+            : 6,
+      ),
+      crossAxisMargin: shadow + 3,
+      // Along the card's straight edge, between its corners.
+      mainAxisMargin: shadow + metrics.containerRadius,
+    ),
+    child: popup,
+  );
+}
 
 /// A width that fits the longest label, and a theme with a raised cap when
 /// that width passes the default 280dp; both null when the width the menu
@@ -447,7 +471,9 @@ Future<T?> showAppMenuPopup<T extends Object>({
   );
   entry = OverlayEntry(
     builder: (context) => themes.wrap(
-      MaterialExpressiveScope(child: _menuScrollbar(context, popup)),
+      MaterialExpressiveScope(
+        child: menuScrollbar(context, popup, theme: fit.theme),
+      ),
     ),
   );
   overlay.insert(entry);

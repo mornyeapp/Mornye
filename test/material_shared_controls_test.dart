@@ -12,6 +12,7 @@ import 'package:mornye/widgets/app_checkbox.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/app_text_field.dart';
+import 'package:mornye/widgets/desktop/context_menu.dart';
 
 import 'support/tooltip_finder.dart';
 
@@ -130,6 +131,59 @@ void main() {
       find.descendant(of: popup, matching: find.byType(RawScrollbar)),
       findsNothing,
     );
+    final theme = ScrollbarTheme.of(tester.element(bar));
+    expect(theme.thumbVisibility?.resolve({}), isTrue);
+    // Inside the card: past the shadow room the popup pads its list by,
+    // and between the card's corners.
+    final metrics = M3ETheme.of(
+      tester.element(popup),
+    ).menuTheme.metricsFor(M3EMenuVariant.vertical);
+    final shadow = metrics.elevation * 2;
+    expect(theme.crossAxisMargin, greaterThan(shadow));
+    expect(theme.mainAxisMargin, shadow + metrics.containerRadius);
+    // Thinner than a page's, a little wider under the pointer.
+    expect(theme.thickness?.resolve({}), 6);
+    expect(theme.thickness?.resolve({WidgetState.hovered}), 8);
+    debugDefaultTargetPlatformOverride = null;
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a long right-click menu shows a scrollbar on a computer', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    await tester.pumpWidget(
+      _host(
+        Builder(
+          builder: (context) => TextButton(
+            onPressed: () => showContextMenu(
+              context,
+              position: const Offset(200, 100),
+              groups: [
+                [
+                  for (var i = 0; i < 30; i++)
+                    ContextMenuAction(
+                      icon: Icons.translate,
+                      label: 'Action $i',
+                      onSelected: () {},
+                    ),
+                ],
+              ],
+            ),
+            child: const Text('Open'),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    final popup = find.byWidgetPredicate(
+      (widget) => widget is M3EMenuPopup<Object>,
+    );
+    final bar = find.descendant(of: popup, matching: find.byType(Scrollbar));
+    expect(bar, findsOneWidget);
     expect(
       ScrollbarTheme.of(tester.element(bar)).thumbVisibility?.resolve({}),
       isTrue,
