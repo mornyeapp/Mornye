@@ -23,6 +23,7 @@ import androidx.media3.exoplayer.source.ProgressiveMediaSource
 import androidx.media3.exoplayer.upstream.DefaultLoadErrorHandlingPolicy
 import androidx.media3.exoplayer.upstream.LoadErrorHandlingPolicy
 import androidx.media3.extractor.DefaultExtractorsFactory
+import androidx.media3.extractor.ExtractorsFactory
 import java.io.IOException
 
 /**
@@ -131,7 +132,8 @@ internal fun loadErrorCode(error: IOException): Int = when (error) {
 
 /** Builds progressive media sources for each `uri` form of the contract. */
 internal class Media3SourceFactory(context: Context) {
-    private val extractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+    private val networkExtractors = DefaultExtractorsFactory().setConstantBitrateSeekingEnabled(true)
+    private val localExtractors = LocalAudioExtractors()
     private val defaultData = DefaultDataSource.Factory(
         context.applicationContext,
         DefaultHttpDataSource.Factory().setAllowCrossProtocolRedirects(true),
@@ -150,7 +152,7 @@ internal class Media3SourceFactory(context: Context) {
             is Media3SourceKind.Descriptor -> {
                 val descriptor = DescriptorSource.duplicate(kind.fd)
                 // The URI only names the item; reads never resolve it.
-                val source = ProgressiveMediaSource.Factory(descriptor, extractors)
+                val source = ProgressiveMediaSource.Factory(descriptor, localExtractors)
                     .setLoadErrorHandlingPolicy(policy)
                     .createMediaSource(item.setUri(Uri.parse("fd://${kind.fd}")).build())
                 Built(source, descriptor)
@@ -158,12 +160,17 @@ internal class Media3SourceFactory(context: Context) {
             is Media3SourceKind.File ->
                 Built(progressive(item.setUri(Uri.fromFile(java.io.File(kind.path))), policy), null)
             is Media3SourceKind.Local -> Built(progressive(item.setUri(Uri.parse(kind.uri)), policy), null)
-            is Media3SourceKind.Network -> Built(progressive(item.setUri(Uri.parse(kind.url)), policy), null)
+            is Media3SourceKind.Network ->
+                Built(progressive(item.setUri(Uri.parse(kind.url)), policy, networkExtractors), null)
         }
     }
 
-    private fun progressive(item: MediaItem.Builder, policy: LoadErrorHandlingPolicy): MediaSource =
-        ProgressiveMediaSource.Factory(defaultData, extractors)
+    private fun progressive(
+        item: MediaItem.Builder,
+        policy: LoadErrorHandlingPolicy,
+        factory: ExtractorsFactory = localExtractors,
+    ): MediaSource =
+        ProgressiveMediaSource.Factory(defaultData, factory)
             .setLoadErrorHandlingPolicy(policy)
             .createMediaSource(item.build())
 }

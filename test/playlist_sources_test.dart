@@ -89,6 +89,37 @@ void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
   test(
+    'CSV album images back up missing local artwork and reject file URLs',
+    () async {
+      final library = _Library([
+        _row('match', '/music/test.flac'),
+        _row('custom', '/music/custom.flac', title: 'Custom')
+          ..['coverPath'] = '/covers/custom.jpg',
+      ]);
+      final entries = await parsePlaylistImportFile(
+        Uint8List.fromList(
+          utf8.encode(
+            'Track Name,Artist Name(s),Album Image URL\r\n'
+            'Song,Artist,"https://example.test/a,b.jpg"\r\n'
+            'Custom,Artist,https://example.test/c.jpg\r\n'
+            'Rejected,Artist,file:///private.jpg\r\n'
+            'Missing,Artist,\r\n',
+          ),
+        ),
+        'playlist.csv',
+      );
+      final result = await matchPlaylistImport(entries, library);
+      expect(result.matched, 2);
+      expect(result.tracks.map((track) => track.coverUrl), [
+        'https://example.test/a,b.jpg',
+        '/covers/custom.jpg',
+        null,
+        null,
+      ]);
+    },
+  );
+
+  test(
     'folder playlist follows scans after restart and preserves manual songs',
     () async {
       SharedPreferences.setMockInitialValues({});

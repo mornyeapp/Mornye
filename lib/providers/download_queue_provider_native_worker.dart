@@ -191,6 +191,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
             replayGainMetadataScanVersion:
                 lyricsAvailability.replayGainScanVersion,
           ),
+          requestedTrack: context.item.track,
           preserveTrackVariant: context.item.preserveQualityVariant,
           existingFile: result['already_exists'] == true,
         );
@@ -1342,6 +1343,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
             result: result,
             adopt: (json) => history.adoptNativeHistoryItem(
               DownloadHistoryItem.fromJson(json),
+              requestedTrack: item.track,
               preserveTrackVariant: item.preserveQualityVariant,
               existingFile: result.alreadyExists,
             ),
@@ -1676,6 +1678,7 @@ extension _DownloadQueueNativeWorker on DownloadQueueNotifier {
                 replayGainMetadataScanVersion:
                     lyricsAvailability.replayGainScanVersion,
               ),
+              requestedTrack: item.track,
               preserveTrackVariant: item.preserveQualityVariant,
               existingFile: result.alreadyExists,
             );

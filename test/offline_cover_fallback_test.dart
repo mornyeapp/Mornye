@@ -12,6 +12,7 @@ import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/library_browse_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/mornye_library_screen.dart';
+import 'package:mornye/services/artwork_repair.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -52,6 +53,7 @@ void main() {
     );
     extractions = 0;
     messenger.setMockMethodCallHandler(backend, (call) async {
+      if (call.method == 'runNativeDataJob') throw MissingPluginException();
       if (call.method == 'extractCoverToFile') {
         extractions++;
         final args = call.arguments as Map<Object?, Object?>;
@@ -135,6 +137,36 @@ void main() {
     await pumpUntilPreview(tester);
     expect(extractions, 1);
     expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  test(
+    'repaired artwork survives preview eviction without writing the audio file',
+    () async {
+      final recovered = await recoverEmbeddedArtwork(audio.path);
+      expect(recovered, isNotNull);
+      expect(await recoverEmbeddedArtwork(audio.path), recovered);
+      await DownloadedEmbeddedCoverResolver.clearPersistentCache();
+      expect(await File(recovered!).readAsBytes(), png);
+      expect(await audio.readAsBytes(), [0, 1]);
+    },
+  );
+
+  testWidgets('an empty artwork URL shows the song file art', (tester) async {
+    await readSongArt(tester);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: LocalOrNetworkCoverImage(
+          url: '',
+          width: 56,
+          height: 56,
+          placeholder: placeholder,
+          songFile: audio.path,
+        ),
+      ),
+    );
+    await pumpUntilPreview(tester);
+    expect(extractions, 1);
     await tester.pumpWidget(const SizedBox());
   });
 

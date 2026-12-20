@@ -493,9 +493,25 @@ class _LyricPreviewLineState extends ConsumerState<_LyricPreviewLine> {
                       reverseDuration: exit.duration,
                       switchInCurve: enter.curve,
                       switchOutCurve: exit.leaving,
-                      layoutBuilder: (current, previous) => Stack(
+                      // Only the incoming line sets the width. Otherwise a
+                      // longer fading line holds the chevron at its old end.
+                      layoutBuilder: (current, previous) => AnimatedSize(
                         alignment: AlignmentDirectional.centerStart,
-                        children: [...previous, ?current],
+                        duration: enter.duration,
+                        curve: enter.curve,
+                        child: Stack(
+                          alignment: AlignmentDirectional.centerStart,
+                          children: [
+                            for (final outgoing in previous)
+                              Positioned.fill(
+                                child: Align(
+                                  alignment: AlignmentDirectional.centerStart,
+                                  child: outgoing,
+                                ),
+                              ),
+                            ?current,
+                          ],
+                        ),
                       ),
                       // The arriving line rises into place as it fades in.
                       // The one it replaces fades where it is: sliding it

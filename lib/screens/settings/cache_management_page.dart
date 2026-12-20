@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_action_button.dart';
@@ -12,6 +13,8 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/track.dart';
+import 'package:mornye/providers/download_history_provider.dart';
 import 'package:mornye/providers/download_queue_provider.dart';
 import 'package:mornye/providers/library_album_artwork_provider.dart';
 import 'package:mornye/providers/local_library_provider.dart';
@@ -19,6 +22,7 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/audio_analysis_cache.dart';
 import 'package:mornye/services/cache_maintenance_service.dart';
 import 'package:mornye/services/cover_cache_manager.dart';
+import 'package:mornye/services/csv_import_service.dart';
 import 'package:mornye/providers/player_motion_artwork_provider.dart';
 import 'package:mornye/services/motion_artwork_store.dart';
 import 'package:mornye/services/downloaded_embedded_cover_resolver.dart';
@@ -302,6 +306,65 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
                   orphanedDownloads,
                   missingLibraryEntries,
                 ),
+        ),
+      );
+    });
+  }
+
+  Future<void> _repairArtwork() async {
+    final l10n = context.l10n;
+    final useCsv = await showAppDialog<bool>(
+      context: context,
+      builder: (context) => AppAlertDialog(
+        title: Text(l10n.cacheRepairArtwork),
+        content: Text(l10n.cacheRepairArtworkDesc),
+        actions: [
+          AppDialogAction(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.dialogCancel),
+          ),
+          AppDialogAction(
+            onPressed: () => Navigator.pop(context, true),
+            child: Text(l10n.cacheRepairArtworkCsv),
+          ),
+          AppDialogAction(
+            filled: true,
+            onPressed: () => Navigator.pop(context, false),
+            child: Text(l10n.cacheRepairArtworkLocal),
+          ),
+        ],
+      ),
+    );
+    if (!mounted || useCsv == null) return;
+    await _runAction('repair_artwork', () async {
+      final history = ref.read(downloadHistoryProvider.notifier);
+      var csv = const <Track>[];
+      if (useCsv) {
+        final file = await FilePicker.pickFile(
+          type: FileType.custom,
+          allowedExtensions: ['csv'],
+        );
+        if (file == null) return;
+        csv = await CsvImportService.parsePlaylistInBackground(
+          await file.readAsBytes(),
+          format: 'csv',
+        );
+        if (!csv.any((track) => track.coverUrl != null)) {
+          if (mounted) {
+            showAppSnackBar(
+              context,
+              content: Text(l10n.cacheRepairArtworkNoImages),
+            );
+          }
+          return;
+        }
+      }
+      final result = await history.repairMissingArtwork(csv);
+      if (!mounted) return;
+      showAppSnackBar(
+        context,
+        content: Text(
+          l10n.cacheRepairArtworkResult(result.downloads, result.entries),
         ),
       );
     });
@@ -799,6 +862,15 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
               ...settingsSectionSlivers(
                 title: context.l10n.cacheSectionMaintenance,
                 children: [
+                  SettingsItem(
+                    icon: Icons.image_search_outlined,
+                    title: context.l10n.cacheRepairArtwork,
+                    subtitle: context.l10n.cacheRepairArtworkDesc,
+                    onTap: _isBusy ? null : _repairArtwork,
+                    trailing: _busyAction == 'repair_artwork'
+                        ? const AppLoadingIndicator(size: 18, strokeWidth: 2)
+                        : null,
+                  ),
                   SettingsItem(
                     icon: Icons.cleaning_services_outlined,
                     title: context.l10n.cacheCleanupUnused,

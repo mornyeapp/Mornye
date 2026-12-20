@@ -129,6 +129,8 @@ final _layoutRows = [
   'Continue listening',
   'Recommended for you',
   'Edit Home',
+  // Android only, and tests run as Android.
+  'Customize player widget',
 ];
 final _textMotionRows = [
   'Use system font',

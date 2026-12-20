@@ -379,6 +379,44 @@ class HistoryDatabase {
     );
   }
 
+  Future<List<Map<String, dynamic>>> artworkPage(String? after) async {
+    final db = await database;
+    final rows = await db.query(
+      'history',
+      where: after == null ? null : 'id > ?',
+      whereArgs: after == null ? null : [after],
+      orderBy: 'id',
+      limit: 128,
+    );
+    return rows.map(_dbRowToJson).toList();
+  }
+
+  /// A file can be removed, replaced or edited while its art is read.
+  Future<Set<String>> fillMissingArtwork(
+    Map<String, ({String file, String cover})> changes,
+  ) async {
+    if (changes.isEmpty) return const {};
+    final db = await database;
+    return _writeTransaction(db, (txn) async {
+      final batch = txn.batch();
+      for (final entry in changes.entries) {
+        batch.update(
+          'history',
+          {'cover_url': entry.value.cover},
+          where:
+              "id = ? AND file_path = ? AND (cover_url IS NULL OR TRIM(cover_url) = '')",
+          whereArgs: [entry.key, entry.value.file],
+        );
+      }
+      final counts = await batch.commit();
+      final ids = changes.keys.toList();
+      return {
+        for (var i = 0; i < counts.length; i++)
+          if (counts[i] == 1) ids[i],
+      };
+    });
+  }
+
   Future<List<Map<String, dynamic>>> getAll({int? limit, int? offset}) async {
     final db = await database;
     final rows = await db.query(

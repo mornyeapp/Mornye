@@ -150,6 +150,19 @@ class PlatformBridge {
     return await _channel.invokeMethod<bool>('isCharging') ?? false;
   }
 
+  /// Opens the same native editor as the Android launcher's Edit action.
+  static Future<bool> openPlayerWidgetSettings() async {
+    try {
+      return await _channel.invokeMethod<bool>('openPlayerWidgetSettings') ??
+          false;
+    } on MissingPluginException {
+      return false;
+    } on PlatformException catch (e) {
+      _log.w('Player widget editor unavailable: $e');
+      return false;
+    }
+  }
+
   /// Android API level without collecting unrelated device information.
   static Future<int?> getAndroidSdkVersion() async {
     try {

@@ -20,6 +20,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/link/link_play_together.dart'
     show LinkTogetherReveal;
+import 'package:mornye/widgets/link/link_rows_skeleton.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
@@ -331,7 +332,7 @@ class _LinkMetadataUpdatePageState
         key: const ValueKey('link-metadata-body'),
         loading: loading,
         sliver: loading
-            ? const SliverToBoxAdapter(child: _SongRowsSkeleton())
+            ? const SliverToBoxAdapter(child: LinkRowsSkeleton())
             : listed
             ? _list(context, candidates)
             : SliverFillRemaining(
@@ -612,64 +613,6 @@ class _LinkMetadataSongPage extends StatelessWidget {
           ],
         ),
       ),
-    );
-  }
-}
-
-/// Three song rows while the comparison runs, each as tall as a loaded one:
-/// the icon, the title and the note line on the group's fill.
-class _SongRowsSkeleton extends StatelessWidget {
-  const _SongRowsSkeleton();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final text = Theme.of(context).textTheme;
-    // The note's style, as SettingsItem sets it.
-    final note = materialPhoneLayout(context)
-        ? text.bodySmall
-        : text.bodyMedium;
-    Widget line(TextStyle? style, double width, double height) => Row(
-      children: [
-        // An empty line sets the loaded line's height.
-        Text('', style: style),
-        Flexible(
-          child: SkeletonBox(width: width, height: height, borderRadius: 4),
-        ),
-      ],
-    );
-    return SettingsGroup(
-      children: [
-        for (var i = 0; i < 3; i++)
-          ShimmerLoading(
-            surface: settingsGroupColor(context),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: tokens.rowPaddingH,
-                vertical: tokens.rowPaddingV,
-              ),
-              child: ConstrainedBox(
-                constraints: BoxConstraints(minHeight: tokens.rowMinHeight),
-                child: Row(
-                  children: [
-                    const SkeletonBox(width: 24, height: 24, borderRadius: 6),
-                    SizedBox(width: tokens.rowIconGap),
-                    Flexible(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          line(text.bodyLarge, 96.0 + i * 32, 14),
-                          const SizedBox(height: 2),
-                          line(note, 140.0 - i * 16, 10),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-      ],
     );
   }
 }
