@@ -617,6 +617,7 @@ extension _ArtistScreenSections on _ArtistScreenState {
           ? BarBackButton(
               scheme: headerScheme,
               onPressed: () => Navigator.pop(context),
+              leavesPage: true,
             )
           : Padding(
               padding: EdgeInsetsDirectional.only(start: edgeInset),

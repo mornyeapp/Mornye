@@ -282,9 +282,8 @@ void main() {
       // No hero: the back control sits at the top of the pane and the
       // details start beside the artwork, at the list's left edge.
       expect(find.byType(FlexibleSpaceBar), findsNothing);
-      final back = findByTooltip(
-        const DefaultMaterialLocalizations().backButtonTooltip,
-      );
+      // Material's tooltip also names the Back shortcut.
+      final back = findByTooltip(RegExp(r'^Back( \(.+\))?$'));
       expect(back, findsOneWidget);
       expect(tester.getTopLeft(back).dy, lessThan(52));
       final row = find
