@@ -222,25 +222,27 @@ class _LibraryPageTabsState extends State<_LibraryPageTabs>
       padding: EdgeInsets.symmetric(horizontal: widget.pillInset - 4),
       child: AnimatedBuilder(
         animation: animation,
-        builder: (context, _) => Row(
-          children: [
-            for (final (index, (label, count)) in widget.tabs.indexed)
-              KeyedSubtree(
-                key: _pillKeys[index],
-                child: LibraryPill(
-                  key: ValueKey('library-page-pill-$index'),
-                  label: label,
-                  count: counts ? count : null,
-                  // 1 on the selected page, easing to 0 one page away.
-                  selection: (1 - (animation.value - index).abs()).clamp(
-                    0.0,
-                    1.0,
+        builder: (context, _) => AppChoiceChipGroup(
+          child: Row(
+            children: [
+              for (final (index, (label, count)) in widget.tabs.indexed)
+                KeyedSubtree(
+                  key: _pillKeys[index],
+                  child: LibraryPill(
+                    key: ValueKey('library-page-pill-$index'),
+                    label: label,
+                    count: counts ? count : null,
+                    // 1 on the selected page, easing to 0 one page away.
+                    selection: (1 - (animation.value - index).abs()).clamp(
+                      0.0,
+                      1.0,
+                    ),
+                    selected: _controller.index == index,
+                    onTap: () => widget.onSelected(index),
                   ),
-                  selected: _controller.index == index,
-                  onTap: () => widget.onSelected(index),
                 ),
-              ),
-          ],
+            ],
+          ),
         ),
       ),
     );

@@ -305,9 +305,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a Material tablet takes the phone boxed runs', (tester) async {
+    await pumpSearchFixture(
+      tester,
+      size: const Size(800, 1280),
+      mornye: false,
+      results: _PreviewResults(),
+    );
+    _expectBoxed(tester, 'Found album 0', first: true, last: false);
+    expect(
+      find.descendant(
+        of: _rowOf('Found album 0'),
+        matching: find.byWidgetPredicate(
+          (w) => w is AppIcon && w.icon == Icons.chevron_right,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (name, size, mornye) in [
     ('Mornye phone', const Size(393, 852), true),
-    ('Material tablet', const Size(800, 1280), false),
   ]) {
     testWidgets('$name search results keep their grouped rows', (tester) async {
       await pumpSearchFixture(
