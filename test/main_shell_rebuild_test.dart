@@ -38,11 +38,14 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
+import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/tooltip_finder.dart';
@@ -1368,6 +1371,92 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  // The selection bar takes a tablet chrome's place, past the rail and as
+  // wide; on a computer it rests above the player bar.
+  for (final (device, size, desktop) in [
+    ('portrait tablet', _portraitTablet, false),
+    ('landscape tablet', _landscapeTablet, false),
+    ('computer', const Size(1280, 800), true),
+  ]) {
+    testWidgets('a selection bar sits where the $device chrome does', (
+      tester,
+    ) async {
+      final items = StreamController<MediaItem?>.broadcast();
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        desktop: desktop,
+        mornye: false,
+        size: size,
+        items: items.stream,
+      );
+      items.add(
+        const MediaItem(
+          id: 'a',
+          title: 'Song a',
+          artist: 'Artist',
+          duration: Duration(minutes: 3),
+        ),
+      );
+      await settle(tester);
+      final page = tester.element(find.byType(HomeTab));
+      final overlay = SelectionOverlayController();
+      overlay.show(
+        page,
+        (_) => SelectionBottomBar(
+          selectedCount: 1,
+          allSelected: false,
+          onClose: () {},
+          onToggleSelectAll: () {},
+          bottomPadding: 0,
+          children: [
+            SelectionActionButton(
+              icon: Icons.download_rounded,
+              label: 'Download',
+              onPressed: () {},
+              colorScheme: Theme.of(page).colorScheme,
+            ),
+          ],
+        ),
+      );
+      await settle(tester);
+      final bar = tester.getRect(
+        find.descendant(
+          of: find.byType(SelectionBottomBar),
+          matching: find.byType(FloatingChromeSurface),
+        ),
+      );
+      if (desktop) {
+        final player = find.byType(DesktopPlayerBar);
+        expect(bar.bottom, lessThanOrEqualTo(tester.getRect(player).top));
+        expect(player.hitTestable(), findsOneWidget);
+      } else {
+        final card = tester.getRect(
+          find.descendant(
+            of: find.byType(MiniPlayer),
+            matching: find.byType(FloatingChromeSurface),
+          ),
+        );
+        expect(bar.left, card.left);
+        expect(bar.right, card.right);
+        if (size == _landscapeTablet) {
+          // The rail's foot is not under the bar's backdrop.
+          final rail = tester.getRect(find.byType(ExpressiveNavigationRail));
+          expect(
+            find
+                .byType(ExpressiveNavigationRail)
+                .hitTestable(at: const Alignment(0, 0.95)),
+            findsOneWidget,
+          );
+          expect(bar.left, greaterThan(rail.right));
+        }
+      }
+      overlay.hide(animate: false);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
 
 /// A portrait tablet: the bar, not the rail, and Settings as a destination.
