@@ -30,7 +30,8 @@ class RollingCountText extends StatefulWidget {
   final TextAlign? textAlign;
 
   /// The changed parts of [from] and [to] that roll, as ranges of each, or
-  /// null when the two do not hold the same numbers in the same order.
+  /// null when the two do not hold the same numbers in the same order, or a
+  /// number's digit count changes.
   @visibleForTesting
   static List<({TextRange from, TextRange to})>? changes(
     String from,
@@ -44,14 +45,9 @@ class RollingCountText extends StatefulWidget {
       final x = a[i].group(0)!;
       final y = b[i].group(0)!;
       if (x == y) continue;
-      if (x.length != y.length) {
-        // A number that gains or loses a digit rolls whole.
-        changes.add((
-          from: TextRange(start: a[i].start, end: a[i].end),
-          to: TextRange(start: b[i].start, end: b[i].end),
-        ));
-        continue;
-      }
+      // A number that gains or loses a digit moves its neighbours: the line
+      // changes in place, so old and new never show at different widths.
+      if (x.length != y.length) return null;
       // Otherwise only the characters that changed, in runs.
       var j = 0;
       while (j < x.length) {
