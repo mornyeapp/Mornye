@@ -142,6 +142,26 @@ void main() {
     expect(controller.page, 2);
   });
 
+  testWidgets('a slow first frame does not skip the page leaving', (
+    tester,
+  ) async {
+    await pump(tester);
+    go(2);
+    await tester.pump();
+    // The frame a pick rebuilds the pages in can take long on a phone.
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(find.text('page 0'), findsOneWidget);
+    expect(opacity(tester), inExclusiveRange(0.02, 1));
+    var frames = 0;
+    while (find.text('page 0').evaluate().isNotEmpty) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(++frames, lessThanOrEqualTo(3));
+    }
+    expect(frames, greaterThanOrEqualTo(2));
+    await settle(tester);
+    expect(controller.page, 2);
+  });
+
   testWidgets('right to left reading slides the other way', (tester) async {
     await pump(tester, direction: TextDirection.rtl);
     go(2);
@@ -194,7 +214,8 @@ void main() {
     await pump(tester);
     go(1);
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 50));
+    await tester.pump(const Duration(milliseconds: 50));
     expect(find.text('page 1'), findsOneWidget);
     expect(opacity(tester), lessThan(1));
     final gesture = await tester.startGesture(const Offset(200, 400));

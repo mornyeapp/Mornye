@@ -13,6 +13,7 @@ import 'package:mornye/widgets/animation_utils.dart' show SelectionCheckSwap;
 import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/motion/arriving_row.dart';
+import 'package:mornye/widgets/motion/fold_away.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/motion/leaving_rows.dart';
 import 'package:mornye/widgets/motion/queue_added_nudge.dart';
@@ -361,6 +362,22 @@ void main() {
       expect(find.byKey(const ValueKey('check')), findsNothing);
     });
 
+    testWidgets('the pop is long enough to read as every cell gets its '
+        'check, about 180 ms', (tester) async {
+      final flag = await _pump(tester, cell);
+      flag.value = true;
+      await tester.pump();
+      double width() =>
+          tester.getRect(find.byKey(const ValueKey('check'))).width;
+      await tester.pump(const Duration(milliseconds: 100));
+      // A play glyph's pop is all but done by now; the check still grows.
+      expect(width(), lessThan(24 * 0.97));
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(width(), greaterThan(24 * 0.98));
+      await _settle(tester);
+      expect(width(), 24);
+    });
+
     for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
       testWidgets('${look.name} shows the check at once', (tester) async {
         final flag = await _pump(tester, cell, look: look);
@@ -368,6 +385,84 @@ void main() {
         await tester.pump();
         expect(tester.binding.transientCallbackCount, 0);
         expect(find.byKey(const ValueKey('check')), findsOneWidget);
+      });
+    }
+  });
+
+  group('FoldAway', () {
+    var taps = 0;
+    // A part over a row, as the Library's banner over its songs.
+    Widget column(bool away) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        FoldAway(
+          shown: !away,
+          child: away
+              ? const SizedBox.shrink()
+              : GestureDetector(
+                  key: const ValueKey('part'),
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => taps++,
+                  child: const SizedBox(width: 300, height: 120),
+                ),
+        ),
+        const SizedBox(key: ValueKey('row'), width: 300, height: 60),
+      ],
+    );
+
+    double rowTop(WidgetTester tester) =>
+        tester.getTopLeft(find.byKey(const ValueKey('row'))).dy;
+
+    testWidgets('a phone closes the room on the row clock and opens it '
+        'again', (tester) async {
+      taps = 0;
+      final flag = await _pump(tester, column);
+      final shown = rowTop(tester);
+      expect(tester.getSize(find.byKey(const ValueKey('part'))).width, 300);
+      flag.value = true;
+      await tester.pump();
+      // The part it showed stays while it goes, and takes no touches.
+      expect(find.byKey(const ValueKey('part')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('part')), warnIfMissed: false);
+      expect(taps, 0);
+      final tops = <double>[];
+      for (var t = 0; t < 350; t += 16) {
+        await tester.pump(const Duration(milliseconds: 16));
+        tops.add(rowTop(tester));
+      }
+      await _settle(tester);
+      final away = rowTop(tester);
+      // The column is centered: the row rises by half the part's height.
+      expect(away, closeTo(shown - 60, 0.01));
+      // It moves one way, already in the first frame but not all the way.
+      expect(tops.first, lessThan(shown));
+      expect(tops.first, greaterThan(away + 1));
+      for (var i = 1; i < tops.length; i++) {
+        expect(tops[i], lessThanOrEqualTo(tops[i - 1]));
+      }
+      expect(tester.binding.transientCallbackCount, 0);
+      flag.value = false;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(rowTop(tester), inExclusiveRange(away, shown));
+      await _settle(tester);
+      expect(rowTop(tester), shown);
+      await tester.tap(find.byKey(const ValueKey('part')));
+      expect(taps, 1);
+    });
+
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
+      testWidgets('${look.name} closes it at once', (tester) async {
+        final flag = await _pump(tester, column, look: look);
+        final shown = rowTop(tester);
+        flag.value = true;
+        await tester.pump();
+        expect(tester.binding.transientCallbackCount, 0);
+        expect(rowTop(tester), closeTo(shown - 60, 0.01));
+        if (look != _Look.reducedMotion) {
+          // Elsewhere the part is gone from the tree as before.
+          expect(find.byKey(const ValueKey('part')), findsNothing);
+        }
       });
     }
   });

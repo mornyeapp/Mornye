@@ -2084,6 +2084,7 @@ class SelectionCheckSwap extends StatelessWidget {
     }
     return GlyphSwap(
       value: shown,
+      kind: GlyphSwapKind.mark,
       child: shown ? check : SizedBox.square(dimension: size),
     );
   }
