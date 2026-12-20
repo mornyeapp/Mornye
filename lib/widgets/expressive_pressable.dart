@@ -36,6 +36,7 @@ class ExpressivePressable extends StatefulWidget {
     this.pressedScale = defaultPressedScale,
     this.pressedGive,
     this.tapBounce = true,
+    this.underlay,
   }) : builder = null,
        _tracks = false,
        enabled = true;
@@ -54,6 +55,7 @@ class ExpressivePressable extends StatefulWidget {
        color = null,
        shape = const RoundedRectangleBorder(),
        pressedShape = null,
+       underlay = null,
        _tracks = false,
        enabled = true;
 
@@ -72,6 +74,7 @@ class ExpressivePressable extends StatefulWidget {
        color = null,
        shape = const RoundedRectangleBorder(),
        pressedShape = null,
+       underlay = null,
        _tracks = true;
 
   /// How far a pressed surface gives.
@@ -97,6 +100,11 @@ class ExpressivePressable extends StatefulWidget {
 
   /// The shape under a press; null keeps [shape].
   final ShapeBorder? pressedShape;
+
+  /// Wraps the ink and [child] inside the press, given the shape they have
+  /// now, for a surface that paints its own fill under them (with a null
+  /// [color], so nothing clips it), such as a pill in a choice group.
+  final Widget Function(ShapeBorder shape, Widget surface)? underlay;
 
   /// The scale under a press; 1 keeps the size.
   final double pressedScale;
@@ -439,7 +447,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
   /// The fill and its ink in [shape]; the ink paints inside the scale.
   Widget _surface(ShapeBorder shape) {
     final fill = widget.color;
-    return Material(
+    final surface = Material(
       type: fill == null ? MaterialType.transparency : MaterialType.canvas,
       color: fill,
       shape: fill == null ? null : shape,
@@ -453,6 +461,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
         child: widget.child,
       ),
     );
+    return widget.underlay?.call(shape, surface) ?? surface;
   }
 
   @override
