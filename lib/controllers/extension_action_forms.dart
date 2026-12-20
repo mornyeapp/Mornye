@@ -6,6 +6,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/desktop/control_cursor.dart';
 import 'package:mornye/widgets/sheet_choice_settle.dart';
 
 /// Account input goes straight to the action, never into extension settings.
@@ -447,7 +448,7 @@ class _AccountFormDialogState extends State<_AccountFormDialog> {
         label: label,
         button: true,
         child: MouseRegion(
-          cursor: SystemMouseCursors.click,
+          cursor: controlCursor(context),
           child: GestureDetector(
             behavior: HitTestBehavior.opaque,
             onTap: () => _chooseOption(field),

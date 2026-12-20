@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
+import 'package:flutter/rendering.dart' show RendererBinding;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -1178,6 +1179,47 @@ void main() {
         ),
       ),
     );
+
+    for (final mornye in [false, true]) {
+      testWidgets('a cover under the pointer shows the arrow on a Material '
+          'computer, the hand on Mornye (mornye: $mornye)', (tester) async {
+        await tester.pumpWidget(
+          _app(
+            Center(
+              child: SizedBox.square(
+                dimension: 160,
+                child: Stack(
+                  children: [
+                    const Positioned.fill(
+                      child: ColoredBox(color: Colors.grey),
+                    ),
+                    DesktopHoverPlayButton(tooltip: 'Play', onPlay: () {}),
+                  ],
+                ),
+              ),
+            ),
+            mornye: mornye,
+          ),
+        );
+        final mouse = await tester.createGesture(
+          kind: PointerDeviceKind.mouse,
+          pointer: 1,
+        );
+        // The cover's top end, away from its Play button.
+        final cover = find.byWidgetPredicate(
+          (widget) => widget is ColoredBox && widget.color == Colors.grey,
+        );
+        await mouse.addPointer(
+          location: tester.getTopRight(cover) + const Offset(-20, 20),
+        );
+        addTearDown(mouse.removePointer);
+        await tester.pump();
+        expect(
+          RendererBinding.instance.mouseTracker.debugDeviceActiveCursor(1),
+          mornye ? SystemMouseCursors.click : SystemMouseCursors.basic,
+        );
+      });
+    }
 
     testWidgets('Mornye dims the artwork under a small corner button', (
       tester,

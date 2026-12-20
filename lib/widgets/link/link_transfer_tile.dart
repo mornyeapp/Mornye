@@ -22,6 +22,7 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
+import 'package:mornye/widgets/desktop/control_cursor.dart';
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
 import 'package:mornye/widgets/expressive_pressable.dart'
     show ExpressivePressable, PhonePressable, PressTracker;
@@ -926,7 +927,7 @@ class _LinkTransferDesktopRow extends StatelessWidget {
       button: onTap != null,
       expanded: onTap == null ? null : expanded,
       child: MouseRegion(
-        cursor: onTap == null ? MouseCursor.defer : SystemMouseCursors.click,
+        cursor: onTap == null ? MouseCursor.defer : controlCursor(context),
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
