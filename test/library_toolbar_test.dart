@@ -52,6 +52,7 @@ import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/library_fast_scroller.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
+import 'package:mornye/widgets/motion/fold_away.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
@@ -1276,6 +1277,51 @@ void main() {
     );
     await settle();
     expect(find.text(l10n.selectionSelected(1)), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('the tools wait for the hold that starts a selection to lift', (
+    tester,
+  ) async {
+    await pumpLibrary(
+      tester,
+      size: const Size(412, 915),
+      dates: [
+        DateTime(2026, 1, 10),
+        DateTime(2026, 1, 9),
+        DateTime(2026, 1, 8),
+      ],
+    );
+    bool toolsShown() => tester.widget<FoldAway>(find.byType(FoldAway)).shown;
+    Future<void> frames(int count) async {
+      for (var i = 0; i < count; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+    }
+
+    expect(toolsShown(), isTrue);
+    // The hold selects and starts a drag; the grid stays under the finger.
+    var gesture = await tester.startGesture(
+      tester.getCenter(find.text('Song 1').hitTestable()),
+    );
+    await frames(12);
+    expect(find.text(l10nOf(tester).selectionSelected(1)), findsNothing);
+    expect(toolsShown(), isTrue);
+    await gesture.up();
+    await frames(2);
+    expect(toolsShown(), isFalse);
+    await frames(10);
+    expect(find.text(l10nOf(tester).selectionSelected(1)), findsOneWidget);
+
+    // Once selecting, a drag of the batch leaves them folded.
+    gesture = await tester.startGesture(
+      tester.getCenter(find.text('Song 1').hitTestable()),
+    );
+    await frames(12);
+    expect(toolsShown(), isFalse);
+    await gesture.up();
+    await frames(10);
+    expect(toolsShown(), isFalse);
     expect(tester.takeException(), isNull);
   });
 

@@ -54,13 +54,21 @@ extension _QueueTabSelectionActions on _QueueTabState {
   }
 
   void _startLibraryTrackDrag() {
-    _setState(() => _isDraggingLibraryTrack = true);
+    _setState(() {
+      _isDraggingLibraryTrack = true;
+      // Called before the hold selects, so not selecting yet means this
+      // drag starts the selection.
+      _foldWaitsForDrag = !_isSelectionMode && materialRefreshedLayout(context);
+    });
     _hideSelectionOverlay();
   }
 
   void _endLibraryTrackDrag() {
     if (!mounted) return;
-    _setState(() => _isDraggingLibraryTrack = false);
+    _setState(() {
+      _isDraggingLibraryTrack = false;
+      _foldWaitsForDrag = false;
+    });
   }
 
   void _enterSelectionMode(String itemId) {
@@ -79,6 +87,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
     _setState(() {
       _pendingSelectAll = null;
       _isSelectionMode = false;
+      _foldWaitsForDrag = false;
       _selectedIds.clear();
       _selectionAnchorId = null;
     });

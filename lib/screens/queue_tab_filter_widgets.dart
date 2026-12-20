@@ -662,7 +662,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
         ],
         leading: leading,
-        toolsShown: !_isSelectionMode,
+        toolsShown: !_isSelectionMode || _foldWaitsForDrag,
       ),
     );
 
@@ -699,7 +699,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             listeningStatisticsEnabled)
           SliverToBoxAdapter(
             child: FoldAway(
-              shown: !_isSelectionMode,
+              // Not under a finger that still holds: after it lifts.
+              shown: !_isSelectionMode || _foldWaitsForDrag,
               child: ListeningRewindBanner(
                 margin: EdgeInsets.fromLTRB(edge, 8, edge, 4),
               ),
