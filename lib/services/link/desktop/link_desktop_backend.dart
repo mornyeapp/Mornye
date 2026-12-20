@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/services/link/desktop/link_phone_host_backend.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -78,7 +79,10 @@ class LinkPairedDevice {
     this.pairedMs = 0,
     this.lastSeenMs = 0,
     this.connected = false,
-  });
+    this.permissions,
+    Set<LinkPermission>? chosen,
+    this.subsonicOnly = false,
+  }) : chosen = chosen ?? permissions;
 
   factory LinkPairedDevice.fromJson(Map<String, dynamic> json) =>
       LinkPairedDevice(
@@ -88,6 +92,9 @@ class LinkPairedDevice {
         pairedMs: _int(json['pairedMs']),
         lastSeenMs: _int(json['lastSeenMs']),
         connected: json['connected'] == true,
+        permissions: linkPermissionsFromJson(json['permissions']),
+        chosen: linkChosenPermissionsFromJson(json['chosen']),
+        subsonicOnly: json['subsonicOnly'] == true,
       );
 
   final String deviceId;
@@ -99,7 +106,36 @@ class LinkPairedDevice {
   final int lastSeenMs;
   final bool connected;
 
+  /// What the device may do here; null from a server without permissions,
+  /// which allows everything.
+  final Set<LinkPermission>? permissions;
+
+  /// The owner's choices, also those that wait for a requirement to be on;
+  /// [permissions] when the server does not tell them apart.
+  final Set<LinkPermission>? chosen;
+
+  /// A Subsonic app key that reaches only the Subsonic API.
+  final bool subsonicOnly;
+
   bool get isSubsonicApp => platform == 'subsonic';
+
+  /// Whether [permission] is allowed.
+  bool allows(LinkPermission permission) =>
+      permissions?.contains(permission) ?? true;
+
+  /// This device with the owner's [chosen] permissions.
+  LinkPairedDevice withPermissions(Set<LinkPermission> chosen) =>
+      LinkPairedDevice(
+        deviceId: deviceId,
+        name: name,
+        platform: platform,
+        pairedMs: pairedMs,
+        lastSeenMs: lastSeenMs,
+        connected: connected,
+        permissions: linkEffectivePermissions(chosen),
+        chosen: chosen,
+        subsonicOnly: subsonicOnly,
+      );
 }
 
 /// An open pairing window.
@@ -251,6 +287,14 @@ abstract interface class LinkDesktopBackend {
   Future<void> endPairing();
   Future<List<LinkPairedDevice>> devices();
   Future<void> revoke(String deviceId);
+
+  /// Sets what [deviceId] may do, at once for its live session; returns the
+  /// choices as stored. Those whose requirements are off are kept but do
+  /// not count.
+  Future<Set<LinkPermission>> setPermissions(
+    String deviceId,
+    Set<LinkPermission> permissions,
+  );
   Future<LinkAppKey> createKey(String name);
   Future<void> reply(String requestId, {Object? result, LinkException? error});
 
@@ -376,6 +420,18 @@ class PlatformLinkDesktopBackend implements LinkDesktopBackend {
 
   @override
   Future<void> revoke(String deviceId) => PlatformBridge.linkRevoke(deviceId);
+
+  @override
+  Future<Set<LinkPermission>> setPermissions(
+    String deviceId,
+    Set<LinkPermission> permissions,
+  ) async => linkStoredPermissions(
+    await PlatformBridge.linkSetPermissions(
+      deviceId,
+      linkPermissionsToJson(permissions),
+    ),
+    permissions,
+  );
 
   @override
   Future<LinkAppKey> createKey(String name) async =>

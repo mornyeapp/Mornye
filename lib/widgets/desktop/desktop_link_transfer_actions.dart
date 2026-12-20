@@ -14,6 +14,7 @@ import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/widgets/desktop/desktop_link_devices_sheet.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 
 /// The phones connected to the desktop's Mornye Link server. The app root
@@ -235,7 +236,7 @@ void showDesktopLinkTransferSnackBar(BuildContext context, String message) {
 }
 
 /// Names a transfer a phone starts sending to this computer in a snackbar,
-/// while the desktop shell is mounted.
+/// and what a phone refused, while the desktop shell is mounted.
 class DesktopLinkTransferNotices extends ConsumerWidget {
   const DesktopLinkTransferNotices({super.key, required this.child});
 
@@ -250,6 +251,6 @@ class DesktopLinkTransferNotices extends ConsumerWidget {
         linkTransferDesktopMessage(context.l10n, [transfer]),
       );
     });
-    return child;
+    return DesktopLinkPhoneNotices(child: child);
   }
 }

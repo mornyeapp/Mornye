@@ -20,6 +20,7 @@ import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
 import 'package:mornye/services/link/desktop/link_web_covers.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/link_host_router.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/playable_media.dart';
 
@@ -44,6 +45,14 @@ class FakeLinkBackend implements LinkDesktopBackend {
   /// Holds [setCatalog] and [stop] open while set.
   Completer<void>? catalogGate;
   Completer<void>? stopGate;
+
+  /// Holds [setPermissions] open while set; [keptPermissions] is what the
+  /// server keeps of the choices it gets.
+  Completer<void>? permissionsGate;
+  Set<LinkPermission> Function(Set<LinkPermission> chosen)? keptPermissions;
+
+  /// Holds the next answer of [devices], read when it was asked.
+  Completer<void>? devicesGate;
 
   /// Whether each audio file embeds a picture; missing ones answer null.
   Map<String, bool> pictures = {};
@@ -170,7 +179,11 @@ class FakeLinkBackend implements LinkDesktopBackend {
   @override
   Future<List<LinkPairedDevice>> devices() async {
     calls.add('devices');
-    return deviceList;
+    final read = deviceList;
+    final gate = devicesGate;
+    devicesGate = null;
+    await gate?.future;
+    return read;
   }
 
   @override
@@ -180,6 +193,21 @@ class FakeLinkBackend implements LinkDesktopBackend {
       for (final device in deviceList)
         if (device.deviceId != deviceId) device,
     ];
+  }
+
+  @override
+  Future<Set<LinkPermission>> setPermissions(
+    String deviceId,
+    Set<LinkPermission> permissions,
+  ) async {
+    calls.add('setPermissions:$deviceId:${linkPermissionsToJson(permissions)}');
+    await permissionsGate?.future;
+    final kept = keptPermissions?.call(permissions) ?? permissions;
+    deviceList = [
+      for (final device in deviceList)
+        device.deviceId == deviceId ? device.withPermissions(kept) : device,
+    ];
+    return kept;
   }
 
   @override
@@ -301,6 +329,10 @@ class FakeLinkPlayer implements LinkPlayerPort {
 
   @override
   Future<void> removeQueueItem(int index) async => calls.add('remove:$index');
+
+  @override
+  Future<void> removeQueueItems(List<int> indexes) async =>
+      calls.add('remove:${indexes.join(',')}');
 
   @override
   Future<void> playQueue(

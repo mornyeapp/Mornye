@@ -187,6 +187,7 @@ impl Fixture {
                 name: "Phone".to_owned(),
                 platform: "android".to_owned(),
             },
+            grant: crate::permissions::Grant::Everything,
         };
         handle(&self.shared, request).await
     }

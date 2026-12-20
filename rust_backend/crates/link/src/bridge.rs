@@ -161,6 +161,7 @@ impl AppBridge {
             }
             "linkDevices" => self.devices(paths),
             "linkRevoke" => self.revoke(paths, args),
+            "linkSetPermissions" => self.set_permissions(paths, args),
             "linkCreateKey" => self.create_key(args),
             "linkReply" => self.reply(args),
             "linkSend" => self.send(args),
@@ -292,6 +293,22 @@ impl AppBridge {
             None => crate::revoke_stored(&state_dir(paths)?, device_id),
         };
         revoked.map(|()| Value::Null).map_err(BridgeError::Failure)
+    }
+
+    /// `linkSetPermissions {"deviceId", "permissions": [names]}`:
+    /// `{"permissions"}`, what the device may do now, each permission with
+    /// what it needs. Unknown names are skipped. Works while stopped too.
+    pub fn set_permissions(&self, paths: &BridgePaths, args: &Value) -> BridgeResult {
+        let device_id = required(args, "deviceId")?;
+        let names = args.get("permissions").and_then(strings).ok_or_else(|| {
+            BridgeError::Invalid("permissions must be a list of strings".to_owned())
+        })?;
+        let granted = crate::Permissions::from_names(names.iter().map(String::as_str));
+        match self.current() {
+            Some(server) => server.set_permissions(device_id, granted),
+            None => crate::set_permissions_stored(&state_dir(paths)?, device_id, granted),
+        }
+        .map_err(BridgeError::Failure)
     }
 
     /// `linkCreateKey {"name"}`.
@@ -643,6 +660,39 @@ mod tests {
                 "Mornye Link is not running".to_owned()
             ))
         );
+    }
+
+    #[test]
+    fn permissions_are_set_while_stopped() {
+        let (bridge, _) = bridge();
+        let dir = tempfile::tempdir().unwrap();
+        let paths = BridgePaths {
+            app_support_dir: dir.path().to_owned(),
+            ..BridgePaths::default()
+        };
+        let store = crate::store::Store::open(&dir.path().join("link")).unwrap();
+        store.upsert("phone", "Phone", "android", false).unwrap();
+        drop(store);
+        let set = |args: Value| bridge.call(&paths, "linkSetPermissions", &args);
+        assert_eq!(
+            set(json!({"deviceId": "phone", "permissions": ["stream", "catalog", "later"]}))
+                .unwrap(),
+            json!({"permissions": ["catalog", "stream"], "chosen": ["catalog", "stream"]})
+        );
+        // Playing without the Library counts for nothing, but stays chosen.
+        assert_eq!(
+            set(json!({"deviceId": "phone", "permissions": ["stream", "player"]})).unwrap(),
+            json!({"permissions": ["player"], "chosen": ["player", "stream"]})
+        );
+        let entry = &bridge.call(&paths, "linkDevices", &json!({})).unwrap()[0];
+        assert_eq!(entry["permissions"], json!(["player"]));
+        assert_eq!(entry["chosen"], json!(["player", "stream"]));
+        assert!(invalid(set(json!({"deviceId": "phone"}))));
+        assert!(invalid(set(json!({"permissions": []}))));
+        assert!(matches!(
+            set(json!({"deviceId": "nobody", "permissions": []})),
+            Err(BridgeError::Failure(_))
+        ));
     }
 
     #[test]

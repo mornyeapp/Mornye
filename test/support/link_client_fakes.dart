@@ -96,6 +96,7 @@ class FakeLinkSession implements LinkSession, LinkPublicOriginClient {
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
   }) => throw UnimplementedError();
 
   @override

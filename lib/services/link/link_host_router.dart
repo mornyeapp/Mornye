@@ -41,6 +41,9 @@ class LinkHostRouter {
 
   bool handles(String op) => _handlers.containsKey(op);
 
+  /// The ops registered now.
+  Iterable<String> get ops => _handlers.keys;
+
   /// Runs the handler for [request]. Errors other than [LinkException]
   /// become `unavailable` so a feature bug never hangs the phone.
   Future<Object?> dispatch(LinkRequest request) async {

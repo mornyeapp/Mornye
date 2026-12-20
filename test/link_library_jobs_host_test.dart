@@ -212,6 +212,99 @@ void main() {
     },
   );
 
+  test('a phone that may no longer change files has its work stopped and can '
+      'still cancel and read it', () async {
+    host.close();
+    var allowed = <String>{'phone', 'other'};
+    final heard = <(String, LinkLibraryJob)>[];
+    final first = Completer<Map<String, dynamic>>();
+    router = LinkHostRouter();
+    host = LinkLibraryJobsHost(
+      isPaired: (_) async => true,
+      mayChange: (id) async => allowed.contains(id),
+      execute: (work, id) async {
+        executed.add('${work.deviceId}:$id');
+        return id == 'l:one' && work.id == 'request_1' ? first.future : {};
+      },
+      notify: (device, job) => heard.add((device, job)),
+      onChanged: () async {},
+    )..register(router);
+    await call(request());
+    await call(request(id: 'request_2'));
+    await call(request(id: 'request_3'), device: 'other');
+    await Future<void>.delayed(Duration.zero);
+    expect(executed, ['phone:l:one']);
+
+    allowed = {'other'};
+    first.complete({});
+    for (var i = 0; i < 30; i++) {
+      await Future<void>.delayed(Duration.zero);
+      if (heard.any((u) => u.$2.id == 'request_3' && !u.$2.active)) break;
+    }
+    expect(executed, ['phone:l:one', 'other:l:one', 'other:d:two']);
+    LinkLibraryJob last(String id) =>
+        heard.lastWhere((update) => update.$2.id == id).$2;
+    for (final id in ['request_1', 'request_2']) {
+      expect(last(id).status, LinkLibraryJobStatus.cancelled, reason: id);
+      expect(last(id).reason, 'forbidden', reason: id);
+      expect(LinkLibraryJob.fromJson(last(id).toJson()).reason, 'forbidden');
+    }
+    expect(last('request_1').succeeded, 1);
+    expect(last('request_2').finished, 0);
+    expect(last('request_3').status, LinkLibraryJobStatus.completed);
+    expect(last('request_3').reason, isNull);
+    expect(last('request_3').toJson().containsKey('reason'), isFalse);
+
+    // Its own jobs stay its to read and cancel.
+    final own = linkLibraryMap(await call({'_method': 'GET'}));
+    expect(own['jobs'], hasLength(2));
+    expect(
+      linkLibraryMap(await call({'id': 'request_1', 'cancel': true}))['reason'],
+      'forbidden',
+    );
+  });
+
+  test('a check that fails ends its job as failed and the next runs', () async {
+    host.close();
+    var broken = true;
+    final heard = <LinkLibraryJob>[];
+    router = LinkHostRouter();
+    host = LinkLibraryJobsHost(
+      isPaired: (_) async => true,
+      mayChange: (_) async {
+        if (broken) {
+          broken = false;
+          throw StateError('The device list could not be read');
+        }
+        return true;
+      },
+      execute: (work, id) async {
+        executed.add('${work.id}:$id');
+        return {};
+      },
+      notify: (_, job) => heard.add(job),
+      onChanged: () async {},
+    )..register(router);
+    await call(request());
+    await call(request(id: 'request_2'));
+    for (var i = 0; i < 30; i++) {
+      await Future<void>.delayed(Duration.zero);
+      if (heard.any((job) => job.id == 'request_2' && !job.active)) break;
+    }
+    LinkLibraryJob last(String id) => heard.lastWhere((job) => job.id == id);
+    expect(last('request_1').status, LinkLibraryJobStatus.completed);
+    expect(last('request_1').finished, 2);
+    expect(last('request_1').succeeded, 0);
+    expect(executed, ['request_2:l:one', 'request_2:d:two']);
+    expect(last('request_2').succeeded, 2);
+    // No longer counted among the active jobs.
+    final own = linkLibraryMap(await call({'_method': 'GET'}));
+    expect(
+      [for (final job in own['jobs'] as List) (job as Map)['status']],
+      ['completed', 'completed'],
+    );
+  });
+
   test(
     'queue bounds reject excess jobs while allowing existing retries',
     () async {

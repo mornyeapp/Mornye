@@ -4,6 +4,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/local_network_access.dart';
 
@@ -156,16 +157,20 @@ Future<LinkHttpResponse> linkHttpSend(
 
 /// Uploads [file] with `PUT` and reads the JSON answer. [onProgress] gets
 /// the bytes sent so far. The upload may take as long as a slow network
-/// needs for the file's size; [timeout] covers connecting and the answer.
+/// needs for the file's size; [timeout] covers connecting and the answer,
+/// [answerTimeout] when given the wait for the answer after the last byte.
 Future<LinkHttpResponse> linkHttpUpload(
   HttpClient client,
   Uri uri,
   File file, {
   Map<String, String> headers = const {},
+  int offset = 0,
   void Function(int sent)? onProgress,
   Duration timeout = linkRequestTimeout,
+  Duration? answerTimeout,
 }) async {
-  final size = await file.length();
+  // From [offset] on; [onProgress] still counts from the start of the file.
+  final size = await file.length() - offset;
   var expired = false;
   final request = await client
       .openUrl('PUT', uri)
@@ -187,10 +192,10 @@ Future<LinkHttpResponse> linkHttpUpload(
     headers.forEach(request.headers.set);
     request.headers.contentType = ContentType.binary;
     request.contentLength = size;
-    var sent = 0;
+    var sent = offset;
     await request
         .addStream(
-          file.openRead().map((chunk) {
+          file.openRead(offset).map((chunk) {
             sent += chunk.length;
             onProgress?.call(sent);
             return chunk;
@@ -198,7 +203,7 @@ Future<LinkHttpResponse> linkHttpUpload(
         )
         // At least 256 KiB a second, so a stalled network ends the upload.
         .timeout(timeout + Duration(seconds: size ~/ (256 * 1024)));
-    response = await request.close().timeout(timeout);
+    response = await request.close().timeout(answerTimeout ?? timeout);
   } catch (_) {
     request.abort();
     rethrow;
@@ -236,9 +241,11 @@ Future<LinkHttpResponse> _readResponse(
 }
 
 /// The [LinkException] for a failed response: the body's
-/// `{"error","message"}` when present, else a code from the status.
+/// `{"error","message"}` when present, else a code from the status. A
+/// refusal ([LinkRefused]) names the permission it needs.
 LinkException linkResponseException(LinkHttpResponse response) {
   final body = response.body;
+  if (linkRefusedFromJson(body) case final refused?) return refused;
   if (body is Map && body['error'] is String) {
     final message = body['message'];
     return LinkException(
