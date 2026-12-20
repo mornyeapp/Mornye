@@ -85,6 +85,8 @@ String _paintFingerprint(WidgetTester tester) {
 /// grew 12 dp to rest its title whole; the rows below only moved down.
 /// The Material tablet and desktop values were re-recorded when Search took
 /// the phone's boxed runs and headings there; the phone and Mornye did not.
+/// The Mornye desktop value was re-recorded when a song without a cover took
+/// the cover's 4dp clip around its placeholder, for the artwork repair.
 /// A narrow layout must paint exactly these.
 /// A deliberate change to
 /// the phone rows records new values; the failure prints the fingerprint.
@@ -96,7 +98,7 @@ const _baseFingerprints = {
   'portrait tablet Material': '6129db984ed02168ec9344e4017bec47a8d0e52f',
   'portrait tablet Mornye': '91ea867ef9db7f0c0609ac5c0e8ea603846593f3',
   'narrow desktop window Material': '1982f97b75b0602d5a59cd4e05f9bf40453432f2',
-  'narrow desktop window Mornye': '6a1ea9d29f5985d59aa90f7189e37b6ffb996740',
+  'narrow desktop window Mornye': 'b0438fd3669f6db9f9cffd9a264c5c58285e5789',
 };
 
 void main() {
