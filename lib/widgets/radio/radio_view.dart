@@ -39,8 +39,6 @@ import 'package:mornye/widgets/radio/radio_station_cards.dart';
 import 'package:mornye/widgets/radio/radio_station_tile.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
-import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout, materialWideLayout;
 import 'package:mornye/widgets/track_card.dart';
 
 /// Live radio: a directory search, the listener's stations as preset

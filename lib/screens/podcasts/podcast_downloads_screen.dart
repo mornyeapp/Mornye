@@ -102,8 +102,8 @@ class PodcastDownloadsScreen extends ConsumerWidget {
     // A computer lines the headings up with the Downloads page's rows.
     final inset = desktopList
         ? desktopMediaListInset(context, detail: false)
-        // A phone keeps the total under the large title's 24.
-        : materialPhoneLayout(context)
+        // The refreshed look keeps the total under the large title's 24.
+        : materialRefreshedLayout(context)
         ? radioHeadingInset(context)
         : podcastPageInset(context);
     return Scaffold(

@@ -1607,18 +1607,20 @@ class _MainShellState extends ConsumerState<MainShell>
       screenSize.width,
       MediaQuery.textScalerOf(context),
     );
-    // A tablet floats the phone's two shapes too, no wider than reads as one
-    // control; beside the rail they float over the pane alone.
+    // Material floats its two shapes no wider than reads as one control,
+    // in either arrangement; beside the rail they float over the pane alone.
     var chromeStart = 0.0;
-    if (wide && useNavigationRail) {
+    if (!context.isMornye && useNavigationRail) {
       final padding = MediaQuery.paddingOf(context);
       final rtl = Directionality.of(context) == TextDirection.rtl;
       chromeStart =
-          ExpressiveNavigationRail.width + (rtl ? padding.right : padding.left);
+          ExpressiveNavigationRail.width +
+          (wide ? 0 : 1) +
+          (rtl ? padding.right : padding.left);
     }
-    final chromeMaxWidth = wide
-        ? _wideChromeWidth + 2 * FloatingChrome.sideMargin
-        : null;
+    final chromeMaxWidth = context.isMornye
+        ? null
+        : _wideChromeWidth + 2 * FloatingChrome.sideMargin;
 
     final scaffold = Scaffold(
       extendBody: true,
@@ -1645,7 +1647,7 @@ class _MainShellState extends ConsumerState<MainShell>
                         );
                         // A fixed width, so the floating chrome knows where
                         // the pane beside it starts.
-                        return wide
+                        return !context.isMornye
                             ? SizedBox(
                                 width: ExpressiveNavigationRail.width,
                                 child: rail,
@@ -1743,15 +1745,6 @@ class _MainShellState extends ConsumerState<MainShell>
             );
           }
           final blurEnabled = ref.watch(backdropBlurEnabledProvider);
-          if (phone) {
-            return _floatingChrome(
-              context,
-              destinations: destinations,
-              maxIndex: maxIndex,
-              showBar: !useNavigationRail,
-              blur: blurEnabled,
-            );
-          }
           return _floatingChrome(
             context,
             destinations: destinations,
@@ -1772,12 +1765,12 @@ class _MainShellState extends ConsumerState<MainShell>
     );
   }
 
-  /// The widest a tablet's floating mini player and bar grow.
+  /// The widest the floating mini player and bar grow.
   static const double _wideChromeWidth = 560;
 
   /// A Material phone's chrome: the mini player and the navigation bar
   /// float as two shapes in the app scheme, without the cover's colours.
-  /// A tablet centres them within [maxWidth], [leading] past the rail.
+  /// They centre within [maxWidth] in the pane [leading] past the rail.
   Widget _floatingChrome(
     BuildContext context, {
     required List<NavigationDestination> destinations,

@@ -29,6 +29,7 @@ import 'package:mornye/utils/text_direction.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_menu_button.dart';
 import 'package:mornye/widgets/audio_quality_badges.dart';
 import 'package:mornye/widgets/cast_device_picker.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
@@ -38,6 +39,8 @@ import 'package:mornye/widgets/desktop/desktop_inspector.dart';
 import 'package:mornye/widgets/desktop/desktop_now_playing.dart'
     show DesktopPlayerMenuExtra, showDesktopPlayerMoreMenu;
 import 'package:mornye/widgets/desktop/desktop_link_devices_button.dart';
+import 'package:mornye/widgets/desktop/desktop_link_devices_sheet.dart'
+    show showDesktopLinkDevicesSheet;
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/track_table.dart'
     show LibraryExplicitBadge;
@@ -45,6 +48,7 @@ import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_volume_scroll.dart';
 import 'package:mornye/widgets/connected_icon_buttons.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
 import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
@@ -165,6 +169,9 @@ class _MaterialPlayerBar extends StatelessWidget {
   // 48dp target. Reserve both sides equally so transport stays centered.
   static const double _sideControlsMinWidth = 6 * 48;
 
+  /// The transport over a seek line that still reads between its times.
+  static const double _centerMinWidth = 240;
+
   final MediaItem? mediaItem;
 
   /// The theme outside the bar's artwork scope.
@@ -176,14 +183,21 @@ class _MaterialPlayerBar extends StatelessWidget {
     final loaded = mediaItem != null;
     // Made outside the LayoutBuilder, so a resize frame only lays them out.
     final summary = _TrackSummary(mediaItem: mediaItem);
-    final center = Column(
+    Widget center({required bool modes}) => Column(
       mainAxisAlignment: MainAxisAlignment.center,
       children: [
-        _MaterialTransportRow(enabled: loaded),
+        _MaterialTransportRow(enabled: loaded, modes: modes),
         SizedBox(height: 24, child: _SeekRow(mediaItem: mediaItem)),
       ],
     );
+    final withModes = center(modes: true);
+    final transportAlone = center(modes: false);
     final trailing = _TrailingControls(enabled: loaded, appTheme: appTheme);
+    final trailingWithModes = _TrailingControls(
+      enabled: loaded,
+      appTheme: appTheme,
+      foldModes: true,
+    );
     return PlayerArtworkSurface(
       surface: colorScheme.surfaceContainer,
       child: Material(
@@ -196,10 +210,20 @@ class _MaterialPlayerBar extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: LayoutBuilder(
                 builder: (context, constraints) {
+                  // The centre keeps its minimum; the sides share the rest
+                  // equally, so the transport stays centred.
+                  final room = math.max(0.0, constraints.maxWidth - 32);
                   final sideWidth = math.max(
-                    _sideControlsMinWidth,
-                    (constraints.maxWidth - 32) * 0.3,
+                    0.0,
+                    math.min(
+                      math.max(_sideControlsMinWidth, room * 0.3),
+                      (room - _centerMinWidth) / 2,
+                    ),
                   );
+                  // Shuffle and repeat move to the trailing More menu when
+                  // the centre has no room for them.
+                  final modes =
+                      room - 2 * sideWidth >= _MaterialTransportRow.fullWidth;
                   return Row(
                     children: [
                       SizedBox(
@@ -210,9 +234,12 @@ class _MaterialPlayerBar extends StatelessWidget {
                         ),
                       ),
                       const SizedBox(width: 16),
-                      Expanded(child: center),
+                      Expanded(child: modes ? withModes : transportAlone),
                       const SizedBox(width: 16),
-                      SizedBox(width: sideWidth, child: trailing),
+                      SizedBox(
+                        width: sideWidth,
+                        child: modes ? trailing : trailingWithModes,
+                      ),
                     ],
                   );
                 },
@@ -228,18 +255,25 @@ class _MaterialPlayerBar extends StatelessWidget {
 /// Shuffle and repeat as M3E toggle buttons around the transport, which
 /// fill and turn square while on. A narrow center keeps the transport alone.
 class _MaterialTransportRow extends StatelessWidget {
-  const _MaterialTransportRow({required this.enabled});
+  const _MaterialTransportRow({required this.enabled, required this.modes});
 
   static const double _transportWidth = 192;
   static const double _modeSize = 40;
   static const double _gap = 8;
 
+  /// The row with shuffle and repeat beside the transport.
+  static const double fullWidth = _transportWidth + 2 * (_modeSize + _gap);
+
   final bool enabled;
+
+  /// Whether shuffle and repeat sit beside the transport; the bar's More
+  /// menu holds them otherwise.
+  final bool modes;
 
   @override
   Widget build(BuildContext context) {
-    // Made outside the LayoutBuilder, so a resize frame only lays them out.
     final transport = _Transport(enabled: enabled);
+    if (!modes) return transport;
     final colorScheme = Theme.of(context).colorScheme;
     Widget mode(PlayerPlaybackMode mode) => PlayerPlaybackModeButton(
       key: ValueKey('desktop-player-${mode.name}'),
@@ -262,25 +296,18 @@ class _MaterialTransportRow extends StatelessWidget {
       size: _modeSize,
       song: mode(PlayerPlaybackMode.repeat),
     );
-    return LayoutBuilder(
-      builder: (context, constraints) {
-        if (constraints.maxWidth < _transportWidth + 2 * (_modeSize + _gap)) {
-          return transport;
-        }
-        return Directionality(
-          textDirection: TextDirection.ltr,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              shuffle,
-              const SizedBox(width: _gap),
-              transport,
-              const SizedBox(width: _gap),
-              repeat,
-            ],
-          ),
-        );
-      },
+    return Directionality(
+      textDirection: TextDirection.ltr,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          shuffle,
+          const SizedBox(width: _gap),
+          transport,
+          const SizedBox(width: _gap),
+          repeat,
+        ],
+      ),
     );
   }
 }
@@ -483,12 +510,16 @@ class _TrackSummary extends StatelessWidget {
     );
     if (item == null) return content;
     final press = desktopRowInk(context);
-    return InkWell(
-      borderRadius: BorderRadius.circular(12),
-      onTap: _toggleNowPlaying,
-      splashFactory: press.splashFactory,
-      highlightColor: press.highlightColor,
-      child: Padding(padding: const EdgeInsets.all(4), child: content),
+    return PhonePressable(
+      pressedGive: ExpressivePressable.defaultPressedGive,
+      builder: (context, onPress) => InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: _toggleNowPlaying,
+        onHighlightChanged: onPress,
+        splashFactory: press.splashFactory,
+        highlightColor: press.highlightColor,
+        child: Padding(padding: const EdgeInsets.all(4), child: content),
+      ),
     );
   }
 }
@@ -1383,7 +1414,11 @@ class _MornyeLcdFavorite extends ConsumerWidget {
 /// in the LCD's More.
 /// The phones button shows only while a phone is connected over Mornye Link.
 class _TrailingControls extends ConsumerWidget {
-  const _TrailingControls({required this.enabled, this.appTheme});
+  const _TrailingControls({
+    required this.enabled,
+    this.appTheme,
+    this.foldModes = false,
+  });
 
   /// Narrowest room in which the Material bar keeps its volume slider.
   static const double _materialVolumeMinWidth = 140;
@@ -1391,10 +1426,26 @@ class _TrailingControls extends ConsumerWidget {
   /// Space between the Material bar's button groups.
   static const double _groupGap = 8;
 
+  /// The order in which a narrowing Material bar moves its buttons into
+  /// the More menu: the rarest first, the inspector toggles last.
+  static const _overflowOrder = [
+    _BarExtra.cast,
+    _BarExtra.link,
+    _BarExtra.miniPlayer,
+    _BarExtra.downloads,
+    _BarExtra.dismiss,
+    _BarExtra.upNext,
+    _BarExtra.lyrics,
+  ];
+
   final bool enabled;
 
   /// The Material bar's app theme, for the downloads button and popover.
   final ThemeData? appTheme;
+
+  /// Whether the Material bar's More menu holds shuffle and repeat, or a
+  /// show's steps, which the centre has no room for.
+  final bool foldModes;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -1428,34 +1479,60 @@ class _TrailingControls extends ConsumerWidget {
 
   /// Material joins the controls into one connected M3E button group, then
   /// the volume slider and dismiss on its own. A narrow window drops the
-  /// slider first, then Cast; the volume shortcuts still work.
+  /// slider first, then Cast; narrower still, a More button at the group's
+  /// end takes the buttons that no longer fit, Cast again among them. The
+  /// volume shortcuts still work.
   Widget _buildMaterial(BuildContext context, WidgetRef ref, bool canDismiss) {
     final colorScheme = Theme.of(context).colorScheme;
     final appTheme = this.appTheme ?? Theme.of(context);
     final link = ref.watch(linkDevicesAvailableProvider);
     final kind = ref.watch(playerMediaKindProvider);
-    final buttons =
-        (kind.isLive ? 2 : 3) +
-        (desktopMiniPlayerSupported ? 1 : 0) +
-        (link ? 1 : 0);
-    Widget group(bool cast) => ValueListenableBuilder<DesktopInspectorPanel?>(
+    final buttons = [
+      if (!kind.isLive) _BarExtra.lyrics,
+      _BarExtra.upNext,
+      if (desktopMiniPlayerSupported) _BarExtra.miniPlayer,
+      if (link) _BarExtra.link,
+      _BarExtra.downloads,
+      _BarExtra.cast,
+    ];
+    final modes = !foldModes || kind.isLive
+        ? const <_BarExtra>[]
+        : kind.isSong
+        ? const [_BarExtra.shuffle, _BarExtra.repeat]
+        : const [_BarExtra.stepPrevious, _BarExtra.stepNext];
+    Widget group(
+      List<_BarExtra> shown,
+      List<_BarExtra> more,
+    ) => ValueListenableBuilder<DesktopInspectorPanel?>(
       valueListenable: desktopInspectorPanel,
       builder: (context, panel, _) => ConnectedIconButtons(
         colorScheme: colorScheme,
         children: [
-          ..._inspectorToggles(context, panel, kind: kind),
-          if (desktopMiniPlayerSupported) _miniPlayerButton(context),
+          ..._inspectorToggles(
+            context,
+            panel,
+            kind: kind,
+            lyrics: shown.contains(_BarExtra.lyrics),
+            upNext: shown.contains(_BarExtra.upNext),
+          ),
+          if (shown.contains(_BarExtra.miniPlayer)) _miniPlayerButton(context),
           // The menus and sheets these open keep the app scheme.
-          if (link)
+          if (shown.contains(_BarExtra.link))
             Theme(data: appTheme, child: const DesktopLinkDevicesButton()),
-          Theme(data: appTheme, child: const DesktopDownloadsButton()),
-          if (cast) Theme(data: appTheme, child: const DesktopCastButton()),
+          if (shown.contains(_BarExtra.downloads))
+            Theme(data: appTheme, child: const DesktopDownloadsButton()),
+          if (shown.contains(_BarExtra.cast))
+            Theme(data: appTheme, child: const DesktopCastButton()),
+          if (more.isNotEmpty)
+            Theme(
+              data: appTheme,
+              child: _BarMoreButton(extras: more, enabled: enabled),
+            ),
         ],
       ),
     );
     // Kept across resize frames, which only build the row around them again.
-    Widget? withCast;
-    Widget? withoutCast;
+    final groups = <String, Widget>{};
     Widget? volume;
     final dismiss = canDismiss
         ? ConnectedIconButtons(
@@ -1466,16 +1543,35 @@ class _TrailingControls extends ConsumerWidget {
     return LayoutBuilder(
       builder: (context, constraints) {
         double width(int count) => ConnectedIconButtons.widthOf(context, count);
-        final fixed = width(buttons) + (canDismiss ? _groupGap + width(1) : 0);
-        final castCost = width(buttons + 1) - width(buttons);
-        final cast = constraints.maxWidth - fixed >= castCost;
+        final shown = List.of(buttons);
+        final more = List.of(modes);
+        var dismissApart = canDismiss;
+        double taken() =>
+            width(shown.length + (more.isEmpty ? 0 : 1)) +
+            (dismissApart ? _groupGap + width(1) : 0);
+        bool fits() => taken() <= constraints.maxWidth;
+        // Cast goes first, alone, while nothing else needs the menu.
+        if (more.isEmpty && !fits()) {
+          shown.remove(_BarExtra.cast);
+          if (!fits()) shown.add(_BarExtra.cast);
+        }
+        for (final extra in _overflowOrder) {
+          if (fits()) break;
+          if (extra == _BarExtra.dismiss) {
+            if (dismissApart) more.add(extra);
+            dismissApart = false;
+          } else if (shown.remove(extra)) {
+            more.add(extra);
+          }
+        }
+        more.sort((a, b) => a.index.compareTo(b.index));
         final slider =
-            constraints.maxWidth - fixed - (cast ? castCost : 0) >=
+            constraints.maxWidth - taken() >=
             _groupGap + _materialVolumeMinWidth;
         return Row(
           mainAxisAlignment: MainAxisAlignment.end,
           children: [
-            cast ? withCast ??= group(true) : withoutCast ??= group(false),
+            groups['$shown$more'] ??= group(shown, more),
             if (slider) ...[
               const SizedBox(width: _groupGap),
               Flexible(
@@ -1487,7 +1583,7 @@ class _TrailingControls extends ConsumerWidget {
                 ),
               ),
             ],
-            if (dismiss != null) ...[const SizedBox(width: _groupGap), dismiss],
+            if (dismissApart) ...[const SizedBox(width: _groupGap), dismiss!],
           ],
         );
       },
@@ -1498,11 +1594,13 @@ class _TrailingControls extends ConsumerWidget {
     BuildContext context,
     DesktopInspectorPanel? panel, {
     required MediaKind kind,
+    bool lyrics = true,
+    bool upNext = true,
   }) {
     final mornye = context.isMornye;
     final l10n = context.l10n;
     return [
-      if (!kind.isLive)
+      if (!kind.isLive && lyrics)
         _InspectorToggle(
           key: const ValueKey('desktop-player-lyrics'),
           panel: DesktopInspectorPanel.lyrics,
@@ -1517,18 +1615,19 @@ class _TrailingControls extends ConsumerWidget {
           ),
           icon: mornye ? CupertinoIcons.quote_bubble : Icons.lyrics_outlined,
         ),
-      _InspectorToggle(
-        key: const ValueKey('desktop-player-up-next'),
-        panel: DesktopInspectorPanel.upNext,
-        selected: panel == DesktopInspectorPanel.upNext,
-        enabled: enabled,
-        tooltip: desktopTooltip(
-          context,
-          l10n.nowPlayingUpNext,
-          DesktopCommand.upNext,
+      if (upNext)
+        _InspectorToggle(
+          key: const ValueKey('desktop-player-up-next'),
+          panel: DesktopInspectorPanel.upNext,
+          selected: panel == DesktopInspectorPanel.upNext,
+          enabled: enabled,
+          tooltip: desktopTooltip(
+            context,
+            l10n.nowPlayingUpNext,
+            DesktopCommand.upNext,
+          ),
+          icon: mornye ? CupertinoIcons.list_bullet : Icons.queue_music,
         ),
-        icon: mornye ? CupertinoIcons.list_bullet : Icons.queue_music,
-      ),
     ];
   }
 
@@ -1549,6 +1648,170 @@ class _TrailingControls extends ConsumerWidget {
     icon: const AppIcon.adaptive(Icons.close),
     onPressed: () => _dismissDesktopPlayer(ref),
   );
+}
+
+/// What the Material bar's More menu can hold, in the menu's order.
+enum _BarExtra {
+  shuffle,
+  repeat,
+  stepPrevious,
+  stepNext,
+  lyrics,
+  upNext,
+  miniPlayer,
+  link,
+  downloads,
+  cast,
+  dismiss,
+}
+
+/// The Material bar's More button, for the controls a narrow window has no
+/// room for. Each opens what its own button does; the menu reads their
+/// state as it opens.
+class _BarMoreButton extends ConsumerWidget {
+  const _BarMoreButton({required this.extras, required this.enabled});
+
+  final List<_BarExtra> extras;
+
+  /// Whether a song is loaded, which the playback controls need.
+  final bool enabled;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => AppIconButton(
+    key: const ValueKey('desktop-player-more'),
+    tooltip: MaterialLocalizations.of(context).moreButtonTooltip,
+    icon: const AppIcon(Icons.more_vert),
+    onPressed: () => _open(context, ref),
+  );
+
+  Future<void> _open(BuildContext context, WidgetRef ref) async {
+    final l10n = context.l10n;
+    final kind = ref.read(playerMediaKindProvider);
+    final state = ref.read(playbackStateProvider).value;
+    final shuffle = state?.shuffleMode == AudioServiceShuffleMode.all;
+    final repeat = state?.repeatMode ?? AudioServiceRepeatMode.none;
+    final chapters = ref.read(playerChaptersProvider).isNotEmpty;
+    final panel = desktopInspectorPanel.value;
+    final cast = CastOutput.instance;
+    // Toggles show a check while on.
+    AppMenuItem<_BarExtra> item(
+      _BarExtra extra,
+      String label,
+      IconData icon, {
+      bool on = false,
+    }) => AppMenuItem(
+      value: extra,
+      label: label,
+      leading: AppIcon(icon),
+      selected: on ? true : null,
+    );
+    final items = [
+      for (final extra in extras)
+        ?switch (extra) {
+          _BarExtra.shuffle when enabled => item(
+            extra,
+            l10n.actionShuffle,
+            Icons.shuffle,
+            on: shuffle,
+          ),
+          _BarExtra.repeat when enabled => item(
+            extra,
+            switch (repeat) {
+              AudioServiceRepeatMode.one => l10n.nowPlayingRepeatOne,
+              AudioServiceRepeatMode.none => l10n.nowPlayingRepeatOff,
+              _ => l10n.nowPlayingRepeatAll,
+            },
+            repeat == AudioServiceRepeatMode.one
+                ? Icons.repeat_one
+                : Icons.repeat,
+            on: repeat != AudioServiceRepeatMode.none,
+          ),
+          _BarExtra.stepPrevious when enabled => item(
+            extra,
+            playerPreviousTooltip(l10n, kind, chapters: chapters),
+            Icons.skip_previous,
+          ),
+          _BarExtra.stepNext when enabled => item(
+            extra,
+            playerNextTooltip(l10n, kind, chapters: chapters),
+            Icons.skip_next,
+          ),
+          _BarExtra.lyrics
+              when enabled || panel == DesktopInspectorPanel.lyrics =>
+            item(
+              extra,
+              kind.isSpoken
+                  ? l10n.nowPlayingTranscript
+                  : l10n.nowPlayingTabLyrics,
+              Icons.lyrics_outlined,
+              on: panel == DesktopInspectorPanel.lyrics,
+            ),
+          _BarExtra.upNext
+              when enabled || panel == DesktopInspectorPanel.upNext =>
+            item(
+              extra,
+              l10n.nowPlayingUpNext,
+              Icons.queue_music,
+              on: panel == DesktopInspectorPanel.upNext,
+            ),
+          _BarExtra.miniPlayer => item(
+            extra,
+            l10n.desktopMenuMiniPlayer,
+            Icons.picture_in_picture_alt_outlined,
+          ),
+          _BarExtra.link => item(extra, l10n.linkDevicesTitle, Icons.phonelink),
+          _BarExtra.downloads => item(
+            extra,
+            l10n.libraryDownloads,
+            Icons.download_rounded,
+          ),
+          _BarExtra.cast => item(
+            extra,
+            cast.connected
+                ? cast.deviceName ?? l10n.audioOutputCast
+                : l10n.audioOutputCast,
+            cast.connected ? Icons.cast_connected : Icons.cast,
+          ),
+          _BarExtra.dismiss => item(extra, l10n.actionDismiss, Icons.close),
+          _ => null,
+        },
+    ];
+    final picked = await showAppMenuPopup<_BarExtra>(
+      context: context,
+      items: items,
+      preferAbove: true,
+    );
+    if (picked == null || !context.mounted) return;
+    final controller = ref.read(musicPlayerControllerProvider);
+    switch (picked) {
+      case _BarExtra.shuffle:
+        controller.setShuffle(!shuffle);
+      case _BarExtra.repeat:
+        controller.setRepeatMode(switch (repeat) {
+          AudioServiceRepeatMode.none => AudioServiceRepeatMode.all,
+          AudioServiceRepeatMode.all => AudioServiceRepeatMode.one,
+          _ => AudioServiceRepeatMode.none,
+        });
+      case _BarExtra.stepPrevious:
+        controller.previous();
+      case _BarExtra.stepNext:
+        controller.next();
+      case _BarExtra.lyrics:
+        toggleDesktopInspector(DesktopInspectorPanel.lyrics);
+      case _BarExtra.upNext:
+        toggleDesktopInspector(DesktopInspectorPanel.upNext);
+      case _BarExtra.miniPlayer:
+        toggleDesktopMiniPlayer();
+      case _BarExtra.link:
+        showDesktopLinkDevicesSheet(context);
+      case _BarExtra.downloads:
+        showDesktopDownloads();
+      case _BarExtra.cast:
+        showCastDevicePicker(context, output: cast);
+      case _BarExtra.dismiss:
+        _dismissDesktopPlayer(ref);
+    }
+  }
 }
 
 /// Whether the bar offers to dismiss: local playback that is paused.

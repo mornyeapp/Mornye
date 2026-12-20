@@ -10,7 +10,8 @@ import 'package:mornye/widgets/animation_utils.dart';
 import 'package:mornye/widgets/desktop/desktop_scroll_arrows.dart';
 import 'package:mornye/widgets/podcasts/podcast_common.dart';
 import 'package:mornye/widgets/podcasts/podcast_show_tiles.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 
 /// The directory's top-level show categories, the most browsed first.
@@ -116,8 +117,8 @@ class PodcastTileShelf extends StatelessWidget {
         ? 168.0
         : context.isMornye
         ? 160.0
-        // Home's shelf covers on a Material phone.
-        : materialPhoneLayout(context)
+        // Home's shelf covers on a Material phone or tablet.
+        : materialRefreshedLayout(context)
         ? 148.0
         : 128.0;
     final gap = desktopMornye ? 20.0 : (context.isMornye ? 16.0 : 12.0);

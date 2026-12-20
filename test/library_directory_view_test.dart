@@ -452,6 +452,29 @@ void main() {
     expect(playback.starts.single, 0);
   });
 
+  testWidgets('a computer folder cover gives under a press, its ink ending '
+      'at the caption', (tester) async {
+    await _pump(tester, desktop: true);
+
+    final name = find.text('Artist B');
+    final ink = find.ancestor(of: name, matching: find.byType(InkWell));
+    expect(ink, findsOneWidget);
+    expect(tester.widget<InkWell>(ink).onHighlightChanged, isNotNull);
+    final caption = find.text('1 folder · 1 track').first;
+    expect(tester.getRect(ink).bottom, tester.getRect(caption).bottom);
+
+    final gesture = await tester.startGesture(tester.getCenter(name));
+    await tester.pump(kPressTimeout);
+    await tester.pump(const Duration(milliseconds: 200));
+    expect(
+      tester.getRect(name).width,
+      lessThan(tester.renderObject<RenderBox>(name).size.width),
+    );
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(find.text('$_root/Artist B'), findsOneWidget);
+  });
+
   testWidgets('Mornye on a computer lists folders as a compact file list', (
     tester,
   ) async {
