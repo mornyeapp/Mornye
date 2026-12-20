@@ -9,6 +9,7 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/home_layout.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/home_shortcut.dart';
 import 'package:mornye/models/selection_action_id.dart';
@@ -1219,6 +1220,9 @@ class SettingsNotifier extends Notifier<AppSettings> {
 
   void setLibraryArtistShowsSongs(bool songs) =>
       _commit(state.copyWith(libraryArtistShowsSongs: songs));
+
+  void setLibraryArtistGrouping(LibraryArtistGrouping grouping) =>
+      _commit(state.copyWith(libraryArtistGrouping: grouping));
 
   void setAskQualityBeforeDownload(bool enabled) =>
       _commit(state.copyWith(askQualityBeforeDownload: enabled));

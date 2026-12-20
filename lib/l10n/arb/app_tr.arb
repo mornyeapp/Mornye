@@ -2143,6 +2143,13 @@
   "@trackArtist": {
     "description": "Metadata label - artist name"
   },
+  "libraryArtistGrouping": "Sanatçı gruplandırması",
+  "libraryTrackArtist": "Parça sanatçısı",
+  "libraryAllArtistCredits": "Tüm sanatçılar",
+  "albumQualityUpTo": "En fazla {quality}",
+  "albumMixedFormats": "Farklı biçimler",
+  "albumMixedQuality": "Farklı kaliteler",
+  "albumUnknownQuality": "Bilinmeyen kalite",
   "trackAlbumArtist": "Albüm sanatçısı",
   "@trackAlbumArtist": {
     "description": "Metadata label - album artist"

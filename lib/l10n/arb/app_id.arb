@@ -3676,6 +3676,13 @@
   "@libraryShowDuplicateIndicatorSubtitle": {
     "description": "Subtitle for duplicate indicator toggle"
   },
+  "libraryArtistGrouping": "Pengelompokan artis",
+  "libraryTrackArtist": "Artis lagu",
+  "libraryAllArtistCredits": "Semua artis",
+  "albumQualityUpTo": "Hingga {quality}",
+  "albumMixedFormats": "Beragam format",
+  "albumMixedQuality": "Beragam kualitas",
+  "albumUnknownQuality": "Kualitas tidak diketahui",
   "libraryArtistPictures": "Cari gambar artis",
   "libraryArtistPicturesDescription": "Mencari gambar untuk setiap artis di Koleksi berdasarkan nama, lewat ekstensi, saat kamu menjelajah. Hanya artis dengan nama yang sama persis yang dipakai, jadi artis lain dengan nama itu bisa muncul. Gambar yang kamu pilih sendiri selalu ditampilkan.",
   "libraryArtistChoosePicture": "Pilih Gambar",

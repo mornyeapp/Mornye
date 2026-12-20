@@ -2086,7 +2086,7 @@
       }
     }
   },
-  "tracksCount": "{count, plural, =1{1 titre} other{{count} titres}}",
+  "tracksCount": "{count, plural, one{{count} titre} other{{count} titres}}",
   "@tracksCount": {
     "description": "Track count display",
     "placeholders": {
@@ -2143,6 +2143,13 @@
   "@trackArtist": {
     "description": "Metadata label - artist name"
   },
+  "libraryArtistGrouping": "Regroupement des artistes",
+  "libraryTrackArtist": "Artiste du titre",
+  "libraryAllArtistCredits": "Tous les artistes",
+  "albumQualityUpTo": "Jusqu’à {quality}",
+  "albumMixedFormats": "Formats variés",
+  "albumMixedQuality": "Qualité variable",
+  "albumUnknownQuality": "Qualité inconnue",
   "trackAlbumArtist": "Artiste de l'album",
   "@trackAlbumArtist": {
     "description": "Metadata label - album artist"
@@ -5350,7 +5357,7 @@
   "@queueFilteringIndicator": {
     "description": "Shown while filter results are being computed"
   },
-  "queueTrackCount": "{count, plural, =1{1 titre} other{{count} titres}}",
+  "queueTrackCount": "{count, plural, one{{count} titre} other{{count} titres}}",
   "@queueTrackCount": {
     "description": "Track count label with plural support",
     "placeholders": {

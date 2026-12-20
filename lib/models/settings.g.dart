@@ -180,6 +180,13 @@ AppSettings _$AppSettingsFromJson(Map<String, dynamic> json) => AppSettings(
       ? 'a-z'
       : libraryAlbumSortModeFromJson(json['libraryAlbumSortMode']),
   libraryArtistShowsSongs: json['libraryArtistShowsSongs'] as bool? ?? false,
+  libraryArtistGrouping:
+      $enumDecodeNullable(
+        _$LibraryArtistGroupingEnumMap,
+        json['libraryArtistGrouping'],
+        unknownValue: LibraryArtistGrouping.album,
+      ) ??
+      LibraryArtistGrouping.album,
   defaultLibraryView: json['defaultLibraryView'] as String? ?? 'last',
   libraryQualityLabelMode:
       json['libraryQualityLabelMode'] as String? ??
@@ -461,6 +468,8 @@ Map<String, dynamic> _$AppSettingsToJson(
   'historySortMode': instance.historySortMode,
   'libraryAlbumSortMode': instance.libraryAlbumSortMode,
   'libraryArtistShowsSongs': instance.libraryArtistShowsSongs,
+  'libraryArtistGrouping':
+      _$LibraryArtistGroupingEnumMap[instance.libraryArtistGrouping]!,
   'defaultLibraryView': instance.defaultLibraryView,
   'libraryQualityLabelMode': instance.libraryQualityLabelMode,
   'showAlbumTrackFormat': instance.showAlbumTrackFormat,
@@ -581,6 +590,12 @@ const _$AutoMixMatchingEnumMap = {
   AutoMixMatching.standard: 'standard',
   AutoMixMatching.more: 'more',
   AutoMixMatching.most: 'most',
+};
+
+const _$LibraryArtistGroupingEnumMap = {
+  LibraryArtistGrouping.album: 'album',
+  LibraryArtistGrouping.track: 'track',
+  LibraryArtistGrouping.all: 'all',
 };
 
 const _$AlbumTrackTimeEnumMap = {

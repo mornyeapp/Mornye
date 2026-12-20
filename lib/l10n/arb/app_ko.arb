@@ -2143,6 +2143,13 @@
   "@trackArtist": {
     "description": "Metadata label - artist name"
   },
+  "libraryArtistGrouping": "아티스트 그룹화",
+  "libraryTrackArtist": "트랙 아티스트",
+  "libraryAllArtistCredits": "모든 아티스트",
+  "albumQualityUpTo": "최대 {quality}",
+  "albumMixedFormats": "여러 형식",
+  "albumMixedQuality": "여러 음질",
+  "albumUnknownQuality": "알 수 없는 음질",
   "trackAlbumArtist": "앨범 아티스트",
   "@trackAlbumArtist": {
     "description": "Metadata label - album artist"

@@ -1116,6 +1116,18 @@ class _MornyeLibraryScreenState extends ConsumerState<MornyeLibraryScreen>
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
+    if (_artists) {
+      ref.listen(settingsProvider.select((s) => s.libraryArtistGrouping), (
+        _,
+        _,
+      ) {
+        setState(() {
+          _selectedArtist = null;
+          _rows = const [];
+        });
+        if (_scroll.hasClients) _scroll.jumpTo(0);
+      });
+    }
     // A source chosen here or on another Library page starts the list over.
     ref.listen(librarySourceProvider, (_, _) {
       if (!mounted || !_followsSource) return;

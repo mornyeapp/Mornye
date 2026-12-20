@@ -2143,6 +2143,13 @@
   "@trackArtist": {
     "description": "Metadata label - artist name"
   },
+  "libraryArtistGrouping": "Agrupamento de artistas",
+  "libraryTrackArtist": "Artista da faixa",
+  "libraryAllArtistCredits": "Todos os artistas",
+  "albumQualityUpTo": "Até {quality}",
+  "albumMixedFormats": "Vários formatos",
+  "albumMixedQuality": "Qualidade variável",
+  "albumUnknownQuality": "Qualidade desconhecida",
   "trackAlbumArtist": "Artista do álbum",
   "@trackAlbumArtist": {
     "description": "Metadata label - album artist"
