@@ -518,26 +518,37 @@ void main() {
     });
   }
 
-  testWidgets('a narrow Material row keeps its title and a readable bar', (
-    tester,
-  ) async {
-    await _pump(tester, mornye: false, transfers: [_running]);
-    final bar = find.byKey(const ValueKey('link-transfer-progress'));
-    final label = find.text('3 of 12 · 20%');
-    final title = find.text('Sending 12 songs to Studio');
-    final stop = find.byKey(const ValueKey('link-transfer-stop'));
+  for (final mornye in [false, true]) {
+    final style = mornye ? 'Mornye' : 'Material';
+    testWidgets('a narrow $style row keeps its title and a readable bar', (
+      tester,
+    ) async {
+      await _pump(tester, mornye: mornye, transfers: [_running]);
+      final bar = find.byKey(const ValueKey('link-transfer-progress'));
+      final label = find.text('3 of 12 · 20%');
+      final title = find.text('Sending 12 songs to Studio');
+      final stop = find.byKey(const ValueKey('link-transfer-stop'));
 
-    // As a 360 wide phone at the largest interface size.
-    tester.view.physicalSize = const Size(280, 1200);
-    await _settle(tester);
-    // Stop leaves the title's line for the progress line under it.
-    expect(tester.getRect(stop).top, greaterThan(tester.getRect(title).bottom));
-    expect(tester.getCenter(stop).dy, greaterThan(tester.getRect(bar).top));
-    // The label moves under the bar rather than squeeze it.
-    expect(tester.getRect(label).top, greaterThan(tester.getRect(bar).bottom));
-    expect(tester.getSize(bar).width, greaterThanOrEqualTo(48));
-    expect(tester.takeException(), isNull);
-  });
+      // As a 360 wide phone at the largest interface size.
+      tester.view.physicalSize = const Size(280, 1200);
+      await _settle(tester);
+      // Stop leaves the title's line for the progress line under it.
+      expect(
+        tester.getRect(stop).top,
+        greaterThan(tester.getRect(title).bottom),
+      );
+      expect(tester.getCenter(stop).dy, greaterThan(tester.getRect(bar).top));
+      // The label moves under the bar rather than squeeze it.
+      expect(
+        tester.getRect(label).top,
+        greaterThan(tester.getRect(bar).bottom),
+      );
+      expect(tester.getSize(bar).width, greaterThanOrEqualTo(48));
+      // The title keeps a third line for the device name.
+      expect(tester.widget<Text>(title).maxLines, 3);
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a Material row squares its fill onto its open songs', (
     tester,

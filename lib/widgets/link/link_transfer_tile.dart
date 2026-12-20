@@ -347,8 +347,8 @@ class LinkTransferTile extends ConsumerWidget {
   /// Draws a hairline under the row; Mornye on a computer only.
   final bool rule;
 
-  /// Below this width a Material row of an active transfer moves its
-  /// progress and Stop under the title.
+  /// Below this width the row of an active transfer moves its progress and
+  /// Stop under the title.
   static const double _narrowWidth = 260;
 
   @override
@@ -396,7 +396,6 @@ class LinkTransferTile extends ConsumerWidget {
       size: tokens.coverCompact,
     );
     final progress = _ProgressLine(
-      wraps: !mornye,
       bar: LinkTransferProgressBar(
         key: const ValueKey('link-transfer-progress'),
         value: status.fraction,
@@ -429,8 +428,9 @@ class LinkTransferTile extends ConsumerWidget {
       children: [
         Text(
           linkTransferTitle(l10n, transfer),
-          // Material keeps the device name in a narrow column.
-          maxLines: mornye ? 2 : 3,
+          // Material keeps the device name in a narrow column, as Mornye
+          // does once the progress takes its own line.
+          maxLines: mornye && withProgress ? 2 : 3,
           overflow: TextOverflow.ellipsis,
           style: theme.textTheme.bodyLarge,
         ),
@@ -503,7 +503,7 @@ class LinkTransferTile extends ConsumerWidget {
             horizontal: tokens.rowPaddingH,
             vertical: tokens.rowPaddingV,
           ),
-          child: mornye || !active
+          child: !active
               ? row()
               : LayoutBuilder(
                   builder: (context, constraints) =>
@@ -515,21 +515,15 @@ class LinkTransferTile extends ConsumerWidget {
   }
 }
 
-/// A transfer's bar with its [label] beside it. When [wraps], the label moves
-/// under the bar where beside it the bar would be too short to read.
+/// A transfer's bar with its [label] beside it. The label moves under the
+/// bar where beside it the bar would be too short to read.
 class _ProgressLine extends StatelessWidget {
-  const _ProgressLine({
-    required this.bar,
-    required this.wraps,
-    this.label,
-    this.labelStyle,
-  });
+  const _ProgressLine({required this.bar, this.label, this.labelStyle});
 
   /// The shortest bar that still reads as progress.
   static const double _minBar = 48;
 
   final Widget bar;
-  final bool wraps;
   final String? label;
   final TextStyle? labelStyle;
 
@@ -546,7 +540,7 @@ class _ProgressLine extends StatelessWidget {
         ],
       ],
     );
-    if (!wraps || label == null) return beside();
+    if (label == null) return beside();
     return LayoutBuilder(
       builder: (context, constraints) {
         final painter = TextPainter(
