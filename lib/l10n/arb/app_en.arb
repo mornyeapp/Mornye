@@ -4056,9 +4056,9 @@
   "@downloadPartFallback": {
     "description": "Label of the group with Auto Fallback, Fallback Extensions and exporting failed downloads"
   },
-  "downloadTroubleshooting": "Troubleshooting",
-  "@downloadTroubleshooting": {
-    "description": "Label of the last group of the download network part: rarely needed fixes such as network compatibility, local network access and the link region"
+  "settingsTroubleshooting": "Troubleshooting",
+  "@settingsTroubleshooting": {
+    "description": "Section label over a settings page's rarely needed fixes: the download network part's compatibility, local network access and link region rows, and App settings' verification browser and detailed logging"
   },
   "downloadNativeWorkerHint": "Turn on if downloads stop when you leave the app",
   "@downloadNativeWorkerHint": {
@@ -4238,10 +4238,6 @@
   "appSettingsDownloadHistory": "Download history",
   "@appSettingsDownloadHistory": {
     "description": "Section label over saving, clearing and cleaning up the download history in App settings"
-  },
-  "appSettingsTroubleshooting": "Troubleshooting",
-  "@appSettingsTroubleshooting": {
-    "description": "Section label over the verification browser and detailed logging in App settings"
   },
   "linkPartSharing": "Sharing and sync",
   "@linkPartSharing": {
@@ -5400,6 +5396,18 @@
   "cacheRepairArtworkDesc": "Fill missing covers in downloads and playlists using your music files or the original CSV. Existing covers and audio files stay unchanged.",
   "cacheRepairArtworkCsv": "Choose CSV",
   "cacheRepairArtworkLocal": "Use downloads",
+  "cacheRepairArtworkLocalHint": "Takes the cover saved in each downloaded song file",
+  "@cacheRepairArtworkLocalHint": {
+    "description": "Repair missing artwork prompt: says what the Use downloads choice takes covers from"
+  },
+  "cacheRepairArtworkCsvHint": "Takes covers from the Album Image URL column of a CSV you imported",
+  "@cacheRepairArtworkCsvHint": {
+    "description": "Repair missing artwork prompt: says what the Choose CSV choice takes covers from"
+  },
+  "cacheRepairArtworkKeeps": "Covers you already have and your audio files stay as they are.",
+  "@cacheRepairArtworkKeeps": {
+    "description": "Repair missing artwork prompt: the closing line under the two choices"
+  },
   "cacheRepairArtworkNoImages": "No image URLs found. Choose a CSV with an Album Image URL column.",
   "cacheRepairArtworkResult": "Artwork restored in {downloads} downloads and {entries} playlist entries.",
   "@cacheRepairArtworkResult": {
@@ -15268,7 +15276,7 @@
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the paired computer or phone when that device starts playing"
   },
-  "linkFollowDesktopSubtitle": "When the other device starts playing, this phone shows and controls it",
+  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the paired device's playback"
   },
@@ -15284,7 +15292,7 @@
   "@linkSyncLibraryTitle": {
     "description": "Title of an information row (no switch) on the phone's Link settings: playlists and favorites always sync with the paired device"
   },
-  "linkSyncLibrarySubtitle": "Playlists, Loved songs, the wishlist, favorite artists and listening history always stay the same on this phone and the other device",
+  "linkSyncLibrarySubtitle": "Always on for playlists, Loved songs, the wishlist, favorite artists and listening history",
   "@linkSyncLibrarySubtitle": {
     "description": "Subtitle of the information row about what Link always syncs"
   },
@@ -15292,7 +15300,7 @@
   "@linkSyncSoundTitle": {
     "description": "Mornye Link phone switch: the user's saved sound settings travel between this phone and the paired computer or phone"
   },
-  "linkSyncSoundSubtitle": "Equalizer presets, volume normalization level and mix transitions stay the same on this phone and the other device",
+  "linkSyncSoundSubtitle": "Equalizer presets, normalization level and mix transitions",
   "@linkSyncSoundSubtitle": {
     "description": "Subtitle of the Sync sound settings switch; names what is synced"
   },
@@ -15300,7 +15308,7 @@
   "@linkSyncProfileTitle": {
     "description": "Mornye Link phone switch: the user's profile name and picture travel between this phone and the paired computer or phone"
   },
-  "linkSyncProfileSubtitle": "Your name and picture stay the same on this phone and the other device",
+  "linkSyncProfileSubtitle": "Your name and picture",
   "@linkSyncProfileSubtitle": {
     "description": "Subtitle of the Sync profile switch; names what is synced"
   },
@@ -15308,7 +15316,7 @@
   "@linkSyncSettingsTitle": {
     "description": "Mornye Link phone switch: some app settings travel between this phone and the paired computer or phone"
   },
-  "linkSyncSettingsSubtitle": "App language, lyrics translation, skip buttons and autoplay stay the same on this phone and the other device. Settings about this device's screen, storage and sound output stay here",
+  "linkSyncSettingsSubtitle": "Language, lyrics translation, skip buttons and autoplay, but not screen, storage or sound output",
   "@linkSyncSettingsSubtitle": {
     "description": "Subtitle of the Sync settings switch; names what is synced and what is not"
   },
@@ -17239,19 +17247,6 @@
   "networkStreamQualityDescription": "Below Original, the server converts lossless songs, and lossy songs above the limit, while they play. Songs already within the limit play as they are.",
   "@networkStreamQualityDescription": {
     "description": "Explains the streaming quality choices of a Subsonic connection"
-  },
-  "settingsAdvanced": "Advanced",
-  "@settingsAdvanced": {
-    "description": "Row at the end of a settings group on phones that opens its rare and technical options"
-  },
-  "settingsAdvancedCount": "{count, plural, =1{1 more option} other{{count} more options}}",
-  "@settingsAdvancedCount": {
-    "description": "Under the closed Advanced row: how many options it holds",
-    "placeholders": {
-      "count": {
-        "type": "int"
-      }
-    }
   },
   "settingsGroupLookAndSound": "Look and sound",
   "@settingsGroupLookAndSound": {

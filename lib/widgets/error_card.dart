@@ -19,7 +19,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart'
     show DesktopPushButtonScope;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialPhoneLayout, settingsGroupColor;
+    show materialPhoneLayout, materialRefreshedLayout, settingsGroupColor;
 
 /// Error card shown by detail screens: a dedicated rate-limit presentation
 /// when the message looks like an HTTP 429, otherwise a generic error row.
@@ -29,6 +29,7 @@ import 'package:mornye/widgets/settings_group.dart'
 ///
 /// On a Material phone a failure is a calm centered state: a round badge, a
 /// plain title and Retry. A technical [error] stays behind a Details button.
+/// A Material tablet or computer says it in the same words as one boxed row.
 class ErrorCard extends StatelessWidget {
   const ErrorCard({
     super.key,
@@ -50,12 +51,12 @@ class ErrorCard extends StatelessWidget {
   /// (e.g. an unrecognized URL), where retrying cannot help.
   final VoidCallback? onRetry;
 
-  /// A plain sentence a Material phone says first, such as "Couldn't load
-  /// this album", with [error] under it. Other layouts show [error] alone.
+  /// A plain sentence Material says first, such as "Couldn't load this
+  /// album", with [error] under it. Mornye and TV show [error] alone.
   final String? title;
 
   /// On a Material phone, one boxed row for a part of a page that failed
-  /// instead of the centered state. Other layouts ignore it.
+  /// instead of the centered state. Wider Material is always one row.
   final bool inline;
 
   @override
@@ -67,7 +68,7 @@ class ErrorCard extends StatelessWidget {
         error.toLowerCase().contains('rate limit') ||
         error.toLowerCase().contains('too many requests');
 
-    if (materialPhoneLayout(context)) {
+    if (materialRefreshedLayout(context)) {
       final words = isRateLimit
           ? (
               title: context.l10n.errorRateLimited,
@@ -81,7 +82,8 @@ class ErrorCard extends StatelessWidget {
         title: words.title,
         message: words.message,
         detail: words.detail,
-        inline: inline,
+        // A wide pane keeps the box where the old red card stood.
+        inline: inline || !materialPhoneLayout(context),
         action: onRetry == null
             ? null
             : ExpressiveButton(

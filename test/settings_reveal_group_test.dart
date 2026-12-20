@@ -7,8 +7,6 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
 
-import 'support/settings_advanced.dart';
-
 Future<void> _pump(
   WidgetTester tester,
   Widget child, {
@@ -33,7 +31,10 @@ Future<void> _pump(
   await tester.pumpAndSettle();
 }
 
-/// A switch with one dependent row and one rare row behind Advanced.
+Finder _slot(String title) =>
+    find.ancestor(of: find.text(title), matching: find.byType(Align));
+
+/// A switch with one dependent row, then an ordinary row.
 class _Group extends StatefulWidget {
   const _Group();
 
@@ -46,7 +47,6 @@ class _GroupState extends State<_Group> {
 
   @override
   Widget build(BuildContext context) => SettingsRevealGroup(
-    advanced: const [SettingsItem(title: 'Rare option')],
     children: [
       SettingsSwitchItem(
         title: 'Parent',
@@ -57,70 +57,12 @@ class _GroupState extends State<_Group> {
         visible: _on,
         child: const SettingsItem(title: 'Dependent'),
       ),
-    ],
-  );
-}
-
-/// A switch whose rare rows exist only while it is on.
-class _Emptied extends StatefulWidget {
-  const _Emptied();
-
-  @override
-  State<_Emptied> createState() => _EmptiedState();
-}
-
-class _EmptiedState extends State<_Emptied> {
-  bool _on = true;
-
-  @override
-  Widget build(BuildContext context) => SettingsRevealGroup(
-    advanced: [if (_on) const SettingsItem(title: 'Rare option')],
-    children: [
-      SettingsSwitchItem(
-        title: 'Parent',
-        value: _on,
-        onChanged: (value) => setState(() => _on = value),
-      ),
+      const SettingsItem(title: 'Last'),
     ],
   );
 }
 
 void main() {
-  testWidgets('Advanced and its open rows leave with motion when a page '
-      'takes every rare row away', (tester) async {
-    await _pump(tester, const _Emptied());
-    await openSettingsAdvanced(tester);
-    final advanced = find.ancestor(
-      of: find.byKey(settingsAdvancedKey),
-      matching: find.byType(Align),
-    );
-    final full = tester.getSize(advanced).height;
-    final rare = find.ancestor(
-      of: find.text('Rare option'),
-      matching: find.byType(Align),
-    );
-    final rareFull = tester.getSize(rare).height;
-
-    await tester.tap(find.text('Parent'));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 40));
-    // Both are still there, part of the way out, with the count unchanged.
-    expect(tester.getSize(advanced).height, inExclusiveRange(0, full));
-    expect(tester.getSize(rare).height, inExclusiveRange(0, rareFull));
-    expect(find.text('0 more options'), findsNothing);
-
-    await tester.pumpAndSettle();
-    expect(advanced, findsNothing);
-    expect(find.text('Rare option'), findsNothing);
-
-    // Turning it back on brings Advanced back, still open.
-    await tester.tap(find.text('Parent'));
-    await tester.pumpAndSettle();
-    expect(tester.getSize(advanced).height, full);
-    expect(find.text('Rare option'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  });
-
   testWidgets('a dependent row follows its parent switch', (tester) async {
     await _pump(tester, const _Group());
     expect(find.text('Dependent'), findsNothing);
@@ -129,18 +71,22 @@ void main() {
     await tester.pump();
     // It grows in rather than appearing at full height.
     await tester.pump(const Duration(milliseconds: 40));
-    final growing = tester.getSize(
-      find.ancestor(of: find.text('Dependent'), matching: find.byType(Align)),
-    );
+    final growing = tester.getSize(_slot('Dependent'));
     await tester.pumpAndSettle();
-    final grown = tester.getSize(
-      find.ancestor(of: find.text('Dependent'), matching: find.byType(Align)),
-    );
+    final grown = tester.getSize(_slot('Dependent'));
     expect(growing.height, lessThan(grown.height));
 
     await tester.tap(find.text('Parent'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 40));
+    // It leaves with motion too, and the row after it stays.
+    expect(
+      tester.getSize(_slot('Dependent')).height,
+      inExclusiveRange(0, grown.height),
+    );
     await tester.pumpAndSettle();
     expect(find.text('Dependent'), findsNothing);
+    expect(find.text('Last'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 
@@ -148,51 +94,22 @@ void main() {
     await _pump(tester, const _Group(), reduceMotion: true);
     await tester.tap(find.text('Parent'));
     await tester.pump();
-    final align = tester.widget<Align>(
-      find.ancestor(of: find.text('Dependent'), matching: find.byType(Align)),
-    );
+    final align = tester.widget<Align>(_slot('Dependent'));
     expect(align.heightFactor, 1);
   });
 
-  testWidgets('Advanced starts closed and says how much it holds', (
-    tester,
-  ) async {
-    final semantics = tester.ensureSemantics();
-    await _pump(tester, const _Group());
-    expect(find.text('Rare option'), findsNothing);
-    expect(find.text('Advanced'), findsOneWidget);
-    expect(find.text('1 more option'), findsOneWidget);
-    expect(
-      tester.getSemantics(find.byKey(settingsAdvancedKey)),
-      isSemantics(label: 'Advanced\n1 more option', isExpanded: false),
-    );
-    expect(
-      tester.getSize(find.byKey(settingsAdvancedKey)).height,
-      greaterThanOrEqualTo(48),
-    );
-
-    await openSettingsAdvanced(tester);
-    expect(find.text('Rare option'), findsOneWidget);
-    expect(find.text('1 more option'), findsNothing);
-    expect(
-      tester.getSemantics(find.byKey(settingsAdvancedKey)),
-      isSemantics(label: 'Advanced', isExpanded: true),
-    );
-    semantics.dispose();
-  });
-
-  testWidgets('a search result inside Advanced opens it', (tester) async {
+  testWidgets('a search result on a hidden row shows it', (tester) async {
     await _pump(
       tester,
       const SettingsSearchHighlightScope(
-        targetLabel: 'Rare option',
+        targetLabel: 'Dependent',
         child: _Group(),
       ),
     );
-    expect(find.text('Rare option'), findsOneWidget);
+    expect(find.text('Dependent'), findsOneWidget);
   });
 
-  testWidgets('a search result elsewhere leaves Advanced closed', (
+  testWidgets('a search result elsewhere leaves hidden rows hidden', (
     tester,
   ) async {
     await _pump(
@@ -202,7 +119,22 @@ void main() {
         child: _Group(),
       ),
     );
-    expect(find.text('Rare option'), findsNothing);
+    expect(find.text('Dependent'), findsNothing);
+  });
+
+  testWidgets('a group whose every row is hidden draws nothing', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      const SettingsRevealGroup(
+        children: [
+          SettingsReveal(visible: false, child: SettingsItem(title: 'Hidden')),
+        ],
+      ),
+    );
+    expect(find.byType(SettingsGroup), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a category row is one labelled button of 48 dp or more', (

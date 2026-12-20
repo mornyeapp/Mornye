@@ -1,3 +1,6 @@
+import 'dart:io';
+
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -9,6 +12,7 @@ import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_previews_files.dart';
@@ -40,6 +44,7 @@ Future<(LinkClientHarness, ProviderContainer)> _pump(
   WidgetTester tester, {
   bool mornye = false,
   Size size = _phone,
+  double scale = 1,
 }) async {
   SharedPreferences.setMockInitialValues({});
   tester.view.physicalSize = size;
@@ -53,6 +58,11 @@ Future<(LinkClientHarness, ProviderContainer)> _pump(
         theme: mornye ? MornyeTheme.build(Brightness.light) : AppTheme.light(),
         localizationsDelegates: AppLocalizations.localizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        // Interface size, as the app applies it.
+        builder: scale == 1
+            ? null
+            : (context, child) =>
+                  AdaptiveUiScaler(userScale: scale, child: child!),
         home: const LinkSettingsPage(),
       ),
     ),
@@ -196,7 +206,6 @@ void main() {
       );
       await _openSharing(tester);
       expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
-      expect(_row(_l10n.settingsAdvanced), findsNothing);
       for (final title in [
         _l10n.linkPartTheirSongs,
         _l10n.linkPartYourSongs,
@@ -224,7 +233,7 @@ void main() {
     await _pairAndConnect(tester, harness, container);
     expect(find.text(_l10n.linkPageDescription), findsOneWidget);
     expect(find.byType(LinkDevicesPreview), findsNothing);
-    expect(_row(_l10n.settingsAdvanced), findsNothing);
+    expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
     expect(_row(_l10n.linkPartSharing), findsNothing);
     expect(
       find.byKey(const ValueKey('link-public-address-a'), skipOffstage: false),
@@ -234,6 +243,47 @@ void main() {
       find.byKey(const ValueKey('link-sync-library'), skipOffstage: false),
       findsOneWidget,
     );
+  });
+
+  group('in the app font', () {
+    setUpAll(() async {
+      final loader = FontLoader('Google Sans Flex')
+        ..addFont(
+          Future.value(
+            ByteData.sublistView(
+              File('assets/fonts/GoogleSansFlex.ttf').readAsBytesSync(),
+            ),
+          ),
+        );
+      await loader.load();
+    });
+
+    testWidgets('Sharing and sync stays short at 360 and Interface size 1.3', (
+      tester,
+    ) async {
+      final (harness, container) = await _pump(
+        tester,
+        size: const Size(360, 800),
+        scale: 1.3,
+      );
+      await _pairAndConnect(tester, harness, container);
+      await _openSharing(tester);
+      final position = tester
+          .state<ScrollableState>(
+            find
+                .ancestor(
+                  of: find.text(_l10n.linkPartKeepInSync, skipOffstage: false),
+                  matching: find.byType(Scrollable),
+                )
+                .first,
+          )
+          .position;
+      // It was 2624 while every sync line ended in the same long phrase.
+      expect(
+        position.maxScrollExtent + position.viewportDimension,
+        lessThan(2400),
+      );
+    });
   });
 
   group('typed fields in the pairing dialogs', () {

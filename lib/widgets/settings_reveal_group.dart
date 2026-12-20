@@ -2,10 +2,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
-import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 
@@ -107,11 +105,7 @@ void _animate(
 }
 
 class _RevealTransition extends StatelessWidget {
-  const _RevealTransition({
-    super.key,
-    required this.animation,
-    required this.child,
-  });
+  const _RevealTransition({required this.animation, required this.child});
 
   final AnimationController animation;
   final Widget child;
@@ -137,28 +131,14 @@ class _RevealTransition extends StatelessWidget {
 }
 
 /// A connected settings group whose dependent rows ([SettingsReveal]) slide
-/// in and out in place, and whose [advanced] rows wait behind one quiet
-/// Advanced row. Advanced starts closed on every visit, and open when a
-/// Settings search lands on one of its rows.
+/// in and out in place.
 ///
 /// Keep the list's shape stable: wrap a conditional row in a
 /// [SettingsReveal] instead of leaving it out, or give it a key.
 class SettingsRevealGroup extends StatefulWidget {
-  const SettingsRevealGroup({
-    super.key,
-    this.children = const [],
-    this.advanced = const [],
-    this.advancedLabels = const [],
-  });
+  const SettingsRevealGroup({super.key, this.children = const []});
 
   final List<Widget> children;
-
-  /// Rare or technical rows, shown after the Advanced row once it is open.
-  final List<Widget> advanced;
-
-  /// Search labels of custom [advanced] rows that [settingsRowLabel] cannot
-  /// read, so a search for them opens Advanced.
-  final List<String> advancedLabels;
 
   @override
   State<SettingsRevealGroup> createState() => _SettingsRevealGroupState();
@@ -166,25 +146,8 @@ class SettingsRevealGroup extends StatefulWidget {
 
 class _SettingsRevealGroupState extends State<SettingsRevealGroup>
     with TickerProviderStateMixin {
-  static const _advancedId = 'settings-advanced';
-
   final _controllers = <Object, AnimationController>{};
   late final String? _target = settingsSearchTargetOf(context);
-  late bool _advancedOpen = _searchOpensAdvanced();
-
-  // The advanced rows last given and how many applied, kept so the Advanced
-  // row and its open rows leave with motion when a page takes them all away.
-  late List<Widget> _advanced = widget.advanced;
-  late int _advancedCount = widget.advanced.where(_applies).length;
-
-  bool get _hasAdvanced => widget.advanced.any(_applies);
-
-  bool _searchOpensAdvanced() {
-    final target = _target;
-    if (target == null) return false;
-    return widget.advancedLabels.contains(target) ||
-        widget.advanced.any((row) => settingsRowLabel(row) == target);
-  }
 
   bool _applies(Widget row) => row is! SettingsReveal || _shows(row, _target);
 
@@ -195,12 +158,6 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
         id: row.key ?? ('row', index),
         child: row is SettingsReveal ? row.child : row,
         visible: _applies(row),
-      ),
-    for (final (index, row) in _advanced.indexed)
-      (
-        id: row.key ?? ('advanced', index),
-        child: row is SettingsReveal ? row.child : row,
-        visible: _advancedOpen && widget.advanced.isNotEmpty && _applies(row),
       ),
   ];
 
@@ -213,11 +170,7 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
       });
 
   void _sync() {
-    final rows = [
-      for (final entry in _entries()) (entry.id, entry.visible),
-      (_advancedId, _hasAdvanced),
-    ];
-    for (final (id, visible) in rows) {
+    for (final (:id, child: _, :visible) in _entries()) {
       final controller = _controllerFor(id, visible);
       final showing =
           controller.status == AnimationStatus.forward ||
@@ -231,14 +184,6 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
   @override
   void didUpdateWidget(SettingsRevealGroup oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.advanced.isNotEmpty) _advanced = widget.advanced;
-    final count = widget.advanced.where(_applies).length;
-    if (count > 0) _advancedCount = count;
-    _sync();
-  }
-
-  void _toggleAdvanced() {
-    setState(() => _advancedOpen = !_advancedOpen);
     _sync();
   }
 
@@ -264,28 +209,9 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
       );
     }
 
-    final entries = _entries();
-    final ownRows = widget.children.length;
     // A drawing that leads the rows may stand beside them instead.
     final figure = _figureApplies(context, widget.children);
-    entries.take(ownRows).forEach(add);
-    final hasAdvanced = _hasAdvanced;
-    final advancedRow = _controllerFor(_advancedId, hasAdvanced);
-    if (hasAdvanced || !advancedRow.isDismissed) {
-      rows.add(
-        _RevealTransition(
-          key: const ValueKey('settings-advanced-reveal'),
-          animation: advancedRow,
-          child: _AdvancedRow(
-            key: const ValueKey(_advancedId),
-            open: _advancedOpen,
-            hidden: _advancedCount,
-            onTap: _toggleAdvanced,
-          ),
-        ),
-      );
-    }
-    entries.skip(ownRows).forEach(add);
+    _entries().forEach(add);
     if (rows.isEmpty) return const SizedBox.shrink();
     final group = SettingsGroup(connected: true, children: rows);
     if (!figure) return group;
@@ -584,49 +510,3 @@ List<Widget> settingsFigureSectionSlivers({
   SliverToBoxAdapter(child: SettingsSectionHeader(title: title)),
   SliverToBoxAdapter(child: SettingsFigureGroup(children: children)),
 ];
-
-/// The quiet row that opens and closes a group's advanced options.
-class _AdvancedRow extends StatelessWidget {
-  const _AdvancedRow({
-    super.key,
-    required this.open,
-    required this.hidden,
-    required this.onTap,
-  });
-
-  final bool open;
-
-  /// How many advanced rows apply now, said while they are closed.
-  final int hidden;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = context.l10n;
-    final colorScheme = Theme.of(context).colorScheme;
-    final turn = AppMotion.spatialFast(
-      context,
-      const AppMotionSpec(Duration.zero, Curves.linear),
-    );
-    return Semantics(
-      expanded: open,
-      child: SettingsItem(
-        icon: Icons.more_horiz_rounded,
-        title: l10n.settingsAdvanced,
-        titleColor: colorScheme.onSurfaceVariant,
-        subtitle: open ? null : l10n.settingsAdvancedCount(hidden),
-        trailing: AnimatedRotation(
-          turns: open ? 0.5 : 0,
-          duration: turn.duration,
-          curve: turn.curve,
-          child: AppIcon(
-            Icons.expand_more_rounded,
-            size: 24,
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        onTap: onTap,
-      ),
-    );
-  }
-}

@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/constants/app_info.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/profile_overview_provider.dart'
-    show profileTraitsProvider;
+    show ProfileTraitFact, profileTraitsProvider;
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/user_profile_provider.dart';
 import 'package:mornye/screens/settings/profile_settings_page.dart';
@@ -997,31 +997,33 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
           onClear: () => setState(() => _query = ''),
         ),
       ),
-      Consumer(
-        builder: (context, ref, _) {
-          final profile = ref.watch(userProfileProvider).value;
-          final named = profile?.name.isNotEmpty == true;
-          final traits = profileTraitLine(
-            context,
-            ref.watch(profileTraitsProvider).value ?? const [],
-          );
-          return _CategoryRow(
-            key: const ValueKey('settings-category:profile'),
-            leading: ProfileAvatar(
-              name: profile?.name ?? '',
-              photoPath: profile?.photoPath,
-              size: MornyeSettingsTheme.desktopList(context)
-                  ? 28
-                  : mornye
-                  ? 36
-                  : 40,
-            ),
-            title: named ? profile!.name : context.l10n.profileSetUp,
-            subtitle: traits ?? context.l10n.profileEdit,
-            selected: _selected == _profileSelection,
-            onTap: profile == null ? null : () => _select(_profileSelection),
-          );
-        },
+      _RouteSettled(
+        builder: (context, settled) => Consumer(
+          builder: (context, ref, _) {
+            final profile = ref.watch(userProfileProvider).value;
+            final named = profile?.name.isNotEmpty == true;
+            final traits = profileTraitLine(
+              context,
+              _profileTraits(ref, settled: settled),
+            );
+            return _CategoryRow(
+              key: const ValueKey('settings-category:profile'),
+              leading: ProfileAvatar(
+                name: profile?.name ?? '',
+                photoPath: profile?.photoPath,
+                size: MornyeSettingsTheme.desktopList(context)
+                    ? 28
+                    : mornye
+                    ? 36
+                    : 40,
+              ),
+              title: named ? profile!.name : context.l10n.profileSetUp,
+              subtitle: traits ?? context.l10n.profileEdit,
+              selected: _selected == _profileSelection,
+              onTap: profile == null ? null : () => _select(_profileSelection),
+            );
+          },
+        ),
       ),
     ];
 
@@ -1234,69 +1236,71 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
             ),
           ),
           SliverToBoxAdapter(
-            child: Consumer(
-              builder: (context, ref, _) {
-                final profile = ref.watch(userProfileProvider).value;
-                final traits = profileTraitLine(
-                  context,
-                  ref.watch(profileTraitsProvider).value ?? const [],
-                );
-                if (materialRefreshedLayout(context)) {
-                  return _QuietProfileCard(
-                    margin: margin,
-                    name: profile?.name ?? '',
-                    photoPath: profile?.photoPath,
-                    supporting: traits ?? context.l10n.profileEdit,
-                    onTap: profile == null
-                        ? null
-                        : () => _navigateTo(
-                            context,
-                            ProfileSettingsPage(profile: profile),
-                          ),
+            child: _RouteSettled(
+              builder: (context, settled) => Consumer(
+                builder: (context, ref, _) {
+                  final profile = ref.watch(userProfileProvider).value;
+                  final traits = profileTraitLine(
+                    context,
+                    _profileTraits(ref, settled: settled),
                   );
-                }
-                return SettingsGroup(
-                  margin: margin,
-                  children: [
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(
-                        horizontal: 20,
-                        vertical: 16,
-                      ),
-                      leading: ProfileAvatar(
-                        name: profile?.name ?? '',
-                        photoPath: profile?.photoPath,
-                        size: 64,
-                      ),
-                      title: Text(
-                        profile?.name.isNotEmpty == true
-                            ? profile!.name
-                            : context.l10n.profileSetUp,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: Theme.of(context).textTheme.titleLarge,
-                      ),
-                      subtitle: traits != null
-                          ? Text(
-                              traits,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            )
-                          : profile?.name.isNotEmpty == true ||
-                                profile?.photoPath?.isNotEmpty == true
-                          ? null
-                          : Text(context.l10n.profileEdit),
-                      trailing: const AppIcon.adaptive(Icons.chevron_right),
+                  if (materialRefreshedLayout(context)) {
+                    return _QuietProfileCard(
+                      margin: margin,
+                      name: profile?.name ?? '',
+                      photoPath: profile?.photoPath,
+                      supporting: traits ?? context.l10n.profileEdit,
                       onTap: profile == null
                           ? null
                           : () => _navigateTo(
                               context,
                               ProfileSettingsPage(profile: profile),
                             ),
-                    ),
-                  ],
-                );
-              },
+                    );
+                  }
+                  return SettingsGroup(
+                    margin: margin,
+                    children: [
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 20,
+                          vertical: 16,
+                        ),
+                        leading: ProfileAvatar(
+                          name: profile?.name ?? '',
+                          photoPath: profile?.photoPath,
+                          size: 64,
+                        ),
+                        title: Text(
+                          profile?.name.isNotEmpty == true
+                              ? profile!.name
+                              : context.l10n.profileSetUp,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        subtitle: traits != null
+                            ? Text(
+                                traits,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                              )
+                            : profile?.name.isNotEmpty == true ||
+                                  profile?.photoPath?.isNotEmpty == true
+                            ? null
+                            : Text(context.l10n.profileEdit),
+                        trailing: const AppIcon.adaptive(Icons.chevron_right),
+                        onTap: profile == null
+                            ? null
+                            : () => _navigateTo(
+                                context,
+                                ProfileSettingsPage(profile: profile),
+                              ),
+                      ),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
           ...body,
@@ -1306,6 +1310,80 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
       ),
     );
   }
+}
+
+/// The traits the profile row showed last, kept for the next visit.
+List<ProfileTraitFact> _lastProfileTraits = const [];
+
+/// The listener's traits for the profile row. Reading them totals the
+/// whole listening record, so it waits until [settled].
+List<ProfileTraitFact> _profileTraits(WidgetRef ref, {required bool settled}) {
+  if (!settled) return _lastProfileTraits;
+  final traits = ref.watch(profileTraitsProvider).value;
+  if (traits != null) _lastProfileTraits = traits;
+  return traits ?? _lastProfileTraits;
+}
+
+/// Builds with `settled` false until the route around it has come in, so
+/// heavy reads stay out of the page's transition.
+class _RouteSettled extends StatefulWidget {
+  const _RouteSettled({required this.builder});
+
+  final Widget Function(BuildContext context, bool settled) builder;
+
+  @override
+  State<_RouteSettled> createState() => _RouteSettledState();
+}
+
+class _RouteSettledState extends State<_RouteSettled> {
+  ModalRoute<Object?>? _route;
+  bool _bound = false;
+  bool _settled = false;
+
+  /// Shown and done with its transition. A pushed route is first laid out
+  /// offstage, where its animation reads as complete.
+  bool get _cameIn {
+    final route = _route;
+    final animation = route?.animation;
+    return route == null ||
+        animation == null ||
+        !route.offstage && animation.isCompleted;
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_settled) return;
+    final route = ModalRoute.of(context);
+    if (_bound && identical(route, _route)) return;
+    _bound = true;
+    _route?.animation?.removeStatusListener(_changed);
+    _route = route;
+    if (_cameIn) {
+      _settled = true;
+      return;
+    }
+    route!.animation!.addStatusListener(_changed);
+    // Coming on stage tells no one when the animation is already complete.
+    if (route.offstage) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => _changed(null));
+    }
+  }
+
+  void _changed(AnimationStatus? _) {
+    if (_settled || !mounted || !_cameIn) return;
+    _route?.animation?.removeStatusListener(_changed);
+    setState(() => _settled = true);
+  }
+
+  @override
+  void dispose() {
+    _route?.animation?.removeStatusListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => widget.builder(context, _settled);
 }
 
 /// The profile on a Material phone's Settings: one quiet card with the

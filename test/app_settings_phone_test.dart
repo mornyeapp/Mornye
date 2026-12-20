@@ -117,7 +117,6 @@ void main() {
       await _open(tester, size: size);
       final l10n = _l10n(tester);
       expect(_advanced, findsNothing);
-      expect(_row(l10n.settingsAdvanced), findsNothing);
       // The drawing shows a phone's tab bar, so only a phone has it.
       expect(
         find.byType(StartupTabPreview, skipOffstage: false),
@@ -149,7 +148,7 @@ void main() {
           ],
         ),
         (
-          l10n.appSettingsTroubleshooting,
+          l10n.settingsTroubleshooting,
           [l10n.extensionVerificationBrowserTitle, l10n.optionsDetailedLogging],
         ),
       ]) {
@@ -163,7 +162,7 @@ void main() {
       }
       // The rare ones come last.
       expect(
-        header(l10n.appSettingsTroubleshooting).top,
+        header(l10n.settingsTroubleshooting).top,
         greaterThan(group(l10n.cleanupOrphanedDownloads).bottom),
       );
     });

@@ -137,7 +137,7 @@ class AppSettingsPage extends ConsumerWidget {
         ),
       ),
       SliverToBoxAdapter(
-        child: SettingsSectionHeader(title: l10n.appSettingsTroubleshooting),
+        child: SettingsSectionHeader(title: l10n.settingsTroubleshooting),
       ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(

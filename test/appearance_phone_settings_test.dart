@@ -248,7 +248,6 @@ void main() {
   ) async {
     await _open(tester, prefs: {kThemeModeKey: 'dark'});
     expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
-    expect(_row(_l10n.settingsAdvanced), findsNothing);
     for (final title in _pageRows) {
       await _show(tester, find.text(title));
     }
