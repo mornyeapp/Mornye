@@ -408,6 +408,32 @@ void main() {
         ]);
       });
 
+      testWidgets('a narrow phone sets the saved stations in one column', (
+        tester,
+      ) async {
+        Rect tile(int index) =>
+            tester.getRect(find.byType(RadioPresetTile).at(index));
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(favorites: [_a, _b, _c]),
+          directory: _Directory(),
+        );
+        // The default phone keeps two.
+        expect(tile(1).top, tile(0).top);
+        // A 360 dp phone at the largest Interface size.
+        await _pump(
+          tester,
+          mornye: mornye,
+          radio: _Radio(favorites: [_a, _b, _c]),
+          directory: _Directory(),
+          width: 277,
+        );
+        expect(tile(1).left, tile(0).left);
+        expect(tile(1).top, greaterThan(tile(0).bottom));
+        expect(tester.takeException(), isNull);
+      });
+
       testWidgets('a tap plays the station with its list as the queue', (
         tester,
       ) async {
