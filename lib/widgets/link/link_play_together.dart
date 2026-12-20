@@ -12,6 +12,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -36,6 +37,15 @@ SettingsItem linkPlayTogetherItem(
   final colorScheme = Theme.of(context).colorScheme;
   final (state, trailing) = switch (together.phase) {
     LinkTogetherPhase.active => ('on', check),
+    // Refreshed Material starts with a busy row's spinner, the arrow's size,
+    // as a device the music moves to does.
+    LinkTogetherPhase.starting when materialRefreshedLayout(context) => (
+      'starting',
+      AppLoadingIndicator(
+        size: context.tokens.rowChevronSize,
+        color: colorScheme.onSurfaceVariant,
+      ),
+    ),
     LinkTogetherPhase.starting => (
       'starting',
       const SizedBox.square(

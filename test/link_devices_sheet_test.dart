@@ -1092,6 +1092,32 @@ void main() {
         );
       });
 
+      testWidgets('starting it spins as a busy device row does', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          host(
+            theme: theme,
+            client: desktop(),
+            item: phoneItem,
+            phonePlaying: true,
+            together: _Together(
+              initial: const LinkTogetherState(
+                phase: LinkTogetherPhase.starting,
+              ),
+            ),
+          ),
+        );
+        await open(tester);
+        Finder spinner(Type type) => find.descendant(
+          of: find.byKey(const ValueKey('link-play-together')),
+          matching: find.byType(type),
+        );
+        final mornye = style == 'mornye';
+        expect(spinner(AppLoadingIndicator), findsNWidgets(mornye ? 0 : 1));
+        expect(spinner(AppProgressIndicator), findsNWidgets(mornye ? 1 : 0));
+      });
+
       testWidgets('the check leaving this phone eases out in Material', (
         tester,
       ) async {
