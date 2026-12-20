@@ -185,6 +185,11 @@ class FakePhonePlayer implements LinkPhonePlayer {
   /// While set, [seek] waits for it, as a player slow to move.
   Completer<void>? holdSeek;
 
+  /// Grows with each [playQueue]; a test grows it for a queue the person
+  /// replaced on the phone.
+  @override
+  int queueGeneration = 0;
+
   ({List<PlayableMedia> items, int index, Duration position, bool playing})?
   played;
 
@@ -229,6 +234,7 @@ class FakePhonePlayer implements LinkPhonePlayer {
     bool? shuffle,
   }) async {
     await holdPlayQueue?.future;
+    queueGeneration++;
     calls.add('playQueue');
     played = (items: items, index: index, position: position, playing: playing);
     update(
@@ -320,6 +326,20 @@ class FakePhonePlayer implements LinkPhonePlayer {
     final queue = [...snapshot.queue];
     queue.insertAll(playNext ? snapshot.index + 1 : queue.length, added);
     update(_with(queue: queue));
+  }
+
+  @override
+  Future<void> prepend(List<PlayableMedia> items) async {
+    calls.add('prepend ${items.length}');
+    update(
+      _with(
+        queue: [
+          for (final item in items) linkMediaItem(item),
+          ...snapshot.queue,
+        ],
+        index: snapshot.index + items.length,
+      ),
+    );
   }
 
   @override

@@ -547,6 +547,15 @@ abstract final class LinkQueueControl {
   /// `{}`: removes every entry after the phone's current one.
   static const clearUpcoming = 'queue_clear';
 
+  /// [enqueue] field: the songs go before every song in the queue, as the
+  /// ones before the picked song of a long Play.
+  static const atStart = 'start';
+
+  /// [enqueue] field: the id of the `play_queue` or first [enqueue] whose
+  /// songs this part continues. The phone adds it only while that queue is
+  /// still its queue, else refuses it [stale].
+  static const partOf = 'partOf';
+
   /// The `command` field naming it for its result and for retries.
   static const commandId = 'commandId';
 

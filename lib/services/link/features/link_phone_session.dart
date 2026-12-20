@@ -76,6 +76,10 @@ class LinkPhoneSession {
   final _answers = <String, Future<LinkCommandResult>>{};
   static const _answersKept = 64;
 
+  /// The `play_queue` and first `queue_add`s of the phone's queue, as
+  /// [LinkPhonePlayer.queueGeneration], for the parts that name them.
+  final _queues = <String, ({int queue, bool play})>{};
+
   /// Commands with an id run in the order they came: each waits for every
   /// one before it ([_all]), except that transport waits only for the
   /// `play_queue` and transport before it ([_plays]) and `play_queue` for
@@ -311,7 +315,7 @@ class LinkPhoneSession {
   Future<void> _answer(String id, LinkCommand command) async {
     var answer = _answers[id];
     if (answer == null) {
-      answer = _answers[id] = _queued(command);
+      answer = _answers[id] = _queued(id, command);
       while (_answers.length > _answersKept) {
         _answers.remove(_answers.keys.first);
       }
@@ -324,7 +328,7 @@ class LinkPhoneSession {
     if (!_disposed && _connected) client.send(result.toJson(id));
   }
 
-  Future<LinkCommandResult> _queued(LinkCommand command) {
+  Future<LinkCommandResult> _queued(String id, LinkCommand command) {
     final action = command.action;
     final transport = _transportActions.contains(action);
     // Only these look songs up, and only that part can be called off.
@@ -334,7 +338,7 @@ class LinkPhoneSession {
     var begun = !cancellable;
     bool begin() => !cancelled && (begun = true);
 
-    Future<LinkCommandResult> run() async {
+    Future<LinkCommandResult> attempt() async {
       try {
         final applying = apply(
           command,
@@ -355,6 +359,20 @@ class LinkPhoneSession {
         _log.w('Could not apply a desktop command: $error');
         return const LinkCommandResult.refused(LinkQueueControl.failed);
       }
+    }
+
+    Future<LinkCommandResult> run() async {
+      final result = await attempt();
+      // The queue it played or added to, which its later parts name; an
+      // addition the phone found none of names it too.
+      if (cancellable &&
+          command.args[LinkQueueControl.partOf] == null &&
+          (result.ok ||
+              (action == LinkQueueControl.enqueue &&
+                  result.reason == LinkQueueControl.unavailable))) {
+        _rememberQueue(id, play: action == LinkActions.playQueue);
+      }
+      return result;
     }
 
     // It may send song files for minutes: it neither waits nor holds up.
@@ -388,6 +406,17 @@ class LinkPhoneSession {
       if (action == LinkActions.playQueue) _plays = result;
     }
     return result;
+  }
+
+  /// Notes the queue command [id] played or added to. Only the current
+  /// queue's entries are kept, and its `play_queue` stays while it is.
+  void _rememberQueue(String id, {required bool play}) {
+    final queue = player.queueGeneration;
+    _queues.removeWhere((_, entry) => entry.queue != queue);
+    _queues[id] = (queue: queue, play: play);
+    while (_queues.length > _answersKept) {
+      _queues.remove(_queues.entries.firstWhere((e) => !e.value.play).key);
+    }
   }
 
   /// Runs [command] on the phone's player, as `POST command` does on the
@@ -614,9 +643,10 @@ class LinkPhoneSession {
     return const LinkCommandResult(ok: true);
   }
 
-  /// `queue_add {"queue","next"}`: adds the songs the phone has or streams
-  /// from the host, as its own Play next and Add to queue do. Nothing
-  /// changes when none of them plays here.
+  /// `queue_add {"queue","next","start","partOf"}`: adds the songs the phone
+  /// has or streams from the host, as its own Play next and Add to queue do,
+  /// or before every song with `start`. Nothing changes when none plays
+  /// here, or when the queue `partOf` names is no longer the phone's queue.
   Future<LinkCommandResult> _enqueue(
     Map<String, dynamic> args,
     bool Function()? cancelled,
@@ -625,6 +655,12 @@ class LinkPhoneSession {
     final queue = args['queue'];
     if (queue is! List || queue.isEmpty) {
       return const LinkCommandResult.refused(LinkQueueControl.invalid);
+    }
+    final partOf = args[LinkQueueControl.partOf];
+    bool replaced() =>
+        partOf is String && _queues[partOf]?.queue != player.queueGeneration;
+    if (replaced()) {
+      return const LinkCommandResult.refused(LinkQueueControl.stale);
     }
     final items = <PlayableMedia>[];
     final missing = <int>[];
@@ -638,7 +674,7 @@ class LinkPhoneSession {
         items.add(media);
       }
     }
-    if (!(begin?.call() ?? true)) {
+    if (replaced() || !(begin?.call() ?? true)) {
       return const LinkCommandResult.refused(LinkQueueControl.stale);
     }
     if (items.isEmpty) {
@@ -647,7 +683,11 @@ class LinkPhoneSession {
         missing: missing,
       );
     }
-    await player.enqueue(items, playNext: args['next'] == true);
+    if (args[LinkQueueControl.atStart] == true) {
+      await player.prepend(items);
+    } else {
+      await player.enqueue(items, playNext: args['next'] == true);
+    }
     return LinkCommandResult(ok: true, added: items.length, missing: missing);
   }
 }

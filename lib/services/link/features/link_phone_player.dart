@@ -73,6 +73,13 @@ abstract interface class LinkPhonePlayer {
   /// queue do, without touching what plays.
   Future<void> enqueue(List<PlayableMedia> items, {required bool playNext});
 
+  /// Puts [items] before every entry of the queue, in this order, without
+  /// touching what plays.
+  Future<void> prepend(List<PlayableMedia> items);
+
+  /// Counts the queues that replaced the whole queue; edits keep it.
+  int get queueGeneration;
+
   /// Moves entry [from] of [LinkPhoneSnapshot.queue] to position [to].
   Future<void> move(int from, int to);
 
@@ -214,6 +221,13 @@ class LinkMusicPhonePlayer implements LinkPhonePlayer {
   @override
   Future<void> enqueue(List<PlayableMedia> items, {required bool playNext}) =>
       _controller.enqueueMedia(items, playNext: playNext);
+
+  @override
+  Future<void> prepend(List<PlayableMedia> items) async =>
+      _runtime.handler?.prependAll(items);
+
+  @override
+  int get queueGeneration => _runtime.handler?.queueGeneration ?? 0;
 
   @override
   Future<void> move(int from, int to) async =>

@@ -285,6 +285,13 @@ void main() {
                   ref.watch(linkRemotePlaybackProvider) ??
                   ref.watch(linkFollowedPhonePlaybackProvider),
             ),
+            // Songs picked on the desktop go to the chosen phone, also
+            // before it plays in the desktop's place.
+            pickRemotePlaybackProvider.overrideWith(
+              (ref) =>
+                  ref.watch(linkRemotePlaybackProvider) ??
+                  ref.watch(linkPickPhonePlaybackProvider),
+            ),
             // Playing together, this phone sounds while its screens show
             // the computer: its volume controls stay its own.
             soundsBesideRemoteProvider.overrideWith(

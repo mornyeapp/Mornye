@@ -823,6 +823,29 @@ void main() {
       expect(answers(), isEmpty);
     });
 
+    test('songs sent for the start go before the queue, the song plays '
+        'on', () async {
+      player = FakePhonePlayer(
+        LinkPhoneSnapshot(
+          queue: [songA, songB],
+          index: 0,
+          playing: true,
+          positionMs: 42000,
+        ),
+      );
+      final linked = session(FakeLibraryLookup(library))..start();
+      addTearDown(linked.dispose);
+      await run(linked, LinkQueueControl.enqueue, {
+        'queue': [ref('Song C'), ref('Song D')],
+        LinkQueueControl.atStart: true,
+      });
+      expect(titles(), ['Song C', 'Song D', 'Song A', 'Song B']);
+      expect(player.snapshot.current?.title, 'Song A');
+      expect(player.snapshot.positionMs, 42000);
+      expect(player.calls, ['prepend 2']);
+      expect(answers().single, containsPair('added', 2));
+    });
+
     test('Clear takes every song after the current one, past the window '
         'too', () async {
       player.update(
@@ -1099,5 +1122,84 @@ void main() {
         expect(desktopStarts, 1);
       },
     );
+
+    test('a Play keeps its queue through more parts and additions than '
+        'the phone keeps answers for', () async {
+      player = FakePhonePlayer(
+        LinkPhoneSnapshot(queue: [songA], index: 0, playing: true),
+      );
+      final linked = session(FakeLibraryLookup(library))..start();
+      addTearDown(linked.dispose);
+      final play = await run(linked, LinkActions.playQueue, {
+        'queue': [ref('Song C')],
+        'index': 0,
+        'positionMs': 0,
+        'playing': true,
+      });
+      for (var part = 0; part < 80; part++) {
+        await run(linked, LinkQueueControl.enqueue, {
+          'queue': [ref('Song D')],
+          LinkQueueControl.partOf: play,
+        });
+      }
+      for (var pick = 0; pick < 80; pick++) {
+        await run(linked, LinkQueueControl.enqueue, {
+          'queue': [ref('Song C')],
+        });
+      }
+      await run(linked, LinkQueueControl.enqueue, {
+        'queue': [ref('Song D')],
+        LinkQueueControl.partOf: play,
+      });
+      expect(answers().where((answer) => answer['ok'] != true), isEmpty);
+      expect(titles(), hasLength(162));
+      expect(titles().last, 'Song D');
+    });
+
+    test('a part goes in only while the queue it names still plays', () async {
+      player = FakePhonePlayer(
+        LinkPhoneSnapshot(queue: [songA], index: 0, playing: true),
+      );
+      final linked = session(FakeLibraryLookup(library))..start();
+      addTearDown(linked.dispose);
+      final play = await run(linked, LinkActions.playQueue, {
+        'queue': [ref('Song C')],
+        'index': 0,
+        'positionMs': 0,
+        'playing': true,
+      });
+      await run(linked, LinkQueueControl.enqueue, {
+        'queue': [ref('Song D')],
+        LinkQueueControl.partOf: play,
+      });
+      expect(titles(), ['Song C', 'Song D']);
+
+      // The person plays another album on the phone itself.
+      player.queueGeneration++;
+      await run(linked, LinkQueueControl.enqueue, {
+        'queue': [ref('Song D')],
+        LinkQueueControl.atStart: true,
+        LinkQueueControl.partOf: play,
+      });
+      expect(titles(), ['Song C', 'Song D']);
+      expect(answers().last['reason'], LinkQueueControl.stale);
+      // A Play this phone never played names no queue of its own.
+      await run(linked, LinkQueueControl.enqueue, {
+        'queue': [ref('Song D')],
+        LinkQueueControl.partOf: 'f' * 32,
+      });
+      expect(answers().last['reason'], LinkQueueControl.stale);
+      expect(player.calls, ['playQueue', 'enqueue 1']);
+
+      // A first part the phone found none of still names its queue.
+      final none = await run(linked, LinkQueueControl.enqueue, {
+        'queue': [ref('Nowhere')],
+      });
+      await run(linked, LinkQueueControl.enqueue, {
+        'queue': [ref('Song C')],
+        LinkQueueControl.partOf: none,
+      });
+      expect(titles(), ['Song C', 'Song D', 'Song C']);
+    });
   });
 }

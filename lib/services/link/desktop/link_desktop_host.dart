@@ -140,6 +140,8 @@ class LinkDesktopHostState {
     this.followedPhone,
     this.togetherPhone,
     this.phoneFeatures = const {},
+    this.chosenPhone,
+    this.pickWaiting = false,
   });
 
   /// Whether the saved settings were read.
@@ -179,8 +181,26 @@ class LinkDesktopHostState {
   /// The connected phone whose player the desktop's player screens show and
   /// drive, as the phone shows the desktop after Play on desktop: one that
   /// started playing while the desktop did not, or the explicit target of
-  /// Continue on phone. Null while the desktop shows its own player.
+  /// Continue on phone. Null while the desktop shows its own player. It
+  /// stays on a [chosenPhone] that is away.
   final String? followedPhone;
+
+  /// The phone picked in the Devices choices, by paired id. While set, songs
+  /// played or queued here go to it and this computer stays silent, also
+  /// while it is away. Following a phone that started by itself leaves it
+  /// null, and a pick here then plays here.
+  final String? chosenPhone;
+
+  /// A pick that could not reach [chosenPhone] waits for Try again or Play
+  /// here.
+  final bool pickWaiting;
+
+  /// Whether [chosenPhone] has no connection now.
+  bool get chosenPhoneAway {
+    final chosen = chosenPhone;
+    return chosen != null &&
+        !clients.any((client) => client.deviceId == chosen);
+  }
 
   /// The connected phone this device plays together with, or null.
   final String? togetherPhone;
@@ -213,6 +233,8 @@ class LinkDesktopHostState {
     Object? followedPhone = _keep,
     Object? togetherPhone = _keep,
     Map<String, List<String>>? phoneFeatures,
+    Object? chosenPhone = _keep,
+    bool? pickWaiting,
   }) => LinkDesktopHostState(
     loaded: loaded ?? this.loaded,
     enabled: enabled ?? this.enabled,
@@ -236,6 +258,10 @@ class LinkDesktopHostState {
         ? this.togetherPhone
         : togetherPhone as String?,
     phoneFeatures: phoneFeatures ?? this.phoneFeatures,
+    chosenPhone: identical(chosenPhone, _keep)
+        ? this.chosenPhone
+        : chosenPhone as String?,
+    pickWaiting: pickWaiting ?? this.pickWaiting,
   );
 }
 
@@ -752,8 +778,14 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       catalogSongs: null,
       followedPhone: null,
       phoneFeatures: const {},
+      chosenPhone: null,
+      pickWaiting: false,
     );
+    _waitingPicks.clear();
+    _pickRun++;
+    _tail = null;
     _failCommands();
+    _gaveUp.clear();
     unawaited(refreshDevices());
   }
 
@@ -1143,8 +1175,12 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     }
     if (event.type == LinkQueueControl.commandResult) {
       final id = event.message[LinkQueueControl.commandId];
+      if (id is! String) return;
+      final result = LinkCommandResult.fromJson(event.message);
       if (_pendingCommands[id]?.deviceId == event.deviceId) {
-        _answerCommand(id as String, LinkCommandResult.fromJson(event.message));
+        _answerCommand(id, result);
+      } else if (_gaveUp[id]?.deviceId == event.deviceId) {
+        _gaveUp.remove(id)!.late(result);
       }
       return;
     }
@@ -1156,12 +1192,13 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       phoneStates: {...state.phoneStates, event.deviceId: phoneState},
     );
     // A phone starting to play takes over the player screens, as the
-    // desktop starting does on the phone, unless the desktop plays or the
-    // two play together.
+    // desktop starting does on the phone, unless the desktop plays, the two
+    // play together or the person chose a phone.
     if (!_localPlaying &&
         _plays(phoneState) &&
         !_plays(was) &&
         state.followedPhone != event.deviceId &&
+        state.chosenPhone == null &&
         _together?.deviceId != event.deviceId) {
       state = state.copyWith(followedPhone: event.deviceId);
     }
@@ -1175,6 +1212,15 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
 
   /// Commands sent to phones that answer, by id, until answered.
   final _pendingCommands = <String, _PendingCommand>{};
+
+  /// Commands given up on that may still be answered, by id, with what a
+  /// late answer does.
+  final _gaveUp =
+      <
+        String,
+        ({String deviceId, void Function(LinkCommandResult result) late})
+      >{};
+  static const _gaveUpKept = 64;
 
   /// A connected phone told what it does, as it does first on each
   /// connection; the commands it has not answered go again.
@@ -1195,6 +1241,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         unawaited(_send(pending.message, deviceId: deviceId));
       }
     }
+    _resumeTail(deviceId);
   }
 
   void _answerCommand(String id, LinkCommandResult result) {
@@ -1204,41 +1251,60 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     if (!pending.answer.isCompleted) pending.answer.complete(result);
   }
 
-  void _failCommands() {
-    for (final id in [..._pendingCommands.keys]) {
-      _answerCommand(
-        id,
-        const LinkCommandResult.refused(LinkQueueControl.timeout),
-      );
+  /// Stops waiting for the command [id]: it counts as not answered, and an
+  /// answer that still comes goes to its late handler.
+  void _giveUp(String id) {
+    final pending = _pendingCommands[id];
+    if (pending == null) return;
+    if (pending.late case final late?) {
+      _gaveUp[id] = (deviceId: pending.deviceId, late: late);
+      while (_gaveUp.length > _gaveUpKept) {
+        _gaveUp.remove(_gaveUp.keys.first);
+      }
     }
+    _answerCommand(
+      id,
+      const LinkCommandResult.refused(LinkQueueControl.timeout),
+    );
+  }
+
+  /// Gives up the commands waiting for [deviceId], or for every phone, so
+  /// none goes again on a reconnect.
+  void _failCommands([String? deviceId]) {
+    final ids = [
+      for (final MapEntry(:key, :value) in _pendingCommands.entries)
+        if (deviceId == null || value.deviceId == deviceId) key,
+    ];
+    ids.forEach(_giveUp);
   }
 
   /// Runs [command] on the phone [deviceId] and tells how it went. A phone
-  /// that answers gets it with an id, sent again when it reconnects within
-  /// [commandTimeout], which it runs once; an older phone tells nothing,
-  /// so delivery stands for success.
+  /// that answers gets it with an id, [id] to send one again, which it runs
+  /// once; it goes again when the phone reconnects within [commandTimeout].
+  /// [late] gets an answer that comes after that. An older phone tells
+  /// nothing, so delivery stands for success.
   Future<LinkCommandResult> runOnPhone(
     String deviceId,
-    LinkCommand command,
-  ) async {
+    LinkCommand command, {
+    String? id,
+    void Function(LinkCommandResult result)? late,
+  }) async {
+    if (!state.clients.any((client) => client.deviceId == deviceId)) {
+      return const LinkCommandResult.refused(LinkQueueControl.timeout);
+    }
     if (!state.phoneControlsQueue(deviceId)) {
       return await sendCommand(deviceId, command)
           ? LinkCommandResult.delivered
           : const LinkCommandResult.refused(LinkQueueControl.timeout);
     }
-    final id = newLinkCommandId();
-    final pending = _pendingCommands[id] = _PendingCommand(deviceId, {
+    final commandId = id ?? newLinkCommandId();
+    _gaveUp.remove(commandId);
+    final pending = _pendingCommands[commandId] ??= _PendingCommand(deviceId, {
       'type': LinkMessageTypes.command,
       ...command.toJson(),
-      LinkQueueControl.commandId: id,
-    });
-    pending.timer = Timer(
-      commandTimeout,
-      () => _answerCommand(
-        id,
-        const LinkCommandResult.refused(LinkQueueControl.timeout),
-      ),
-    );
+      LinkQueueControl.commandId: commandId,
+    }, late: late);
+    pending.timer ??= Timer(commandTimeout, () => _giveUp(commandId));
     // One the socket did not take goes again once the phone is back.
     unawaited(_send(pending.message, deviceId: deviceId));
     return pending.answer.future;
@@ -1257,9 +1323,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     // Playing together, both players run and each pause is the session's.
     if (_together?.active ?? false) return;
     if (playing) {
-      if (state.followedPhone != null) {
-        state = state.copyWith(followedPhone: null);
-      }
+      // This computer playing ends a choice of phone too.
+      stopFollowingPhone();
       for (final MapEntry(key: deviceId, value: phone)
           in state.phoneStates.entries) {
         if (phone.playing) {
@@ -1271,9 +1336,11 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       return;
     }
     if (state.followedPhone != null) return;
+    final chosen = state.chosenPhone;
     for (final MapEntry(key: deviceId, value: phone)
         in state.phoneStates.entries) {
-      if (_plays(phone)) {
+      // A phone chosen before it took this computer's song is the only one.
+      if (_plays(phone) && (chosen == null || deviceId == chosen)) {
         state = state.copyWith(followedPhone: deviceId);
         return;
       }
@@ -1281,10 +1348,29 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   }
 
   /// Shows the desktop's own player again, as playing one of its songs
-  /// does.
+  /// does, and ends a choice of phone.
   void stopFollowingPhone() {
-    if (state.followedPhone != null) {
-      state = state.copyWith(followedPhone: null);
+    _waitingPicks.clear();
+    // The rest of a long pick stops going to the phone.
+    _pickRun++;
+    _tail = null;
+    if (state.followedPhone != null ||
+        state.chosenPhone != null ||
+        state.pickWaiting) {
+      final away = state.chosenPhoneAway ? state.chosenPhone : null;
+      // What it did not take stays here; it must not start there later.
+      if (away != null) _failCommands(away);
+      state = state.copyWith(
+        followedPhone: null,
+        chosenPhone: null,
+        pickWaiting: false,
+        phoneStates: away == null
+            ? null
+            : {
+                for (final entry in state.phoneStates.entries)
+                  if (entry.key != away) entry.key: entry.value,
+              },
+      );
     }
   }
 
@@ -1298,9 +1384,36 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     // A handoff can leave both playing flags unchanged. Choose its target
     // explicitly so the UI does not remain on the paused local player.
     if (state.followedPhone != deviceId) {
-      state = state.copyWith(followedPhone: deviceId);
+      final keep = state.chosenPhone == deviceId;
+      if (!keep) _waitingPicks.clear();
+      state = state.copyWith(
+        followedPhone: deviceId,
+        chosenPhone: keep ? deviceId : null,
+        pickWaiting: keep && state.pickWaiting,
+      );
     }
   }
+
+  /// [player] of a phone that left, paused where it was at [nowMs]: nothing
+  /// tells how it goes on there.
+  static LinkPlayerState _held(LinkPlayerState player, int nowMs) =>
+      !player.playing
+      ? player
+      : LinkPlayerState(
+          track: player.track,
+          playing: false,
+          positionMs: player.positionAt(nowMs),
+          durationMs: player.durationMs,
+          updatedMs: nowMs,
+          queue: player.queue,
+          index: player.index,
+          shuffle: player.shuffle,
+          repeat: player.repeat,
+          volume: player.volume,
+          autoplay: player.autoplay,
+          autoMix: player.autoMix,
+          queueRev: player.queueRev,
+        );
 
   /// [ref], a track a phone plays, as the desktop shows it: its Library
   /// song or the file the phone sent, else the phone's song with its cover.
@@ -1353,6 +1466,11 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         ))
           client.deviceId,
     };
+    // A chosen phone that leaves stays chosen and shown, held where it was,
+    // until it is back or the person plays here. The rest of a pick still
+    // going to it goes on once it is back.
+    final chosen = state.chosenPhone;
+    final now = DateTime.now().millisecondsSinceEpoch;
     state = state.copyWith(
       phoneFeatures: {
         for (final entry in state.phoneFeatures.entries)
@@ -1361,13 +1479,17 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       clients: List.unmodifiable(clients),
       phoneStates: {
         for (final entry in state.phoneStates.entries)
-          if (ids.contains(entry.key)) entry.key: entry.value,
+          if (ids.contains(entry.key))
+            entry.key: entry.value
+          else if (entry.key == chosen)
+            entry.key: _held(entry.value, now),
       },
       phoneCatalogRevisions: {
         for (final entry in state.phoneCatalogRevisions.entries)
           if (ids.contains(entry.key)) entry.key: entry.value,
       },
-      followedPhone: ids.contains(state.followedPhone)
+      followedPhone:
+          ids.contains(state.followedPhone) || state.followedPhone == chosen
           ? state.followedPhone
           : null,
     );
@@ -1593,6 +1715,8 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   Future<void> revoke(String deviceId) async {
     await _backend.revoke(deviceId);
     if (!ref.mounted) return;
+    // An unpaired phone is no choice any more.
+    if (state.chosenPhone == deviceId) stopFollowingPhone();
     state = state.copyWith(
       devices: [
         for (final device in state.devices)
@@ -1624,12 +1748,15 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// Adds the songs of [items] to the queue of the phone [deviceId], after
   /// its current song when [playNext], as its own Play next and Add to queue
   /// do; songs only this computer has stream from it. Tells how many went,
-  /// the songs not found there, and why none went.
+  /// the songs not found there, and why none went. The first part goes as
+  /// [firstId] with [late].
   Future<({int added, List<PlayableMedia> missing, String? reason})>
   addToPhoneQueue(
     String deviceId,
     List<PlayableMedia> items, {
     required bool playNext,
+    String? firstId,
+    void Function(LinkCommandResult result)? late,
   }) async {
     final songs = [
       for (final item in items)
@@ -1641,29 +1768,20 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     if (!state.phoneControlsQueue(deviceId)) {
       return (added: 0, missing: songs, reason: LinkQueueControl.unknown);
     }
-    final index = _index;
-    final parts = [
-      for (var start = 0; start < songs.length; start += phoneQueueChunk)
-        songs.sublist(start, math.min(start + phoneQueueChunk, songs.length)),
-    ];
+    final parts = _parts(songs);
     var added = 0;
     final missing = <PlayableMedia>[];
     String? reason;
+    var first = true;
     // Each Play next part goes right after the current song: last part first.
     for (final part in playNext ? parts.reversed : parts) {
       final result = await runOnPhone(
         deviceId,
-        LinkCommand(LinkQueueControl.enqueue, {
-          'queue': [
-            for (final song in part)
-              linkTrackRef(
-                LinkPlayerItem.fromMediaItem(song.toMediaItem()),
-                index: index,
-              ).toJson(),
-          ],
-          'next': playNext,
-        }),
+        _enqueueCommand(part, playNext: playNext),
+        id: first ? firstId : null,
+        late: first ? late : null,
       );
+      first = false;
       added += result.added ?? 0;
       missing.addAll([
         for (final i in result.missing)
@@ -1676,6 +1794,34 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       }
     }
     return (added: added, missing: missing, reason: added > 0 ? null : reason);
+  }
+
+  static List<List<PlayableMedia>> _parts(List<PlayableMedia> songs) => [
+    for (var start = 0; start < songs.length; start += phoneQueueChunk)
+      songs.sublist(start, math.min(start + phoneQueueChunk, songs.length)),
+  ];
+
+  /// A `queue_add` of [part]; [partOf] names the command whose queue it
+  /// continues, so a phone playing another queue by now refuses it.
+  LinkCommand _enqueueCommand(
+    List<PlayableMedia> part, {
+    required bool playNext,
+    bool atStart = false,
+    String? partOf,
+  }) {
+    final index = _index;
+    return LinkCommand(LinkQueueControl.enqueue, {
+      'queue': [
+        for (final song in part)
+          linkTrackRef(
+            LinkPlayerItem.fromMediaItem(song.toMediaItem()),
+            index: index,
+          ).toJson(),
+      ],
+      'next': playNext,
+      if (atStart) LinkQueueControl.atStart: true,
+      LinkQueueControl.partOf: ?partOf,
+    });
   }
 
   /// Asks the phone [deviceId] to open [url].
@@ -1696,17 +1842,606 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     return ref.mounted && state.followedPhone == deviceId;
   }
 
+  /// The Devices choice of the phone [deviceId]: hands it this computer's
+  /// song when nothing is followed, else shows it. A phone that edits its
+  /// queue for this computer becomes [LinkDesktopHostState.chosenPhone] at
+  /// once, as the person chose, and takes the picks made here. A song
+  /// handed over plays on here, with the player bar on it, until the phone
+  /// takes it; one it has not answered waits as a pick. An older phone is
+  /// followed as before, so a pick here plays here.
+  Future<bool> choosePhone(String deviceId) async {
+    final handOver = state.followedPhone == null && hasCurrentTrack();
+    if (!state.phoneControlsQueue(deviceId)) {
+      return handOver ? continueOnPhone(deviceId) : followPhone(deviceId);
+    }
+    if (handOver) {
+      if (!state.running ||
+          !state.clients.any((client) => client.deviceId == deviceId)) {
+        return false;
+      }
+    } else if (!followPhone(deviceId)) {
+      return false;
+    }
+    _pickRun++;
+    _waitingPicks.clear();
+    state = state.copyWith(chosenPhone: deviceId, pickWaiting: false);
+    if (!handOver) return true;
+    final result = await _sendPick(
+      deviceId,
+      _LinkPick.handoff(),
+      run: _pickRun,
+    );
+    if (!ref.mounted) return false;
+    switch (result.outcome) {
+      case LinkPickOutcome.sent ||
+          LinkPickOutcome.away ||
+          LinkPickOutcome.noAnswer:
+        return true;
+      case LinkPickOutcome.noneFound || LinkPickOutcome.refused:
+        // The phone has none of it: the choice ends, this computer goes on.
+        if (state.chosenPhone == deviceId) stopFollowingPhone();
+        return false;
+    }
+  }
+
+  /// Picks that could not reach the chosen phone, in order. A Play drops
+  /// the ones before it.
+  final _waitingPicks = <_LinkPick>[];
+
+  /// Counts each Play for the chosen phone, Try again, Play here and end
+  /// of a choice: what a pick sent before still has to send stops.
+  int _pickRun = 0;
+
+  /// Whether a pick sent in [run] to [deviceId] still sends its next part:
+  /// no newer run and still chosen, also after a reconnect.
+  bool Function() _going(String deviceId, int run) =>
+      () => ref.mounted && _pickRun == run && state.chosenPhone == deviceId;
+
+  /// The rest of the last pick, while the phone has not confirmed all of it.
+  _LinkTail? _tail;
+
+  /// Ends once each pick before has sent what it sends now, its rest too.
+  Future<void> _queueing = Future.value();
+
+  /// Runs [send] as the next pick to go out. An addition [wait]s for the
+  /// picks before it, so it lands after all of their songs; a Play is
+  /// [fresh]: what the picks before it still send stops.
+  Future<T> _inTurn<T>(
+    Future<T> Function() send, {
+    bool wait = false,
+    bool fresh = false,
+  }) async {
+    final before = _queueing;
+    final turn = Completer<void>();
+    _queueing = fresh ? turn.future : Future.wait([before, turn.future]);
+    try {
+      if (wait) await before;
+      return await send();
+    } finally {
+      turn.complete();
+    }
+  }
+
+  void _clearWaiting() {
+    _waitingPicks.clear();
+    _showWaiting();
+  }
+
+  void _showWaiting() {
+    if (state.pickWaiting != _waitingPicks.isNotEmpty) {
+      state = state.copyWith(pickWaiting: _waitingPicks.isNotEmpty);
+    }
+  }
+
+  /// Plays [items] from [index] on the chosen phone [deviceId] in place of
+  /// this computer, which stays silent. With [shuffle] the rest come in a
+  /// random order after the picked one, as this computer's own Play does
+  /// with shuffle on. Stations, episodes and audiobook files are left out.
+  Future<LinkPickResult> playOnPhone(
+    String deviceId,
+    List<PlayableMedia> items, {
+    int index = 0,
+    bool shuffle = false,
+  }) async {
+    final songs = <PlayableMedia>[];
+    var start = 0;
+    for (final (i, item) in items.indexed) {
+      if (!item.kind.isSong) continue;
+      if (i == index) start = songs.length;
+      songs.add(item);
+    }
+    if (songs.isEmpty) return const LinkPickResult(LinkPickOutcome.noneFound);
+    if (shuffle) {
+      final picked = songs.removeAt(start);
+      songs
+        ..shuffle()
+        ..insert(0, picked);
+      start = 0;
+    }
+    // A new Play stops what earlier ones still send.
+    return _sendPick(
+      deviceId,
+      _LinkPick(songs, index: start, shuffle: shuffle),
+      run: ++_pickRun,
+    );
+  }
+
+  /// Adds the songs of [items] to the chosen phone [deviceId]'s queue, as
+  /// [addToPhoneQueue] does, keeping them for Try again when it is away.
+  Future<LinkPickResult> enqueueOnPhone(
+    String deviceId,
+    List<PlayableMedia> items, {
+    required bool playNext,
+  }) {
+    final songs = [
+      for (final item in items)
+        if (item.kind.isSong) item,
+    ];
+    if (songs.isEmpty) {
+      return Future.value(const LinkPickResult(LinkPickOutcome.noneFound));
+    }
+    return _sendPick(
+      deviceId,
+      _LinkPick(songs, playNext: playNext),
+      run: _pickRun,
+    );
+  }
+
+  /// Sends the picks waiting for the chosen phone again, in order, to that
+  /// phone only and under the ids they first went with, so one the phone
+  /// took meanwhile is not taken twice. Stops at one it still does not
+  /// take; that one and the rest keep waiting. A new Play or the end of the
+  /// choice stops the rest.
+  Future<LinkPickResult?> retryPick() async {
+    final deviceId = state.chosenPhone;
+    if (deviceId == null || _waitingPicks.isEmpty) return null;
+    var run = _pickRun;
+    final missing = <PlayableMedia>[];
+    for (final pick in [..._waitingPicks]) {
+      // A Play stops what earlier ones still send; an addition goes after.
+      if (pick.playNext == null) run = ++_pickRun;
+      final result = await _sendPick(deviceId, pick, run: run, retry: true);
+      if (!ref.mounted) return result;
+      if (result.outcome == LinkPickOutcome.away ||
+          result.outcome == LinkPickOutcome.noAnswer) {
+        return result;
+      }
+      // A pick the phone took, or never will, waits no more.
+      _waitingPicks.remove(pick);
+      _showWaiting();
+      if (result.outcome != LinkPickOutcome.sent) return result;
+      missing.addAll(result.missing);
+      if (_pickRun != run || state.chosenPhone != deviceId) break;
+    }
+    return LinkPickResult(LinkPickOutcome.sent, missing: missing);
+  }
+
+  /// Sends [pick] to [deviceId] in [run]: its first command under the pick's
+  /// own id, then the rest while [_going] holds. An addition goes once the
+  /// picks before it sent what they send now.
+  Future<LinkPickResult> _sendPick(
+    String deviceId,
+    _LinkPick pick, {
+    required int run,
+    bool retry = false,
+  }) {
+    pick.run = run;
+    return _inTurn(
+      () => _sendFirst(deviceId, pick, run: run, retry: retry),
+      wait: pick.playNext != null,
+      fresh: pick.playNext == null,
+    );
+  }
+
+  Future<LinkPickResult> _sendFirst(
+    String deviceId,
+    _LinkPick pick, {
+    required int run,
+    required bool retry,
+  }) async {
+    // An addition for a queue a newer Play replaced meanwhile goes nowhere.
+    if (!_going(deviceId, run)()) {
+      return const LinkPickResult(LinkPickOutcome.sent);
+    }
+    bool here() => state.clients.any((client) => client.deviceId == deviceId);
+    LinkPickResult away() {
+      if (!ref.mounted) return const LinkPickResult(LinkPickOutcome.refused);
+      // Only the chosen phone may take it later, through Try again, and
+      // only the newest Play.
+      if (!retry && state.chosenPhone == deviceId && _pickRun == run) {
+        if (pick.playNext == null) _waitingPicks.clear();
+        _waitingPicks.add(pick);
+        _showWaiting();
+      }
+      return LinkPickResult(
+        here() ? LinkPickOutcome.noAnswer : LinkPickOutcome.away,
+      );
+    }
+
+    void late(LinkCommandResult result) => _lateAnswer(deviceId, pick, result);
+
+    if (!here()) return away();
+    final songs = pick.songs;
+    final playNext = pick.playNext;
+    if (playNext != null) {
+      // The part that goes first: the last one for Play next.
+      final from = playNext
+          ? (songs.length - 1) ~/ phoneQueueChunk * phoneQueueChunk
+          : 0;
+      final added = await addToPhoneQueue(
+        deviceId,
+        songs.sublist(from, math.min(from + phoneQueueChunk, songs.length)),
+        playNext: playNext,
+        firstId: pick.id,
+        late: late,
+      );
+      if (!ref.mounted) return const LinkPickResult(LinkPickOutcome.refused);
+      if (added.added > 0 || added.reason == LinkQueueControl.unavailable) {
+        pick.taken = added.added > 0;
+        final rest = await _sendRest(deviceId, pick);
+        if (added.added + rest.added == 0) {
+          return LinkPickResult(LinkPickOutcome.noneFound, missing: songs);
+        }
+        pick.taken = true;
+        return LinkPickResult(
+          LinkPickOutcome.sent,
+          missing: [...added.missing, ...rest.missing],
+        );
+      }
+      return switch (added.reason) {
+        // Unknown: back, but it has not said what it does yet.
+        LinkQueueControl.timeout || LinkQueueControl.unknown => away(),
+        _ => const LinkPickResult(LinkPickOutcome.refused),
+      };
+    }
+    final LinkCommand command;
+    var head = const <PlayableMedia>[];
+    if (pick.handoff) {
+      // This computer's own song and queue, from where it is now.
+      final current = _ops?.state();
+      if (current == null ||
+          current.track?.kind.isSong != true ||
+          current.index < 0) {
+        return const LinkPickResult(LinkPickOutcome.noneFound);
+      }
+      command = LinkCommand(LinkActions.playQueue, {
+        ...linkHandoffArgs(current, playing: true),
+        'positionMs': current.positionAt(DateTime.now().millisecondsSinceEpoch),
+      });
+    } else {
+      final catalog = _index;
+      final window = linkQueueWindow(songs.length, pick.index);
+      head = songs.sublist(window.start, window.end);
+      command = LinkCommand(LinkActions.playQueue, {
+        'queue': [
+          for (final song in head)
+            linkTrackRef(
+              LinkPlayerItem.fromMediaItem(song.toMediaItem()),
+              index: catalog,
+            ).toJson(),
+        ],
+        'index': pick.index - window.start,
+        'positionMs': 0,
+        'playing': true,
+        'shuffle': pick.shuffle,
+      });
+    }
+    final result = await runOnPhone(deviceId, command, id: pick.id, late: late);
+    if (!ref.mounted) return const LinkPickResult(LinkPickOutcome.refused);
+    if (!result.ok) {
+      return switch (result.reason) {
+        LinkQueueControl.timeout => away(),
+        LinkQueueControl.unavailable => LinkPickResult(
+          LinkPickOutcome.noneFound,
+          missing: head,
+        ),
+        _ => const LinkPickResult(LinkPickOutcome.refused),
+      };
+    }
+    // A new Play there replaces what waited for it.
+    if (!await _tookPlay(deviceId, pick, replacesWaiting: !retry)) {
+      return const LinkPickResult(LinkPickOutcome.sent);
+    }
+    final missing = [
+      for (final i in result.missing)
+        if (i >= 0 && i < head.length) head[i],
+    ];
+    missing.addAll((await _sendRest(deviceId, pick)).missing);
+    return LinkPickResult(LinkPickOutcome.sent, missing: missing);
+  }
+
+  /// The phone [deviceId] plays [pick], on time or late. False when it no
+  /// longer should: this computer plays by now or the choice ended, which
+  /// pauses that phone, or a newer Play replaces it there.
+  Future<bool> _tookPlay(
+    String deviceId,
+    _LinkPick pick, {
+    required bool replacesWaiting,
+  }) async {
+    if (state.chosenPhone != deviceId) {
+      if (_together?.deviceId != deviceId) {
+        unawaited(sendCommand(deviceId, const LinkCommand(LinkActions.pause)));
+      }
+      return false;
+    }
+    if (pick.run != _pickRun) return false;
+    if (replacesWaiting) {
+      _clearWaiting();
+    } else if (_waitingPicks.remove(pick)) {
+      _showWaiting();
+    }
+    // The chosen phone plays in this computer's place; the player bar shows
+    // it as this computer pauses.
+    if (state.followedPhone != deviceId) {
+      state = state.copyWith(followedPhone: deviceId);
+    }
+    if (_localPlaying && !(_together?.active ?? false)) await _player?.pause();
+    return ref.mounted;
+  }
+
+  /// The phone [deviceId] answered the first command of [pick] after this
+  /// gave up on it: a Play it took plays on as if on time; an addition it
+  /// took waits no more and its other parts follow.
+  void _lateAnswer(String deviceId, _LinkPick pick, LinkCommandResult result) {
+    if (!result.ok || !ref.mounted) return;
+    if (pick.playNext != null) {
+      if (!_going(deviceId, pick.run)() || !_waitingPicks.remove(pick)) return;
+      pick.taken = true;
+      _showWaiting();
+      unawaited(_inTurn(() => _sendRest(deviceId, pick)));
+      return;
+    }
+    unawaited(
+      _inTurn(() async {
+        if (await _tookPlay(deviceId, pick, replacesWaiting: false)) {
+          await _sendRest(deviceId, pick);
+        }
+      }),
+    );
+  }
+
+  /// What [pick] sends after its first command, as the [_tail]: for a Play,
+  /// the songs before the 200 the phone got, placed before them, then those
+  /// after; for an addition, its other parts. Each part names the pick's
+  /// first command, so a phone that plays another queue by now refuses it.
+  /// Tells how many songs went and those the phone did not find.
+  Future<({int added, List<PlayableMedia> missing})> _sendRest(
+    String deviceId,
+    _LinkPick pick,
+  ) {
+    const none = (added: 0, missing: <PlayableMedia>[]);
+    if (pick.handoff || !state.phoneControlsQueue(deviceId)) {
+      return Future.value(none);
+    }
+    final songs = pick.songs;
+    final parts = <_LinkTailPart>[];
+    void add(
+      List<PlayableMedia> rest, {
+      required bool playNext,
+      bool atStart = false,
+    }) {
+      final chunks = _parts(rest);
+      // Each part placed before the others goes in last part first.
+      for (final chunk in playNext || atStart ? chunks.reversed : chunks) {
+        parts.add((
+          id: newLinkCommandId(),
+          songs: chunk,
+          command: _enqueueCommand(
+            chunk,
+            playNext: playNext,
+            atStart: atStart,
+            partOf: pick.id,
+          ),
+        ));
+      }
+    }
+
+    if (pick.playNext case final playNext?) {
+      // The part that went first: the last one for Play next.
+      final first = playNext
+          ? (songs.length - 1) ~/ phoneQueueChunk * phoneQueueChunk
+          : 0;
+      add(
+        playNext
+            ? songs.sublist(0, first)
+            : songs.sublist(math.min(phoneQueueChunk, songs.length)),
+        playNext: playNext,
+      );
+    } else {
+      final window = linkQueueWindow(songs.length, pick.index);
+      // Previous and Repeat All reach the songs before the picked one too.
+      add(songs.sublist(0, window.start), playNext: false, atStart: true);
+      add(songs.sublist(window.end), playNext: false);
+    }
+    if (parts.isEmpty) return Future.value(none);
+    return _runTail(_tail = _LinkTail(deviceId, pick, parts));
+  }
+
+  /// Sends the parts of [tail] the phone has not confirmed, in order, while
+  /// [_going] holds. One without an answer stops it there, kept for when
+  /// the phone is back ([_resumeTail]); one the phone refuses ends it.
+  Future<({int added, List<PlayableMedia> missing})> _runTail(
+    _LinkTail tail,
+  ) async {
+    var added = 0;
+    final missing = <PlayableMedia>[];
+    final going = _going(tail.deviceId, tail.pick.run);
+    tail.sending = true;
+    try {
+      while (tail.next < tail.parts.length) {
+        if (!identical(_tail, tail) || !going()) break;
+        final part = tail.parts[tail.next];
+        final result = await runOnPhone(
+          tail.deviceId,
+          part.command,
+          id: part.id,
+          late: (_) => _resumeTail(tail.deviceId),
+        );
+        if (!ref.mounted) break;
+        if (result.reason == LinkQueueControl.timeout) {
+          return (added: added, missing: missing);
+        }
+        if (!result.ok && result.reason != LinkQueueControl.unavailable) break;
+        added += result.added ?? 0;
+        missing.addAll([
+          for (final i in result.missing)
+            if (i >= 0 && i < part.songs.length) part.songs[i],
+        ]);
+        tail.next++;
+      }
+      if (identical(_tail, tail)) _tail = null;
+      return (added: added, missing: missing);
+    } finally {
+      tail.sending = false;
+    }
+  }
+
+  /// Goes on with the rest the phone [deviceId] has not confirmed, as it is
+  /// back or answers late: from that part, under its id, so the phone adds
+  /// it once.
+  void _resumeTail(String deviceId) {
+    final tail = _tail;
+    if (tail == null || tail.deviceId != deviceId || tail.sending) return;
+    if (!_going(deviceId, tail.pick.run)()) {
+      _tail = null;
+      return;
+    }
+    unawaited(_inTurn(() => _runTail(tail)));
+  }
+
+  /// Ends the choice of a phone and plays on this computer: a Play that
+  /// could not reach the phone, else the phone's last song from where it
+  /// was, with the songs around it this computer has and the songs that
+  /// waited to be queued there. False when there was nothing here to play.
+  Future<bool> playHereInstead() async {
+    final deviceId = state.chosenPhone ?? state.followedPhone;
+    final picks = [..._waitingPicks];
+    final last = deviceId == null ? null : state.phoneStates[deviceId];
+    // A phone that never took this computer's song left it playing here.
+    final kept =
+        state.chosenPhone != null && state.followedPhone != state.chosenPhone;
+    stopFollowingPhone();
+    final player = _player;
+    if (player == null) return false;
+    var queued = picks;
+    final play = picks.isNotEmpty && picks.first.playNext == null
+        ? picks.first
+        : null;
+    if (play != null && !play.handoff) {
+      queued = picks.sublist(1);
+      await player.playQueue(
+        play.songs,
+        index: play.index,
+        position: Duration.zero,
+        playing: true,
+      );
+    } else if (play != null || kept) {
+      // This computer's own song never left: it goes on here.
+      if (play != null) queued = picks.sublist(1);
+      if (!_localPlaying) await player.play();
+    } else {
+      final ops = _ops;
+      final found = <PlayableMedia>[];
+      // The phone's song where this computer has it, else the nearest one
+      // after it from its start; never one already heard.
+      var index = -1;
+      var resume = false;
+      for (final (i, track) in (last?.queue ?? const <TrackRef>[]).indexed) {
+        PlayableMedia? media;
+        try {
+          media = track.kind.isSong ? await ops?.resolveRef(track) : null;
+        } on LinkException {
+          break;
+        }
+        if (media == null) continue;
+        if (index < 0 && i >= last!.index) {
+          index = found.length;
+          resume = i == last.index;
+        }
+        found.add(media);
+      }
+      if (!ref.mounted) return false;
+      if (index < 0) {
+        if (picks.isEmpty) return false;
+        queued = picks.sublist(1);
+        found
+          ..clear()
+          ..addAll(picks.first.songs);
+        index = 0;
+      }
+      await player.playQueue(
+        found,
+        index: index,
+        position: Duration(
+          milliseconds: resume
+              ? last!.positionAt(DateTime.now().millisecondsSinceEpoch)
+              : 0,
+        ),
+        playing: true,
+      );
+    }
+    // The songs that waited to be queued there are queued here.
+    for (final pick in queued) {
+      if (!ref.mounted) break;
+      await player.append(pick.songs, playNext: pick.playNext ?? false);
+    }
+    return true;
+  }
+
   /// The phone prepares its current queue on this computer, including files
   /// it needs to send first. Keep its player visible until ours starts.
   Future<bool> continueOnComputer() async {
-    final deviceId = state.followedPhone;
+    final deviceId = state.followedPhone ?? state.chosenPhone;
     if (deviceId == null || !state.running) return false;
+    final chosen = state.chosenPhone == deviceId;
+    // A phone away cannot hand its queue over, one that has not answered a
+    // Play does not play it, and a song it has not taken never left: they
+    // play here.
+    if (state.chosenPhoneAway ||
+        (chosen &&
+            (state.followedPhone != deviceId ||
+                _waitingPicks.any((pick) => pick.playNext == null)))) {
+      return playHereInstead();
+    }
     // A station, episode or audiobook file stays on the phone.
     if (!(state.phoneStates[deviceId]?.track?.kind.isSong ?? false)) {
       stopFollowingPhone();
       return true;
     }
-    return sendCommand(deviceId, const LinkCommand(LinkActions.playOnDesktop));
+    if (!chosen) {
+      return sendCommand(
+        deviceId,
+        const LinkCommand(LinkActions.playOnDesktop),
+      );
+    }
+    // The choice holds until the phone says this computer has the song;
+    // the songs that waited to be queued there are then queued here.
+    final queued = [..._waitingPicks];
+    void queueHere(LinkCommandResult result) {
+      final player = _player;
+      if (!result.ok || !ref.mounted || player == null) return;
+      unawaited(() async {
+        for (final pick in queued) {
+          if (!ref.mounted) break;
+          if (pick.taken) continue;
+          await player.append(pick.songs, playNext: pick.playNext ?? false);
+        }
+      }());
+    }
+
+    final result = await runOnPhone(
+      deviceId,
+      const LinkCommand(LinkActions.playOnDesktop),
+      late: queueHere,
+    );
+    if (!ref.mounted) return false;
+    if (result.ok) {
+      if (state.chosenPhone == deviceId) stopFollowingPhone();
+      queueHere(result);
+      return true;
+    }
+    // Without an answer the files it sends first may still be on the way.
+    return result.reason == LinkQueueControl.timeout;
   }
 
   void cancelLibraryJob(String deviceId, String id) =>
@@ -1817,12 +2552,91 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   }
 }
 
+/// How a pick sent to the chosen phone went.
+enum LinkPickOutcome {
+  /// The phone plays or queued it; [LinkPickResult.missing] it lacks.
+  sent,
+
+  /// The phone has no connection; the pick waits for Try again.
+  away,
+
+  /// The phone did not answer; the pick waits for Try again.
+  noAnswer,
+
+  /// None of the songs plays on the phone; nothing changed there.
+  noneFound,
+
+  /// The phone took none of it for another reason.
+  refused,
+}
+
+/// What a pick sent to the chosen phone came to.
+class LinkPickResult {
+  const LinkPickResult(this.outcome, {this.missing = const []});
+
+  final LinkPickOutcome outcome;
+
+  /// The picked songs the phone could not find.
+  final List<PlayableMedia> missing;
+}
+
+/// Songs picked on this computer for the chosen phone: played from [index],
+/// or queued when [playNext] is set.
+class _LinkPick {
+  _LinkPick(this.songs, {this.index = 0, this.shuffle = false, this.playNext})
+    : handoff = false;
+
+  /// This computer's own song and queue, handed over as the phone was
+  /// chosen.
+  _LinkPick.handoff()
+    : songs = const [],
+      index = 0,
+      shuffle = false,
+      playNext = null,
+      handoff = true;
+
+  final List<PlayableMedia> songs;
+  final int index;
+  final bool shuffle;
+  final bool? playNext;
+  final bool handoff;
+
+  /// The id its first command goes with, each time.
+  final String id = newLinkCommandId();
+
+  /// The run it went out in last.
+  int run = 0;
+
+  /// Whether the phone took songs of this addition.
+  bool taken = false;
+}
+
+typedef _LinkTailPart = ({
+  String id,
+  List<PlayableMedia> songs,
+  LinkCommand command,
+});
+
+/// The parts [pick] sends after its first command, each under its own id.
+class _LinkTail {
+  _LinkTail(this.deviceId, this.pick, this.parts);
+
+  final String deviceId;
+  final _LinkPick pick;
+  final List<_LinkTailPart> parts;
+
+  /// The first part the phone has not confirmed.
+  int next = 0;
+  bool sending = false;
+}
+
 /// A command sent to a phone that answers, waiting for that answer.
 class _PendingCommand {
-  _PendingCommand(this.deviceId, this.message);
+  _PendingCommand(this.deviceId, this.message, {this.late});
 
   final String deviceId;
   final Map<String, dynamic> message;
+  final void Function(LinkCommandResult result)? late;
   final answer = Completer<LinkCommandResult>();
   Timer? timer;
 }
@@ -1836,13 +2650,15 @@ final linkDesktopHostProvider =
     );
 
 /// Whether the player bar shows the Devices control: the server runs and a
-/// phone is connected or file changes remain available to review.
+/// phone is connected or chosen, or file changes remain available to review.
 final linkDevicesAvailableProvider = Provider<bool>(
   (ref) => ref.watch(
     linkDesktopHostProvider.select(
       (state) =>
           state.running &&
-          (state.clients.isNotEmpty || state.libraryJobs.isNotEmpty),
+          (state.clients.isNotEmpty ||
+              state.libraryJobs.isNotEmpty ||
+              state.chosenPhone != null),
     ),
   ),
 );

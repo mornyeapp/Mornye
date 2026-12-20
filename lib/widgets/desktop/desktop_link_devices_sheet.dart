@@ -7,7 +7,6 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/desktop/link_phone_playback.dart';
 import 'package:mornye/services/link/link_library_jobs.dart';
-import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -17,6 +16,9 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_link_library_jobs_view.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/desktop/desktop_push_button.dart';
+import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/link/link_actions.dart';
 import 'package:mornye/widgets/link/link_play_together.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -28,11 +30,27 @@ String linkPhoneNoticeText(AppLocalizations l10n, LinkPhoneNotice notice) {
     LinkPhoneNoticeKind.queueChanged => l10n.linkPhoneQueueChanged(name),
     LinkPhoneNoticeKind.noAnswer => l10n.linkPhoneNoAnswer(name),
     LinkPhoneNoticeKind.refused => l10n.linkPhoneRefused(name),
+    LinkPhoneNoticeKind.away => l10n.linkPhoneAway(name),
+    LinkPhoneNoticeKind.songsMissing => l10n.linkPhoneSongsMissing(
+      name,
+      linkTitleList(notice.titles),
+    ),
+    LinkPhoneNoticeKind.noneFound => l10n.linkHandoffNotFound(name),
   };
 }
 
-/// Shows what a followed or chosen phone refused, while the desktop shell
-/// is mounted.
+/// Play here for a chosen phone: this computer plays what waited for it, or
+/// its last song. Says so when this computer has none of it.
+Future<void> linkDesktopPlayHere(BuildContext context, WidgetRef ref) async {
+  final host = ref.read(linkDesktopHostProvider.notifier);
+  final name = ref.read(linkDesktopHostProvider).name;
+  final l10n = context.l10n;
+  if (await host.playHereInstead() || !context.mounted) return;
+  showAppSnackBar(context, content: Text(l10n.linkHandoffNotFound(name)));
+}
+
+/// Shows what a followed or chosen phone refused, and a chosen phone losing
+/// its connection, while the desktop shell is mounted.
 class DesktopLinkPhoneNotices extends ConsumerWidget {
   const DesktopLinkPhoneNotices({super.key, required this.child});
 
@@ -40,13 +58,38 @@ class DesktopLinkPhoneNotices extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen(linkPhoneNoticesProvider, (_, notice) {
-      if (notice == null || !context.mounted) return;
+    void show(LinkPhoneNotice notice) {
+      if (!context.mounted) return;
+      final l10n = context.l10n;
+      final away = notice.kind == LinkPhoneNoticeKind.away;
       showAppSnackBar(
         context,
-        content: Text(linkPhoneNoticeText(context.l10n, notice)),
+        content: Text(linkPhoneNoticeText(l10n, notice)),
+        duration: Duration(seconds: away ? 6 : 3),
+        action: away
+            ? SnackBarAction(
+                label: l10n.linkDesktopPlayHere,
+                onPressed: () => unawaited(linkDesktopPlayHere(context, ref)),
+              )
+            : null,
       );
+    }
+
+    ref.listen(linkPhoneNoticesProvider, (_, notice) {
+      if (notice != null) show(notice);
     });
+    ref.listen(
+      linkDesktopHostProvider.select((state) => state.chosenPhoneAway),
+      (was, away) {
+        final chosen = ref.read(linkDesktopHostProvider).chosenPhone;
+        if (away && was == false && chosen != null) {
+          final host = ref.read(linkDesktopHostProvider.notifier);
+          show(
+            LinkPhoneNotice(LinkPhoneNoticeKind.away, host.deviceName(chosen)),
+          );
+        }
+      },
+    );
     return child;
   }
 }
@@ -109,34 +152,105 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
               entry.job.action != LinkLibraryAction.reEnrichPreview,
         )
         .length;
+    void run(Future<void> Function(BuildContext root) action) {
+      final root = Navigator.of(context, rootNavigator: true).context;
+      Navigator.pop(context);
+      unawaited(action(root));
+    }
+
     final together = state.togetherPhone;
-    final onComputer = state.followedPhone == null && together == null;
+    final chosen = state.chosenPhone;
+    // A chosen phone is checked also before it takes this computer's song.
+    final selected = chosen ?? state.followedPhone;
+    final onComputer = selected == null && together == null;
     final VoidCallback? computerTap = together != null
         ? () => choose(() => host.endTogether(keepHere: true))
         : onComputer
         ? null
+        : state.chosenPhoneAway
+        ? () => run((root) => linkDesktopPlayHere(root, ref))
         : () => choose(host.continueOnComputer);
     // Both hold the queue while they play together: the computer just
-    // stops. Another phone waits for that.
-    VoidCallback? phoneTap(LinkClientInfo client) => together != null
-        ? together == client.deviceId
+    // stops. Another phone waits for that. A chosen phone that is away
+    // stays listed, by its paired id, until it is back or Play here.
+    final phones = <_PhoneRow>[
+      for (final client in state.clients)
+        (deviceId: client.deviceId, name: client.name, connected: true),
+      if (state.chosenPhoneAway)
+        (deviceId: chosen!, name: host.deviceName(chosen), connected: false),
+    ];
+    VoidCallback? phoneTap(_PhoneRow phone) => together != null
+        ? together == phone.deviceId
               ? () => choose(() => host.endTogether(keepHere: false))
               : null
-        : state.followedPhone == client.deviceId
+        : !phone.connected ||
+              chosen == phone.deviceId ||
+              (state.followedPhone == phone.deviceId &&
+                  !state.phoneControlsQueue(phone.deviceId))
         ? null
-        : () => choose(() async {
-            if (state.followedPhone == null && host.hasCurrentTrack()) {
-              return host.continueOnPhone(client.deviceId);
-            }
-            return host.followPhone(client.deviceId);
-          });
+        : () => choose(() => host.choosePhone(phone.deviceId));
+    String phoneSubtitle(_PhoneRow phone) => chosen != phone.deviceId
+        ? l10n.linkConnectionConnected
+        : !phone.connected
+        ? state.pickWaiting
+              ? l10n.linkDesktopPhoneAwayWaiting
+              : l10n.linkConnectionDisconnected
+        : state.pickWaiting
+        ? l10n.linkDesktopPhoneNoAnswerWaiting
+        : l10n.linkDesktopPhoneChosen;
+    // Try again sends what waits to that phone only; Play here plays here.
+    Widget? phoneActions(_PhoneRow phone) =>
+        chosen != phone.deviceId || (phone.connected && !state.pickWaiting)
+        ? null
+        : DesktopPushButtonScope(
+            child: Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (state.pickWaiting)
+                    ExpressiveButton(
+                      key: const ValueKey('link-device-try-again'),
+                      tonal: true,
+                      onPressed: () {
+                        // The sheet is gone by the time the phone answers.
+                        final notices = ref.read(
+                          linkPhoneNoticesProvider.notifier,
+                        );
+                        final name = host.deviceName(phone.deviceId);
+                        run((_) async {
+                          final result = await host.retryPick();
+                          if (result == null) return;
+                          final notice = linkPickNotice(result, name);
+                          if (notice != null) notices.show(notice);
+                        });
+                      },
+                      child: Text(l10n.linkDesktopTryAgain),
+                    ),
+                  ExpressiveButton(
+                    key: const ValueKey('link-device-play-here'),
+                    tonal: true,
+                    onPressed: () =>
+                        run((root) => linkDesktopPlayHere(root, ref)),
+                    child: Text(l10n.linkDesktopPlayHere),
+                  ),
+                ],
+              ),
+            ),
+          );
+    final computerSubtitle = chosen == null
+        ? state.name
+        : l10n.linkDesktopContinueHere;
     if (context.isMornye && isDesktopPlatform) {
       return _DesktopDevicesList(
         scrollController: scrollController,
-        computerName: state.name,
-        clients: state.clients,
+        computerSubtitle: computerSubtitle,
+        phones: phones,
         onComputer: onComputer,
-        followedPhone: state.followedPhone,
+        followedPhone: selected,
+        phoneSubtitle: phoneSubtitle,
+        phoneActions: phoneActions,
         togetherName: together == null ? null : host.deviceName(together),
         activeJobs: activeJobs,
         transfers: transfers,
@@ -160,24 +274,23 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
                 key: const ValueKey('link-device-computer'),
                 icon: Icons.computer,
                 title: l10n.linkDesktopSectionComputer,
-                subtitle: state.name,
+                subtitle: computerSubtitle,
                 selected: onComputer,
                 trailing: onComputer ? check : null,
                 onTap: computerTap,
-                showDivider: state.clients.isNotEmpty,
+                showDivider: phones.isNotEmpty,
               ),
-              for (final (i, client) in state.clients.indexed)
+              for (final (i, phone) in phones.indexed)
                 SettingsItem(
-                  key: ValueKey('link-device-phone-${client.deviceId}'),
+                  key: ValueKey('link-device-phone-${phone.deviceId}'),
                   icon: Icons.phone_android,
-                  title: client.name,
-                  subtitle: l10n.linkConnectionConnected,
-                  selected: state.followedPhone == client.deviceId,
-                  trailing: state.followedPhone == client.deviceId
-                      ? check
-                      : null,
-                  onTap: phoneTap(client),
-                  showDivider: i < state.clients.length - 1,
+                  title: phone.name,
+                  subtitle: phoneSubtitle(phone),
+                  footer: phoneActions(phone),
+                  selected: selected == phone.deviceId,
+                  trailing: selected == phone.deviceId ? check : null,
+                  onTap: phoneTap(phone),
+                  showDivider: i < phones.length - 1,
                 ),
             ],
           ),
@@ -212,15 +325,20 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
   }
 }
 
+/// A phone in the Devices choices: a connected one, or the chosen one away.
+typedef _PhoneRow = ({String deviceId, String name, bool connected});
+
 /// The Devices sheet for Mornye on a computer: plain rows with hairlines
 /// and an accent checkmark on the device that plays, no cards.
 class _DesktopDevicesList extends StatelessWidget {
   const _DesktopDevicesList({
     required this.scrollController,
-    required this.computerName,
-    required this.clients,
+    required this.computerSubtitle,
+    required this.phones,
     required this.onComputer,
     required this.followedPhone,
+    required this.phoneSubtitle,
+    required this.phoneActions,
     required this.togetherName,
     required this.activeJobs,
     required this.transfers,
@@ -231,15 +349,17 @@ class _DesktopDevicesList extends StatelessWidget {
   });
 
   final ScrollController? scrollController;
-  final String computerName;
-  final List<LinkClientInfo> clients;
+  final String computerSubtitle;
+  final List<_PhoneRow> phones;
   final bool onComputer;
   final String? followedPhone;
+  final String Function(_PhoneRow phone) phoneSubtitle;
+  final Widget? Function(_PhoneRow phone) phoneActions;
   final String? togetherName;
   final int activeJobs;
   final List<LinkTransfer> transfers;
   final VoidCallback? onComputerTap;
-  final VoidCallback? Function(LinkClientInfo client) onPhoneTap;
+  final VoidCallback? Function(_PhoneRow phone) onPhoneTap;
   final VoidCallback onFileChanges;
   final VoidCallback onTransfers;
 
@@ -269,22 +389,23 @@ class _DesktopDevicesList extends StatelessWidget {
             key: const ValueKey('link-device-computer'),
             icon: CupertinoIcons.desktopcomputer,
             title: l10n.linkDesktopSectionComputer,
-            subtitle: computerName,
+            subtitle: computerSubtitle,
             selected: onComputer,
             trailing: onComputer ? check : null,
             onTap: onComputerTap,
-            rule: clients.isNotEmpty,
+            rule: phones.isNotEmpty,
           ),
-          for (final (i, client) in clients.indexed)
+          for (final (i, phone) in phones.indexed)
             DesktopPlainRow(
-              key: ValueKey('link-device-phone-${client.deviceId}'),
+              key: ValueKey('link-device-phone-${phone.deviceId}'),
               icon: CupertinoIcons.device_phone_portrait,
-              title: client.name,
-              subtitle: l10n.linkConnectionConnected,
-              selected: followedPhone == client.deviceId,
-              trailing: followedPhone == client.deviceId ? check : null,
-              onTap: onPhoneTap(client),
-              rule: i < clients.length - 1,
+              title: phone.name,
+              subtitle: phoneSubtitle(phone),
+              footer: phoneActions(phone),
+              selected: followedPhone == phone.deviceId,
+              trailing: followedPhone == phone.deviceId ? check : null,
+              onTap: onPhoneTap(phone),
+              rule: i < phones.length - 1,
             ),
           LinkDesktopPlayTogether(name: togetherName),
           const DesktopPlainDivider(),

@@ -14531,6 +14531,51 @@
       }
     }
   },
+  "linkPhoneAway": "{name} is not connected",
+  "@linkPhoneAway": {
+    "description": "Mornye Link, computer: the phone chosen to play what is picked on the computer lost its connection. {name} is the phone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPhoneSongsMissing": "Not found on {name}: {titles}",
+  "@linkPhoneSongsMissing": {
+    "description": "Mornye Link, computer: songs picked for the chosen phone that it cannot play, listed by title. {name} is the phone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "titles": {
+        "type": "String"
+      }
+    }
+  },
+  "linkDesktopPhoneChosen": "Plays what you pick here",
+  "@linkDesktopPhoneChosen": {
+    "description": "Mornye Link, computer Devices list: second line of the phone chosen to play the songs picked on the computer"
+  },
+  "linkDesktopPhoneAwayWaiting": "Not connected. Your pick is waiting",
+  "@linkDesktopPhoneAwayWaiting": {
+    "description": "Mornye Link, computer Devices list: the chosen phone has no connection and a song picked on the computer waits for it"
+  },
+  "linkDesktopPhoneNoAnswerWaiting": "Has not answered yet. Your pick is waiting",
+  "@linkDesktopPhoneNoAnswerWaiting": {
+    "description": "Mornye Link, computer Devices list: the chosen phone is connected but has not confirmed the last song picked on the computer; it may still play it"
+  },
+  "linkDesktopContinueHere": "Continue the song here",
+  "@linkDesktopContinueHere": {
+    "description": "Mornye Link, computer Devices list: second line of This computer while a phone is chosen; choosing it moves the song to the computer"
+  },
+  "linkDesktopTryAgain": "Try again",
+  "@linkDesktopTryAgain": {
+    "description": "Mornye Link, computer: button that sends the waiting pick to the chosen phone again"
+  },
+  "linkDesktopPlayHere": "Play here",
+  "@linkDesktopPlayHere": {
+    "description": "Mornye Link, computer: button that stops playing on the chosen phone and plays on this computer"
+  },
   "linkDesktopNothingToContinue": "Nothing is playing on this computer",
   "@linkDesktopNothingToContinue": {
     "description": "Snackbar when Continue on phone is used without a current song"
