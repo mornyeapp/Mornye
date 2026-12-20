@@ -1,7 +1,14 @@
 import 'dart:async' show unawaited;
 
 import 'package:flutter/rendering.dart'
-    show RenderAbstractViewport, RenderViewport;
+    show
+        ClipRectLayer,
+        LayerHandle,
+        PipelineOwner,
+        RenderAbstractViewport,
+        RenderProxyBox,
+        RenderViewport;
+import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoButton, CupertinoDynamicColor, kCupertinoModalBarrierColor;
@@ -585,6 +592,7 @@ Future<T?> showAppModalBottomSheet<T>({
   final sheetColor = materialPhoneLayout(context) && !keepBackgroundColor
       ? Theme.of(context).colorScheme.surfaceContainerLow
       : backgroundColor;
+  final resizes = materialRefreshedLayout(context);
   return showModalBottomSheet<T>(
     context: context,
     sheetAnimationStyle: AppMotion.surfaceEntrance(context),
@@ -614,8 +622,212 @@ Future<T?> showAppModalBottomSheet<T>({
           )
         : mornye
         ? builder(context)
-        : SettingsGroupOnSheet(child: Builder(builder: builder)),
+        : SettingsGroupOnSheet(
+            child: resizes
+                ? _SheetResize(child: Builder(builder: builder))
+                : Builder(builder: builder),
+          ),
   );
+}
+
+/// Eases a risen refreshed Material sheet to its content's new height; one
+/// that drags its own height, a moving keyboard and reduced motion snap.
+class _SheetResize extends StatefulWidget {
+  const _SheetResize({required this.child});
+
+  final Widget child;
+
+  @override
+  State<_SheetResize> createState() => _SheetResizeState();
+}
+
+class _SheetResizeState extends State<_SheetResize>
+    with SingleTickerProviderStateMixin {
+  late final _resize = AnimationController(vsync: this);
+  Animation<double>? _route;
+  bool _risen = false;
+  bool _sizesItself = false;
+  double? _inset;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final route = ModalRoute.of(context)?.animation;
+    if (route == _route) return;
+    _route?.removeStatusListener(_onStatus);
+    _route = route?..addStatusListener(_onStatus);
+    _risen = route?.isCompleted ?? true;
+  }
+
+  // A drag on the sheet or its leaving moves the route, which stops easing.
+  void _onStatus(AnimationStatus status) {
+    if (status.isCompleted != _risen) {
+      setState(() => _risen = status.isCompleted);
+    }
+  }
+
+  bool _onSheetDrag(DraggableScrollableNotification _) {
+    if (_sizesItself) return false;
+    _sizesItself = true;
+    // Within a frame's build or layout the rebuild waits for its end.
+    if (SchedulerBinding.instance.schedulerPhase ==
+        SchedulerPhase.persistentCallbacks) {
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    } else {
+      setState(() {});
+    }
+    return false;
+  }
+
+  @override
+  void dispose() {
+    _route?.removeStatusListener(_onStatus);
+    _resize.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final inset = MediaQuery.viewInsetsOf(context).bottom;
+    final keyboardMoved = _inset != null && inset != _inset;
+    _inset = inset;
+    if (keyboardMoved) {
+      // Eases again once the keyboard has stopped.
+      SchedulerBinding.instance.addPostFrameCallback((_) {
+        if (mounted) setState(() {});
+      });
+    }
+    final motion = AppMotion.surface(context);
+    _resize.duration = motion.duration;
+    return NotificationListener<DraggableScrollableNotification>(
+      onNotification: _onSheetDrag,
+      child: _SheetResizeBox(
+        animation: _resize,
+        curve: motion.curve,
+        eases:
+            _risen &&
+            !_sizesItself &&
+            !keyboardMoved &&
+            motion.duration > Duration.zero,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+class _SheetResizeBox extends SingleChildRenderObjectWidget {
+  const _SheetResizeBox({
+    required this.animation,
+    required this.curve,
+    required this.eases,
+    required super.child,
+  });
+
+  final AnimationController animation;
+  final Curve curve;
+  final bool eases;
+
+  @override
+  _RenderSheetResize createRenderObject(BuildContext context) =>
+      _RenderSheetResize(animation, curve: curve, eases: eases);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSheetResize renderObject,
+  ) {
+    renderObject
+      ..curve = curve
+      ..eases = eases;
+  }
+}
+
+/// Takes its child's height on [animation], top aligned and clipped while it
+/// grows, or at once when it must not ease, which AnimatedSize cannot do.
+class _RenderSheetResize extends RenderProxyBox {
+  _RenderSheetResize(
+    this._animation, {
+    required this.curve,
+    required this.eases,
+  });
+
+  final AnimationController _animation;
+  Curve curve;
+  bool eases;
+  double? _from;
+  double? _to;
+  bool _laying = false;
+  final _clip = LayerHandle<ClipRectLayer>();
+
+  double get _height {
+    final from = _from!, to = _to!;
+    if (from == to) return to;
+    return from + (to - from) * curve.transform(_animation.value);
+  }
+
+  void _tick() {
+    if (!_laying) markNeedsLayout();
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _animation.addListener(_tick);
+  }
+
+  @override
+  void detach() {
+    _animation.removeListener(_tick);
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _clip.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void performLayout() {
+    final child = this.child;
+    if (child == null) {
+      size = constraints.smallest;
+      return;
+    }
+    child.layout(constraints, parentUsesSize: true);
+    final target = child.size.height;
+    if (_to == null || !eases) {
+      _animation.stop();
+      _from = _to = target;
+    } else if (target != _to) {
+      _from = _height;
+      _to = target;
+      _laying = true;
+      _animation.forward(from: 0);
+      _laying = false;
+    }
+    size = constraints.constrain(Size(child.size.width, _height));
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final child = this.child;
+    if (child == null) return;
+    if (child.size.height <= size.height) {
+      _clip.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    _clip.layer = context.pushClipRect(
+      needsCompositing,
+      offset,
+      Offset.zero & size,
+      super.paint,
+      oldLayer: _clip.layer,
+    );
+  }
 }
 
 /// Width of a [AppDialogSize.medium] sheet dialog, the default class.

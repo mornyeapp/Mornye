@@ -1319,6 +1319,172 @@ void main() {
     });
   });
 
+  group('sheet resize', () {
+    late StateSetter setBody;
+    var tall = false;
+
+    Future<void> open(
+      WidgetTester tester, {
+      Size size = _phone,
+      ThemeData? theme,
+      bool reduceMotion = false,
+      bool settle = true,
+    }) async {
+      _view(tester, size);
+      tall = false;
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppBottomSheet<void>(
+                context: context,
+                title: 'Sheet',
+                builder: (_) => StatefulBuilder(
+                  builder: (context, setState) {
+                    setBody = setState;
+                    return SizedBox(
+                      key: const ValueKey('body'),
+                      height: tall ? 400 : 100,
+                    );
+                  },
+                ),
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+          theme: theme,
+          reduceMotion: reduceMotion,
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      if (settle) await tester.pumpAndSettle();
+    }
+
+    double height(WidgetTester tester) =>
+        tester.getSize(find.byType(BottomSheet)).height;
+
+    /// The height the sheet's content lays out at.
+    double content(WidgetTester tester) =>
+        tester.getSize(find.byType(AppBottomSheet)).height;
+
+    testWidgets('a risen sheet eases to its content\'s new height both ways, '
+        'and nothing ticks at rest', (tester) async {
+      for (final size in [_phone, _tablet]) {
+        await open(tester, size: size);
+        final short = height(tester);
+        setBody(() => tall = true);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        final rising = height(tester);
+        expect(rising, greaterThan(short + 10), reason: '$size');
+        expect(rising, lessThan(short + 290), reason: '$size');
+        await tester.pumpAndSettle();
+        expect(height(tester), closeTo(short + 300, 0.5), reason: '$size');
+        expect(tester.binding.transientCallbackCount, 0, reason: '$size');
+        setBody(() => tall = false);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 60));
+        expect(height(tester), greaterThan(short + 10), reason: '$size');
+        await tester.pumpAndSettle();
+        expect(height(tester), closeTo(short, 0.5), reason: '$size');
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+
+    testWidgets('reduced motion, and a change while the sheet still rises, '
+        'take the new height at once', (tester) async {
+      await open(tester, reduceMotion: true);
+      final short = height(tester);
+      setBody(() => tall = true);
+      await tester.pump();
+      expect(height(tester), closeTo(short + 300, 0.5));
+      await tester.pumpWidget(const SizedBox());
+
+      await open(tester, settle: false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      final before = content(tester);
+      setBody(() => tall = true);
+      await tester.pump();
+      expect(content(tester), closeTo(before + 300, 0.5));
+      expect(height(tester), content(tester));
+      await tester.pumpAndSettle();
+
+      // A keyboard lifts the sheet with it, frame by frame.
+      for (final inset in [80.0, 160.0, 240.0]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: inset);
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(height(tester), content(tester), reason: '$inset');
+      }
+      await tester.pumpAndSettle();
+      final lifted = height(tester);
+      setBody(() => tall = false);
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(height(tester), greaterThan(content(tester) + 10));
+      await tester.pumpAndSettle();
+      expect(height(tester), closeTo(lifted - 300, 0.5));
+    });
+
+    testWidgets('a sheet that drags its own height is never trailed', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(
+        _host(
+          Builder(
+            builder: (context) => TextButton(
+              onPressed: () => showAppChoiceSheet<int>(
+                context: context,
+                title: 'Pick',
+                selected: 0,
+                choices: [
+                  for (var i = 0; i < 20; i++)
+                    AppChoice(i, Icons.tune, 'Choice $i'),
+                ],
+                onSelected: (_) {},
+              ),
+              child: const Text('Open'),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      final own = find.byType(AppScrollableSheet);
+      final start = height(tester);
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Choice 1')),
+      );
+      for (var i = 0; i < 8; i++) {
+        await gesture.moveBy(const Offset(0, 12));
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(height(tester), tester.getSize(own).height, reason: 'step $i');
+      }
+      expect(height(tester), lessThan(start - 40));
+      await gesture.up();
+      await tester.pumpAndSettle();
+    });
+
+    testWidgets('Mornye and TV keep their old sheet, which changes at once', (
+      tester,
+    ) async {
+      addTearDown(() => debugAndroidTvOverride = null);
+      for (final (name, size, theme, tv) in [
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark), false),
+        ('TV', const Size(1280, 720), AppTheme.dark(), true),
+      ]) {
+        debugAndroidTvOverride = tv;
+        await open(tester, size: size, theme: theme);
+        final short = height(tester);
+        setBody(() => tall = true);
+        await tester.pump();
+        expect(height(tester), closeTo(short + 300, 0.5), reason: name);
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  });
+
   group('SettingsSegmentedChoice', () {
     const numbers = ['0.5x', '0.75x', '1x', '1.25x', '1.5x'];
     const words = ['Pendek', 'Sedang', 'Panjang'];
