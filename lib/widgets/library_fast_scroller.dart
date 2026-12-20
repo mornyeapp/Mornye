@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -101,7 +102,15 @@ class _LibraryFastScrollerState extends State<LibraryFastScroller> {
       _hideTimer?.cancel();
     }
     if (wasLong != _long || wasVisible != _visible) {
-      setState(() {});
+      // A list laid out mid-frame reports here; rebuild after that frame.
+      if (SchedulerBinding.instance.schedulerPhase ==
+          SchedulerPhase.persistentCallbacks) {
+        SchedulerBinding.instance.addPostFrameCallback((_) {
+          if (mounted) setState(() {});
+        });
+      } else {
+        setState(() {});
+      }
     }
   }
 

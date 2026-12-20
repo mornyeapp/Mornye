@@ -53,11 +53,19 @@ Future<void> _click(WidgetTester tester, Finder finder) async {
 
 /// A song table over [SelectionModeMixin], the way the detail screens use it.
 class _TableHost extends StatefulWidget {
-  const _TableHost({required this.rows, this.onActivate, this.onDelete});
+  const _TableHost({
+    required this.rows,
+    this.onActivate,
+    this.onDelete,
+    this.pinnedBar = false,
+  });
 
   final List<TrackTableRow> rows;
   final ValueChanged<String>? onActivate;
   final ValueChanged<Set<String>>? onDelete;
+
+  /// A 64 dp bar pinned over the page before the table, as a page header.
+  final bool pinnedBar;
 
   @override
   State<_TableHost> createState() => _TableHostState();
@@ -75,6 +83,12 @@ class _TableHostState extends State<_TableHost>
     onActivate: () => widget.onActivate?.call(selectionAnchorId ?? ''),
     child: CustomScrollView(
       slivers: [
+        if (widget.pinnedBar)
+          const SliverAppBar(
+            pinned: true,
+            toolbarHeight: 64,
+            title: Text('Page'),
+          ),
         SliverTrackTable(
           rows: widget.rows,
           columns: const [
@@ -485,6 +499,179 @@ void main() {
       expect(requests.last, (column: TrackTableColumn.title, ascending: false));
       expect(requests, hasLength(2));
     });
+
+    testWidgets('Up, Down, Home and End move the selection from the row '
+        'clicked last, and Shift grows it', (tester) async {
+      final activated = <String>[];
+      await tester.pumpWidget(
+        _app(_TableHost(rows: _rows, onActivate: activated.add)),
+      );
+      final state = tester.state<_TableHostState>(find.byType(_TableHost));
+
+      // Shown order: Bravo, Alpha, Charlie. The click plays Alpha.
+      await _click(tester, find.text('Alpha'));
+      expect(activated, ['a']);
+      expect(state.selectedIds, isEmpty);
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(state.selectedIds, {'c'});
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(state.selectedIds, {'c'}, reason: 'the last row stays');
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(state.selectedIds, {'a'});
+
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      await tester.pump();
+      expect(state.selectedIds, {'a', 'b'});
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pump();
+      expect(state.selectedIds, {'c'});
+      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.pump();
+      expect(state.selectedIds, {'b'});
+
+      // Enter still plays the selection, and nothing was played on the way.
+      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+      expect(activated, ['a', 'b']);
+    });
+
+    testWidgets('Shift click with nothing selected starts at the row '
+        'clicked last', (tester) async {
+      await tester.pumpWidget(_app(const _TableHost(rows: _rows)));
+      final state = tester.state<_TableHostState>(find.byType(_TableHost));
+
+      await _click(tester, find.text('Charlie'));
+      expect(state.selectedIds, isEmpty);
+      await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+      await _click(tester, find.text('Bravo'));
+      await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+      expect(state.selectedIds, {'b', 'a', 'c'});
+    });
+
+    testWidgets('Down and End scroll the row they reach into view', (
+      tester,
+    ) async {
+      final rows = [
+        for (var i = 0; i < 80; i++)
+          TrackTableRow(id: 'r$i', number: i + 1, title: 'Song $i'),
+      ];
+      await tester.pumpWidget(_app(_TableHost(rows: rows)));
+      final state = tester.state<_TableHostState>(find.byType(_TableHost));
+      final height = tester.getSize(find.byType(CustomScrollView)).height;
+
+      await _click(tester, find.text('Song 0'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      expect(state.selectedIds, {'r79'});
+      expect(tester.getRect(find.text('Song 79')).bottom, lessThan(height));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.pumpAndSettle();
+      expect(state.selectedIds, {'r0'});
+      expect(tester.getRect(find.text('Song 0')).top, greaterThan(0));
+
+      for (var i = 0; i < 30; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      }
+      await tester.pumpAndSettle();
+      expect(state.selectedIds, {'r30'});
+      final reached = tester.getRect(find.text('Song 30'));
+      expect(reached.top, greaterThan(0));
+      expect(reached.bottom, lessThan(height));
+
+      // Going back up stops each row below the pinned column header.
+      for (var i = 0; i < 25; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pumpAndSettle();
+        final row = tester.getRect(find.text('Song ${29 - i}'));
+        expect(row.top, greaterThan(tester.getRect(find.text('Title')).bottom));
+      }
+      expect(state.selectedIds, {'r5'});
+    });
+
+    testWidgets('going up stops a row below a pinned page bar', (tester) async {
+      final rows = [
+        for (var i = 0; i < 80; i++)
+          TrackTableRow(id: 'r$i', number: i + 1, title: 'Song $i'),
+      ];
+      await tester.pumpWidget(_app(_TableHost(rows: rows, pinnedBar: true)));
+      await _click(tester, find.text('Song 0'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      final bar = tester.getRect(find.byType(AppBar));
+      for (var i = 0; i < 20; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+        await tester.pumpAndSettle();
+        final header = tester.getRect(find.text('Title'));
+        expect(header.top, greaterThanOrEqualTo(bar.bottom));
+        final row = tester.getRect(find.text('Song ${78 - i}'));
+        expect(row.top, greaterThanOrEqualTo(header.bottom));
+      }
+    });
+
+    testWidgets('a row the keys reach stays clear of a bar over the list', (
+      tester,
+    ) async {
+      final rows = [
+        for (var i = 0; i < 80; i++)
+          TrackTableRow(id: 'r$i', number: i + 1, title: 'Song $i'),
+      ];
+      await tester.pumpWidget(
+        _app(
+          Stack(
+            children: [
+              _TableHost(rows: rows),
+              // As the floating selection bar sits over a page.
+              const Positioned(
+                left: 0,
+                right: 0,
+                bottom: 24,
+                height: 120,
+                child: Material(key: Key('bar'), child: SizedBox.expand()),
+              ),
+            ],
+          ),
+        ),
+      );
+      final bar = tester.getRect(find.byKey(const Key('bar')));
+      expect(bar.top, lessThan(500));
+      await _click(tester, find.text('Song 0'));
+      for (var i = 0; i < 12; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.pumpAndSettle();
+        final row = tester.getRect(find.text('Song ${i + 1}'));
+        expect(row.bottom, lessThanOrEqualTo(bar.top));
+      }
+    });
+
+    for (final look in ['Mornye', 'a tablet']) {
+      testWidgets('$look keeps the arrow keys and Shift click as they were', (
+        tester,
+      ) async {
+        if (look == 'a tablet') debugDesktopPlatformOverride = false;
+        await tester.pumpWidget(
+          _app(const _TableHost(rows: _rows), mornye: look == 'Mornye'),
+        );
+        final state = tester.state<_TableHostState>(find.byType(_TableHost));
+
+        await _click(tester, find.text('Alpha'));
+        await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+        await tester.sendKeyEvent(LogicalKeyboardKey.end);
+        await tester.pump();
+        expect(state.selectedIds, isEmpty);
+
+        await tester.sendKeyDownEvent(LogicalKeyboardKey.shiftLeft);
+        await _click(tester, find.text('Charlie'));
+        await tester.sendKeyUpEvent(LogicalKeyboardKey.shiftLeft);
+        expect(state.selectedIds, {'c'});
+      });
+    }
 
     testWidgets('select all and Delete act on the whole selection', (
       tester,
