@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/widgets/app_choice_chip.dart' show AppChoiceChipGroup;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/desktop/compact_menu.dart' show CompactMenuPress;
@@ -167,22 +168,25 @@ class _RadioTabPillsState extends State<RadioTabPills> {
     });
   }
 
+  // A tap's chosen fill travels to the new pill; a swipe's follows it.
   @override
-  Widget build(BuildContext context) => Row(
-    mainAxisSize: MainAxisSize.min,
-    children: [
-      for (final (index, label) in widget.labels.indexed)
-        KeyedSubtree(
-          key: _keys[index],
-          child: LibraryPill(
-            key: ValueKey('radio-page-pill-$index'),
-            label: label,
-            selection: widget.selection(index),
-            selected: widget.selected == index,
-            onTap: () => widget.onSelected(index),
+  Widget build(BuildContext context) => AppChoiceChipGroup(
+    child: Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (final (index, label) in widget.labels.indexed)
+          KeyedSubtree(
+            key: _keys[index],
+            child: LibraryPill(
+              key: ValueKey('radio-page-pill-$index'),
+              label: label,
+              selection: widget.selection(index),
+              selected: widget.selected == index,
+              onTap: () => widget.onSelected(index),
+            ),
           ),
-        ),
-    ],
+      ],
+    ),
   );
 }
 
