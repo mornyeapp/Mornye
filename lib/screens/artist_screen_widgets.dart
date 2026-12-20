@@ -587,8 +587,26 @@ extension _ArtistScreenSections on _ArtistScreenState {
       ),
       stretchModes: const [StretchMode.zoomBackground],
     );
+    var expandedHeight = hasDiscography ? 420.0 : 380.0;
+    if (materialRefreshedLayout(context)) {
+      // Rests above the floating player and bar, down to what the name and
+      // actions under the bar need.
+      final scaler = MediaQuery.textScalerOf(context);
+      double line(double size, double height) => scaler.scale(size) * height;
+      final needed =
+          kToolbarHeight +
+          (_concerts.isNotEmpty && !isSelectionMode ? 48 : 0) +
+          2 * line(32, 1.25) +
+          (listenersText == null ? 0 : 4 + line(14, 1.43)) +
+          (isSelectionMode ? 0 : 16 + context.tokens.minTouchTarget) +
+          16;
+      expandedHeight = math.min(
+        expandedHeight,
+        math.max(needed, collectionHeaderRoom(context)).ceilToDouble(),
+      );
+    }
     return SliverAppBar(
-      expandedHeight: hasDiscography ? 420 : 380,
+      expandedHeight: expandedHeight,
       pinned: true,
       stretch: true,
       backgroundColor: phone ? Colors.transparent : colorScheme.surface,
