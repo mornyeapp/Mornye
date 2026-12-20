@@ -669,37 +669,46 @@ class SettingsSearchCatalog {
                  'percent',
                ],
              ),
-           SettingsSearchEntry(
-             icon: Icons.fullscreen,
-             title: l10n.playerCoverStyle,
-             subtitle: l10n.playerCoverStyleFullScreenDescription,
-             keywords: const ['artwork', 'cover', 'full screen', 'immersive'],
-           ),
-           SettingsSearchEntry(
-             icon: Icons.blur_linear,
-             title: l10n.playerCoverFade,
-             subtitle: l10n.playerCoverFadeDescription,
-             keywords: const ['artwork', 'cover', 'blur', 'fade', 'gradient'],
-           ),
-           SettingsSearchEntry(
-             icon: Icons.photo_size_select_large_outlined,
-             title: l10n.playerCoverSize,
-             subtitle: l10n.playerCoverSizeDescription,
-             keywords: const ['artwork', 'cover', 'size', 'smaller', 'sampul'],
-           ),
-           SettingsSearchEntry(
-             icon: Icons.fit_screen_outlined,
-             title: l10n.playerCoverWhole,
-             subtitle: l10n.playerCoverWholeDescription,
-             keywords: const [
-               'artwork',
-               'cover',
-               'crop',
-               'cut',
-               'fit',
-               'square',
-             ],
-           ),
+           // A computer's Now Playing keeps one cover and lyrics layout.
+           if (!isDesktopPlatform) ...[
+             SettingsSearchEntry(
+               icon: Icons.fullscreen,
+               title: l10n.playerCoverStyle,
+               subtitle: l10n.playerCoverStyleFullScreenDescription,
+               keywords: const ['artwork', 'cover', 'full screen', 'immersive'],
+             ),
+             SettingsSearchEntry(
+               icon: Icons.blur_linear,
+               title: l10n.playerCoverFade,
+               subtitle: l10n.playerCoverFadeDescription,
+               keywords: const ['artwork', 'cover', 'blur', 'fade', 'gradient'],
+             ),
+             SettingsSearchEntry(
+               icon: Icons.photo_size_select_large_outlined,
+               title: l10n.playerCoverSize,
+               subtitle: l10n.playerCoverSizeDescription,
+               keywords: const [
+                 'artwork',
+                 'cover',
+                 'size',
+                 'smaller',
+                 'sampul',
+               ],
+             ),
+             SettingsSearchEntry(
+               icon: Icons.fit_screen_outlined,
+               title: l10n.playerCoverWhole,
+               subtitle: l10n.playerCoverWholeDescription,
+               keywords: const [
+                 'artwork',
+                 'cover',
+                 'crop',
+                 'cut',
+                 'fit',
+                 'square',
+               ],
+             ),
+           ],
            if (mornye != false)
              SettingsSearchEntry(
                icon: Icons.blur_on,
@@ -714,13 +723,13 @@ class SettingsSearchCatalog {
                  'latar',
                ],
              ),
-           SettingsSearchEntry(
-             icon: Icons.splitscreen_outlined,
-             title: l10n.landscapeLyricsArtwork,
-             subtitle: l10n.landscapeLyricsArtworkDescription,
-             keywords: const ['landscape', 'lyrics', 'album art', 'details'],
-           ),
-           if (!isDesktopPlatform)
+           if (!isDesktopPlatform) ...[
+             SettingsSearchEntry(
+               icon: Icons.splitscreen_outlined,
+               title: l10n.landscapeLyricsArtwork,
+               subtitle: l10n.landscapeLyricsArtworkDescription,
+               keywords: const ['landscape', 'lyrics', 'album art', 'details'],
+             ),
              SettingsSearchEntry(
                icon: Icons.fullscreen,
                title: l10n.autoHideLyricsControls,
@@ -733,18 +742,19 @@ class SettingsSearchCatalog {
                  'idle',
                ],
              ),
-           SettingsSearchEntry(
-             icon: Icons.short_text,
-             title: l10n.compactPlayer,
-             subtitle: l10n.compactPlayerDescription,
-             keywords: const [
-               'lyrics',
-               'compact',
-               'controls',
-               'mini',
-               'larger',
-             ],
-           ),
+             SettingsSearchEntry(
+               icon: Icons.short_text,
+               title: l10n.compactPlayer,
+               subtitle: l10n.compactPlayerDescription,
+               keywords: const [
+                 'lyrics',
+                 'compact',
+                 'controls',
+                 'mini',
+                 'larger',
+               ],
+             ),
+           ],
            SettingsSearchEntry(
              icon: Icons.vibration,
              title: l10n.musicHaptics,
@@ -1128,23 +1138,26 @@ class SettingsSearchCatalog {
                subtitle: l10n.lyricsLockScreenWidgetSubtitle,
                keywords: const ['lockscreen', 'lyrics', 'home screen'],
              ),
-           SettingsSearchEntry(
-             icon: Icons.lyrics_outlined,
-             title: l10n.lyricsPlayerPreview,
-             subtitle: l10n.lyricsPlayerPreviewSubtitle,
-             keywords: const [
-               'lyric preview',
-               'snippet',
-               'now playing',
-               'karaoke',
-             ],
-           ),
-           SettingsSearchEntry(
-             icon: Icons.translate_rounded,
-             title: l10n.lyricsPlayerPreviewTranslation,
-             subtitle: l10n.lyricsPlayerPreviewTranslationSubtitle,
-             keywords: const ['snippet', 'now playing', 'translated'],
-           ),
+           // The line sits under the phone player's cover only.
+           if (!isDesktopPlatform) ...[
+             SettingsSearchEntry(
+               icon: Icons.lyrics_outlined,
+               title: l10n.lyricsPlayerPreview,
+               subtitle: l10n.lyricsPlayerPreviewSubtitle,
+               keywords: const [
+                 'lyric preview',
+                 'snippet',
+                 'now playing',
+                 'karaoke',
+               ],
+             ),
+             SettingsSearchEntry(
+               icon: Icons.translate_rounded,
+               title: l10n.lyricsPlayerPreviewTranslation,
+               subtitle: l10n.lyricsPlayerPreviewTranslationSubtitle,
+               keywords: const ['snippet', 'now playing', 'translated'],
+             ),
+           ],
            SettingsSearchEntry(
              icon: Icons.record_voice_over_outlined,
              title: l10n.lyricsRomanize,

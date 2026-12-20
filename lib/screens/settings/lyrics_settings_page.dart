@@ -107,8 +107,8 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
   bool get android => defaultTargetPlatform == TargetPlatform.android;
   bool get ios => defaultTargetPlatform == TargetPlatform.iOS;
 
-  /// Whether the line has a lock screen to show on; without one, the
-  /// player's line joins the view's part instead of a part of its own.
+  /// Whether the line part shows. A computer has no lock screen line, and
+  /// its Now Playing draws no line under the cover.
   bool get _lockScreen => (android || ios) && !isDesktopPlatform;
 
   /// Material at every size: the list of parts and short descriptions.
@@ -175,8 +175,11 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
           // iOS shows the line wherever Mornye is in the background.
           if (android) _notificationRow(),
           if (android || ios) _widgetRow(),
-          _playerLineRow(),
-          _playerLineTranslationRow(),
+          // The line sits under the phone player's cover only.
+          if (!isDesktopPlatform) ...[
+            _playerLineRow(),
+            _playerLineTranslationRow(),
+          ],
           _romanizeRow(),
           _romanizedMainLineRow(),
         ],
@@ -343,7 +346,6 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
           ],
         ),
       ),
-      if (!_lockScreen) _playerLineSliver(),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
