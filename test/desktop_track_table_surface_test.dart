@@ -26,7 +26,11 @@ final _current = Provider<MediaPlaybackUi>(
   (ref) => (isCurrent: true, isPlaying: false, isLoading: false),
 );
 
-Future<void> _pump(WidgetTester tester, {required bool mornye}) async {
+Future<void> _pump(
+  WidgetTester tester, {
+  required bool mornye,
+  double margin = TrackTableLayout.materialMargin,
+}) async {
   tester.view.physicalSize = const Size(1000, 700);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
@@ -69,6 +73,7 @@ Future<void> _pump(WidgetTester tester, {required bool mornye}) async {
                 selectedIds: const {'c'},
                 onSelect: (_, _, _) {},
                 onActivate: (_) {},
+                materialMargin: margin,
               ),
             ],
           ),
@@ -137,6 +142,17 @@ void main() {
       ),
       findsNothing,
     );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a Material table starts its box at the page edge it is given', (
+    tester,
+  ) async {
+    await _pump(tester, mornye: false, margin: 16);
+    final tokens = tester.element(find.text('Resting')).tokens;
+    final row = tester.getRect(find.byWidget(_rowFill(tester, 'Resting')));
+    expect(row.left, 16 + tokens.gapXs);
+    expect(row.right, 1000 - 16 - tokens.gapXs);
     expect(tester.takeException(), isNull);
   });
 

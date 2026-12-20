@@ -28,6 +28,7 @@ import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/link_fakes.dart';
+import 'support/painted_rect.dart';
 import 'support/tooltip_finder.dart';
 
 class _LocalItem extends LocalMediaItemNotifier {
@@ -1092,6 +1093,32 @@ void main() {
         );
       });
 
+      testWidgets('starting it spins as a busy device row does', (
+        tester,
+      ) async {
+        await tester.pumpWidget(
+          host(
+            theme: theme,
+            client: desktop(),
+            item: phoneItem,
+            phonePlaying: true,
+            together: _Together(
+              initial: const LinkTogetherState(
+                phase: LinkTogetherPhase.starting,
+              ),
+            ),
+          ),
+        );
+        await open(tester);
+        Finder spinner(Type type) => find.descendant(
+          of: find.byKey(const ValueKey('link-play-together')),
+          matching: find.byType(type),
+        );
+        final mornye = style == 'mornye';
+        expect(spinner(AppLoadingIndicator), findsNWidgets(mornye ? 0 : 1));
+        expect(spinner(AppProgressIndicator), findsNWidgets(mornye ? 1 : 0));
+      });
+
       testWidgets('the check leaving this phone eases out in Material', (
         tester,
       ) async {
@@ -1248,6 +1275,34 @@ void main() {
         expect(row(tester, 'link-device-phone').selected, isTrue);
         expect(tester.takeException(), isNull);
       });
+
+      if (style == 'material') {
+        testWidgets('the timing fades as it closes', (tester) async {
+          final together = _Together(initial: _active);
+          await tester.pumpWidget(
+            host(
+              theme: theme,
+              client: desktop(),
+              item: phoneItem,
+              together: together,
+            ),
+          );
+          await open(tester);
+          await together.stop(onPhone: true);
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 16));
+
+          // Still painted a frame in, part faded, not cut off at once.
+          final slider = find.byType(AppSlider);
+          expect(paintedRect(tester, slider).height, greaterThan(0));
+          final fade = tester.widget<FadeTransition>(
+            find
+                .ancestor(of: slider, matching: find.byType(FadeTransition))
+                .first,
+          );
+          expect(fade.opacity.value, inExclusiveRange(0, 1));
+        });
+      }
 
       testWidgets('the player says where the music plays', (tester) async {
         await tester.pumpWidget(

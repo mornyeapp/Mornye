@@ -29,6 +29,10 @@ const double _toolbarHeight = 52;
 /// The largest Mornye header artwork, and its distance from the pane's edge,
 /// the album list's own.
 const double _mornyeArtworkMaxSize = 270;
+
+/// The details' width under which Mornye's header actions leave the column
+/// beside the artwork: the narrowest any window gives at the default size.
+const double _mornyeActionsRoom = 280;
 const double _mornyeInset = TrackTableLayout.albumListInset;
 
 /// The height of the Mornye toolbar's back button and capsule.
@@ -129,6 +133,10 @@ List<Widget> desktopDetailHeaderSlivers(
       0.0,
       double.infinity,
     );
+    // Too narrow beside the artwork, Mornye's actions go under it instead.
+    final actionsBelow =
+        mornye && actions != null && textWidth < _mornyeActionsRoom;
+    final besideActions = actionsBelow ? null : actions;
     final radius = circularArtwork
         ? side / 2
         : (compact != null ? 6.0 : (mornye ? 8.0 : 20.0));
@@ -214,80 +222,91 @@ List<Widget> desktopDetailHeaderSlivers(
             )
           : ClipRRect(borderRadius: corners, child: artwork(context, side)),
     );
+    Widget withActions(Widget header) => !actionsBelow
+        ? header
+        : Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [header, const SizedBox(height: 18), actions],
+          );
     // The notes end 22 pt over the actions, as measured; the details keep
     // at least 12 pt above them.
     if (description != null && mornye && compact == null) {
-      return Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          cover,
-          SizedBox(width: gap),
-          Expanded(
-            child: ConstrainedBox(
-              constraints: BoxConstraints(minHeight: side),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.only(top: 39.5, bottom: 12),
-                    child: text,
-                  ),
-                  Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      description,
-                      if (actions != null) ...[
-                        const SizedBox(height: 22),
-                        actions,
+      return withActions(
+        Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            cover,
+            SizedBox(width: gap),
+            Expanded(
+              child: ConstrainedBox(
+                constraints: BoxConstraints(minHeight: side),
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(top: 39.5, bottom: 12),
+                      child: text,
+                    ),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        description,
+                        if (besideActions != null) ...[
+                          const SizedBox(height: 22),
+                          besideActions,
+                        ],
                       ],
-                    ],
-                  ),
-                ],
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
-    return SizedBox(
-      height: side,
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          cover,
-          SizedBox(width: gap),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Expanded(
-                  child: Padding(
-                    padding: EdgeInsets.only(
-                      top: compact != null ? 2 : (mornye ? 39.5 : 0),
-                    ),
-                    child: Align(
-                      alignment: textAlignment,
-                      // Large text scales down instead of overflowing the
-                      // artwork's height.
-                      child: FittedBox(
-                        fit: BoxFit.scaleDown,
+    return withActions(
+      SizedBox(
+        height: side,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            cover,
+            SizedBox(width: gap),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Padding(
+                      padding: EdgeInsets.only(
+                        top: compact != null ? 2 : (mornye ? 39.5 : 0),
+                      ),
+                      child: Align(
                         alignment: textAlignment,
-                        child: SizedBox(width: textWidth, child: text),
+                        // Large text scales down instead of overflowing the
+                        // artwork's height.
+                        child: FittedBox(
+                          fit: BoxFit.scaleDown,
+                          alignment: textAlignment,
+                          child: SizedBox(width: textWidth, child: text),
+                        ),
                       ),
                     ),
                   ),
-                ),
-                if (actions != null)
-                  Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: actions,
-                  ),
-              ],
+                  if (besideActions != null)
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: besideActions,
+                    ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
