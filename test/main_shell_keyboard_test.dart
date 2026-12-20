@@ -169,8 +169,10 @@ void main() {
       // Only the selected destination shows its label; each keeps a tooltip.
       Finder destination(String label) =>
           find.descendant(of: bar, matching: findByTooltip(label));
-      expect(find.text('Continue listening'), findsOneWidget);
-      expect(find.text('Shortcuts'), findsOneWidget);
+      // A loaded song folds Continue listening away (the player has it); the
+      // shortcut pills stay.
+      expect(find.text('Continue listening'), findsNothing);
+      expect(find.text('Equalizer'), findsOneWidget);
       expect(find.byType(TextField), findsNothing);
       expect(tester.getRect(scroll).bottom, 932);
       // The field lives on Search.
@@ -196,10 +198,10 @@ void main() {
       expect(tester.getRect(searchScroll).bottom, 932);
       await tester.tap(destination('Home'));
       await settleFrames();
-      expect(find.text('Shortcuts'), findsOneWidget);
+      expect(find.text('Equalizer'), findsOneWidget);
       expect(tester.getRect(scroll).bottom, 932);
       // Home fits this screen; a shorter one gives the drag room to scroll.
-      tester.view.physicalSize = const Size(430, 560);
+      tester.view.physicalSize = const Size(430, 300);
       await tester.pump();
       final player = tester.getRect(find.byType(MiniPlayer));
       final viewport = tester.state<ScrollableState>(

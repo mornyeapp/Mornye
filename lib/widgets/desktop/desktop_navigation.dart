@@ -23,6 +23,8 @@ import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_row_ink.dart';
 import 'package:mornye/widgets/desktop/desktop_sidebar_playlist_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
+import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/nav_destination_icons.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/no_scrollbars.dart';
@@ -374,10 +376,72 @@ class DesktopShellLayout extends ConsumerWidget {
             ],
           ),
         ),
-        if (showPlayer) playerBar,
+        _DockedPlayerBar(shown: showPlayer, child: playerBar),
       ],
     );
   }
+}
+
+/// The Material bar under the rail and the content. It rises into place on
+/// the surface spring and drops away on M3's standard accelerate curve.
+class _DockedPlayerBar extends StatefulWidget {
+  const _DockedPlayerBar({required this.shown, required this.child});
+
+  final bool shown;
+  final Widget child;
+
+  @override
+  State<_DockedPlayerBar> createState() => _DockedPlayerBarState();
+}
+
+class _DockedPlayerBarState extends State<_DockedPlayerBar>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    value: widget.shown ? 1 : 0,
+  );
+
+  @override
+  void didUpdateWidget(_DockedPlayerBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.shown == oldWidget.shown) return;
+    if (widget.shown) {
+      final motion = AppMotion.surface(context);
+      _controller.animateTo(1, duration: motion.duration, curve: motion.curve);
+    } else if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 0;
+    } else {
+      _controller.animateBack(
+        0,
+        duration: MotionPace.duration(const Duration(milliseconds: 200)),
+        curve: Easing.standardAccelerate,
+      );
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _controller,
+    child: widget.child,
+    builder: (context, bar) {
+      final value = _controller.value;
+      if (value == 0) return const SizedBox.shrink();
+      // The bar keeps its height and slides out past the window's edge.
+      return ClipRect(
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: value,
+          child: bar,
+        ),
+      );
+    },
+  );
 }
 
 /// How far the computer's Now Playing has opened, from 0 (closed) to 1
@@ -707,8 +771,9 @@ class _DesktopContentArea extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final player = floatingPlayer;
-    final playerInset = player == null ? 0.0 : DesktopPlayerBar.floatingInset;
+    final playerInset = floatingPlayer == null
+        ? 0.0
+        : DesktopPlayerBar.floatingInset;
     final mornye = context.isMornye;
     final pages = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -728,103 +793,170 @@ class _DesktopContentArea extends StatelessWidget {
       listenable: _chromeListenable,
       builder: (context, _) {
         final panel = showPlayer ? desktopInspectorPanel.value : null;
-        final overlayInspector = !inspectorFitsBeside;
-        Widget buildContent(bool beside) {
-          final motion = desktopInspectorMotion(context);
-          final stack = Stack(
-            fit: StackFit.expand,
-            children: [
-              pages,
-              if (player != null)
-                Positioned(
-                  left: 0,
-                  right: 0,
-                  bottom: DesktopPlayerBar.floatingMargin,
-                  child: AnimatedPadding(
-                    duration: MediaQuery.disableAnimationsOf(context)
-                        ? Duration.zero
-                        : motion.duration,
-                    curve: motion.curve,
-                    padding: EdgeInsetsDirectional.only(
-                      end: beside && panel != null
-                          ? mornyeGlassInspectorWidth
-                          : 0,
-                    ),
-                    child: LayoutBuilder(
-                      builder: (context, constraints) => Center(
-                        child: SizedBox(
-                          width: DesktopPlayerBar.floatingWidth(
-                            constraints.maxWidth,
-                          ),
-                          child: player,
-                        ),
+        // Material keeps the inspector beside a page with room left for it,
+        // and floats it over the page as a side sheet otherwise.
+        if (!mornye) {
+          final panes = <bool, Widget>{};
+          return LayoutBuilder(
+            builder: (context, area) {
+              final floats = materialInspectorFloats(area.maxWidth);
+              reportDesktopInspectorFloats(floats);
+              return panes[floats] ??= _pane(context, panel, pages, floats);
+            },
+          );
+        }
+        reportDesktopInspectorFloats(!inspectorFitsBeside);
+        return _pane(context, panel, pages, !inspectorFitsBeside);
+      },
+    );
+  }
+
+  /// The pane with the inspector beside it or, when [overlayInspector],
+  /// over it.
+  Widget _pane(
+    BuildContext context,
+    DesktopInspectorPanel? panel,
+    Widget pages,
+    bool overlayInspector,
+  ) {
+    final player = floatingPlayer;
+    final playerInset = player == null ? 0.0 : DesktopPlayerBar.floatingInset;
+    final mornye = context.isMornye;
+    Widget buildContent(bool beside) {
+      final motion = desktopInspectorMotion(context);
+      final stack = Stack(
+        fit: StackFit.expand,
+        children: [
+          pages,
+          if (player != null)
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: DesktopPlayerBar.floatingMargin,
+              child: AnimatedPadding(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : motion.duration,
+                curve: motion.curve,
+                padding: EdgeInsetsDirectional.only(
+                  end: beside && panel != null ? mornyeGlassInspectorWidth : 0,
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) => Center(
+                    child: SizedBox(
+                      width: DesktopPlayerBar.floatingWidth(
+                        constraints.maxWidth,
                       ),
+                      child: player,
                     ),
                   ),
                 ),
-              // A narrow window's inspector floats above the player.
-              PositionedDirectional(
-                top: 0,
-                bottom: beside ? 0 : playerInset,
-                end: 0,
-                width: mornye
-                    ? mornyeGlassInspectorWidth
-                    : desktopInspectorWidth,
-                child: DesktopInspectorTransition(
-                  key: const ValueKey('desktop-inspector-overlay'),
-                  panel: overlayInspector ? panel : null,
-                  overlay: true,
-                  builder: (context, panel) =>
-                      DesktopInspector(panel: panel, overlay: true),
-                ),
               ),
-            ],
-          );
-          return stack;
-        }
+            ),
+          if (!mornye)
+            Positioned.fill(
+              child: _InspectorScrim(open: overlayInspector && panel != null),
+            ),
+          // A narrow window's inspector floats above the player.
+          PositionedDirectional(
+            top: 0,
+            bottom: beside ? 0 : playerInset,
+            end: 0,
+            width: mornye ? mornyeGlassInspectorWidth : desktopInspectorWidth,
+            child: DesktopInspectorTransition(
+              key: const ValueKey('desktop-inspector-overlay'),
+              panel: overlayInspector ? panel : null,
+              overlay: true,
+              builder: (context, panel) =>
+                  DesktopInspector(panel: panel, overlay: true),
+            ),
+          ),
+        ],
+      );
+      return stack;
+    }
 
-        // Mornye's glass runs the window's height and the capsule moves
-        // beside it, while the pane has room for the two.
-        Widget? besideContent;
-        Widget? stackedContent;
-        final content = LayoutBuilder(
-          builder: (context, pane) =>
-              mornye &&
-                  overlayInspector &&
-                  pane.maxWidth >= _capsuleBesideInspectorWidth
-              ? (besideContent ??= buildContent(true))
-              : (stackedContent ??= buildContent(false)),
-        );
-        // One structure for every state, so opening the inspector never
-        // remounts the destinations.
-        final pane = Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Expanded(child: content),
-            DesktopInspectorTransition(
-              key: const ValueKey('desktop-inspector-beside'),
-              panel: overlayInspector ? null : panel,
-              builder: (context, panel) => DesktopInspector(panel: panel),
+    // Mornye's glass runs the window's height and the capsule moves
+    // beside it, while the pane has room for the two.
+    Widget? besideContent;
+    Widget? stackedContent;
+    final content = LayoutBuilder(
+      builder: (context, pane) =>
+          mornye &&
+              overlayInspector &&
+              pane.maxWidth >= _capsuleBesideInspectorWidth
+          ? (besideContent ??= buildContent(true))
+          : (stackedContent ??= buildContent(false)),
+    );
+    // One structure for every state, so opening the inspector never
+    // remounts the destinations.
+    final pane = Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(child: content),
+        DesktopInspectorTransition(
+          key: const ValueKey('desktop-inspector-beside'),
+          panel: overlayInspector ? null : panel,
+          builder: (context, panel) => DesktopInspector(panel: panel),
+        ),
+      ],
+    );
+    if (!titleBarDrag || !desktopTitleBarInContentFor(context)) return pane;
+    // Pages keep their clicks in the title bar row; a drag that starts on
+    // it moves the window.
+    return Stack(
+      fit: StackFit.expand,
+      children: [
+        pane,
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          height: desktopTitleBarHeightFor(context),
+          child: const DesktopWindowDragArea(),
+        ),
+      ],
+    );
+  }
+}
+
+/// Material's scrim while the inspector floats over the page as a side
+/// sheet: a click on the page closes the sheet rather than reaching it.
+class _InspectorScrim extends StatelessWidget {
+  const _InspectorScrim({required this.open});
+
+  final bool open;
+
+  static void _close() => desktopInspectorPanel.value = null;
+
+  @override
+  Widget build(BuildContext context) {
+    final motion = desktopInspectorMotion(context);
+    return IgnorePointer(
+      ignoring: !open,
+      child: Semantics(
+        label: open
+            ? MaterialLocalizations.of(context).modalBarrierDismissLabel
+            : null,
+        onTap: open ? _close : null,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          excludeFromSemantics: true,
+          onTap: _close,
+          child: AnimatedOpacity(
+            opacity: open ? 1 : 0,
+            duration: MediaQuery.disableAnimationsOf(context)
+                ? Duration.zero
+                : motion.duration,
+            curve: motion.curve,
+            child: ColoredBox(
+              color: Theme.of(
+                context,
+              ).colorScheme.scrim.withValues(alpha: 0.12),
             ),
-          ],
-        );
-        if (!titleBarDrag || !desktopTitleBarInContentFor(context)) return pane;
-        // Pages keep their clicks in the title bar row; a drag that
-        // starts on it moves the window.
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            pane,
-            Positioned(
-              top: 0,
-              left: 0,
-              right: 0,
-              height: desktopTitleBarHeightFor(context),
-              child: const DesktopWindowDragArea(),
-            ),
-          ],
-        );
-      },
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1153,8 +1285,9 @@ typedef _RailFills =
       Widget Function(double opacity) fill,
     );
 
-/// The Material rail's selection fill, a `secondaryContainer` stadium behind
-/// one group of evenly spaced rows in [child].
+/// The Material rail's selection fill, a stadium in the
+/// [navigationPillColors] fill behind one group of evenly spaced rows in
+/// [child].
 ///
 /// Within the group it travels as the phone bar's pill does: the edge in
 /// front leads on the surface spring and the one behind trails on the
@@ -1298,7 +1431,7 @@ class _RailSelectionState extends State<_RailSelection>
 
   @override
   Widget build(BuildContext context) {
-    final color = Theme.of(context).colorScheme.secondaryContainer;
+    final color = navigationPillColors(Theme.of(context).colorScheme).fill;
     final growCurve = _growSpec.curve;
     final fadeCurve = _fadeSpec.curve;
     return AnimatedBuilder(
@@ -1365,7 +1498,7 @@ class _RailLinkRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final foreground = selected
-        ? colorScheme.onSecondaryContainer
+        ? navigationPillColors(colorScheme).content
         : colorScheme.onSurfaceVariant;
     final press = desktopRowInk(context, content: foreground);
     return Padding(
@@ -1380,37 +1513,41 @@ class _RailLinkRow extends StatelessWidget {
           selected: selected,
           label: label,
           excludeSemantics: true,
-          child: Material(
-            type: MaterialType.transparency,
-            shape: const StadiumBorder(),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              onTap: onTap,
-              hoverColor: foreground.withValues(alpha: 0.08),
-              splashFactory: press.splashFactory,
-              highlightColor: press.highlightColor,
-              child: SizedBox(
-                height: _RailLinkRow.height,
-                child: Row(
-                  children: [
-                    const SizedBox(width: 16),
-                    AppIcon(icon, size: 24, color: foreground),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        label,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: foreground,
-                          fontWeight: selected
-                              ? FontWeight.w700
-                              : FontWeight.w500,
+          child: PhonePressable(
+            pressedGive: ExpressivePressable.defaultPressedGive,
+            builder: (context, onPress) => Material(
+              type: MaterialType.transparency,
+              shape: const StadiumBorder(),
+              clipBehavior: Clip.antiAlias,
+              child: InkWell(
+                onTap: onTap,
+                onHighlightChanged: onPress,
+                hoverColor: foreground.withValues(alpha: 0.08),
+                splashFactory: press.splashFactory,
+                highlightColor: press.highlightColor,
+                child: SizedBox(
+                  height: _RailLinkRow.height,
+                  child: Row(
+                    children: [
+                      const SizedBox(width: 16),
+                      AppIcon(icon, size: 24, color: foreground),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          label,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: foreground,
+                            fontWeight: selected
+                                ? FontWeight.w700
+                                : FontWeight.w500,
+                          ),
                         ),
                       ),
-                    ),
-                    const SizedBox(width: 16),
-                  ],
+                      const SizedBox(width: 16),
+                    ],
+                  ),
                 ),
               ),
             ),
@@ -1507,7 +1644,13 @@ class _RailDestinationState extends State<_RailDestination> {
   final _collapsedLayers = <bool, Widget>{};
   final _expandedLayers = <bool, Widget>{};
 
+  /// The press of the destination around the cached layers, which reach it
+  /// through [_onHighlight].
+  ValueChanged<bool>? _onPress;
+
   void _onTap() => widget.onTap();
+
+  void _onHighlight(bool pressed) => _onPress?.call(pressed);
 
   void _forgetLayers() {
     _icon = null;
@@ -1538,7 +1681,7 @@ class _RailDestinationState extends State<_RailDestination> {
   }
 
   Color _foreground(ColorScheme colorScheme) => widget.selected
-      ? colorScheme.onSecondaryContainer
+      ? navigationPillColors(colorScheme).content
       : colorScheme.onSurfaceVariant;
 
   // A stadium with the hover and press layers of the Playlists rows; the
@@ -1552,6 +1695,7 @@ class _RailDestinationState extends State<_RailDestination> {
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: active ? _onTap : null,
+        onHighlightChanged: _onHighlight,
         canRequestFocus: active,
         hoverColor: foreground.withValues(alpha: 0.08),
         splashFactory: press.splashFactory,
@@ -1635,48 +1779,55 @@ class _RailDestinationState extends State<_RailDestination> {
       selected: widget.selected,
       label: widget.destination.label,
       onTap: widget.onTap,
-      child: SizedBox(
-        height: _height,
-        child: Stack(
-          clipBehavior: Clip.none,
-          children: [
-            if (collapsed > 0)
-              PositionedDirectional(
-                start: inset,
-                top: 0,
-                width: 56,
-                height: _height,
-                child: IgnorePointer(
-                  ignoring: !collapsedActive,
-                  child: ExcludeSemantics(
-                    child: Opacity(
-                      opacity: collapsed,
-                      child: _collapsedLayers[collapsedActive] ??=
-                          _collapsedLayer(collapsedActive),
+      // The icon gives with the row; the group's fill stays in place.
+      child: PhonePressable(
+        pressedGive: ExpressivePressable.defaultPressedGive,
+        builder: (context, onPress) {
+          _onPress = onPress;
+          return SizedBox(
+            height: _height,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                if (collapsed > 0)
+                  PositionedDirectional(
+                    start: inset,
+                    top: 0,
+                    width: 56,
+                    height: _height,
+                    child: IgnorePointer(
+                      ignoring: !collapsedActive,
+                      child: ExcludeSemantics(
+                        child: Opacity(
+                          opacity: collapsed,
+                          child: _collapsedLayers[collapsedActive] ??=
+                              _collapsedLayer(collapsedActive),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            if (expanded > 0)
-              PositionedDirectional(
-                start: inset,
-                top: 0,
-                width: rowWidth,
-                height: _height,
-                child: IgnorePointer(
-                  ignoring: collapsedActive,
-                  child: ExcludeSemantics(
-                    child: Opacity(
-                      opacity: expanded,
-                      child: _expandedLayers[!collapsedActive] ??=
-                          _expandedLayer(!collapsedActive),
+                if (expanded > 0)
+                  PositionedDirectional(
+                    start: inset,
+                    top: 0,
+                    width: rowWidth,
+                    height: _height,
+                    child: IgnorePointer(
+                      ignoring: collapsedActive,
+                      child: ExcludeSemantics(
+                        child: Opacity(
+                          opacity: expanded,
+                          child: _expandedLayers[!collapsedActive] ??=
+                              _expandedLayer(!collapsedActive),
+                        ),
+                      ),
                     ),
                   ),
-                ),
-              ),
-            _icon ??= _iconLayer(),
-          ],
-        ),
+                _icon ??= _iconLayer(),
+              ],
+            ),
+          );
+        },
       ),
     );
   }

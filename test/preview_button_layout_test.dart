@@ -136,6 +136,42 @@ void main() {
     expectCenteredHitbox(tester, Icons.play_circle_fill_rounded);
   });
 
+  testWidgets('a preview that starts trades its glyph on a spring', (
+    tester,
+  ) async {
+    final player = _TestPreviewPlayer();
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          currentMediaItemProvider.overrideWithBuild(
+            (ref, notifier) => Stream.value(null),
+          ),
+          previewPlayerProvider.overrideWith(() => player),
+        ],
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const Scaffold(body: PreviewButton(track: track)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    player.emit(
+      PreviewPlayerState(
+        activeUrl: track.previewUrl,
+        status: PreviewStatus.playing,
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    // Play leaves while pause grows in, so the tap reads as taken.
+    expect(findAppIcon(Icons.play_circle_outline_rounded), findsOneWidget);
+    expect(findAppIcon(Icons.pause_circle_filled_rounded), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(findAppIcon(Icons.play_circle_outline_rounded), findsNothing);
+    expect(findAppIcon(Icons.pause_circle_filled_rounded), findsOneWidget);
+  });
+
   testWidgets('preview progress does not rebuild track buttons', (
     tester,
   ) async {

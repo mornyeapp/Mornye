@@ -8,11 +8,14 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -55,6 +58,11 @@ double _drawnScale(WidgetTester tester, Finder finder) {
   final box = tester.renderObject<RenderBox>(finder);
   return tester.getRect(finder).width / box.size.width;
 }
+
+/// How many dp the drawn width of [finder] gives.
+double _give(WidgetTester tester, Finder finder) =>
+    tester.renderObject<RenderBox>(finder).size.width -
+    tester.getRect(finder).width;
 
 Future<TestGesture> _hold(WidgetTester tester, Finder finder) async {
   final gesture = await tester.startGesture(tester.getCenter(finder));
@@ -165,24 +173,265 @@ void main() {
       }
     });
 
-    testWidgets('a tablet and Mornye chip keep their old tree', (tester) async {
-      for (final (name, size, theme) in [
-        ('tablet', _tablet, AppTheme.dark()),
-        ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
+    testWidgets('a tablet and a computer chip take the phone pill and give; '
+        'Mornye and TV keep their old tree', (tester) async {
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        debugAndroidTvOverride = null;
+      });
+      for (final (name, size, theme, desktop, tv) in [
+        ('tablet', _tablet, AppTheme.dark(), false, false),
+        ('computer', const Size(1280, 800), AppTheme.dark(), true, false),
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark), false, false),
+        ('TV', const Size(1280, 720), AppTheme.dark(), false, true),
       ]) {
+        debugDesktopPlatformOverride = desktop;
+        debugAndroidTvOverride = tv;
         _view(tester, size);
         await tester.pumpWidget(_host(chip(), theme: theme));
-        expect(find.byType(ExpressivePressable), findsNothing, reason: name);
-        expect(find.byType(PressTracker), findsNothing, reason: name);
+        final refreshed = name == 'tablet' || name == 'computer';
         expect(
-          find.byType(TweenAnimationBuilder<double>),
-          findsNothing,
+          find.byType(ExpressivePressable),
+          refreshed ? findsOneWidget : findsNothing,
           reason: name,
         );
+        expect(
+          find.byType(PressTracker),
+          refreshed ? findsWidgets : findsNothing,
+          reason: name,
+        );
+        if (refreshed) {
+          final scheme = Theme.of(
+            tester.element(find.byType(Scaffold)),
+          ).colorScheme;
+          expect(fill(tester), scheme.surfaceContainerLow, reason: name);
+          final gesture = await _hold(tester, find.byType(M3EChip));
+          expect(
+            _give(tester, find.byType(M3EChip)),
+            closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+            reason: name,
+          );
+          await gesture.up();
+          await tester.pumpAndSettle();
+        }
         await tester.pumpWidget(_host(chip(selected: true), theme: theme));
-        expect(find.byType(PressTracker), findsNothing, reason: name);
+        if (!refreshed) {
+          expect(find.byType(PressTracker), findsNothing, reason: name);
+        }
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('a held press tints the fill toward chosen and a pick eases '
+        'on from the tint, never back toward the rest fill', (tester) async {
+      _view(tester, _phone);
+      var selected = false;
+      late StateSetter setState;
+      await tester.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (context, set) {
+              setState = set;
+              return chip(
+                selected: selected,
+                onSelected: (value) => set(() => selected = value),
+              );
+            },
+          ),
+        ),
+      );
+      final scheme = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme;
+      final quiet = scheme.surfaceContainerLow;
+      final chosen = scheme.secondaryContainer;
+      // How far the fill is toward chosen, by its largest channel change.
+      double toward(Color color) {
+        double part(double a, double b, double m) =>
+            (a - b).abs() < 1e-6 ? 0 : (m - a) / (b - a);
+        return [
+          part(quiet.r, chosen.r, color.r),
+          part(quiet.g, chosen.g, color.g),
+          part(quiet.b, chosen.b, color.b),
+        ].reduce(math.max);
+      }
+
+      final face = find.byType(M3EChip);
+      // A short touch, such as the start of a scroll, changes no fill.
+      var gesture = await tester.startGesture(tester.getCenter(face));
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(fill(tester), quiet);
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      // A held finger tints it.
+      gesture = await tester.startGesture(tester.getCenter(face));
+      await tester.pump(const Duration(milliseconds: 120));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final held = toward(fill(tester)!);
+      expect(held, closeTo(0.4, 0.05));
+      // Released, the selection rises from the tint on every frame.
+      await gesture.up();
+      var last = held;
+      for (final ms in [16, 34, 50, 50, 50, 100, 150]) {
+        await tester.pump(Duration(milliseconds: ms));
+        final now = toward(fill(tester)!);
+        expect(now, greaterThanOrEqualTo(last - 1e-6), reason: '$ms ms');
+        last = now;
+      }
+      await tester.pumpAndSettle();
+      expect(selected, isTrue);
+      expect(fill(tester), chosen);
+      // A chosen chip held is not tinted further, and a press that slides
+      // off leaves an unchosen one at rest.
+      setState(() => selected = false);
+      await tester.pumpAndSettle();
+      expect(fill(tester), quiet);
+      gesture = await tester.startGesture(tester.getCenter(face));
+      await tester.pump(const Duration(milliseconds: 300));
+      await gesture.moveBy(const Offset(0, 200));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(selected, isFalse);
+      expect(fill(tester), quiet);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    group('in a group', () {
+      Widget group(int chosen, ValueChanged<int> pick, {double? width}) =>
+          Center(
+            child: SizedBox(
+              width: width ?? 360,
+              child: AppChoiceChipGroup(
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (var i = 0; i < 3; i++)
+                      AppChoiceChip(
+                        key: ValueKey('chip $i'),
+                        label: Text(['First', 'Second', 'Third'][i]),
+                        selected: chosen == i,
+                        onSelected: (_) => pick(i),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+          );
+
+      Future<void Function(int)> pumpGroup(
+        WidgetTester tester, {
+        double? width,
+        ThemeData? theme,
+      }) async {
+        var chosen = 0;
+        late StateSetter setState;
+        await tester.pumpWidget(
+          _host(
+            StatefulBuilder(
+              builder: (context, set) {
+                setState = set;
+                return group(
+                  chosen,
+                  (i) => set(() => chosen = i),
+                  width: width,
+                );
+              },
+            ),
+            theme: theme,
+          ),
+        );
+        return (int i) => setState(() => chosen = i);
+      }
+
+      /// The colours of the opaque rounded fills chip [i] paints.
+      List<int> fillsOf(WidgetTester tester, int i) {
+        final colors = <int>[];
+        expect(
+          tester.renderObject(find.byKey(ValueKey('chip $i'))),
+          paints..everything((method, arguments) {
+            final color = method == #drawRRect
+                ? (arguments[1] as Paint).color
+                : null;
+            if (color != null && color.a > 0) colors.add(color.toARGB32());
+            return true;
+          }),
+        );
+        return colors;
+      }
+
+      Rect rectOf(WidgetTester tester, int i) =>
+          tester.getRect(find.byKey(ValueKey('chip $i')));
+
+      testWidgets('the chosen fill travels from the old chip to the new one '
+          'on one line, over the chip between, and rests on it', (
+        tester,
+      ) async {
+        _view(tester, _phone);
+        final pick = await pumpGroup(tester);
+        final scheme = Theme.of(
+          tester.element(find.byType(Scaffold)),
+        ).colorScheme;
+        final chosen = scheme.secondaryContainer.toARGB32();
+        final quiet = scheme.surfaceContainerLow.toARGB32();
+        // At rest each chip draws its own fill and nothing ticks.
+        expect(tester.binding.transientCallbackCount, 0);
+        expect(rectOf(tester, 0).top, rectOf(tester, 2).top);
+        expect(fillsOf(tester, 0), contains(chosen));
+        expect(fillsOf(tester, 1), isNot(contains(chosen)));
+        expect(fillsOf(tester, 2), [quiet]);
+        final laid = [for (var i = 0; i < 3; i++) rectOf(tester, i)];
+        pick(2);
+        await tester.pump();
+        var crossed = false;
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          // The middle chip is passed over, never chosen.
+          if (fillsOf(tester, 1).contains(chosen)) crossed = true;
+        }
+        expect(crossed, isTrue);
+        await tester.pumpAndSettle();
+        expect(tester.binding.transientCallbackCount, 0);
+        expect(fillsOf(tester, 0), [quiet]);
+        expect(fillsOf(tester, 1), isNot(contains(chosen)));
+        expect(fillsOf(tester, 2), contains(chosen));
+        // The group moves nothing.
+        expect([for (var i = 0; i < 3; i++) rectOf(tester, i)], laid);
+      });
+
+      testWidgets('between lines of a wrap, and in Mornye, the chips '
+          'cross-fade in place', (tester) async {
+        _view(tester, _phone);
+        // Narrow enough that each chip takes a line of its own.
+        var pick = await pumpGroup(tester, width: 120);
+        final scheme = Theme.of(
+          tester.element(find.byType(Scaffold)),
+        ).colorScheme;
+        final chosen = scheme.secondaryContainer.toARGB32();
+        expect(rectOf(tester, 1).top, greaterThan(rectOf(tester, 0).bottom));
+        pick(2);
+        await tester.pump();
+        for (var i = 0; i < 20; i++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expect(fillsOf(tester, 1), isNot(contains(chosen)));
+        }
+        await tester.pumpAndSettle();
+        expect(fillsOf(tester, 2), contains(chosen));
+        expect(fillsOf(tester, 0), isNot(contains(chosen)));
+        await tester.pumpWidget(const SizedBox());
+        // Mornye keeps its own chips; the group stays out of them.
+        pick = await pumpGroup(
+          tester,
+          theme: MornyeTheme.build(Brightness.dark),
+        );
+        expect(find.byType(M3EChip), findsNothing);
+        expect(find.byType(ExpressivePressable), findsNothing);
+        pick(1);
+        await tester.pumpAndSettle();
+        expect(tester.binding.transientCallbackCount, 0);
+      });
     });
 
     testWidgets('a leading picture or dot and a recommended mark show and '
@@ -314,6 +563,38 @@ void main() {
       await tester.pumpAndSettle();
       expect(_drawnScale(tester, box('row 1')), 1);
       expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('in a scroll view a row box gives at once, and a scroll that '
+        'takes the finger leaves it unpressed', (tester) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(
+        _host(
+          Column(children: [rows(), const SizedBox(height: 2000)]),
+          scroll: true,
+        ),
+      );
+      final gesture = await tester.startGesture(
+        tester.getCenter(find.text('Row 1')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      // Well inside the tap delay the box already gives, gently, as a
+      // scroll may still take the finger: under a third of the full give.
+      expect(_give(tester, box('row 1')), inInclusiveRange(0.5, 2));
+      for (var i = 0; i < 15; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(
+        _give(tester, box('row 1')),
+        closeTo(ExpressivePressable.defaultPressedGive, 0.3),
+      );
+      await gesture.moveBy(const Offset(0, -60));
+      await tester.pumpAndSettle();
+      expect(_drawnScale(tester, box('row 1')), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(_drawnScale(tester, box('row 1')), 1);
     });
 
     testWidgets('a press repaints the row only: no row or page rebuilds', (
@@ -540,6 +821,136 @@ void main() {
     });
   });
 
+  group('LibraryPill in a group', () {
+    /// The opaque fills [finder] paints: its own (a path) and its share of
+    /// the travelling one (a rounded rect).
+    ({List<int> own, List<int> travelling}) fillsOf(
+      WidgetTester tester,
+      Finder finder,
+    ) {
+      final own = <int>[];
+      final travelling = <int>[];
+      expect(
+        tester.renderObject(finder),
+        paints..everything((method, arguments) {
+          if (method == #drawPath || method == #drawRRect) {
+            final color = (arguments[1] as Paint).color;
+            if (color.a > 0) {
+              (method == #drawPath ? own : travelling).add(color.toARGB32());
+            }
+          }
+          return true;
+        }),
+      );
+      return (own: own, travelling: travelling);
+    }
+
+    Finder pill(String label) => find.byWidgetPredicate(
+      (widget) => widget is LibraryPill && widget.label == label,
+    );
+
+    testWidgets('the Albums | Singles pills pass the chosen fill along, and '
+        'the new pill takes it over unseen', (tester) async {
+      _view(tester, _phone);
+      var selected = 0;
+      await tester.pumpWidget(
+        _host(
+          StatefulBuilder(
+            builder: (context, setState) => Center(
+              child: LibraryViewToggle(
+                labels: const ['Albums', 'Singles'],
+                selected: selected,
+                onChanged: (index) => setState(() => selected = index),
+              ),
+            ),
+          ),
+        ),
+      );
+      final scheme = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme;
+      final chosen = scheme.secondaryContainer.toARGB32();
+      final quiet = scheme.surfaceContainerLow.toARGB32();
+      expect(fillsOf(tester, pill('Albums')).own, [chosen]);
+      expect(fillsOf(tester, pill('Singles')).own, [quiet]);
+      await tester.tap(find.text('Singles'));
+      await tester.pump();
+      var passed = false;
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final albums = fillsOf(tester, pill('Albums'));
+        final singles = fillsOf(tester, pill('Singles'));
+        // Neither pill crossfades: the old one rests, the new one waits.
+        expect(albums.own, [quiet]);
+        expect(singles.own, [quiet]);
+        if (singles.travelling.contains(chosen)) passed = true;
+      }
+      expect(passed, isTrue);
+      await tester.pumpAndSettle();
+      expect(selected, 1);
+      final albums = fillsOf(tester, pill('Albums'));
+      final singles = fillsOf(tester, pill('Singles'));
+      expect(albums.own, [quiet]);
+      expect(singles.own, [chosen]);
+      expect([...albums.travelling, ...singles.travelling], isEmpty);
+      expect(tester.binding.transientCallbackCount, 0);
+    });
+
+    testWidgets('pills that follow a swipe keep following it, and a count '
+        'keeps its lighter weight', (tester) async {
+      _view(tester, _phone);
+      Future<void> pumpAt(double page) => tester.pumpWidget(
+        _host(
+          Center(
+            child: AppChoiceChipGroup(
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (index, label) in ['One', 'Two'].indexed)
+                    LibraryPill(
+                      label: label,
+                      count: 12,
+                      selection: (1 - (page - index).abs()).clamp(0.0, 1.0),
+                      selected: page.round() == index,
+                      onTap: () {},
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+      await pumpAt(0);
+      final chosen = Theme.of(
+        tester.element(find.byType(Scaffold)),
+      ).colorScheme.secondaryContainer.toARGB32();
+      // The swipe passes the middle and settles; nothing travels.
+      for (var step = 1; step <= 10; step++) {
+        await pumpAt(step / 10);
+        await tester.pump();
+        expect(fillsOf(tester, pill('One')).travelling, isEmpty);
+        expect(fillsOf(tester, pill('Two')).travelling, isEmpty);
+      }
+      expect(fillsOf(tester, pill('Two')).own, [chosen]);
+      final count =
+          tester
+                  .widget<RichText>(
+                    find.descendant(
+                      of: pill('Two'),
+                      matching: find.byType(RichText),
+                    ),
+                  )
+                  .text
+              as TextSpan;
+      final label = count.children!.single as TextSpan;
+      expect(label.text, 'Two');
+      final countSpan = label.children!.single as TextSpan;
+      expect(countSpan.text, '  12');
+      expect(countSpan.style!.fontWeight, FontWeight.w400);
+      expect(countSpan.style!.color!.a, closeTo(0.86, 0.01));
+    });
+  });
+
   group('SettingsChoiceChip', () {
     Widget grid(int chosen) => SettingsChoiceGrid(
       children: [
@@ -651,6 +1062,15 @@ void main() {
       expect(tester.binding.transientCallbackCount, 0);
       gesture = await _hold(tester, find.byKey(const ValueKey('more')));
       expect(_drawnScale(tester, face()), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      // In its scroll view the row gives at once, inside the tap delay.
+      gesture = await tester.startGesture(
+        tester.getCenter(find.text('A song')),
+      );
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 40));
+      expect(_give(tester, face()), inInclusiveRange(0.5, 2));
       await gesture.up();
       await tester.pumpAndSettle();
     });

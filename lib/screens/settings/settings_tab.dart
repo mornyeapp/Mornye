@@ -218,9 +218,19 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
     if (_supportsListDetail(context)) {
       ShellNavigationService.registerSettingsDetailNavigator(
         owner: this,
-        navigator: () => _detailNavigatorKey.currentState,
+        navigator: _backNavigator,
       );
     }
+  }
+
+  /// The pages Back closes: the detail pane's, or with one pane the
+  /// shell's Settings navigator, which also covers a pane opened before.
+  NavigatorState? _backNavigator() {
+    if (!mounted) return null;
+    final tab = Navigator.maybeOf(context);
+    final detail = _detailNavigatorKey.currentState;
+    if (detail == null || (tab?.canPop() ?? false)) return tab;
+    return detail;
   }
 
   @override
@@ -882,7 +892,7 @@ class _SettingsTabState extends ConsumerState<SettingsTab> {
                         final pane = detailChild;
                         detailChild = Builder(
                           builder: (context) => NavigatorPopHandler<Object?>(
-                            enabled: TickerMode.of(context),
+                            enabled: TickerMode.valuesOf(context).enabled,
                             onPopWithResult: (_) =>
                                 _detailNavigatorKey.currentState?.maybePop(),
                             child: pane,

@@ -31,6 +31,16 @@ import 'package:mornye/widgets/player_volume_control.dart';
 /// Shortest side of a window that is a phone, held either way.
 const double _phoneShortestSide = 600;
 
+/// Height of the upright player column below which the volume row drops:
+/// the controls with it take about 370 at the default text size, and the
+/// cover or lyrics keep a strip. Larger text needs a taller column.
+const double _volumeMinColumnHeight = 420;
+
+/// Height of the upright column below which the compact player takes it:
+/// the controls without the volume row take about 306 and keep a strip.
+/// It is [materialPlayerFullMinHeight] less the header and footer.
+const double _fullColumnMinHeight = 350;
+
 /// Whether this is a phone in the Material style, held either way: its
 /// player keeps the volume row off until chosen. Tablets, computers and the
 /// Mornye style keep theirs.
@@ -337,7 +347,8 @@ class MaterialPlayerLayout extends StatelessWidget {
         // A short window, as a flip phone's cover screen, has no room for a
         // cover over the controls: the compact player with a small cover
         // fills it, and the lyrics take all of it.
-        if (playerShort(MediaQuery.sizeOf(context))) {
+        if (materialPlayerShort(context) ||
+            constraints.maxHeight < _fullColumnMinHeight) {
           return AnimatedSwitcher(
             duration: crossfade.duration,
             switchInCurve: crossfade.curve,
@@ -386,11 +397,15 @@ class MaterialPlayerLayout extends StatelessWidget {
                     onOpenQueue: onOpenQueue,
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
-                      // Short phones keep the room for artwork and lyrics;
-                      // the hardware buttons still set the volume there.
+                      // Every upright phone keeps it, at any Interface size;
+                      // only a column too short for it leaves it to the keys.
                       children: _metadataAndControls(
                         context,
-                        showVolume: constraints.maxHeight >= 600,
+                        showVolume:
+                            constraints.maxHeight >=
+                            MediaQuery.textScalerOf(
+                              context,
+                            ).scale(_volumeMinColumnHeight),
                       ),
                     ),
                   ),

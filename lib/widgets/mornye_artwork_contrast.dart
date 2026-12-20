@@ -5,6 +5,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/mornye_player_background.dart'
     show mornyeControlsDimAlpha;
 
@@ -202,8 +203,10 @@ class _MornyeArtworkContrastState extends State<MornyeArtworkContrast>
     for (final entry in widget.targets.entries) {
       final target = entry.value.currentContext?.findRenderObject();
       if (target is RenderBox && target.hasSize && target.attached) {
+        // The readback is in the layout's units, not the window's.
+        final at = target.localToGlobal(Offset.zero) - origin;
         targets[entry.key] =
-            target.localToGlobal(Offset.zero) - origin & target.size;
+            AdaptiveUiScale.fromWindow(context, at) & target.size;
       }
     }
     final revision = boundary.revision;

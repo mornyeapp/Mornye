@@ -165,6 +165,11 @@ class _MainShellState extends ConsumerState<MainShell>
   final GlobalKey<NavigatorState> _searchTabNavigatorKey =
       ShellNavigationService.searchTabNavigatorKey;
 
+  /// Settings' own pages where it is a destination; its detail pane
+  /// registers the back navigator with [ShellNavigationService].
+  final GlobalKey<NavigatorState> _settingsTabNavigatorKey =
+      GlobalKey<NavigatorState>();
+
   late final _PreviewStopNavigatorObserver _homePreviewStopObserver;
   late final _PreviewStopNavigatorObserver _libraryPreviewStopObserver;
   late final _PreviewStopNavigatorObserver _repoPreviewStopObserver;
@@ -685,6 +690,11 @@ class _MainShellState extends ConsumerState<MainShell>
       _resetSearchToMain();
       return;
     }
+    // Settings again returns from an open category to the list.
+    if (index == _currentIndex && _tabAt(index) == ShellTab.settings) {
+      _settingsTabNavigatorKey.currentState?.popUntil((route) => route.isFirst);
+      return;
+    }
 
     if (_currentIndex != index) {
       HapticFeedback.selectionClick();
@@ -1155,7 +1165,7 @@ class _MainShellState extends ConsumerState<MainShell>
     ShellTab.radio => ShellNavigationService.radioTabNavigatorKey.currentState,
     ShellTab.repository => _repoTabNavigatorKey.currentState,
     ShellTab.search => _searchTabNavigatorKey.currentState,
-    ShellTab.settings => null,
+    ShellTab.settings => _settingsTabNavigatorKey.currentState,
   };
 
   @override
@@ -1265,8 +1275,17 @@ class _MainShellState extends ConsumerState<MainShell>
         heroAnimationsEnabled: heroAnimationsEnabled,
         child: const HomeTab(mode: HomeTabMode.search),
       ),
-      // Phones and tablets open Settings as a page instead.
-      if (settingsTab) const SettingsTab(key: ValueKey('tab-settings')),
+      // Phones and tablets open Settings as a page instead. The TV keeps
+      // its categories over the whole screen.
+      if (settingsTab && isAndroidTv)
+        const SettingsTab(key: ValueKey('tab-settings'))
+      else if (settingsTab)
+        _TabNavigator(
+          key: const ValueKey('tab-settings'),
+          navigatorKey: _settingsTabNavigatorKey,
+          heroAnimationsEnabled: heroAnimationsEnabled,
+          child: const SettingsTab(),
+        ),
     ];
 
     final maxIndex = tabs.length - 1;
@@ -1588,18 +1607,20 @@ class _MainShellState extends ConsumerState<MainShell>
       screenSize.width,
       MediaQuery.textScalerOf(context),
     );
-    // A tablet floats the phone's two shapes too, no wider than reads as one
-    // control; beside the rail they float over the pane alone.
+    // Material floats its two shapes no wider than reads as one control,
+    // in either arrangement; beside the rail they float over the pane alone.
     var chromeStart = 0.0;
-    if (wide && useNavigationRail) {
+    if (!context.isMornye && useNavigationRail) {
       final padding = MediaQuery.paddingOf(context);
       final rtl = Directionality.of(context) == TextDirection.rtl;
       chromeStart =
-          ExpressiveNavigationRail.width + (rtl ? padding.right : padding.left);
+          ExpressiveNavigationRail.width +
+          (wide ? 0 : 1) +
+          (rtl ? padding.right : padding.left);
     }
-    final chromeMaxWidth = wide
-        ? _wideChromeWidth + 2 * FloatingChrome.sideMargin
-        : null;
+    final chromeMaxWidth = context.isMornye
+        ? null
+        : _wideChromeWidth + 2 * FloatingChrome.sideMargin;
 
     final scaffold = Scaffold(
       extendBody: true,
@@ -1626,7 +1647,7 @@ class _MainShellState extends ConsumerState<MainShell>
                         );
                         // A fixed width, so the floating chrome knows where
                         // the pane beside it starts.
-                        return wide
+                        return !context.isMornye
                             ? SizedBox(
                                 width: ExpressiveNavigationRail.width,
                                 child: rail,
@@ -1724,15 +1745,6 @@ class _MainShellState extends ConsumerState<MainShell>
             );
           }
           final blurEnabled = ref.watch(backdropBlurEnabledProvider);
-          if (phone) {
-            return _floatingChrome(
-              context,
-              destinations: destinations,
-              maxIndex: maxIndex,
-              showBar: !useNavigationRail,
-              blur: blurEnabled,
-            );
-          }
           return _floatingChrome(
             context,
             destinations: destinations,
@@ -1753,12 +1765,12 @@ class _MainShellState extends ConsumerState<MainShell>
     );
   }
 
-  /// The widest a tablet's floating mini player and bar grow.
+  /// The widest the floating mini player and bar grow.
   static const double _wideChromeWidth = 560;
 
   /// A Material phone's chrome: the mini player and the navigation bar
   /// float as two shapes in the app scheme, without the cover's colours.
-  /// A tablet centres them within [maxWidth], [leading] past the rail.
+  /// They centre within [maxWidth] in the pane [leading] past the rail.
   Widget _floatingChrome(
     BuildContext context, {
     required List<NavigationDestination> destinations,

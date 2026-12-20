@@ -187,26 +187,33 @@ class _ThemePreviewCard extends StatelessWidget {
                                 ),
                               ),
                               const SizedBox(height: 24),
-                              Row(
-                                children: [
-                                  AppIcon(
-                                    Icons.skip_previous,
-                                    size: 24,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  AppIcon(
-                                    Icons.play_circle_fill,
-                                    size: 32,
-                                    color: colorScheme.primary,
-                                  ),
-                                  const SizedBox(width: 12),
-                                  AppIcon(
-                                    Icons.skip_next,
-                                    size: 24,
-                                    color: colorScheme.onSurfaceVariant,
-                                  ),
-                                ],
+                              // A narrow card, as at a large Interface size,
+                              // shrinks the controls rather than cut them.
+                              FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: AlignmentDirectional.centerStart,
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    AppIcon(
+                                      Icons.skip_previous,
+                                      size: 24,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    AppIcon(
+                                      Icons.play_circle_fill,
+                                      size: 32,
+                                      color: colorScheme.primary,
+                                    ),
+                                    const SizedBox(width: 12),
+                                    AppIcon(
+                                      Icons.skip_next,
+                                      size: 24,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ],
+                                ),
                               ),
                             ],
                           ),
@@ -248,6 +255,16 @@ class _ThemePreviewCard extends StatelessWidget {
     // In a group it is a drawing beside rows that carry the words.
     return inGroup ? ExcludeSemantics(child: card) : card;
   }
+}
+
+/// The theme card as the drawing a wide page sets beside the color rows.
+class _ThemeDrawing extends StatelessWidget with SettingsDrawing {
+  const _ThemeDrawing({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => child;
 }
 
 /// A row led by the drawing of what it does, both on one surface.

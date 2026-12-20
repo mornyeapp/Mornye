@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:flutter/gestures.dart' show kPressTimeout;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -163,6 +164,32 @@ void main() {
       await tester.tap(find.text('Cancel'));
       await tester.pumpAndSettle();
       expect(await result(), isNull);
+    });
+
+    testWidgets('a change row hands its press to its box on a Material '
+        'phone ($mornye)', (tester) async {
+      await open(tester);
+      final row = tester.widget<InkWell>(
+        find
+            .ancestor(of: find.text('Album'), matching: find.byType(InkWell))
+            .first,
+      );
+      // Mornye has no connected box to give.
+      expect(row.onHighlightChanged, mornye ? isNull : isNotNull);
+      final change = find.text('Original Album');
+      final gesture = await tester.startGesture(tester.getCenter(change));
+      await tester.pump(kPressTimeout);
+      // Frame by frame, as a screen draws: in a scroll view the press
+      // deepens after its first frames, which one long pump skips.
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final drawn = tester.getRect(change).width;
+      final laidOut = tester.renderObject<RenderBox>(change).size.width;
+      expect(drawn / laidOut, mornye ? 1 : lessThan(1));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
     });
 
     testWidgets('a phone stacks the current value above the new one '

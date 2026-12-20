@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/ordered_range_selection.dart';
 import 'package:mornye/widgets/drag_select.dart';
 
@@ -39,12 +40,18 @@ class _ListState extends State<_List> with SelectionModeMixin<_List> {
   }
 }
 
-Future<_ListState> _pump(WidgetTester tester, {int count = 40}) async {
+Future<_ListState> _pump(
+  WidgetTester tester, {
+  int count = 40,
+  double interfaceSize = 1,
+}) async {
   tester.view.physicalSize = const Size(400, 600);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   await tester.pumpWidget(
     MaterialApp(
+      builder: (context, child) =>
+          AdaptiveUiScaler(userScale: interfaceSize, child: child!),
       home: Scaffold(body: _List(count: count)),
     ),
   );
@@ -152,6 +159,41 @@ void main() {
     await gesture.up();
     await tester.pump();
   });
+
+  for (final size in [0.8, 1.3]) {
+    testWidgets('rows and the scroll band follow the finger at Interface '
+        'size $size', (tester) async {
+      final state = await _pump(tester, interfaceSize: size);
+      final scroll = tester.state<ScrollableState>(find.byType(Scrollable));
+      // Row centers on the 600 px tall window.
+      double rowY(int row) => (row * _rowHeight + _rowHeight / 2) * size;
+      final gesture = await _hold(tester, 'row1');
+
+      // Mid screen the list rests.
+      await gesture.moveTo(Offset(200, rowY(5)));
+      await tester.pump();
+      expect(state.selectedIds, {for (var i = 1; i <= 5; i++) 'row$i'});
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(scroll.position.pixels, 0);
+
+      // A row low on the screen is reached.
+      await gesture.moveTo(Offset(200, rowY(7)));
+      await tester.pump();
+      expect(state.selectedIds, {for (var i = 1; i <= 7; i++) 'row$i'});
+
+      // At the bottom edge the list scrolls.
+      await gesture.moveTo(const Offset(200, 596));
+      await tester.pump();
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      expect(scroll.position.pixels, greaterThan(_rowHeight));
+      await gesture.up();
+      await tester.pump();
+    });
+  }
 
   testWidgets('a drag without a long press scrolls and selects nothing', (
     tester,

@@ -17,8 +17,6 @@ import 'package:mornye/widgets/desktop/network_desktop_list.dart'
     show networkDesktopInset;
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
-import 'package:mornye/widgets/settings_group.dart'
-    show materialRefreshedLayout, materialWideLayout;
 import 'package:mornye/widgets/track_card.dart';
 
 /// The station genres, most used first; each opens its stations.

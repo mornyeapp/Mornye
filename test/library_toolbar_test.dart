@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -49,6 +51,7 @@ import 'package:mornye/widgets/animated_library_sliver_grid.dart';
 import 'package:mornye/widgets/library_directory_view.dart';
 import 'package:mornye/widgets/library_fast_scroller.dart';
 import 'package:mornye/widgets/library_track_selection_bar.dart';
+import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/settings_group.dart' show settingsGroupColor;
@@ -132,6 +135,29 @@ class _Collections extends LibraryCollectionsNotifier {
 class _Queue extends DownloadQueueNotifier {
   @override
   DownloadQueueState build() => DownloadQueueState();
+}
+
+/// The Library's page switch: pills on Material, tabs on Mornye. A wide
+/// pill's label carries its count, so look labels up as text it contains.
+final _libraryPages = find.byWidgetPredicate(
+  (widget) =>
+      widget is TabBar || widget.key == const ValueKey('library-page-pills'),
+);
+
+/// The fill Library page pill [index] paints under its label, as ARGB. The
+/// pills are a choice group, so each pill paints its own fill first.
+int? _pagePillFill(WidgetTester tester, int index) {
+  int? fill;
+  expect(
+    tester.renderObject(find.byKey(ValueKey('library-page-pill-$index'))),
+    paints..everything((method, arguments) {
+      if (method == #drawPath) {
+        fill ??= (arguments[1] as Paint).color.toARGB32();
+      }
+      return true;
+    }),
+  );
+  return fill;
 }
 
 void main() {
@@ -672,8 +698,8 @@ void main() {
           );
           final l10n = l10nOf(tester);
           final playlistsTab = find.descendant(
-            of: find.byType(TabBar),
-            matching: find.text(l10n.searchPlaylists),
+            of: _libraryPages,
+            matching: find.textContaining(l10n.searchPlaylists),
           );
           expect(playlistsTab.hitTestable(), findsOneWidget);
           await tester.tap(playlistsTab);
@@ -867,8 +893,8 @@ void main() {
         if (!mornye) {
           await tester.tap(
             find.descendant(
-              of: find.byType(TabBar),
-              matching: find.text(l10n.searchPlaylists),
+              of: _libraryPages,
+              matching: find.textContaining(l10n.searchPlaylists),
             ),
           );
           for (var i = 0; i < 40; i++) {
@@ -879,9 +905,13 @@ void main() {
             loadBootstrapSettings(preferences).historySortMode,
             'size-desc',
           );
+          // The first page: Songs.
           await tester.tap(
             find
-                .descendant(of: find.byType(TabBar), matching: find.byType(Tab))
+                .descendant(
+                  of: _libraryPages,
+                  matching: find.textContaining(l10n.searchSongs),
+                )
                 .first,
           );
           for (var i = 0; i < 40; i++) {
@@ -1095,7 +1125,7 @@ void main() {
 
     await tester.tap(
       find.descendant(
-        of: find.byType(TabBar),
+        of: _libraryPages,
         matching: find.text(l10n.libraryFolders),
       ),
     );
@@ -1143,8 +1173,8 @@ void main() {
 
     await tester.tap(
       find.descendant(
-        of: find.byType(TabBar),
-        matching: find.text(l10n.searchSongs),
+        of: _libraryPages,
+        matching: find.textContaining(l10n.searchSongs),
       ),
     );
     await settle();
@@ -1187,8 +1217,8 @@ void main() {
     expect(page(), 0);
     await tester.tap(
       find.descendant(
-        of: find.byType(TabBar),
-        matching: find.text(l10n.historyFilterAlbums),
+        of: _libraryPages,
+        matching: find.textContaining(l10n.historyFilterAlbums),
       ),
     );
     await settle();
@@ -1240,8 +1270,8 @@ void main() {
 
     await tester.tap(
       find.descendant(
-        of: find.byType(TabBar),
-        matching: find.text(l10n.searchSongs),
+        of: _libraryPages,
+        matching: find.textContaining(l10n.searchSongs),
       ),
     );
     await settle();
@@ -1416,16 +1446,7 @@ void main() {
       }
 
       final colors = Theme.of(tester.element(pills)).colorScheme;
-      Color? fill(int index) => tester
-          .widget<Material>(
-            find
-                .descendant(
-                  of: find.byKey(ValueKey('library-page-pill-$index')),
-                  matching: find.byType(Material),
-                )
-                .first,
-          )
-          .color;
+      int? fill(int index) => _pagePillFill(tester, index);
       Color? label(int index) => tester
           .widget<Text>(
             find.descendant(
@@ -1435,9 +1456,9 @@ void main() {
           )
           .style
           ?.color;
-      expect(fill(0), colors.secondaryContainer);
+      expect(fill(0), colors.secondaryContainer.toARGB32());
       expect(label(0), colors.onSecondaryContainer);
-      expect(fill(1), colors.surfaceContainerLow);
+      expect(fill(1), colors.surfaceContainerLow.toARGB32());
       expect(label(1), colors.onSurfaceVariant);
       // A 36dp pill inside a 48dp target.
       final pill = find.byKey(const ValueKey('library-page-pill-0'));
@@ -1464,8 +1485,8 @@ void main() {
       pager.jumpTo(width / 2);
       await tester.pump();
       for (final index in [0, 1]) {
-        expect(fill(index), isNot(colors.secondaryContainer));
-        expect(fill(index), isNot(colors.surfaceContainerLow));
+        expect(fill(index), isNot(colors.secondaryContainer.toARGB32()));
+        expect(fill(index), isNot(colors.surfaceContainerLow.toARGB32()));
       }
 
       pager.jumpTo(width);
@@ -1476,8 +1497,8 @@ void main() {
         tester.element(find.byType(QueueTab)),
       );
       expect(container.read(settingsProvider).historyFilterMode, 'albums');
-      expect(fill(1), colors.secondaryContainer);
-      expect(fill(0), colors.surfaceContainerLow);
+      expect(fill(1), colors.secondaryContainer.toARGB32());
+      expect(fill(0), colors.surfaceContainerLow.toARGB32());
       expect(tester.takeException(), isNull);
     });
   }
@@ -1504,11 +1525,44 @@ void main() {
         ),
       );
       if (!phone) {
-        // A tablet keeps its filled rows and their source pill.
+        // A landscape tablet takes the dense boxed row, with the album,
+        // quality and length set in columns before its one Play.
         expect(card.style, TrackCardStyle.filled);
-        expect(badgePills, findsWidgets);
+        expect(card.dense, isTrue);
+        expect(badgePills, findsNothing);
+        expect(card.columns, isNotNull);
+        // Each row's album starts at one x, after the text and before Play.
+        final lefts = {
+          for (var i = 0; i < 3; i++)
+            tester.getRect(find.text('Album $i')).left,
+        };
+        expect(lefts, hasLength(1));
+        final play = find.descendant(
+          of: row,
+          matching: find.byType(AppIconButton),
+        );
+        expect(play, findsOneWidget);
+        final album = find.descendant(
+          of: row,
+          matching: find.textContaining('Album'),
+        );
+        expect(
+          tester.getRect(play).left,
+          greaterThan(tester.getRect(album).right),
+        );
+        expect(
+          tester.getRect(album).left,
+          greaterThan(
+            tester
+                .getRect(
+                  find.descendant(of: row, matching: find.text(card.title)),
+                )
+                .right,
+          ),
+        );
         return;
       }
+      expect(card.columns, isNull);
       expect(card.style, TrackCardStyle.filled);
       expect(card.dense, isTrue);
       expect(badgePills, findsNothing);
@@ -1568,6 +1622,125 @@ void main() {
     });
   }
 
+  for (final desktop in [false, true]) {
+    final device = desktop ? 'computer' : 'tablet';
+
+    testWidgets('a Material $device sets its pages as pills with quiet '
+        'counts', (tester) async {
+      await pumpLibrary(
+        tester,
+        desktop: desktop,
+        dates: List.filled(3, DateTime(2026, 1, 10)),
+      );
+      final l10n = l10nOf(tester);
+      expect(find.byType(TabBar), findsNothing);
+      final pill = find.byKey(const ValueKey('library-page-pill-0'));
+      final text = tester.widget<Text>(
+        find.descendant(of: pill, matching: find.byType(Text)),
+      );
+      final span = text.textSpan! as TextSpan;
+      expect(span.text, l10n.searchSongs);
+      final count = span.children!.single as TextSpan;
+      expect(count.text!.trim(), '3');
+      expect(count.style!.fontWeight, FontWeight.w400);
+      // Dimmer than the label on either fill, still 4.5:1.
+      final colors = Theme.of(tester.element(pill)).colorScheme;
+      expect(count.style!.color, isNot(text.style!.color));
+      double contrast(Color text, Color fill) {
+        final shown = Color.alphaBlend(text, fill).computeLuminance();
+        final ground = fill.computeLuminance();
+        return (math.max(shown, ground) + 0.05) /
+            (math.min(shown, ground) + 0.05);
+      }
+
+      expect(
+        contrast(count.style!.color!, colors.secondaryContainer),
+        greaterThanOrEqualTo(4.5),
+      );
+      // Songs at rest once another page is picked.
+      await tester.tap(find.byKey(const ValueKey('library-page-pill-2')));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final songs = tester.widget<Text>(
+        find.descendant(of: pill, matching: find.byType(Text)),
+      );
+      final restCount =
+          (songs.textSpan! as TextSpan).children!.single as TextSpan;
+      expect(
+        contrast(restCount.style!.color!, colors.surfaceContainerLow),
+        greaterThanOrEqualTo(4.5),
+      );
+      // A page with nothing counted shows its label alone.
+      final artists = tester.widget<Text>(
+        find.descendant(
+          of: find.byKey(const ValueKey('library-page-pill-2')),
+          matching: find.byType(Text),
+        ),
+      );
+      expect(artists.data, l10n.searchArtists);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a Material $device leads the Albums row with a compact '
+        'Albums and Singles pair', (tester) async {
+      await pumpLibrary(
+        tester,
+        desktop: desktop,
+        dates: List.filled(3, DateTime(2026, 1, 10)),
+      );
+      await tester.tap(find.byKey(const ValueKey('library-page-pill-1')));
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final l10n = l10nOf(tester);
+      Finder mode(String label) => find.descendant(
+        of: find.byType(LibraryViewToggle),
+        matching: find.widgetWithText(LibraryPill, label),
+      );
+      final albums = mode(l10n.historyFilterAlbums);
+      final singles = mode(l10n.historyFilterSingles);
+      expect(albums, findsOneWidget);
+      expect(singles, findsOneWidget);
+      final pair = tester
+          .getRect(albums)
+          .expandToInclude(tester.getRect(singles));
+      // Sized to its labels at the start of the row the Filters button
+      // ends.
+      expect(pair.width, lessThan(320));
+      final filters = find.text(l10n.libraryFilterTitle);
+      expect(filters, findsOneWidget);
+      expect(
+        tester.getCenter(filters).dy,
+        moreOrLessEquals(pair.center.dy, epsilon: 1),
+      );
+      expect(pair.right, lessThan(tester.getRect(filters).left));
+      final colors = Theme.of(tester.element(albums)).colorScheme;
+      // The pair is a choice group, so each pill paints its own fill.
+      final fills = <int>[];
+      expect(
+        tester.renderObject(albums),
+        paints..everything((method, arguments) {
+          if (method == #drawPath) {
+            fills.add((arguments[1] as Paint).color.toARGB32());
+          }
+          return true;
+        }),
+      );
+      expect(fills, contains(colors.secondaryContainer.toARGB32()));
+      await tester.tap(singles);
+      for (var i = 0; i < 20; i++) {
+        await tester.pump(const Duration(milliseconds: 50));
+      }
+      final container = ProviderScope.containerOf(
+        tester.element(find.byType(QueueTab)),
+      );
+      expect(container.read(settingsProvider).historyFilterMode, 'singles');
+      expect(mode(l10n.historyFilterSingles), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a Mornye phone keeps its Library pages and rows', (
     tester,
   ) async {
@@ -1586,7 +1759,7 @@ void main() {
 
     await tester.tap(
       find.descendant(
-        of: find.byType(TabBar),
+        of: _libraryPages,
         matching: find.text(l10n.libraryGenres),
       ),
     );
@@ -1639,8 +1812,8 @@ void main() {
 
     Future<void> openTab(String label) async {
       final tab = find.descendant(
-        of: find.byType(TabBar),
-        matching: find.text(label),
+        of: _libraryPages,
+        matching: find.textContaining(label),
       );
       await tester.ensureVisible(tab);
       await tester.pump();
@@ -1742,34 +1915,37 @@ void main() {
       var faintest = 1.0;
       final toArtists = <double>[];
       final colors = Theme.of(tester.element(pagerOf())).colorScheme;
-      Color? fill(int index) => tester
-          .widget<Material>(
-            find
-                .descendant(
-                  of: find.byKey(ValueKey('library-page-pill-$index')),
-                  matching: find.byType(Material),
-                )
-                .first,
+      int? fill(int index) => _pagePillFill(tester, index);
+      Color? label(int index) => tester
+          .widget<Text>(
+            find.descendant(
+              of: find.byKey(ValueKey('library-page-pill-$index')),
+              matching: find.byType(Text),
+            ),
           )
-          .color;
-      final artistsFills = <Color?>[];
+          .style
+          ?.color;
+      final artistsLabels = <Color?>[];
       for (var i = 0; i < 40; i++) {
         await tester.pump(const Duration(milliseconds: 16));
         toArtists.add(page(tester));
         if (shown() < faintest) faintest = shown();
-        artistsFills.add(fill(2));
-        // The pill between stays unselected: the two picked crossfade.
-        expect(fill(1), colors.surfaceContainerLow);
+        artistsLabels.add(label(2));
+        // The chosen fill travels over the pill between, which itself
+        // stays unchosen.
+        expect(fill(1), colors.surfaceContainerLow.toARGB32());
       }
+      // The picked label takes the chosen colour as the fill covers it.
       expect(
-        artistsFills.where(
-          (fill) =>
-              fill != colors.surfaceContainerLow &&
-              fill != colors.secondaryContainer,
+        artistsLabels.where(
+          (color) =>
+              color != colors.onSurfaceVariant &&
+              color != colors.onSecondaryContainer,
         ),
         isNotEmpty,
       );
-      expect(artistsFills.last, colors.secondaryContainer);
+      expect(artistsLabels.last, colors.onSecondaryContainer);
+      expect(fill(2), colors.secondaryContainer.toARGB32());
       expect(onlyOn(toArtists, 0, 2), isTrue, reason: '$toArtists');
       expect(toArtists.last, 2);
       expect(faintest, lessThan(0.2));
@@ -1809,7 +1985,7 @@ void main() {
         tester,
         () => tester.tap(
           find.descendant(
-            of: find.byType(TabBar),
+            of: _libraryPages,
             matching: find.text(l10n.searchArtists),
           ),
         ),
@@ -1840,7 +2016,7 @@ void main() {
     );
     final l10n = l10nOf(tester);
     final tab = find.descendant(
-      of: find.byType(TabBar),
+      of: _libraryPages,
       matching: find.text(l10n.libraryFolders),
     );
     await tester.ensureVisible(tab);
@@ -2155,8 +2331,8 @@ void main() {
     final l10n = l10nOf(tester);
     await tester.tap(
       find.descendant(
-        of: find.byType(TabBar),
-        matching: find.text(l10n.searchPlaylists),
+        of: _libraryPages,
+        matching: find.textContaining(l10n.searchPlaylists),
       ),
     );
     for (var i = 0; i < 40; i++) {
@@ -2177,8 +2353,8 @@ void main() {
     final l10n = l10nOf(tester);
     await tester.tap(
       find.descendant(
-        of: find.byType(TabBar),
-        matching: find.text(l10n.historyFilterAlbums),
+        of: _libraryPages,
+        matching: find.textContaining(l10n.historyFilterAlbums),
       ),
     );
     for (var i = 0; i < 40; i++) {
@@ -2212,7 +2388,7 @@ void main() {
     final l10n = l10nOf(tester);
     await tester.tap(
       find.descendant(
-        of: find.byType(TabBar),
+        of: _libraryPages,
         matching: find.text(l10n.libraryGenres),
       ),
     );
@@ -2325,9 +2501,10 @@ void main() {
       final band = find
           .ancestor(of: header, matching: find.byType(ColoredBox))
           .first;
+      // A tablet's months line up with the covers inside the boxed rows.
       expect(
         tester.getRect(header).left,
-        moreOrLessEquals(tester.getRect(band).left + 20),
+        moreOrLessEquals(tester.getRect(band).left + 28),
       );
       expect(tester.getSemantics(header), isSemantics(isHeader: true));
     }

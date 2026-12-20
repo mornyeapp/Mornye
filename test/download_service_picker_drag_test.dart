@@ -322,6 +322,14 @@ void main() {
       expect(tester.widget<AppChoiceChip>(chips.first).recommended, isTrue);
       expect(tester.widget<AppChoiceChip>(chips.last).recommended, isFalse);
       expect(find.textContaining('(Recommended)'), findsNothing);
+      // One group holds the services, so the chosen fill travels between.
+      expect(
+        find.descendant(
+          of: find.byType(AppChoiceChipGroup),
+          matching: find.byType(AppChoiceChip),
+        ),
+        findsNWidgets(2),
+      );
       // Quality rows act at once, so none ends in a page arrow.
       expect(
         find.byWidgetPredicate((w) => _isMark(w, Icons.chevron_right)),
@@ -396,6 +404,24 @@ void main() {
     });
   }
 
+  testWidgets('a service picture still loading holds a tile, not a hole', (
+    tester,
+  ) async {
+    await _openPhonePicker(tester, services: _PictureLoading.new);
+    final chip = find.widgetWithText(AppChoiceChip, 'Second');
+    final tile = find.descendant(
+      of: chip,
+      matching: find.byWidgetPredicate(
+        (widget) =>
+            widget is ColoredBox &&
+            widget.color.a > 0 &&
+            widget.color.a < 0.5 &&
+            tester.getSize(find.byWidget(widget)) == const Size(18, 18),
+      ),
+    );
+    expect(tile, findsOneWidget);
+  });
+
   testWidgets('a phone with reduced motion closes at once', (tester) async {
     final selections = await _openPhonePicker(tester, reduceMotion: true);
     await tester.tap(find.text('Second'));
@@ -410,6 +436,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(DownloadServicePicker), findsNothing);
   });
+}
+
+/// [_TwoServices] with a picture for the second that never finishes loading.
+class _PictureLoading extends _TwoServices {
+  @override
+  ExtensionState build() {
+    final state = super.build();
+    return state.copyWith(
+      extensions: [
+        state.extensions.first,
+        state.extensions.last.copyWith(iconPath: 'service-picture.png'),
+      ],
+    );
+  }
 }
 
 /// Two services whose quality lists differ.
@@ -463,6 +503,7 @@ Future<List<(String, String)>> _openPhonePicker(
   WidgetTester tester, {
   bool reduceMotion = false,
   Size size = const Size(393, 852),
+  ExtensionNotifier Function() services = _TwoServices.new,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -471,7 +512,7 @@ Future<List<(String, String)>> _openPhonePicker(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        extensionProvider.overrideWith(_TwoServices.new),
+        extensionProvider.overrideWith(services),
         settingsProvider.overrideWith(FixedSettingsNotifier.new),
       ],
       child: MaterialApp(

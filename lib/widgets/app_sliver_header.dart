@@ -14,7 +14,8 @@ import 'package:mornye/widgets/header_toolbar_actions.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
 import 'package:mornye/widgets/motion/mark_title_latch.dart';
 import 'package:mornye/widgets/settings_form.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialPhoneLayout, materialRefreshedLayout;
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -194,6 +195,36 @@ class AppSliverHeader extends StatelessWidget {
   static Widget _onBarGlass(bool glass, Widget child) =>
       glass ? _BarGlass(children: [child]) : child;
 
+  /// A refreshed Material bar's icon actions wear the back button's tonal
+  /// circle, so an enabled action never reads as a disabled grey glyph.
+  static List<Widget>? _tonalActions(
+    BuildContext context,
+    List<Widget>? actions,
+  ) {
+    if (actions == null || actions.isEmpty) return actions;
+    final scheme = Theme.of(context).colorScheme;
+    final style = ButtonStyle(
+      backgroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? scheme.onSurface.withValues(alpha: 0.1)
+            : scheme.surfaceContainerHighest,
+      ),
+      foregroundColor: WidgetStateProperty.resolveWith(
+        (states) => states.contains(WidgetState.disabled)
+            ? scheme.onSurface.withValues(alpha: 0.38)
+            : scheme.onSurface,
+      ),
+    );
+    final data = IconButtonThemeData(style: style);
+    return [
+      for (final action in actions)
+        AppIconButtonTone(
+          style: style,
+          child: IconButtonTheme(data: data, child: action),
+        ),
+    ];
+  }
+
   /// A page's own actions on glass: one round disc or one capsule. Groups
   /// that already draw their glass are left alone.
   static List<Widget>? _barActions(List<Widget>? actions) {
@@ -365,7 +396,11 @@ class AppSliverHeader extends StatelessWidget {
         !_showLeading &&
         (actions?.isEmpty ?? true);
     late final lineHeight = _titleLineHeight(context, title, wideTitleStyle);
-    final expandedHeight = isShortWindow(screenSize)
+    // A Material computer's pane is shorter than its window: its roots keep
+    // the large title as its pushed pages do, at any Interface size.
+    final shortWindow =
+        isShortWindow(screenSize) && (context.isMornye || !isDesktopPlatform);
+    final expandedHeight = shortWindow
         ? kToolbarHeight
         : titleLed
         ? math.max(kToolbarHeight, _tabRootTopGap + lineHeight + tokens.gapLg)
@@ -393,8 +428,7 @@ class AppSliverHeader extends StatelessWidget {
     // That title is part of its page: it keeps its size and leaves with the
     // page, and only the status bar's band stays.
     final scrollsAway =
-        (titleLed || desktopRoot) &&
-        (toolbar != null || !isShortWindow(screenSize));
+        (titleLed || desktopRoot) && (toolbar != null || !shortWindow);
     final edgeInset = detailHeaderEdgeInset(context);
     // A Mornye phone's page controls float on glass with plain glyphs, as
     // the system's toolbar buttons do.
@@ -554,9 +588,10 @@ class AppSliverHeader extends StatelessWidget {
             ),
           )
         : null;
-    // A Material phone's page passes under its bar, which frosts it.
-    final phone = materialPhoneLayout(context);
-    if (phone && !isShortWindow(screenSize)) {
+    // A refreshed Material page passes under its bar, which frosts it, on a
+    // phone, a tablet or a computer alike.
+    final refreshed = materialRefreshedLayout(context);
+    if (refreshed && !shortWindow) {
       return _latchHeader(
         context,
         maxHeight: maxHeight,
@@ -574,9 +609,9 @@ class AppSliverHeader extends StatelessWidget {
       collapsedHeight: kToolbarHeight,
       floating: false,
       pinned: true,
-      backgroundColor: phone ? Colors.transparent : colorScheme.surface,
+      backgroundColor: refreshed ? Colors.transparent : colorScheme.surface,
       surfaceTintColor: Colors.transparent,
-      scrolledUnderElevation: phone ? 0 : null,
+      scrolledUnderElevation: refreshed ? 0 : null,
       automaticallyImplyLeading: false,
       leadingWidth: !showLeading
           ? null
@@ -587,7 +622,11 @@ class AppSliverHeader extends StatelessWidget {
       actionsPadding: EdgeInsetsDirectional.only(
         end: barGlass ? tokens.gapLg : edgeInset,
       ),
-      actions: barGlass ? _barActions(actions) : actions,
+      actions: barGlass
+          ? _barActions(actions)
+          : refreshed
+          ? _tonalActions(context, actions)
+          : actions,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           // SliverAppBar adds the platform's actual top safe-area inset to its
@@ -709,7 +748,7 @@ class AppSliverHeader extends StatelessWidget {
                     trailingButton(fontSize / expandedTitleSize),
                   ],
                 );
-          if (phone) return FrostedBarSpace(behind: true, child: bar);
+          if (refreshed) return FrostedBarSpace(behind: true, child: bar);
           // A tablet's bar stays on the page colour when collapsed.
           if (context.isMornye || materialPhone) return bar;
           // Collapsed desktop bars sit on a container tone, like a
@@ -762,15 +801,22 @@ class AppSliverHeader extends StatelessWidget {
     final trailingWidth = titleTrailingWidth ?? _titleTrailingExtent;
     // A shrunk long line keeps the same line height.
     final lineHeight = _titleLineHeight(context, title, titleStyle);
+    // At rest the large line paints whole below the row, also where a short
+    // landscape, computer or scaled header would tuck it under.
+    final expandedHeight = math.max(
+      maxHeight,
+      kToolbarHeight + tokens.gapLg + lineHeight,
+    );
     // Scrolled this far, the large line's middle is under the row.
-    final latchAt = maxHeight - kToolbarHeight - tokens.gapLg - lineHeight / 2;
+    final latchAt =
+        expandedHeight - kToolbarHeight - tokens.gapLg - lineHeight / 2;
     return SliverLayoutInfoBuilder<bool>(
       select: (constraints) =>
           constraints.scrollOffset > 0 && constraints.scrollOffset >= latchAt,
       builder: (context, latched) => MarkTitleLatch(
         latched: latched,
         builder: (context, progress) => SliverAppBar(
-          expandedHeight: maxHeight,
+          expandedHeight: expandedHeight,
           collapsedHeight: kToolbarHeight,
           pinned: true,
           backgroundColor: Colors.transparent,
@@ -784,10 +830,12 @@ class AppSliverHeader extends StatelessWidget {
           centerTitle: false,
           titleSpacing: leading == null ? contentMargin : 0,
           title: ExcludeSemantics(
-            child: MarkTitle(
+            child: _WordWhileLatching(
               progress: progress,
-              mark: markTitle != null,
-              child: Text(
+              // A wide window's rail or sidebar already carries the app;
+              // there the word arrives alone.
+              mark: markTitle != null && materialPhoneLayout(context),
+              word: Text(
                 markTitle ?? title,
                 style: wordStyle,
                 maxLines: 1,
@@ -799,7 +847,7 @@ class AppSliverHeader extends StatelessWidget {
             end: trailing == null ? edgeInset : trailingInset,
           ),
           actions: [
-            ...?actions,
+            ...?_tonalActions(context, actions),
             if (trailing != null)
               // A picture gives way slightly to the word.
               ScaleTransition(
@@ -892,6 +940,63 @@ class AppSliverHeader extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// The bar's [MarkTitle]. Without the mark nothing is painted at rest, so the
+/// word leaves the tree there and the large line is the page's one title.
+class _WordWhileLatching extends StatefulWidget {
+  const _WordWhileLatching({
+    required this.progress,
+    required this.mark,
+    required this.word,
+  });
+
+  final Animation<double> progress;
+  final bool mark;
+  final Text word;
+
+  @override
+  State<_WordWhileLatching> createState() => _WordWhileLatchingState();
+}
+
+class _WordWhileLatchingState extends State<_WordWhileLatching> {
+  late bool _moved = widget.progress.value > 0;
+
+  @override
+  void initState() {
+    super.initState();
+    widget.progress.addListener(_follow);
+  }
+
+  @override
+  void didUpdateWidget(_WordWhileLatching oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (identical(widget.progress, oldWidget.progress)) return;
+    oldWidget.progress.removeListener(_follow);
+    widget.progress.addListener(_follow);
+    _moved = widget.progress.value > 0;
+  }
+
+  @override
+  void dispose() {
+    widget.progress.removeListener(_follow);
+    super.dispose();
+  }
+
+  void _follow() {
+    final moved = widget.progress.value > 0;
+    if (moved != _moved) setState(() => _moved = moved);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.mark && !_moved) return const SizedBox.shrink();
+    return MarkTitle(
+      progress: widget.progress,
+      mark: widget.mark,
+      child: widget.word,
     );
   }
 }

@@ -18,27 +18,38 @@ Widget _libraryPageScroller({
 );
 
 extension _QueueTabFilterWidgets on _QueueTabState {
-  /// Count text left, action buttons right, always on one line; on narrow
-  /// widths the buttons scale down instead of truncating the count.
+  /// [leading] (a wide page's view pills) and the count, if given, at the
+  /// start, action buttons at the end, always on one line; on narrow widths
+  /// the buttons scale down instead of truncating the count.
   Widget _countHeaderRow(
     BuildContext context,
-    String countText,
-    List<Widget> actions,
-  ) {
+    String? countText,
+    List<Widget> actions, {
+    Widget? leading,
+  }) {
     final edge = 16 + wideListInset(context);
     // A phone's tools end on the edge of the boxes under them.
     final phone = materialPhoneLayout(context);
     return Padding(
-      padding: EdgeInsets.fromLTRB(edge, 8, edge, phone ? 4 : 8),
+      // Pills carry 4dp of their gap at the start.
+      padding: EdgeInsets.fromLTRB(
+        leading == null ? edge : edge - 4,
+        8,
+        edge,
+        phone ? 4 : 8,
+      ),
       child: Row(
         children: [
+          ?leading,
+          if (leading != null && countText != null) const SizedBox(width: 8),
           // A phone's count rolls its changed digits.
-          RollingCountText(
-            countText,
-            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+          if (countText != null)
+            RollingCountText(
+              countText,
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
-          ),
           const SizedBox(width: 12),
           Expanded(
             child: FittedBox(
@@ -55,7 +66,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
   /// Room under a phone grid cell's square cover: the 8dp gap, a
   /// `bodyMedium` title, a `bodySmall` line and 4dp to spare.
   double? _phoneGridCaption(BuildContext context) {
-    if (!materialPhoneLayout(context)) return null;
+    if (!_touchLibrary(context)) return null;
     final text = Theme.of(context).textTheme;
     final scaler = MediaQuery.textScalerOf(context);
     double line(TextStyle? style) {
@@ -523,7 +534,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       final measure = PinnedSectionSliverList.measurementsOf(rowContext);
       if (!_isSelectionMode && measure != null) {
         // The geometry of _buildUnifiedLibraryItem's row.
-        final phone = materialPhoneLayout(context);
+        final phone = _touchLibrary(context);
         return TrackCard.measureLibraryRow(
           title: item.trackName,
           dense: phone,
@@ -550,7 +561,35 @@ extension _QueueTabFilterWidgets on _QueueTabState {
       complete: allFilteredUnifiedItems.length >= totalTrackCount,
     );
 
-    Widget trackCountHeader() => SliverToBoxAdapter(
+    // A wide page leads its row of tools with the Albums | Singles pills,
+    // or gives them a row of their own while no tools show.
+    final albumsCountRow =
+        filterMode == 'albums' &&
+        (filteredGroupedAlbums.isNotEmpty ||
+            filteredGroupedLocalAlbums.isNotEmpty);
+    final albumsFilterRow =
+        filterMode == 'albums' &&
+        !albumsCountRow &&
+        (_activeFilterCount > 0 ||
+            ref.read(downloadHistoryProvider).totalCount > 0 ||
+            (ref.read(settingsProvider).localLibraryEnabled &&
+                ref.read(localLibraryProvider).totalCount > 0));
+    final tracksFilterRow =
+        (filterMode == 'all' || filterMode == 'singles') &&
+        !songsTable &&
+        totalTrackCount == 0 &&
+        !showFilteringIndicator &&
+        (_activeFilterCount > 0 || unifiedItems.isNotEmpty);
+    final modeInRow =
+        rootLibrary &&
+        materialWideLayout(context) &&
+        (albumsCountRow ||
+            albumsFilterRow ||
+            filterMode == 'singles' &&
+                (tracksFilterRow || totalTrackCount > 0 && !songsTable));
+    final modeLeading = modeInRow ? _albumsModeToggle(context) : null;
+
+    Widget trackCountHeader({Widget? leading}) => SliverToBoxAdapter(
       child: _countHeaderRow(
         context,
         context.l10n.queueTrackCount(totalTrackCount),
@@ -580,6 +619,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               child: Text(context.l10n.collectionCreatePlaylist),
             ),
         ],
+        leading: leading,
       ),
     );
 
@@ -601,7 +641,9 @@ extension _QueueTabFilterWidgets on _QueueTabState {
 
     final content = scrollView(
       slivers: [
-        if (rootLibrary && (filterMode == 'albums' || filterMode == 'singles'))
+        if (rootLibrary &&
+            (filterMode == 'albums' || filterMode == 'singles') &&
+            !modeInRow)
           SliverToBoxAdapter(child: _buildAlbumsModeToggle(context)),
 
         // Rewind lives with the listening history it replays.
@@ -628,9 +670,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         if (totalTrackCount > 0 && filterMode == 'all' && !songsTable)
           trackCountHeader(),
 
-        if ((filteredGroupedAlbums.isNotEmpty ||
-                filteredGroupedLocalAlbums.isNotEmpty) &&
-            filterMode == 'albums')
+        if (albumsCountRow)
           SliverToBoxAdapter(
             child: _countHeaderRow(
               context,
@@ -641,16 +681,17 @@ extension _QueueTabFilterWidgets on _QueueTabState {
                 else
                   _buildFilterButton(context),
               ],
+              leading: modeLeading,
             ),
           ),
 
-        if (filteredGroupedAlbums.isEmpty &&
-            filteredGroupedLocalAlbums.isEmpty &&
-            filterMode == 'albums' &&
-            (_activeFilterCount > 0 ||
-                ref.read(downloadHistoryProvider).totalCount > 0 ||
-                (ref.read(settingsProvider).localLibraryEnabled &&
-                    ref.read(localLibraryProvider).totalCount > 0)))
+        if (albumsFilterRow && modeLeading != null)
+          SliverToBoxAdapter(
+            child: _countHeaderRow(context, null, [
+              _buildFilterButton(context),
+            ], leading: modeLeading),
+          )
+        else if (albumsFilterRow)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
@@ -660,11 +701,13 @@ extension _QueueTabFilterWidgets on _QueueTabState {
             ),
           ),
 
-        if ((filterMode == 'all' || filterMode == 'singles') &&
-            !songsTable &&
-            totalTrackCount == 0 &&
-            !showFilteringIndicator &&
-            (_activeFilterCount > 0 || unifiedItems.isNotEmpty))
+        if (tracksFilterRow && modeLeading != null)
+          SliverToBoxAdapter(
+            child: _countHeaderRow(context, null, [
+              if (!_isSelectionMode) _buildFilterButton(context),
+            ], leading: modeLeading),
+          )
+        else if (tracksFilterRow)
           SliverToBoxAdapter(
             child: Padding(
               padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
@@ -716,7 +759,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               maxExtent: 300,
               // A phone's square covers leave the air between rows to the
               // spacing.
-              mainAxisSpacing: materialPhoneLayout(context) ? 20 : 12,
+              mainAxisSpacing: _touchLibrary(context) ? 20 : 12,
               crossAxisSpacing: 12,
               childAspectRatio: 0.72,
               captionExtent: _phoneGridCaption(context),
@@ -800,7 +843,7 @@ extension _QueueTabFilterWidgets on _QueueTabState {
               extentScale: 1.45,
               minExtent: 150,
               maxExtent: 300,
-              mainAxisSpacing: materialPhoneLayout(context) ? 20 : 12,
+              mainAxisSpacing: _touchLibrary(context) ? 20 : 12,
               crossAxisSpacing: 12,
               childAspectRatio: 0.72,
               captionExtent: _phoneGridCaption(context),
@@ -813,7 +856,8 @@ extension _QueueTabFilterWidgets on _QueueTabState {
         ],
 
         if (filterMode == 'singles') ...[
-          if (totalTrackCount > 0 && !songsTable) trackCountHeader(),
+          if (totalTrackCount > 0 && !songsTable)
+            trackCountHeader(leading: modeLeading),
           _buildQueueHeaderSliver(context, colorScheme),
         ],
 
@@ -1434,9 +1478,9 @@ extension _QueueTabFilterWidgets on _QueueTabState {
           ],
         ),
         child: GestureDetector(
-          // A phone's cell takes the tap in its own ink.
-          onTap: materialPhoneLayout(context) ? null : onTap,
-          child: materialPhoneLayout(context)
+          // A phone's or tablet's cell takes the tap in its own ink.
+          onTap: _touchLibrary(context) ? null : onTap,
+          child: _touchLibrary(context)
               ? _phoneAlbumCell(
                   context,
                   albumName: albumName,

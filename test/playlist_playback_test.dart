@@ -38,6 +38,7 @@ import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 
 import 'support/app_icon_finder.dart';
+import 'support/selection_actions.dart';
 import 'support/tooltip_finder.dart';
 
 final _tracks = [
@@ -934,7 +935,7 @@ void main() {
       final l10n = AppLocalizations.of(
         tester.element(find.byType(LibraryTracksFolderScreen)),
       );
-      await tester.tap(find.text('${l10n.settingsDownload} (2)'));
+      await tapSelectionAction(tester, '${l10n.settingsDownload} (2)');
       await tester.pumpAndSettle();
       expect(calls, hasLength(1));
       expect(calls.single.$1, [_tracks[0], _tracks[1]]);

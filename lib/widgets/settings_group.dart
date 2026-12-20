@@ -335,17 +335,30 @@ class _RowPressScope extends InheritedWidget {
 /// A row's ink surface: in a connected box the box gives under the press,
 /// elsewhere on a Material phone the row itself gives.
 class _GivingRow extends StatelessWidget {
-  const _GivingRow({required this.builder});
+  const _GivingRow({required this.enabled, required this.builder});
 
+  /// Whether a tap on the row does anything, so a finger presses it.
+  final bool enabled;
   final Widget Function(ValueChanged<bool>? onPress) builder;
+
+  /// The row's ink, pressed by the finger at once, even in a scroll view,
+  /// unless the finger is on a control of the row's own.
+  Widget _tracked(ValueChanged<bool>? onPress) => onPress == null
+      ? builder(null)
+      : PressTracker(
+          enabled: enabled,
+          yieldToInnerControls: true,
+          onHighlightChanged: onPress,
+          child: builder(onPress),
+        );
 
   @override
   Widget build(BuildContext context) {
     final boxPress = settingsRowPress(context);
-    if (boxPress != null) return builder(boxPress);
+    if (boxPress != null) return _tracked(boxPress);
     return PhonePressable(
       pressedGive: ExpressivePressable.defaultPressedGive,
-      builder: (context, onPress) => builder(onPress),
+      builder: (context, onPress) => _tracked(onPress),
     );
   }
 }
@@ -1050,7 +1063,7 @@ class SettingsItem extends StatelessWidget {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _GivingRow(builder: inkRow),
+        _GivingRow(enabled: !busy && onTap != null, builder: inkRow),
         if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
@@ -1197,7 +1210,7 @@ class SettingsSwitchItem extends StatelessWidget {
     final content = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        _GivingRow(builder: inkRow),
+        _GivingRow(enabled: !isDisabled, builder: inkRow),
         if (showDivider && !settingsRowHidesDivider(context))
           Divider(
             height: 1,
@@ -1446,22 +1459,27 @@ class SettingsChoiceChip extends StatelessWidget {
       );
       chip = PhonePressable(
         pressedGive: ExpressivePressable.defaultPressedGive,
-        builder: (context, onHighlightChanged) => TweenAnimationBuilder<double>(
-          tween: Tween(end: isSelected ? 1 : 0),
-          duration: ease.duration,
-          curve: ease.curve,
-          builder: (context, shown, _) {
-            Color mix(Color Function(bool) role) => shown <= 0
-                ? role(false)
-                : shown >= 1
-                ? role(true)
-                : Color.lerp(role(false), role(true), shown)!;
-            return chipWith(
-              mix(fillFor),
-              mix(foregroundFor),
-              onHighlightChanged,
-            );
-          },
+        // The finger presses it at once, even in a scroll view.
+        builder: (context, onHighlightChanged) => PressTracker(
+          enabled: enabled,
+          onHighlightChanged: onHighlightChanged,
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: isSelected ? 1 : 0),
+            duration: ease.duration,
+            curve: ease.curve,
+            builder: (context, shown, _) {
+              Color mix(Color Function(bool) role) => shown <= 0
+                  ? role(false)
+                  : shown >= 1
+                  ? role(true)
+                  : Color.lerp(role(false), role(true), shown)!;
+              return chipWith(
+                mix(fillFor),
+                mix(foregroundFor),
+                onHighlightChanged,
+              );
+            },
+          ),
         ),
       );
     } else {

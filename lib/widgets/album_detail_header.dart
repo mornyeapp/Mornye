@@ -34,7 +34,7 @@ import 'package:mornye/widgets/mornye_bar_anchor.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/separated_wrap.dart';
 import 'package:mornye/widgets/settings_group.dart'
-    show materialPhoneLayout, materialRefreshedLayout;
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/settled_blur.dart';
 import 'package:mornye/widgets/sliver_layout_info_builder.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
@@ -548,19 +548,19 @@ class AlbumDetailHeader extends StatelessWidget {
       );
     }
 
-    // A phone's list passes under the bar, which frosts it.
-    final phone = material && materialPhoneLayout(context);
+    // The list passes under a refreshed Material bar, which frosts it.
+    final seeThrough = material && materialRefreshedLayout(context);
     Widget appBar({bool docked = false}) => SliverAppBar(
       expandedHeight: headerHeight,
       pinned: true,
       stretch: true,
       // Material: the page colour, so no tinted hairline shows where the
       // faded backdrop meets the list.
-      backgroundColor: phone
+      backgroundColor: seeThrough
           ? Colors.transparent
           : backgroundColor ?? (material ? pageColor : headerScheme.surface),
       surfaceTintColor: Colors.transparent,
-      scrolledUnderElevation: phone ? 0 : null,
+      scrolledUnderElevation: seeThrough ? 0 : null,
       title: headerToolbarTitle(
         showTitleListenable,
         showTitleInAppBar,
@@ -620,7 +620,7 @@ class AlbumDetailHeader extends StatelessWidget {
           );
 
           // The bar's own fade takes the backdrop away as it docks, so the
-          // list shows under a phone's bar.
+          // list shows under the bar.
           final space = FlexibleSpaceBar(
             collapseMode: CollapseMode.pin,
             background: Stack(
@@ -702,7 +702,7 @@ class AlbumDetailHeader extends StatelessWidget {
             ),
             stretchModes: const [StretchMode.zoomBackground],
           );
-          if (!phone) return space;
+          if (!seeThrough) return space;
           return FrostedBarSpace(
             color: backgroundColor ?? pageColor,
             child: space,

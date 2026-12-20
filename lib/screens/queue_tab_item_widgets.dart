@@ -2,6 +2,11 @@ part of 'queue_tab.dart';
 
 final _libraryRowDateFormats = <String, DateFormat>{};
 
+/// A Material phone or tablet: boxed dense song rows, the phone's grid
+/// cells and plain section headers. A computer keeps its pointer layouts.
+bool _touchLibrary(BuildContext context) =>
+    materialRefreshedLayout(context) && !isDesktopPlatform;
+
 /// The striped desktop Songs table's columns, before any are hidden.
 const _stripedSongColumns = [
   TrackTableColumn.title,
@@ -994,6 +999,48 @@ extension _QueueTabItemWidgets on _QueueTabState {
     }
   }
 
+  /// How many information columns a tablet's song row sets before Play:
+  /// the album, then from 840dp the quality and length as well.
+  int _songRowColumns(BuildContext context) {
+    if (!_touchLibrary(context) || materialPhoneLayout(context)) return 0;
+    return MediaQuery.widthOf(context) >= expandedLayoutBreakpoint ? 3 : 1;
+  }
+
+  /// Fixed widths, so the columns line up down the list.
+  Widget _songRowColumnCells(
+    BuildContext context,
+    UnifiedLibraryItem item,
+    int count,
+  ) {
+    final seconds = item.historyItem?.duration ?? item.localItem?.duration;
+    final quality = item.qualityForMode(_libraryQualityLabelMode);
+    final gap = context.tokens.gapLg;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: (MediaQuery.widthOf(context) * 0.18).clamp(140.0, 260.0),
+          child: Text(item.albumName),
+        ),
+        if (count > 1) ...[
+          SizedBox(width: gap),
+          SizedBox(width: 96, child: Text(quality ?? '')),
+          SizedBox(width: gap),
+          SizedBox(
+            width: 44,
+            child: Text(
+              seconds != null && seconds > 0 ? formatClock(seconds) : '',
+              textAlign: TextAlign.end,
+              style: const TextStyle(
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
   /// A phone's Filter tool: the badge counts the active filters, and a long
   /// press clears them.
   ToolButton _filterTool(BuildContext context) => ToolButton(
@@ -1538,13 +1585,16 @@ extension _QueueTabItemWidgets on _QueueTabState {
       builder: (context) {
         final textColor = DefaultTextStyle.of(context).style.color;
         final status = offlineAvailabilityLabel(context, item);
-        if (materialPhoneLayout(context)) {
+        if (_touchLibrary(context)) {
+          // A wide tablet's row shows the quality in its own column.
+          final qualityShown = _songRowColumns(context) < 3;
           return _plainLibrarySongSubtitle(
             context,
             item,
             textColor: textColor,
             details: [
-              if (quality != null && quality.isNotEmpty) quality,
+              if (qualityShown && quality != null && quality.isNotEmpty)
+                quality,
               ?status,
             ].join(' · '),
             measure: measure,
@@ -1690,8 +1740,9 @@ extension _QueueTabItemWidgets on _QueueTabState {
       localNavigationIndex: localNavigationIndex,
     );
     final playbackKey = _libraryPlaybackKey(item);
-    // A Material phone's box is dense, with the round-two cover.
-    final phone = materialPhoneLayout(context);
+    // A Material phone's or tablet's box is dense, with the round-two cover.
+    final phone = _touchLibrary(context);
+    final columns = _songRowColumns(context);
     final leading = Hero(
       tag: 'cover_lib_${item.id}',
       transitionOnUserGestures: heroFollowsBackSwipe(context),
@@ -1781,6 +1832,7 @@ extension _QueueTabItemWidgets on _QueueTabState {
       leading: leading,
       title: item.trackName,
       subtitle: subtitle,
+      columns: columns > 0 ? _songRowColumnCells(context, item, columns) : null,
       trailing: trailing,
       queueSwipe: swipe,
     );

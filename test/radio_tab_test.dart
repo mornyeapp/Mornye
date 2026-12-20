@@ -7,8 +7,10 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/screens/radio_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart' show AdaptiveUiScaler;
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/app_choice_chip.dart' show AppChoiceChipGroup;
 import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/radio/radio_tab_toolbar.dart';
@@ -54,6 +56,7 @@ Future<AppLocalizations> _pump(
   WidgetTester tester, {
   required bool mornye,
   List<Widget>? pages,
+  double? interfaceSize,
 }) async {
   tester.view.physicalSize = const Size(400, 900);
   tester.view.devicePixelRatio = 1;
@@ -65,6 +68,11 @@ Future<AppLocalizations> _pump(
         theme: mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light(),
         localizationsDelegates: appLocalizationsDelegates,
         supportedLocales: AppLocalizations.supportedLocales,
+        // With an [interfaceSize] the app is laid out in a scaled window.
+        builder: interfaceSize == null
+            ? null
+            : (context, child) =>
+                  AdaptiveUiScaler(userScale: interfaceSize, child: child!),
         home: RadioTab(
           pages: pages ?? [_page('station'), _page('show'), _page('book')],
         ),
@@ -368,10 +376,12 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  for (final (label, size, computer) in [
-    ('phone pill', const Size(400, 900), false),
-    ('tablet pill', const Size(1000, 900), false),
-    ('computer pill', const Size(1200, 900), true),
+  for (final (label, size, computer, interfaceSize) in [
+    ('phone pill', const Size(400, 900), false, null),
+    ('tablet pill', const Size(1000, 900), false, null),
+    ('computer pill', const Size(1200, 900), true, null),
+    ('small interface pill', const Size(400, 900), false, 0.8),
+    ('large interface pill', const Size(400, 900), false, 1.3),
   ]) {
     testWidgets('a picked Material $label fades to its page past no other', (
       tester,
@@ -391,6 +401,7 @@ void main() {
           _CountedPage('show', created),
           _CountedPage('book', created),
         ],
+        interfaceSize: interfaceSize,
       );
       tester.view.physicalSize = size;
       await tester.pumpAndSettle();
@@ -631,6 +642,121 @@ void main() {
     expect(toolsFaded, isTrue);
     expect(find.byKey(add), findsNothing);
     expect(find.text('show 0'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a narrow Material computer pane sets the tools under the '
+      'pills', (tester) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    const add = Key('add');
+    Widget page(String name) => _page(
+      name,
+      search: const TextField(),
+      buttons: [
+        IconButton(
+          key: name == 'station' ? add : null,
+          tooltip: 'Add',
+          icon: const Icon(Icons.add),
+          onPressed: () {},
+        ),
+      ],
+    );
+    await _pump(
+      tester,
+      mornye: false,
+      pages: [page('station'), page('show'), page('book')],
+    );
+    final pills = find.byType(RadioTabPills);
+    // A wide pane keeps one row.
+    tester.view.physicalSize = const Size(1200, 900);
+    await tester.pumpAndSettle();
+    expect(
+      tester.getCenter(find.byKey(add)).dy,
+      moreOrLessEquals(tester.getCenter(pills).dy, epsilon: 1),
+    );
+    // An 800 x 600 window at Interface size 1.3 and the pane beside a rail
+    // at 1.0 or a little more: too narrow for the pills and the tools in
+    // one row.
+    for (final width in [519.0, 615.0]) {
+      tester.view.physicalSize = Size(width, 600);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+      final pillsAt = tester.getRect(pills);
+      final addAt = tester.getRect(find.byKey(add));
+      final searchAt = tester.getRect(find.byType(TextField));
+      // The tools stand under the pills, never over one.
+      expect(searchAt.top, greaterThanOrEqualTo(pillsAt.bottom));
+      expect(addAt.top, greaterThanOrEqualTo(pillsAt.bottom));
+      // The search starts under the first pill's edge.
+      expect(
+        searchAt.left,
+        tester.getTopLeft(find.byKey(const ValueKey('radio-page-pill-0'))).dx +
+            4,
+      );
+      expect(addAt.right, lessThanOrEqualTo(width));
+    }
+    // At 615 every pill shows whole (the test font's labels are wide).
+    expect(tester.getRect(pills).right, lessThanOrEqualTo(615));
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final (label, size, computer) in [
+    ('phone', const Size(400, 900), false),
+    ('tablet', const Size(1000, 900), false),
+    ('computer', const Size(1200, 900), true),
+  ]) {
+    testWidgets('a tapped Material $label pill takes the chosen fill from '
+        'the old one', (tester) async {
+      debugDesktopPlatformOverride = computer ? true : null;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _pump(tester, mornye: false);
+      tester.view.physicalSize = size;
+      await tester.pumpAndSettle();
+      // One group holds the three pills, so a tap's fill travels.
+      expect(
+        find.descendant(
+          of: find.byType(AppChoiceChipGroup),
+          matching: find.byType(LibraryPill),
+        ),
+        findsNWidgets(3),
+      );
+      // The test font's labels run past a phone's edge.
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('radio-page-pill-2')),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('radio-page-pill-2')));
+      await tester.pumpAndSettle();
+      expect(find.text('book 0'), findsOneWidget);
+      final pill = tester.widget<LibraryPill>(
+        find.byKey(const ValueKey('radio-page-pill-2')),
+      );
+      expect(pill.selected, isTrue);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
+  testWidgets('a pill row too narrow for every pill scrolls the chosen one '
+      'into view', (tester) async {
+    await _pump(tester, mornye: false);
+    // A narrow phone at the largest Interface size.
+    tester.view.physicalSize = const Size(277, 600);
+    await tester.pumpAndSettle();
+    final last = find.byKey(const ValueKey('radio-page-pill-2'));
+    expect(tester.getRect(last).right, greaterThan(277));
+    radioTabPage.value = RadioTabPage.audiobooks;
+    await tester.pumpAndSettle();
+    expect(find.text('book 0'), findsOneWidget);
+    expect(tester.getRect(last).right, lessThanOrEqualTo(277));
+    // Back to the first page brings its pill back.
+    radioTabPage.value = RadioTabPage.stations;
+    await tester.pumpAndSettle();
+    expect(find.text('station 0'), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('radio-page-pill-0'))).left,
+      greaterThanOrEqualTo(0),
+    );
     expect(tester.takeException(), isNull);
   });
 }

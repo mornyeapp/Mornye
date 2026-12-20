@@ -86,4 +86,41 @@ void main() {
     expect(_page(tester), 0);
     expect(canPop(), isTrue);
   });
+
+  testWidgets('every page fits a narrow scaled screen', (tester) async {
+    // A 360 dp phone at the largest Interface size.
+    tester.view.physicalSize = const Size(277, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          localizationsDelegates: AppLocalizations.localizationsDelegates,
+          supportedLocales: AppLocalizations.supportedLocales,
+          home: const TutorialScreen(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    for (var page = 1; page < 6; page++) {
+      await tester.tap(_next(tester));
+      await tester.pumpAndSettle();
+      expect(_page(tester), page);
+      expect(tester.takeException(), isNull);
+    }
+    // The last page scrolls to its closing card.
+    final ready = find.text(
+      AppLocalizations.of(
+        tester.element(find.byType(TutorialScreen)),
+      ).tutorialReadyMessage,
+    );
+    await tester.drag(
+      find.ancestor(of: ready, matching: find.byType(SingleChildScrollView)),
+      const Offset(0, -2000),
+    );
+    await tester.pumpAndSettle();
+    final card = tester.getRect(ready);
+    final next = tester.getRect(find.text('Get Started'));
+    expect(card.bottom, lessThan(next.top));
+  });
 }

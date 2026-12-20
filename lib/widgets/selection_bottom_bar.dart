@@ -21,10 +21,11 @@ import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart'
-    show FloatingChrome, FloatingChromeSurface;
+    show FloatingChrome, FloatingChromeFrame, FloatingChromeSurface;
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/l10n/l10n.dart';
 
 /// Hosts selection bars above the shell navigation while keeping modal routes
@@ -60,6 +61,11 @@ class SelectionOverlayHost extends StatefulWidget {
     if (below is! RenderBox || !below.hasSize) return 0;
     return below.size.height;
   }
+
+  /// Where the shell's floating chrome sits, read under its bottom bar.
+  static FloatingChromeFrame? chromeFrameOf(BuildContext context) => _maybeOf(
+    context,
+  )?.widget.bottomBarKey?.currentContext?.getInheritedWidgetOfExactType();
 
   @override
   State<SelectionOverlayHost> createState() => _SelectionOverlayHostState();
@@ -147,11 +153,16 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     // hidden toolbar intercepting taps during the modal transition. The stored
     // builder is kept so the selection returns if the modal is dismissed.
     final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
-    // A Material phone bar stays mounted, hidden, under its own More sheet,
-    // so the action picked there still runs with a live context.
-    final keepCovered = materialPhoneLayout(context);
+    // The refreshed Material bar stays mounted, hidden, under its own More
+    // sheet, so the action picked there still runs with a live context.
+    final keepCovered = materialRefreshedLayout(context);
     _exits = keepCovered && !MediaQuery.disableAnimationsOf(context);
     _routeIsCurrent = routeIsCurrent;
+    if (!routeIsCurrent) {
+      // A bar covered while it leaves has left; it does not come back.
+      _leavingOwner = null;
+      _leavingBar = null;
+    }
     final shown = owner != null && builder != null;
     final barOwner = shown ? owner : _leavingOwner;
     final bar = shown
@@ -330,16 +341,16 @@ class SelectionOverlayController {
   void dispose() => hide(animate: false);
 }
 
-/// The transparent Material under a selection bar. On a Material phone it
-/// lets taps through where the bar draws nothing, as while it hides under
-/// its own More sheet.
+/// The transparent Material under a selection bar. Under the refreshed
+/// Material bar it lets taps through where the bar draws nothing, as while
+/// it hides under its own More sheet.
 class _BarMaterial extends StatelessWidget {
   const _BarMaterial({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => materialPhoneLayout(context)
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
       ? Material(type: MaterialType.transparency, child: child)
       : Material(color: Colors.transparent, child: child);
 }
@@ -513,7 +524,7 @@ class SelectionBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (materialPhoneLayout(context)) {
+    if (materialRefreshedLayout(context)) {
       final entries = _phoneBarEntries(context, children);
       if (entries != null && entries.isNotEmpty) {
         return _MaterialPhoneSelectionBar(
@@ -864,6 +875,10 @@ class _MaterialPhoneSelectionBarState
   /// The faded band above the bar's solid backdrop.
   static const _fade = 24.0;
 
+  /// The widest the bar grows with no shell chrome to match, as the
+  /// download sheet on a computer.
+  static const _wideMaxWidth = 640.0;
+
   bool _sheetOpen = false;
 
   /// Drops a "(n)" that repeats the selection count, which the title shows.
@@ -1061,30 +1076,42 @@ class _MaterialPhoneSelectionBarState
     // so one floating shape shows, and blocks taps on them. Where the bar
     // sits in the root overlay, above every route, it hides under its own
     // More sheet.
+    // On a tablet the bar takes the chrome's place: past the rail, as wide.
+    final frame = SelectionOverlayHost.chromeFrameOf(context);
+    final maxWidth = frame == null
+        ? _wideMaxWidth
+        : (frame.maxWidth ?? double.infinity) - 2 * FloatingChrome.sideMargin;
     return IgnorePointer(
       ignoring: _sheetOpen,
       child: Opacity(
         opacity: _sheetOpen ? 0 : 1,
-        child: Listener(
-          behavior: HitTestBehavior.opaque,
-          child: CustomPaint(
-            painter: _BackdropPainter(color: scheme.surface, fade: _fade),
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: SelectionOverlayHost.chromeHeightOf(context) + _fade,
-              ),
-              child: Align(
-                alignment: Alignment.bottomCenter,
-                heightFactor: 1,
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(
-                    FloatingChrome.sideMargin,
-                    _fade,
-                    FloatingChrome.sideMargin,
-                    FloatingChrome.bottomMargin +
-                        MediaQuery.viewPaddingOf(context).bottom,
+        child: Padding(
+          padding: EdgeInsetsDirectional.only(start: frame?.start ?? 0),
+          child: Listener(
+            behavior: HitTestBehavior.opaque,
+            child: CustomPaint(
+              painter: _BackdropPainter(color: scheme.surface, fade: _fade),
+              child: ConstrainedBox(
+                constraints: BoxConstraints(
+                  minHeight:
+                      SelectionOverlayHost.chromeHeightOf(context) + _fade,
+                ),
+                child: Align(
+                  alignment: Alignment.bottomCenter,
+                  heightFactor: 1,
+                  child: Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      FloatingChrome.sideMargin,
+                      _fade,
+                      FloatingChrome.sideMargin,
+                      FloatingChrome.bottomMargin +
+                          MediaQuery.viewPaddingOf(context).bottom,
+                    ),
+                    child: ConstrainedBox(
+                      constraints: BoxConstraints(maxWidth: maxWidth),
+                      child: bar,
+                    ),
                   ),
-                  child: bar,
                 ),
               ),
             ),
