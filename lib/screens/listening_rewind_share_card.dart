@@ -258,7 +258,7 @@ class _RewindShareSheetState extends State<_RewindShareSheet> {
     final l10n = context.l10n;
     final button = _shareButtonKey.currentContext?.findRenderObject();
     final origin = button is RenderBox && button.hasSize
-        ? button.localToGlobal(Offset.zero) & button.size
+        ? AdaptiveUiScale.windowRectOf(context, button)
         : null;
     setState(() {
       _sharing = true;
