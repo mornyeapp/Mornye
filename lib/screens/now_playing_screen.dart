@@ -63,6 +63,7 @@ import 'package:mornye/widgets/player_kinds/player_sleep_timer.dart';
 import 'package:mornye/widgets/player_kinds/player_transcript.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
 import 'package:mornye/widgets/player_queue_sheet.dart';
+import 'package:mornye/widgets/player_underlay.dart' show PageRecede;
 import 'package:mornye/widgets/player_details_sheet.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/material_player_layout.dart';
@@ -1264,9 +1265,11 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
       ),
     );
     if (!mornye) {
+      // Under a phone sheet the player recedes on its own background.
+      final receding = PageRecede(child: player);
       if (!materialBackdrop) {
         return _lyricsPointerListener(
-          PlayerArtworkSurface(surface: colorScheme.surface, child: player),
+          PlayerArtworkSurface(surface: colorScheme.surface, child: receding),
         );
       }
       return Stack(
@@ -1304,7 +1307,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
               },
             ),
           ),
-          _lyricsPointerListener(player),
+          _lyricsPointerListener(receding),
         ],
       );
     }

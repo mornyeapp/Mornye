@@ -187,6 +187,7 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
   @override
   Widget build(BuildContext context) => _Recede(
     fill: Theme.of(context).colorScheme.surface,
+    followsPlayer: true,
     child: Listener(
       behavior: HitTestBehavior.translucent,
       onPointerDown: _touch,
@@ -201,15 +202,88 @@ class _PlayerUnderlayState extends State<PlayerUnderlay> {
   );
 }
 
-/// The page shrinking about its centre as a phone player grows over it,
-/// on its own colour. Only painted: nothing under it builds again.
-class _Recede extends SingleChildRenderObjectWidget {
-  const _Recede({required this.fill, super.child});
+/// A page that recedes, as the shell does under the phone player, when a
+/// refreshed phone sheet opens over the route it is in ([SheetRecede]).
+/// [fill] paints what the shrinking page uncovers; without one the page
+/// recedes over what is already below it.
+class PageRecede extends StatelessWidget {
+  const PageRecede({super.key, this.fill, required this.child});
 
-  final Color fill;
+  final Color? fill;
+  final Widget child;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderRecede(fill);
+  Widget build(BuildContext context) => _Recede(fill: fill, child: child);
+}
+
+/// Which page recedes under a refreshed phone sheet, and how far. A sheet
+/// route picks the page with [find] and moves it with [drive] as it moves.
+abstract final class SheetRecede {
+  static final _pages = <Element, _RenderRecede>{};
+  static final _drives = <Object, (_RenderRecede, double)>{};
+
+  /// The outermost receding page drawn by [route], or null.
+  static Object? find(ModalRoute<dynamic> route) {
+    final root = route.subtreeContext;
+    if (root == null) return null;
+    _RenderRecede? found;
+    var depth = 0;
+    for (final MapEntry(key: element, value: page) in _pages.entries) {
+      if (!element.mounted || (found != null && element.depth >= depth)) {
+        continue;
+      }
+      var inside = false;
+      element.visitAncestorElements((ancestor) {
+        inside = identical(ancestor, root);
+        return !inside;
+      });
+      if (inside) {
+        found = page;
+        depth = element.depth;
+      }
+    }
+    return found;
+  }
+
+  /// Recedes [page] by [depth] of its size for [sheet]; a page under two
+  /// sheets takes the deeper. A depth of 0 lets the sheet go.
+  static void drive(Object sheet, Object? page, double depth) {
+    final before = _drives[sheet]?.$1;
+    if (page is _RenderRecede && depth > 0) {
+      _drives[sheet] = (page, depth);
+    } else {
+      _drives.remove(sheet);
+    }
+    if (before != null && !identical(before, page)) _settle(before);
+    if (page is _RenderRecede) _settle(page);
+  }
+
+  static void _settle(_RenderRecede page) {
+    if (!_pages.containsValue(page)) return;
+    var depth = 0.0;
+    for (final (target, value) in _drives.values) {
+      if (identical(target, page) && value > depth) depth = value;
+    }
+    page.sheetDepth = depth;
+  }
+}
+
+/// The page shrinking about its centre as a phone player grows or a sheet
+/// opens over it, on its own colour. Only painted: nothing builds again.
+class _Recede extends SingleChildRenderObjectWidget {
+  const _Recede({required this.fill, this.followsPlayer = false, super.child});
+
+  final Color? fill;
+
+  /// Only the shell follows the phone player.
+  final bool followsPlayer;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    final page = _RenderRecede(fill, followsPlayer: followsPlayer);
+    SheetRecede._pages[context as Element] = page;
+    return page;
+  }
 
   @override
   void updateRenderObject(BuildContext context, _RenderRecede renderObject) {
@@ -218,41 +292,62 @@ class _Recede extends SingleChildRenderObjectWidget {
 }
 
 class _RenderRecede extends RenderTransform {
-  _RenderRecede(this._fill)
+  _RenderRecede(this._fill, {required this.followsPlayer})
     : super(transform: Matrix4.identity(), alignment: Alignment.center);
 
   /// How much smaller the page is under a fully open player.
   static const _depth = 0.06;
 
-  Color _fill;
-  set fill(Color value) {
+  final bool followsPlayer;
+
+  Color? _fill;
+  set fill(Color? value) {
     if (_fill == value) return;
     _fill = value;
-    if (NowPlayingRoute.growth.value > 0) markNeedsPaint();
+    if (_receded) markNeedsPaint();
   }
+
+  /// How much smaller a sheet over this page makes it.
+  double _sheetDepth = 0;
+  set sheetDepth(double value) {
+    if (_sheetDepth == value) return;
+    _sheetDepth = value;
+    _follow();
+  }
+
+  bool get _receded =>
+      _sheetDepth > 0 || (followsPlayer && NowPlayingRoute.growth.value > 0);
 
   @override
   void attach(PipelineOwner owner) {
     super.attach(owner);
-    NowPlayingRoute.growth.addListener(_follow);
+    if (followsPlayer) NowPlayingRoute.growth.addListener(_follow);
     _follow();
   }
 
   @override
   void detach() {
-    NowPlayingRoute.growth.removeListener(_follow);
+    if (followsPlayer) NowPlayingRoute.growth.removeListener(_follow);
     super.detach();
   }
 
+  @override
+  void dispose() {
+    SheetRecede._pages.removeWhere((_, page) => identical(page, this));
+    super.dispose();
+  }
+
   void _follow() {
-    final scale = 1 - _depth * NowPlayingRoute.growth.value;
+    final player = followsPlayer ? NowPlayingRoute.growth.value : 0.0;
+    final scale = 1 - _depth * player - _sheetDepth;
     transform = Matrix4.diagonal3Values(scale, scale, 1);
   }
 
   @override
   void paint(PaintingContext context, Offset offset) {
-    if (NowPlayingRoute.growth.value > 0) {
-      context.canvas.drawRect(offset & size, Paint()..color = _fill);
+    final fill = _fill;
+    if (fill != null && _receded) {
+      context.canvas.drawRect(offset & size, Paint()..color = fill);
     }
     super.paint(context, offset);
   }
