@@ -50,7 +50,11 @@ enum LinkPermission {
   settings('settings'),
 
   /// Change or delete files.
-  files('files');
+  files('files'),
+
+  /// A phone's own choice: other phones connected to the host may control,
+  /// take or move its music through it (section 20). A host shows no row.
+  relay('relay');
 
   const LinkPermission(this.wire);
 
@@ -60,6 +64,7 @@ enum LinkPermission {
   List<LinkPermission> get requires => switch (this) {
     stream || collections || files => const [catalog],
     transfers => const [catalog, stream],
+    relay => const [player],
     player || catalog || settings => const [],
   };
 

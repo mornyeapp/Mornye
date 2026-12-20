@@ -11,6 +11,7 @@ import 'package:mornye/providers/local_library_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/app_navigation_service.dart';
+import 'package:mornye/services/link/features/link_connect_devices.dart';
 import 'package:mornye/services/link/features/link_downloads.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
@@ -21,9 +22,11 @@ import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
+import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/download_state_switcher.dart';
 import 'package:mornye/widgets/link/link_permission_texts.dart';
@@ -49,19 +52,73 @@ void _notify(BuildContext context, String message) {
   showAppSnackBar(context, content: Text(message));
 }
 
-void _failed(BuildContext context, LinkClientApi client, Object error) {
+void _failed(
+  BuildContext context,
+  LinkClientApi client,
+  Object error, {
+  String? name,
+}) {
   _log.w('Link request failed: $error');
   if (!context.mounted) return;
-  final name = linkDesktopName(client);
+  final l10n = context.l10n;
+  final host = linkDesktopName(client);
   _notify(
     context,
-    linkRefusedText(context.l10n, name, error) ??
-        context.l10n.linkRequestFailed(name),
+    linkDeviceMoveErrorText(l10n, error, name ?? host) ??
+        linkRefusedText(l10n, host, error) ??
+        l10n.linkRequestFailed(host),
   );
 }
 
+/// The plain words for a refused move of playback to or from [name], or
+/// null when [error] is not one of the host's device refusals.
+String? linkDeviceMoveErrorText(
+  AppLocalizations l10n,
+  Object error,
+  String name, {
+  String? source,
+}) {
+  if (error is! LinkException) return null;
+  return switch (error.code) {
+    LinkDeviceErrors.noAnswer => l10n.linkDeviceMoveNoAnswer(name),
+    LinkDeviceErrors.refused => l10n.linkDeviceMoveRefused(name),
+    // [source] is the device that plays; the host's words name it too.
+    LinkDeviceErrors.sourceRefused => l10n.linkDeviceMoveSourceRefused(
+      source ?? name,
+    ),
+    LinkDeviceErrors.locked => l10n.linkDeviceMoveLocked(name),
+    LinkDeviceErrors.away => l10n.linkDeviceMoveAway(name),
+    LinkDeviceErrors.noneFound => l10n.linkHandoffNotFound(name),
+    LinkDeviceErrors.busy => l10n.linkDeviceMoveBusy,
+    LinkDeviceErrors.nothing => l10n.linkDeviceMoveNothing,
+    LinkDeviceErrors.cannotPlay ||
+    LinkDeviceErrors.failed => l10n.linkDeviceMoveFailed(name),
+    _ => null,
+  };
+}
+
+/// The busy mark of the Devices row that playback moves to.
+Widget linkDeviceMovingIndicator(BuildContext context) => context.isMornye
+    ? const AppLoadingIndicator(size: 20)
+    : const SizedBox.square(
+        dimension: 20,
+        child: AppProgressIndicator.circular(strokeWidth: 2, wavy: false),
+      );
+
+/// The name the connected host lists [target] under, else the host's own.
+String linkTargetName(WidgetRef ref, LinkClientApi client, String? target) {
+  if (target != null) {
+    for (final device in ref.read(linkConnectDevicesProvider).devices) {
+      if (device.id == target && device.name.isNotEmpty) return device.name;
+    }
+  }
+  return linkDesktopName(client);
+}
+
 /// "Play on (desktop)": moves this phone's queue to the desktop, which then
-/// plays in the phone's place.
+/// plays in the phone's place. With [target], another device the host
+/// lists plays it; this phone shows the host's player only when that is
+/// where requests without a target go.
 Future<void> linkPlayOnDesktop(
   BuildContext context,
   WidgetRef ref, {
@@ -70,7 +127,9 @@ Future<void> linkPlayOnDesktop(
   final handoff = ref.read(linkHandoffProvider);
   if (handoff == null) return;
   final playback = ref.read(linkPlaysOnDesktopProvider.notifier);
-  final name = linkDesktopName(handoff.client);
+  final name = linkTargetName(ref, handoff.client, target);
+  final routed = ref.read(linkConnectDevicesProvider).targetId;
+  final showsHost = target == null || routed == null || target == routed;
   var sending = false;
   try {
     final result = await handoff.playOnDesktop(
@@ -81,7 +140,7 @@ Future<void> linkPlayOnDesktop(
         _notify(context, context.l10n.linkHandoffSending(name));
       },
     );
-    if (result != null && result.started) playback.set(true);
+    if (result != null && result.started && showsHost) playback.set(true);
     if (!context.mounted) return;
     if (sending) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     final l10n = context.l10n;
@@ -101,7 +160,7 @@ Future<void> linkPlayOnDesktop(
       _notify(context, l10n.linkHandoffStarted(name));
     }
   } on Object catch (error) {
-    if (context.mounted) _failed(context, handoff.client, error);
+    if (context.mounted) _failed(context, handoff.client, error, name: name);
   }
 }
 
@@ -114,6 +173,7 @@ Future<void> linkContinueOnPhone(
   final handoff = ref.read(linkHandoffProvider);
   if (handoff == null) return;
   final playback = ref.read(linkPlaysOnDesktopProvider.notifier);
+  final name = linkTargetName(ref, handoff.client, target);
   try {
     final result = await handoff.continueOnPhone(target: target);
     if (result.started) playback.set(false);
@@ -130,7 +190,7 @@ Future<void> linkContinueOnPhone(
       );
     }
   } on Object catch (error) {
-    if (context.mounted) _failed(context, handoff.client, error);
+    if (context.mounted) _failed(context, handoff.client, error, name: name);
   }
 }
 

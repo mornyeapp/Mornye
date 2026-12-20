@@ -15,7 +15,8 @@ String? linkRefusedText(AppLocalizations l10n, String name, Object error) {
     LinkPermission.collections => l10n.linkRefusedCollections(name),
     LinkPermission.settings => l10n.linkRefusedSettings(name),
     LinkPermission.files => l10n.linkRefusedFiles(name),
-    null => l10n.linkRefusedOther(name),
+    // A host never refuses for it: only phones choose it.
+    LinkPermission.relay || null => l10n.linkRefusedOther(name),
   };
 }
 
@@ -45,6 +46,7 @@ String linkPermissionTitle(
   LinkPermission.collections => l10n.linkPermissionCollectionsTitle,
   LinkPermission.settings => l10n.linkPermissionSettingsTitle,
   LinkPermission.files => l10n.linkPermissionFilesTitle,
+  LinkPermission.relay => l10n.linkComputerPermissionRelayTitle,
 };
 
 /// The one line under [permission]'s switch: what it allows. [phone] words
@@ -72,6 +74,7 @@ String linkPermissionSubtitle(
   LinkPermission.collections => l10n.linkPermissionCollectionsSubtitle,
   LinkPermission.settings => l10n.linkPermissionSettingsSubtitle,
   LinkPermission.files => l10n.linkPermissionFilesSubtitle,
+  LinkPermission.relay => l10n.linkPermissionRelaySubtitle,
 };
 
 IconData linkPermissionIcon(LinkPermission permission) => switch (permission) {
@@ -82,4 +85,5 @@ IconData linkPermissionIcon(LinkPermission permission) => switch (permission) {
   LinkPermission.collections => Icons.queue_music,
   LinkPermission.settings => Icons.tune,
   LinkPermission.files => Icons.edit_outlined,
+  LinkPermission.relay => Icons.phonelink,
 };

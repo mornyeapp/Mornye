@@ -826,6 +826,7 @@ void main() {
           expect(backend.startFeatures, [
             LinkQueueControl.hostRemoveMany,
             ...LinkTransferFeatures.all,
+            LinkHostFeatures.connectDevices,
           ]);
           expect(find.byKey(LinkPhoneHostSection.contentKey), findsOneWidget);
           expect(find.text(_l10n.linkDesktopStatusRunning(0)), findsOneWidget);

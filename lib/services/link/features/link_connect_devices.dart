@@ -18,6 +18,7 @@ class LinkConnectDevice {
     required this.active,
     required this.self,
     this.state,
+    this.why,
   });
 
   final String id;
@@ -27,6 +28,9 @@ class LinkConnectDevice {
   final bool active;
   final bool self;
   final LinkPlayerState? state;
+
+  /// Why it cannot play, a [LinkDeviceWhy] value from the built-in host.
+  final String? why;
 
   static LinkConnectDevice? fromJson(Object? json) {
     if (json is! Map) return null;
@@ -40,6 +44,7 @@ class LinkConnectDevice {
       active: json['active'] == true,
       self: json['self'] == true,
       state: LinkPlayerState.fromJson(json['state']),
+      why: json['why'] is String ? json['why'] as String : null,
     );
   }
 }
@@ -184,21 +189,42 @@ class LinkConnectDevices extends Notifier<LinkConnectDevicesState> {
   }
 
   /// Asks the host to move playback to [deviceId] and uses its reply as the
-  /// latest device snapshot.
-  Future<void> transferTo(String deviceId) async {
+  /// latest device snapshot. Tells how many songs [deviceId] did not have
+  /// and left out (0 from a host that does not say).
+  Future<int> transferTo(String deviceId) async {
     final client = _client;
-    if (client == null || !state.enabled || state.transferring) return;
+    if (client == null || !state.enabled || state.transferring) return 0;
+    final response = await moving(
+      deviceId,
+      () => client.post(LinkOps.transfer, {'target': deviceId}),
+    );
+    if (!ref.mounted || _client != client) return 0;
+    _apply(response);
+    final skipped = response is Map ? response['skipped'] : null;
+    return skipped is int && skipped > 0 ? skipped : 0;
+  }
+
+  /// Runs [move], which moves playback to [deviceId], as [transferringTo]
+  /// for the Devices rows. Refused while another move runs.
+  Future<T> moving<T>(String deviceId, Future<T> Function() move) async {
+    if (state.transferring) {
+      throw const LinkException(
+        LinkDeviceErrors.busy,
+        'Playback is already moving',
+      );
+    }
+    final client = _client;
     state = state.copyWith(transferringTo: () => deviceId, clearError: true);
     try {
-      final response = await client.post(LinkOps.transfer, {
-        'target': deviceId,
-      });
-      if (!ref.mounted || _client != client) return;
-      _apply(response);
-      state = state.copyWith(transferringTo: () => null);
+      final result = await move();
+      if (ref.mounted && _client == client) {
+        state = state.copyWith(transferringTo: () => null);
+      }
+      return result;
     } on Object catch (error) {
-      if (!ref.mounted || _client != client) return;
-      state = state.copyWith(transferringTo: () => null, error: error);
+      if (ref.mounted && _client == client) {
+        state = state.copyWith(transferringTo: () => null, error: error);
+      }
       rethrow;
     }
   }

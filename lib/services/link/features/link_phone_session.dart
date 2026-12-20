@@ -34,6 +34,8 @@ class LinkPhoneSession {
     this.onDesktopPlaybackStarted,
     this.lyricsTranslations,
     this.allows,
+    this.letsRelay,
+    this.queueLocked,
     int Function()? nowMs,
     this.debounce = const Duration(milliseconds: 250),
     this.heartbeat = const Duration(seconds: 15),
@@ -52,6 +54,13 @@ class LinkPhoneSession {
 
   /// What the computer may do here; null allows everything.
   final LinkComputerAllows? allows;
+
+  /// Whether other phones may reach this phone's music through [server],
+  /// whose default depends on its kind; null asks [allows].
+  final bool Function(LinkServerRecord server)? letsRelay;
+
+  /// Whether the person locked the queue: nothing relayed replaces it.
+  final bool Function()? queueLocked;
   final Duration debounce;
   final Duration heartbeat;
 
@@ -145,13 +154,34 @@ class LinkPhoneSession {
     _restartHeartbeat();
   }
 
-  /// Tells the host, before any state, what this phone takes from it beyond
-  /// the first Link release. Older hosts ignore the message.
+  /// Tells the host, before any state, what this phone takes from it and,
+  /// to a host that lists its devices, what it lets that host do.
   void _announce() {
+    final server = client.server;
+    bool lets(LinkPermission permission) => permission == LinkPermission.relay
+        ? letsRelay?.call(server) ??
+              allows?.call(server.serverId, permission) ??
+              true
+        : allows?.call(server.serverId, permission) ?? true;
     client.send({
       'type': LinkQueueControl.clientFeatures,
       'features': const [LinkQueueControl.phoneFeature],
+      if (_listsDevices)
+        LinkQueueControl.allows: [
+          for (final permission in LinkPermission.values)
+            if (lets(permission)) permission.wire,
+        ],
     });
+  }
+
+  bool get _listsDevices =>
+      client.server.features?.contains(LinkHostFeatures.connectDevices) ??
+      false;
+
+  /// Tells a host that lists its devices again what this phone lets it do,
+  /// after the person changed it here.
+  void announceAllows() {
+    if (!_disposed && _connected && _listsDevices) _announce();
   }
 
   void dispose() {
@@ -537,10 +567,16 @@ class LinkPhoneSession {
       case LinkActions.remove:
         result = await _remove(args);
       case LinkQueueControl.enqueue:
+        if (_lockedAgainst(args)) {
+          return const LinkCommandResult.refused(LinkQueueControl.locked);
+        }
         result = await _enqueue(args, cancelled, begin);
       case LinkQueueControl.clearUpcoming:
         result = await _clearUpcoming();
       case LinkActions.playQueue:
+        if (_lockedAgainst(args)) {
+          return const LinkCommandResult.refused(LinkQueueControl.locked);
+        }
         var begun = begin == null;
         final played = await handoff.play(
           LinkHandoffQueue.fromJson(args),
@@ -679,6 +715,10 @@ class LinkPhoneSession {
     return const LinkCommandResult(ok: true);
   }
 
+  /// Whether [args] came from another device while this queue is locked.
+  bool _lockedAgainst(Map<String, dynamic> args) =>
+      args[LinkQueueControl.relayed] == true && (queueLocked?.call() ?? false);
+
   /// `queue_add {"queue","next","start","partOf"}`: adds the songs the phone
   /// has or streams from the host, as its own Play next and Add to queue do,
   /// or before every song with `start`. Nothing changes when none plays
@@ -719,7 +759,16 @@ class LinkPhoneSession {
         missing: missing,
       );
     }
-    if (args[LinkQueueControl.atStart] == true) {
+    if (args[LinkQueueControl.relayed] == true &&
+        player.snapshot.queue.isEmpty) {
+      // From another phone: the songs wait here, they do not start.
+      await player.playQueue(
+        items,
+        index: 0,
+        position: Duration.zero,
+        playing: false,
+      );
+    } else if (args[LinkQueueControl.atStart] == true) {
       await player.prepend(items);
     } else {
       await player.enqueue(items, playNext: args['next'] == true);

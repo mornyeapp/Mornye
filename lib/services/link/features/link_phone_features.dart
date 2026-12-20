@@ -401,6 +401,14 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
     handoff: handoff,
     openUrl: ref.watch(linkOpenUrlProvider),
     allows: linkComputerAllowsFrom(ref),
+    letsRelay: (server) => ref
+        .read(linkComputerPermissionsProvider)
+        .allows(
+          server.serverId,
+          LinkPermission.relay,
+          phoneHost: server.isPhone,
+        ),
+    queueLocked: () => ref.read(settingsProvider).queueLocked,
     lyricsTranslations: LinkLyricsTranslations(
       sharing: ref.watch(lyricsTranslationSharingProvider),
       send: (message, _) {
@@ -419,6 +427,10 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
     scheduleMicrotask(() {
       if (ref.mounted) session.pushState();
     });
+  });
+  // The host reads from it whether it may hand this phone's queue on.
+  ref.listen(linkComputerPermissionsProvider, (_, _) {
+    session.announceAllows();
   });
   ref.onDispose(session.dispose);
   return session;

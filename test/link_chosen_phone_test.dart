@@ -1056,4 +1056,44 @@ void main() {
     expect(player.calls, isEmpty);
     await shutdown(tester);
   });
+
+  for (final older in [false, true]) {
+    testWidgets('this computer playing hands its song to the chosen '
+        '${older ? 'older ' : ''}phone while another phone plays too', (
+      tester,
+    ) async {
+      await boot(tester);
+      backend.connect([_phone, _twin]);
+      await flush(tester);
+      announce('p1');
+      if (!older) announce('p2');
+      await flush(tester);
+      player.emit(
+        LinkPlayerSnapshot(
+          queue: [playerItem('a')],
+          index: 0,
+          playing: true,
+          positionMs: 0,
+          updatedMs: 0,
+        ),
+      );
+      await flush(tester);
+      // The other phone started its own music after this computer did.
+      phonePlays('p1');
+      await flush(tester);
+
+      final chosen = host().choosePhone('p2');
+      await flush(tester);
+      final handoff = commandsTo('p2').single;
+      expect(handoff['action'], LinkActions.playQueue);
+      expect(titles(handoff), ['Title a']);
+      if (!older) answer('p2', handoff, added: 1);
+      expect(await chosen, isTrue);
+      await flush(tester);
+      expect(player.calls, contains('pause'));
+      expect(hostState().followedPhone, 'p2');
+      expect(commandsTo('p1').map((command) => command['action']), isEmpty);
+      await shutdown(tester);
+    });
+  }
 }

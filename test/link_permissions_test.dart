@@ -137,6 +137,7 @@ void main() {
       expect(linkEffectivePermissions(noLibrary), {
         LinkPermission.player,
         LinkPermission.settings,
+        LinkPermission.relay,
       });
       // The Library back on brings back what was chosen with it.
       expect(
@@ -162,6 +163,7 @@ void main() {
         'collections',
         'settings',
         'files',
+        'relay',
       ]);
       expect(linkPermissionsFromJson(['catalog', 'later', 'stream']), {
         LinkPermission.catalog,
@@ -643,7 +645,13 @@ void main() {
       final ops = container.read(linkHostRouterProvider).ops.toSet();
       expect(
         ops,
-        containsAll([LinkOps.state, LinkTogetherOps.start, 'collections']),
+        containsAll([
+          LinkOps.state,
+          LinkTogetherOps.start,
+          'collections',
+          LinkOps.devices,
+          LinkOps.transfer,
+        ]),
       );
       // Ops only the server sends never reach a device's request.
       final missing = {
