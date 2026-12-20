@@ -39,6 +39,9 @@ class TopBarFrost extends StatelessWidget {
   /// How far below the bar the page fades into its colour without blur.
   static const double fadeBelow = FloatingChrome.gap;
 
+  /// How far below the bar the frost thins out, so it ends in no line.
+  static const double featherBelow = 24;
+
   @override
   Widget build(BuildContext context) {
     Widget paint(bool blur) => _TopBarFrostPaint(
@@ -234,7 +237,12 @@ class RenderTopBarFrost extends RenderBox {
       );
       context.canvas.drawRect(
         faded,
-        Paint()..shader = _fade(rect.height, t).createShader(faded),
+        Paint()
+          ..shader = _fade(
+            rect.height,
+            TopBarFrost.fadeBelow,
+            _color.a * t,
+          ).createShader(faded),
       );
       return;
     }
@@ -243,19 +251,28 @@ class RenderTopBarFrost extends RenderBox {
     final fill = _color.withValues(
       alpha: _color.a * TopBarFrost.frostedOpacity * t,
     );
+    final feathered = Size(size.width, size.height + TopBarFrost.featherBelow);
+    final thinning = _fade(size.height, TopBarFrost.featherBelow, 1);
     _clip.layer = context.pushClipRect(
       needsCompositing,
       offset,
-      Offset.zero & size,
+      Offset.zero & feathered,
       (context, offset) {
         final backdrop = _backdrop.layer ??= BackdropFilterLayer();
         backdrop.filter = ImageFilter.blur(sigmaX: sigma, sigmaY: sigma);
-        context.pushLayer(
-          backdrop,
-          (context, offset) =>
-              context.canvas.drawRect(offset & size, Paint()..color = fill),
-          offset,
-        );
+        context.pushLayer(backdrop, (context, offset) {
+          final rect = offset & feathered;
+          // The frosted copy thins out downwards, so the page under it
+          // comes back sharp by degrees instead of at a line.
+          context.canvas
+            ..drawRect(rect, Paint()..color = fill)
+            ..drawRect(
+              rect,
+              Paint()
+                ..blendMode = BlendMode.dstIn
+                ..shader = thinning.createShader(rect),
+            );
+        }, offset);
       },
       oldLayer: _clip.layer,
     );
@@ -263,13 +280,11 @@ class RenderTopBarFrost extends RenderBox {
 
   static const _stops = [0.0, 0.25, 0.5, 0.75, 1.0];
 
-  /// Solid from the top to past the title's line, then the page fades in
-  /// down to [TopBarFrost.fadeBelow] under the bar, as under the bottom
-  /// chrome; all of it as strong as [t].
-  LinearGradient _fade(double bar, double t) {
-    final height = bar + TopBarFrost.fadeBelow;
+  /// Solid from the top to past the title's line, then easing out down to
+  /// [below] under the bar, as under the bottom chrome; as strong as [alpha].
+  LinearGradient _fade(double bar, double below, double alpha) {
+    final height = bar + below;
     final solid = ((bar - kToolbarHeight / 4) / height).clamp(0.0, 1.0);
-    final alpha = _color.a * t;
     return LinearGradient(
       begin: Alignment.topCenter,
       end: Alignment.bottomCenter,

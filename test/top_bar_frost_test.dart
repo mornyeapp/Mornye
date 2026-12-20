@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -17,6 +19,7 @@ Widget _app(
   bool blur = true,
   ThemeData? theme,
   ScrollController? controller,
+  Widget page = const SizedBox(height: 3000),
 }) {
   return ProviderScope(
     overrides: [backdropBlurEnabledProvider.overrideWithValue(blur)],
@@ -32,7 +35,7 @@ Widget _app(
               controller: controller,
               slivers: [
                 header,
-                const SliverToBoxAdapter(child: SizedBox(height: 3000)),
+                SliverToBoxAdapter(child: page),
               ],
             ),
           ),
@@ -70,7 +73,88 @@ final _album = AlbumDetailHeader(
   coverBuilder: (context, size) => const ColoredBox(color: Colors.indigo),
 );
 
+/// Light and dark columns, 8 wide each: a blur turns them into one tone.
+class _Stripes extends CustomPainter {
+  const _Stripes();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final light = Paint()..color = Colors.white;
+    for (var x = 0.0; x < size.width; x += 16) {
+      canvas.drawRect(Rect.fromLTWH(x, 0, 8, size.height), light);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_Stripes oldDelegate) => false;
+}
+
 void main() {
+  testWidgets('the frost thins out under the bar and ends in no line', (
+    tester,
+  ) async {
+    _phone(tester);
+    final controller = ScrollController();
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      _app(
+        const AppSliverHeader.page(title: 'Playback'),
+        controller: controller,
+        page: const CustomPaint(
+          painter: _Stripes(),
+          size: Size(double.infinity, 3000),
+        ),
+      ),
+    );
+    controller.jumpTo(1000);
+    await tester.pump();
+
+    const ratio = 2.75;
+    const bar = 32 + kToolbarHeight;
+    late final ByteData pixels;
+    const width = 1078;
+    await tester.runAsync(() async {
+      final layer = tester.binding.renderViews.first.debugLayer! as OffsetLayer;
+      final image = await layer.toImage(
+        Offset.zero & const Size(1078, 500),
+        pixelRatio: 1,
+      );
+      pixels = (await image.toByteData())!;
+      image.dispose();
+    });
+    // How far apart a light and a dark column are, in the row at [y].
+    double contrast(double y) {
+      double tone(double x) {
+        final at = ((y * ratio).round() * width + (x * ratio).round()) * 4;
+        return (pixels.getUint8(at) +
+                pixels.getUint8(at + 1) +
+                pixels.getUint8(at + 2)) /
+            3;
+      }
+
+      return (tone(292) - tone(300)).abs();
+    }
+
+    final sharp = contrast(bar + 60);
+    expect(sharp, greaterThan(150));
+    // Behind the title the columns are one tone.
+    expect(contrast(bar - 30), lessThan(sharp * 0.05));
+    // Around the bar's edge they come back by degrees.
+    final above = contrast(bar - 4);
+    final edge = contrast(bar + 5);
+    final below = contrast(bar + 16);
+    expect(above, greaterThan(sharp * 0.03));
+    expect(edge, inExclusiveRange(sharp * 0.25, sharp * 0.75));
+    expect(above, lessThan(edge));
+    expect(edge, lessThan(below));
+    expect(below, lessThan(sharp));
+    // Past the thinning the page is as sharp as anywhere.
+    expect(
+      contrast(bar + TopBarFrost.featherBelow + 2),
+      closeTo(sharp, sharp * 0.02),
+    );
+  });
+
   testWidgets('a bar outside the app\'s scope stays clear', (tester) async {
     _phone(tester);
     final controller = ScrollController();
