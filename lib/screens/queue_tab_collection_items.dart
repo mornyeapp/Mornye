@@ -34,42 +34,99 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
           item.track.artistName,
         ),
         cover: cover,
-        overlays: [
-          if (isDownloading || isFinalizing || isQueued)
-            ClipRRect(
-              borderRadius: radius,
-              child: ColoredBox(color: Colors.black.withValues(alpha: 0.45)),
-            ),
-          if (isDownloading || isFinalizing || isQueued)
-            Center(
-              child: _DownloadCoverProgress(
-                size: 34,
-                grid: true,
-                determinate: isDownloading && progress > 0,
-              ),
-            ),
-          if (isFailed)
-            PositionedDirectional(
-              end: 4,
-              top: 4,
-              child: Container(
-                padding: const EdgeInsets.all(4),
-                decoration: BoxDecoration(
-                  color: colorScheme.errorContainer,
-                  shape: BoxShape.circle,
-                ),
-                child: AppIcon(
-                  Icons.error_outline,
-                  color: colorScheme.error,
-                  size: 14,
-                ),
-              ),
-            ),
-        ],
+        overlays: materialRefreshedLayout(context)
+            ? _downloadGridOverlays(item, radius, colorScheme)
+            : [
+                if (isDownloading || isFinalizing || isQueued)
+                  ClipRRect(
+                    borderRadius: radius,
+                    child: ColoredBox(
+                      color: Colors.black.withValues(alpha: 0.45),
+                    ),
+                  ),
+                if (isDownloading || isFinalizing || isQueued)
+                  Center(
+                    child: _DownloadCoverProgress(
+                      size: 34,
+                      grid: true,
+                      determinate: isDownloading && progress > 0,
+                    ),
+                  ),
+                if (isFailed)
+                  PositionedDirectional(
+                    end: 4,
+                    top: 4,
+                    child: Container(
+                      padding: const EdgeInsets.all(4),
+                      decoration: BoxDecoration(
+                        color: colorScheme.errorContainer,
+                        shape: BoxShape.circle,
+                      ),
+                      child: AppIcon(
+                        Icons.error_outline,
+                        color: colorScheme.error,
+                        size: 14,
+                      ),
+                    ),
+                  ),
+              ],
         title: item.track.name,
         subtitle: Text(item.track.artistName),
       ),
     );
+  }
+
+  /// A Material grid cell's scrim, ring and failure badge, which come and
+  /// go through the download switcher as a row's control does.
+  List<Widget> _downloadGridOverlays(
+    DownloadItem item,
+    BorderRadius radius,
+    ColorScheme colorScheme,
+  ) {
+    final running =
+        item.status == DownloadStatus.downloading ||
+        item.status == DownloadStatus.finalizing ||
+        item.status == DownloadStatus.queued;
+    final failed = item.status == DownloadStatus.failed;
+    return [
+      _DownloadCoverScrim(shown: running, radius: radius),
+      Center(
+        child: DownloadStateSwitcher(
+          state: running ? item.status : 'idle',
+          child: running
+              ? _DownloadCoverProgress(
+                  size: 34,
+                  grid: true,
+                  determinate:
+                      item.status == DownloadStatus.downloading &&
+                      item.progress.clamp(0.0, 1.0) > 0,
+                )
+              : const SizedBox.square(dimension: 34),
+        ),
+      ),
+      PositionedDirectional(
+        end: 4,
+        top: 4,
+        child: DownloadStateSwitcher(
+          state: failed,
+          child: failed
+              ? Container(
+                  padding: const EdgeInsets.all(4),
+                  decoration: BoxDecoration(
+                    color: colorScheme.errorContainer,
+                    shape: BoxShape.circle,
+                  ),
+                  child: AppIcon(
+                    Icons.error_outline,
+                    color: colorScheme.error,
+                    size: 14,
+                  ),
+                )
+              // The badge's own size, so its corner does not move.
+              : const SizedBox.square(dimension: 22),
+        ),
+      ),
+    ];
   }
 
   /// A completed download pinned above the Library until its row lands.

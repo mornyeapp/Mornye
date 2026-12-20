@@ -23,11 +23,15 @@ class DownloadStateSwitcher extends StatelessWidget {
     Curves.easeInOut,
   );
 
+  /// The fade a control comes and goes on, for what changes beside it.
+  static AppMotionSpec fadeOf(BuildContext context) =>
+      AppMotion.effectsFast(context, _fallback);
+
   @override
   Widget build(BuildContext context) {
     if (MediaQuery.disableAnimationsOf(context)) return child;
     final expressive = materialExpressiveEnabled(context);
-    final fade = AppMotion.effectsFast(context, _fallback);
+    final fade = fadeOf(context);
     final scale = AppMotion.spatialFast(context, _fallback);
     final size = AppMotion.spatial(context, _fallback);
     final duration = fade.duration > scale.duration
