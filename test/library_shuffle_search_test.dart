@@ -26,6 +26,7 @@ import 'package:material_3_expressive/material_3_expressive.dart'
     show M3EButton;
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_search_field.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/tool_button_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite/sqflite.dart';
@@ -258,10 +259,18 @@ void main() {
     return shuffleButton(tester, mornye: mornye);
   }
 
+  /// Material's Library pages are pills on every size, tablets included.
   Future<void> openTab(WidgetTester tester, String label) async {
-    await tester.tap(
-      find.descendant(of: find.byType(TabBar), matching: find.text(label)),
+    final pill = find.descendant(
+      of: find.byKey(const ValueKey('library-page-pills')),
+      matching: find.byWidgetPredicate(
+        (widget) => widget is LibraryPill && widget.label == label,
+      ),
     );
+    expect(pill, findsOneWidget, reason: label);
+    await tester.ensureVisible(pill);
+    await tester.pump();
+    await tester.tap(pill);
     await settle(tester, 40);
   }
 
