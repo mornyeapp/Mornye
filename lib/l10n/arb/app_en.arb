@@ -17245,5 +17245,53 @@
   "listeningStatsHint": "See what and how much you listen to",
   "@listeningStatsHint": {
     "description": "One plain line under Listening statistics on the phone Playback page"
+  },
+  "appIconTitle": "App icon",
+  "@appIconTitle": {
+    "description": "Heading of the Appearance group that picks the app's icon on the home screen"
+  },
+  "appIconMatchColor": "Match the app color",
+  "@appIconMatchColor": {
+    "description": "Toggle: the home screen icon takes the color chosen for the app"
+  },
+  "appIconMatchColorSubtitle": "Uses the icon closest to the app's color",
+  "@appIconMatchColorSubtitle": {
+    "description": "Subtitle of the Match the app color toggle: the icon whose color is nearest the app's color is used and changes with it"
+  },
+  "appIconLeaveNote": "The icon changes once you leave the app. Some home screens then need it added again.",
+  "@appIconLeaveNote": {
+    "description": "Note under the Android app icon choices: Android swaps the icon after the person leaves the app, and some launchers drop the old icon from the home screen"
+  },
+  "appIconTeal": "Teal (default)",
+  "@appIconTeal": {
+    "description": "Name of the default app icon, the brand's teal; tooltip and screen reader label"
+  },
+  "appIconGreen": "Green",
+  "@appIconGreen": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconPurple": "Purple",
+  "@appIconPurple": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconBlue": "Blue",
+  "@appIconBlue": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconRed": "Red",
+  "@appIconRed": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconOrange": "Orange",
+  "@appIconOrange": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconPink": "Pink",
+  "@appIconPink": {
+    "description": "Name of an app icon color; tooltip and screen reader label"
+  },
+  "appIconBlack": "Black",
+  "@appIconBlack": {
+    "description": "Name of the near-black app icon; tooltip and screen reader label"
   }
 }
