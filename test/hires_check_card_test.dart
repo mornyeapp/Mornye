@@ -1,11 +1,8 @@
 import 'dart:async';
-import 'dart:io';
-import 'dart:ui' as ui;
 
 import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
@@ -42,7 +39,6 @@ const _limitedResult = <String, dynamic>{
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   const channel = MethodChannel('com.zarz.mornye/backend');
-  final capture = GlobalKey();
   var calls = 0;
 
   setUpAll(() async {
@@ -100,7 +96,7 @@ void main() {
             textScaler: TextScaler.linear(textScale),
             disableAnimations: reduceMotion,
           ),
-          child: RepaintBoundary(key: capture, child: child),
+          child: child!,
         ),
         home: Scaffold(
           body: SingleChildScrollView(
@@ -111,20 +107,6 @@ void main() {
       ),
     );
     await tester.pump();
-  }
-
-  Future<void> captureCard(WidgetTester tester, String name) async {
-    if (!const bool.fromEnvironment('CAPTURE_HIRES_CARD')) return;
-    await tester.runAsync(() async {
-      final boundary =
-          capture.currentContext!.findRenderObject()! as RenderRepaintBoundary;
-      final image = await boundary.toImage(pixelRatio: 2);
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      await File(
-        '/tmp/mornye-hires-$name.png',
-      ).writeAsBytes(data!.buffer.asUint8List());
-      image.dispose();
-    });
   }
 
   for (final mornye in [true, false]) {
@@ -150,7 +132,6 @@ void main() {
           find.ancestor(of: button, matching: find.byType(AnimatedSize)),
           mornye ? findsNothing : findsOneWidget,
         );
-        await captureCard(tester, '$name-idle');
 
         await tester.tap(find.text('Check'));
         await tester.pumpAndSettle();
@@ -167,7 +148,6 @@ void main() {
         expect(rowValue.left, greaterThan(rowLabel.right));
         expect(rowValue.right, closeTo(354, 1));
         expect(tester.takeException(), isNull);
-        await captureCard(tester, '$name-result');
         await tester.tap(findByTooltip('Re-analyze'));
         await tester.pumpAndSettle();
         expect(calls, 2);
