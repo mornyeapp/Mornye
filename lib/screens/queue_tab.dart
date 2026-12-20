@@ -213,6 +213,9 @@ class _QueueTabState extends ConsumerState<QueueTab> {
   bool _hasMoreSelectableTracks = false;
   Object? _pendingSelectAll;
   bool _isDraggingLibraryTrack = false;
+  // The hold that started the selection still drags: Material's banner and
+  // tools wait for the finger to lift before they fold.
+  bool _foldWaitsForDrag = false;
   // Watched in build: the pager builds its pages after build returns.
   bool _desktopSongsTable = true;
   final Set<String> _selectedIds = {};

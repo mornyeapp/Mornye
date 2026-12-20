@@ -10,6 +10,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
 import 'package:mornye/widgets/selection_quick_actions.dart';
+import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:shared_preferences/shared_preferences.dart';
 
 typedef _Id = SelectionActionId;
@@ -336,6 +337,9 @@ void main() {
       order: [_Id.convert.name, _Id.reEnrich.name, _Id.delete.name],
     );
     final reset = find.byKey(const ValueKey('selection-buttons-reset'));
+    // A red action is red in its icon as in its label.
+    final row = tester.widget<SettingsItem>(reset);
+    expect(row.iconColor, row.titleColor);
     await tester.tap(reset);
     await tester.pumpAndSettle();
     expect(find.text(_l10n.selectionButtonsResetMessage), findsOneWidget);

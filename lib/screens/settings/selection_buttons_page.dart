@@ -426,6 +426,7 @@ class _SelectionButtonsPageState extends ConsumerState<SelectionButtonsPage>
                 SettingsItem(
                   key: const ValueKey('selection-buttons-reset'),
                   icon: Icons.restart_alt,
+                  iconColor: theme.colorScheme.error,
                   title: l10n.selectionButtonsReset,
                   titleColor: theme.colorScheme.error,
                   // An action, not a way to another page: no chevron.

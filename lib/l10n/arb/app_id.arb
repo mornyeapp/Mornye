@@ -310,7 +310,7 @@
   "playbackTempoPitch": "Nada",
   "playbackTempoSemitones": "{count, plural, other{{value} semiton}}",
   "playbackTempoPitchFollows": "Nada mengikuti kecepatan",
-  "playbackTempoReset": "Reset",
+  "playbackTempoReset": "Atur ulang",
   "playbackTempoUnavailable": "Audio tidak melewati aplikasi di output ini, misalnya saat casting atau dengan output USB langsung, jadi kecepatan dan nada tidak bisa diubah.",
   "playbackTempoSpeedOnly": "Di output ini hanya kecepatan yang bisa diubah; nada tetap seperti aslinya.",
   "playbackTempoRememberSong": "Ingat untuk lagu ini",
@@ -3912,7 +3912,7 @@
   "@libraryFilterTitle": {
     "description": "Filter bottom sheet title"
   },
-  "libraryFilterReset": "Reset",
+  "libraryFilterReset": "Atur ulang",
   "@libraryFilterReset": {
     "description": "Reset all filters button"
   },
@@ -9858,10 +9858,10 @@
   "autoplayRandomnessDescription": "Nilai rendah mengutamakan lagu serupa yang sudah lama tidak diputar atau disarankan. Nilai tinggi membuat pilihan lebih beragam. Bekerja dengan atau tanpa autoplay personal.",
   "autoplayLeastRecent": "Paling lama tidak diputar",
   "autoplayMoreRandom": "Lebih acak",
-  "autoplayResetLearning": "Reset pembelajaran rekomendasi",
-  "autoplayResetLearningConfirmTitle": "Reset pembelajaran rekomendasi?",
+  "autoplayResetLearning": "Atur ulang pembelajaran rekomendasi",
+  "autoplayResetLearningConfirmTitle": "Atur ulang pembelajaran rekomendasi?",
   "autoplayResetLearningConfirmMessage": "Autoplay akan melupakan apa yang dipelajari dari lagu yang kamu dengar dan lewati. Tindakan ini tidak bisa dibatalkan.",
-  "autoplayResetLearningConfirm": "Reset",
+  "autoplayResetLearningConfirm": "Atur ulang",
   "autoplayLearningProgress": "Peringkat menyesuaikan denganmu setelah {minimum} lagu Autoplay ({count} sejauh ini)",
   "autoplayLearningWaiting": "Peringkat standar sampai ada lagu Autoplay terbaru yang kamu dengarkan dan yang kamu lewati",
   "autoplayLearningTuned": "Disesuaikan untukmu: akurasi {learned}% pada lagu terbarumu (standar {starting}%)",
@@ -11137,7 +11137,7 @@
   "equalizerExport": "Bagikan preset",
   "equalizerImportInvalid": "Pilih preset equalizer Mornye (JSON) atau daftar filter (teks), maksimal 64 KB.",
   "equalizerSaved": "Preset disimpan",
-  "equalizerResetTitle": "Reset equalizer?",
+  "equalizerResetTitle": "Atur ulang equalizer?",
   "equalizerResetDescription": "Kembalikan kurva datar serta pengaturan nada dan dinamika bawaan. Preset tersimpan tetap disimpan.",
   "equalizerBypass": "Output bit-perfect, Direct USB, dan Hi-Res eksklusif melewati EQ. Nonaktifkan output bit-perfect untuk memakai EQ. Player eksternal mengatur efeknya sendiri.",
   "equalizerCurve": "Kurva EQ (perkiraan)",

@@ -66,4 +66,18 @@ void main() {
     final pt = lookupAppLocalizations(const Locale('pt', 'PT'));
     expect(pt.settingsTitle, isNot(en.settingsTitle));
   });
+
+  test('Indonesian names a reset in its own words', () {
+    final id = lookupAppLocalizations(const Locale('id'));
+    for (final text in [
+      id.libraryFilterReset,
+      id.playbackTempoReset,
+      id.autoplayResetLearning,
+      id.autoplayResetLearningConfirmTitle,
+      id.autoplayResetLearningConfirm,
+      id.equalizerResetTitle,
+    ]) {
+      expect(text, startsWith('Atur ulang'), reason: text);
+    }
+  });
 }

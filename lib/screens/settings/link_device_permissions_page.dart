@@ -186,6 +186,7 @@ class LinkDevicePermissionsPage extends ConsumerWidget {
                   SettingsItem(
                     key: removeKey,
                     icon: Icons.delete_outline,
+                    iconColor: Theme.of(context).colorScheme.error,
                     title: l10n.linkDesktopRevoke,
                     titleColor: Theme.of(context).colorScheme.error,
                     // An action, not a way to another page: no chevron.
