@@ -285,6 +285,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   final _pairingEvents = StreamController<LinkPairingEvent>.broadcast();
   final _pairRequests = StreamController<LinkPairRequestEvent>.broadcast();
 
+  /// The last of the permission changes, which run one after another.
+  Future<void> _permissionChange = Future.value();
+
   /// The subnets "Trust this network" remembered; empty when off.
   var _trustedSubnets = const <String>[];
   final _backendSubscriptions = <StreamSubscription<Object?>>[];
@@ -325,6 +328,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
 
   /// Counts the servers started or adopted; a new one has no catalog yet.
   int _serverRun = 0;
+
+  /// Counts the device changes shown, so a list read before one is dropped.
+  int _deviceChanges = 0;
 
   /// The digest of the catalog the server of [_serverRun] read last.
   ({int run, String digest})? _pushedCatalog;
@@ -1699,8 +1705,11 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// Reloads the paired devices; this works while the server is stopped.
   Future<void> refreshDevices() async {
     try {
+      final asked = _deviceChanges;
       final devices = await _backend.devices();
       if (!ref.mounted) return;
+      // Read before a change that has shown since: older than the page.
+      if (asked != _deviceChanges) return await refreshDevices();
       state = state.copyWith(devices: devices);
       unawaited(_prunePhones(devices));
     } on Object catch (error) {
@@ -1722,6 +1731,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// Removes a device's key; it has to pair again.
   Future<void> revoke(String deviceId) async {
     await _backend.revoke(deviceId);
+    _deviceChanges++;
     if (!ref.mounted) return;
     // An unpaired phone is no choice any more.
     if (state.chosenPhone == deviceId) stopFollowingPhone();
@@ -1740,6 +1750,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     Set<LinkPermission> permissions,
   ) async {
     final granted = await _backend.setPermissions(deviceId, permissions);
+    _deviceChanges++;
     if (!ref.mounted) return;
     state = state.copyWith(
       devices: [
@@ -1756,6 +1767,31 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
           if (client.deviceId != deviceId) client.deviceId,
       });
     }
+  }
+
+  /// Turns [permission] on or off for [deviceId]. Changes run one after
+  /// another, each from the choices the server holds then.
+  Future<void> changePermission(
+    String deviceId,
+    LinkPermission permission, {
+    required bool allowed,
+  }) {
+    final change = _permissionChange.then((_) async {
+      final device = (await _backend.devices())
+          .where((device) => device.deviceId == deviceId)
+          .firstOrNull;
+      if (device == null || !ref.mounted) return;
+      await setPermissions(
+        deviceId,
+        linkWithPermission(
+          device.permissions ?? LinkPermission.all,
+          permission,
+          allowed: allowed,
+        ),
+      );
+    });
+    _permissionChange = change.then<void>((_) {}, onError: (Object _) {});
+    return change;
   }
 
   /// Mints a key for a third-party Subsonic app called [name].

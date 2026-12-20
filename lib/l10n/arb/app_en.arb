@@ -14428,6 +14428,128 @@
   "@linkDesktopRevokeMessage": {
     "description": "Message of the dialog that confirms removing a paired device"
   },
+  "linkPermissionsIntro": "What {name} may do here. A change applies at once, also while it is connected.",
+  "@linkPermissionsIntro": {
+    "description": "Mornye Link: the opening line of a paired device's page on its host, above the permission switches",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkPermissionsLimited": "Limited access",
+  "@linkPermissionsLimited": {
+    "description": "Mornye Link: added to a paired device's row when some of its permissions are off"
+  },
+  "linkPermissionsSubsonicOnly": "A Subsonic app reaches only the music here. Controlling the player, copying songs and sync stay with the Mornye app.",
+  "@linkPermissionsSubsonicOnly": {
+    "description": "Mornye Link: note on a Subsonic app key's page"
+  },
+  "linkPermissionsSectionPlayback": "Playback",
+  "@linkPermissionsSectionPlayback": {
+    "description": "Mornye Link: heading of the player permission on a paired device's page"
+  },
+  "linkPermissionsSectionLibrary": "Library",
+  "@linkPermissionsSectionLibrary": {
+    "description": "Mornye Link: heading of the browse, play and copy permissions on a paired device's page"
+  },
+  "linkPermissionsSectionSync": "Sync",
+  "@linkPermissionsSectionSync": {
+    "description": "Mornye Link: heading of the sync permissions on a paired device's page"
+  },
+  "linkPermissionsSectionFiles": "Files",
+  "@linkPermissionsSectionFiles": {
+    "description": "Mornye Link: heading of the permission to change or delete files on a paired device's page"
+  },
+  "linkPermissionPlayerTitle": "Control the player",
+  "@linkPermissionPlayerTitle": {
+    "description": "Mornye Link permission switch: see and control this device's player"
+  },
+  "linkPermissionPlayerSubtitle": "See what plays here, play, pause, skip, change the queue and play together",
+  "@linkPermissionPlayerSubtitle": {
+    "description": "Mornye Link permission switch: what controlling the player allows"
+  },
+  "linkPermissionPlayQueueTitle": "Remember the play queue",
+  "@linkPermissionPlayQueueTitle": {
+    "description": "Mornye Link permission switch of a Subsonic app: save and restore its play queue"
+  },
+  "linkPermissionPlayQueueSubtitle": "Save where the app stopped and pick it up again",
+  "@linkPermissionPlayQueueSubtitle": {
+    "description": "Mornye Link permission switch of a Subsonic app: what remembering the play queue allows"
+  },
+  "linkPermissionCatalogTitle": "Browse the Library",
+  "@linkPermissionCatalogTitle": {
+    "description": "Mornye Link permission switch: browse and search this device's Library"
+  },
+  "linkPermissionCatalogSubtitle": "Browse and search the songs here, with their covers and lyrics",
+  "@linkPermissionCatalogSubtitle": {
+    "description": "Mornye Link permission switch: what browsing the Library allows"
+  },
+  "linkPermissionStreamTitle": "Play songs",
+  "@linkPermissionStreamTitle": {
+    "description": "Mornye Link permission switch: play and download this device's songs"
+  },
+  "linkPermissionStreamSubtitle": "Play and download the songs here",
+  "@linkPermissionStreamSubtitle": {
+    "description": "Mornye Link permission switch: what playing songs allows"
+  },
+  "linkPermissionCatalogDeviceSubtitle": "Browse and search the songs here, with their covers and lyrics. Turned off, its own songs leave this computer's Library too, until it is turned on again",
+  "@linkPermissionCatalogDeviceSubtitle": {
+    "description": "Mornye Link permission switch on the computer, for a paired phone: what browsing allows, and that the phone's songs are hidden here without it"
+  },
+  "linkPermissionStreamDeviceSubtitle": "Play and download the songs here. Turned off, its own songs leave this computer's Library too, until it is turned on again",
+  "@linkPermissionStreamDeviceSubtitle": {
+    "description": "Mornye Link permission switch on the computer, for a paired phone: what playing allows, and that the phone's songs are hidden here without it"
+  },
+  "linkPermissionTransfersTitle": "Copy songs",
+  "@linkPermissionTransfersTitle": {
+    "description": "Mornye Link permission switch: copy songs between the devices"
+  },
+  "linkPermissionTransfersSubtitle": "Copy songs between the devices, show its own songs here and send links here to download or open",
+  "@linkPermissionTransfersSubtitle": {
+    "description": "Mornye Link permission switch on a computer: what copying songs allows"
+  },
+  "linkPermissionTransfersPhoneSubtitle": "Copy songs between the devices and show its own songs here",
+  "@linkPermissionTransfersPhoneSubtitle": {
+    "description": "Mornye Link permission switch on a phone shared with other phones: what copying songs allows"
+  },
+  "linkPermissionCollectionsTitle": "Playlists, Loved songs and history",
+  "@linkPermissionCollectionsTitle": {
+    "description": "Mornye Link permission switch: sync playlists, Loved songs and listening history"
+  },
+  "linkPermissionCollectionsSubtitle": "Keep playlists, Loved songs, favorite artists and listening history the same on both",
+  "@linkPermissionCollectionsSubtitle": {
+    "description": "Mornye Link permission switch: what syncing playlists and history allows"
+  },
+  "linkPermissionCollectionsAppSubtitle": "Read and change playlists and Loved songs, and record what was played",
+  "@linkPermissionCollectionsAppSubtitle": {
+    "description": "Mornye Link permission switch of a Subsonic app: what playlists and Loved songs allows"
+  },
+  "linkPermissionSettingsTitle": "Profile and settings",
+  "@linkPermissionSettingsTitle": {
+    "description": "Mornye Link permission switch: sync the profile and settings"
+  },
+  "linkPermissionSettingsSubtitle": "Keep the name, picture, sound and app settings the same on both",
+  "@linkPermissionSettingsSubtitle": {
+    "description": "Mornye Link permission switch: what syncing the profile and settings allows"
+  },
+  "linkPermissionFilesTitle": "Change and delete files",
+  "@linkPermissionFilesTitle": {
+    "description": "Mornye Link permission switch: change or delete this device's song files"
+  },
+  "linkPermissionFilesSubtitle": "Edit tags, convert, rename and delete the song files here",
+  "@linkPermissionFilesSubtitle": {
+    "description": "Mornye Link permission switch: what changing files allows"
+  },
+  "linkPermissionNeeds": "Turn on {name} first",
+  "@linkPermissionNeeds": {
+    "description": "Mornye Link: why a permission switch is off and dimmed; name is another switch's title",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "linkDesktopRevoked": "{name} removed",
   "@linkDesktopRevoked": {
     "description": "Snackbar after removing a paired device",

@@ -12,8 +12,10 @@ import 'package:mornye/services/link/client/link_client_session.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_host_router.dart';
 import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
+import 'package:mornye/services/link/together/link_together_protocol.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/link/link_permission_texts.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -451,7 +453,8 @@ void main() {
       }
     }
 
-    testWidgets('sets one device and leaves the others alone', (tester) async {
+    /// Starts a computer host with two paired phones allowed everything.
+    Future<LinkDesktopHost> boot(WidgetTester tester) async {
       SharedPreferences.setMockInitialValues({
         linkDesktopEnabledKey: true,
         linkDesktopNameKey: 'Studio',
@@ -479,24 +482,93 @@ void main() {
           webCovers: FakeLinkWebCovers(backend: backend),
         ),
       );
+      addTearDown(container.dispose);
       container.read(linkDesktopHostProvider);
       await flush(tester);
-      final host = container.read(linkDesktopHostProvider.notifier);
+      return container.read(linkDesktopHostProvider.notifier);
+    }
 
+    Map<String, LinkPairedDevice> devices() => {
+      for (final device in container.read(linkDesktopHostProvider).devices)
+        device.deviceId: device,
+    };
+
+    testWidgets('sets one device and leaves the others alone', (tester) async {
+      final host = await boot(tester);
       await host.setPermissions('p1', {
         LinkPermission.player,
         LinkPermission.transfers,
       });
       await flush(tester);
       expect(backend.calls, contains('setPermissions:p1:[player]'));
-      final devices = {
-        for (final device in container.read(linkDesktopHostProvider).devices)
-          device.deviceId: device,
+      expect(devices()['p1']!.permissions, {LinkPermission.player});
+      expect(devices()['p2']!.permissions, LinkPermission.all);
+    });
+
+    testWidgets('Play together ends when its phone loses the player', (
+      tester,
+    ) async {
+      final host = await boot(tester);
+      backend.connect(const [
+        LinkClientInfo(deviceId: 'p1', name: 'Pixel', platform: 'android'),
+        LinkClientInfo(deviceId: 'p2', name: 'Tablet', platform: 'android'),
+      ]);
+      backend.request(
+        LinkTogetherOps.start,
+        deviceId: 'p1',
+        args: {'session': 'session-1', 'role': 'leader'},
+      );
+      await flush(tester);
+      expect(container.read(linkDesktopHostProvider).togetherPhone, 'p1');
+
+      // Another phone's permissions leave the session alone.
+      await host.setPermissions('p2', {LinkPermission.catalog});
+      await flush(tester);
+      expect(container.read(linkDesktopHostProvider).togetherPhone, 'p1');
+
+      await host.setPermissions('p1', {LinkPermission.player});
+      await flush(tester);
+      expect(container.read(linkDesktopHostProvider).togetherPhone, 'p1');
+
+      await host.setPermissions('p1', {LinkPermission.catalog});
+      await flush(tester);
+      expect(container.read(linkDesktopHostProvider).togetherPhone, isNull);
+    });
+
+    testWidgets('every op the host answers is in the Rust tables', (
+      tester,
+    ) async {
+      await boot(tester);
+      final source = File(
+        'rust_backend/crates/link/src/permissions.rs',
+      ).readAsStringSync();
+      final table = RegExp(
+        r'const OPS: &\[\(&str, Need\)\] = &\[(.*?)\n\];',
+        dotAll: true,
+      ).firstMatch(source);
+      expect(table, isNotNull, reason: 'the OPS table moved');
+      final listed = {
+        for (final match in RegExp(r'\("([^"]+)",').allMatches(table![1]!))
+          match[1]!,
       };
-      expect(devices['p1']!.permissions, {LinkPermission.player});
-      expect(devices['p2']!.permissions, LinkPermission.all);
-      container.dispose();
-      await tester.pump();
+      expect(listed, containsAll([LinkOps.state, 'library/jobs']));
+      final ops = container.read(linkHostRouterProvider).ops.toSet();
+      expect(
+        ops,
+        containsAll([LinkOps.state, LinkTogetherOps.start, 'collections']),
+      );
+      // Ops only the server sends never reach a device's request.
+      final missing = {
+        for (final op in ops)
+          if (!op.startsWith('server/') && !listed.contains(op)) op,
+      };
+      expect(
+        missing,
+        isEmpty,
+        reason:
+            'list each in OPS in permissions.rs, or a narrowed device '
+            'is refused it',
+      );
     });
   });
 }

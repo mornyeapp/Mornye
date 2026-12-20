@@ -16,6 +16,7 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 ### Added
 
 - **The player widget's earlier look on Android**: In the widget's settings, *Layout* now offers *Classic* beside *Detailed*. Classic draws the widget the way it looked before 5.5.5, with the cover, title and controls and without the progress line, times or the extras of the largest size. Style and Transparency still apply. Widgets you already placed keep their look until you choose Classic.
+- **Choose what each paired device may do**: In Mornye Link on your computer, click a paired phone or Subsonic app to see what it may do there: control the player, browse the Library, play songs, copy songs, sync playlists and history, sync settings, and change or delete files. Turn any of them off and it applies at once, even while the device is connected, and one device's choices leave the others alone. Devices you paired before keep everything they could do, and so do new ones until you change it. The same page opens for the phones you share your phone with.
 
 ### Improved
 

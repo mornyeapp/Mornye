@@ -8,9 +8,9 @@
 use crate::store::DeviceRecord;
 use serde_json::{Map, Value, json};
 
-/// Owner choice to confirm (2026-12-20): a Subsonic app key reaches the
-/// Subsonic API only, never `/mornye/v1`, uploads or the WebSocket. `true`
-/// gives app keys the access they had before permissions.
+/// While false, a Subsonic app key reaches the Subsonic API only, never
+/// `/mornye/v1`, uploads or the WebSocket. `true` gives app keys the access
+/// they had before permissions, limited by their permission set.
 pub(crate) const SUBSONIC_APPS_REACH_MORNYE_API: bool = false;
 
 /// `permission` in a refusal for an op that is not listed (it needs every
@@ -245,65 +245,164 @@ pub(crate) fn check(record: &DeviceRecord, surface: Surface, need: Need) -> Resu
     record.grant().allows(need)
 }
 
+// The tables. A new op, method or message type goes in one of them, or it
+// needs every permission. `test/link_permissions_test.dart` checks that
+// every op the app registers is in `OPS`.
+
+const PLAYER: Need = Need::One(Permission::Player);
+const CATALOG: Need = Need::One(Permission::Catalog);
+const STREAM: Need = Need::One(Permission::Stream);
+const TRANSFERS: Need = Need::One(Permission::Transfers);
+const COLLECTIONS: Need = Need::One(Permission::Collections);
+const SETTINGS: Need = Need::One(Permission::Settings);
+const FILES: Need = Need::One(Permission::Files);
+
+/// Subsonic methods. Others answer "not implemented" and need nothing.
+const SUBSONIC: &[(&str, Need)] = &[
+    ("ping", Need::Nothing),
+    ("getLicense", Need::Nothing),
+    ("getOpenSubsonicExtensions", Need::Nothing),
+    ("getMusicFolders", Need::Nothing),
+    ("getUser", Need::Nothing),
+    ("getIndexes", CATALOG),
+    ("getArtists", CATALOG),
+    ("getArtist", CATALOG),
+    ("getAlbum", CATALOG),
+    ("getSong", CATALOG),
+    ("getLyricsBySongId", CATALOG),
+    ("getMusicDirectory", CATALOG),
+    ("getAlbumList", CATALOG),
+    ("getAlbumList2", CATALOG),
+    ("getRandomSongs", CATALOG),
+    ("getGenres", CATALOG),
+    ("getSongsByGenre", CATALOG),
+    ("search2", CATALOG),
+    ("search3", CATALOG),
+    ("getCoverArt", CATALOG),
+    ("stream", STREAM),
+    ("download", STREAM),
+    ("getPlaylists", COLLECTIONS),
+    ("getPlaylist", COLLECTIONS),
+    ("createPlaylist", COLLECTIONS),
+    ("updatePlaylist", COLLECTIONS),
+    ("deletePlaylist", COLLECTIONS),
+    ("star", COLLECTIONS),
+    ("unstar", COLLECTIONS),
+    ("getStarred", COLLECTIONS),
+    ("getStarred2", COLLECTIONS),
+    ("scrobble", COLLECTIONS),
+    ("getPlayQueue", PLAYER),
+    ("savePlayQueue", PLAYER),
+];
+
+/// Forwarded `/mornye/v1/<op>`s.
+const OPS: &[(&str, Need)] = &[
+    ("state", PLAYER),
+    ("player/details", PLAYER),
+    ("command", PLAYER),
+    ("handoff/play", PLAYER),
+    ("handoff/append", PLAYER),
+    ("handoff/current", PLAYER),
+    ("queue/add", PLAYER),
+    ("devices", PLAYER),
+    ("transfer", PLAYER),
+    ("together/time", PLAYER),
+    ("together/start", PLAYER),
+    ("together/align", PLAYER),
+    ("together/stop", PLAYER),
+    ("subsonic/getPlayQueue", PLAYER),
+    ("subsonic/savePlayQueue", PLAYER),
+    ("resolve", CATALOG),
+    ("downloads", TRANSFERS),
+    ("open", TRANSFERS),
+    ("transfers/offer", TRANSFERS),
+    ("phone/catalog", TRANSFERS),
+    ("phone/covers", TRANSFERS),
+    ("collections", COLLECTIONS),
+    ("history", COLLECTIONS),
+    ("history/artwork", COLLECTIONS),
+    ("subsonic/getPlaylists", COLLECTIONS),
+    ("subsonic/getPlaylist", COLLECTIONS),
+    ("subsonic/createPlaylist", COLLECTIONS),
+    ("subsonic/updatePlaylist", COLLECTIONS),
+    ("subsonic/deletePlaylist", COLLECTIONS),
+    ("subsonic/star", COLLECTIONS),
+    ("subsonic/unstar", COLLECTIONS),
+    ("subsonic/getStarred", COLLECTIONS),
+    ("subsonic/scrobble", COLLECTIONS),
+    ("preferences", SETTINGS),
+    ("preferences/profile", SETTINGS),
+    ("preferences/app", SETTINGS),
+    ("library/jobs", FILES),
+];
+
+/// WebSocket messages from the device. Its own player, what it can do and
+/// its answers to this host's requests and commands need nothing (a
+/// transfer the device starts is checked at `transfers/offer`).
+const MESSAGES: &[(&str, Need)] = &[
+    ("player.state", Need::Nothing),
+    ("client.features", Need::Nothing),
+    ("command.result", Need::Nothing),
+    ("files.sending", Need::Nothing),
+    ("files.failed", Need::Nothing),
+    ("files.lyrics", Need::Nothing),
+    ("files.deleted", Need::Nothing),
+    ("transfers.status", Need::Nothing),
+    ("transfers.cancel", Need::Nothing),
+    ("together.state", PLAYER),
+    ("together.action", PLAYER),
+    ("lyrics.translation", CATALOG),
+    ("lyrics.translation.request", CATALOG),
+    ("downloads.subscribe", TRANSFERS),
+    ("collections.changed", COLLECTIONS),
+    ("preferences.changed", SETTINGS),
+];
+
+/// Pushes to the device. This host's own requests and actions toward the
+/// device need nothing here: the device decides.
+const PUSHES: &[(&str, Need)] = &[
+    ("welcome", Need::Nothing),
+    ("permissions", Need::Nothing),
+    ("refused", Need::Nothing),
+    ("command", Need::Nothing),
+    ("open", Need::Nothing),
+    ("files.request", Need::Nothing),
+    ("files.lyrics.request", Need::Nothing),
+    ("files.delete.request", Need::Nothing),
+    ("transfers.offer", Need::Nothing),
+    ("transfers.status", Need::Nothing),
+    ("transfers.cancel", Need::Nothing),
+    ("lyrics.translation.request", Need::Nothing),
+    ("player.state", PLAYER),
+    ("together.state", PLAYER),
+    ("together.action", PLAYER),
+    ("devices", PLAYER),
+    ("catalog.changed", CATALOG),
+    ("lyrics.translation", CATALOG),
+    ("downloads.changed", TRANSFERS),
+    ("downloads.delta", TRANSFERS),
+    ("collections.changed", COLLECTIONS),
+    ("preferences.changed", SETTINGS),
+    // Only to the device whose job it is: it also hears that a job stopped
+    // because it lost `files`.
+    ("library.job", Need::Nothing),
+];
+
+fn lookup(table: &[(&str, Need)], name: &str, unlisted: Need) -> Need {
+    table
+        .iter()
+        .find(|(listed, _)| *listed == name)
+        .map_or(unlisted, |(_, need)| *need)
+}
+
 /// What the Subsonic method `method` needs.
 pub(crate) fn for_subsonic(method: &str) -> Need {
-    use Permission::*;
-    match method {
-        "ping" | "getLicense" | "getOpenSubsonicExtensions" | "getMusicFolders" | "getUser" => {
-            Need::Nothing
-        }
-        "getIndexes" | "getArtists" | "getArtist" | "getAlbum" | "getSong"
-        | "getLyricsBySongId" | "getMusicDirectory" | "getAlbumList" | "getAlbumList2"
-        | "getRandomSongs" | "getGenres" | "getSongsByGenre" | "search2" | "search3"
-        | "getCoverArt" => Need::One(Catalog),
-        "stream" | "download" => Need::One(Stream),
-        "getPlaylists" | "getPlaylist" | "createPlaylist" | "updatePlaylist" | "deletePlaylist"
-        | "star" | "unstar" | "getStarred" | "getStarred2" | "scrobble" => Need::One(Collections),
-        "getPlayQueue" | "savePlayQueue" => Need::One(Player),
-        // Anything else answers "not implemented".
-        _ => Need::Nothing,
-    }
+    lookup(SUBSONIC, method, Need::Nothing)
 }
 
 /// What the forwarded `/mornye/v1/<op>` needs.
 pub(crate) fn for_op(op: &str) -> Need {
-    use Permission::*;
-    match op {
-        "state"
-        | "player/details"
-        | "command"
-        | "handoff/play"
-        | "handoff/append"
-        | "handoff/current"
-        | "queue/add"
-        | "devices"
-        | "transfer"
-        | "together/time"
-        | "together/start"
-        | "together/align"
-        | "together/stop"
-        | "subsonic/getPlayQueue"
-        | "subsonic/savePlayQueue" => Need::One(Player),
-        "resolve" => Need::One(Catalog),
-        "downloads" | "open" | "transfers/offer" | "phone/catalog" | "phone/covers" => {
-            Need::One(Transfers)
-        }
-        "collections"
-        | "history"
-        | "history/artwork"
-        | "subsonic/getPlaylists"
-        | "subsonic/getPlaylist"
-        | "subsonic/createPlaylist"
-        | "subsonic/updatePlaylist"
-        | "subsonic/deletePlaylist"
-        | "subsonic/star"
-        | "subsonic/unstar"
-        | "subsonic/getStarred"
-        | "subsonic/scrobble" => Need::One(Collections),
-        "preferences" | "preferences/profile" | "preferences/app" => Need::One(Settings),
-        "library/jobs" => Need::One(Files),
-        _ => Need::Everything,
-    }
+    lookup(OPS, op, Need::Everything)
 }
 
 /// What `op` needs when its method decides, so a refusal comes before the
@@ -342,48 +441,12 @@ pub(crate) fn for_upload(purpose: Option<&str>) -> Need {
 
 /// What a WebSocket message of `kind` from the device needs.
 pub(crate) fn for_message(kind: &str) -> Need {
-    use Permission::*;
-    match kind {
-        // The device's own player, and its answers to this host's requests
-        // (a transfer the device starts is checked at `transfers/offer`).
-        "player.state" | "files.sending" | "files.failed" | "files.lyrics" | "files.deleted"
-        | "transfers.status" | "transfers.cancel" => Need::Nothing,
-        "together.state" | "together.action" => Need::One(Player),
-        "lyrics.translation" | "lyrics.translation.request" => Need::One(Catalog),
-        "downloads.subscribe" => Need::One(Transfers),
-        "collections.changed" => Need::One(Collections),
-        "preferences.changed" => Need::One(Settings),
-        _ => Need::Everything,
-    }
+    lookup(MESSAGES, kind, Need::Everything)
 }
 
-/// What a push of `kind` to the device needs. This host's own requests and
-/// actions toward the device need nothing here: the device decides.
+/// What a push of `kind` to the device needs.
 pub(crate) fn for_push(kind: &str) -> Need {
-    use Permission::*;
-    match kind {
-        "welcome"
-        | "permissions"
-        | "refused"
-        | "command"
-        | "open"
-        | "files.request"
-        | "files.lyrics.request"
-        | "files.delete.request"
-        | "transfers.offer"
-        | "transfers.status"
-        | "transfers.cancel"
-        | "lyrics.translation.request" => Need::Nothing,
-        // Only to the device whose job it is: it also hears that a job stopped
-        // because it lost `files`.
-        "library.job" => Need::Nothing,
-        "player.state" | "together.state" | "together.action" | "devices" => Need::One(Player),
-        "catalog.changed" | "lyrics.translation" => Need::One(Catalog),
-        "downloads.changed" | "downloads.delta" => Need::One(Transfers),
-        "collections.changed" => Need::One(Collections),
-        "preferences.changed" => Need::One(Settings),
-        _ => Need::Everything,
-    }
+    lookup(PUSHES, kind, Need::Everything)
 }
 
 /// The `type` of a JSON message.
@@ -575,10 +638,7 @@ mod tests {
         assert_eq!(for_method("library/jobs", false), Some(Need::Nothing));
         assert_eq!(for_push("library.job"), Need::Nothing);
         for post in [false, true] {
-            assert_eq!(
-                for_method("collections", post),
-                Some(Need::One(Permission::Collections))
-            );
+            assert_eq!(for_method("collections", post), Some(COLLECTIONS));
             assert_eq!(for_method("later/op", post), Some(Need::Everything));
         }
     }
@@ -602,71 +662,18 @@ mod tests {
     }
 
     #[test]
-    fn every_known_name_is_listed() {
-        for op in [
-            "state",
-            "player/details",
-            "command",
-            "handoff/play",
-            "handoff/append",
-            "handoff/current",
-            "queue/add",
-            "downloads",
-            "open",
-            "resolve",
-            "library/jobs",
-            "collections",
-            "history",
-            "history/artwork",
-            "devices",
-            "transfer",
-            "phone/catalog",
-            "phone/covers",
-            "transfers/offer",
-            "together/time",
-            "together/start",
-            "together/align",
-            "together/stop",
-            "preferences",
-            "preferences/profile",
-            "preferences/app",
-            "subsonic/getPlaylists",
-            "subsonic/getPlaylist",
-            "subsonic/createPlaylist",
-            "subsonic/updatePlaylist",
-            "subsonic/deletePlaylist",
-            "subsonic/star",
-            "subsonic/unstar",
-            "subsonic/getStarred",
-            "subsonic/scrobble",
-            "subsonic/getPlayQueue",
-            "subsonic/savePlayQueue",
-        ] {
-            assert_ne!(for_op(op), Need::Everything, "{op}");
+    fn tables_list_each_name_once_and_never_everything() {
+        for table in [SUBSONIC, OPS, MESSAGES, PUSHES] {
+            let mut seen = std::collections::HashSet::new();
+            for (name, need) in table {
+                assert!(seen.insert(*name), "{name} is listed twice");
+                assert_ne!(*need, Need::Everything, "{name}");
+            }
         }
-        for kind in [
-            "player.state",
-            "command",
-            "open",
-            "downloads.changed",
-            "downloads.delta",
-            "collections.changed",
-            "catalog.changed",
-            "lyrics.translation",
-            "lyrics.translation.request",
-            "files.request",
-            "files.lyrics.request",
-            "files.delete.request",
-            "transfers.offer",
-            "transfers.status",
-            "transfers.cancel",
-            "together.state",
-            "together.action",
-            "preferences.changed",
-            "library.job",
-            "devices",
-        ] {
-            assert_ne!(for_push(kind), Need::Everything, "{kind}");
-        }
+        assert_eq!(for_op("library/jobs"), FILES);
+        assert_eq!(for_op("later/op"), Need::Everything);
+        assert_eq!(for_message("later.message"), Need::Everything);
+        assert_eq!(for_push("later.push"), Need::Everything);
+        assert_eq!(for_subsonic("getLaterThing"), Need::Nothing);
     }
 }

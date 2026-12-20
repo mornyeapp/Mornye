@@ -46,6 +46,14 @@ class FakeLinkBackend implements LinkDesktopBackend {
   Completer<void>? catalogGate;
   Completer<void>? stopGate;
 
+  /// Holds [setPermissions] open while set; [keptPermissions] is what the
+  /// server keeps of the choices it gets.
+  Completer<void>? permissionsGate;
+  Set<LinkPermission> Function(Set<LinkPermission> chosen)? keptPermissions;
+
+  /// Holds the next answer of [devices], read when it was asked.
+  Completer<void>? devicesGate;
+
   /// Whether each audio file embeds a picture; missing ones answer null.
   Map<String, bool> pictures = {};
   final probed = <List<String>>[];
@@ -171,7 +179,11 @@ class FakeLinkBackend implements LinkDesktopBackend {
   @override
   Future<List<LinkPairedDevice>> devices() async {
     calls.add('devices');
-    return deviceList;
+    final read = deviceList;
+    final gate = devicesGate;
+    devicesGate = null;
+    await gate?.future;
+    return read;
   }
 
   @override
@@ -190,11 +202,13 @@ class FakeLinkBackend implements LinkDesktopBackend {
   ) async {
     final granted = linkEffectivePermissions(permissions);
     calls.add('setPermissions:$deviceId:${linkPermissionsToJson(granted)}');
+    await permissionsGate?.future;
+    final kept = keptPermissions?.call(granted) ?? granted;
     deviceList = [
       for (final device in deviceList)
-        device.deviceId == deviceId ? device.withPermissions(granted) : device,
+        device.deviceId == deviceId ? device.withPermissions(kept) : device,
     ];
-    return granted;
+    return kept;
   }
 
   @override
