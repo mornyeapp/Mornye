@@ -1173,13 +1173,14 @@ class _SliderTile extends ConsumerWidget {
         ],
       ),
     );
+    final row = SliderHoldScope(child: content);
     return SettingsSearchTarget(
       label: title,
       child: levelSlider && !last
           ? Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                content,
+                row,
                 Divider(
                   height: 1,
                   indent: tokens.rowPaddingH,
@@ -1188,7 +1189,7 @@ class _SliderTile extends ConsumerWidget {
                 ),
               ],
             )
-          : content,
+          : row,
     );
   }
 }

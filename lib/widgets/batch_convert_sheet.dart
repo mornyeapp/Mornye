@@ -13,6 +13,7 @@ import 'package:mornye/widgets/settings_form.dart'
 import 'package:mornye/widgets/settings_form_choice.dart'
     show SettingsFormPopUp;
 import 'package:mornye/widgets/app_slider.dart';
+import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/app_switch.dart';
@@ -783,7 +784,7 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
         defaultLosslessResamplerQuality(_selectedResampler);
     final label = l10n.losslessResamplerQualityLabel(quality);
     final note = textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant);
-    return Column(
+    final row = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         SliderValueHeader(
@@ -810,6 +811,7 @@ class _BatchConvertSheetState extends State<BatchConvertSheet> {
         Text(l10n.trackConvertResamplerQualityDescription, style: note),
       ],
     );
+    return SliderHoldScope(child: row);
   }
 
   Widget _card(

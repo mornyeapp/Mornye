@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/settings_form.dart' show MornyeSettingsForm;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
+import 'package:mornye/widgets/slider_hold.dart';
 
 /// The title row above a settings slider, with the slider's current value.
 ///
@@ -64,6 +67,43 @@ class SliderValueHeader extends StatelessWidget {
     final titleStyle = enabled
         ? theme.textTheme.bodyLarge
         : theme.textTheme.bodyLarge?.copyWith(color: disabled);
+    // The pill fills with the primary colour while its slider is held.
+    Widget pill(double held) => DecoratedBox(
+      decoration: ShapeDecoration(
+        color: !enabled
+            ? colors.onSurface.withValues(alpha: 0.12)
+            : held == 0
+            ? colors.secondaryContainer
+            : Color.lerp(colors.secondaryContainer, colors.primary, held),
+        shape: const StadiumBorder(),
+      ),
+      child: Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: tokens.gapMd,
+          vertical: tokens.gapXs,
+        ),
+        child: Text(
+          value,
+          style: theme.textTheme.labelLarge?.copyWith(
+            color: !enabled
+                ? disabled
+                : held == 0
+                ? colors.onSecondaryContainer
+                // The digits cross over mid-way, so they stay legible while
+                // the fill passes through the middle tones.
+                : Color.lerp(
+                    colors.onSecondaryContainer,
+                    colors.onPrimary,
+                    ((held - 0.4) / 0.2).clamp(0.0, 1.0),
+                  ),
+            fontFeatures: _tabular,
+          ),
+        ),
+      ),
+    );
+    final hold = enabled && materialRefreshedLayout(context)
+        ? SliderHoldScope.of(context)
+        : null;
     final shown = context.isMornye
         ? Text(
             value,
@@ -72,25 +112,14 @@ class SliderValueHeader extends StatelessWidget {
               fontFeatures: _tabular,
             ),
           )
-        : DecoratedBox(
-            decoration: ShapeDecoration(
-              color: enabled
-                  ? colors.secondaryContainer
-                  : colors.onSurface.withValues(alpha: 0.12),
-              shape: const StadiumBorder(),
-            ),
-            child: Padding(
-              padding: EdgeInsets.symmetric(
-                horizontal: tokens.gapMd,
-                vertical: tokens.gapXs,
-              ),
-              child: Text(
-                value,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: enabled ? colors.onSecondaryContainer : disabled,
-                  fontFeatures: _tabular,
-                ),
-              ),
+        : hold == null
+        ? pill(0)
+        : ValueListenableBuilder<bool>(
+            valueListenable: hold,
+            builder: (context, held, _) => HeldEmphasis(
+              held: held,
+              alignment: AlignmentDirectional.centerEnd,
+              builder: (context, t) => pill(t),
             ),
           );
     return Row(

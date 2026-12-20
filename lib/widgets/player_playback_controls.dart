@@ -38,6 +38,7 @@ import 'package:mornye/widgets/playback_time_builder.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_state.dart';
 import 'package:mornye/widgets/player_kinds/player_kind_widgets.dart';
 import 'package:mornye/widgets/player_timeline_pill.dart';
+import 'package:mornye/widgets/slider_hold.dart' show ScrubTime;
 
 const _mornyeTimelinePadding = 28.0;
 
@@ -293,11 +294,13 @@ class PlayerPlaybackControls extends ConsumerWidget {
                                         ),
                                       )
                                     else
-                                      Text(
+                                      ScrubTime(
                                         spoken
                                             ? formatPlayerClock(elapsedSeconds)
                                             : formatClock(elapsedSeconds),
                                         style: timeStyle,
+                                        scrubbing: preview != null,
+                                        alignment: Alignment.centerLeft,
                                       ),
                                     Expanded(child: Center(child: quality)),
                                     if (mornye)
@@ -317,13 +320,15 @@ class PlayerPlaybackControls extends ConsumerWidget {
                                         ),
                                       )
                                     else
-                                      Text(
+                                      ScrubTime(
                                         spoken
                                             ? formatPlayerClock(
                                                 duration.inSeconds,
                                               )
                                             : formatClock(duration.inSeconds),
                                         style: timeStyle,
+                                        scrubbing: preview != null,
+                                        alignment: Alignment.centerRight,
                                       ),
                                   ],
                                 ),

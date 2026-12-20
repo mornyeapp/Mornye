@@ -55,6 +55,19 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
     }
   }
 
+  /// Whether a finger holds the Material track, which answers it.
+  bool _held = false;
+
+  void _hold(double value) {
+    setState(() => _held = true);
+    _start(value);
+  }
+
+  Future<void> _letGo(double value) {
+    setState(() => _held = false);
+    return _commit(value);
+  }
+
   Future<void> _adjust(double value) {
     _start(value);
     _preview(value);
@@ -140,6 +153,7 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
           enabled &&
           widget.position < widget.duration &&
           _previewMs == null,
+      held: _held,
       child: Slider(
         value: enabled
             ? (_previewMs ?? widget.position.inMilliseconds.toDouble()).clamp(
@@ -152,9 +166,9 @@ class _PlaybackSeekSliderState extends State<PlaybackSeekSlider> {
         padding: widget.edgeAligned
             ? const EdgeInsets.symmetric(vertical: 14)
             : null,
-        onChangeStart: enabled ? _start : null,
+        onChangeStart: enabled ? _hold : null,
         onChanged: enabled ? _preview : null,
-        onChangeEnd: enabled ? _commit : null,
+        onChangeEnd: enabled ? _letGo : null,
       ),
     );
   }

@@ -15,6 +15,7 @@ import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/playback_seek_slider.dart';
 import 'package:mornye/widgets/playback_tempo_sheet.dart';
+import 'package:mornye/widgets/slider_hold.dart' show ScrubTime;
 
 /// Material's compact player: idle lyrics shrink the full player to this
 /// smaller one (title, timeline and transport, with the times beside the
@@ -114,16 +115,26 @@ class PlayerCompactBar extends ConsumerWidget {
             final position = visible
                 ? ref.watch(playbackPositionProvider)
                 : ref.read(playbackPositionProvider);
-            return Text(
+            return ScrubTime(
               formatClock((preview ?? position).inSeconds),
               style: timeStyle,
+              scrubbing: preview != null,
+              alignment: Alignment.centerLeft,
             );
           },
         ),
       ),
     );
     final totalText = formatClock(duration.inSeconds);
-    final total = Text(totalText, style: timeStyle);
+    final total = ValueListenableBuilder<Duration?>(
+      valueListenable: seekPreview,
+      builder: (context, preview, _) => ScrubTime(
+        totalText,
+        style: timeStyle,
+        scrubbing: preview != null,
+        alignment: Alignment.centerRight,
+      ),
+    );
     final label = TextPainter(
       text: TextSpan(text: totalText, style: timeStyle),
       textScaler: MediaQuery.textScalerOf(context),

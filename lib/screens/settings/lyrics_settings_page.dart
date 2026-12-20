@@ -32,6 +32,7 @@ import 'package:mornye/widgets/lyrics_size_setting.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_previews_lyrics.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
+import 'package:mornye/widgets/slider_hold.dart' show SliderHoldScope;
 import 'package:mornye/widgets/slider_value_header.dart';
 
 /// A part of the Lyrics page that Material shows as a page of its own.
@@ -472,33 +473,36 @@ class _LyricsSettingsPageState extends ConsumerState<LyricsSettingsPage> {
           horizontal: context.tokens.rowPaddingH,
           vertical: 16,
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            SliderValueHeader(
-              title: l10n.lyricsTextSize,
-              value: percent,
-              trailing: AppIconButton(
-                tooltip: l10n.libraryFilterReset,
-                onPressed: scale == 1
-                    ? null
-                    : () => theme.setLyricsTextScale(1),
-                icon: const Icon(Icons.restart_alt),
+        child: SliderHoldScope(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SliderValueHeader(
+                title: l10n.lyricsTextSize,
+                value: percent,
+                trailing: AppIconButton(
+                  tooltip: l10n.libraryFilterReset,
+                  onPressed: scale == 1
+                      ? null
+                      : () => theme.setLyricsTextScale(1),
+                  icon: const Icon(Icons.restart_alt),
+                ),
               ),
-            ),
-            AppSlider(
-              value: scale,
-              min: 0.8,
-              max: 1.4,
-              divisions: 12,
-              label: percent,
-              semanticLabel: l10n.lyricsTextSize,
-              semanticFormatterCallback: (value) => '${(value * 100).round()}%',
-              onChanged: (value) =>
-                  theme.setLyricsTextScale(value, persist: false),
-              onChangeEnd: theme.setLyricsTextScale,
-            ),
-          ],
+              AppSlider(
+                value: scale,
+                min: 0.8,
+                max: 1.4,
+                divisions: 12,
+                label: percent,
+                semanticLabel: l10n.lyricsTextSize,
+                semanticFormatterCallback: (value) =>
+                    '${(value * 100).round()}%',
+                onChanged: (value) =>
+                    theme.setLyricsTextScale(value, persist: false),
+                onChangeEnd: theme.setLyricsTextScale,
+              ),
+            ],
+          ),
         ),
       ),
     );
