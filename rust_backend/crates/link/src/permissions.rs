@@ -42,10 +42,13 @@ pub enum Permission {
     Settings,
     /// Change or delete files here.
     Files,
+    /// A phone's own choice that other phones may control or move its music
+    /// through the host; no op needs it here.
+    Relay,
 }
 
 impl Permission {
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 8] = [
         Self::Player,
         Self::Catalog,
         Self::Stream,
@@ -53,6 +56,7 @@ impl Permission {
         Self::Collections,
         Self::Settings,
         Self::Files,
+        Self::Relay,
     ];
 
     /// The wire name.
@@ -65,6 +69,7 @@ impl Permission {
             Self::Collections => "collections",
             Self::Settings => "settings",
             Self::Files => "files",
+            Self::Relay => "relay",
         }
     }
 
@@ -80,6 +85,7 @@ impl Permission {
         match self {
             Self::Stream | Self::Collections | Self::Files => &[Self::Catalog],
             Self::Transfers => &[Self::Catalog, Self::Stream],
+            Self::Relay => &[Self::Player],
             Self::Player | Self::Catalog | Self::Settings => &[],
         }
     }
@@ -95,7 +101,7 @@ pub struct Permissions(u8);
 
 impl Permissions {
     pub const NONE: Self = Self(0);
-    pub const ALL: Self = Self(0b111_1111);
+    pub const ALL: Self = Self(0b1111_1111);
 
     pub fn contains(self, permission: Permission) -> bool {
         self.0 & permission.bit() != 0

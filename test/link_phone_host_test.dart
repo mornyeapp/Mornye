@@ -215,10 +215,12 @@ void main() {
       // A phone's server never outlives the app: nothing to adopt.
       expect(backend.calls, isNot(contains('status')));
       expect(backend.startPlatform, 'android');
-      // None of a computer's abilities; transfers wait through a drop.
+      // None of a computer's abilities; transfers wait through a drop and
+      // its phones can move playback between them.
       expect(backend.startFeatures, [
         LinkQueueControl.hostRemoveMany,
         ...LinkTransferFeatures.all,
+        LinkHostFeatures.connectDevices,
       ]);
       final prefs = await SharedPreferences.getInstance();
       expect(prefs.getBool(linkPhoneHostEnabledKey), isTrue);

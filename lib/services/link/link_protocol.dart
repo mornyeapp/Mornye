@@ -598,6 +598,10 @@ abstract final class LinkQueueControl {
   /// answers its commands.
   static const phoneFeature = 'queue.control';
 
+  /// In [clientFeatures]: the permission names the phone itself grants
+  /// this host (section 20). Sent again when they change there.
+  static const allows = 'allows';
+
   /// Host feature: `remove {"indexes"}` removes entries of one state at once.
   static const hostRemoveMany = 'queue.remove.many';
 
@@ -620,6 +624,10 @@ abstract final class LinkQueueControl {
   /// still its queue, else refuses it [stale].
   static const partOf = 'partOf';
 
+  /// `play_queue` and [enqueue] field: another device sent it through the
+  /// host. A locked queue refuses it [locked]; an empty one does not start.
+  static const relayed = 'relayed';
+
   /// The `command` field naming it for its result and for retries.
   static const commandId = 'commandId';
 
@@ -635,6 +643,9 @@ abstract final class LinkQueueControl {
   static const invalid = 'invalid';
   static const unknown = 'unknown';
   static const failed = 'failed';
+
+  /// The person locked this phone's queue: nothing [relayed] replaces it.
+  static const locked = 'locked';
 
   /// No answer arrived in time, or the phone is not connected; from a
   /// phone, the command did not finish in time and changed nothing.
@@ -1105,6 +1116,61 @@ abstract final class LinkHostFeatures {
   static const pairRequest = 'pair.request';
 
   static const all = [downloads, open, libraryJobs];
+}
+
+/// Error codes of the built-in host when a request names another device
+/// (`target`) or moves playback (`transfer`), contract section 20. None is
+/// `not_found`, which phones read as an older host.
+abstract final class LinkDeviceErrors {
+  /// The device named is not connected.
+  static const away = 'device_away';
+
+  /// The request cannot go to another device.
+  static const unsupported = 'invalid';
+
+  /// The device cannot say it started (an older phone), may not play here,
+  /// or Play together runs.
+  static const cannotPlay = 'device_cannot_play';
+
+  /// The device did not answer in time; nothing moved.
+  static const noAnswer = 'device_no_answer';
+
+  /// The device does not let this host control its player.
+  static const refused = 'device_refused';
+
+  /// The device that plays does not let its music move from here.
+  static const sourceRefused = 'device_source_refused';
+
+  /// The device's queue is locked, so a move does not replace it.
+  static const locked = 'device_locked';
+
+  /// None of the songs plays on the device; nothing moved.
+  static const noneFound = 'device_none_found';
+
+  /// Nothing plays that could move.
+  static const nothing = 'device_nothing';
+
+  /// Another move is still waiting for its device.
+  static const busy = 'device_busy';
+
+  /// The device took the request but could not do it.
+  static const failed = 'device_failed';
+}
+
+/// `why` of a built-in host's `devices` row with `canPlay` false, contract
+/// section 20. A phone shows an unknown one as plain "can't play".
+abstract final class LinkDeviceWhy {
+  /// Play together runs on this host.
+  static const together = 'together';
+
+  /// The device is too old to say when it started.
+  static const update = 'update';
+
+  /// The device itself does not let this host control its player.
+  static const notAllowed = 'not_allowed';
+
+  /// This host does not let the device play (section 17).
+  static const offHere = 'off_here';
 }
 
 /// `GET /mornye/v1/info`.

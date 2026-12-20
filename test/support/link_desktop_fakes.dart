@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:clock/clock.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:mornye/models/download_history.dart';
@@ -110,7 +111,19 @@ class FakeLinkBackend implements LinkDesktopBackend {
   void message(String deviceId, Map<String, dynamic> message) =>
       _messages.add(LinkMessageEvent(deviceId: deviceId, message: message));
 
-  void connect(List<LinkClientInfo> clients) => _clients.add(clients);
+  void connect(List<LinkClientInfo> clients) {
+    final now = {for (final client in clients) client.deviceId};
+    _left
+      ..addAll(_connected.difference(now))
+      ..removeAll(now);
+    _connected = now;
+    _clients.add(clients);
+  }
+
+  /// Devices that were connected and left: as in Rust, nothing reaches
+  /// them and [send] counts 0.
+  final _left = <String>{};
+  var _connected = <String>{};
 
   void pairingEvent(LinkPairingEvent event) => _pairing.add(event);
 
@@ -222,14 +235,36 @@ class FakeLinkBackend implements LinkDesktopBackend {
     Object? result,
     LinkException? error,
   }) async {
-    replies.add((requestId: requestId, result: result, error: error));
+    final answer = (requestId: requestId, result: result, error: error);
+    replies.add(answer);
+    _answers.add(answer);
   }
 
   @override
   Future<int> send(Map<String, dynamic> message, {String? deviceId}) async {
-    sent.add((message: message, deviceId: deviceId));
+    final entry = (message: message, deviceId: deviceId);
+    sent.add(entry);
+    if (deviceId != null && _left.contains(deviceId)) return 0;
+    _sends.add(entry);
     return delivered;
   }
+
+  final _answers =
+      StreamController<
+        ({String requestId, Object? result, LinkException? error})
+      >.broadcast(sync: true);
+  final _sends =
+      StreamController<
+        ({Map<String, dynamic> message, String? deviceId})
+      >.broadcast(sync: true);
+
+  /// Each answer to a request, as it is given.
+  Stream<({String requestId, Object? result, LinkException? error})>
+  get answers => _answers.stream;
+
+  /// Each message sent to the devices, as it is sent.
+  Stream<({Map<String, dynamic> message, String? deviceId})> get sends =>
+      _sends.stream;
 
   @override
   Future<List<bool?>> embeddedPictures(List<String> paths) async {
@@ -580,6 +615,10 @@ List<Override> linkHostOverrides({
   LinkTransferDownloads? transferDownloads,
   LinkWebCovers? webCovers,
 }) => [
+  // Moves keep their time with the test's fake clock.
+  linkHostClockProvider.overrideWithValue(
+    () => clock.now().millisecondsSinceEpoch,
+  ),
   linkWebCoversProvider.overrideWithValue(webCovers ?? FakeLinkWebCovers()),
   if (transferDownloads != null)
     linkTransferDownloadsProvider.overrideWithValue(transferDownloads),

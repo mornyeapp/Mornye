@@ -29,6 +29,10 @@ class _Settings extends SettingsNotifier {
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
 
+/// What this host's page shows: other phones reaching a phone is that
+/// phone's own choice.
+final _rows = LinkPermission.all.difference({LinkPermission.relay});
+
 void main() {
   late FakeLinkBackend backend;
 
@@ -143,9 +147,10 @@ void main() {
       ]) {
         expect(find.text(heading), findsOneWidget, reason: heading);
       }
-      for (final permission in LinkPermission.values) {
+      for (final permission in _rows) {
         expect(switchOf(permission), findsOneWidget, reason: permission.wire);
       }
+      expect(switchOf(LinkPermission.relay), findsNothing);
       expect(find.text(_l10n.linkPermissionPlayerTitle), findsOneWidget);
       expect(find.text(_l10n.linkPermissionPlayerSubtitle), findsOneWidget);
       expect(find.text(_l10n.linkPermissionFilesSubtitle), findsOneWidget);
@@ -170,7 +175,7 @@ void main() {
       expect(
         backend.calls.last,
         'setPermissions:p1:[player, stream, transfers, collections, '
-        'settings, files]',
+        'settings, files, relay]',
       );
       expect(shown(tester), {LinkPermission.player, LinkPermission.settings});
       expect(usable(tester), {
@@ -204,8 +209,8 @@ void main() {
         backend.calls.last,
         'setPermissions:p1:${linkPermissionsToJson(LinkPermission.all)}',
       );
-      expect(shown(tester), LinkPermission.all);
-      expect(usable(tester), LinkPermission.all);
+      expect(shown(tester), _rows);
+      expect(usable(tester), _rows);
 
       // One step down the chain: Copy songs waits for Play songs.
       await tester.tap(switchOf(LinkPermission.stream));
@@ -213,7 +218,7 @@ void main() {
       expect(shown(tester), isNot(contains(LinkPermission.transfers)));
       await tester.tap(switchOf(LinkPermission.stream));
       await settle(tester);
-      expect(shown(tester), LinkPermission.all);
+      expect(shown(tester), _rows);
     });
   }
 
@@ -230,16 +235,16 @@ void main() {
     await tester.tap(switchOf(LinkPermission.settings));
     await tester.pump();
     // Nothing shows changed before the host answers.
-    expect(shown(tester), LinkPermission.all);
+    expect(shown(tester), _rows);
 
     backend.permissionsGate = null;
     gate.complete();
     await settle(tester);
     expect(backend.calls.where((c) => c.startsWith('setPermissions')), [
       'setPermissions:p1:[catalog, stream, transfers, collections, settings, '
-          'files]',
+          'files, relay]',
       // From what the host kept of the first, not from the page as built.
-      'setPermissions:p1:[catalog, stream, transfers, collections]',
+      'setPermissions:p1:[catalog, stream, transfers, collections, relay]',
     ]);
     expect(shown(tester), {
       LinkPermission.catalog,
@@ -281,7 +286,7 @@ void main() {
     backend.keptPermissions = (_) => throw failure;
     await tester.tap(switchOf(LinkPermission.player));
     await settle(tester);
-    expect(shown(tester), LinkPermission.all);
+    expect(shown(tester), _rows);
     expect(
       find.text(_l10n.snackbarError(userFacingErrorMessage(failure))),
       findsOneWidget,
@@ -291,10 +296,7 @@ void main() {
     backend.keptPermissions = null;
     await tester.tap(switchOf(LinkPermission.player));
     await settle(tester);
-    expect(
-      shown(tester),
-      LinkPermission.all.difference({LinkPermission.player}),
-    );
+    expect(shown(tester), _rows.difference({LinkPermission.player}));
   });
 
   testWidgets('a choice waiting for its requirement shows off', (tester) async {

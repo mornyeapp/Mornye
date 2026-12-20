@@ -6,6 +6,7 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_permissions.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -29,7 +30,8 @@ class LinkComputerPermissionsItem extends ConsumerWidget {
     final l10n = context.l10n;
     final limited = ref.watch(
       linkComputerPermissionsProvider.select(
-        (computers) => computers.limited(server.serverId),
+        (computers) =>
+            computers.limited(server.serverId, phoneHost: server.isPhone),
       ),
     );
     return SettingsItem(
@@ -50,11 +52,16 @@ class LinkComputerPermissionsItem extends ConsumerWidget {
   }
 }
 
-/// What a paired computer may do on this phone, by heading.
+/// What a paired computer may do on this phone, by heading. [relay]: it
+/// lists its devices, so other phones may reach this one through it.
 List<(String, List<LinkPermission>)> linkComputerPermissionGroups(
-  AppLocalizations l10n,
-) => [
-  (l10n.linkPermissionsSectionPlayback, const [LinkPermission.player]),
+  AppLocalizations l10n, {
+  bool relay = false,
+}) => [
+  (
+    l10n.linkPermissionsSectionPlayback,
+    [LinkPermission.player, if (relay) LinkPermission.relay],
+  ),
   (
     l10n.linkComputerPermissionsSectionSongs,
     const [
@@ -79,6 +86,7 @@ String _title(AppLocalizations l10n, LinkPermission permission) =>
       LinkPermission.collections => l10n.linkPermissionCollectionsTitle,
       LinkPermission.settings => l10n.linkPermissionSettingsTitle,
       LinkPermission.files => l10n.linkComputerPermissionFilesTitle,
+      LinkPermission.relay => l10n.linkComputerPermissionRelayTitle,
     };
 
 String _allows(
@@ -87,6 +95,7 @@ String _allows(
   String name,
 ) => switch (permission) {
   LinkPermission.player => l10n.linkComputerPermissionPlayerSubtitle(name),
+  LinkPermission.relay => l10n.linkComputerPermissionRelaySubtitle(name),
   LinkPermission.catalog => l10n.linkComputerPermissionCatalogSubtitle(name),
   LinkPermission.stream => l10n.linkComputerPermissionStreamSubtitle(name),
   LinkPermission.transfers => l10n.linkComputerPermissionTransfersSubtitle(
@@ -117,7 +126,12 @@ class LinkComputerPermissionsPage extends ConsumerWidget {
     final l10n = context.l10n;
     final computers = ref.watch(linkComputerPermissionsProvider);
     // A choice whose requirement is off shows off: it does nothing yet.
-    final granted = linkComputerEffective(computers.chosenFor(server.serverId));
+    final granted = linkComputerEffective(
+      computers.chosenFor(server.serverId, phoneHost: server.isPhone),
+    );
+    // Only a host that said it lists devices lets phones reach each other.
+    final relay =
+        server.features?.contains(LinkHostFeatures.connectDevices) ?? false;
     final unreadable =
         computers.loaded && computers.unreadableFor(server.serverId);
     return Scaffold(
@@ -139,7 +153,10 @@ class LinkComputerPermissionsPage extends ConsumerWidget {
               ].join('\n'),
             ),
           ),
-          for (final (title, permissions) in linkComputerPermissionGroups(l10n))
+          for (final (title, permissions) in linkComputerPermissionGroups(
+            l10n,
+            relay: relay,
+          ))
             ...settingsSectionSlivers(
               title: title,
               children: [
@@ -202,7 +219,12 @@ class LinkComputerPermissionsPage extends ConsumerWidget {
     try {
       await ref
           .read(linkComputerPermissionsProvider.notifier)
-          .setOne(server.serverId, permission, allowed: allowed);
+          .setOne(
+            server.serverId,
+            permission,
+            allowed: allowed,
+            phoneHost: server.isPhone,
+          );
     } on Object {
       if (context.mounted) {
         showAppSnackBar(
