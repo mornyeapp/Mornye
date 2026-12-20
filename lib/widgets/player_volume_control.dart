@@ -13,6 +13,7 @@ import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/desktop/desktop_volume_scroll.dart';
 import 'package:mornye/widgets/mornye_player_slider.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/utils/logger.dart';
 import 'package:mornye/utils/loud_volume_guard.dart';
 import 'package:mornye/services/music_playback_deck.dart';
@@ -363,10 +364,14 @@ class _PlayerVolumeControlState extends ConsumerState<PlayerVolumeControl> {
 
     return Row(
       children: [
-        AppIcon(
-          value <= 0 ? Icons.volume_mute_rounded : Icons.volume_down_rounded,
-          size: 20,
-          color: colors.onSurfaceVariant,
+        // The speaker pops to muted and back as the level reaches zero.
+        GlyphSwap(
+          value: value <= 0,
+          child: AppIcon(
+            value <= 0 ? Icons.volume_mute_rounded : Icons.volume_down_rounded,
+            size: 20,
+            color: colors.onSurfaceVariant,
+          ),
         ),
         const SizedBox(width: 8),
         Expanded(
