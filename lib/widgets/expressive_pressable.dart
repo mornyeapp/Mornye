@@ -487,7 +487,8 @@ class _ExpressivePressableState extends State<ExpressivePressable>
 
   void _fingerMove(PointerMoveEvent event) {
     final origin = _fingers[event.pointer];
-    if (origin == null || _slid) return;
+    // A finger still down on a cell rebuilt away, as one turning selected.
+    if (origin == null || _slid || !mounted) return;
     final slop = computeHitSlop(
       event.kind,
       MediaQuery.maybeGestureSettingsOf(context),
