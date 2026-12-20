@@ -117,7 +117,9 @@ class StaggeredListItem extends StatelessWidget {
         (elapsed / length.inMicroseconds).clamp(0.0, 1.0);
 
     return TweenAnimationBuilder<double>(
-      key: ValueKey('stagger_$index'),
+      // A Material row kept while one before it closes up only moves a
+      // place: it must not reveal itself again.
+      key: refreshed ? null : ValueKey('stagger_$index'),
       tween: Tween(begin: start, end: total),
       duration: Duration(microseconds: (total - start).round()),
       builder: (context, time, child) {
