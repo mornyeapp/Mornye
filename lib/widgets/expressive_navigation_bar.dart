@@ -384,12 +384,11 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
     final minSlot = math.min(_minSlot, row / count);
     final widest = row - (count - 1) * minSlot;
     const bare = _iconSize + 2 * _pillPadding;
-    // The room each label gets in its pill; none when it would not read.
+    // A label shows whole or not at all: a chosen pill too narrow for its
+    // label keeps its icon alone, never a cut word.
     final room = [
       for (final label in labels)
-        math.min(label, widest - bare - _labelGap) >= 16
-            ? math.min(label, widest - bare - _labelGap)
-            : 0.0,
+        label <= widest - bare - _labelGap ? label : 0.0,
     ];
     final pills = [
       for (final labelRoom in room)

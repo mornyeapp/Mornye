@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
-import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
@@ -94,6 +95,7 @@ void main() {
       hasSearchedBefore: true,
     ),
     Size? size,
+    Locale? locale,
   }) async {
     // Whether the Mornye style is on; a test may change it while it runs.
     final mornyeStyle = style ?? ValueNotifier(mornye);
@@ -140,7 +142,11 @@ void main() {
             theme: mornye
                 ? MornyeTheme.build(Brightness.dark)
                 : AppTheme.dark(),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            locale: locale,
+            // Another language needs the strings of the Material widgets too.
+            localizationsDelegates: locale == null
+                ? AppLocalizations.localizationsDelegates
+                : appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             routerConfig: router,
           ),
@@ -1247,6 +1253,61 @@ void main() {
           expect(stadium.width, card.width);
           expect(stadium.bottom, window.height - FloatingChrome.bottomMargin);
         }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  // A narrow bar, such as a 360 dp phone at an Interface size of 1.3, shows
+  // a chosen label whole or not at all, decided from its own width.
+  for (final locale in [const Locale('en'), const Locale('id')]) {
+    for (final width in [277.0, 302.0, 430.0]) {
+      testWidgets('a floating bar label is never cut ($locale, $width dp)', (
+        tester,
+      ) async {
+        await pumpShell(
+          tester,
+          desktop: false,
+          mornye: false,
+          size: Size(width, 700),
+          locale: locale,
+          settings: const AppSettings(
+            searchProvider: 'example',
+            hasSearchedBefore: true,
+            showRadioTab: true,
+          ),
+        );
+        final bar = find.byType(FloatingNavigationBar);
+        final count = tester
+            .widget<FloatingNavigationBar>(bar)
+            .destinations
+            .length;
+        final shown = <int>[];
+        for (var index = 0; index < count; index++) {
+          tester
+              .widget<FloatingNavigationBar>(bar)
+              .onDestinationSelected(index);
+          await settle(tester);
+          final labels = find.descendant(of: bar, matching: find.byType(Text));
+          for (final label in labels.evaluate()) {
+            final paragraph = label.renderObject! as RenderParagraph;
+            expect(paragraph.didExceedMaxLines, isFalse, reason: '$index');
+          }
+          if (labels.evaluate().isNotEmpty) shown.add(index);
+          // The chosen pill keeps its fill with or without its label.
+          final pill = find.descendant(
+            of: bar,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is ShapeDecoration &&
+                  (widget.decoration as ShapeDecoration).shape is StadiumBorder,
+            ),
+          );
+          expect(tester.getSize(pill.first).width, greaterThanOrEqualTo(40));
+        }
+        // A phone at its own size still names every destination.
+        if (width == 430) expect(shown, hasLength(count));
         expect(tester.takeException(), isNull);
       });
     }
