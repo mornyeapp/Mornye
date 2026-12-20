@@ -2,6 +2,7 @@ import 'package:json_annotation/json_annotation.dart';
 import 'package:mornye/models/album_track_time.dart';
 import 'package:mornye/models/automix_options.dart';
 import 'package:mornye/models/home_layout.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_layout.dart';
 import 'package:mornye/models/metadata_separators.dart';
 import 'package:mornye/utils/artist_utils.dart';
@@ -471,6 +472,9 @@ class AppSettings {
   /// the view chosen last on an artist.
   final bool libraryArtistShowsSongs;
 
+  @JsonKey(unknownEnumValue: LibraryArtistGrouping.album)
+  final LibraryArtistGrouping libraryArtistGrouping;
+
   /// Library view opened when switching to the Library tab:
   /// 'last' (keep last used), 'all', 'albums', 'singles', or 'playlists'.
   final String defaultLibraryView;
@@ -847,6 +851,7 @@ class AppSettings {
     this.historySortMode = 'latest',
     this.libraryAlbumSortMode = 'a-z',
     this.libraryArtistShowsSongs = false,
+    this.libraryArtistGrouping = LibraryArtistGrouping.album,
     this.defaultLibraryView = 'last',
     this.libraryQualityLabelMode = AppSettings.libraryQualityLabelBitDepthOnly,
     this.showAlbumTrackFormat = false,
@@ -1104,6 +1109,7 @@ class AppSettings {
     String? historySortMode,
     String? libraryAlbumSortMode,
     bool? libraryArtistShowsSongs,
+    LibraryArtistGrouping? libraryArtistGrouping,
     String? defaultLibraryView,
     String? libraryQualityLabelMode,
     bool? showAlbumTrackFormat,
@@ -1345,6 +1351,8 @@ class AppSettings {
       libraryAlbumSortMode: libraryAlbumSortMode ?? this.libraryAlbumSortMode,
       libraryArtistShowsSongs:
           libraryArtistShowsSongs ?? this.libraryArtistShowsSongs,
+      libraryArtistGrouping:
+          libraryArtistGrouping ?? this.libraryArtistGrouping,
       defaultLibraryView: defaultLibraryView ?? this.defaultLibraryView,
       libraryQualityLabelMode:
           libraryQualityLabelMode ?? this.libraryQualityLabelMode,

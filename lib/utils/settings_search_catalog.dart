@@ -349,6 +349,17 @@ class SettingsSearchCatalog {
              keywords: const ['duplicate badge'],
            ),
            SettingsSearchEntry(
+             icon: Icons.groups_outlined,
+             title: l10n.libraryArtistGrouping,
+             keywords: [
+               l10n.trackAlbumArtist,
+               l10n.libraryTrackArtist,
+               l10n.libraryAllArtistCredits,
+               'various artists',
+               'compilation',
+             ],
+           ),
+           SettingsSearchEntry(
              icon: Icons.account_circle_outlined,
              title: l10n.libraryArtistPictures,
              subtitle: l10n.libraryArtistPicturesDescription,

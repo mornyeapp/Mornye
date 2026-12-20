@@ -9,6 +9,7 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:mornye/controllers/clickable_metadata.dart' show pushPage;
 import 'package:mornye/controllers/library_re_enrich_all.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_scan_failure.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/album_track_time.dart';
@@ -63,6 +64,7 @@ LibrarySettingsSection? librarySectionFor(AppLocalizations l10n, String label) {
     l10n.albumTrackFormatSetting: display,
     l10n.albumTrackDurationSetting: display,
     l10n.libraryArtistPictures: display,
+    l10n.libraryArtistGrouping: display,
     l10n.librarySongTap: display,
     l10n.swipeToQueue: display,
     l10n.libraryShowDuplicateIndicator: tools,
@@ -533,6 +535,15 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
       AppChoice(value, icon, _getDefaultViewLabel(context, value)),
   ];
 
+  String _artistGroupingLabel(
+    BuildContext context,
+    LibraryArtistGrouping mode,
+  ) => switch (mode) {
+    LibraryArtistGrouping.album => context.l10n.trackAlbumArtist,
+    LibraryArtistGrouping.track => context.l10n.libraryTrackArtist,
+    LibraryArtistGrouping.all => context.l10n.libraryAllArtistCredits,
+  };
+
   String _getQualityLabelModeLabel(BuildContext context, String mode) {
     if (mode == AppSettings.libraryQualityLabelFileFormat) {
       return context.l10n.libraryQualityLabelFileFormat;
@@ -662,6 +673,22 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
     showDivider: showDivider,
   );
 
+  Widget _artistGroupingRow() => SettingsChoiceItem<LibraryArtistGrouping>(
+    icon: Icons.groups_outlined,
+    title: context.l10n.libraryArtistGrouping,
+    subtitle: _artistGroupingLabel(context, settings.libraryArtistGrouping),
+    selected: settings.libraryArtistGrouping,
+    choices: [
+      for (final (mode, icon) in const [
+        (LibraryArtistGrouping.album, Icons.album_outlined),
+        (LibraryArtistGrouping.track, Icons.music_note_outlined),
+        (LibraryArtistGrouping.all, Icons.groups_outlined),
+      ])
+        AppChoice(mode, icon, _artistGroupingLabel(context, mode)),
+    ],
+    onSelected: ref.read(settingsProvider.notifier).setLibraryArtistGrouping,
+  );
+
   Widget _artistPicturesRow({String? subtitle}) => SettingsSwitchItem(
     icon: Icons.account_circle_outlined,
     title: context.l10n.libraryArtistPictures,
@@ -700,6 +727,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
           _qualityRow(),
           _albumFormatRow(),
           _albumTimeRow(),
+          _artistGroupingRow(),
           _artistPicturesRow(),
           if (_swipeOffered) _swipeRow(),
           _songTapRow(),
@@ -1420,6 +1448,7 @@ class _LibrarySettingsPageState extends ConsumerState<LibrarySettingsPage> {
             child: ArtistPicturesPreview(on: settings.libraryArtistPictures),
           ),
           _artistPicturesRow(subtitle: context.l10n.libraryArtistPicturesShort),
+          _artistGroupingRow(),
         ],
       ),
     ),

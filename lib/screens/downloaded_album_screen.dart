@@ -18,6 +18,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/widgets/album_track_sort_button.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/cover_art_utils.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
@@ -91,9 +92,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   List<DownloadHistoryItem>? _albumTracksSourceCache;
   AlbumTrackOrder<DownloadHistoryItem>? _albumTrackOrderCache;
   Map<String, int>? _albumTrackRanksCache;
-  List<DownloadHistoryItem>? _commonQualitySourceCache;
-  String? _commonQualityCache;
-  String? _commonQualityModeCache;
+  final _quality = AlbumQualityCache(UnifiedLibraryItem.fromDownloadHistory);
   List<DownloadHistoryItem>? _embeddedCoverSourceCache;
   String? _embeddedCoverPathCache;
   bool _embeddedCoverPathResolved = false;
@@ -163,9 +162,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
 
   void _invalidateDerivedTrackCaches() {
     _albumTrackOrderCache = null;
-    _commonQualitySourceCache = null;
-    _commonQualityCache = null;
-    _commonQualityModeCache = null;
     _embeddedCoverSourceCache = null;
     _embeddedCoverPathCache = null;
     _embeddedCoverPathResolved = false;
@@ -430,7 +426,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   ) {
     final expandedHeight = calculateExpandedHeight(context);
     final embeddedCoverPath = _resolveAlbumEmbeddedCoverPath(tracks);
-    final commonQuality = _getCommonQuality(tracks, qualityLabelMode);
+    final quality = _quality.read(tracks, qualityLabelMode);
     // Only a found cover changes the header, not the lookup finishing.
     final motion = context.isMornye && !MediaQuery.disableAnimationsOf(context)
         ? ref.watch(
@@ -533,7 +529,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
               ),
       ),
       meta: tracks.isNotEmpty
-          ? _buildDownloadedHeaderMeta(context, tracks, commonQuality)
+          ? _buildDownloadedHeaderMeta(context, tracks, quality)
           : null,
       appBarActions: [
         if (isDesktopPlatform)
@@ -674,14 +670,14 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
   Widget _buildDownloadedHeaderMeta(
     BuildContext context,
     List<DownloadHistoryItem> tracks,
-    String? commonQuality,
+    AlbumQualitySummary? quality,
   ) {
     // Mornye desktop lists the counts under the songs instead.
     if (isDesktopPlatform && context.isMornye) {
       return libraryAlbumDetailsMeta(
         genre: tracks.map((t) => t.genre).nonNulls.firstOrNull,
         releaseDate: tracks.map((t) => t.releaseDate).nonNulls.firstOrNull,
-        quality: commonQuality,
+        quality: quality,
       );
     }
     final totalSeconds = tracks.fold<int>(
@@ -696,8 +692,7 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
           context.l10n.downloadedAlbumDownloadedCount(tracks.length),
         ),
         if (totalMinutes > 0) HeaderMetaItem('$totalMinutes min'),
-        if (commonQuality != null && commonQuality.isNotEmpty)
-          HeaderMetaItem(commonQuality, icon: Icons.graphic_eq),
+        if (quality != null) AlbumQualityMeta(quality),
       ],
     );
   }
@@ -715,50 +710,6 @@ class _DownloadedAlbumScreenState extends ConsumerState<DownloadedAlbumScreen>
       tracks[Random().nextInt(tracks.length)],
       queueItems: tracks,
     );
-  }
-
-  String? _getCommonQuality(List<DownloadHistoryItem> tracks, String mode) {
-    if (identical(tracks, _commonQualitySourceCache) &&
-        mode == _commonQualityModeCache) {
-      return _commonQualityCache;
-    }
-
-    if (tracks.isEmpty) {
-      _commonQualitySourceCache = tracks;
-      _commonQualityModeCache = mode;
-      _commonQualityCache = null;
-      return null;
-    }
-    String? label(DownloadHistoryItem track) => buildLibraryAudioQualityLabel(
-      mode: mode,
-      format: track.format,
-      filePath: track.filePath,
-      fileName: track.safFileName,
-      bitrateKbps: track.bitrate,
-      bitDepth: track.bitDepth,
-      sampleRate: track.sampleRate,
-      storedQuality: track.quality,
-    );
-
-    final firstQuality = label(tracks.first);
-    if (firstQuality == null) {
-      _commonQualitySourceCache = tracks;
-      _commonQualityModeCache = mode;
-      _commonQualityCache = null;
-      return null;
-    }
-    for (final track in tracks) {
-      if (label(track) != firstQuality) {
-        _commonQualitySourceCache = tracks;
-        _commonQualityModeCache = mode;
-        _commonQualityCache = null;
-        return null;
-      }
-    }
-    _commonQualitySourceCache = tracks;
-    _commonQualityModeCache = mode;
-    _commonQualityCache = firstQuality;
-    return firstQuality;
   }
 
   /// The desktop song table: a click plays (in Mornye a click marks the row

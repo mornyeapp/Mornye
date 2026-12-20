@@ -2143,6 +2143,13 @@
   "@trackArtist": {
     "description": "Metadata label - artist name"
   },
+  "libraryArtistGrouping": "Nhóm nghệ sĩ",
+  "libraryTrackArtist": "Nghệ sĩ bài hát",
+  "libraryAllArtistCredits": "Tất cả nghệ sĩ",
+  "albumQualityUpTo": "Tối đa {quality}",
+  "albumMixedFormats": "Nhiều định dạng",
+  "albumMixedQuality": "Nhiều mức chất lượng",
+  "albumUnknownQuality": "Không rõ chất lượng",
   "trackAlbumArtist": "Nghệ sĩ album",
   "@trackAlbumArtist": {
     "description": "Metadata label - album artist"

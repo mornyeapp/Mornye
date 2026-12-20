@@ -1,3 +1,4 @@
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/services/sqlite_helpers.dart' as sqlite;
 import 'package:mornye/utils/audio_format_utils.dart';
 import 'package:mornye/utils/string_utils.dart';
@@ -324,6 +325,10 @@ class QueueLibraryDbQuery {
   final String? albumKey;
   final String? albumArtist;
 
+  /// Set by the Artists browser. Other callers keep their own album filter
+  /// and can still search across every credit.
+  final LibraryArtistGrouping? artistGrouping;
+
   /// Songs whose genre tag, trimmed and case-folded, is one of these. A
   /// genre names every tag that lists it (`libraryGenreTagsFromRows`).
   final List<String>? genreTags;
@@ -364,6 +369,7 @@ class QueueLibraryDbQuery {
     this.combineAlbumSources = false,
     this.albumKey,
     this.albumArtist,
+    this.artistGrouping,
     this.genreTags,
     this.creditedArtist,
     this.limit = 100,

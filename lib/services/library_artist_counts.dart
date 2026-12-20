@@ -1,16 +1,22 @@
 import 'dart:collection';
 
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/services/sqlite_helpers.dart' show libraryArtistLabelSql;
 import 'package:mornye/utils/library_artist_name.dart';
 
 /// Shared by the Artists list and Library search. SQLite counts identical
 /// pairs of credits first, so we only split their names once per group.
 class LibraryArtistCounts {
-  LibraryArtistCounts() : _capacity = null, _score = null;
+  LibraryArtistCounts({this.grouping = LibraryArtistGrouping.all})
+    : _capacity = null,
+      _score = null;
 
   LibraryArtistCounts.ranked(int capacity, int? Function(String) score)
-    : _capacity = capacity,
+    : grouping = LibraryArtistGrouping.all,
+      _capacity = capacity,
       _score = score;
+
+  final LibraryArtistGrouping grouping;
 
   static String columns(String alias, {required bool local}) =>
       '''
@@ -22,16 +28,17 @@ class LibraryArtistCounts {
     $alias.file_path AS sample_file_path
   ''';
 
-  static String groupedSql(String rows) =>
+  static String groupedSql(String rows, {bool albumOnly = false}) =>
       '''
-    SELECT artist_key, MIN(artist_name) AS artist_name, track_artist,
+    SELECT artist_key, MIN(artist_name) AS artist_name,
+      ${albumOnly ? 'NULL' : 'track_artist'} AS track_artist,
       MAX(NULLIF(cover_url, '')) AS cover_url,
       MAX(NULLIF(cover_path, '')) AS cover_path,
       MAX(sample_file_path) AS sample_file_path,
       COUNT(*) AS track_count
     FROM ($rows)
     WHERE artist_key != ''
-    GROUP BY artist_key, track_artist
+    GROUP BY artist_key${albumOnly ? '' : ', track_artist'}
   ''';
 
   final _artists = <String, Map<String, Object?>>{};
@@ -63,6 +70,7 @@ class LibraryArtistCounts {
     final credits = libraryArtistCredits(
       row['artist_name'] as String?,
       row['track_artist'] as String?,
+      grouping: grouping,
     );
     for (final MapEntry(:key, value: name) in credits.entries) {
       final artist = _artists[key];

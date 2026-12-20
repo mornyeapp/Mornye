@@ -6,6 +6,28 @@ import 'package:mornye/l10n/app_localizations_en.dart';
 import 'package:mornye/l10n/supported_locales.dart';
 
 void main() {
+  test(
+    'album and artist counts preserve the actual totals in every locale',
+    () {
+      for (final locale in filteredSupportedLocales) {
+        final l10n = lookupAppLocalizations(locale);
+        for (final count in [0, 1, 2, 11, 21, 51, 111, 121]) {
+          for (final (text, expected) in [
+            (l10n.tracksCount(count), [count]),
+            (l10n.queueTrackCount(count), [count]),
+            (l10n.albumFooterLength(count, 121), [count, 121]),
+            (l10n.libraryArtistAlbumsAndSongs(count, 121), [count, 121]),
+          ]) {
+            final numbers = RegExp(
+              r'\d+',
+            ).allMatches(text).map((m) => int.parse(m[0]!));
+            expect(numbers, expected, reason: '$locale: $text');
+          }
+        }
+      }
+    },
+  );
+
   test('generated supportedLocales matches filteredSupportedLocales', () {
     expect(
       AppLocalizations.supportedLocales.toSet(),
