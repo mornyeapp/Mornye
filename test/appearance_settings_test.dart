@@ -134,16 +134,16 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  // A Material phone keeps type and motion behind Advanced.
-  Future<void> openAdvanced(WidgetTester tester) async {
-    final advanced = find.byKey(const ValueKey('settings-advanced'));
+  // Material keeps type and motion on a part page of their own.
+  Future<void> openTextAndMotion(WidgetTester tester) async {
+    final part = find.text('Text and motion');
     await tester.scrollUntilVisible(
-      advanced,
+      part,
       200,
       scrollable: find.byType(Scrollable).first,
     );
     await tester.pumpAndSettle();
-    await tester.tap(advanced);
+    await tester.tap(part);
     await tester.pumpAndSettle();
   }
 
@@ -770,10 +770,10 @@ void main() {
         }
       }
       if (style == AppThemeStyle.material) {
-        // App Language comes first; type and motion wait behind Advanced.
+        // App Language comes first; type and motion wait in their part.
         expect(await left('App Language'), styleRow);
         expect(find.text('Use system font'), findsNothing);
-        await openAdvanced(tester);
+        await openTextAndMotion(tester);
       }
       final neighbour = await left('Use system font');
       expect(styleRow, neighbour);
@@ -819,7 +819,7 @@ void main() {
           tester.element(page),
         ).textTheme.bodyLarge!.fontFamily;
         final setting = find.text('Use system font');
-        if (style == AppThemeStyle.material) await openAdvanced(tester);
+        if (style == AppThemeStyle.material) await openTextAndMotion(tester);
         await tester.scrollUntilVisible(
           setting,
           200,
@@ -848,7 +848,7 @@ void main() {
           Theme.of(tester.element(page)).textTheme.bodyLarge!.fontFamily,
           systemFamily,
         );
-        if (style == AppThemeStyle.material) await openAdvanced(tester);
+        if (style == AppThemeStyle.material) await openTextAndMotion(tester);
         await tester.scrollUntilVisible(
           setting,
           200,
