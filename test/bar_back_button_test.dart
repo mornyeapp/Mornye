@@ -173,6 +173,47 @@ void main() {
     expect(word.center.dy, closeTo(kToolbarHeight / 2, 1));
   });
 
+  for (final (name, size, scale) in [
+    ('phone', const Size(392, 872), 1.0),
+    ('360 dp phone at 1.3', const Size(360, 780), 1.3),
+  ]) {
+    testWidgets('a $name\'s docked collection bar starts its word after the '
+        'button and ends it before the actions', (tester) async {
+      _window(tester, size);
+      final controller = ScrollController();
+      addTearDown(controller.dispose);
+      const long = 'A Very Long Album Title That Keeps Going On';
+      await _pump(
+        tester,
+        _album(title: long),
+        scale: scale,
+        controller: controller,
+      );
+      controller.jumpTo(700);
+      await tester.pumpAndSettle();
+      final back = _rect(tester, _back());
+      final word = _rect(
+        tester,
+        find.descendant(
+          of: find.byType(NavigationToolbar),
+          matching: find.text(long),
+        ),
+      );
+      final share = _rect(
+        tester,
+        find
+            .descendant(
+              of: find.byType(HeaderShareMore),
+              matching: find.byType(AppIconButton),
+            )
+            .first,
+      );
+      expect(word.left, back.right);
+      expect(word.right, lessThanOrEqualTo(share.left));
+      expect(word.center.dy, closeTo(_top(tester) + kToolbarHeight / 2, 1));
+    });
+  }
+
   testWidgets('Mornye and TV keep their back buttons', (tester) async {
     _window(tester, const Size(392, 872));
     for (final header in <Widget>[

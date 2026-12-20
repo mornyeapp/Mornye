@@ -567,6 +567,10 @@ class AlbumDetailHeader extends StatelessWidget {
         showTitleInAppBar,
         (showTitle) => toolbarTitle(showTitle || docked),
       ),
+      // A refreshed bar's word starts after its back button, as on every
+      // other bar, and gives way to the actions before reaching them.
+      centerTitle: seeThrough ? false : null,
+      titleSpacing: seeThrough ? 0 : null,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
           final collapseRatio =
