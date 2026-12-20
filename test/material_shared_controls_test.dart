@@ -112,7 +112,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('desktop popup keeps only its own scrollbar', (tester) async {
+  testWidgets('a long popup shows one scrollbar on a computer', (tester) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     await tester.pumpWidget(
@@ -133,13 +133,17 @@ void main() {
     final popup = find.byWidgetPredicate(
       (widget) => widget is M3EMenuPopup<Object>,
     );
+    // The popup draws none itself; the app's is the only one, and it
+    // stays shown so a cut-off menu reads as longer.
+    final bar = find.descendant(of: popup, matching: find.byType(Scrollbar));
+    expect(bar, findsOneWidget);
     expect(
       find.descendant(of: popup, matching: find.byType(RawScrollbar)),
-      findsOneWidget,
+      findsNothing,
     );
     expect(
-      find.descendant(of: popup, matching: find.byType(Scrollbar)),
-      findsNothing,
+      ScrollbarTheme.of(tester.element(bar)).thumbVisibility?.resolve({}),
+      isTrue,
     );
     debugDefaultTargetPlatformOverride = null;
     expect(tester.takeException(), isNull);

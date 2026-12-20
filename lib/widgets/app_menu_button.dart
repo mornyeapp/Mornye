@@ -302,14 +302,7 @@ Widget _menuOverlay(
 }) => IgnorePointer(
   ignoring: closing,
   child: themes.wrap(
-    MaterialExpressiveScope(
-      // The popup draws its own scrollbar; the app's desktop scroll
-      // behavior would stack a second one beside it.
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
-        child: popup,
-      ),
-    ),
+    MaterialExpressiveScope(child: _menuScrollbar(context, popup)),
   ),
 );
 
@@ -329,6 +322,15 @@ M3EMenuTheme? appMenuPopupTheme(BuildContext context, [M3EMenuTheme? fitted]) {
         backgroundColor: Theme.of(context).colorScheme.surfaceContainerHigh,
       );
 }
+
+/// The popup draws no scrollbar of its own, so a computer's stays shown
+/// while a menu is longer than its box.
+Widget _menuScrollbar(BuildContext context, Widget popup) => ScrollbarTheme(
+  data: ScrollbarTheme.of(
+    context,
+  ).copyWith(thumbVisibility: const WidgetStatePropertyAll(true)),
+  child: popup,
+);
 
 /// A width that fits the longest label, and a theme with a raised cap when
 /// that width passes the default 280dp; both null when the width the menu
