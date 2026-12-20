@@ -401,7 +401,7 @@ void main() {
     expect(find.byType(SettingsInfoCard, skipOffstage: false), findsOneWidget);
   });
 
-  testWidgets('a Material tablet lists the parts, drawings beside their rows', (
+  testWidgets('a Material tablet lists the parts, drawings above their rows', (
     tester,
   ) async {
     const tablet = Size(1200, 1600);
@@ -413,34 +413,38 @@ void main() {
     );
     expect(find.byType(StorageShareBar), findsNothing);
 
-    final beside = find.byKey(const ValueKey('settings-figure-beside'));
+    // Each drawing heads its group, centred and no wider than the cap.
+    void expectLeads(Type drawing, Finder row) {
+      final rect = tester.getRect(find.byType(drawing));
+      final group = find
+          .ancestor(
+            of: find.byType(drawing),
+            matching: find.byType(SettingsGroup),
+          )
+          .first;
+      expect(find.descendant(of: group, matching: row), findsOneWidget);
+      expect(rect.bottom, lessThan(tester.getRect(row).top));
+      expect(rect.width, lessThanOrEqualTo(settingsDrawingMaxWidth));
+      expect(
+        rect.center.dx,
+        moreOrLessEquals(tester.getRect(group).center.dx, epsilon: 1),
+      );
+    }
+
     await _pump(
       tester,
       const LibrarySettingsPage(section: LibrarySettingsSection.display),
       size: tablet,
     );
-    expect(
-      find.descendant(
-        of: beside,
-        matching: find.byType(LibraryOpenViewPreview),
-      ),
-      findsOneWidget,
-    );
-    expect(
-      tester.getTopLeft(find.byType(LibraryOpenViewPreview)).dx,
-      greaterThan(tester.getTopRight(find.text(l10n.libraryDefaultView)).dx),
-    );
+    expectLeads(LibraryOpenViewPreview, find.text(l10n.libraryDefaultView));
 
-    // A drawing in a reveal stands beside while it shows.
+    // A drawing in a reveal heads its rows while it shows.
     await _pump(
       tester,
       const LibrarySettingsPage(section: LibrarySettingsSection.tools),
       size: tablet,
     );
-    expect(
-      find.descendant(of: beside, matching: find.byType(InLibraryMarkPreview)),
-      findsOneWidget,
-    );
+    expect(find.byType(InLibraryMarkPreview), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

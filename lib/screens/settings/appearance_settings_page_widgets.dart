@@ -284,7 +284,7 @@ class _WithPreview extends StatelessWidget {
 
 /// Home's sections in the order and with the switches the person chose, as
 /// Home on a Material phone has them.
-class _HomeSectionsPreview extends ConsumerWidget {
+class _HomeSectionsPreview extends ConsumerWidget with SettingsMockup {
   const _HomeSectionsPreview();
 
   @override

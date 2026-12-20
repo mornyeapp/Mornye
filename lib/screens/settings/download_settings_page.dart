@@ -398,52 +398,47 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
   /// their own labels, with the rare fixes of both last.
   List<Widget> _networkSlivers() {
     final order = _fallbackOrder();
-    // A wide page sets each drawing beside its own rows, so each leads a
-    // group of its own there.
-    final wide = materialWideLayout(context);
-    final network = [
-      SettingsPreviewRow(
-        height: DownloadNetworkPreview.height,
-        child: DownloadNetworkPreview(
-          wifiOnly: settings.downloadNetworkMode == 'wifi_only',
-        ),
-      ),
-      _networkRow(),
-    ];
-    final concurrent = [
-      SettingsPreviewRow(
-        height: ConcurrentDownloadsPreview.height,
-        child: ConcurrentDownloadsPreview(count: settings.concurrentDownloads),
-      ),
-      _concurrentRow(),
-    ];
-    final orderDrawing = SettingsPreviewRow(
-      height: FallbackOrderPreview.heightFor(order.length),
-      child: FallbackOrderPreview(names: order, on: settings.autoFallback),
-    );
     return [
       SliverToBoxAdapter(
         child: SettingsSectionHeader(title: context.l10n.downloadPartNetwork),
       ),
-      if (wide) ...[
-        SliverToBoxAdapter(child: SettingsRevealGroup(children: network)),
-        SliverToBoxAdapter(child: SettingsRevealGroup(children: concurrent)),
-      ] else
-        SliverToBoxAdapter(
-          child: SettingsRevealGroup(children: [...network, ...concurrent]),
+      SliverToBoxAdapter(
+        child: SettingsRevealGroup(
+          children: [
+            SettingsPreviewRow(
+              height: DownloadNetworkPreview.height,
+              child: DownloadNetworkPreview(
+                wifiOnly: settings.downloadNetworkMode == 'wifi_only',
+              ),
+            ),
+            _networkRow(),
+            SettingsPreviewRow(
+              height: ConcurrentDownloadsPreview.height,
+              child: ConcurrentDownloadsPreview(
+                count: settings.concurrentDownloads,
+              ),
+            ),
+            _concurrentRow(),
+          ],
         ),
+      ),
       SliverToBoxAdapter(
         child: SettingsSectionHeader(title: context.l10n.downloadPartFallback),
       ),
       SliverToBoxAdapter(
         child: SettingsRevealGroup(
           children: [
-            // One service alone has no order to show. Beside the rows the
-            // drawing must lead the group unwrapped; keys hold the rest.
-            if (!wide)
-              SettingsReveal(visible: order.length > 1, child: orderDrawing)
-            else if (order.length > 1)
-              orderDrawing,
+            // One service alone has no order to show.
+            SettingsReveal(
+              visible: order.length > 1,
+              child: SettingsPreviewRow(
+                height: FallbackOrderPreview.heightFor(order.length),
+                child: FallbackOrderPreview(
+                  names: order,
+                  on: settings.autoFallback,
+                ),
+              ),
+            ),
             KeyedSubtree(
               key: const ValueKey('auto-fallback'),
               child: _autoFallbackRow(),

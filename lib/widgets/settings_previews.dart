@@ -4,32 +4,85 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
-/// A drawing that leads a settings group, such as a [SettingsPreviewRow]; a
-/// wide page may set it beside the rows that follow it.
+/// A drawing that leads a settings group, such as a [SettingsPreviewRow].
 mixin SettingsDrawing on Widget {}
+
+/// A drawing of a phone or a window at its own size, which a wide band
+/// draws larger, as in a [SettingsPreviewRow] with `mockup`.
+mixin SettingsMockup on Widget {}
+
+/// The room a phone gives a drawing, which a mock-up is drawn for.
+const double _phoneBandWidth = 336;
+
+/// The tallest a mock-up grows on a wide band, so it never fills the pane.
+const double _mockupMaxHeight = 240;
 
 /// A small drawing inside a settings group that shows what the options
 /// below it do. It is decoration: the rows carry the words, so screen
 /// readers skip it.
 class SettingsPreviewRow extends StatelessWidget with SettingsDrawing {
-  const SettingsPreviewRow({super.key, required this.child, this.height = 72});
+  const SettingsPreviewRow({
+    super.key,
+    required this.child,
+    this.height = 72,
+    this.mockup = false,
+  });
 
   final Widget child;
   final double height;
 
+  /// Whether [child] draws a phone or a window at its own size; a
+  /// [SettingsMockup] child does too.
+  final bool mockup;
+
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final wide = materialWideLayout(context);
+    final Widget drawing = wide && (mockup || child is SettingsMockup)
+        ? LayoutBuilder(builder: _scaled)
+        : SizedBox(
+            height: height,
+            width: double.infinity,
+            child: RepaintBoundary(child: child),
+          );
     return ExcludeSemantics(
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: tokens.rowPaddingH,
           vertical: tokens.gapLg,
         ),
+        // A wide band centres a drawing held to that width.
+        child: wide
+            ? Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: settingsDrawingMaxWidth,
+                  ),
+                  child: drawing,
+                ),
+              )
+            : drawing,
+      ),
+    );
+  }
+
+  /// The mock-up drawn for a phone's band and scaled up to this one.
+  Widget _scaled(BuildContext context, BoxConstraints constraints) {
+    final width = constraints.maxWidth;
+    final scale = math.min(
+      math.max(1.0, width / _phoneBandWidth),
+      math.max(1.0, _mockupMaxHeight / height),
+    );
+    return SizedBox(
+      width: width,
+      height: height * scale,
+      child: FittedBox(
         child: SizedBox(
+          width: width / scale,
           height: height,
-          width: double.infinity,
           child: RepaintBoundary(child: child),
         ),
       ),
@@ -113,7 +166,7 @@ class _CoverValues {
 
 /// Two small phones, the card and the full screen player, with the one in
 /// use drawn in full and its cover at the chosen size, fade and fit.
-class PlayerCoverPreview extends StatelessWidget {
+class PlayerCoverPreview extends StatelessWidget with SettingsMockup {
   const PlayerCoverPreview({
     super.key,
     required this.fullScreen,

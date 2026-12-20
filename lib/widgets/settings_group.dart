@@ -41,6 +41,10 @@ bool materialRefreshedLayout(BuildContext context) =>
 bool materialWideLayout(BuildContext context) =>
     materialRefreshedLayout(context) && !materialPhoneLayout(context);
 
+/// The widest a drawing or a segmented choice grows on a tablet or a
+/// computer; past it, a drawing's rows thin out and segments turn to a ribbon.
+const double settingsDrawingMaxWidth = 720;
+
 /// A settings row's title or note on a tablet or a computer, held to a
 /// readable measure while the row's control stays at its end.
 Widget _rowMeasure(BuildContext context, Widget text) =>
@@ -1651,15 +1655,16 @@ class SettingsSegmentedChoice<T> extends StatelessWidget {
     );
   }
 
-  /// On a tablet or a computer the choice keeps to 480 dp from the start,
-  /// rather than stretching its few segments across a wide pane.
+  /// On a tablet or a computer the choice spans its row up to a drawing's
+  /// width, centred past it as the drawings are.
   Widget _measured(BuildContext context, Widget choice) =>
       materialWideLayout(context)
       ? Align(
-          alignment: AlignmentDirectional.centerStart,
           heightFactor: 1,
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
+            constraints: const BoxConstraints(
+              maxWidth: settingsDrawingMaxWidth,
+            ),
             child: choice,
           ),
         )

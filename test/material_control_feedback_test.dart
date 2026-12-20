@@ -1651,7 +1651,7 @@ void main() {
     });
 
     testWidgets('on a tablet a row keeps its text to a reading measure and a '
-        'choice to 480 dp from the start; a phone row spans the width', (
+        'choice to a drawing\'s width, centred; a phone row spans the width', (
       tester,
     ) async {
       final note = List.filled(12, 'A long note that runs on').join(' ');
@@ -1692,8 +1692,10 @@ void main() {
         final segments = tester.getRect(find.byType(M3EButtonGroup).first);
         if (wide) {
           expect(text.width, lessThanOrEqualTo(560));
-          expect(segments.width, lessThanOrEqualTo(480));
-          expect(segments.left, choice.left);
+          // A wider row than the cap centres the choice, as its drawings.
+          expect(choice.width, greaterThan(settingsDrawingMaxWidth));
+          expect(segments.width, settingsDrawingMaxWidth);
+          expect(segments.center.dx, moreOrLessEquals(choice.center.dx));
         } else {
           expect(text.width, greaterThan(row.width / 2));
           expect(segments.width, choice.width);

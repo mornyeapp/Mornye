@@ -391,38 +391,56 @@ void main() {
     await _show(tester, find.text('Use system font'));
   });
 
-  testWidgets('a Material tablet has the drawings beside their rows', (
+  testWidgets('a Material tablet leads the rows with their drawings', (
     tester,
   ) async {
     await _open(tester, size: const Size(800, 1200));
     expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
     expect(find.text('Use system font'), findsNothing);
-    // The theme card stands at the end of the color rows.
-    final beside = find.byKey(const ValueKey('settings-figure-beside'));
-    expect(beside, findsWidgets);
-    final card = find.ancestor(
-      of: findAppIcon(Icons.play_circle_fill),
-      matching: beside,
+    // The theme card heads the color rows in their group.
+    final colors = find
+        .ancestor(
+          of: find.text('Dynamic Color'),
+          matching: find.byType(SettingsGroup),
+        )
+        .first;
+    final card = find.descendant(
+      of: colors,
+      matching: findAppIcon(Icons.play_circle_fill),
     );
     expect(card, findsOneWidget);
-    expect(
-      tester.getTopLeft(card).dx,
-      greaterThan(tester.getTopRight(find.text('Dynamic Color')).dx),
+    final row = tester.getRect(
+      find
+          .ancestor(
+            of: find.text('Dynamic Color'),
+            matching: find.byType(SettingsSwitchItem),
+          )
+          .first,
     );
+    final cardRect = tester.getRect(card);
+    expect(cardRect.bottom, lessThan(row.top));
+    expect(cardRect.left, greaterThan(row.left));
+    expect(cardRect.right, lessThan(row.right));
     // A part opens on its own page, as on a phone.
     await _openPart(tester, _l10n.appearancePartLayout);
     await _show(tester, find.byKey(const ValueKey('hide-status-bar')));
-    // A drawing over a single row stands beside it too.
-    expect(
+    // A drawing is held to its cap, centred over the row it explains.
+    final view = find.text(_l10n.appearanceHistoryView, skipOffstage: false);
+    await _show(tester, view);
+    final drawing = tester.getRect(
       find.ancestor(
-        of: find.byType(LibraryViewPreview, skipOffstage: false),
-        matching: find.byKey(
-          const ValueKey('settings-figure-beside'),
-          skipOffstage: false,
-        ),
+        of: find.byType(LibraryViewPreview),
+        matching: find.byType(SettingsPreviewRow),
       ),
-      findsOneWidget,
     );
+    final group = tester.getRect(
+      find.ancestor(of: view, matching: find.byType(SettingsGroup)).first,
+    );
+    final window = tester.getRect(find.byType(LibraryViewPreview));
+    expect(drawing.bottom, lessThan(tester.getRect(view).top));
+    expect(drawing.width, greaterThan(group.width - 64));
+    expect(window.width, lessThanOrEqualTo(settingsDrawingMaxWidth));
+    expect(window.center.dx, moreOrLessEquals(group.center.dx, epsilon: 1));
     expect(tester.takeException(), isNull);
   });
 
