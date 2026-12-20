@@ -29,6 +29,10 @@ const _presetGap = 8.0;
 const _presetArt = 44.0;
 const _presetMinWidth = 168.0;
 
+/// Narrower than this, a preset's name breaks inside a word, so a row too
+/// tight for two takes one.
+const _presetNarrowWidth = 150.0;
+
 double _presetHeight(BuildContext context) =>
     math.max(_presetArt, MediaQuery.textScalerOf(context).scale(40)) + 16;
 
@@ -41,9 +45,11 @@ Color _presetFill(BuildContext context) => context.isMornye
 
 SliverGridDelegate _presetDelegate(BuildContext context, double width) =>
     SliverGridDelegateWithFixedCrossAxisCount(
-      crossAxisCount: ((width + _presetGap) / (_presetMinWidth + _presetGap))
-          .floor()
-          .clamp(2, 6),
+      crossAxisCount: width < 2 * _presetNarrowWidth + _presetGap
+          ? 1
+          : ((width + _presetGap) / (_presetMinWidth + _presetGap))
+                .floor()
+                .clamp(2, 6),
       mainAxisSpacing: _presetGap,
       crossAxisSpacing: _presetGap,
       mainAxisExtent: _presetHeight(context),

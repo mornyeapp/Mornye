@@ -96,8 +96,10 @@ class PodcastShowRow extends StatelessWidget {
 }
 
 /// The corner radius of a show cover in a grid or shelf: 6 on a Mornye
-/// computer, as the reference app's station tiles, 16 on a Material phone.
-double podcastCoverRadius(BuildContext context) => materialPhoneLayout(context)
+/// computer, as the reference app's station tiles, 16 in the refreshed
+/// Material look.
+double podcastCoverRadius(BuildContext context) =>
+    materialRefreshedLayout(context)
     ? materialTileCoverRadius
     : !context.isMornye
     ? context.tokens.radiusCover
@@ -162,7 +164,7 @@ class PodcastShowTile extends StatelessWidget {
                   overflow: TextOverflow.ellipsis,
                   style: coverCaptionStyle(
                     context,
-                    materialPhoneLayout(context)
+                    materialRefreshedLayout(context)
                         // Home's phone caption.
                         ? theme.textTheme.bodyMedium?.copyWith(
                             color: colorScheme.onSurface,

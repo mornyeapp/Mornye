@@ -43,6 +43,7 @@ import 'package:mornye/widgets/settings_group.dart' show SettingsItem;
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_chrome.dart' show MornyeGlassPanel;
@@ -1065,6 +1066,159 @@ void main() {
       expect(find.text('Not playing'), findsOneWidget);
       await tester.tap(findByTooltip('Next track (Ctrl+Right)'));
       expect(controller.calls, isEmpty);
+    });
+
+    for (final reducedMotion in [false, true]) {
+      testWidgets('the docked bar rises in and drops away '
+          '(reduced motion $reducedMotion)', (tester) async {
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          item: null,
+          reducedMotion: reducedMotion,
+        );
+        final bar = find.byType(DesktopPlayerBar);
+        final rail = find.byType(DesktopNavigationRail);
+        double top() => tester.getTopLeft(bar).dy;
+        final restTop = top();
+        expect(restTop, 800 - DesktopPlayerBar.materialHeight);
+        final railWithBar = tester.getSize(rail).height;
+
+        desktopPlayerDismissed.value = true;
+        await tester.pump();
+        if (!reducedMotion) {
+          // It keeps its height and slides out past the window's edge,
+          // giving its room back to the content as it goes.
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(top(), inExclusiveRange(restTop, 800));
+          expect(tester.getSize(bar).height, DesktopPlayerBar.materialHeight);
+          expect(tester.getSize(rail).height, top());
+          await tester.pumpAndSettle();
+        }
+        // With reduced motion it goes in one frame.
+        expect(bar, findsNothing);
+        expect(tester.getSize(rail).height, 800);
+
+        desktopPlayerDismissed.value = false;
+        await tester.pump();
+        if (!reducedMotion) {
+          await tester.pump(const Duration(milliseconds: 80));
+          expect(top(), inExclusiveRange(restTop, 800));
+          await tester.pumpAndSettle();
+        }
+        expect(top(), restTop);
+        expect(tester.getSize(rail).height, railWithBar);
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    // How far [measured] narrows while a click holds [target], checking that
+    // it springs back once let go.
+    Future<double> giveUnder(
+      WidgetTester tester,
+      Finder target,
+      Finder measured,
+    ) async {
+      final rest = tester.getRect(measured);
+      final gesture = await tester.startGesture(
+        tester.getCenter(target),
+        kind: PointerDeviceKind.mouse,
+      );
+      await tester.pump(kPressTimeout);
+      for (var frame = 0; frame < 20; frame++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
+      final pressed = tester.getRect(measured);
+      await gesture.cancel();
+      await tester.pumpAndSettle();
+      expect(tester.getRect(measured), rest);
+      return rest.width - pressed.width;
+    }
+
+    for (final collapsed in [false, true]) {
+      testWidgets('rail rows and the bar\'s song give under a click '
+          '(collapsed $collapsed)', (tester) async {
+        desktopSidebarCollapsed.value = collapsed;
+        await pumpShell(
+          tester,
+          mornye: false,
+          width: 1400,
+          onOpenLibraryLink: (_) {},
+        );
+        final railWidth = tester.getSize(find.byType(DesktopNavigationRail));
+        // A destination gives whole, its icon with it, by 6 dp of the rail.
+        final library = find.byKey(const ValueKey('desktop-rail:library'));
+        final ink = find.descendant(
+          of: library,
+          matching: find.byType(InkWell),
+        );
+        final scale =
+            1 - ExpressivePressable.defaultPressedGive / railWidth.width;
+        expect(
+          await giveUnder(tester, ink, ink),
+          closeTo(tester.getSize(ink).width * (1 - scale), 0.1),
+        );
+        final icon = find.descendant(
+          of: library,
+          matching: find.byType(IconTheme),
+        );
+        expect(await giveUnder(tester, ink, icon.last), greaterThan(0));
+        // The bar's song gives its 6 dp.
+        final song = find.ancestor(
+          of: find.descendant(
+            of: find.byType(DesktopPlayerBar),
+            matching: find.text('A song'),
+          ),
+          matching: find.byType(InkWell),
+        );
+        expect(
+          await giveUnder(tester, song.first, song.first),
+          closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+        );
+        if (collapsed) return;
+        final playlist = find.descendant(
+          of: find.byKey(const ValueKey('desktop-rail-link:playlist:mix')),
+          matching: find.byType(InkWell),
+        );
+        expect(
+          await giveUnder(tester, playlist, playlist),
+          closeTo(ExpressivePressable.defaultPressedGive, 0.1),
+        );
+        expect(tester.takeException(), isNull);
+      });
+    }
+
+    testWidgets('the Mornye sidebar keeps its rows without a give', (
+      tester,
+    ) async {
+      await pumpShell(
+        tester,
+        mornye: true,
+        width: 1400,
+        onOpenLibraryLink: (_) {},
+      );
+      expect(
+        find.descendant(
+          of: find.byType(DesktopSidebar),
+          matching: find.byType(ExpressivePressable),
+        ),
+        findsNothing,
+      );
+    });
+
+    testWidgets('the Mornye capsule still comes and goes at once', (
+      tester,
+    ) async {
+      await pumpShell(tester, mornye: true, width: 1400, item: null);
+      final bar = find.byType(DesktopPlayerBar);
+      expect(bar, findsOneWidget);
+      desktopPlayerDismissed.value = true;
+      await tester.pump();
+      expect(bar, findsNothing);
+      desktopPlayerDismissed.value = false;
+      await tester.pump();
+      expect(bar, findsOneWidget);
     });
 
     testWidgets('pages start at the top with no shell search bar', (
