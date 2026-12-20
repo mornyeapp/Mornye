@@ -189,7 +189,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
     final stopped = _stopRequested;
     _stopRequested = false;
 
-    if (filePath != null) {
+    // A file finished just as Cancel came is not installed either.
+    if (filePath != null && !stopped) {
       await notificationService.cancelUpdateNotification();
 
       await notificationService.showUpdateDownloadComplete(
@@ -241,7 +242,8 @@ class _UpdateDialogState extends State<UpdateDialog> {
     }
   }
 
-  /// Stops the phone sheet's download and returns it to its first state.
+  /// Stops the download: the phone sheet returns to its first state, a
+  /// dialog is closing.
   void _stopDownload() {
     _stopRequested = true;
     _client?.close();
@@ -254,7 +256,11 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
   Future<void> _downloadAndInstallDesktop() async {
     final info = widget.updateInfo;
-    final updater = DesktopUpdater();
+    // As on Android, closing the client is how Cancel stops the transfer;
+    // the updater then removes its part file.
+    final client = http.Client();
+    _client = client;
+    final updater = DesktopUpdater(client: client);
     setState(() {
       _isDownloading = true;
       _progress = 0;
@@ -263,18 +269,26 @@ class _UpdateDialogState extends State<UpdateDialog> {
     });
 
     try {
-      final file = await updater.download(
-        info,
-        onProgress: (received, total) {
-          if (!mounted) return;
-          setState(() {
-            _progress = total > 0 ? received / total : 0;
-            _statusText =
-                '${formatMegabytes(received)} / ${formatMegabytes(total)} MB';
+      final file = await updater
+          .download(
+            info,
+            onProgress: (received, total) {
+              if (!mounted) return;
+              setState(() {
+                _progress = total > 0 ? received / total : 0;
+                _statusText =
+                    '${formatMegabytes(received)} / ${formatMegabytes(total)} MB';
+              });
+            },
+          )
+          .whenComplete(() {
+            client.close();
+            _client = null;
           });
-        },
-      );
-      if (!mounted) return;
+      if (_stopRequested || !mounted) {
+        _stopRequested = false;
+        return;
+      }
 
       switch (info.installKind) {
         case UpdateInstallKind.windowsInstaller:
@@ -305,11 +319,13 @@ class _UpdateDialogState extends State<UpdateDialog> {
       }
     } catch (_) {
       // DesktopUpdater logs the cause.
+      final stopped = _stopRequested;
+      _stopRequested = false;
       if (!mounted) return;
       setState(() {
         _isDownloading = false;
-        _statusText = context.l10n.updateDownloadFailed;
-        _notice = context.l10n.updateFailedMessage;
+        _statusText = stopped ? '' : context.l10n.updateDownloadFailed;
+        if (!stopped) _notice = context.l10n.updateFailedMessage;
       });
     }
   }
@@ -503,6 +519,18 @@ class _UpdateDialogState extends State<UpdateDialog> {
 
   @override
   Widget build(BuildContext context) {
+    if (materialPhoneLayout(context)) return _buildPhoneSheet(context);
+    // Closing a dialog mid-download stops the download, whether by Cancel,
+    // Escape or a click beside it; a required update cannot be closed.
+    return PopScope(
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop && _client != null) _stopDownload();
+      },
+      child: _buildDialog(context),
+    );
+  }
+
+  Widget _buildDialog(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     if (isDesktopPlatform && context.isMornye) {
       return _buildDesktopPanel(context);
