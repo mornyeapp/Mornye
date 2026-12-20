@@ -28,6 +28,10 @@ class TopBarFrost extends StatelessWidget {
   /// How far the page passes under the bar before the frost is whole.
   static const double ramp = 32;
 
+  /// How much of the page's colour covers the blurred page: a light veil, so
+  /// the bar reads as clear glass and not as a dark band.
+  static const double frostedOpacity = 0.3;
+
   /// How far below the bar the page fades into its colour without blur.
   static const double fadeBelow = FloatingChrome.gap;
 
@@ -233,7 +237,7 @@ class RenderTopBarFrost extends RenderBox {
     // Blur and fill grow together, so the frost never pops in.
     final sigma = FloatingChromeSurface.blurSigma * t;
     final fill = _color.withValues(
-      alpha: _color.a * FloatingChromeSurface.frostedOpacity * t,
+      alpha: _color.a * TopBarFrost.frostedOpacity * t,
     );
     _clip.layer = context.pushClipRect(
       needsCompositing,

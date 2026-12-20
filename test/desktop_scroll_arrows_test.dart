@@ -260,7 +260,7 @@ void main() {
     expect(lists, 1);
   });
 
-  for (final size in [0.8, 1.3]) {
+  for (final size in [0.8, 1.0, 1.3]) {
     testWidgets('Mornye keeps the forward paddle beside the glass inspector '
         'at Interface size $size', (tester) async {
       debugDesktopPlatformOverride = true;
@@ -297,19 +297,18 @@ void main() {
           ),
         ),
       );
-      await hover(tester);
-      // The paddles measure the shelf once it is laid out with them.
-      controller.jumpTo(50);
-      await tester.pumpAndSettle();
       final paddle = find.descendant(
         of: findByTooltip('Scroll forward'),
         matching: find.byType(MornyeGlassPanel),
       );
       // 6 dp clear of the 260 dp inspector at the window's 800 px edge.
-      expect(
-        tester.getRect(paddle).right,
-        closeTo(800 - (mornyeGlassInspectorWidth + 6) * size, 0.01),
-      );
+      final right = 800 - (mornyeGlassInspectorWidth + 6) * size;
+      // Already on the first hover, before the shelf scrolls.
+      await hover(tester);
+      expect(tester.getRect(paddle).right, closeTo(right, 0.01));
+      controller.jumpTo(50);
+      await tester.pumpAndSettle();
+      expect(tester.getRect(paddle).right, closeTo(right, 0.01));
     });
   }
 

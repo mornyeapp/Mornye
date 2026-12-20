@@ -26,6 +26,7 @@ import 'package:mornye/utils/image_cache_utils.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialPhoneLayout, materialRefreshedLayout;
+import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/top_bar_frost.dart';
 import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
     show DesktopTextAction;
@@ -448,9 +449,9 @@ class _ArtistLoadingScaffold extends StatelessWidget {
         url != null &&
         url.isNotEmpty &&
         Uri.tryParse(url)?.hasAuthority == true;
-    final phone = materialPhoneLayout(context);
+    final refreshed = materialRefreshedLayout(context);
     Widget frosted(Widget space) =>
-        phone ? FrostedBarSpace(child: space) : space;
+        refreshed ? FrostedBarSpace(child: space) : space;
 
     final Widget image = hasImage
         ? CachedCoverImage(
@@ -472,12 +473,16 @@ class _ArtistLoadingScaffold extends StatelessWidget {
       body: CustomScrollView(
         slivers: [
           SliverAppBar(
-            expandedHeight: 420,
+            expandedHeight: refreshed
+                ? materialArtistHeaderHeight(context, 420)
+                : 420,
             pinned: true,
             // As the artist page it stands in for.
-            backgroundColor: phone ? Colors.transparent : colorScheme.surface,
+            backgroundColor: refreshed
+                ? Colors.transparent
+                : colorScheme.surface,
             surfaceTintColor: Colors.transparent,
-            scrolledUnderElevation: phone ? 0 : null,
+            scrolledUnderElevation: refreshed ? 0 : null,
             flexibleSpace: frosted(
               FlexibleSpaceBar(
                 collapseMode: CollapseMode.none,
@@ -528,18 +533,22 @@ class _ArtistLoadingScaffold extends StatelessWidget {
                 ),
               ),
             ),
-            leadingWidth: kToolbarHeight + edgeInset,
-            leading: Padding(
-              padding: EdgeInsetsDirectional.only(start: edgeInset),
-              // Centered so the tight leading slot cannot stretch it.
-              child: Center(
-                child: HeaderCircleButton(
-                  icon: Icons.arrow_back,
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  onPressed: () => Navigator.pop(context),
-                ),
-              ),
-            ),
+            leadingWidth: BarBackButton.slotWidth(context),
+            leading: refreshed
+                ? BarBackButton(onPressed: () => Navigator.pop(context))
+                : Padding(
+                    padding: EdgeInsetsDirectional.only(start: edgeInset),
+                    // Centered so the tight leading slot cannot stretch it.
+                    child: Center(
+                      child: HeaderCircleButton(
+                        icon: Icons.arrow_back,
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).backButtonTooltip,
+                        onPressed: () => Navigator.pop(context),
+                      ),
+                    ),
+                  ),
           ),
           const SliverToBoxAdapter(
             child: ArtistScreenSkeleton(showCoverHeader: false),

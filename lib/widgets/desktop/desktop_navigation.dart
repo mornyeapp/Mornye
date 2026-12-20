@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoIcons;
@@ -12,6 +13,7 @@ import 'package:mornye/services/user_profile_store.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
@@ -298,13 +300,15 @@ class DesktopShellLayout extends ConsumerWidget {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DesktopSidebar(
-              destinations: destinations,
-              selected: selected,
-              onSelected: onSelected,
-              libraryLinks: libraryLinks,
-              onOpenLibraryLink: onOpenLibraryLink,
-              onOpenProfile: onOpenProfile,
+            _SidebarRoom(
+              child: DesktopSidebar(
+                destinations: destinations,
+                selected: selected,
+                onSelected: onSelected,
+                libraryLinks: libraryLinks,
+                onOpenLibraryLink: onOpenLibraryLink,
+                onOpenProfile: onOpenProfile,
+              ),
             ),
             Expanded(
               key: const ValueKey('desktop-content'),
@@ -331,11 +335,18 @@ class DesktopShellLayout extends ConsumerWidget {
                 color: railBackground,
                 child: Column(
                   children: [
-                    // The traffic lights sit above the rail.
+                    // The traffic lights sit above the rail, in at least
+                    // the window width the rail has at the default size.
                     if (desktopTitleBarInContentFor(context))
                       SizedBox(
                         height: desktopTitleBarHeightFor(context),
-                        width: desktopWindowControlsWidthFor(context),
+                        width: math.max(
+                          desktopWindowControlsWidthFor(context),
+                          (materialExpressiveEnabled(context)
+                                  ? desktopCollapsedRailWidth
+                                  : 80) /
+                              AdaptiveUiScale.of(context),
+                        ),
                         child: const DesktopWindowDragArea(
                           zoomOnDoubleClick: true,
                         ),
@@ -1833,6 +1844,20 @@ class _RailDestinationState extends State<_RailDestination> {
   }
 }
 
+/// Gives [DesktopSidebar] its width for the window, so a resize frame lays
+/// the sidebar out again without building it.
+class _SidebarRoom extends StatelessWidget {
+  const _SidebarRoom({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: DesktopSidebar.widthFor(MediaQuery.sizeOf(context).width),
+    child: child,
+  );
+}
+
 /// The Mornye source-list sidebar: a rounded panel
 /// inset from the window edges, with the window controls and the sidebar
 /// button on top, then Search and the top-level destinations, the Library
@@ -1857,6 +1882,14 @@ class DesktopSidebar extends ConsumerWidget {
 
   /// Width of the panel.
   static const double width = 208;
+
+  /// The narrowest the panel gets, from a 652 dp window down.
+  static const double narrowestWidth = 160;
+
+  /// The panel's width in a window [windowWidth] dp wide. Under 700 dp,
+  /// which only a larger Interface size reaches, it leaves the page room.
+  static double widthFor(double windowWidth) =>
+      (windowWidth - 492).clamp(narrowestWidth, width);
 
   final List<DesktopDestination> destinations;
   final ShellTab? selected;
@@ -2110,8 +2143,9 @@ class _SidebarArtwork extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final window = MediaQuery.sizeOf(context);
+    final sidebarWidth = DesktopSidebar.widthFor(window.width);
     final hero = Size(
-      window.width - DesktopSidebar.width,
+      window.width - sidebarWidth,
       // MornyeArtistHeader's hero height on the desktop.
       (window.height * 0.82).clamp(420.0, 820.0),
     );
@@ -2130,7 +2164,7 @@ class _SidebarArtwork extends StatelessWidget {
           ),
           child: RepaintBoundary(
             child: SizedBox(
-              width: DesktopSidebar.width,
+              width: sidebarWidth,
               height: hero.height,
               child: ClipRect(
                 child: OverflowBox(
