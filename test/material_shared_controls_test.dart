@@ -1,4 +1,5 @@
 import 'package:flutter/foundation.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -134,6 +135,41 @@ void main() {
       isTrue,
     );
     debugDefaultTargetPlatformOverride = null;
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a menu button widens its menu to a long label', (tester) async {
+    const long = 'Simpan antrean sebagai playlist';
+    await tester.pumpWidget(
+      _host(
+        Align(
+          alignment: Alignment.centerRight,
+          child: AppMenuButton<String>(
+            icon: const Icon(Icons.more_vert),
+            tooltip: 'Queue',
+            items: const [
+              AppMenuItem(
+                value: 'save',
+                label: long,
+                leading: Icon(Icons.playlist_add),
+              ),
+              AppMenuItem(
+                value: 'lock',
+                label: 'Kunci antrean',
+                leading: Icon(Icons.lock_open),
+                selected: false,
+              ),
+            ],
+            onSelected: (_) {},
+          ),
+        ),
+      ),
+    );
+    await tester.tap(findByTooltip('Queue'));
+    await tester.pumpAndSettle();
+
+    final label = tester.renderObject<RenderParagraph>(find.text(long));
+    expect(label.didExceedMaxLines, isFalse);
     expect(tester.takeException(), isNull);
   });
 

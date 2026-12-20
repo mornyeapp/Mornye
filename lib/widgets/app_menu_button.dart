@@ -200,6 +200,10 @@ class _ExpressiveMenuAnchorState<T extends Object>
       if (item.selected == true) selectedValue = item.value;
     }
     final themes = InheritedTheme.capture(from: context, to: overlay.context);
+    final fit = menuFittingLabels(context, [
+      for (final item in menu.items)
+        (label: item.label, leading: item.leading != null),
+    ], anchor);
     final popup = M3EMenuPopup<T>(
       anchor: anchor,
       historyRoute: ModalRoute.of(context),
@@ -207,6 +211,8 @@ class _ExpressiveMenuAnchorState<T extends Object>
           ? M3EMenuAnchorPosition.bottomStart
           : M3EMenuAnchorPosition.bottomEnd,
       selectedValue: selectedValue,
+      preferredWidth: fit.width,
+      themeOverride: fit.theme,
       children: [
         for (final item in menu.items)
           if (item.selected != null)
