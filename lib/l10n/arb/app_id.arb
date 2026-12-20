@@ -11355,6 +11355,7 @@
   "lyricsSettingsLineHint": "Baris yang sedang dinyanyikan, di luar lirik penuh",
   "lyricsSettingsDownloads": "Unduhan",
   "lyricsSettingsDownloadsHint": "Lirik yang disimpan bersama lagu, dan sumbernya",
+  "lyricsSectionFromProviders": "Lirik dari tiap provider",
   "lyricsEmbedNeedsMetadata": "Nyalakan {setting} di pengaturan {page} dulu",
   "lyricsSampleLine": "Kita bernyanyi",
   "lyricsSampleLineAfter": "Di bawah langit",

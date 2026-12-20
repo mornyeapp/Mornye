@@ -14383,6 +14383,10 @@
   "@lyricsSettingsDownloadsHint": {
     "description": "Lyrics settings on a phone: one line under Downloads saying what is inside"
   },
+  "lyricsSectionFromProviders": "Lyrics from each provider",
+  "@lyricsSectionFromProviders": {
+    "description": "Lyrics settings, Downloads part: section label above the options that each lyrics provider offers (translation, romanization, word sync, language)"
+  },
   "lyricsEmbedNeedsMetadata": "Turn on {setting} in {page} settings first",
   "@lyricsEmbedNeedsMetadata": {
     "description": "Under the greyed Embed Lyrics switch on a phone: it works only while another switch on another Settings page is on",
