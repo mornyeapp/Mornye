@@ -148,7 +148,7 @@ void main() {
           ],
         ),
         (
-          l10n.appSettingsTroubleshooting,
+          l10n.settingsTroubleshooting,
           [l10n.extensionVerificationBrowserTitle, l10n.optionsDetailedLogging],
         ),
       ]) {
@@ -162,7 +162,7 @@ void main() {
       }
       // The rare ones come last.
       expect(
-        header(l10n.appSettingsTroubleshooting).top,
+        header(l10n.settingsTroubleshooting).top,
         greaterThan(group(l10n.cleanupOrphanedDownloads).bottom),
       );
     });

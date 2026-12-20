@@ -462,7 +462,7 @@ class _DownloadSettingsPageState extends ConsumerState<DownloadSettingsPage> {
       ),
       SliverToBoxAdapter(
         child: SettingsSectionHeader(
-          title: context.l10n.downloadTroubleshooting,
+          title: context.l10n.settingsTroubleshooting,
         ),
       ),
       SliverToBoxAdapter(

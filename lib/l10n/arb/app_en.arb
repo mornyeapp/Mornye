@@ -4056,9 +4056,9 @@
   "@downloadPartFallback": {
     "description": "Label of the group with Auto Fallback, Fallback Extensions and exporting failed downloads"
   },
-  "downloadTroubleshooting": "Troubleshooting",
-  "@downloadTroubleshooting": {
-    "description": "Label of the last group of the download network part: rarely needed fixes such as network compatibility, local network access and the link region"
+  "settingsTroubleshooting": "Troubleshooting",
+  "@settingsTroubleshooting": {
+    "description": "Section label over a settings page's rarely needed fixes: the download network part's compatibility, local network access and link region rows, and App settings' verification browser and detailed logging"
   },
   "downloadNativeWorkerHint": "Turn on if downloads stop when you leave the app",
   "@downloadNativeWorkerHint": {
@@ -4235,10 +4235,6 @@
   "appSettingsDownloadHistory": "Download history",
   "@appSettingsDownloadHistory": {
     "description": "Section label over saving, clearing and cleaning up the download history in App settings"
-  },
-  "appSettingsTroubleshooting": "Troubleshooting",
-  "@appSettingsTroubleshooting": {
-    "description": "Section label over the verification browser and detailed logging in App settings"
   },
   "linkPartSharing": "Sharing and sync",
   "@linkPartSharing": {

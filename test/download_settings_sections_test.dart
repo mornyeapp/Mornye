@@ -138,7 +138,7 @@ void main() {
       size: const Size(1200, 1600),
     );
     expect(find.text(l10n.downloadPartNetworkFailures), findsWidgets);
-    expect(find.text(l10n.downloadTroubleshooting), findsOneWidget);
+    expect(find.text(l10n.settingsTroubleshooting), findsOneWidget);
     final rect = tester.getRect(find.text(l10n.downloadAllowLocalNetwork));
     expect(rect.bottom, lessThanOrEqualTo(1600));
   });
@@ -287,7 +287,7 @@ void main() {
     expect(_preview<ConcurrentDownloadsPreview>(tester).count, 3);
     // The host is not Android, so the native worker stays out.
     expect(find.text(l10n.downloadNativeWorker), findsNothing);
-    final header = find.text(l10n.downloadTroubleshooting);
+    final header = find.text(l10n.settingsTroubleshooting);
     await _scrollTo(tester, header);
     // Last on the page, after both other labelled groups.
     expect(
@@ -459,7 +459,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    final header = find.text(l10n.downloadTroubleshooting);
+    final header = find.text(l10n.settingsTroubleshooting);
     await _scrollTo(tester, header);
     expect(header, findsOneWidget);
     // Each drawing stands beside its own rows.
