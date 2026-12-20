@@ -18,7 +18,11 @@ import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/desktop/desktop_download_row.dart';
+import 'package:mornye/widgets/expressive_pressable.dart'
+    show ExpressivePressable, PhonePressable, PressTracker;
 import 'package:mornye/widgets/mornye_squircle_border.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/widgets/track_card.dart' show TrackCoverPlaceholder;
 
 /// Separates the parts of a transfer's status line.
@@ -343,6 +347,10 @@ class LinkTransferTile extends ConsumerWidget {
   /// Draws a hairline under the row; Mornye on a computer only.
   final bool rule;
 
+  /// Below this width a Material row of an active transfer moves its
+  /// progress and Stop under the title.
+  static const double _narrowWidth = 260;
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (isDesktopPlatform && context.isMornye) {
@@ -383,6 +391,105 @@ class LinkTransferTile extends ConsumerWidget {
       ),
     );
 
+    final glyph = LinkTransferGlyph(
+      transfer: transfer,
+      size: tokens.coverCompact,
+    );
+    final progress = _ProgressLine(
+      wraps: !mornye,
+      bar: LinkTransferProgressBar(
+        key: const ValueKey('link-transfer-progress'),
+        value: status.fraction,
+      ),
+      label: running ? _runningProgress(l10n, transfer) : null,
+      labelStyle: theme.textTheme.labelMedium?.copyWith(
+        color: scheme.onSurfaceVariant,
+        fontFeatures: const [FontFeature.tabularFigures()],
+      ),
+    );
+    final stop = _StopButton(
+      onPressed: () =>
+          ref.read(linkTransfersProvider.notifier).cancel(transfer.id),
+    );
+    final chevron = ExcludeSemantics(
+      child: AnimatedRotation(
+        turns: expanded ? 0.5 : 0,
+        duration: turn.duration,
+        curve: turn.curve,
+        child: AppIcon(
+          mornye ? CupertinoIcons.chevron_down : Icons.expand_more_rounded,
+          size: tokens.rowChevronSize,
+          color: scheme.onSurfaceVariant,
+        ),
+      ),
+    );
+    Widget texts({required bool withProgress}) => Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          linkTransferTitle(l10n, transfer),
+          // Material keeps the device name in a narrow column.
+          maxLines: mornye ? 2 : 3,
+          overflow: TextOverflow.ellipsis,
+          style: theme.textTheme.bodyLarge,
+        ),
+        if (subtitle.isNotEmpty) ...[
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            maxLines: running ? 1 : 2,
+            overflow: TextOverflow.ellipsis,
+            style: subtitleStyle,
+          ),
+        ],
+        if (active && withProgress) ...[
+          SizedBox(height: tokens.gapSm),
+          progress,
+        ],
+      ],
+    );
+    Widget row() => Row(
+      children: [
+        glyph,
+        SizedBox(width: tokens.rowIconGap),
+        Expanded(child: texts(withProgress: true)),
+        if (active) ...[SizedBox(width: tokens.gapXs), stop],
+        if (onTap != null) ...[
+          SizedBox(width: active ? 0 : tokens.gapSm),
+          chevron,
+        ],
+      ],
+    );
+    // A narrow row gives the progress and Stop a line of their own under
+    // the title, reaching under the chevron, so the title keeps its room.
+    Widget narrowRow() => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            glyph,
+            SizedBox(width: tokens.rowIconGap),
+            Expanded(child: texts(withProgress: false)),
+            if (onTap != null) ...[SizedBox(width: tokens.gapSm), chevron],
+          ],
+        ),
+        Padding(
+          padding: EdgeInsetsDirectional.only(
+            start: tokens.coverCompact + tokens.rowIconGap,
+          ),
+          child: Row(
+            children: [
+              Expanded(child: progress),
+              SizedBox(width: tokens.gapXs),
+              stop,
+            ],
+          ),
+        ),
+      ],
+    );
+
     return Semantics(
       container: true,
       expanded: onTap == null ? null : expanded,
@@ -396,87 +503,76 @@ class LinkTransferTile extends ConsumerWidget {
             horizontal: tokens.rowPaddingH,
             vertical: tokens.rowPaddingV,
           ),
-          child: Row(
-            children: [
-              LinkTransferGlyph(transfer: transfer, size: tokens.coverCompact),
-              SizedBox(width: tokens.rowIconGap),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      linkTransferTitle(l10n, transfer),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyLarge,
-                    ),
-                    if (subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: running ? 1 : 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: subtitleStyle,
-                      ),
-                    ],
-                    if (active) ...[
-                      SizedBox(height: tokens.gapSm),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: LinkTransferProgressBar(
-                              key: const ValueKey('link-transfer-progress'),
-                              value: status.fraction,
-                            ),
-                          ),
-                          if (running) ...[
-                            SizedBox(width: tokens.gapSm),
-                            Text(
-                              _runningProgress(l10n, transfer),
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: scheme.onSurfaceVariant,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ],
-                  ],
+          child: mornye || !active
+              ? row()
+              : LayoutBuilder(
+                  builder: (context, constraints) =>
+                      constraints.maxWidth < _narrowWidth ? narrowRow() : row(),
                 ),
-              ),
-              if (active) ...[
-                SizedBox(width: tokens.gapXs),
-                _StopButton(
-                  onPressed: () => ref
-                      .read(linkTransfersProvider.notifier)
-                      .cancel(transfer.id),
-                ),
-              ],
-              if (onTap != null) ...[
-                SizedBox(width: active ? 0 : tokens.gapSm),
-                ExcludeSemantics(
-                  child: AnimatedRotation(
-                    turns: expanded ? 0.5 : 0,
-                    duration: turn.duration,
-                    curve: turn.curve,
-                    child: AppIcon(
-                      mornye
-                          ? CupertinoIcons.chevron_down
-                          : Icons.expand_more_rounded,
-                      size: tokens.rowChevronSize,
-                      color: scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
-            ],
-          ),
         ),
       ),
+    );
+  }
+}
+
+/// A transfer's bar with its [label] beside it. When [wraps], the label moves
+/// under the bar where beside it the bar would be too short to read.
+class _ProgressLine extends StatelessWidget {
+  const _ProgressLine({
+    required this.bar,
+    required this.wraps,
+    this.label,
+    this.labelStyle,
+  });
+
+  /// The shortest bar that still reads as progress.
+  static const double _minBar = 48;
+
+  final Widget bar;
+  final bool wraps;
+  final String? label;
+  final TextStyle? labelStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final tokens = context.tokens;
+    final label = this.label;
+    Widget beside() => Row(
+      children: [
+        Expanded(child: bar),
+        if (label != null) ...[
+          SizedBox(width: tokens.gapSm),
+          Text(label, style: labelStyle),
+        ],
+      ],
+    );
+    if (!wraps || label == null) return beside();
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final painter = TextPainter(
+          text: TextSpan(
+            text: label,
+            style: DefaultTextStyle.of(context).style.merge(labelStyle),
+          ),
+          textDirection: Directionality.of(context),
+          textScaler: MediaQuery.textScalerOf(context),
+          maxLines: 1,
+        )..layout();
+        final labelWidth = painter.width;
+        painter.dispose();
+        if (constraints.maxWidth - tokens.gapSm - labelWidth >= _minBar) {
+          return beside();
+        }
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            bar,
+            SizedBox(height: tokens.gapXs),
+            Text(label, style: labelStyle),
+          ],
+        );
+      },
     );
   }
 }
@@ -807,36 +903,84 @@ class _LinkTransferSliverState extends State<LinkTransferSliver>
         ),
       ),
     );
-    Widget sliver = SliverMainAxisGroup(
-      slivers: [
-        SliverToBoxAdapter(
-          child: Material(
-            type: MaterialType.transparency,
-            child: LinkTransferTile(
-              transfer: transfer,
-              expanded: widget.expanded,
-              onTap: transfer.entries.isEmpty ? null : widget.onToggle,
-              rule: widget.rule,
-              inkRadius: widget.expanded
-                  ? radius.copyWith(
-                      bottomLeft: Radius.zero,
-                      bottomRight: Radius.zero,
-                    )
-                  : radius,
-            ),
+    final color = widget.color;
+    final openRadius = radius.copyWith(
+      bottomLeft: Radius.zero,
+      bottomRight: Radius.zero,
+    );
+    final onTap = transfer.entries.isEmpty ? null : widget.onToggle;
+    Widget tile = Material(
+      type: MaterialType.transparency,
+      child: LinkTransferTile(
+        transfer: transfer,
+        expanded: widget.expanded,
+        onTap: onTap,
+        rule: widget.rule,
+        inkRadius: widget.expanded ? openRadius : radius,
+      ),
+    );
+    Widget reveal = AnimatedBuilder(
+      animation: _reveal,
+      child: songs,
+      builder: (context, songs) => _reveal.value == 0
+          ? const SliverToBoxAdapter()
+          : _SliverReveal(factor: _reveal.value, sliver: songs!),
+    );
+    // A refreshed Material row holds its own fill so its box gives under a
+    // press, as a settings row does; open songs keep a fill below it.
+    final ownFill = color != null && materialRefreshedLayout(context);
+    if (ownFill) {
+      final row = tile;
+      tile = PhonePressable(
+        pressedGive: ExpressivePressable.defaultPressedGive,
+        builder: (context, onPress) => PressTracker(
+          enabled: onTap != null,
+          yieldToInnerControls: true,
+          onHighlightChanged: onPress,
+          child: AnimatedBuilder(
+            animation: _reveal,
+            child: row,
+            builder: (context, row) {
+              final open = _reveal.value > 0;
+              return Stack(
+                clipBehavior: Clip.none,
+                children: [
+                  // Open, the fill runs a point under the songs' own, so
+                  // no seam shows where the two meet.
+                  Positioned.fill(
+                    bottom: open ? -1 : 0,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: open ? openRadius : radius,
+                      ),
+                    ),
+                  ),
+                  row!,
+                ],
+              );
+            },
           ),
         ),
-        AnimatedBuilder(
-          animation: _reveal,
-          child: songs,
-          builder: (context, songs) => _reveal.value == 0
-              ? const SliverToBoxAdapter()
-              : _SliverReveal(factor: _reveal.value, sliver: songs!),
+      );
+      reveal = DecoratedSliver(
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: radius.copyWith(
+            topLeft: Radius.zero,
+            topRight: Radius.zero,
+          ),
         ),
+        sliver: reveal,
+      );
+    }
+    Widget sliver = SliverMainAxisGroup(
+      slivers: [
+        SliverToBoxAdapter(child: tile),
+        reveal,
       ],
     );
-    final color = widget.color;
-    if (color != null) {
+    if (color != null && !ownFill) {
       sliver = DecoratedSliver(
         decoration: BoxDecoration(color: color, borderRadius: radius),
         sliver: sliver,
