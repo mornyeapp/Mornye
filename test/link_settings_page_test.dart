@@ -513,8 +513,13 @@ void main() {
           if (mornye) {
             expect(find.text(_l10n.linkPhoneSection), findsOneWidget);
           } else {
+            // The row can sit below the fold, where the list has not built it.
             final part = find.text(_l10n.linkPartSharing);
-            await tester.ensureVisible(part);
+            await tester.scrollUntilVisible(
+              part,
+              200,
+              scrollable: find.byType(Scrollable).first,
+            );
             await tester.pump();
             await tester.tap(part);
             for (var i = 0; i < 15; i++) {
