@@ -527,8 +527,31 @@ void main() {
         });
       }
 
-      testWidgets('floats over the content at 1000', (tester) async {
-        await pumpShell(tester, 1000);
+      if (!mornye) {
+        testWidgets('sits beside a page with room for it and stays on Escape', (
+          tester,
+        ) async {
+          await pumpShell(tester, 1000);
+          await pressShortcut(tester, LogicalKeyboardKey.keyL);
+          final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
+          final content = tester.getRect(
+            find.ancestor(
+              of: find.text('content'),
+              matching: find.byType(Center),
+            ),
+          );
+          expect(content.right, tester.getRect(lyrics).left);
+          await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+          await tester.pumpAndSettle();
+          expect(lyrics, findsOneWidget);
+          expect(tester.takeException(), isNull);
+        });
+      }
+
+      // Material floats it once the page beside it would be under 560 dp.
+      final narrow = mornye ? 1000.0 : 900.0;
+      testWidgets('floats over the content at $narrow', (tester) async {
+        await pumpShell(tester, narrow);
         await pressShortcut(tester, LogicalKeyboardKey.keyL);
         final lyrics = find.byKey(const ValueKey('desktop-inspector-lyrics'));
         expect(lyrics, findsOneWidget);
@@ -538,8 +561,8 @@ void main() {
             matching: find.byType(Center),
           ),
         );
-        expect(content.right, 1000);
-        expect(tester.getRect(lyrics).right, 1000);
+        expect(content.right, narrow);
+        expect(tester.getRect(lyrics).right, narrow);
         expect(tester.getRect(lyrics).left, lessThan(content.right));
 
         await tester.sendKeyEvent(LogicalKeyboardKey.escape);
