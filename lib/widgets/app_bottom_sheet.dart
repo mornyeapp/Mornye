@@ -5,12 +5,14 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/physics.dart' show SpringDescription, SpringSimulation;
 import 'package:flutter/rendering.dart'
     show
+        BoxHitTestResult,
         ClipRectLayer,
         LayerHandle,
         PipelineOwner,
         RenderAbstractViewport,
         RenderProxyBox,
-        RenderViewport;
+        RenderViewport,
+        TransformLayer;
 import 'package:flutter/scheduler.dart' show SchedulerBinding, SchedulerPhase;
 import 'package:material_ui/material_ui.dart';
 import 'package:cupertino_ui/cupertino_ui.dart'
@@ -981,6 +983,132 @@ class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
     ),
   );
 
+  /// How much narrower and shorter a sheet stands for each sheet over it.
+  static const stackShrink = 0.05;
+
+  /// How far a sheet lifts as a sheet opens over it.
+  static const stackLift = 8.0;
+
+  /// How much of a sheet's top shows above the sheet open over it.
+  static const stackPeek = 10.0;
+
+  /// How much of the scrim colour a sheet takes for each sheet over it.
+  static const stackDim = 0.08;
+
+  /// The most steps a sheet stands back, however many sheets are over it.
+  static const stackFloor = 2.0;
+
+  /// Whether it stands back under a sheet: a phone with motion.
+  bool? _stacks;
+
+  /// The sheet it opened over, the sheet open over it, and its own parts.
+  _AppSheetRoute<dynamic>? _below;
+  _AppSheetRoute<dynamic>? _above;
+  RenderBox? _box;
+  _RenderSheetStack? _stack;
+
+  // The sheet tells the route where it lies each time it lays out.
+  @override
+  WidgetBuilder get builder => (context) {
+    final sheet = super.builder(context);
+    if (!(_stacks ??= _startStacking(context))) return sheet;
+    return _SheetBox(route: this, child: sheet);
+  };
+
+  bool _startStacking(BuildContext context) {
+    final stacks =
+        materialPhoneLayout(context) &&
+        !MediaQuery.disableAnimationsOf(context);
+    if (stacks) {
+      animation!
+        ..addListener(_stackMoved)
+        ..addStatusListener(_stackStatus);
+    }
+    return stacks;
+  }
+
+  @override
+  void didChangeNext(Route<dynamic>? nextRoute) {
+    super.didChangeNext(nextRoute);
+    // A sheet over it that is closing moves it until it is gone.
+    if (nextRoute is! _AppSheetRoute) return;
+    _above = nextRoute;
+    nextRoute._below = this;
+    _restack();
+  }
+
+  void _stackMoved() => _below?._restack();
+
+  void _stackStatus(AnimationStatus status) {
+    final below = _below;
+    if (status != AnimationStatus.dismissed || below == null) return;
+    _below = null;
+    if (!identical(below._above, this)) return;
+    below._above = null;
+    below._restack();
+  }
+
+  /// Repaints this sheet and every sheet under it where they stand.
+  void _restack() {
+    for (
+      _AppSheetRoute<dynamic>? sheet = this;
+      sheet != null;
+      sheet = sheet._below
+    ) {
+      sheet._stack?.markNeedsPaint();
+    }
+  }
+
+  /// The sheet's top as laid out in its page, before it stands back.
+  double? get _laidTop {
+    final box = _box;
+    final page = _stack?.child;
+    if (box == null || page == null || !box.attached || !box.hasSize) {
+      return null;
+    }
+    return MatrixUtils.transformPoint(box.getTransformTo(page), Offset.zero).dy;
+  }
+
+  /// Where the sheet's top is drawn and how many steps it stands back for
+  /// the sheets over it, which it follows as they open, move and leave.
+  ({double laid, double top, double steps})? _standing(double inset) {
+    final laid = _laidTop;
+    if (laid == null) return null;
+    final over = _above?._standing(inset);
+    final open = (_above?.animation?.value ?? 0).clamp(0.0, 1.0);
+    if (_stacks != true || over == null || open == 0) {
+      return (laid: laid, top: laid, steps: 0);
+    }
+    // A short sheet over it only lifts it; a tall one pushes it up ahead.
+    final top = math.min(laid - stackLift * open, over.top - stackPeek * open);
+    return (
+      laid: laid,
+      top: math.max(top, math.min(laid, inset)),
+      steps: math.min(open + over.steps, stackFloor),
+    );
+  }
+
+  // Inert until a sheet opens over it.
+  @override
+  Widget buildPage(
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+  ) {
+    final theme = Theme.of(context);
+    return _SheetStack(
+      route: this,
+      inset: MediaQuery.paddingOf(context).top,
+      shape:
+          theme.bottomSheetTheme.shape ??
+          const RoundedRectangleBorder(
+            borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+      dim: theme.colorScheme.scrim,
+      child: super.buildPage(context, animation, secondaryAnimation),
+    );
+  }
+
   @override
   void dispose() {
     if (recedes) {
@@ -1646,4 +1774,173 @@ class AppSheetOption extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Tells its sheet route where the sheet lies, each time it lays out.
+class _SheetBox extends SingleChildRenderObjectWidget {
+  const _SheetBox({required this.route, super.child});
+
+  final _AppSheetRoute<dynamic> route;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSheetBox(route);
+}
+
+class _RenderSheetBox extends RenderProxyBox {
+  _RenderSheetBox(this.route);
+
+  final _AppSheetRoute<dynamic> route;
+
+  @override
+  void performLayout() {
+    super.performLayout();
+    route
+      .._box = this
+      .._restack();
+  }
+}
+
+/// A sheet's page, standing back as a card in a stack while a sheet is
+/// open over it: smaller about its top, lifted, a step darker. Only painted.
+class _SheetStack extends SingleChildRenderObjectWidget {
+  const _SheetStack({
+    required this.route,
+    required this.inset,
+    required this.shape,
+    required this.dim,
+    super.child,
+  });
+
+  final _AppSheetRoute<dynamic> route;
+
+  /// The status bar's height, which a lifted sheet stays below.
+  final double inset;
+  final ShapeBorder shape;
+  final Color dim;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) =>
+      _RenderSheetStack(route, inset: inset, shape: shape, dim: dim);
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    _RenderSheetStack renderObject,
+  ) {
+    renderObject
+      ..inset = inset
+      ..shape = shape
+      ..dim = dim;
+  }
+}
+
+class _RenderSheetStack extends RenderProxyBox {
+  _RenderSheetStack(
+    this.route, {
+    required double inset,
+    required ShapeBorder shape,
+    required Color dim,
+  }) : _inset = inset,
+       _shape = shape,
+       _dim = dim;
+
+  final _AppSheetRoute<dynamic> route;
+
+  double _inset;
+  set inset(double value) {
+    if (_inset == value) return;
+    _inset = value;
+    markNeedsPaint();
+  }
+
+  ShapeBorder _shape;
+  set shape(ShapeBorder value) {
+    if (_shape == value) return;
+    _shape = value;
+    markNeedsPaint();
+  }
+
+  Color _dim;
+  set dim(Color value) {
+    if (_dim == value) return;
+    _dim = value;
+    markNeedsPaint();
+  }
+
+  /// Where the sheet was last drawn, for hits and positions; null as laid out.
+  Matrix4? _transform;
+  final _layer = LayerHandle<TransformLayer>();
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    route._stack = this;
+  }
+
+  @override
+  void detach() {
+    if (identical(route._stack, this)) route._stack = null;
+    super.detach();
+  }
+
+  @override
+  void dispose() {
+    _layer.layer = null;
+    super.dispose();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    final standing = route._standing(_inset);
+    final box = route._box;
+    if (child == null ||
+        box == null ||
+        standing == null ||
+        (standing.steps == 0 && standing.top == standing.laid)) {
+      _transform = null;
+      _layer.layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    final scale = 1 - _AppSheetRoute.stackShrink * standing.steps;
+    final centre = size.width / 2;
+    final transform = _transform = Matrix4.identity()
+      ..translateByDouble(centre, standing.top, 0, 1)
+      ..scaleByDouble(scale, scale, 1, 1)
+      ..translateByDouble(-centre, -standing.laid, 0, 1);
+    final alpha = _AppSheetRoute.stackDim * standing.steps;
+    final sheet = Rect.fromLTWH(
+      0,
+      standing.laid,
+      size.width,
+      box.size.height,
+    ).shift(offset);
+    _layer.layer = context.pushTransform(needsCompositing, offset, transform, (
+      context,
+      offset,
+    ) {
+      context.paintChild(child!, offset);
+      if (alpha <= 0) return;
+      context.canvas.drawPath(
+        _shape.getOuterPath(sheet),
+        Paint()..color = _dim.withValues(alpha: _dim.a * alpha),
+      );
+    }, oldLayer: _layer.layer);
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    final moved = _transform;
+    if (moved != null) transform.multiply(moved);
+  }
+
+  @override
+  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
+      result.addWithPaintTransform(
+        transform: _transform,
+        position: position,
+        hitTest: (result, position) =>
+            super.hitTestChildren(result, position: position),
+      );
 }
