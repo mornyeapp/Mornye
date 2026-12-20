@@ -179,7 +179,11 @@ void main() {
       final change = find.text('Original Album');
       final gesture = await tester.startGesture(tester.getCenter(change));
       await tester.pump(kPressTimeout);
-      await tester.pump(const Duration(milliseconds: 200));
+      // Frame by frame, as a screen draws: in a scroll view the press
+      // deepens after its first frames, which one long pump skips.
+      for (var i = 0; i < 12; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+      }
       final drawn = tester.getRect(change).width;
       final laidOut = tester.renderObject<RenderBox>(change).size.width;
       expect(drawn / laidOut, mornye ? 1 : lessThan(1));
