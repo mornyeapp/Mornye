@@ -13,6 +13,13 @@ use zip::ZipArchive;
 const ARCHIVE: &[u8] = include_bytes!("../../data/ipadic.zip");
 static READER: Mutex<Option<Arc<Segmenter>>> = Mutex::new(None);
 
+/// Drop the cache's reference. Active jobs keep their mappings until they finish.
+pub fn release_reader() {
+    if let Ok(mut reader) = READER.lock() {
+        *reader = None;
+    }
+}
+
 pub(super) fn reader(directory: &str) -> Result<Arc<Segmenter>, String> {
     // Serialize initialization only. A transient I/O error must be retryable.
     let mut reader = READER.lock().map_err(|e| e.to_string())?;

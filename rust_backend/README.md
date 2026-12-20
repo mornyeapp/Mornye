@@ -106,9 +106,11 @@ jobs share the same in-memory lookup. Local readings are display-only.
 The two resources in `crates/mobile/data/` add about 8.1 MB to the backend
 before packaging. On first use the job extracts IPADIC into a versioned
 directory under `mornye-ipadic` in the app cache (about 28 MB on disk).
-The process shares one memory-mapped dictionary. The supplementary table
-loads on the first unresolved kanji. Clearing the cache is safe. The app
-can rebuild the dictionary offline.
+The process shares one memory-mapped dictionary. Under memory pressure,
+the desktop backend drops its cached reference. Active jobs finish with
+their own references and the next request reopens the dictionary. The
+supplementary table loads on the first unresolved kanji. Clearing the
+cache is safe. The app can rebuild the dictionary offline.
 
 ### Regenerating the Japanese dictionaries
 

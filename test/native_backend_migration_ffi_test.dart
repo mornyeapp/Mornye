@@ -119,6 +119,10 @@ void main() {
     );
 
     test('supplementary readings retain word timing and skip AI', () async {
+      // Windows cannot delete IPADIC files while the backend has them mapped.
+      addTearDown(
+        () => PlatformBridge.releaseNativeMemory(underPressure: true),
+      );
       final lyrics = LyricsParser.parse(
         '[00:01.000]<00:01.000>胸が<00:02.000>騒めく<00:03.000>よ<00:04.000>',
       );

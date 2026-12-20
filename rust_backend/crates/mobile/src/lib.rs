@@ -59,6 +59,7 @@ pub use hires::check_hires_authenticity;
 pub use logging::LogBuffer;
 pub use lyrics::LyricsRequest;
 pub use manager::{ExtensionManager, ExtensionManagerError};
+pub use native_japanese::release_reader as release_japanese_reader;
 pub use progress::{DownloadProgressSubscription, DownloadState};
 pub use repository::ExtensionRepository;
 pub use tags::read_file_metadata;

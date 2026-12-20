@@ -2,6 +2,7 @@
 mod cache;
 mod supplement;
 
+pub use cache::release_reader;
 use lindera_segmenter::segmenter::Segmenter;
 use serde_json::{Map, Value};
 use std::borrow::Cow;
