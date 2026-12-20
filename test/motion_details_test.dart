@@ -138,10 +138,12 @@ void main() {
       expect(step.single.from, const TextRange(start: 1, end: 2));
       expect(step.single.to, const TextRange(start: 1, end: 2));
 
-      // A number that gains a digit rolls whole.
-      final carry = RollingCountText.changes('99 songs', '100 songs')!;
-      expect(carry.single.from, const TextRange(start: 0, end: 2));
-      expect(carry.single.to, const TextRange(start: 0, end: 3));
+      // A number that gains or loses a digit changes the line whole.
+      expect(RollingCountText.changes('99 songs', '100 songs'), isNull);
+      expect(RollingCountText.changes('10 selected', '9 selected'), isNull);
+      expect(RollingCountText.changes('999 songs', '1,000 songs'), isNull);
+      // Every number keeps its digits, or none rolls.
+      expect(RollingCountText.changes('3 of 9', '4 of 10'), isNull);
 
       final grouped = RollingCountText.changes('1,210 songs', '1,209 songs')!;
       expect(grouped.single.to, const TextRange(start: 3, end: 5));
@@ -172,6 +174,28 @@ void main() {
           predicate<Type>((type) => type.toString() == '_RenderRollingDigits'),
         ),
       );
+    });
+
+    testWidgets('a count that gains a digit changes in place, never drawn '
+        'twice', (tester) async {
+      final flag = await _pump(
+        tester,
+        (on) => RollingCountText(on ? '10 selected' : '9 selected'),
+      );
+      flag.value = true;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(find.text('10 selected'), findsOneWidget);
+      expect(
+        tester.renderObject(find.text('10 selected')).parent.runtimeType,
+        isNot(
+          predicate<Type>((type) => type.toString() == '_RenderRollingDigits'),
+        ),
+      );
+      flag.value = false;
+      await tester.pump();
+      expect(tester.binding.transientCallbackCount, 0);
+      expect(find.text('9 selected'), findsOneWidget);
     });
 
     for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
