@@ -15253,7 +15253,7 @@
   "@linkFollowDesktopTitle": {
     "description": "Switch title: the phone's player shows the paired computer or phone when that device starts playing"
   },
-  "linkFollowDesktopSubtitle": "When the other device starts playing, this phone shows and controls it",
+  "linkFollowDesktopSubtitle": "Show and control what the other device starts playing",
   "@linkFollowDesktopSubtitle": {
     "description": "Switch subtitle for following the paired device's playback"
   },
@@ -15269,7 +15269,7 @@
   "@linkSyncLibraryTitle": {
     "description": "Title of an information row (no switch) on the phone's Link settings: playlists and favorites always sync with the paired device"
   },
-  "linkSyncLibrarySubtitle": "Playlists, Loved songs, the wishlist, favorite artists and listening history always stay the same on this phone and the other device",
+  "linkSyncLibrarySubtitle": "Always on for playlists, Loved songs, the wishlist, favorite artists and listening history",
   "@linkSyncLibrarySubtitle": {
     "description": "Subtitle of the information row about what Link always syncs"
   },
@@ -15277,7 +15277,7 @@
   "@linkSyncSoundTitle": {
     "description": "Mornye Link phone switch: the user's saved sound settings travel between this phone and the paired computer or phone"
   },
-  "linkSyncSoundSubtitle": "Equalizer presets, volume normalization level and mix transitions stay the same on this phone and the other device",
+  "linkSyncSoundSubtitle": "Equalizer presets, normalization level and mix transitions",
   "@linkSyncSoundSubtitle": {
     "description": "Subtitle of the Sync sound settings switch; names what is synced"
   },
@@ -15285,7 +15285,7 @@
   "@linkSyncProfileTitle": {
     "description": "Mornye Link phone switch: the user's profile name and picture travel between this phone and the paired computer or phone"
   },
-  "linkSyncProfileSubtitle": "Your name and picture stay the same on this phone and the other device",
+  "linkSyncProfileSubtitle": "Your name and picture",
   "@linkSyncProfileSubtitle": {
     "description": "Subtitle of the Sync profile switch; names what is synced"
   },
@@ -15293,7 +15293,7 @@
   "@linkSyncSettingsTitle": {
     "description": "Mornye Link phone switch: some app settings travel between this phone and the paired computer or phone"
   },
-  "linkSyncSettingsSubtitle": "App language, lyrics translation, skip buttons and autoplay stay the same on this phone and the other device. Settings about this device's screen, storage and sound output stay here",
+  "linkSyncSettingsSubtitle": "Language, lyrics translation, skip buttons and autoplay, but not screen, storage or sound output",
   "@linkSyncSettingsSubtitle": {
     "description": "Subtitle of the Sync settings switch; names what is synced and what is not"
   },
