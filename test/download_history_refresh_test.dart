@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/download_history_provider.dart';
+import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/services/history_database.dart';
 
 /// Rows newest first, as `getAll` orders them.
@@ -85,6 +86,11 @@ class _History extends DownloadHistoryNotifier {
   DownloadHistoryState build() => DownloadHistoryState();
 }
 
+class _EmptyCollections extends LibraryCollectionsNotifier {
+  @override
+  LibraryCollectionsState build() => LibraryCollectionsState(isLoaded: true);
+}
+
 DownloadHistoryItem _item(int index, {String quality = 'FLAC'}) =>
     DownloadHistoryItem(
       id: 'item-$index',
@@ -107,7 +113,10 @@ Future<
 >
 _loadedHistory(_StoredHistory db) async {
   final container = ProviderContainer(
-    overrides: [downloadHistoryProvider.overrideWith(() => _History(db))],
+    overrides: [
+      downloadHistoryProvider.overrideWith(() => _History(db)),
+      libraryCollectionsProvider.overrideWith(_EmptyCollections.new),
+    ],
   );
   addTearDown(container.dispose);
   final notifier = container.read(downloadHistoryProvider.notifier);

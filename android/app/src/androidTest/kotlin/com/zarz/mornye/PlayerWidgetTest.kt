@@ -4,11 +4,13 @@ import android.Manifest
 import android.appwidget.AppWidgetHost
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.os.Bundle
 import android.view.View
+import android.widget.SeekBar
 import android.widget.TextView
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
@@ -16,6 +18,7 @@ import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assume.assumeTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
@@ -23,6 +26,76 @@ import java.io.File
 /** Applies real RemoteViews through an Android widget host, including resizing. */
 @RunWith(AndroidJUnit4::class)
 class PlayerWidgetTest {
+    @Test
+    fun aNewWidgetInheritsDefaultsAndEditingOneLeavesTheOtherAlone() {
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val prefs = context.getSharedPreferences("test_player_widget_style", android.content.Context.MODE_PRIVATE)
+        prefs.edit().clear().commit()
+        try {
+            assertEquals(PlayerWidgetStyle("artwork", true, 0), PlayerWidgetStyle.read(prefs, 7))
+            // The Layout choice is inherited with the rest.
+            val defaults = PlayerWidgetStyle("light", false, 45, PLAYER_WIDGET_CLASSIC)
+            defaults.save(prefs, PlayerWidgetStyle.DEFAULTS)
+            assertEquals(defaults, PlayerWidgetStyle.read(prefs, 7))
+            val custom = PlayerWidgetStyle("dark", true, 80)
+            custom.save(prefs, 7)
+            assertEquals(custom, PlayerWidgetStyle.read(prefs, 7))
+            assertEquals(defaults, PlayerWidgetStyle.read(prefs, 8))
+            assertEquals(defaults, PlayerWidgetStyle.read(prefs, PlayerWidgetStyle.DEFAULTS))
+        } finally {
+            prefs.edit().clear().commit()
+        }
+    }
+
+    @Test
+    fun settingsEditsTheInstalledWidgetWithoutLauncherReconfiguration() {
+        val instrumentation = InstrumentationRegistry.getInstrumentation()
+        val context = instrumentation.targetContext
+        val manager = AppWidgetManager.getInstance(context)
+        val provider = ComponentName(context, PlayerWidgetProvider::class.java)
+        assumeTrue(manager.getAppWidgetIds(provider).isEmpty())
+        val prefs = PlayerWidgetProvider.preferences(context)
+        val defaults = PlayerWidgetStyle.read(prefs, PlayerWidgetStyle.DEFAULTS)
+        val host = AppWidgetHost(context, 596)
+        val id = host.allocateAppWidgetId()
+        try {
+            instrumentation.uiAutomation.adoptShellPermissionIdentity(Manifest.permission.BIND_APPWIDGET)
+            try {
+                assertTrue(manager.bindAppWidgetIdIfAllowed(id, provider))
+            } finally {
+                instrumentation.uiAutomation.dropShellPermissionIdentity()
+            }
+            PlayerWidgetStyle("dark", true, 20).save(prefs, id)
+            val activity = instrumentation.startActivitySync(
+                Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            val monitor = instrumentation.addMonitor(PlayerWidgetConfigurationActivity::class.java.name, null, false)
+            try {
+                instrumentation.runOnMainSync { PlayerWidgetConfigurationActivity.openFromSettings(activity) }
+                val editor = checkNotNull(instrumentation.waitForMonitorWithTimeout(monitor, 5000))
+                try {
+                    assertEquals(id, editor.intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, 0))
+                    instrumentation.runOnMainSync {
+                        val slider = editor.findViewById<SeekBar>(R.id.config_transparency)
+                        assertEquals(4, slider.progress)
+                        slider.progress = 13
+                        editor.findViewById<View>(R.id.config_save).performClick()
+                    }
+                    assertEquals(PlayerWidgetStyle("dark", true, 65), PlayerWidgetStyle.read(prefs, id))
+                    assertEquals(defaults, PlayerWidgetStyle.read(prefs, PlayerWidgetStyle.DEFAULTS))
+                } finally {
+                    instrumentation.runOnMainSync { editor.finish() }
+                }
+            } finally {
+                instrumentation.removeMonitor(monitor)
+                instrumentation.runOnMainSync { activity.finish() }
+            }
+        } finally {
+            host.deleteHost()
+            prefs.edit().remove("theme_$id").remove("artist_$id").remove("clear_$id").remove("look_$id").commit()
+        }
+    }
+
     @Test
     fun launcherRendersEverySizeAndAppearance() {
         val instrumentation = InstrumentationRegistry.getInstrumentation()

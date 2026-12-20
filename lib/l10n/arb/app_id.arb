@@ -3164,6 +3164,9 @@
   "@appearanceHideStatusBarSubtitle": {
     "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
   },
+  "appearancePlayerWidget": "Sesuaikan widget pemutar",
+  "appearancePlayerWidgetSubtitle": "Atur tema, tata letak, transparansi, dan tampilan nama artis di layar utama",
+  "appearancePlayerWidgetUnavailable": "Editor widget pemutar tidak dapat dibuka.",
   "appearanceDesktopSongsTable": "Lagu sebagai tabel penuh",
   "@appearanceDesktopSongsTable": {
     "description": "Toggle on a computer in the Mornye style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"
@@ -4175,6 +4178,12 @@
   "@cacheSectionMaintenance": {
     "description": "Section header for cleanup actions"
   },
+  "cacheRepairArtwork": "Pulihkan sampul yang hilang",
+  "cacheRepairArtworkDesc": "Lengkapi sampul di unduhan dan playlist dari file musik atau CSV asli. Sampul yang sudah ada dan file audio tetap utuh.",
+  "cacheRepairArtworkCsv": "Pilih CSV",
+  "cacheRepairArtworkLocal": "Gunakan unduhan",
+  "cacheRepairArtworkNoImages": "URL gambar tidak ditemukan. Pilih CSV dengan kolom Album Image URL.",
+  "cacheRepairArtworkResult": "Sampul dipulihkan untuk {downloads} unduhan dan {entries} entri playlist.",
   "cacheAppDirectory": "Folder cache aplikasi",
   "@cacheAppDirectory": {
     "description": "Cache item title for app cache directory"

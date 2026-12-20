@@ -4152,6 +4152,9 @@
   "@appearanceHideStatusBarSubtitle": {
     "description": "Subtitle for the hide status bar toggle; 'it' is the status bar"
   },
+  "appearancePlayerWidget": "Customize player widget",
+  "appearancePlayerWidgetSubtitle": "Change the theme, layout, transparency and artist name on your home screen",
+  "appearancePlayerWidgetUnavailable": "Couldn’t open the player widget editor.",
   "appearanceDesktopSongsTable": "Songs as a full table",
   "@appearanceDesktopSongsTable": {
     "description": "Toggle on a computer in the Mornye style: the Library Songs page is a striped table across the window with columns such as Time, Genre and Quality"
@@ -5392,6 +5395,18 @@
   "cacheSectionMaintenance": "Maintenance",
   "@cacheSectionMaintenance": {
     "description": "Section header for cleanup actions"
+  },
+  "cacheRepairArtwork": "Repair missing artwork",
+  "cacheRepairArtworkDesc": "Fill missing covers in downloads and playlists using your music files or the original CSV. Existing covers and audio files stay unchanged.",
+  "cacheRepairArtworkCsv": "Choose CSV",
+  "cacheRepairArtworkLocal": "Use downloads",
+  "cacheRepairArtworkNoImages": "No image URLs found. Choose a CSV with an Album Image URL column.",
+  "cacheRepairArtworkResult": "Artwork restored in {downloads} downloads and {entries} playlist entries.",
+  "@cacheRepairArtworkResult": {
+    "placeholders": {
+      "downloads": {"type": "int"},
+      "entries": {"type": "int"}
+    }
   },
   "cacheAppDirectory": "App cache directory",
   "@cacheAppDirectory": {
