@@ -643,7 +643,12 @@ void main() {
       final ops = container.read(linkHostRouterProvider).ops.toSet();
       expect(
         ops,
-        containsAll([LinkOps.state, LinkTogetherOps.start, 'collections']),
+        containsAll([
+          LinkOps.state,
+          LinkTogetherOps.start,
+          'collections',
+          LinkOps.devices,
+        ]),
       );
       // Ops only the server sends never reach a device's request.
       final missing = {

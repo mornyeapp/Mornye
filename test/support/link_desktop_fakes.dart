@@ -222,14 +222,35 @@ class FakeLinkBackend implements LinkDesktopBackend {
     Object? result,
     LinkException? error,
   }) async {
-    replies.add((requestId: requestId, result: result, error: error));
+    final answer = (requestId: requestId, result: result, error: error);
+    replies.add(answer);
+    _answers.add(answer);
   }
 
   @override
   Future<int> send(Map<String, dynamic> message, {String? deviceId}) async {
-    sent.add((message: message, deviceId: deviceId));
+    final entry = (message: message, deviceId: deviceId);
+    sent.add(entry);
+    _sends.add(entry);
     return delivered;
   }
+
+  final _answers =
+      StreamController<
+        ({String requestId, Object? result, LinkException? error})
+      >.broadcast(sync: true);
+  final _sends =
+      StreamController<
+        ({Map<String, dynamic> message, String? deviceId})
+      >.broadcast(sync: true);
+
+  /// Each answer to a request, as it is given.
+  Stream<({String requestId, Object? result, LinkException? error})>
+  get answers => _answers.stream;
+
+  /// Each message sent to the devices, as it is sent.
+  Stream<({Map<String, dynamic> message, String? deviceId})> get sends =>
+      _sends.stream;
 
   @override
   Future<List<bool?>> embeddedPictures(List<String> paths) async {
