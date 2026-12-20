@@ -228,6 +228,12 @@ class SelectionCoveredChrome extends StatefulWidget {
 class _SelectionCoveredChromeState extends State<SelectionCoveredChrome>
     with SingleTickerProviderStateMixin {
   late final _controller = AnimationController(vsync: this, value: 1);
+  late final _sink = _controller.drive(
+    Tween<Offset>(
+      begin: const Offset(0, AnimatedSelectionBottomBar.rise),
+      end: Offset.zero,
+    ),
+  );
   CurvedAnimation? _curve;
   bool? _covered;
 
@@ -247,6 +253,21 @@ class _SelectionCoveredChromeState extends State<SelectionCoveredChrome>
     _covered = covered;
     if (first || MediaQuery.disableAnimationsOf(context)) {
       _controller.value = covered ? 0 : 1;
+      return;
+    }
+    if (materialRefreshedLayout(context)) {
+      // On the bar's own clock and curve, the other way: the chrome fades
+      // and sinks as the bar fades in and rises, so they read as one move.
+      final motion = covered
+          ? AnimatedSelectionBottomBar.fadeIn(context)
+          : AnimatedSelectionBottomBar.fadeOut(context);
+      _curve?.dispose();
+      _curve = null;
+      _controller.animateTo(
+        covered ? 0 : 1,
+        duration: motion.duration,
+        curve: motion.curve,
+      );
       return;
     }
     // Out fastest first under the arriving bar, back on the effects spring
@@ -274,8 +295,12 @@ class _SelectionCoveredChromeState extends State<SelectionCoveredChrome>
   }
 
   @override
-  Widget build(BuildContext context) =>
-      FadeTransition(opacity: _curve ?? _controller, child: widget.child);
+  Widget build(BuildContext context) => FadeTransition(
+    opacity: _curve ?? _controller,
+    child: materialRefreshedLayout(context)
+        ? SlideTransition(position: _sink, child: widget.child)
+        : widget.child,
+  );
 }
 
 /// Mounts a selection bar in [SelectionOverlayHost]. Screens rendered outside
@@ -370,6 +395,21 @@ class AnimatedSelectionBottomBar extends StatefulWidget {
   final bool leaving;
   final VoidCallback? onLeft;
 
+  /// How far below its place, in its own heights, the bar rises from.
+  static const rise = 0.08;
+
+  /// The bar's fade in, on the effects spring.
+  static AppMotionSpec fadeIn(BuildContext context) => AppMotion.effects(
+    context,
+    const AppMotionSpec(Duration(milliseconds: 240), Curves.easeOutCubic),
+  );
+
+  /// The bar's fade out, fastest first.
+  static AppMotionSpec fadeOut(BuildContext context) => AppMotion.effectsFast(
+    context,
+    const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
+  );
+
   @override
   State<AnimatedSelectionBottomBar> createState() =>
       _AnimatedSelectionBottomBarState();
@@ -404,10 +444,7 @@ class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
       return;
     }
     // Out on the effects spring, fastest first, back the way it rose.
-    final motion = AppMotion.effectsFast(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 150), Curves.easeOut),
-    );
+    final motion = AnimatedSelectionBottomBar.fadeOut(context);
     _leaveCurve.curve = motion.curve;
     _leave
       ..duration = motion.duration
@@ -426,10 +463,7 @@ class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
       const AppMotionSpec(Duration.zero, Curves.linear),
       mornye: MornyeMotion.standard,
     );
-    final fade = AppMotion.effects(
-      context,
-      const AppMotionSpec(Duration(milliseconds: 240), Curves.easeOutCubic),
-    );
+    final fade = AnimatedSelectionBottomBar.fadeIn(context);
     final length = slide.duration > fade.duration
         ? slide.duration
         : fade.duration;
@@ -443,7 +477,7 @@ class _AnimatedSelectionBottomBarState extends State<AnimatedSelectionBottomBar>
     _controller.duration = length;
     final rise = slide.duration == Duration.zero
         ? Offset.zero
-        : const Offset(0, 0.08);
+        : const Offset(0, AnimatedSelectionBottomBar.rise);
     _slideAnimation = _Leaving<Offset>(
       first: Tween<Offset>(
         begin: rise,

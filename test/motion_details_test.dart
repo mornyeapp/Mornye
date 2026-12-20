@@ -8,6 +8,7 @@ import 'package:mornye/providers/music_player_provider.dart'
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
+import 'package:mornye/widgets/animation_utils.dart' show SelectionCheckSwap;
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/motion/arriving_row.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
@@ -310,6 +311,61 @@ void main() {
         expect(find.byKey(const ValueKey('row b')), findsNothing);
         expect(room(tester), 0);
         expect(tester.binding.transientCallbackCount, 0);
+      });
+    }
+  });
+
+  group('SelectionCheckSwap', () {
+    Widget cell(bool selecting) => SizedBox.square(
+      dimension: 120,
+      child: Stack(
+        children: [
+          PositionedDirectional(
+            top: 4,
+            end: 4,
+            child: SelectionCheckSwap(
+              shown: selecting,
+              size: 24,
+              check: const SizedBox.square(
+                key: ValueKey('check'),
+                dimension: 24,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+
+    testWidgets('a phone pops a grid cell\'s check in with the mode and '
+        'out again', (tester) async {
+      final flag = await _pump(tester, cell);
+      expect(find.byKey(const ValueKey('check')), findsNothing);
+      flag.value = true;
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 32));
+      // As painted, through the pop's scale.
+      final growing = tester.getRect(find.byKey(const ValueKey('check')));
+      expect(tester.binding.transientCallbackCount, greaterThan(0));
+      await _settle(tester);
+      expect(
+        tester.getRect(find.byKey(const ValueKey('check'))).width,
+        greaterThan(growing.width),
+      );
+      flag.value = false;
+      await tester.pump();
+      // Still shrinking away, not cut.
+      expect(find.byKey(const ValueKey('check')), findsOneWidget);
+      await _settle(tester);
+      expect(find.byKey(const ValueKey('check')), findsNothing);
+    });
+
+    for (final look in [_Look.reducedMotion, _Look.mornye, _Look.tv]) {
+      testWidgets('${look.name} shows the check at once', (tester) async {
+        final flag = await _pump(tester, cell, look: look);
+        flag.value = true;
+        await tester.pump();
+        expect(tester.binding.transientCallbackCount, 0);
+        expect(find.byKey(const ValueKey('check')), findsOneWidget);
       });
     }
   });

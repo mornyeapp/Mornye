@@ -113,13 +113,24 @@ void main() {
     addTearDown(tester.view.reset);
     await tester.pumpWidget(_shell());
     expect(_chromeOpacity(tester), 1);
+    final chromeRest = tester.getTopLeft(find.text('Chrome')).dy;
 
     _selecting.value = true;
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 16));
-    // The chrome leaves faster than the bar arrives.
-    expect(_chromeOpacity(tester), lessThan(0.8));
-    expect(_barOpacity(tester), lessThan(_chromeOpacity(tester)));
+    for (var frame = 0; frame < 4; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      // One move on one clock: what the bar gains the chrome loses, and
+      // the chrome sinks as the bar rises.
+      expect(_chromeOpacity(tester), inExclusiveRange(0, 1));
+      expect(
+        _barOpacity(tester) + _chromeOpacity(tester),
+        moreOrLessEquals(1, epsilon: 0.01),
+      );
+      expect(
+        tester.getTopLeft(find.text('Chrome')).dy,
+        greaterThan(chromeRest),
+      );
+    }
     await tester.pumpAndSettle();
     expect(_chromeOpacity(tester), 0);
     expect(_barOpacity(tester), 1);
@@ -127,10 +138,15 @@ void main() {
     _selecting.value = false;
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 16));
-    // Not cut: the bar is still there, on its way out.
+    // Not cut: the bar is still there, on its way out, on the chrome's
+    // clock the other way.
     expect(find.text('Bar 0'), findsOneWidget);
     expect(_barOpacity(tester), inExclusiveRange(0.3, 1));
-    expect(_chromeOpacity(tester), inExclusiveRange(0, 0.5));
+    expect(_chromeOpacity(tester), inExclusiveRange(0, 0.7));
+    expect(
+      _barOpacity(tester) + _chromeOpacity(tester),
+      moreOrLessEquals(1, epsilon: 0.01),
+    );
     await tester.tap(find.text('Bar 0'), warnIfMissed: false);
     await tester.pumpAndSettle();
     expect(find.text('Bar 0'), findsNothing);

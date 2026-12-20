@@ -14,6 +14,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
+import 'package:mornye/widgets/motion/glyph_swap.dart';
 import 'package:mornye/widgets/repainting_shader_mask.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/track_card.dart';
@@ -2059,6 +2060,33 @@ class _WholeWhileLeaving extends Animation<double>
   @override
   double get value =>
       parent.status == AnimationStatus.reverse ? 1 : parent.value;
+}
+
+/// A grid cell's selection [check], which comes and goes with the mode as
+/// a row's check slides in beside it: in the Material style it pops in and
+/// shrinks away (the glyph swap); elsewhere it is there or not, as before.
+class SelectionCheckSwap extends StatelessWidget {
+  const SelectionCheckSwap({
+    super.key,
+    required this.shown,
+    required this.size,
+    required this.check,
+  });
+
+  final bool shown;
+  final double size;
+  final Widget check;
+
+  @override
+  Widget build(BuildContext context) {
+    if (!materialRefreshedLayout(context)) {
+      return shown ? check : const SizedBox.shrink();
+    }
+    return GlyphSwap(
+      value: shown,
+      child: shown ? check : SizedBox.square(dimension: size),
+    );
+  }
 }
 
 /// An animated selection indicator that crossfades the checked/unchecked

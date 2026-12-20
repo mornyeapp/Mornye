@@ -970,16 +970,22 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
                 ),
               ),
             ),
-          if (_isPlaylistSelectionMode)
+          if (_isPlaylistSelectionMode || materialRefreshedLayout(context))
             PositionedDirectional(
               top: 4,
               end: 4,
               child: IgnorePointer(
-                child: AnimatedSelectionCheckbox(
-                  selected: isSelected,
-                  colorScheme: colorScheme,
+                child: SelectionCheckSwap(
+                  shown: _isPlaylistSelectionMode,
                   size: 20,
-                  unselectedColor: colorScheme.surface.withValues(alpha: 0.85),
+                  check: AnimatedSelectionCheckbox(
+                    selected: isSelected,
+                    colorScheme: colorScheme,
+                    size: 20,
+                    unselectedColor: colorScheme.surface.withValues(
+                      alpha: 0.85,
+                    ),
+                  ),
                 ),
               ),
             ),
