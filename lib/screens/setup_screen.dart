@@ -23,9 +23,7 @@ import 'package:mornye/widgets/desktop/desktop_push_button.dart';
 import 'package:mornye/widgets/desktop/desktop_step_panel.dart';
 import 'package:mornye/widgets/extension_storage_setting.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
-import 'package:mornye/widgets/onboarding_page.dart';
 import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:path_provider/path_provider.dart';
@@ -798,7 +796,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
     if (_isDesktop && context.isMornye) {
       return _buildFrame(colorScheme, _buildDesktopPanel(colorScheme), null);
     }
-    // A Material phone gives each step one filled action at the foot.
+    // A Material phone ends each step in one filled action, as the tutorial.
     if (!_isDesktop && materialPhoneLayout(context)) {
       return _buildFrame(colorScheme, _buildMaterialPhone(colorScheme), null);
     }
@@ -835,27 +833,7 @@ class _SetupScreenState extends ConsumerState<SetupScreen>
 
     Widget content = Column(
       children: [
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
-          child: Row(
-            children: [
-              if (_currentStep > 0)
-                AppIconButton.filledTonal(
-                  onPressed: _prevPage,
-                  tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-                  icon: const Icon(Icons.arrow_back),
-                  style: IconButton.styleFrom(
-                    backgroundColor: colorScheme.surfaceContainerHighest,
-                    foregroundColor: colorScheme.onSurfaceVariant,
-                  ),
-                )
-              else
-                const SizedBox(width: 48),
-              const Spacer(),
-              _buildStepRing(colorScheme),
-            ],
-          ),
-        ),
+        _buildStepHeader(colorScheme),
 
         Expanded(
           child: PageView(

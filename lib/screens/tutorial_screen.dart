@@ -692,17 +692,19 @@ class _InteractiveSearchExampleState extends State<_InteractiveSearchExample> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppSearchField(
-            controller: _controller,
-            hintText: context.l10n.tutorialSearchHint,
-            clearTooltip: context.l10n.dialogClear,
-            samplesBackdrop: false,
-            onClear: () => setState(() => _showResult = false),
-            onChanged: (value) {
-              setState(() {
-                _showResult = value.isNotEmpty;
-              });
-            },
+          _fitNarrow(
+            AppSearchField(
+              controller: _controller,
+              hintText: context.l10n.tutorialSearchHint,
+              clearTooltip: context.l10n.dialogClear,
+              samplesBackdrop: false,
+              onClear: () => setState(() => _showResult = false),
+              onChanged: (value) {
+                setState(() {
+                  _showResult = value.isNotEmpty;
+                });
+              },
+            ),
           ),
 
           _resize(
@@ -772,6 +774,21 @@ class _InteractiveSearchExampleState extends State<_InteractiveSearchExample> {
       ),
     );
   }
+
+  // Below this width the field's hint would be cut, as at a large Interface
+  // size; the sample field then shrinks as a whole instead.
+  static const _fieldMinWidth = 232.0;
+
+  static Widget _fitNarrow(Widget field) => LayoutBuilder(
+    builder: (context, constraints) =>
+        context.isMornye || constraints.maxWidth >= _fieldMinWidth
+        ? field
+        : FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.centerStart,
+            child: SizedBox(width: _fieldMinWidth, child: field),
+          ),
+  );
 
   // A zero-length AnimatedSize re-dirties itself during layout.
   static Widget _resize(AppMotionSpec motion, Widget child) =>
