@@ -1,6 +1,12 @@
 import 'dart:math' as math;
 
-import 'package:flutter/rendering.dart' show OverflowBoxFit;
+import 'package:flutter/rendering.dart'
+    show
+        BoxHitTestEntry,
+        BoxHitTestResult,
+        OverflowBoxFit,
+        RenderProxyBox,
+        SemanticsConfiguration;
 import 'package:flutter/services.dart' show SystemUiOverlayStyle;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -132,6 +138,9 @@ class AppSliverHeader extends StatelessWidget {
   /// How much higher a Mornye desktop tab root sets its large title, to sit
   /// where the reference app's does.
   static const double _mornyeDesktopRootLift = 11.5;
+
+  /// Under this height a window gives the large title less headroom.
+  static const double _lowWindowHeight = 720;
 
   /// The Material phone's expanded page title: 34/40, bold and tight.
   static const double _materialTitleSize = 34;
@@ -332,10 +341,11 @@ class AppSliverHeader extends StatelessWidget {
       );
     }
     // Short landscape windows give the large title less headroom so content
-    // starts higher. Portrait phones, even small ones, keep the full header.
+    // starts higher; a Material tab root does so in portrait too.
     final screenSize = MediaQuery.sizeOf(context);
     final shortened =
-        screenSize.height < screenSize.width && screenSize.height < 720
+        screenSize.height < screenSize.width &&
+            screenSize.height < _lowWindowHeight
         ? tokens.headerExpandedHeight - 24
         : tokens.headerExpandedHeight;
     // A back button needs the full phone header: the shorter desktop and
@@ -533,28 +543,32 @@ class AppSliverHeader extends StatelessWidget {
         // Expressive app bars hold navigation in a tonal circle.
         : ownLeading == null && !context.isMornye
         ? BarBackButton(onPressed: onBack ?? () => Navigator.pop(context))
-        : Padding(
-            padding: EdgeInsetsDirectional.only(
-              start: barGlass ? tokens.gapLg : edgeInset,
-            ),
-            child: _onBarGlass(
-              barGlass,
-              ownLeading == null
-                  ? AppIconButton(
-                      tooltip: MaterialLocalizations.of(
-                        context,
-                      ).backButtonTooltip,
-                      icon: const AppIcon.adaptive(Icons.arrow_back),
-                      onPressed: onBack ?? () => Navigator.pop(context),
-                    )
-                  // A page's own control, as a selection's close, joins the
-                  // bar's circles.
-                  : refreshed
-                  ? AppIconButtonTone(
-                      style: barControlStyle(colorScheme),
-                      child: ownLeading,
-                    )
-                  : ownLeading,
+        : _BackTarget(
+            enabled: barGlass && ownLeading == null,
+            inset: tokens.gapLg,
+            child: Padding(
+              padding: EdgeInsetsDirectional.only(
+                start: barGlass ? tokens.gapLg : edgeInset,
+              ),
+              child: _onBarGlass(
+                barGlass,
+                ownLeading == null
+                    ? AppIconButton(
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).backButtonTooltip,
+                        icon: const AppIcon.adaptive(Icons.arrow_back),
+                        onPressed: onBack ?? () => Navigator.pop(context),
+                      )
+                    // A page's own control, as a selection's close, joins the
+                    // bar's circles.
+                    : refreshed
+                    ? AppIconButtonTone(
+                        style: barControlStyle(colorScheme),
+                        child: ownLeading,
+                      )
+                    : ownLeading,
+              ),
             ),
           );
     if (refreshed && !shortWindow) {
@@ -767,12 +781,18 @@ class AppSliverHeader extends StatelessWidget {
     final trailingWidth = titleTrailingWidth ?? _titleTrailingExtent;
     // A shrunk long line keeps the same line height.
     final lineHeight = _titleLineHeight(context, title, titleStyle);
+    // A tab root in a short portrait window, as a small phone or a large
+    // Interface size makes, sets its large line right under the row.
+    final size = MediaQuery.sizeOf(context);
+    final low =
+        leading == null &&
+        !isDesktopPlatform &&
+        size.height >= size.width &&
+        size.height < _lowWindowHeight;
     // At rest the large line paints whole below the row, also where a short
     // landscape, computer or scaled header would tuck it under.
-    final expandedHeight = math.max(
-      maxHeight,
-      kToolbarHeight + tokens.gapLg + lineHeight,
-    );
+    final underRow = kToolbarHeight + tokens.gapLg + lineHeight;
+    final expandedHeight = low ? underRow : math.max(maxHeight, underRow);
     // Scrolled this far, the large line's middle is under the row.
     final latchAt =
         expandedHeight - kToolbarHeight - tokens.gapLg - lineHeight / 2;
@@ -1108,6 +1128,101 @@ class _BarGlass extends StatelessWidget {
       children: children,
     ),
   );
+}
+
+/// The leading slot of a bar with Mornye's 44 pt glass back: its tap target
+/// and semantic box grow to 48 dp around the disc, which stays as drawn.
+class _BackTarget extends SingleChildRenderObjectWidget {
+  const _BackTarget({
+    required this.enabled,
+    required this.inset,
+    required super.child,
+  });
+
+  final bool enabled;
+
+  /// The disc's start inset in the slot.
+  final double inset;
+
+  @override
+  _RenderBackTarget createRenderObject(BuildContext context) =>
+      _RenderBackTarget(enabled, inset, Directionality.of(context));
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderBackTarget target) {
+    target
+      ..enabled = enabled
+      ..inset = inset
+      ..textDirection = Directionality.of(context);
+  }
+}
+
+class _RenderBackTarget extends RenderProxyBox {
+  _RenderBackTarget(this._enabled, this._inset, this._textDirection);
+
+  bool _enabled;
+  set enabled(bool value) {
+    if (_enabled == value) return;
+    _enabled = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  double _inset;
+  set inset(double value) {
+    if (_inset == value) return;
+    _inset = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  TextDirection _textDirection;
+  set textDirection(TextDirection value) {
+    if (_textDirection == value) return;
+    _textDirection = value;
+    markNeedsSemanticsUpdate();
+  }
+
+  /// The drawn disc, centred in the slot's height.
+  Rect get _disc {
+    const side = AppSliverHeader._barButton;
+    final left = _textDirection == TextDirection.ltr
+        ? _inset
+        : size.width - _inset - side;
+    return Rect.fromLTWH(left, (size.height - side) / 2, side, side);
+  }
+
+  Rect get _target => Rect.fromCenter(
+    center: _disc.center,
+    width: math.max(kMinInteractiveDimension, _disc.width),
+    height: math.max(kMinInteractiveDimension, _disc.height),
+  );
+
+  @override
+  bool hitTest(BoxHitTestResult result, {required Offset position}) {
+    if (!_enabled) return super.hitTest(result, position: position);
+    if (!_target.contains(position)) return false;
+    // A touch beside the disc is passed on as one at its nearest edge.
+    final disc = _disc.deflate(0.5);
+    final inside = Offset(
+      position.dx.clamp(disc.left, disc.right),
+      position.dy.clamp(disc.top, disc.bottom),
+    );
+    if (!hitTestChildren(result, position: inside)) return false;
+    result.add(BoxHitTestEntry(this, position));
+    return true;
+  }
+
+  @override
+  Rect get semanticBounds => _enabled ? _target : super.semanticBounds;
+
+  @override
+  void describeSemanticsConfiguration(SemanticsConfiguration config) {
+    super.describeSemanticsConfiguration(config);
+    if (!_enabled) return;
+    // One node, the button's, over the whole target.
+    config
+      ..isSemanticBoundary = true
+      ..isMergingSemanticsOfDescendants = true;
+  }
 }
 
 /// A round glass toolbar button of the Mornye desktop toolbar.

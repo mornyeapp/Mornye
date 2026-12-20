@@ -840,10 +840,10 @@ void main() {
         expect(await left('App Language'), neighbour);
       }
       if (style == AppThemeStyle.mornye) {
-        // History View is a row title over the same control as the theme.
-        expect(await left('History View'), neighbour);
+        // Library view is a row title over the same control as the theme.
+        expect(await left('Library view'), neighbour);
         final block = find.ancestor(
-          of: find.text('History View'),
+          of: find.text('Library view'),
           matching: find.byType(SettingsSearchTarget),
         );
         expect(

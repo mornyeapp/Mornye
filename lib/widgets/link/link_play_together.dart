@@ -226,9 +226,8 @@ class LinkTogetherReveal extends StatelessWidget {
         : AppMotion.spatial(context, exit);
     final fadeIn = AppMotion.effects(context, entrance);
     final fadeOut = AppMotion.effectsFast(context, exit);
-    // Material lets the leaving child paint past the shown one, trimmed to
-    // the closing size, so it fades as it goes instead of vanishing.
-    final refreshed = materialRefreshedLayout(context);
+    // The leaving child paints past the shown one, trimmed to the closing
+    // size, so it fades as it goes instead of vanishing.
     final switcher = AnimatedSwitcher(
       duration: fadeIn.duration,
       reverseDuration: fadeOut.duration,
@@ -238,7 +237,7 @@ class LinkTogetherReveal extends StatelessWidget {
       // the leaving one fades.
       layoutBuilder: (current, previous) => Stack(
         alignment: AlignmentDirectional.topStart,
-        clipBehavior: refreshed ? Clip.none : Clip.hardEdge,
+        clipBehavior: Clip.none,
         children: [
           for (final child in previous)
             PositionedDirectional(top: 0, start: 0, end: 0, child: child),
@@ -258,7 +257,7 @@ class LinkTogetherReveal extends StatelessWidget {
             alignment: AlignmentDirectional.topStart,
             child: switcher,
           );
-    return refreshed ? ClipRect(child: reveal) : reveal;
+    return ClipRect(child: reveal);
   }
 }
 

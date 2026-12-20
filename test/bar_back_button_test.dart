@@ -238,6 +238,29 @@ void main() {
     );
   });
 
+  testWidgets('Mornye\'s 44 pt glass back takes a 48 dp target', (
+    tester,
+  ) async {
+    _window(tester, const Size(392, 872));
+    final handle = tester.ensureSemantics();
+    await _pump(
+      tester,
+      const AppSliverHeader.page(title: 'Playback'),
+      theme: MornyeTheme.build(Brightness.dark),
+    );
+    final disc = tester.getRect(find.byType(AppIconButton));
+    expect(disc.size, const Size.square(44));
+    final node = tester.getSemantics(find.byType(AppIconButton));
+    expect(node.rect.size, const Size.square(48));
+    expect(node.getSemanticsData().tooltip, 'Back');
+    expect(node.getSemanticsData().flagsCollection.isButton, isTrue);
+    // A touch just past the disc's edge still goes back.
+    await tester.tapAt(disc.centerLeft - const Offset(1.5, 0));
+    await tester.pumpAndSettle();
+    expect(find.byType(AppSliverHeader), findsNothing);
+    handle.dispose();
+  });
+
   // The Interface size scales the whole app, the bar with it.
   for (final (name, size, scale) in [
     ('a 393 dp phone at 0.8', const Size(393, 852), 0.8),

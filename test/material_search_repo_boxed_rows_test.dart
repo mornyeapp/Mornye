@@ -17,6 +17,7 @@ import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/animation_utils.dart' show SkeletonBox;
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/extension_row.dart';
@@ -506,6 +507,28 @@ void main() {
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
+
+  for (final mornye in [false, true]) {
+    testWidgets('a ${mornye ? 'Mornye' : 'Material'} phone Repo loads with '
+        'the loaded rows\' action', (tester) async {
+      await _pumpRepo(tester, mornye: mornye, loading: true);
+      Finder box(double width, double height) => find.byWidgetPredicate(
+        (w) => w is SkeletonBox && w.width == width && w.height == height,
+      );
+      // No full-size button block: the phone row's compact pill (Material)
+      // or small capsule (Mornye).
+      expect(box(108, 48), findsNothing);
+      expect(box(mornye ? 72 : 76, mornye ? 30 : 36), findsNWidgets(6));
+      if (!mornye) {
+        // The plain version follows the name, as the loaded row's does.
+        final name = tester.getRect(box(110, 16).first);
+        final version = tester.getRect(box(36, 12).first);
+        expect(version.left - name.right, lessThan(16));
+      }
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
 
   testWidgets('a Mornye phone Repo keeps its rows on the page', (tester) async {
     await _pumpRepo(tester, mornye: true);

@@ -176,6 +176,43 @@ void main() {
     }
   });
 
+  // 360 x 800 at 1.3 leaves a 615 dp tall window inside the app.
+  for (final (name, size, scale, under) in [
+    ('a 360 x 800 phone at 1.3', const Size(360, 800), 1.3, true),
+    ('a 360 x 800 phone at 1.0', const Size(360, 800), 1.0, false),
+  ]) {
+    testWidgets('on $name a tab root sets its large title '
+        '${under ? 'right under' : 'clear of'} the row', (tester) async {
+      addTearDown(tester.view.reset);
+      for (final pushed in [false, true]) {
+        await _pump(
+          tester,
+          pushed
+              ? const AppSliverHeader.page(title: 'Library')
+              : const AppSliverHeader.tabRoot(title: 'Library'),
+          size: size,
+          band: 24,
+          scale: scale,
+          pushed: pushed,
+        );
+        final scaffold = find.byType(Scaffold).last;
+        final inner = tester.renderObject<RenderBox>(scaffold);
+        final box = tester.renderObject<RenderBox>(find.text('Library'));
+        final top = box.localToGlobal(Offset.zero, ancestor: inner).dy;
+        final row =
+            MediaQuery.paddingOf(tester.element(scaffold)).top + kToolbarHeight;
+        expect(top, greaterThanOrEqualTo(row));
+        // A page's back button keeps the full headroom.
+        if (under && !pushed) {
+          expect(top, lessThan(row + 4));
+        } else {
+          expect(top, greaterThan(row + 24));
+        }
+        await tester.pumpWidget(const SizedBox());
+      }
+    });
+  }
+
   for (final (name, size, scale) in [
     ('a 393 dp phone at 0.8', const Size(393, 852), 0.8),
     ('a 360 dp phone at 1.3', const Size(360, 780), 1.3),

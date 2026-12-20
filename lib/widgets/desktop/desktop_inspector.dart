@@ -216,16 +216,26 @@ class DesktopInspector extends ConsumerWidget {
       );
       final Widget body;
       if (!hasTrack) {
+        Widget note(Color color) => Text(
+          l10n.nowPlayingNothingPlaying,
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(color: color),
+        );
         body = Center(
           child: Padding(
             padding: const EdgeInsets.all(24),
-            child: Text(
-              l10n.nowPlayingNothingPlaying,
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
+            // Mornye's side pane takes the page's artwork tint.
+            child: mornye && !glass
+                ? ValueListenableBuilder<Color?>(
+                    valueListenable: ShellNavigationService.chromeSurface,
+                    builder: (context, tint, _) => note(
+                      inspectorSecondaryTextOn(
+                        colorScheme,
+                        DesktopSidebar.panelColor(context, tint),
+                      ),
+                    ),
+                  )
+                : note(colorScheme.onSurfaceVariant),
           ),
         );
       } else {
@@ -597,6 +607,23 @@ class _DesktopInspectorTransitionState extends State<DesktopInspectorTransition>
       },
     );
   }
+}
+
+/// [scheme]'s secondary text on [fill], moved toward its primary text where
+/// a page's artwork tint on the side pane leaves it under 4.5:1.
+@visibleForTesting
+Color inspectorSecondaryTextOn(ColorScheme scheme, Color fill) {
+  double contrast(Color text) {
+    final x = text.computeLuminance();
+    final y = fill.computeLuminance();
+    return (math.max(x, y) + 0.05) / (math.min(x, y) + 0.05);
+  }
+
+  var text = scheme.onSurfaceVariant;
+  for (var step = 1; step <= 10 && contrast(text) < 4.5; step++) {
+    text = Color.lerp(scheme.onSurfaceVariant, scheme.onSurface, step / 10)!;
+  }
+  return text;
 }
 
 /// The current track's lyrics, loaded on their own so the inspector works

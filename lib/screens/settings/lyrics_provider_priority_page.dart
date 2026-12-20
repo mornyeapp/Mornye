@@ -378,9 +378,10 @@ class _DisabledProviderItem extends StatelessWidget {
       );
     }
 
-    // A phone keeps its groups' fill and readable text; the switch says off.
-    final phone = materialPhoneLayout(context);
-    final backgroundColor = phone
+    // Refreshed Material keeps its groups' fill and readable text; the
+    // switch says off.
+    final refreshed = materialRefreshedLayout(context);
+    final backgroundColor = refreshed
         ? settingsGroupColor(context)
         : isDark
         ? Color.alphaBlend(
@@ -393,7 +394,7 @@ class _DisabledProviderItem extends StatelessWidget {
     return Padding(
       padding: EdgeInsets.only(bottom: priorityRowGap(context, last: isLast)),
       child: Opacity(
-        opacity: phone ? 1 : 0.6,
+        opacity: refreshed ? 1 : 0.6,
         child: Material(
           color: backgroundColor,
           borderRadius: radius,
@@ -424,7 +425,7 @@ class _DisabledProviderItem extends StatelessWidget {
                           info.description,
                           style: Theme.of(context).textTheme.bodySmall
                               ?.copyWith(
-                                color: phone
+                                color: refreshed
                                     ? colorScheme.onSurfaceVariant
                                     : colorScheme.outline,
                               ),

@@ -479,48 +479,52 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a Material computer keeps the player line in the view', (
-    tester,
-  ) async {
-    debugDesktopPlatformOverride = true;
-    addTearDown(() => debugDesktopPlatformOverride = null);
-    await _pump(tester, const LyricsSettingsPage(), tablet: true);
-    final l10n = _l10n(tester);
-    expect(find.text(l10n.lyricsSettingsLine), findsNothing);
-
-    await _pump(
+  for (final mornye in [false, true]) {
+    final style = mornye ? 'Mornye' : 'Material';
+    testWidgets('a $style computer leaves out the phone player line', (
       tester,
-      const LyricsSettingsPage(section: LyricsSettingsSection.view),
-      tablet: true,
-    );
-    expect(
-      find.byType(PlayerLyricLinePreview, skipOffstage: false),
-      findsOneWidget,
-    );
-    expect(
-      find.byType(LockScreenLyricsPreview, skipOffstage: false),
-      findsNothing,
-    );
-
-    // A search for the line opens the view.
-    await tester.pumpWidget(const SizedBox.shrink());
-    await _pump(
-      tester,
-      SettingsSearchHighlightScope(
-        targetLabel: l10n.lyricsPlayerPreview,
-        child: const LyricsSettingsPage(),
-      ),
-      tablet: true,
-    );
-    await tester.pump(const Duration(seconds: 1));
-    expect(find.text(l10n.lyricsSettingsView), findsWidgets);
-    expect(
-      find.byKey(ValueKey('settings-highlight:${l10n.lyricsPlayerPreview}')),
-      findsOneWidget,
-    );
-    await tester.pumpAndSettle(const Duration(seconds: 2));
-    expect(tester.takeException(), isNull);
-  });
+    ) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      final pages = mornye
+          ? [const LyricsSettingsPage()]
+          : [
+              const LyricsSettingsPage(),
+              const LyricsSettingsPage(section: LyricsSettingsSection.view),
+            ];
+      for (final page in pages) {
+        await _pump(tester, page, tablet: true, mornye: mornye);
+        // Tall enough to build every row.
+        tester.view.physicalSize = const Size(900, 8000);
+        await tester.pumpAndSettle();
+        final l10n = _l10n(tester);
+        expect(find.text(l10n.lyricsSettingsLine), findsNothing);
+        if (page.section != null || mornye) {
+          expect(find.text(l10n.lyricsRomanize), findsOneWidget);
+        }
+        for (final label in [
+          l10n.lyricsPlayerPreview,
+          l10n.lyricsPlayerPreviewTranslation,
+        ]) {
+          expect(find.text(label, skipOffstage: false), findsNothing);
+        }
+        expect(
+          find.byType(PlayerLyricLinePreview, skipOffstage: false),
+          findsNothing,
+        );
+        expect(
+          find.byType(LockScreenLyricsPreview, skipOffstage: false),
+          findsNothing,
+        );
+        expect(tester.takeException(), isNull);
+      }
+      // Search has nothing to land on.
+      final titles = SettingsSearchCatalog(
+        _l10n(tester),
+      ).lyrics.map((entry) => entry.title);
+      expect(titles, isNot(contains(_l10n(tester).lyricsPlayerPreview)));
+    });
+  }
 
   for (final dark in [false, true]) {
     testWidgets('phone parts meet tap target, label and contrast guidelines '

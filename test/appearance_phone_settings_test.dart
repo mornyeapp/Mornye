@@ -125,7 +125,7 @@ final _pageRows = [
 final _layoutRows = [
   'Interface size',
   'Hide status bar',
-  'History View',
+  'Library view',
   'Continue listening',
   'Recommended for you',
   'Edit Home',
@@ -196,7 +196,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('the Library drawing follows History View alone', (tester) async {
+  testWidgets('the Library drawing follows Library view alone', (tester) async {
     final container = await _open(tester);
     await _openPart(tester, _l10n.appearancePartLayout);
     // The app takes the size when the slider is let go.

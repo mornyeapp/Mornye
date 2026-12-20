@@ -1317,9 +1317,9 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "History View",
+  "appearanceHistoryView": "Library view",
   "@appearanceHistoryView": {
-    "description": "Layout style for history"
+    "description": "Setting title: list or grid layout of the Library tab"
   },
   "appearanceHistoryViewList": "List",
   "@appearanceHistoryViewList": {
@@ -17339,6 +17339,10 @@
   "playbackPlayerScreenHint": "Cover art, lyrics view and animated covers",
   "@playbackPlayerScreenHint": {
     "description": "One plain line under Player screen on the phone Playback page"
+  },
+  "playbackPlayerScreenComputerHint": "Animated covers and your own artwork",
+  "@playbackPlayerScreenComputerHint": {
+    "description": "One plain line under Player screen on the computer Playback page, which has no cover or lyrics view options"
   },
   "playbackControls": "Controls and headphones",
   "@playbackControls": {

@@ -185,7 +185,8 @@ void main() {
         find.byKey(const ValueKey('audio-compare-readout')),
       );
       expect(readout.data, startsWith('0:30'));
-      expect(readout.data, endsWith('dB'));
+      // A narrow row may break after the time, never between level and unit.
+      expect(readout.data, endsWith('\u00a0dB'));
       await tester.tap(find.byKey(const ValueKey('audio-compare-seek')));
       expect(seeked, closeTo(30, 0.2));
 

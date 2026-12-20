@@ -553,7 +553,7 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "Visualização do Histórico",
+  "appearanceHistoryView": "Visualização da Biblioteca",
   "@appearanceHistoryView": {
     "description": "Layout style for history"
   },

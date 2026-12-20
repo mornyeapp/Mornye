@@ -1212,6 +1212,7 @@ class _RepoListSkeleton extends StatelessWidget {
     if (context.isMornye && isDesktopPlatform) return _buildDesktop(context);
     final tokens = context.tokens;
     final plain = _plainStoreRows(context);
+    final mornye = context.isMornye;
     // Wide rows keep their action beside the text, so the placeholders take
     // its compact pill and the version beside the name.
     final besideName = plain && materialWideLayout(context);
@@ -1234,7 +1235,8 @@ class _RepoListSkeleton extends StatelessWidget {
             surface: surface,
             child: Row(
               children: [
-                if (besideName)
+                // The plain version follows the name, as the loaded row's.
+                if (plain)
                   Flexible(
                     child: SkeletonBox(
                       width: 110 + (index % 3) * 30,
@@ -1253,11 +1255,22 @@ class _RepoListSkeleton extends StatelessWidget {
                       ),
                     ),
                   ),
-                SizedBox(width: tokens.gapSm),
-                // The plain version is short text, not a pill.
-                plain
-                    ? const SkeletonBox(width: 36, height: 12, borderRadius: 4)
-                    : const SkeletonBox(width: 44, height: 18, borderRadius: 6),
+                // Mornye sets the version under the row's button.
+                if (!mornye) ...[
+                  SizedBox(width: tokens.gapSm),
+                  // The plain version is short text, not a pill.
+                  plain
+                      ? const SkeletonBox(
+                          width: 36,
+                          height: 12,
+                          borderRadius: 4,
+                        )
+                      : const SkeletonBox(
+                          width: 44,
+                          height: 18,
+                          borderRadius: 6,
+                        ),
+                ],
               ],
             ),
           ),
@@ -1298,6 +1311,30 @@ class _RepoListSkeleton extends StatelessWidget {
                         borderRadius: 18,
                       ),
                     ),
+                  )
+                : plain
+                // The same pill, set under the text at the start.
+                ? SizedBox(
+                    height: tokens.minTouchTarget,
+                    child: const Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      widthFactor: 1,
+                      child: SkeletonBox(
+                        width: 76,
+                        height: 36,
+                        borderRadius: 18,
+                      ),
+                    ),
+                  )
+                : mornye
+                // Mornye's small capsule with the version under it.
+                ? const Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      SkeletonBox(width: 72, height: 30, borderRadius: 15),
+                      SizedBox(height: 3),
+                      SkeletonBox(width: 36, height: 10, borderRadius: 3),
+                    ],
                   )
                 : SkeletonBox(
                     width: 108,

@@ -97,7 +97,7 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "History View",
+  "appearanceHistoryView": "Library view",
   "@appearanceHistoryView": {
     "description": "Layout style for history"
   },

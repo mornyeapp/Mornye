@@ -531,19 +531,25 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
           if (recentsOption) _stopWhenClearedRow(),
         ],
       ),
-      ...settingsSectionSlivers(
-        title: context.l10n.playerCoverStyle,
-        children: [
-          ..._coverStyleRows(),
-          _coverSizeRow(),
-          _coverFadeRow(),
-          _coverWholeRow(),
-          if (context.isMornye) _movingBackgroundRow(),
-          _landscapeLyricsRow(),
-          if (!isDesktopPlatform) _autoHideLyricsRow(),
-          _compactPlayerRow(),
-        ],
-      ),
+      if (!isDesktopPlatform || context.isMornye)
+        ...settingsSectionSlivers(
+          title: context.l10n.playerCoverStyle,
+          children: [
+            // A computer's Now Playing keeps one cover and lyrics layout.
+            if (!isDesktopPlatform) ...[
+              ..._coverStyleRows(),
+              _coverSizeRow(),
+              _coverFadeRow(),
+              _coverWholeRow(),
+            ],
+            if (context.isMornye) _movingBackgroundRow(),
+            if (!isDesktopPlatform) ...[
+              _landscapeLyricsRow(),
+              _autoHideLyricsRow(),
+              _compactPlayerRow(),
+            ],
+          ],
+        ),
       ...settingsSectionSlivers(
         title: context.l10n.motionArtwork,
         children: [
@@ -678,7 +684,10 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
       PlaybackSettingsSection.volume => l10n.playbackVolumeHint,
       PlaybackSettingsSection.output => l10n.playbackAudioOutputHint,
       PlaybackSettingsSection.upNext => l10n.playbackUpNextHint,
-      PlaybackSettingsSection.playerScreen => l10n.playbackPlayerScreenHint,
+      PlaybackSettingsSection.playerScreen =>
+        isDesktopPlatform
+            ? l10n.playbackPlayerScreenComputerHint
+            : l10n.playbackPlayerScreenHint,
       PlaybackSettingsSection.controls =>
         isDesktopPlatform
             ? l10n.playbackControlsComputerHint
@@ -1010,54 +1019,57 @@ class _PlaybackSettingsPageState extends ConsumerState<PlaybackSettingsPage>
   List<Widget> _playerScreenSlivers() {
     final card = coverStyle == 'default';
     return [
-      SliverToBoxAdapter(
-        child: SettingsSectionHeader(title: context.l10n.playerCoverStyle),
-      ),
-      SliverToBoxAdapter(
-        child: SettingsRevealGroup(
+      // A computer's Now Playing keeps one cover and lyrics layout.
+      if (!isDesktopPlatform) ...[
+        SliverToBoxAdapter(
+          child: SettingsSectionHeader(title: context.l10n.playerCoverStyle),
+        ),
+        SliverToBoxAdapter(
+          child: SettingsRevealGroup(
+            children: [
+              SettingsPreviewRow(
+                height: 112,
+                child: PlayerCoverPreview(
+                  fullScreen: !card,
+                  size: settings.playerCoverSize,
+                  fade: settings.playerCoverFade,
+                  whole: settings.playerCoverWhole,
+                ),
+              ),
+              ..._coverStyleRows(),
+              SettingsReveal(
+                visible: card,
+                label: context.l10n.playerCoverSize,
+                child: _coverSizeRow(),
+              ),
+              SettingsReveal(
+                visible: !card,
+                label: context.l10n.playerCoverFade,
+                child: _coverFadeRow(),
+              ),
+              SettingsReveal(visible: !card, child: _coverWholeRow()),
+            ],
+          ),
+        ),
+        ...settingsFigureSectionSlivers(
+          title: context.l10n.sectionLyrics,
           children: [
             SettingsPreviewRow(
-              height: 112,
-              child: PlayerCoverPreview(
-                fullScreen: !card,
-                size: settings.playerCoverSize,
-                fade: settings.playerCoverFade,
-                whole: settings.playerCoverWhole,
+              height: LyricsViewPreview.height,
+              child: LyricsViewPreview(
+                compact: settings.compactPlayer,
+                autoHide: settings.shouldAutoHideLyricsControls(
+                  accessibleNavigation: accessibleNavigation,
+                ),
+                artBeside: settings.landscapeLyricsArtwork,
               ),
             ),
-            ..._coverStyleRows(),
-            SettingsReveal(
-              visible: card,
-              label: context.l10n.playerCoverSize,
-              child: _coverSizeRow(),
-            ),
-            SettingsReveal(
-              visible: !card,
-              label: context.l10n.playerCoverFade,
-              child: _coverFadeRow(),
-            ),
-            SettingsReveal(visible: !card, child: _coverWholeRow()),
+            _landscapeLyricsRow(),
+            _autoHideLyricsRow(),
+            _compactPlayerRow(),
           ],
         ),
-      ),
-      ...settingsFigureSectionSlivers(
-        title: context.l10n.sectionLyrics,
-        children: [
-          SettingsPreviewRow(
-            height: LyricsViewPreview.height,
-            child: LyricsViewPreview(
-              compact: settings.compactPlayer,
-              autoHide: settings.shouldAutoHideLyricsControls(
-                accessibleNavigation: accessibleNavigation,
-              ),
-              artBeside: settings.landscapeLyricsArtwork,
-            ),
-          ),
-          _landscapeLyricsRow(),
-          if (!isDesktopPlatform) _autoHideLyricsRow(),
-          _compactPlayerRow(),
-        ],
-      ),
+      ],
       SliverToBoxAdapter(
         child: SettingsSectionHeader(title: context.l10n.motionArtwork),
       ),

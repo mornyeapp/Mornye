@@ -553,7 +553,7 @@
   "@appearanceDynamicColorSubtitle": {
     "description": "Subtitle for dynamic color"
   },
-  "appearanceHistoryView": "Kiểu xem lịch sử",
+  "appearanceHistoryView": "Kiểu xem thư viện",
   "@appearanceHistoryView": {
     "description": "Layout style for history"
   },

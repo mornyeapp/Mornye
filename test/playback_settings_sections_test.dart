@@ -14,6 +14,7 @@ import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/discord_presence_settings.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
+import 'package:mornye/widgets/settings_previews.dart' show PlayerCoverPreview;
 import 'package:mornye/widgets/settings_previews_playback.dart';
 
 import 'support/page_back.dart';
@@ -407,12 +408,59 @@ void main() {
       expect(find.text(label), findsOneWidget);
     });
 
-    testWidgets('the player screen leaves out the touch-only lyrics row', (
+    // The computer's Now Playing has one cover and lyrics layout.
+    List<String> phonePlayerRows() => [
+      l10n.playerCoverStyleCard,
+      l10n.playerCoverStyleFullScreen,
+      l10n.playerCoverSize,
+      l10n.playerCoverFade,
+      l10n.playerCoverWhole,
+      l10n.landscapeLyricsArtwork,
+      l10n.autoHideLyricsControls,
+      l10n.compactPlayer,
+    ];
+
+    testWidgets('the player screen leaves out the phone player options', (
       tester,
     ) async {
+      await show(tester);
+      expect(find.text(l10n.playbackPlayerScreenComputerHint), findsOneWidget);
+      expect(find.text(l10n.playbackPlayerScreenHint), findsNothing);
+
       await show(tester, PlaybackSettingsSection.playerScreen);
-      expect(find.text(l10n.compactPlayer), findsOneWidget);
-      expect(find.text(l10n.autoHideLyricsControls), findsNothing);
+      for (final title in phonePlayerRows()) {
+        expect(find.text(title, skipOffstage: false), findsNothing);
+      }
+      expect(find.text(l10n.playerCoverStyle), findsNothing);
+      expect(find.text(l10n.sectionLyrics), findsNothing);
+      expect(find.byType(PlayerCoverPreview), findsNothing);
+      expect(find.byType(LyricsViewPreview), findsNothing);
+      // Animated covers and the listener's own artwork still apply.
+      expect(find.text(l10n.motionArtwork), findsWidgets);
+      expect(find.text(l10n.trackArtworkFolder), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('Mornye keeps only the moving background', (tester) async {
+      await _pump(tester, const PlaybackSettingsPage(), mornye: true);
+      tester.view.physicalSize = const Size(1000, 12000);
+      await tester.pumpAndSettle();
+      for (final title in phonePlayerRows()) {
+        expect(find.text(title, skipOffstage: false), findsNothing);
+      }
+      expect(find.text(l10n.playerMovingBackground), findsOneWidget);
+      expect(find.text(l10n.motionArtwork), findsWidgets);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('search lists none of them', (tester) async {
+      final titles = SettingsSearchCatalog(
+        l10n,
+      ).playback.map((entry) => entry.title).toSet();
+      for (final title in [l10n.playerCoverStyle, ...phonePlayerRows()]) {
+        expect(titles, isNot(contains(title)), reason: title);
+      }
+      expect(titles, contains(l10n.motionArtwork));
     });
   });
 }

@@ -12835,6 +12835,7 @@
   "playbackUpNextHint": "Tanpa jeda, AutoMix, putar otomatis, dan antrean",
   "playbackPlayerScreen": "Layar pemutar",
   "playbackPlayerScreenHint": "Sampul, tampilan lirik, dan sampul animasi",
+  "playbackPlayerScreenComputerHint": "Sampul animasi dan sampul milikmu",
   "playbackControls": "Kontrol dan headphone",
   "playbackControlsHint": "Headphone, tombol lompat, dan getaran",
   "playbackControlsComputer": "Kontrol",

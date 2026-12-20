@@ -255,9 +255,15 @@ class AppScrollableSheet extends StatefulWidget {
   State<AppScrollableSheet> createState() => _AppScrollableSheetState();
 }
 
-class _AppScrollableSheetState extends State<AppScrollableSheet> {
+class _AppScrollableSheetState extends State<AppScrollableSheet>
+    with SingleTickerProviderStateMixin {
   final _contentKey = GlobalKey();
   final _sheetController = DraggableScrollableController();
+
+  // One retargeted resize: new sizes replace the sheet's extent, so animateTo
+  // runs stack, and an older, smaller target drags the sheet shut.
+  late final _resize = AnimationController.unbounded(vsync: this)
+    ..addListener(_followResize);
   ScrollController? _scrollController;
   double _availableHeight = 0;
   late double _initialSize = widget.initialSize;
@@ -307,6 +313,34 @@ class _AppScrollableSheetState extends State<AppScrollableSheet> {
     return (list.size.height - content).clamp(0.0, double.infinity);
   }
 
+  void _followResize() {
+    if (!_sheetController.isAttached || _userDragging) {
+      _resize.stop();
+      return;
+    }
+    _sheetController.jumpTo(_resize.value.clamp(0.0, 1.0));
+  }
+
+  // A list shorter than the sheet sends no scroll metrics when its rows
+  // change height, so the room it leaves empty is checked after each frame.
+  double _lastUnused = 0;
+  void _watchUnused(Duration _) {
+    if (!mounted) return;
+    WidgetsBinding.instance.addPostFrameCallback(_watchUnused);
+    final scroll = _scrollController;
+    if (scroll == null || !scroll.hasClients) return;
+    final unused = _unusedViewport(scroll);
+    if ((unused - _lastUnused).abs() < 1) return;
+    _lastUnused = unused;
+    _scheduleFit();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(_watchUnused);
+  }
+
   void _scheduleFit() {
     if (_fitScheduled) return;
     _fitScheduled = true;
@@ -348,22 +382,20 @@ class _AppScrollableSheetState extends State<AppScrollableSheet> {
       if (resize && !_userDragging) {
         WidgetsBinding.instance.addPostFrameCallback((_) {
           if (!mounted || !_sheetController.isAttached || _userDragging) return;
-          if (wasInitialFit) {
+          final motion = AppMotion.surface(context);
+          if (wasInitialFit || motion.duration == Duration.zero) {
+            _resize.stop();
             _sheetController.jumpTo(_initialSize);
             return;
           }
-          final motion = AppMotion.surface(context);
-          if (motion.duration == Duration.zero) {
-            _sheetController.jumpTo(_initialSize);
-          } else {
-            unawaited(
-              _sheetController.animateTo(
-                _initialSize,
-                duration: motion.duration,
-                curve: motion.curve,
-              ),
-            );
-          }
+          _resize.value = _sheetController.size;
+          unawaited(
+            _resize.animateTo(
+              _initialSize,
+              duration: motion.duration,
+              curve: motion.curve,
+            ),
+          );
         });
       }
     });
@@ -371,6 +403,7 @@ class _AppScrollableSheetState extends State<AppScrollableSheet> {
 
   @override
   void dispose() {
+    _resize.dispose();
     _sheetController.dispose();
     super.dispose();
   }
