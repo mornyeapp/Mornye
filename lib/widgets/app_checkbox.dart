@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
+import 'package:mornye/widgets/expressive_pressable.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 /// Checkbox row for Material dialogs and sheets. Expressive builds use the
 /// M3E checkbox; reduced motion falls back to the static Material tile.
@@ -44,7 +46,7 @@ class AppCheckboxListTile extends StatelessWidget {
       child: M3ECheckbox(value: value, onChanged: onChanged),
     );
     final checkboxLeads = controlAffinity == ListTileControlAffinity.leading;
-    return MergeSemantics(
+    final tile = MergeSemantics(
       child: ListTile(
         title: title,
         subtitle: subtitle,
@@ -54,6 +56,15 @@ class AppCheckboxListTile extends StatelessWidget {
         leading: checkboxLeads ? checkbox : secondary,
         trailing: checkboxLeads ? secondary : checkbox,
       ),
+    );
+    // In a connected box the box gives under the finger, as a switch row's.
+    final boxPress = settingsRowPress(context);
+    if (boxPress == null) return tile;
+    return PressTracker(
+      enabled: onChanged != null,
+      yieldToInnerControls: true,
+      onHighlightChanged: boxPress,
+      child: tile,
     );
   }
 }

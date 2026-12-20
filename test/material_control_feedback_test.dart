@@ -12,6 +12,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
+import 'package:mornye/widgets/app_checkbox.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
@@ -822,6 +823,39 @@ void main() {
               .ancestor(of: find.text('Lone'), matching: find.byType(ListTile))
               .first,
         ),
+        (
+          'checkbox row',
+          SettingsGroup(
+            connected: true,
+            children: [
+              AppCheckboxListTile(
+                title: const Text('Check'),
+                value: false,
+                onChanged: (_) => taps++,
+              ),
+              AppCheckboxListTile(
+                title: const Text('Other'),
+                value: true,
+                onChanged: (_) {},
+              ),
+            ],
+          ),
+          () => find
+              .ancestor(of: find.text('Check'), matching: find.byType(Material))
+              .first,
+        ),
+        (
+          'list tile row',
+          SettingsGroup(
+            children: [
+              ListTile(title: const Text('Tile'), onTap: () => taps++),
+              const ListTile(title: Text('Info')),
+            ],
+          ),
+          () => find
+              .ancestor(of: find.text('Tile'), matching: find.byType(Material))
+              .first,
+        ),
       ]) {
         await tester.pumpWidget(_host(row));
         final before = taps;
@@ -834,6 +868,37 @@ void main() {
         expect(tester.binding.transientCallbackCount, 0, reason: name);
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('a list tile that does nothing stays still, and a finger on '
+        'a row\'s own checkbox leaves the box to it', (tester) async {
+      _view(tester, _phone);
+      await tester.pumpWidget(
+        _host(
+          SettingsGroup(
+            connected: true,
+            children: [
+              const ListTile(title: Text('Info')),
+              AppCheckboxListTile(
+                title: const Text('Check'),
+                value: false,
+                onChanged: (_) {},
+              ),
+            ],
+          ),
+        ),
+      );
+      Finder box(String text) => find
+          .ancestor(of: find.text(text), matching: find.byType(Material))
+          .first;
+      var gesture = await _hold(tester, find.text('Info'));
+      expect(_drawnScale(tester, box('Info')), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      gesture = await _hold(tester, find.byType(M3ECheckbox));
+      expect(_drawnScale(tester, box('Check')), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
     });
   });
 
