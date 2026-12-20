@@ -1648,6 +1648,56 @@ void main() {
       }
       expect(tester.takeException(), isNull);
     });
+
+    testWidgets('Genres with a name or two to a letter drop the letters for '
+        'one run side by side on a computer, not a tablet '
+        '(desktop: $desktop)', (tester) async {
+      const names = ['Ambient', 'Blues', 'Bossa', 'Country', 'Dance'];
+      await pumpLibrary(
+        tester,
+        desktop: desktop,
+        settings: const AppSettings(
+          historyFilterMode: 'genres',
+          listeningStatisticsEnabled: false,
+        ),
+        overrides: [
+          libraryGenresProvider.overrideWith(
+            (ref) async => [
+              for (final name in names)
+                LibraryBrowseEntry(
+                  source: '',
+                  key: name.toLowerCase(),
+                  name: name,
+                  artist: '',
+                  samplePath: '',
+                  trackCount: 2,
+                ),
+            ],
+          ),
+        ],
+      );
+      Rect box(String key) =>
+          tester.getRect(find.byKey(ValueKey('genre_$key')));
+      final letters = find.byWidgetPredicate(
+        (widget) =>
+            widget is Text &&
+            ['A', 'B', 'C', 'D'].contains(widget.data) &&
+            widget.style?.fontWeight == FontWeight.w700,
+      );
+      if (desktop) {
+        expect(letters, findsNothing);
+        // Read across with no letter between: Blues follows Ambient on its
+        // line and Bossa starts the next right under Ambient.
+        expect(box('blues').top, box('ambient').top);
+        expect(box('bossa').left, box('ambient').left);
+        expect(box('bossa').top, greaterThanOrEqualTo(box('ambient').bottom));
+        expect(box('bossa').top - box('ambient').bottom, lessThan(4));
+      } else {
+        expect(letters, findsNWidgets(4));
+        expect(box('blues').left, box('ambient').left);
+      }
+      expect(tester.takeException(), isNull);
+    });
   }
 
   for (final phone in [true, false]) {

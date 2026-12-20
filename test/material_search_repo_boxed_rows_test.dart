@@ -168,8 +168,11 @@ class _Recents extends RecentAccessNotifier {
 
 /// Search on a Material phone with nothing typed, no feed and three
 /// recents.
-Future<void> _pumpRecents(WidgetTester tester) async {
-  tester.view.physicalSize = const Size(393, 852);
+Future<void> _pumpRecents(
+  WidgetTester tester, {
+  Size size = const Size(393, 852),
+}) async {
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   SharedPreferences.setMockInitialValues({});
@@ -388,6 +391,42 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  for (final desktop in [true, false]) {
+    testWidgets('recent searches run side by side, read across, on a wide '
+        'computer pane, not a tablet (desktop: $desktop)', (tester) async {
+      debugDesktopPlatformOverride = desktop;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _pumpRecents(tester, size: const Size(1000, 800));
+      Rect box(String title) => tester.getRect(
+        find
+            .ancestor(
+              of: find.text(title),
+              matching: find.byType(ConnectedGroupRow),
+            )
+            .first,
+      );
+      Rect fill(String title) => tester.getRect(
+        find
+            .ancestor(of: find.text(title), matching: find.byType(Material))
+            .first,
+      );
+      if (desktop) {
+        // Two runs 16 apart: Recent 1 beside Recent 0, Recent 2 under it.
+        expect(box('Recent 1').top, box('Recent 0').top);
+        expect(fill('Recent 1').left - fill('Recent 0').right, 16);
+        expect(box('Recent 2').left, box('Recent 0').left);
+        expect(box('Recent 2').top, greaterThan(box('Recent 0').top));
+        _expectBoxed(tester, 'Recent 0', first: true, last: false);
+        _expectBoxed(tester, 'Recent 1', first: true, last: true);
+        _expectBoxed(tester, 'Recent 2', first: false, last: true);
+      } else {
+        expect(box('Recent 1').left, box('Recent 0').left);
+        expect(box('Recent 1').top, greaterThan(box('Recent 0').top));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a Material phone Repo row is boxed, with a plain version', (
     tester,
