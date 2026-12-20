@@ -30,6 +30,7 @@ import 'package:mornye/widgets/cross_extension_share_sheet.dart'
     show shareOriginOf;
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/header_toolbar_actions.dart';
+import 'package:mornye/widgets/top_bar_frost.dart';
 
 /// The longest side a cover is decoded at: larger pictures cost memory
 /// without showing more on any screen the app runs on.
@@ -684,53 +685,60 @@ class _CoverViewerState extends ConsumerState<CoverViewer>
     final canAct = _full != null && !_busy;
     final share = !Platform.isLinux;
     final edge = detailHeaderEdgeInset(context);
-    return DecoratedBox(
-      // Keeps the buttons readable over a zoomed, bright picture.
-      decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [
-            Colors.black.withValues(alpha: 0.45),
-            Colors.black.withValues(alpha: 0),
+    final bar = SafeArea(
+      bottom: false,
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(edge + 4, 8, edge + 4, 16),
+        child: Row(
+          children: [
+            HeaderCircleButton(
+              icon: Icons.close,
+              tooltip: desktopTooltip(
+                context,
+                MaterialLocalizations.of(context).closeButtonTooltip,
+                DesktopCommand.dismiss,
+              ),
+              onPressed: _close,
+            ),
+            const Spacer(),
+            HeaderToolbarGroup(
+              children: [
+                if (share)
+                  HeaderCircleButton(
+                    key: _shareButton,
+                    icon: Icons.share,
+                    tooltip: l10n.trackMetadataShare,
+                    onPressed: canAct ? _share : null,
+                  ),
+                HeaderCircleButton(
+                  icon: Icons.save_alt,
+                  tooltip: l10n.coverViewerSave,
+                  onPressed: canAct ? _save : null,
+                ),
+              ],
+            ),
           ],
         ),
       ),
-      child: SafeArea(
-        bottom: false,
-        child: Padding(
-          padding: EdgeInsetsDirectional.fromSTEB(edge + 4, 8, edge + 4, 16),
-          child: Row(
-            children: [
-              HeaderCircleButton(
-                icon: Icons.close,
-                tooltip: desktopTooltip(
-                  context,
-                  MaterialLocalizations.of(context).closeButtonTooltip,
-                  DesktopCommand.dismiss,
-                ),
-                onPressed: _close,
-              ),
-              const Spacer(),
-              HeaderToolbarGroup(
-                children: [
-                  if (share)
-                    HeaderCircleButton(
-                      key: _shareButton,
-                      icon: Icons.share,
-                      tooltip: l10n.trackMetadataShare,
-                      onPressed: canAct ? _share : null,
-                    ),
-                  HeaderCircleButton(
-                    icon: Icons.save_alt,
-                    tooltip: l10n.coverViewerSave,
-                    onPressed: canAct ? _save : null,
-                  ),
-                ],
-              ),
-            ],
+    );
+    // A page's bar frost, there only while a zoomed picture runs under it.
+    // The bar keeps its presses from the picture behind it.
+    return Listener(
+      behavior: HitTestBehavior.opaque,
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: AnimatedOpacity(
+              opacity: _zoomed ? 1 : 0,
+              duration: AppMotion.effectsFast(
+                context,
+                const AppMotionSpec(Duration.zero, Curves.linear),
+              ).duration,
+              child: const TopBarFrost(),
+            ),
           ),
-        ),
+          bar,
+        ],
       ),
     );
   }
