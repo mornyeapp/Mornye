@@ -909,6 +909,22 @@ void main() {
       expect(singles.own, [chosen]);
       expect([...albums.travelling, ...singles.travelling], isEmpty);
       expect(tester.binding.transientCallbackCount, 0);
+      // No splash washes the arriving fill; a pill alone keeps the theme's.
+      InkWell inkOf(Finder pill) => tester.widget<InkWell>(
+        find.descendant(of: pill, matching: find.byType(InkWell)),
+      );
+      expect(inkOf(pill('Singles')).splashFactory, NoSplash.splashFactory);
+      await tester.pumpWidget(
+        _host(
+          LibraryPill(
+            label: 'Alone',
+            selection: 0,
+            selected: false,
+            onTap: () {},
+          ),
+        ),
+      );
+      expect(inkOf(pill('Alone')).splashFactory, isNull);
     });
 
     testWidgets('pills that follow a swipe keep following it, and a count '

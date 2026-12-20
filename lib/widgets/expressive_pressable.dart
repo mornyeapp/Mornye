@@ -38,6 +38,7 @@ class ExpressivePressable extends StatefulWidget {
     this.pressedGive,
     this.tapBounce = true,
     this.underlay,
+    this.splashFactory,
   }) : builder = null,
        _tracks = false,
        enabled = true;
@@ -57,6 +58,7 @@ class ExpressivePressable extends StatefulWidget {
        shape = const RoundedRectangleBorder(),
        pressedShape = null,
        underlay = null,
+       splashFactory = null,
        _tracks = false,
        enabled = true;
 
@@ -76,6 +78,7 @@ class ExpressivePressable extends StatefulWidget {
        shape = const RoundedRectangleBorder(),
        pressedShape = null,
        underlay = null,
+       splashFactory = null,
        _tracks = true;
 
   /// How far a pressed surface gives.
@@ -106,6 +109,9 @@ class ExpressivePressable extends StatefulWidget {
   /// now, for a surface that paints its own fill under them (with a null
   /// [color], so nothing clips it), such as a pill in a choice group.
   final Widget Function(ShapeBorder shape, Widget surface)? underlay;
+
+  /// The ink's splash; null takes the theme's.
+  final InteractiveInkFeatureFactory? splashFactory;
 
   /// The scale under a press; 1 keeps the size.
   final double pressedScale;
@@ -465,6 +471,7 @@ class _ExpressivePressableState extends State<ExpressivePressable>
         onLongPress: widget.onLongPress,
         onHighlightChanged: _onHighlightChanged,
         customBorder: fill == null ? shape : null,
+        splashFactory: widget.splashFactory,
         child: widget.child,
       ),
     );
