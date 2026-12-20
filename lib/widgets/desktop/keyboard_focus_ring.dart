@@ -3,6 +3,7 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/desktop/clear_of_bars.dart';
 import 'package:mornye/widgets/skip_autofocus.dart' show insideInvisibleCopy;
 
 /// The Material 3 focus indicator on a computer: a 3 dp ring in the
@@ -22,8 +23,9 @@ class KeyboardFocusRing extends StatefulWidget {
   State<KeyboardFocusRing> createState() => _KeyboardFocusRingState();
 }
 
-/// Where the ring sits, in the layer's coordinates, and the control's shape.
-typedef FocusRingTarget = ({Rect rect, ShapeBorder shape});
+/// Where the ring sits, in the layer's coordinates, the control's shape, and
+/// the part of the layer it may paint in where bars cover the control.
+typedef FocusRingTarget = ({Rect rect, ShapeBorder shape, Rect? clip});
 
 class _KeyboardFocusRingState extends State<KeyboardFocusRing> {
   final _layer = GlobalKey();
@@ -50,7 +52,7 @@ class _KeyboardFocusRingState extends State<KeyboardFocusRing> {
   @override
   void initState() {
     super.initState();
-    FocusManager.instance.addListener(_track);
+    FocusManager.instance.addListener(_onFocusChange);
     HardwareKeyboard.instance.addHandler(_onKey);
     GestureBinding.instance.pointerRouter.addGlobalRoute(_onPointer);
     // Follows a control that moves, as in a scrolled list; a persistent
@@ -62,7 +64,7 @@ class _KeyboardFocusRingState extends State<KeyboardFocusRing> {
 
   @override
   void dispose() {
-    FocusManager.instance.removeListener(_track);
+    FocusManager.instance.removeListener(_onFocusChange);
     HardwareKeyboard.instance.removeHandler(_onKey);
     GestureBinding.instance.pointerRouter.removeGlobalRoute(_onPointer);
     super.dispose();
@@ -123,7 +125,38 @@ class _KeyboardFocusRingState extends State<KeyboardFocusRing> {
       box.getTransformTo(layer),
       Offset.zero & box.size,
     );
-    return (rect: rect, shape: shape);
+    // A bar drawn over the control's list hides the ring where it covers.
+    final run = openRunAround(context, box);
+    if (run == null) return (rect: rect, shape: shape, clip: null);
+    final (top, bottom) = run;
+    final clip = Rect.fromLTRB(
+      0,
+      layer.globalToLocal(Offset(0, top)).dy,
+      layer.size.width,
+      layer.globalToLocal(Offset(0, bottom)).dy,
+    );
+    if (clip.height <= 0 || !clip.overlaps(rect)) return null;
+    return (rect: rect, shape: shape, clip: clip);
+  }
+
+  // The control the keyboard focused last, scrolled clear of bars once.
+  FocusNode? _revealed;
+
+  void _onFocusChange() {
+    _track();
+    final node = FocusManager.instance.primaryFocus;
+    if (!_material || !_keyboard || node == null || node == _revealed) return;
+    _revealed = node;
+    if (node is FocusScopeNode) return;
+    SchedulerBinding.instance.addPostFrameCallback((_) {
+      final context = node.context;
+      if (!mounted || context == null || !context.mounted) return;
+      if (FocusManager.instance.primaryFocus != node) return;
+      scrollClearOfBars(
+        context,
+        margin: KeyboardFocusRing.gap + KeyboardFocusRing.width,
+      );
+    });
   }
 
   @override
@@ -215,6 +248,10 @@ class FocusRingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final target = this.target;
     if (target == null) return;
+    if (target.clip case final clip?) {
+      canvas.save();
+      canvas.clipRect(clip);
+    }
     const out = KeyboardFocusRing.gap + KeyboardFocusRing.width / 2;
     var shape = target.shape;
     // Rounded corners grow with the ring, so it stays concentric.
@@ -232,6 +269,7 @@ class FocusRingPainter extends CustomPainter {
         ..strokeWidth = KeyboardFocusRing.width
         ..color = color,
     );
+    if (target.clip != null) canvas.restore();
   }
 
   @override

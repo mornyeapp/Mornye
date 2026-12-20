@@ -9,6 +9,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/controllers/selection_mode_mixin.dart';
 import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/providers/music_player_provider.dart'
+    show MediaPlaybackUi;
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
@@ -17,8 +19,10 @@ import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/desktop/desktop_selection.dart';
 import 'package:mornye/widgets/desktop/hover_play_button.dart';
 import 'package:mornye/widgets/desktop/library_drop_target.dart';
+import 'package:mornye/widgets/desktop/selection_bar_room.dart';
 import 'package:mornye/widgets/desktop/track_table.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
+import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:mornye/widgets/track_card.dart';
 
 import 'support/tooltip_finder.dart';
@@ -54,10 +58,13 @@ Future<void> _click(WidgetTester tester, Finder finder) async {
 /// A song table over [SelectionModeMixin], the way the detail screens use it.
 class _TableHost extends StatefulWidget {
   const _TableHost({
+    super.key,
     required this.rows,
     this.onActivate,
     this.onDelete,
     this.pinnedBar = false,
+    this.toolsAbove = false,
+    this.selectionBar = false,
   });
 
   final List<TrackTableRow> rows;
@@ -67,43 +74,93 @@ class _TableHost extends StatefulWidget {
   /// A 64 dp bar pinned over the page before the table, as a page header.
   final bool pinnedBar;
 
+  /// A 200 dp row of tools above the table that scrolls away with it.
+  final bool toolsAbove;
+
+  /// A selection bar floats over the page while rows are selected, and the
+  /// list ends with room for it, as in the Library.
+  final bool selectionBar;
+
   @override
   State<_TableHost> createState() => _TableHostState();
 }
 
 class _TableHostState extends State<_TableHost>
     with SelectionModeMixin<_TableHost> {
+  final _bar = SelectionOverlayController();
+
   @override
-  Widget build(BuildContext context) => DesktopListScope(
-    onSelectAll: () => selectAll(widget.rows.map((row) => row.id)),
-    onClearSelection: isSelectionMode ? exitSelectionMode : null,
-    onDelete: widget.onDelete == null
-        ? null
-        : () => widget.onDelete!({...selectedIds}),
-    onActivate: () => widget.onActivate?.call(selectionAnchorId ?? ''),
-    child: CustomScrollView(
-      slivers: [
-        if (widget.pinnedBar)
-          const SliverAppBar(
-            pinned: true,
-            toolbarHeight: 64,
-            title: Text('Page'),
+  void dispose() {
+    _bar.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (widget.selectionBar) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted) return;
+        if (!isSelectionMode) {
+          _bar.hide(animate: false);
+          return;
+        }
+        // Clicks pass through it, as through the real bar where it draws
+        // nothing.
+        _bar.show(
+          context,
+          (_) => const IgnorePointer(
+            child: ColoredBox(
+              key: Key('selection-bar'),
+              color: Colors.blueGrey,
+              child: SizedBox(height: 140, width: double.infinity),
+            ),
           ),
-        SliverTrackTable(
-          rows: widget.rows,
-          columns: const [
-            TrackTableColumn.number,
-            TrackTableColumn.title,
-            TrackTableColumn.artist,
-            TrackTableColumn.duration,
-          ],
-          selectedIds: selectedIds,
-          onSelect: applyDesktopClick,
-          onActivate: (id) => widget.onActivate?.call(id),
-        ),
-      ],
-    ),
-  );
+        );
+      });
+    }
+    return DesktopListScope(
+      onSelectAll: () => selectAll(widget.rows.map((row) => row.id)),
+      onClearSelection: isSelectionMode ? exitSelectionMode : null,
+      onDelete: widget.onDelete == null
+          ? null
+          : () => widget.onDelete!({...selectedIds}),
+      onActivate: () => widget.onActivate?.call(selectionAnchorId ?? ''),
+      child: CustomScrollView(
+        slivers: [
+          if (widget.pinnedBar)
+            const SliverAppBar(
+              pinned: true,
+              toolbarHeight: 64,
+              title: Text('Page'),
+            ),
+          if (widget.toolsAbove)
+            const SliverToBoxAdapter(
+              child: SizedBox(height: 200, child: Text('Tools')),
+            ),
+          SliverTrackTable(
+            rows: widget.rows,
+            columns: const [
+              TrackTableColumn.number,
+              TrackTableColumn.title,
+              TrackTableColumn.artist,
+              TrackTableColumn.duration,
+            ],
+            selectedIds: selectedIds,
+            onSelect: applyDesktopClick,
+            onActivate: (id) => widget.onActivate?.call(id),
+          ),
+          if (widget.selectionBar)
+            SliverToBoxAdapter(
+              child: SelectionBarRoom(
+                selecting: isSelectionMode,
+                base: isSelectionMode ? 100 : 16,
+                builder: (_, room) => SizedBox(height: room),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
 }
 
 const _rows = [
@@ -500,8 +557,8 @@ void main() {
       expect(requests, hasLength(2));
     });
 
-    testWidgets('Up, Down, Home and End move the selection from the row '
-        'clicked last, and Shift grows it', (tester) async {
+    testWidgets('Up and Down start at the row clicked last, then move the '
+        'selection with Home and End, and Shift grows it', (tester) async {
       final activated = <String>[];
       await tester.pumpWidget(
         _app(_TableHost(rows: _rows, onActivate: activated.add)),
@@ -513,6 +570,9 @@ void main() {
       expect(activated, ['a']);
       expect(state.selectedIds, isEmpty);
 
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(state.selectedIds, {'a'}, reason: 'the clicked row starts');
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
       await tester.pump();
       expect(state.selectedIds, {'c'});
@@ -645,9 +705,199 @@ void main() {
       for (var i = 0; i < 12; i++) {
         await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
         await tester.pumpAndSettle();
-        final row = tester.getRect(find.text('Song ${i + 1}'));
+        final row = tester.getRect(find.text('Song $i'));
         expect(row.bottom, lessThanOrEqualTo(bar.top));
       }
+    });
+
+    for (final size in [1.0, 1.3]) {
+      testWidgets('End brings the last row clear of the selection bar at '
+          'Interface size $size', (tester) async {
+        final rows = [
+          for (var i = 0; i < 60; i++)
+            TrackTableRow(id: 'r$i', number: i + 1, title: 'Song $i'),
+        ];
+        await tester.pumpWidget(
+          ProviderScope(
+            child: MaterialApp(
+              theme: AppTheme.light(),
+              localizationsDelegates: AppLocalizations.localizationsDelegates,
+              supportedLocales: AppLocalizations.supportedLocales,
+              builder: (context, child) =>
+                  AdaptiveUiScaler(userScale: size, child: child!),
+              home: Scaffold(
+                body: SelectionOverlayHost(
+                  child: _TableHost(rows: rows, selectionBar: true),
+                ),
+              ),
+            ),
+          ),
+        );
+        await _click(tester, find.text('Song 0'));
+        await tester.sendKeyEvent(LogicalKeyboardKey.end);
+        await tester.pumpAndSettle();
+        final bar = tester.getRect(find.byKey(const Key('selection-bar')));
+        final row = tester.getRect(find.text('Song 59'));
+        expect(row.bottom, lessThanOrEqualTo(bar.top));
+
+        // A wheel to the end leaves the last row clear too.
+        final list = Scrollable.of(
+          tester.element(find.text('Song 59')),
+        ).position;
+        list.jumpTo(0);
+        await tester.pumpAndSettle();
+        list.jumpTo(list.maxScrollExtent);
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(find.text('Song 59')).bottom,
+          lessThanOrEqualTo(bar.top),
+        );
+      });
+    }
+
+    testWidgets('Home brings the page back to its very top', (tester) async {
+      final rows = [
+        for (var i = 0; i < 80; i++)
+          TrackTableRow(id: 'r$i', number: i + 1, title: 'Song $i'),
+      ];
+      await tester.pumpWidget(
+        _app(_TableHost(rows: rows, pinnedBar: true, toolsAbove: true)),
+      );
+      await _click(tester, find.text('Song 0'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.end);
+      await tester.pumpAndSettle();
+      final list = Scrollable.of(tester.element(find.text('Song 79'))).position;
+      expect(list.pixels, greaterThan(0));
+
+      await tester.sendKeyEvent(LogicalKeyboardKey.home);
+      await tester.pumpAndSettle();
+      expect(list.pixels, 0);
+      expect(find.text('Tools'), findsOneWidget);
+    });
+
+    testWidgets('with nothing selected, Down starts at the playing row when '
+        'it shows, else at the first row that shows', (tester) async {
+      final playing = Provider<MediaPlaybackUi>(
+        (ref) => (isCurrent: true, isPlaying: true, isLoading: false),
+      );
+      final idle = Provider<MediaPlaybackUi>(
+        (ref) => (isCurrent: false, isPlaying: false, isLoading: false),
+      );
+      List<TrackTableRow> rows(int playingAt) => [
+        for (var i = 0; i < 80; i++)
+          TrackTableRow(
+            id: 'r$i',
+            number: i + 1,
+            title: 'Song $i',
+            playback: i == playingAt ? playing : idle,
+          ),
+      ];
+      await tester.pumpWidget(_app(_TableHost(rows: rows(4))));
+      var state = tester.state<_TableHostState>(find.byType(_TableHost));
+      // Focus parks on the list, as a click on its empty part leaves it.
+      FocusScope.of(tester.element(find.text('Song 0'))).requestScopeFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pumpAndSettle();
+      expect(state.selectedIds, {'r4'});
+
+      // Scrolled past the playing row, the first row that shows starts and
+      // comes out whole from under the column header.
+      await tester.pumpWidget(
+        _app(_TableHost(key: UniqueKey(), rows: rows(4))),
+      );
+      state = tester.state<_TableHostState>(find.byType(_TableHost));
+      final list = Scrollable.of(tester.element(find.text('Song 0'))).position;
+      list.jumpTo(610);
+      await tester.pumpAndSettle();
+      final header = tester.getRect(find.text('Title')).bottom;
+      var expected = -1;
+      for (var i = 0; i < 80 && expected < 0; i++) {
+        final text = find.text('Song $i');
+        if (text.evaluate().isEmpty) continue;
+        if (tester.getCenter(text).dy > header) expected = i;
+      }
+      expect(expected, greaterThan(4));
+      FocusScope.of(
+        tester.element(find.text('Song $expected')),
+      ).requestScopeFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pumpAndSettle();
+      expect(state.selectedIds, {'r$expected'});
+      expect(
+        tester.getRect(find.text('Song $expected')).top,
+        greaterThanOrEqualTo(tester.getRect(find.text('Title')).bottom),
+      );
+    });
+
+    testWidgets('Down from a row button with nothing selected selects its '
+        'row and gives the list back its focus', (tester) async {
+      final rows = [
+        for (var i = 0; i < 6; i++)
+          TrackTableRow(
+            id: 'r$i',
+            number: i + 1,
+            title: 'Song $i',
+            trailing: IconButton(
+              tooltip: 'More $i',
+              onPressed: () {},
+              icon: const Icon(Icons.more_horiz),
+            ),
+          ),
+      ];
+      await tester.pumpWidget(_app(_TableHost(rows: rows)));
+      final state = tester.state<_TableHostState>(find.byType(_TableHost));
+      Focus.of(
+        tester.element(
+          find.descendant(
+            of: find.byTooltip('More 2'),
+            matching: find.byType(Icon),
+          ),
+        ),
+      ).requestFocus();
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(state.selectedIds, {'r2'});
+      expect(FocusManager.instance.primaryFocus, isA<FocusScopeNode>());
+    });
+
+    testWidgets('an arrow key never moves focus from a list into a text '
+        'field', (tester) async {
+      await tester.pumpWidget(
+        _app(
+          DesktopListScope(
+            child: Column(
+              children: [
+                const SizedBox(width: 300, child: TextField()),
+                TextButton(onPressed: () {}, child: const Text('One')),
+                TextButton(onPressed: () {}, child: const Text('Two')),
+                const SizedBox(height: 200),
+              ],
+            ),
+          ),
+        ),
+      );
+      FocusScope.of(tester.element(find.text('One'))).requestScopeFocus();
+      await tester.pump();
+      bool editing() =>
+          FocusManager.instance.primaryFocus?.context
+              ?.findAncestorStateOfType<EditableTextState>() !=
+          null;
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowDown);
+      await tester.pump();
+      expect(editing(), isFalse);
+      expect(
+        FocusManager.instance.primaryFocus?.context?.widget,
+        isNot(isA<FocusScope>()),
+        reason: 'Down still moves to a control',
+      );
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      await tester.sendKeyEvent(LogicalKeyboardKey.arrowUp);
+      await tester.pump();
+      expect(editing(), isFalse);
     });
 
     for (final look in ['Mornye', 'a tablet']) {
