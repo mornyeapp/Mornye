@@ -66,6 +66,7 @@ import 'package:mornye/widgets/player_queue_sheet.dart';
 import 'package:mornye/widgets/player_details_sheet.dart';
 import 'package:mornye/widgets/material_player_backdrop.dart';
 import 'package:mornye/widgets/material_player_layout.dart';
+import 'package:mornye/widgets/motion/arriving_row.dart' show rowRoomMotion;
 import 'package:mornye/widgets/mornye_player_layout.dart';
 import 'package:mornye/widgets/player_lyrics_controls.dart';
 import 'package:mornye/widgets/player_next_artwork_prewarmer.dart';
@@ -104,6 +105,27 @@ const _overCoverBars = SystemUiOverlayStyle(
 );
 
 const _playingOnRowHeight = 36.0;
+
+/// The room of a "Playing on" row that comes and goes: in Material it opens
+/// and closes as a row's does, elsewhere it jumps.
+class _PlayingOnRoom extends StatelessWidget {
+  const _PlayingOnRoom({required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final room = rowRoomMotion(context);
+    if (!materialRefreshedLayout(context) || room.duration == Duration.zero) {
+      return child;
+    }
+    return AnimatedSize(
+      duration: room.duration,
+      curve: room.curve,
+      child: child,
+    );
+  }
+}
 
 /// Screens shorter than this keep Mornye's volume row clear by leaving the
 /// empty row out; its cover and controls need the height.
@@ -1171,16 +1193,18 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
                         if (materialPhone && !reservesPlayingOnRow) ...[
                           // Only while the sound goes elsewhere: nothing
                           // waits empty under the footer.
-                          LinkPlayingOnLabel(
-                            height: _playingOnRowHeight,
-                            idle: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                              ),
-                              child: PlaybackRouteLabel(
-                                color: playingOnColor,
-                                style: playingOnStyle,
-                                height: _playingOnRowHeight,
+                          _PlayingOnRoom(
+                            child: LinkPlayingOnLabel(
+                              height: _playingOnRowHeight,
+                              idle: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                ),
+                                child: PlaybackRouteLabel(
+                                  color: playingOnColor,
+                                  style: playingOnStyle,
+                                  height: _playingOnRowHeight,
+                                ),
                               ),
                             ),
                           ),

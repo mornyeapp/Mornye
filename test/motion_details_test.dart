@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart' show RenderParagraph;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/providers/music_player_provider.dart'
@@ -9,6 +10,7 @@ import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/widgets/animation_utils.dart' show SelectionCheckSwap;
+import 'package:mornye/widgets/app_search_field.dart';
 import 'package:mornye/widgets/decorative_phase.dart';
 import 'package:mornye/widgets/motion/arriving_row.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
@@ -441,6 +443,89 @@ void main() {
         expect(tester.binding.transientCallbackCount, 0);
         expect(DecorativePhase.debugClockRunning, isFalse);
       });
+    }
+  });
+
+  group('AppSearchField placeholder', () {
+    // Long enough to wrap if the placeholder took more than one line.
+    const long = 'Search every song, album and artist on this server';
+
+    for (final compact in [false, true]) {
+      testWidgets('a Material ${compact ? 'compact' : 'full'} field keeps the '
+          'placeholder a TV field draws', (tester) async {
+        Future<String> drawnOn(_Look look) async {
+          await _pump(
+            tester,
+            (_) => SizedBox(
+              width: 220,
+              child: AppSearchField(
+                controller: TextEditingController(),
+                hintText: long,
+                clearTooltip: 'Clear',
+                onClear: () {},
+                compact: compact,
+              ),
+            ),
+            look: look,
+          );
+          final paragraph = tester.renderObject<RenderParagraph>(
+            find.text(long).last,
+          );
+          final style = paragraph.text.style!;
+          return [
+            style.fontFamily,
+            style.fontSize,
+            style.fontWeight,
+            style.letterSpacing,
+            style.height,
+            style.color,
+            paragraph.maxLines,
+            paragraph.overflow,
+            paragraph.size,
+            tester.getSize(find.byType(AppSearchField)),
+          ].join(' ');
+        }
+
+        final tv = await drawnOn(_Look.tv);
+        debugAndroidTvOverride = null;
+        expect(await drawnOn(_Look.phone), tv);
+      });
+    }
+
+    for (final look in [_Look.phone, _Look.mornye, _Look.reducedMotion]) {
+      final fades = look == _Look.phone;
+      testWidgets(
+        '${look.name} ${fades ? 'fades' : 'swaps'} a new placeholder',
+        (tester) async {
+          final flag = await _pump(
+            tester,
+            (on) => ProviderScope(
+              child: SizedBox(
+                width: 320,
+                child: AppSearchField(
+                  controller: TextEditingController(),
+                  hintText: on ? 'Search library' : 'Search songs',
+                  clearTooltip: 'Clear',
+                  onClear: () {},
+                ),
+              ),
+            ),
+            look: look,
+          );
+          expect(tester.takeException(), isNull);
+          flag.value = true;
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 32));
+          expect(
+            find.text('Search songs'),
+            fades ? findsOneWidget : findsNothing,
+          );
+          expect(find.text('Search library'), findsOneWidget);
+          await _settle(tester);
+          expect(find.text('Search songs'), findsNothing);
+          expect(find.text('Search library'), findsOneWidget);
+        },
+      );
     }
   });
 

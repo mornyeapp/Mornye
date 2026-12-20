@@ -53,6 +53,7 @@ import 'package:mornye/widgets/swipe_commit_haptic.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/mini_player_hold_menu.dart';
 import 'package:mornye/widgets/motion/queue_added_nudge.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart' show mornyeMenuAnchor;
@@ -1164,25 +1165,30 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     _settleDragPreviewClosed(velocity: velocity / _dragRange);
   }
 
-  void _onHorizontalRelease(DragEndDetails details, double travel) {
+  /// Skips or dismisses for a sideways swipe; true when another song comes.
+  bool _onHorizontalRelease(DragEndDetails details, double travel) {
     final velocity = details.primaryVelocity ?? 0;
     if (_dragCancelled ||
         (travel.abs() < PlayerTrackSwipe.followCommitDistance &&
             velocity.abs() < 550)) {
-      return;
+      return false;
     }
     final direction = velocity.abs() >= 550 ? velocity : travel;
     final controller = ref.read(musicPlayerControllerProvider);
     if (!ref.read(playbackPlayingProvider) &&
         ref.read(activeRemotePlaybackProvider) == null) {
       if (!ref.read(playbackLoadingProvider)) unawaited(controller.dismiss());
-      return;
+      return false;
     }
     if (direction < 0) {
       controller.next();
-    } else {
-      controller.previous();
+      return true;
     }
+    // Past its first seconds, Previous starts this song over.
+    final changes =
+        ref.read(playbackPositionProvider) <= const Duration(seconds: 3);
+    controller.previous();
+    return changes;
   }
 
   Widget _titles(
@@ -1217,40 +1223,64 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
           ),
         ),
         // Where the music plays while the paired desktop plays in this
-        // phone's place.
-        if (remote)
-          LinkPlayingOnText(
-            key: const ValueKey('mini-player-playing-on'),
-            color: colorScheme.primary,
-            style: subtitleStyle,
-            glyphSize: 14,
-          )
-        else
-          OverflowMarquee(
-            resetKey: (mediaItem.id, mediaItem.artist),
-            maxCycles: marqueeCycles,
-            playing: playing,
-            revealOverflowOnly: mornye,
-            // A station's line is what is on air.
-            child: Text(
-              playerSubtitle(context, ref, mediaItem),
-              style: subtitleStyle?.copyWith(
-                color: mornye
-                    ? Color.lerp(
-                        colorScheme.onSurfaceVariant,
-                        colorScheme.onSurface,
-                        colorScheme.brightness == Brightness.dark ? 0.7 : 0.6,
-                      )
-                    : colorScheme.onSurfaceVariant,
-              ),
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-          ),
+        // phone's place; Material fades between it and the artist.
+        _subtitle(
+          context,
+          remote: remote,
+          child: remote
+              ? LinkPlayingOnText(
+                  key: const ValueKey('mini-player-playing-on'),
+                  held: ref.watch(activeRemotePlaybackProvider),
+                  color: colorScheme.primary,
+                  style: subtitleStyle,
+                  glyphSize: 14,
+                )
+              : OverflowMarquee(
+                  resetKey: (mediaItem.id, mediaItem.artist),
+                  maxCycles: marqueeCycles,
+                  playing: playing,
+                  revealOverflowOnly: mornye,
+                  // A station's line is what is on air.
+                  child: Text(
+                    playerSubtitle(context, ref, mediaItem),
+                    style: subtitleStyle?.copyWith(
+                      color: mornye
+                          ? Color.lerp(
+                              colorScheme.onSurfaceVariant,
+                              colorScheme.onSurface,
+                              colorScheme.brightness == Brightness.dark
+                                  ? 0.7
+                                  : 0.6,
+                            )
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+        ),
       ],
     );
     // A scrolling title only repaints the two text lines.
     return mornye ? RepaintBoundary(child: titles) : titles;
+  }
+
+  Widget _subtitle(
+    BuildContext context, {
+    required bool remote,
+    required Widget child,
+  }) {
+    if (!materialRefreshedLayout(context)) return child;
+    // The whole width, so a longer line leaving is not cut at a shorter one.
+    return SizedBox(
+      width: double.infinity,
+      child: StepSwap(
+        value: remote,
+        step: 0,
+        alignment: AlignmentDirectional.centerStart,
+        child: child,
+      ),
+    );
   }
 
   @override
