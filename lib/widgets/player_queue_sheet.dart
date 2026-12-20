@@ -1,3 +1,5 @@
+import 'package:audio_service/audio_service.dart' show MediaItem;
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
@@ -16,6 +18,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/error_card.dart' show EmptyState;
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
+import 'package:mornye/widgets/motion/arriving_row.dart';
 import 'package:mornye/widgets/motion/selected_row_morph.dart';
 import 'package:mornye/widgets/now_playing_indicator.dart';
 import 'package:mornye/widgets/player_playback_controls.dart';
@@ -91,6 +94,29 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
   static const _rowGap = 2.0;
   static final _liftSpring = SpringCurve(M3EMotion.expressiveSpatialFast);
 
+  /// The songs the list last showed, and those new to it since, which open
+  /// their room as they come in.
+  Set<String>? _shownIds;
+  Set<String> _arrived = const {};
+
+  void _noteArrivals(List<MediaItem> queue) {
+    final ids = {for (final item in queue) item.id};
+    final shown = _shownIds;
+    _shownIds = ids;
+    if (shown == null || setEquals(shown, ids)) return;
+    // Only songs added to what was there; a queue replaced, as a new
+    // album played, does not ease in.
+    _arrived = shown.isNotEmpty && ids.containsAll(shown)
+        ? ids.difference(shown)
+        : const {};
+    // Rows built later, as the list scrolls to them, are not arrivals.
+    if (_arrived.isNotEmpty) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        _arrived = const {};
+      });
+    }
+  }
+
   /// Measures the first row until the list has opened at the playing song.
   GlobalKey? _firstRowKey = GlobalKey();
   bool _openScheduled = false;
@@ -139,6 +165,7 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
     final colorScheme = widget.colorScheme;
     final embedded = widget.embedded;
     final queue = ref.watch(playQueueProvider).value ?? const [];
+    _noteArrivals(queue);
     final currentId = ref.watch(
       currentMediaItemProvider.select((s) => s.value?.id),
     );
@@ -427,43 +454,47 @@ class _PlayerQueueSheetState extends ConsumerState<PlayerQueueSheet> {
                     );
                   }
 
-                  return Padding(
+                  return ArrivingRow(
                     key: ObjectKey(item),
-                    padding: const EdgeInsets.only(bottom: _rowGap),
-                    child: PlayerQueueDismissible(
-                      enabled: !isCurrent && !locked,
-                      onRemove: () => controller.removeQueuedItem(item),
-                      playNext: swipeToPlayNext
-                          ? queueEntrySwipe(controller, item)
-                          : null,
-                      materialRadius: radius,
-                      // A Material row gives under a press; the song that
-                      // starts playing takes the fill and rounds into a pill.
-                      child: refreshed
-                          ? SelectedRowMorph(
-                              selected: isCurrent,
-                              restShape: RoundedRectangleBorder(
-                                borderRadius: radius,
-                              ),
-                              selectedShape: const StadiumBorder(),
-                              restColor: rowColor,
-                              selectedColor: playing.primaryContainer,
-                              onTap: () => controller.jumpTo(i),
-                              builder: (context, selection) => tile(selection),
-                            )
-                          : Material(
-                              color: isCurrent
-                                  ? playing.primaryContainer
-                                  : rowColor,
-                              shape: RoundedRectangleBorder(
-                                borderRadius: radius,
-                              ),
-                              clipBehavior: Clip.antiAlias,
-                              child: tile(
-                                isCurrent ? 1 : 0,
+                    arrived: _arrived.contains(item.id),
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: _rowGap),
+                      child: PlayerQueueDismissible(
+                        enabled: !isCurrent && !locked,
+                        onRemove: () => controller.removeQueuedItem(item),
+                        playNext: swipeToPlayNext
+                            ? queueEntrySwipe(controller, item)
+                            : null,
+                        materialRadius: radius,
+                        // A Material row gives under a press; the song that
+                        // starts playing takes the fill and rounds into a pill.
+                        child: refreshed
+                            ? SelectedRowMorph(
+                                selected: isCurrent,
+                                restShape: RoundedRectangleBorder(
+                                  borderRadius: radius,
+                                ),
+                                selectedShape: const StadiumBorder(),
+                                restColor: rowColor,
+                                selectedColor: playing.primaryContainer,
                                 onTap: () => controller.jumpTo(i),
+                                builder: (context, selection) =>
+                                    tile(selection),
+                              )
+                            : Material(
+                                color: isCurrent
+                                    ? playing.primaryContainer
+                                    : rowColor,
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: radius,
+                                ),
+                                clipBehavior: Clip.antiAlias,
+                                child: tile(
+                                  isCurrent ? 1 : 0,
+                                  onTap: () => controller.jumpTo(i),
+                                ),
                               ),
-                            ),
+                      ),
                     ),
                   );
                 },

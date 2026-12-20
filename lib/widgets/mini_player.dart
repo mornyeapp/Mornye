@@ -52,6 +52,7 @@ import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/swipe_commit_haptic.dart';
 import 'package:mornye/widgets/mini_player_handoff.dart';
 import 'package:mornye/widgets/mini_player_hold_menu.dart';
+import 'package:mornye/widgets/motion/queue_added_nudge.dart';
 import 'package:mornye/widgets/motion_header_banner.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart' show mornyeMenuAnchor;
@@ -1330,9 +1331,12 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
                   : 1,
               child: cover,
             ),
-            child: _MiniPlayerCover(
-              mediaItem: mediaItem,
-              colorScheme: colorScheme,
+            // Songs put in the queue by hand bump the cover as they land.
+            child: QueueAddedNudge(
+              child: _MiniPlayerCover(
+                mediaItem: mediaItem,
+                colorScheme: colorScheme,
+              ),
             ),
           ),
         ),

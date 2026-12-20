@@ -1022,52 +1022,57 @@ extension _QueueTabCollectionItemWidgets on _QueueTabState {
       colorScheme,
       playlist,
       filteredUnifiedItems,
-      (context, onTap, onLongPress) => Row(
-        children: [
-          if (_isPlaylistSelectionMode)
-            Semantics(
-              button: true,
-              checked: isSelected,
-              label: playlist.name,
-              child: GestureDetector(
-                onTap: () => _togglePlaylistSelection(playlist.id),
-                behavior: HitTestBehavior.opaque,
-                child: ConstrainedBox(
-                  constraints: BoxConstraints.tightFor(
-                    width: context.tokens.minTouchTarget,
-                    height: context.tokens.minTouchTarget,
-                  ),
-                  child: Center(
-                    child: AnimatedSelectionCheckbox(
-                      selected: isSelected,
-                      colorScheme: colorScheme,
-                      size: 24,
+      // The row makes room for its check as the song rows do.
+      (context, onTap, onLongPress) => SelectionShift(
+        selecting: _isPlaylistSelectionMode,
+        width: context.tokens.minTouchTarget,
+        child: Row(
+          children: [
+            if (_isPlaylistSelectionMode)
+              Semantics(
+                button: true,
+                checked: isSelected,
+                label: playlist.name,
+                child: GestureDetector(
+                  onTap: () => _togglePlaylistSelection(playlist.id),
+                  behavior: HitTestBehavior.opaque,
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints.tightFor(
+                      width: context.tokens.minTouchTarget,
+                      height: context.tokens.minTouchTarget,
+                    ),
+                    child: Center(
+                      child: AnimatedSelectionCheckbox(
+                        selected: isSelected,
+                        colorScheme: colorScheme,
+                        size: 24,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          Expanded(
-            child: _buildCollectionListItem(
-              context: context,
-              colorScheme: colorScheme,
-              coverWidget: _buildPlaylistCover(
-                context,
-                playlist,
-                colorScheme,
-                _touchLibrary(context) ? materialRowCoverSize : 56,
+            Expanded(
+              child: _buildCollectionListItem(
+                context: context,
+                colorScheme: colorScheme,
+                coverWidget: _buildPlaylistCover(
+                  context,
+                  playlist,
+                  colorScheme,
+                  _touchLibrary(context) ? materialRowCoverSize : 56,
+                ),
+                title: playlist.name,
+                subtitle: context.l10n.collectionPlaylistTracks(
+                  playlist.trackCount,
+                ),
+                onTap: onTap,
+                onLongPress: onLongPress,
+                onContextMenu: (position) =>
+                    _showPlaylistMenu(context, playlist, position),
               ),
-              title: playlist.name,
-              subtitle: context.l10n.collectionPlaylistTracks(
-                playlist.trackCount,
-              ),
-              onTap: onTap,
-              onLongPress: onLongPress,
-              onContextMenu: (position) =>
-                  _showPlaylistMenu(context, playlist, position),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }
