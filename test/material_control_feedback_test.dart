@@ -433,6 +433,20 @@ void main() {
         await tester.pumpAndSettle();
         expect(tester.binding.transientCallbackCount, 0);
       });
+
+      testWidgets('a page left while the fill travels takes the group down '
+          'cleanly', (tester) async {
+        _view(tester, _phone);
+        final pick = await pumpGroup(tester);
+        pick(2);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 50));
+        // Mid-travel, as when a pick is followed at once by Back.
+        await tester.pumpWidget(const SizedBox());
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(tester.takeException(), isNull);
+      });
     });
 
     testWidgets('a leading picture or dot and a recommended mark show and '
