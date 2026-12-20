@@ -4056,6 +4056,22 @@
   "@downloadPartFallback": {
     "description": "Label of the group with Auto Fallback, Fallback Extensions and exporting failed downloads"
   },
+  "downloadTroubleshooting": "Troubleshooting",
+  "@downloadTroubleshooting": {
+    "description": "Label of the last group of the download network part: rarely needed fixes such as network compatibility, local network access and the link region"
+  },
+  "downloadNativeWorkerHint": "Turn on if downloads stop when you leave the app",
+  "@downloadNativeWorkerHint": {
+    "description": "One line under Native download worker in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadNetworkCompatibilityModeHint": "Turn on if downloads fail on a network that blocks or filters services",
+  "@downloadNetworkCompatibilityModeHint": {
+    "description": "One line under Network Compatibility Mode in the Troubleshooting group, saying when to turn it on"
+  },
+  "downloadAllowLocalNetworkHint": "Turn on to use a proxy or DNS server on your own network",
+  "@downloadAllowLocalNetworkHint": {
+    "description": "One line under Allow Local Network Access in the Troubleshooting group, saying when to turn it on"
+  },
   "downloadAutoConvertHint": "The original is replaced only after conversion succeeds",
   "@downloadAutoConvertHint": {
     "description": "One line under Auto-convert after download on a phone, where a drawing shows the conversion"

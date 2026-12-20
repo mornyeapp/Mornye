@@ -10,11 +10,13 @@ import 'package:mornye/screens/settings/download_fallback_extensions_page.dart';
 import 'package:mornye/screens/settings/download_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews.dart';
 import 'package:mornye/widgets/settings_previews_download.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 
 import 'support/page_back.dart';
 
@@ -124,6 +126,24 @@ void main() {
       expect(rect.bottom, lessThanOrEqualTo(_phone.height));
     });
   }
+
+  testWidgets('a search for a former Advanced row opens it on a tablet', (
+    tester,
+  ) async {
+    await _pump(
+      tester,
+      SettingsSearchHighlightScope(
+        targetLabel: l10n.downloadAllowLocalNetwork,
+        child: const DownloadSettingsPage(),
+      ),
+      size: const Size(1200, 1600),
+    );
+    expect(find.text(l10n.downloadPartNetworkFailures), findsWidgets);
+    expect(find.text(l10n.downloadTroubleshooting), findsOneWidget);
+    final rect = tester.getRect(find.text(l10n.downloadAllowLocalNetwork));
+    expect(rect.bottom, lessThanOrEqualTo(1600));
+    expect(find.text(l10n.settingsAdvanced), findsNothing);
+  });
 
   testWidgets('every part of the landing opens its page and comes back', (
     tester,
@@ -253,7 +273,9 @@ void main() {
     expect(_preview<FakeHiResPreview>(tester).on, isTrue);
   });
 
-  testWidgets('Network keeps rare rows behind Advanced', (tester) async {
+  testWidgets('Network ends with the rare fixes under Troubleshooting', (
+    tester,
+  ) async {
     await _pump(
       tester,
       const DownloadSettingsPage(section: DownloadSettingsSection.network),
@@ -265,30 +287,85 @@ void main() {
     );
     expect(_preview<DownloadNetworkPreview>(tester).wifiOnly, isTrue);
     expect(_preview<ConcurrentDownloadsPreview>(tester).count, 3);
-    final rare = [
-      l10n.downloadNetworkCompatibilityMode,
-      l10n.downloadAllowLocalNetwork,
-      l10n.downloadSongLinkRegion,
-    ];
-    for (final title in rare) {
-      expect(find.text(title), findsNothing, reason: title);
-    }
     // The host is not Android, so the native worker stays out.
     expect(find.text(l10n.downloadNativeWorker), findsNothing);
-    // One Advanced list closes the page, after both labelled groups.
-    expect(find.text(l10n.settingsAdvanced, skipOffstage: false), findsOne);
-    await _scrollTo(tester, find.text(l10n.settingsAdvanced));
+    final header = find.text(l10n.downloadTroubleshooting);
+    await _scrollTo(tester, header);
+    // Last on the page, after both other labelled groups.
     expect(
-      tester.getTopLeft(find.text(l10n.settingsAdvanced)).dy,
+      tester.getTopLeft(header).dy,
       greaterThan(
         tester.getTopLeft(find.text(l10n.settingsAutoExportFailed)).dy,
       ),
     );
-    await tester.tap(find.text(l10n.settingsAdvanced));
-    await tester.pumpAndSettle();
-    for (final title in rare) {
+    for (final (title, hint) in [
+      (
+        l10n.downloadNetworkCompatibilityMode,
+        l10n.downloadNetworkCompatibilityModeHint,
+      ),
+      (l10n.downloadAllowLocalNetwork, l10n.downloadAllowLocalNetworkHint),
+      (l10n.downloadSongLinkRegion, 'US - ${l10n.regionCountryUS}'),
+    ]) {
       await _scrollTo(tester, find.text(title));
       expect(find.text(title), findsOneWidget, reason: title);
+      expect(find.text(hint), findsOneWidget, reason: hint);
+      expect(
+        tester.getTopLeft(find.text(title)).dy,
+        greaterThan(tester.getTopLeft(header).dy),
+        reason: title,
+      );
+    }
+    expect(find.text(l10n.settingsAdvanced), findsNothing);
+  });
+
+  testWidgets('every option shows without opening anything but a part', (
+    tester,
+  ) async {
+    await _pump(tester, const DownloadSettingsPage());
+    Future<void> expectAll(List<String> titles) async {
+      for (final title in titles) {
+        await _scrollTo(tester, find.text(title));
+        expect(find.text(title), findsOneWidget, reason: title);
+      }
+      expect(find.text(l10n.settingsAdvanced), findsNothing);
+      for (final group in tester.widgetList<SettingsRevealGroup>(
+        find.byType(SettingsRevealGroup, skipOffstage: false),
+      )) {
+        expect(group.advanced, isEmpty);
+      }
+    }
+
+    await expectAll([
+      l10n.downloadAskBeforeDownload,
+      l10n.optionsPrimaryProvider,
+      l10n.optionsDefaultSearchTab,
+    ]);
+    for (final (part, titles) in [
+      (
+        l10n.downloadPartConverting,
+        [l10n.downloadAutoConvert, l10n.downloadRedownloadFakeHiRes],
+      ),
+      (
+        l10n.downloadPartNetworkFailures,
+        [
+          l10n.settingsDownloadNetwork,
+          l10n.settingsConcurrentDownloads,
+          l10n.optionsAutoFallback,
+          l10n.downloadFallbackExtensions,
+          l10n.settingsAutoExportFailed,
+          l10n.downloadNetworkCompatibilityMode,
+          l10n.downloadAllowLocalNetwork,
+          l10n.downloadSongLinkRegion,
+        ],
+      ),
+    ]) {
+      final row = find.widgetWithText(SettingsCategoryRow, part);
+      await _scrollTo(tester, row);
+      await tester.tap(row);
+      await tester.pumpAndSettle();
+      await expectAll(titles);
+      await pageBack(tester);
+      await tester.pumpAndSettle();
     }
   });
 
@@ -352,14 +429,16 @@ void main() {
     expect(find.text(l10n.dialogSave), findsOneWidget);
   });
 
-  for (final mornye in [false, true]) {
-    testWidgets('a ${mornye ? 'Mornye phone' : 'tablet'} keeps the single '
+  for (final tv in [false, true]) {
+    testWidgets('${tv ? 'a TV' : 'a Mornye phone'} keeps the single '
         'Download page', (tester) async {
+      debugAndroidTvOverride = tv ? true : null;
+      addTearDown(() => debugAndroidTvOverride = null);
       await _pump(
         tester,
         const DownloadSettingsPage(),
-        mornye: mornye,
-        size: mornye ? _phone : const Size(1200, 1600),
+        mornye: !tv,
+        size: tv ? const Size(960, 540) : _phone,
       );
       expect(find.byType(SettingsCategoryRow), findsNothing);
       expect(find.byType(SettingsPreviewRow), findsNothing);
@@ -373,10 +452,46 @@ void main() {
         expect(find.text(title), findsOneWidget, reason: title);
       }
     });
+  }
 
-    testWidgets('the fallback list keeps its text (Mornye: $mornye)', (
+  testWidgets('a tablet opens the parts as a phone does', (tester) async {
+    await _pump(
       tester,
-    ) async {
+      const DownloadSettingsPage(),
+      size: const Size(1200, 1600),
+    );
+    expect(find.byType(SettingsCategoryRow), findsNWidgets(2));
+    await tester.tap(
+      find.widgetWithText(
+        SettingsCategoryRow,
+        l10n.downloadPartNetworkFailures,
+      ),
+    );
+    await tester.pumpAndSettle();
+    final header = find.text(l10n.downloadTroubleshooting);
+    await _scrollTo(tester, header);
+    expect(header, findsOneWidget);
+    expect(find.text(l10n.settingsAdvanced), findsNothing);
+    // Each drawing stands beside its own rows.
+    for (final (drawing, row) in [
+      (DownloadNetworkPreview, l10n.settingsDownloadNetwork),
+      (ConcurrentDownloadsPreview, l10n.settingsConcurrentDownloads),
+      (FallbackOrderPreview, l10n.optionsAutoFallback),
+    ]) {
+      final figure = find.byType(drawing);
+      await _scrollTo(tester, figure);
+      await _scrollTo(tester, find.text(row));
+      expect(
+        tester.getTopLeft(figure).dx,
+        greaterThan(tester.getTopRight(find.text(row)).dx),
+        reason: '$drawing',
+      );
+    }
+  });
+
+  for (final mornye in [false, true]) {
+    testWidgets('the fallback list keeps its text only in Mornye '
+        '(Mornye: $mornye)', (tester) async {
       await _pump(
         tester,
         const DownloadFallbackExtensionsPage(),
@@ -385,7 +500,7 @@ void main() {
       );
       expect(
         find.text(l10n.providerPriorityFallbackExtensionsDescription),
-        findsOneWidget,
+        mornye ? findsOneWidget : findsNothing,
       );
       expect(find.byType(FallbackOrderPreview), findsNothing);
     });
