@@ -998,6 +998,7 @@ class _LibraryTracksFolderScreenState
           children: [
             if (flacEligible.isNotEmpty)
               SelectionActionButton(
+                id: SelectionActionId.flacUpgrade,
                 icon: Icons.download_for_offline_outlined,
                 label:
                     '${context.l10n.queueFlacAction} (${flacEligible.length})',
@@ -1007,6 +1008,7 @@ class _LibraryTracksFolderScreenState
                 colorScheme: colorScheme,
               ),
             SelectionActionButton(
+              id: SelectionActionId.play,
               icon: Icons.play_arrow,
               label: context.l10n.tooltipPlay,
               onPressed: canPlay ? () => _playSelectedFiles(files) : null,
@@ -1015,6 +1017,9 @@ class _LibraryTracksFolderScreenState
             if (showPlayer)
               for (final next in [true, false])
                 SelectionActionButton(
+                  id: next
+                      ? SelectionActionId.playNext
+                      : SelectionActionId.addToQueue,
                   icon: next ? Icons.playlist_play : Icons.queue_music,
                   label: next
                       ? context.l10n.trackPlayNext
@@ -1026,6 +1031,7 @@ class _LibraryTracksFolderScreenState
                 ),
             if (isWishlist)
               SelectionActionButton(
+                id: SelectionActionId.download,
                 icon: Icons.download,
                 label: '${context.l10n.settingsDownload} ($selectedCount)',
                 onPressed: selectedCount > 0
@@ -1034,6 +1040,7 @@ class _LibraryTracksFolderScreenState
                 colorScheme: colorScheme,
               ),
             SelectionActionButton(
+              id: SelectionActionId.addToPlaylist,
               icon: Icons.playlist_add,
               label: '${context.l10n.collectionAddToPlaylist} ($selectedCount)',
               onPressed: selectedCount > 0
@@ -1045,6 +1052,7 @@ class _LibraryTracksFolderScreenState
             // Desktop keeps file deletion a toolbar button beside it, as in
             // the Library selection bar.
             SelectionActionButton(
+              id: SelectionActionId.removeFromList,
               onPressed: selectedCount > 0
                   ? () => _removeSelected(entries)
                   : null,
@@ -1058,6 +1066,7 @@ class _LibraryTracksFolderScreenState
             ),
             if (isDesktopPlatform && localCount > 0)
               SelectionActionButton(
+                id: SelectionActionId.delete,
                 icon: Icons.delete_outline,
                 label: deleteLabel,
                 colorScheme: colorScheme,

@@ -588,6 +588,7 @@ List<Widget> linkTransferSelectionActions(
   return [
     if (phoneSongs.isNotEmpty)
       SelectionActionButton(
+        id: SelectionActionId.linkSend,
         icon: linkSendToHostIcon(client),
         label: context.l10n.linkSendToDesktop(linkDesktopName(client)),
         colorScheme: colors,
@@ -599,6 +600,7 @@ List<Widget> linkTransferSelectionActions(
       ),
     if (desktopSongs.isNotEmpty)
       SelectionActionButton(
+        id: SelectionActionId.linkSave,
         icon: Icons.phone_android,
         label: context.l10n.linkSaveToPhone,
         colorScheme: colors,

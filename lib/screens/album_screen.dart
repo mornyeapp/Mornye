@@ -979,6 +979,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
   ) {
     final selectedCount = selectedIds.length;
     final addToPlaylist = SelectionActionButton(
+      id: SelectionActionId.addToPlaylist,
       icon: Icons.playlist_add,
       label: barContext.l10n.collectionAddToPlaylist,
       colorScheme: colorScheme,
@@ -991,6 +992,7 @@ class _AlbumScreenState extends ConsumerState<AlbumScreen>
             },
     );
     final download = SelectionActionButton(
+      id: SelectionActionId.download,
       icon: Icons.download_rounded,
       label: '${barContext.l10n.dialogDownload} ($selectedCount)',
       onPressed: selectedCount == 0

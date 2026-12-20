@@ -6,6 +6,7 @@ import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -24,6 +25,8 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show FloatingChrome, FloatingChromeFrame, FloatingChromeSurface;
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/selection_quick_actions.dart'
+    show splitSelectionActions;
 import 'package:mornye/widgets/sheet_drag.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -859,6 +862,7 @@ List<Object>? _phoneBarEntries(BuildContext context, List<Widget> children) {
             onPressed: count > 0 ? onPressed : null,
             colorScheme: colorScheme,
             destructive: true,
+            id: SelectionActionId.delete,
           ),
         );
         return true;
@@ -872,15 +876,6 @@ List<Object>? _phoneBarEntries(BuildContext context, List<Widget> children) {
   };
   return children.every(walk) ? entries : null;
 }
-
-/// Actions the phone bar keeps in view, most used first: Play, Play next,
-/// Add to queue, Add to playlist.
-const _phoneBarRanks = [
-  Icons.play_arrow,
-  Icons.playlist_play,
-  Icons.queue_music,
-  Icons.playlist_add,
-];
 
 /// The Material phone's selection bar: one floating shape over the shell's
 /// chrome with close, the count and Select all, then the most used actions
@@ -925,55 +920,27 @@ class _MaterialPhoneSelectionBarState
   }
 
   @override
-  Widget build(BuildContext context) {
-    if (!widget.entries.any((entry) => entry is SelectionActionSource)) {
-      return _build(context, widget.entries.cast<SelectionActionButton>());
-    }
-    return Consumer(
-      builder: (context, ref, _) => _build(context, [
+  Widget build(BuildContext context) => Consumer(
+    builder: (context, ref, _) => _build(
+      context,
+      [
         for (final entry in widget.entries)
           if (entry is SelectionActionSource)
             ...entry.selectionActions(context, ref)
           else
             entry as SelectionActionButton,
-      ]),
-    );
-  }
+      ],
+      // The person's choice of buttons in view.
+      ref.watch(settingsProvider.select((s) => s.selectionBarOrder)),
+    ),
+  );
 
-  Widget _build(BuildContext context, List<SelectionActionButton> actions) {
-    final regular = [
-      for (final action in actions)
-        if (!action.destructive) action,
-    ];
-    final destructive = [
-      for (final action in actions)
-        if (action.destructive) action,
-    ];
-    final List<SelectionActionButton> inBar;
-    final groups = <List<SelectionActionButton>>[];
-    if (actions.length <= 4) {
-      inBar = [...regular, ...destructive];
-    } else {
-      final ranked = [
-        for (final icon in _phoneBarRanks)
-          for (final action in regular)
-            if (action.icon == icon) action,
-      ];
-      inBar = (ranked.isEmpty ? regular : ranked).take(3).toList();
-      final rest = [
-        for (final action in regular)
-          if (!inBar.contains(action)) action,
-      ];
-      for (final group in SelectionActionGroup.values) {
-        groups.add([
-          for (final action in rest)
-            if (action.group == group) action,
-        ]);
-      }
-      groups
-        ..add(destructive)
-        ..removeWhere((group) => group.isEmpty);
-    }
+  Widget _build(
+    BuildContext context,
+    List<SelectionActionButton> actions,
+    List<String> order,
+  ) {
+    final (:inBar, more: groups) = splitSelectionActions(actions, order: order);
 
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;

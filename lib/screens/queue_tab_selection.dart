@@ -509,6 +509,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
       children: materialRefreshedLayout(context)
           ? [
               SelectionActionButton(
+                id: SelectionActionId.download,
                 icon: Icons.download_rounded,
                 label: context.l10n.dialogDownload,
                 onPressed: selectedCount > 0
@@ -517,6 +518,7 @@ extension _QueueTabSelectionActions on _QueueTabState {
                 colorScheme: colorScheme,
               ),
               SelectionActionButton(
+                id: SelectionActionId.delete,
                 icon: Icons.delete_outline,
                 label: context.l10n.dialogDelete,
                 onPressed: selectedCount > 0
