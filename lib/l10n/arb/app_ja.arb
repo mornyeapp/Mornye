@@ -2143,6 +2143,13 @@
   "@trackArtist": {
     "description": "Metadata label - artist name"
   },
+  "libraryArtistGrouping": "アーティストの分類",
+  "libraryTrackArtist": "曲のアーティスト",
+  "libraryAllArtistCredits": "すべてのアーティスト",
+  "albumQualityUpTo": "最大 {quality}",
+  "albumMixedFormats": "複数の形式",
+  "albumMixedQuality": "複数の音質",
+  "albumUnknownQuality": "音質不明",
   "trackAlbumArtist": "アルバムアーティスト",
   "@trackAlbumArtist": {
     "description": "Metadata label - album artist"

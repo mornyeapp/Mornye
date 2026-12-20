@@ -3242,7 +3242,7 @@
       }
     }
   },
-  "tracksCount": "{count, plural, =1{1 track} other{{count} tracks}}",
+  "tracksCount": "{count, plural, one{{count} track} other{{count} tracks}}",
   "@tracksCount": {
     "description": "Track count display",
     "placeholders": {
@@ -3251,7 +3251,7 @@
       }
     }
   },
-  "albumFooterLength": "{count, plural, =1{1 song} other{{count} songs}}, {minutes, plural, =1{1 minute} other{{minutes} minutes}}",
+  "albumFooterLength": "{count, plural, one{{count} song} other{{count} songs}}, {minutes, plural, one{{minutes} minute} other{{minutes} minutes}}",
   "@albumFooterLength": {
     "description": "Song count and total length under an album's song list on a phone",
     "placeholders": {
@@ -4510,6 +4510,21 @@
   "@libraryShowDuplicateIndicatorSubtitle": {
     "description": "Subtitle for duplicate indicator toggle"
   },
+  "libraryArtistGrouping": "Artist grouping",
+  "libraryTrackArtist": "Track artist",
+  "libraryAllArtistCredits": "All artists",
+  "albumQualityUpTo": "Up to {quality}",
+  "@albumQualityUpTo": {
+    "description": "Highest audio quality found among the tracks of a mixed album",
+    "placeholders": {
+      "quality": {
+        "type": "String"
+      }
+    }
+  },
+  "albumMixedFormats": "Mixed formats",
+  "albumMixedQuality": "Mixed quality",
+  "albumUnknownQuality": "Unknown quality",
   "libraryArtistPictures": "Find artist pictures",
   "@libraryArtistPictures": {
     "description": "Switch in Settings > Library: artists in the Library get a picture looked up by name through the installed extensions"
@@ -7168,7 +7183,7 @@
   "@queueFilteringIndicator": {
     "description": "Shown while filter results are being computed"
   },
-  "queueTrackCount": "{count, plural, =1{1 track} other{{count} tracks}}",
+  "queueTrackCount": "{count, plural, one{{count} track} other{{count} tracks}}",
   "@queueTrackCount": {
     "description": "Track count label with plural support",
     "placeholders": {
@@ -10407,7 +10422,7 @@
   "@libraryAllArtists": {
     "description": "First row of the Library's artist list on a computer: shows every artist's albums, one artist after another"
   },
-  "libraryArtistAlbumsAndSongs": "{albumCount, plural, =1{1 album} other{{albumCount} albums}}, {count, plural, =1{1 song} other{{count} songs}}",
+  "libraryArtistAlbumsAndSongs": "{albumCount, plural, one{{albumCount} album} other{{albumCount} albums}}, {count, plural, one{{count} song} other{{count} songs}}",
   "@libraryArtistAlbumsAndSongs": {
     "description": "Under a Library artist's name on a computer: how many of their albums and songs are in the Library",
     "placeholders": {

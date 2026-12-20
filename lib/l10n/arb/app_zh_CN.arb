@@ -2143,6 +2143,13 @@
   "@trackArtist": {
     "description": "Metadata label - artist name"
   },
+  "libraryArtistGrouping": "艺术家分组",
+  "libraryTrackArtist": "曲目艺术家",
+  "libraryAllArtistCredits": "所有艺术家",
+  "albumQualityUpTo": "最高 {quality}",
+  "albumMixedFormats": "多种格式",
+  "albumMixedQuality": "多种音质",
+  "albumUnknownQuality": "未知音质",
   "trackAlbumArtist": "专辑艺术家",
   "@trackAlbumArtist": {
     "description": "Metadata label - album artist"

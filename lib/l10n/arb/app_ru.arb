@@ -2086,7 +2086,16 @@
       }
     }
   },
-  "tracksCount": "{count, plural, one {{count} трек} few {{count} трека} many {{count} треков} =1 {1 трек} other {{count} треков}}",
+  "libraryArtistGrouping": "Группировка исполнителей",
+  "libraryTrackArtist": "Исполнитель трека",
+  "libraryAllArtistCredits": "Все исполнители",
+  "albumQualityUpTo": "До {quality}",
+  "albumMixedFormats": "Разные форматы",
+  "albumMixedQuality": "Разное качество",
+  "albumUnknownQuality": "Качество неизвестно",
+  "tracksCount": "{count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}",
+  "albumFooterLength": "{count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}, {minutes, plural, one{{minutes} минута} few{{minutes} минуты} many{{minutes} минут} other{{minutes} минуты}}",
+  "libraryArtistAlbumsAndSongs": "{albumCount, plural, one{{albumCount} альбом} few{{albumCount} альбома} many{{albumCount} альбомов} other{{albumCount} альбома}}, {count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}",
   "@tracksCount": {
     "description": "Track count display",
     "placeholders": {
@@ -5350,7 +5359,7 @@
   "@queueFilteringIndicator": {
     "description": "Shown while filter results are being computed"
   },
-  "queueTrackCount": "{count, plural, =1{1 трек} one{{count} трек} few{{count} трека} other{{count} треков}}",
+  "queueTrackCount": "{count, plural, one{{count} трек} few{{count} трека} many{{count} треков} other{{count} трека}}",
   "@queueTrackCount": {
     "description": "Track count label with plural support",
     "placeholders": {

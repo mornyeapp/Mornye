@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:sqflite/sqflite.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/services/album_completeness.dart';
 import 'package:mornye/services/library_artist_counts.dart';
@@ -21,6 +24,7 @@ String missingReplayGainSqlPredicate({required String hasReplayGainExpr}) =>
 /// artist ("a & b" for "a"), read by [LibraryQueueStore] at the start of each
 /// page or count read, before it builds the query's filters.
 final _albumArtistOwnerKeys = Expando<List<String>>('albumArtistOwnerKeys');
+final _creditedAlbumKeys = Expando<String>('creditedAlbumKeys');
 
 /// The Artists list for each source and the album artists that credit each
 /// artist. Kept until either database is written ([sqlite.readWriteStamp]),
@@ -31,8 +35,11 @@ class _ArtistCredits {
   final Database db;
   final String? stamp;
 
-  /// Sorted, unmodifiable artist rows by [_artistListKey].
+  /// Sorted, unmodifiable artist rows by source and grouping.
   final lists = <String, List<Map<String, Object?>>>{};
+
+  /// Reuse the last artist's release keys while paging through their albums.
+  ({String artist, String source, String keys})? releases;
 
   /// Album-artist keys by each artist they credit, for keys that credit
   /// someone other than themselves ("a & b" under "a" and "b").
@@ -565,6 +572,9 @@ class LibraryQueueStore {
     ]);
   }
 
+  String _artistSource(QueueLibraryDbQuery request) =>
+      '${request.source}|${request.sourceId}|${request.includeLocal}|$shadowSnapshot';
+
   /// Artists credited by albums or tracks across downloaded and scanned
   /// music. The list is built once per Library change and source.
   Future<List<Map<String, dynamic>>> artistPage(
@@ -572,8 +582,7 @@ class LibraryQueueStore {
   ) async {
     final local = request.includeLocal && request.source != 'downloaded';
     final credits = await _currentArtistCredits();
-    final listKey =
-        '${request.source}|${request.sourceId}|$local|$shadowSnapshot';
+    final listKey = '${_artistSource(request)}|${request.artistGrouping}';
     final artists = credits.lists[listKey] ??= await _readArtistList(
       request,
       local: local,
@@ -614,10 +623,15 @@ class LibraryQueueStore {
     // A folder without scanning turned on has nothing to list.
     if (parts.isEmpty) return const [];
     final groups = await _db.rawQuery(
-      LibraryArtistCounts.groupedSql(parts.join(' UNION ALL ')),
+      LibraryArtistCounts.groupedSql(
+        parts.join(' UNION ALL '),
+        albumOnly: request.artistGrouping == LibraryArtistGrouping.album,
+      ),
       [if (local) ?folder],
     );
-    final artists = LibraryArtistCounts();
+    final artists = LibraryArtistCounts(
+      grouping: request.artistGrouping ?? LibraryArtistGrouping.all,
+    );
     for (final group in groups) {
       artists.add(group);
     }
@@ -746,9 +760,72 @@ class LibraryQueueStore {
     final artist = libraryArtistKey(request.albumArtist);
     // Read on every call: a const query object is shared between reads.
     if (artist.isEmpty) return;
+    if (request.artistGrouping == LibraryArtistGrouping.album) {
+      _albumArtistOwnerKeys[request] = [artist];
+      return;
+    }
     final credits = await _currentArtistCredits();
+    if (request.artistGrouping != null) {
+      final source = _artistSource(request);
+      final cached = credits.releases;
+      final keys =
+          cached != null && cached.artist == artist && cached.source == source
+          ? cached.keys
+          : await _artistAlbumKeys(request, artist);
+      credits.releases = (artist: artist, source: source, keys: keys);
+      _creditedAlbumKeys[request] = keys;
+      if (request.artistGrouping == LibraryArtistGrouping.track) return;
+    }
     final owners = credits.owners ??= await _readAlbumArtistOwners();
     _albumArtistOwnerKeys[request] = [artist, ...?owners[artist]];
+  }
+
+  /// Match a guest's releases, not every compilation with the same owner.
+  /// Filtering by release key keeps the album card's full track count.
+  Future<String> _artistAlbumKeys(
+    QueueLibraryDbQuery request,
+    String artist,
+  ) async {
+    final folder = request.sourceId;
+    final onDevice = request.source == 'on-device';
+    final local = request.includeLocal && request.source != 'downloaded';
+    final like = '%${_escapeLikePattern(artist)}%';
+    final parts = [
+      if (request.source != 'local')
+        '''
+          SELECT DISTINCT h.album_key, h.artist_name, h.album_artist
+          FROM history_db.history h
+          WHERE (h.sort_artist LIKE ? ESCAPE '\\' OR COALESCE(h.sort_artist, '') = '')
+            ${onDevice ? "AND h.file_path NOT LIKE 'network://%'" : ''}
+        ''',
+      if (local)
+        '''
+          SELECT DISTINCT l.album_key, l.artist_name, l.album_artist
+          FROM ${LibrarySchema.visibleView} l
+          WHERE (l.artist_name_norm LIKE ? ESCAPE '\\' OR COALESCE(l.artist_name_norm, '') = '')
+            AND ${_notShadowedByHistory('l')}
+            ${onDevice ? "AND l.file_path NOT LIKE 'network://%'" : ''}
+            ${folder == null ? '' : 'AND l.source_id = ?'}
+        ''',
+    ];
+    if (parts.isEmpty) return '[]';
+    final rows = await _db.rawQuery(parts.join(' UNION ALL '), [
+      if (request.source != 'local') like,
+      if (local) like,
+      if (local) ?folder,
+    ]);
+    return jsonEncode(
+      {
+        for (final row in rows)
+          if (row['album_key'] case final String key)
+            if (libraryArtistCredits(
+              row['album_artist'] as String?,
+              row['artist_name'] as String?,
+              grouping: LibraryArtistGrouping.track,
+            ).containsKey(artist))
+              key,
+      }.toList(),
+    );
   }
 
   /// Every album-artist key that credits someone other than itself, under
@@ -774,8 +851,21 @@ class LibraryQueueStore {
     List<String> where,
     List<Object?> args,
     QueueLibraryDbQuery request,
-    String column,
+    String alias,
   ) {
+    final column = alias == 'h' ? 'h.sort_album_artist' : 'l.album_artist_norm';
+    if (_creditedAlbumKeys[request] case final keys?) {
+      final match = '$alias.album_key IN (SELECT value FROM json_each(?))';
+      args.add(keys);
+      if (request.artistGrouping == LibraryArtistGrouping.track) {
+        where.add(match);
+        return;
+      }
+      final owners = _albumArtistOwnerKeys[request]!;
+      where.add('($match OR $column IN (SELECT value FROM json_each(?)))');
+      args.add(jsonEncode(owners));
+      return;
+    }
     final owners =
         _albumArtistOwnerKeys[request] ??
         [libraryArtistKey(request.albumArtist)];
@@ -1293,7 +1383,7 @@ class LibraryQueueStore {
       );
     }
     if (request.albumArtist != null) {
-      _appendAlbumArtistFilter(where, args, request, 'h.sort_album_artist');
+      _appendAlbumArtistFilter(where, args, request, 'h');
     }
     if (request.genreTags case final tags?) {
       where.add(
@@ -1379,7 +1469,7 @@ class LibraryQueueStore {
       );
     }
     if (request.albumArtist != null) {
-      _appendAlbumArtistFilter(where, args, request, 'l.album_artist_norm');
+      _appendAlbumArtistFilter(where, args, request, 'l');
     }
     if (request.genreTags case final tags?) {
       where.add(

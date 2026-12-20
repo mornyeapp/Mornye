@@ -1,3 +1,4 @@
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/utils/artist_utils.dart';
 import 'package:unorm_dart/unorm_dart.dart' as unicode;
 
@@ -17,9 +18,18 @@ String libraryAlbumArtistKey(String? albumArtist, String? artist) {
   return key.isEmpty ? libraryArtistKey(artist) : key;
 }
 
-/// One entry per artist credited by either tag. Keep the spelling from the
-/// album when a track repeats the same name, including case variants.
-Map<String, String> libraryArtistCredits(String? albumArtist, String? artist) {
+/// An album stays under its complete credit. Track and combined views split
+/// collaborators, counting a repeated name only once per song.
+Map<String, String> libraryArtistCredits(
+  String? albumArtist,
+  String? artist, {
+  LibraryArtistGrouping grouping = LibraryArtistGrouping.all,
+}) {
+  final album = libraryArtistName(albumArtist);
+  if (grouping == LibraryArtistGrouping.album) {
+    final owner = album.isEmpty ? libraryArtistName(artist) : album;
+    return {if (owner.isNotEmpty) owner.toLowerCase(): owner};
+  }
   final credits = <String, String>{};
   void add(String label) {
     for (final name in splitArtistNames(label)) {
@@ -27,10 +37,12 @@ Map<String, String> libraryArtistCredits(String? albumArtist, String? artist) {
     }
   }
 
-  final album = libraryArtistName(albumArtist);
   final track = libraryArtistName(artist);
-  if (album.isNotEmpty) add(album);
-  if (track.isNotEmpty && track != album) add(track);
+  if (album.isNotEmpty &&
+      (grouping == LibraryArtistGrouping.all || track.isEmpty)) {
+    add(album);
+  }
+  if (track.isNotEmpty && (track != album || credits.isEmpty)) add(track);
   return credits;
 }
 

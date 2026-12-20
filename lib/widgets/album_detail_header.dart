@@ -15,6 +15,8 @@ import 'package:mornye/theme/cover_palette.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
+import 'package:mornye/utils/album_quality.dart';
+import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/mornye_context_menu.dart';
 import 'package:mornye/widgets/mornye_glass_press.dart';
@@ -1599,7 +1601,7 @@ class HeaderMetaRow extends StatelessWidget {
 HeaderMetaRow libraryAlbumDetailsMeta({
   String? genre,
   String? releaseDate,
-  String? quality,
+  AlbumQualitySummary? quality,
 }) {
   final year = RegExp(r'\d{4}').firstMatch(releaseDate ?? '')?.group(0);
   return HeaderMetaRow(
@@ -1607,18 +1609,61 @@ HeaderMetaRow libraryAlbumDetailsMeta({
       if (genre != null && genre.trim().isNotEmpty)
         HeaderMetaItem(genre.trim()),
       if (year != null) HeaderMetaItem(year),
-      if (quality != null && quality.isNotEmpty)
-        HeaderMetaItem(quality, icon: Icons.graphic_eq),
+      if (quality != null) AlbumQualityMeta(quality),
     ],
   );
 }
 
+class AlbumQualityMeta extends StatelessWidget {
+  const AlbumQualityMeta(this.quality, {super.key});
+
+  final AlbumQualitySummary quality;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final label = quality.label(l10n);
+    if (quality.counts.length < 2) {
+      return HeaderMetaItem(label, icon: Icons.graphic_eq);
+    }
+    return Semantics(
+      button: true,
+      child: InkWell(
+        borderRadius: BorderRadius.circular(8),
+        onTap: () => showAppScrollableBottomSheet<void>(
+          context: context,
+          title: l10n.trackAudioQuality,
+          builder: (context, controller) => SingleChildScrollView(
+            controller: controller,
+            child: AppSheetOptions(
+              children: [
+                for (final group in quality.counts.entries)
+                  AppSheetOption(
+                    title: Text(group.key ?? l10n.albumUnknownQuality),
+                    subtitle: Text(l10n.tracksCount(group.value)),
+                  ),
+              ],
+            ),
+          ),
+        ),
+        child: HeaderMetaItem(label, icon: Icons.graphic_eq, expandable: true),
+      ),
+    );
+  }
+}
+
 /// Single meta label (optional leading icon) for [HeaderMetaRow].
 class HeaderMetaItem extends StatelessWidget {
-  const HeaderMetaItem(this.label, {super.key, this.icon});
+  const HeaderMetaItem(
+    this.label, {
+    super.key,
+    this.icon,
+    this.expandable = false,
+  });
 
   final String label;
   final IconData? icon;
+  final bool expandable;
 
   @override
   Widget build(BuildContext context) {
@@ -1642,7 +1687,9 @@ class HeaderMetaItem extends StatelessWidget {
           color: desktop ? scheme.onSurfaceVariant : scheme.onSurface,
         ),
         const SizedBox(width: 4),
-        Text(label, style: textStyle),
+        Flexible(child: Text(label, style: textStyle)),
+        if (expandable)
+          AppIcon(Icons.expand_more, size: 16, color: textStyle.color),
       ],
     );
   }

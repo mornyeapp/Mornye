@@ -2086,7 +2086,16 @@
       }
     }
   },
-  "tracksCount": "{count, plural, =1{1 трек} other{{count} треків}}",
+  "libraryArtistGrouping": "Групування виконавців",
+  "libraryTrackArtist": "Виконавець треку",
+  "libraryAllArtistCredits": "Усі виконавці",
+  "albumQualityUpTo": "До {quality}",
+  "albumMixedFormats": "Різні формати",
+  "albumMixedQuality": "Різна якість",
+  "albumUnknownQuality": "Невідома якість",
+  "tracksCount": "{count, plural, one{{count} трек} few{{count} треки} many{{count} треків} other{{count} треку}}",
+  "albumFooterLength": "{count, plural, one{{count} трек} few{{count} треки} many{{count} треків} other{{count} треку}}, {minutes, plural, one{{minutes} хвилина} few{{minutes} хвилини} many{{minutes} хвилин} other{{minutes} хвилини}}",
+  "libraryArtistAlbumsAndSongs": "{albumCount, plural, one{{albumCount} альбом} few{{albumCount} альбоми} many{{albumCount} альбомів} other{{albumCount} альбому}}, {count, plural, one{{count} трек} few{{count} треки} many{{count} треків} other{{count} треку}}",
   "@tracksCount": {
     "description": "Track count display",
     "placeholders": {
@@ -5350,7 +5359,7 @@
   "@queueFilteringIndicator": {
     "description": "Shown while filter results are being computed"
   },
-  "queueTrackCount": "{count, plural, =1{1 трек} other{{count} треків}}",
+  "queueTrackCount": "{count, plural, one{{count} трек} few{{count} треки} many{{count} треків} other{{count} треку}}",
   "@queueTrackCount": {
     "description": "Track count label with plural support",
     "placeholders": {

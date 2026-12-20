@@ -15,6 +15,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/widgets/album_track_sort_button.dart';
 import 'package:mornye/utils/adaptive_layout.dart';
+import 'package:mornye/utils/album_quality.dart';
 import 'package:mornye/utils/audio_quality_badge_policy.dart';
 import 'package:mornye/utils/file_access.dart';
 import 'package:mornye/utils/image_cache_utils.dart';
@@ -128,8 +129,7 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     );
   }
 
-  String? _commonQualityCache;
-  String? _commonQualityModeCache;
+  final _quality = AlbumQualityCache(UnifiedLibraryItem.fromLocalLibrary);
 
   @override
   void initState() {
@@ -216,8 +216,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     );
     _albumItemsCache = null;
     _albumTracksCache = null;
-    _commonQualityCache = null;
-    _commonQualityModeCache = null;
   }
 
   Future<void> _deleteSelected(List<LocalLibraryItem> currentTracks) async {
@@ -861,12 +859,13 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
 
   Widget _buildLocalHeaderMeta(BuildContext context, String qualityLabelMode) {
     final tracks = _sortedTracksCache;
+    final quality = _quality.read(tracks, qualityLabelMode);
     // Mornye desktop lists the counts under the songs instead.
     if (isDesktopPlatform && context.isMornye) {
       return libraryAlbumDetailsMeta(
         genre: tracks.map((t) => t.genre).nonNulls.firstOrNull,
         releaseDate: tracks.map((t) => t.releaseDate).nonNulls.firstOrNull,
-        quality: _getCommonQuality(qualityLabelMode),
+        quality: quality,
       );
     }
     final totalSeconds = tracks.fold<int>(
@@ -874,14 +873,12 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
       (sum, t) => sum + ((t.duration ?? 0) > 0 ? t.duration! : 0),
     );
     final totalMinutes = (totalSeconds / 60).round();
-    final quality = _getCommonQuality(qualityLabelMode);
 
     return HeaderMetaRow(
       items: [
         HeaderMetaItem(context.l10n.queueTrackCount(tracks.length)),
         if (totalMinutes > 0) HeaderMetaItem('$totalMinutes min'),
-        if (quality != null && quality.isNotEmpty)
-          HeaderMetaItem(quality, icon: Icons.graphic_eq),
+        if (quality != null) AlbumQualityMeta(quality),
       ],
     );
   }
@@ -901,32 +898,6 @@ class _LocalAlbumScreenState extends ConsumerState<LocalAlbumScreen>
     if (tracks.isEmpty) return;
     await ref.read(musicPlayerControllerProvider).setShuffle(true);
     await _openFile(tracks[Random().nextInt(tracks.length)]);
-  }
-
-  String? _getCommonQuality(String mode) {
-    if (_commonQualityModeCache == mode) return _commonQualityCache;
-    _commonQualityModeCache = mode;
-    _commonQualityCache = _computeCommonQuality(_sortedTracksCache, mode);
-    return _commonQualityCache;
-  }
-
-  String? _computeCommonQuality(List<LocalLibraryItem> tracks, String mode) {
-    if (tracks.isEmpty) return null;
-    String? label(LocalLibraryItem track) => buildLibraryAudioQualityLabel(
-      mode: mode,
-      format: track.format,
-      filePath: track.filePath,
-      bitrateKbps: track.bitrate,
-      bitDepth: track.bitDepth,
-      sampleRate: track.sampleRate,
-    );
-
-    final firstQuality = label(tracks.first);
-    if (firstQuality == null) return null;
-    for (final track in tracks) {
-      if (label(track) != firstQuality) return null;
-    }
-    return firstQuality;
   }
 
   /// The desktop song table: a click plays (in Mornye a click marks the row

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/models/library_artist_grouping.dart';
 import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
@@ -106,34 +107,38 @@ LibraryBrowseEntry _artist(String name) => LibraryBrowseEntry(
   trackCount: 2,
 );
 
-List<Override> _overrides(_Player player, {List<UnifiedLibraryItem>? songs}) =>
-    [
-      settingsProvider.overrideWith(
-        () => FixedSettingsNotifier(
-          const AppSettings(
-            listeningStatisticsEnabled: false,
-            libraryAlbumSortMode: 'a-z',
-          ),
-        ),
+List<Override> _overrides(
+  _Player player, {
+  List<UnifiedLibraryItem>? songs,
+  LibraryArtistGrouping grouping = LibraryArtistGrouping.album,
+}) => [
+  settingsProvider.overrideWith(
+    () => FixedSettingsNotifier(
+      AppSettings(
+        libraryArtistGrouping: grouping,
+        listeningStatisticsEnabled: false,
+        libraryAlbumSortMode: 'a-z',
       ),
-      downloadHistoryProvider.overrideWith(_History.new),
-      libraryCollectionsProvider.overrideWith(_Collections.new),
-      libraryBrowsePageLoaderProvider.overrideWithValue(
-        (request) async => LibraryBrowsePage([_artist('Ana'), _artist('Bea')]),
-      ),
-      libraryAllSongsProvider.overrideWith((ref) async => songs ?? _songs),
-      libraryArtistSongsProvider.overrideWith(
-        (ref, artist) async => [
-          for (final song in _songs)
-            if (song.artistName.contains(artist)) song,
-        ],
-      ),
-      currentMediaItemProvider.overrideWithBuild(
-        (ref, notifier) => const Stream.empty(),
-      ),
-      playbackPlayingProvider.overrideWith((ref) => false),
-      musicPlayerControllerProvider.overrideWithValue(player),
-    ];
+    ),
+  ),
+  downloadHistoryProvider.overrideWith(_History.new),
+  libraryCollectionsProvider.overrideWith(_Collections.new),
+  libraryBrowsePageLoaderProvider.overrideWithValue(
+    (request) async => LibraryBrowsePage([_artist('Ana'), _artist('Bea')]),
+  ),
+  libraryAllSongsProvider.overrideWith((ref) async => songs ?? _songs),
+  libraryArtistSongsProvider.overrideWith(
+    (ref, artist) async => [
+      for (final song in _songs)
+        if (song.artistName.contains(artist)) song,
+    ],
+  ),
+  currentMediaItemProvider.overrideWithBuild(
+    (ref, notifier) => const Stream.empty(),
+  ),
+  playbackPlayingProvider.overrideWith((ref) => false),
+  musicPlayerControllerProvider.overrideWithValue(player),
+];
 
 Widget _app(List<Override> overrides, Widget body, {bool mornye = true}) =>
     ProviderScope(
@@ -151,6 +156,7 @@ Widget _app(List<Override> overrides, Widget body, {bool mornye = true}) =>
 Future<_Player> _pumpPage(
   WidgetTester tester, {
   List<UnifiedLibraryItem>? songs,
+  LibraryArtistGrouping grouping = LibraryArtistGrouping.album,
 }) async {
   tester.view.physicalSize = const Size(1400, 887);
   tester.view.devicePixelRatio = 1;
@@ -158,7 +164,7 @@ Future<_Player> _pumpPage(
   final player = _Player();
   await tester.pumpWidget(
     _app(
-      _overrides(player, songs: songs),
+      _overrides(player, songs: songs, grouping: grouping),
       const Row(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -206,19 +212,23 @@ void main() {
     );
   });
 
-  test('a song credited to two album artists shows under each, once', () {
-    final groups = artistAlbumGroups([
-      _song('Pair', artist: 'Ana & Cleo', album: 'Pairs', track: 1),
-      _song(
-        'Guest',
-        artist: 'Ana feat. Dan',
-        album: 'Guests',
-        track: 1,
-        albumArtist: 'Ana, Cleo',
-      ),
-      _song('Solo', artist: 'Cleo', album: 'Solo', track: 1),
-      _song('Group', artist: 'Simon & Garfunkel', album: 'Hits', track: 1),
-    ], sort: 'a-z');
+  test('all credits include album collaborators and guests once each', () {
+    final groups = artistAlbumGroups(
+      [
+        _song('Pair', artist: 'Ana & Cleo', album: 'Pairs', track: 1),
+        _song(
+          'Guest',
+          artist: 'Ana feat. Dan',
+          album: 'Guests',
+          track: 1,
+          albumArtist: 'Ana, Cleo',
+        ),
+        _song('Solo', artist: 'Cleo', album: 'Solo', track: 1),
+        _song('Group', artist: 'Simon & Garfunkel', album: 'Hits', track: 1),
+      ],
+      sort: 'a-z',
+      grouping: LibraryArtistGrouping.all,
+    );
     expect(
       {
         for (final group in groups)
@@ -227,6 +237,7 @@ void main() {
       {
         'Ana': ['Guest', 'Pair'],
         'Cleo': ['Guest', 'Pair', 'Solo'],
+        'Dan': ['Guest'],
         'Simon & Garfunkel': ['Group'],
       },
     );
@@ -237,6 +248,7 @@ void main() {
   ) async {
     final player = await _pumpPage(
       tester,
+      grouping: LibraryArtistGrouping.all,
       songs: [
         _song('Pair', artist: 'Ana & Cleo', album: 'Pairs', track: 1),
         _song('Solo', artist: 'Cleo', album: 'Solo', track: 1),
