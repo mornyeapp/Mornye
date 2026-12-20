@@ -361,7 +361,7 @@ class _TrackItemWithStatus extends ConsumerWidget {
               position: position,
               hasLocalPlaybackCandidate: isInHistory || isInLocalLibrary,
             ),
-        child: row,
+        child: RowActionHost(child: row),
       );
     }
 
@@ -647,9 +647,11 @@ class _TrackItemWithStatus extends ConsumerWidget {
               ),
               SizedBox(width: context.tokens.gapSm),
             ],
-            TrackCollectionQuickActions(
-              track: track,
-              hasLocalPlaybackCandidate: hasLocalCandidate,
+            RowActionReveal(
+              child: TrackCollectionQuickActions(
+                track: track,
+                hasLocalPlaybackCandidate: hasLocalCandidate,
+              ),
             ),
           ],
         ),
