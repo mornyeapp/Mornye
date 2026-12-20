@@ -1080,7 +1080,7 @@ class _MaterialPhoneSelectionBarState
     );
 
     final bar = FloatingChromeSurface(
-      borderRadius: BorderRadius.circular(FloatingChromeSurface.radius),
+      borderRadius: BorderRadius.circular(tokens.radiusSheet),
       blur: false,
       child: MediaQuery.removePadding(
         context: context,

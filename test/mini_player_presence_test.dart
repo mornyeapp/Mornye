@@ -10,7 +10,9 @@ import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/theme/app_theme.dart';
+import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
+import 'package:mornye/widgets/expressive_playback_transport.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -265,7 +267,9 @@ void main() {
 
     await _play(tester, songs, null);
     await tester.pump(const Duration(milliseconds: 48));
-    expect(find.text(_song.title), findsOneWidget);
+    // Still titled: beside the boxed pair the test font's wide title loops,
+    // so its second copy counts too.
+    expect(find.text(_song.title), findsWidgets);
     expect(tester.getRect(_card).top, greaterThan(rest.top + 2));
     // A leaving card takes no touches.
     expect(
@@ -322,6 +326,59 @@ void main() {
 
     await _play(tester, songs, null);
     expect(_card, findsNothing);
+  });
+
+  testWidgets('a floating card holds the player\'s boxed play and next, inset '
+      'like its cover, in a card rounder than a tile', (tester) async {
+    await _phone(tester, song: _song);
+
+    final pair = find.descendant(
+      of: _card,
+      matching: find.byType(ExpressivePlaybackTransport),
+    );
+    expect(pair, findsOneWidget);
+    expect(tester.widget<ExpressivePlaybackTransport>(pair).mini, isTrue);
+    // Both glyphs sit in filled shapes of the pair's own height.
+    final boxes = find.descendant(of: pair, matching: find.byType(Tooltip));
+    expect(boxes, findsNWidgets(2));
+    for (final box in boxes.evaluate()) {
+      expect(tester.getRect(find.byWidget(box.widget)).height, 44);
+    }
+    expect(
+      find.descendant(of: _card, matching: find.byType(AppIconButton)),
+      findsNothing,
+    );
+
+    final card = tester.getRect(_card);
+    final cover = tester.getRect(
+      find.descendant(of: _card, matching: find.byType(Hero)),
+    );
+    expect(
+      card.right - tester.getRect(pair).right,
+      moreOrLessEquals(cover.left - card.left),
+    );
+    expect(
+      tester.widget<FloatingChromeSurface>(_card).borderRadius,
+      BorderRadius.circular(20),
+    );
+  });
+
+  testWidgets('reduced motion keeps the floating card\'s plain glyphs', (
+    tester,
+  ) async {
+    await _phone(tester, song: _song, reduceMotion: true);
+
+    expect(
+      find.descendant(
+        of: _card,
+        matching: find.byType(ExpressivePlaybackTransport),
+      ),
+      findsNothing,
+    );
+    expect(
+      find.descendant(of: _card, matching: find.byType(AppIconButton)),
+      findsNWidgets(2),
+    );
   });
 
   for (final docked in [false, true]) {

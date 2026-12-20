@@ -685,8 +685,9 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
     ),
   );
 
-  /// Plain play-pause and next (skip back for talk) buttons, without fills.
-  /// Null callbacks draw a still copy, as the player's handover does.
+  /// Play-pause and next (skip back for talk): the player's boxed pair, or
+  /// plain glyphs under reduced motion. Null callbacks draw a still copy, as
+  /// the player's handover does.
   Widget _floatingButtons(
     BuildContext context, {
     required ColorScheme colorScheme,
@@ -700,6 +701,27 @@ class _MiniPlayerBodyState extends ConsumerState<_MiniPlayerBody>
   }) {
     final color = colorScheme.onSurface;
     final live = onPlayPause != null;
+    if (materialExpressiveEnabled(context)) {
+      // Inset as far from the card's end as the cover is from its start.
+      return Padding(
+        padding: const EdgeInsetsDirectional.only(start: 4, end: 6),
+        child: ExpressivePlaybackTransport(
+          colorScheme: colorScheme,
+          playing: playing,
+          loading: loading,
+          mini: true,
+          playTooltip: playTooltip ?? '',
+          previousTooltip: '',
+          nextTooltip: nextTooltip ?? '',
+          onPlayPause: onPlayPause ?? () {},
+          onPrevious: null,
+          onNext: onNext ?? () {},
+          nextIcon: skipBack == null
+              ? null
+              : SkipSecondsIcon(seconds: skipBack, forward: false),
+        ),
+      );
+    }
     return Row(
       mainAxisSize: MainAxisSize.min,
       textDirection: TextDirection.ltr,
@@ -1794,8 +1816,8 @@ class _MiniPlayerCoverState extends ConsumerState<_MiniPlayerCover> {
 }
 
 const double _floatingHeight = 64;
-const double _floatingRadius = FloatingChromeSurface.radius;
-const double _floatingCoverRadius = 6;
+const double _floatingRadius = 20;
+const double _floatingCoverRadius = 10;
 
 TextStyle _floatingTitleStyle(TextTheme textTheme) =>
     textTheme.bodyLarge!.copyWith(fontWeight: FontWeight.w600);

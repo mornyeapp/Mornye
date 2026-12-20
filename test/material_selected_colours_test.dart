@@ -85,6 +85,17 @@ void main() {
           .whereType<ShapeDecoration>()
           .where((decoration) => decoration.shape is StadiumBorder);
       expect(pills.single.color, chosen.fill);
+      // The bar itself is a pill too: its ends are half circles.
+      final bar = tester.widget<FloatingChromeSurface>(
+        find.descendant(
+          of: find.byType(FloatingNavigationBar),
+          matching: find.byType(FloatingChromeSurface),
+        ),
+      );
+      expect(
+        bar.borderRadius,
+        BorderRadius.circular(FloatingNavigationBar.height / 2),
+      );
       final label = tester
           .renderObject<RenderParagraph>(find.text('Home'))
           .text
