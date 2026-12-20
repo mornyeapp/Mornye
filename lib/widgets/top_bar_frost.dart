@@ -8,8 +8,8 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart';
 
 /// The top counterpart of [FloatingChrome] behind a Material phone's pinned
 /// bar: the page passes under the bar's title and buttons instead of being
-/// cut by a solid band. With blur the bar frosts it, as the bottom chrome's
-/// shapes do; without, the page fades into its colour under the title.
+/// cut by a solid band. With blur the bar is clear and only softens the
+/// page a little; without, the page fades into its colour under the title.
 ///
 /// Place it in the bar's flexible space, from the top of the screen down to
 /// the bar's bottom edge, over the header's own backdrop and under the bar's
@@ -28,9 +28,13 @@ class TopBarFrost extends StatelessWidget {
   /// How far the page passes under the bar before the frost is whole.
   static const double ramp = 32;
 
-  /// How much of the page's colour covers the blurred page: a light veil, so
-  /// the bar reads as clear glass and not as a dark band.
-  static const double frostedOpacity = 0.3;
+  /// How much of the page's colour covers the softened page: none, so the
+  /// bar is clear and never reads as a band.
+  static const double frostedOpacity = 0;
+
+  /// The blur when the frost is whole: far lighter than the bottom chrome's,
+  /// enough to keep the page's text from clashing with the title.
+  static const double blurSigma = 3;
 
   /// How far below the bar the page fades into its colour without blur.
   static const double fadeBelow = FloatingChrome.gap;
@@ -235,7 +239,7 @@ class RenderTopBarFrost extends RenderBox {
       return;
     }
     // Blur and fill grow together, so the frost never pops in.
-    final sigma = FloatingChromeSurface.blurSigma * t;
+    final sigma = TopBarFrost.blurSigma * t;
     final fill = _color.withValues(
       alpha: _color.a * TopBarFrost.frostedOpacity * t,
     );
