@@ -32,6 +32,7 @@ import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/lyrics_options_button.dart';
 import 'package:mornye/widgets/lyrics_options_activity.dart';
+import 'package:mornye/widgets/player_lyrics.dart' show SyncedLyricsView;
 import 'package:mornye/widgets/player_lyrics_section.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -414,6 +415,69 @@ void main() {
       expect(options.hitTestable(), findsOneWidget);
       expect(tester.takeException(), isNull);
     });
+
+    for (final (height, desktop) in [
+      (900.0, true),
+      (320.0, true),
+      (320.0, false),
+    ]) {
+      testWidgets('synced lines in a $height dp pane and the options '
+          '(desktop: $desktop, $mornye)', (tester) async {
+        debugDesktopPlatformOverride = desktop;
+        addTearDown(() => debugDesktopPlatformOverride = null);
+        tester.view.physicalSize = Size(420, height);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final metadata = _Lyrics(_lyrics);
+        final preview = PlaybackSeekPreview();
+        addTearDown(metadata.dispose);
+        addTearDown(preview.dispose);
+        await tester.pumpWidget(
+          _app(
+            mornye: mornye,
+            overrides: [
+              initialSettingsProvider.overrideWithValue(
+                const AppSettings(lyricsAiModel: 'gpt-4.1-mini'),
+              ),
+              playbackStateProvider.overrideWith(
+                (ref) => const Stream<PlaybackState>.empty(),
+              ),
+              currentMediaItemProvider.overrideWith(_MediaItems.new),
+              lyricsAiKeyStoreProvider.overrideWithValue(
+                MemoryLyricsAiKeyStore({'openai': 'sk-test-1234'}),
+              ),
+              lyricsTranslationCacheProvider.overrideWithValue(_MemoryCache()),
+            ],
+            home: Scaffold(
+              body: PlayerLyricsSection(
+                metadata: metadata,
+                seekPreview: preview,
+                colorScheme: const ColorScheme.dark(),
+                isActive: true,
+                options: LyricsOptionsButton(
+                  metadata: metadata,
+                  colorScheme: const ColorScheme.dark(),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        final pane = tester.getRect(find.byType(PlayerLyricsSection));
+        final lines = tester.getRect(find.byType(SyncedLyricsView));
+        final options = tester.getRect(
+          find.byKey(const ValueKey('lyrics-language-options')),
+        );
+        // A short Material pane on a computer ends its lines above the
+        // button; a phone's player keeps its own layout.
+        if (height < 360 && desktop && !mornye) {
+          expect(lines.bottom, lessThanOrEqualTo(options.top));
+        } else {
+          expect(lines.bottom, pane.bottom);
+        }
+        expect(tester.takeException(), isNull);
+      });
+    }
 
     for (final desktop in [false, true]) {
       testWidgets('lyrics options fade and reveal without interrupting a menu '

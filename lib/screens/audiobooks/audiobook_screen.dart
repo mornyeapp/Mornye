@@ -338,8 +338,8 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
     final cover = book.coverPath;
     final l10n = context.l10n;
     final cacheWidth = detailHeaderCoverCacheWidth(context);
-    // A phone draws the neutral placeholder of the other media covers.
-    final neutral = materialPhoneLayout(context);
+    // The refreshed look draws the neutral placeholder of the other covers.
+    final neutral = materialRefreshedLayout(context);
     Widget placeholder(double size) => ColoredBox(
       color: neutral
           ? colorScheme.surfaceContainerHighest
@@ -420,7 +420,7 @@ class _AudiobookScreenState extends ConsumerState<AudiobookScreen>
                 style: isDesktopPlatform
                     ? desktopDetailSubtitleStyle(header)
                     // The album page's quiet line under the title.
-                    : materialPhoneLayout(context)
+                    : materialRefreshedLayout(context)
                     ? materialHeaderSubtitleStyle(header)
                     : TextStyle(
                         fontFamily: Theme.of(
@@ -883,8 +883,8 @@ class _BookmarkList extends ConsumerWidget {
       );
     }
     if (bookmarks.isEmpty) {
-      // Under the heading's text: the title's 24 on a Material phone.
-      final edge = materialPhoneLayout(context)
+      // Under the heading's text: the title's 24 in the refreshed look.
+      final edge = materialRefreshedLayout(context)
           ? radioHeadingInset(context)
           : (context.isMornye ? 20.0 : context.tokens.gapLg + 4) +
                 wideListInset(context);

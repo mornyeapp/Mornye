@@ -21,7 +21,6 @@ import 'package:mornye/widgets/desktop/hover_play_button.dart'
     show DesktopCoverHover;
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/radio/radio_services.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialWideLayout;
 import 'package:mornye/widgets/track_card.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:url_launcher/url_launcher.dart';
