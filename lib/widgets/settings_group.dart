@@ -302,9 +302,36 @@ double settingsHorizontalInset(BuildContext context, double maxWidth) {
     return MornyeSettingsTheme.desktopColumnEdge;
   }
   return 16 +
-      (maxWidth.isFinite
+      (maxWidth.isFinite && !_WideListInsetApplied.of(context)
           ? min(wideInsetForWidth(maxWidth), wideListInset(context))
           : 0);
+}
+
+/// A page's slivers padded by its [wideListInset], [padding] unless given.
+/// The groups and section headers inside keep only their 16dp edge, as the
+/// page's own rows do, instead of adding the inset a second time.
+class WideListSliverPadding extends StatelessWidget {
+  const WideListSliverPadding({super.key, this.padding, required this.sliver});
+
+  final EdgeInsetsGeometry? padding;
+  final Widget sliver;
+
+  @override
+  Widget build(BuildContext context) => SliverPadding(
+    padding:
+        padding ?? EdgeInsets.symmetric(horizontal: wideListInset(context)),
+    sliver: _WideListInsetApplied(child: sliver),
+  );
+}
+
+class _WideListInsetApplied extends InheritedWidget {
+  const _WideListInsetApplied({required super.child});
+
+  static bool of(BuildContext context) =>
+      context.getInheritedWidgetOfExactType<_WideListInsetApplied>() != null;
+
+  @override
+  bool updateShouldNotify(_WideListInsetApplied oldWidget) => false;
 }
 
 /// Corners of one row in an expressive connected list: the card radius at the

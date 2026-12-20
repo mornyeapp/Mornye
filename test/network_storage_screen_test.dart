@@ -456,6 +456,81 @@ void main() {
     });
   }
 
+  group('a 1440 dp Material computer pads the page by the wide inset once', () {
+    Future<void> pump(WidgetTester tester) async {
+      debugDesktopPlatformOverride = true;
+      tester.view.physicalSize = const Size(1440, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      final service = _NetworkFixture();
+      for (final (id, name) in [('nas', 'NAS'), ('home', 'Home')]) {
+        await service.save(
+          NetworkConnection(
+            id: id,
+            name: name,
+            protocol: NetworkProtocol.webdav,
+            address: 'https://$id.test/music/',
+          ),
+        );
+      }
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            linkSourceNamesProvider.overrideWithValue(const {'nas': 'NAS'}),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(useMaterial3: true),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: NetworkStorageScreen(service: service),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    Rect surface(WidgetTester tester, Finder of) => tester.getRect(
+      find.ancestor(of: of, matching: find.byType(Material)).first,
+    );
+    double label(WidgetTester tester, String title) =>
+        tester.getTopLeft(find.text(title)).dx;
+
+    // 80 dp of wide inset on each side, then the cards' own 16.
+    testWidgets('the connections start with the intro card', (tester) async {
+      await pump(tester);
+      final intro = surface(
+        tester,
+        find.widgetWithText(AppActionButton, 'Add connection'),
+      );
+      final row = surface(tester, find.text('Home'));
+      expect((intro.left, row.left, row.right), (96, 96, 1344));
+      expect(label(tester, 'Saved connections'), row.left + 16);
+    });
+
+    testWidgets('the form groups span the protocol chips', (tester) async {
+      await pump(tester);
+      await tester.tap(find.widgetWithText(AppActionButton, 'Add connection'));
+      await tester.pumpAndSettle();
+      final chips = tester.getRect(find.byType(SettingsChoiceGrid).first);
+      final server = surface(tester, find.byKey(const ValueKey('Name')));
+      expect((chips.left, chips.right), (96, 1344));
+      expect((server.left, server.right), (chips.left, chips.right));
+      expect(label(tester, 'Server'), chips.left + 16);
+    });
+
+    testWidgets('the quality headings start at the chips', (tester) async {
+      await pump(tester);
+      await tester.tap(findByTooltip('Streaming quality'));
+      await tester.pumpAndSettle();
+      final chips = tester.getRect(find.byType(SettingsChoiceGrid).first);
+      expect((chips.left, chips.right), (96, 1344));
+      expect(label(tester, 'On Wi-Fi'), chips.left + 16);
+    });
+  });
+
   testWidgets('a Mornye Link computer has its streaming quality edited', (
     tester,
   ) async {

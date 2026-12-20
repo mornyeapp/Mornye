@@ -445,7 +445,7 @@ class _NetworkStorageScreenState extends ConsumerState<NetworkStorageScreen> {
             ),
             // Centered at the reading width on tablets, under the title. The
             // form's groups find their column themselves.
-            SliverPadding(
+            WideListSliverPadding(
               padding: EdgeInsets.symmetric(
                 horizontal: MornyeSettingsForm.of(context)
                     ? 0
@@ -1904,11 +1904,8 @@ class _NetworkConnectionFormState extends State<_NetworkConnectionForm> {
                 // The arrow asks like the system back does.
                 onBack: _changedShown ? _leave : null,
               ),
-              SliverPadding(
-                // Centered at the reading width on tablets, under the title.
-                padding: EdgeInsets.symmetric(
-                  horizontal: wideListInset(context),
-                ),
+              // Centered at the reading width on tablets, under the title.
+              WideListSliverPadding(
                 sliver: SliverToBoxAdapter(
                   child: Form(
                     key: _form,
@@ -2609,8 +2606,7 @@ class _LinkStreamQualityPageState extends State<_LinkStreamQualityPage> {
         slivers: [
           // The page title names the setting, so On Wi-Fi is the first header.
           AppSliverHeader.page(title: context.l10n.networkStreamQuality),
-          SliverPadding(
-            padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
+          WideListSliverPadding(
             sliver: SliverToBoxAdapter(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
