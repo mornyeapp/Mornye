@@ -12,10 +12,12 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/settings/files_settings_page.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/android_tv.dart';
 import 'package:mornye/utils/settings_search_catalog.dart';
 import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_previews_files.dart';
+import 'package:mornye/widgets/settings_reveal_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/fixed_settings.dart';
@@ -42,9 +44,10 @@ Future<ProviderContainer> _pump(
   Widget page, {
   bool mornye = false,
   AppSettings settings = const AppSettings(),
+  Size size = _phone,
 }) async {
   SharedPreferences.setMockInitialValues({});
-  tester.view.physicalSize = _phone;
+  tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   const channel = MethodChannel('com.zarz.mornye/backend');
@@ -233,18 +236,116 @@ void main() {
     // All files access exists only on Android 13 and later.
     expect(find.text(l10n.settingsAdvanced, skipOffstage: false), findsNothing);
     expect(find.text(l10n.allFilesAccess, skipOffstage: false), findsNothing);
+    expect(
+      find.text(l10n.sectionStorageAccess, skipOffstage: false),
+      findsNothing,
+    );
   });
 
-  testWidgets('Android 13 keeps All files access behind Advanced', (
+  testWidgets('Android 13 shows All files access last, under Storage Access', (
     tester,
   ) async {
     debugFilesAndroidSdkOverride = 33;
     await _pump(tester, const FilesSettingsPage());
-    expect(find.text(l10n.allFilesAccess, skipOffstage: false), findsNothing);
-    await tester.tap(find.text(l10n.settingsAdvanced));
-    await tester.pumpAndSettle();
-    expect(find.text(l10n.allFilesAccess), findsOneWidget);
+    final row = find.text(l10n.allFilesAccess);
+    await tester.scrollUntilVisible(
+      row,
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(row, findsOneWidget);
     expect(find.textContaining(l10n.allFilesAccessDescription), findsOneWidget);
+    expect(find.text(l10n.settingsAdvanced), findsNothing);
+    final header = find.text(l10n.sectionStorageAccess);
+    expect(header, findsOneWidget);
+    // Below the header and after every other group of the page.
+    expect(
+      tester.getTopLeft(row).dy,
+      greaterThan(tester.getTopLeft(header).dy),
+    );
+    expect(
+      tester.getTopLeft(header).dy,
+      greaterThan(
+        tester.getTopLeft(find.text(l10n.removeEmptyFoldersTitle)).dy,
+      ),
+    );
+  });
+
+  testWidgets('Android 13 search for All files access lands on it', (
+    tester,
+  ) async {
+    debugFilesAndroidSdkOverride = 33;
+    await _pump(
+      tester,
+      SettingsSearchHighlightScope(
+        targetLabel: l10n.allFilesAccess,
+        child: const FilesSettingsPage(),
+      ),
+    );
+    expect(filesSectionFor(l10n, l10n.allFilesAccess), isNull);
+    final rect = tester.getRect(find.text(l10n.allFilesAccess));
+    expect(rect.top, greaterThanOrEqualTo(0));
+    expect(rect.bottom, lessThanOrEqualTo(_phone.height));
+  });
+
+  testWidgets('every option shows without opening anything but a part', (
+    tester,
+  ) async {
+    debugFilesAndroidSdkOverride = 33;
+    await _pump(tester, const FilesSettingsPage());
+    Future<void> expectAll(List<String> titles) async {
+      for (final title in titles) {
+        // A row, not the part's title of the same name.
+        final row = find.descendant(
+          of: find.byType(SettingsGroup),
+          matching: find.text(title),
+        );
+        await tester.scrollUntilVisible(
+          row,
+          200,
+          scrollable: find.byType(Scrollable).first,
+        );
+        expect(row, findsOneWidget, reason: title);
+      }
+      expect(find.text(l10n.settingsAdvanced), findsNothing);
+      for (final group in tester.widgetList<SettingsRevealGroup>(
+        find.byType(SettingsRevealGroup, skipOffstage: false),
+      )) {
+        expect(group.advanced, isEmpty);
+      }
+    }
+
+    await expectAll([
+      l10n.downloadDirectory,
+      l10n.networkDownloadDestination,
+      l10n.downloadFilenameFormat,
+      l10n.downloadSingleFilenameFormat,
+      l10n.reorganizeLibraryTitle,
+      l10n.removeEmptyFoldersTitle,
+      l10n.allFilesAccess,
+    ]);
+    final part = find.widgetWithText(
+      SettingsCategoryRow,
+      l10n.downloadFolderOrganization,
+    );
+    await tester.scrollUntilVisible(
+      part,
+      -200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    await tester.tap(part);
+    await tester.pumpAndSettle();
+    await expectAll([
+      l10n.downloadSeparateSinglesFolder,
+      l10n.downloadFolderOrganization,
+      l10n.downloadFolderTemplate,
+      l10n.downloadCreatePlaylistSourceFolder,
+      l10n.downloadSaveFolderCover,
+      l10n.downloadSaveMotionArtwork,
+      l10n.downloadUseAlbumArtistForFolders,
+      l10n.downloadUsePrimaryArtistOnly,
+      l10n.downloadFilterContributing,
+    ]);
   });
 
   testWidgets('Android 12 has no All files access row', (tester) async {
@@ -435,5 +536,41 @@ void main() {
     expect(find.byType(FolderTreePreview), findsNothing);
     expect(find.text(l10n.downloadFilenameFormat), findsOneWidget);
     expect(find.text(l10n.filesNamesTitle), findsNothing);
+  });
+
+  testWidgets('a TV keeps the whole page in one list', (tester) async {
+    debugAndroidTvOverride = true;
+    addTearDown(() => debugAndroidTvOverride = null);
+    await _pump(tester, const FilesSettingsPage(), size: const Size(960, 540));
+    expect(find.byType(SettingsCategoryRow), findsNothing);
+    expect(find.byType(FolderTreePreview), findsNothing);
+    expect(find.text(l10n.downloadFilenameFormat), findsOneWidget);
+  });
+
+  testWidgets('a tablet opens Folder Organization as a phone does, with '
+      'each drawing beside its rows', (tester) async {
+    debugFilesAndroidSdkOverride = 33;
+    await _pump(
+      tester,
+      const FilesSettingsPage(),
+      size: const Size(1200, 1600),
+    );
+    expect(find.text(l10n.sectionStorageAccess), findsOneWidget);
+    expect(find.text(l10n.settingsAdvanced), findsNothing);
+    void beside(Type drawing, String row) => expect(
+      tester.getTopLeft(find.byType(drawing).first).dx,
+      greaterThan(tester.getTopRight(find.text(row)).dx),
+      reason: '$drawing',
+    );
+    beside(FolderTreePreview, l10n.downloadFilenameFormat);
+    await tester.tap(
+      find.widgetWithText(SettingsCategoryRow, l10n.downloadFolderOrganization),
+    );
+    await tester.pumpAndSettle();
+    beside(FolderTreePreview, l10n.downloadSeparateSinglesFolder);
+    beside(ArtistFolderPreview, l10n.downloadUseAlbumArtistForFolders);
+    await pageBack(tester);
+    await tester.pumpAndSettle();
+    expect(find.byType(SettingsCategoryRow), findsOneWidget);
   });
 }
