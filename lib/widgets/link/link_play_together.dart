@@ -12,6 +12,7 @@ import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/app_slider.dart';
 import 'package:mornye/widgets/app_snack_bar.dart';
@@ -36,6 +37,15 @@ SettingsItem linkPlayTogetherItem(
   final colorScheme = Theme.of(context).colorScheme;
   final (state, trailing) = switch (together.phase) {
     LinkTogetherPhase.active => ('on', check),
+    // Refreshed Material starts with a busy row's spinner, the arrow's size,
+    // as a device the music moves to does.
+    LinkTogetherPhase.starting when materialRefreshedLayout(context) => (
+      'starting',
+      AppLoadingIndicator(
+        size: context.tokens.rowChevronSize,
+        color: colorScheme.onSurfaceVariant,
+      ),
+    ),
     LinkTogetherPhase.starting => (
       'starting',
       const SizedBox.square(
@@ -187,10 +197,12 @@ class LinkDesktopPlayTogether extends StatelessWidget {
   }
 }
 
-/// Opens and closes a group of the Devices sheet that only shows while Play
-/// together runs; [child] is null while it is closed. It slides open on the
-/// slow spatial spring, which stops at its size because the rows below move
-/// with it, and fades in on the effects spring; closing is shorter.
+/// Opens and closes a part of a Link page, such as a group of the Devices
+/// sheet that only shows while Play together runs; [child] is null while it
+/// is closed, and a child of a new key fades over the last. It slides open
+/// on the slow spatial spring, which stops at its size because the rows
+/// below move with it, and fades in on the effects spring; closing is
+/// shorter.
 class LinkTogetherReveal extends StatelessWidget {
   const LinkTogetherReveal({super.key, required this.child});
 
@@ -214,6 +226,9 @@ class LinkTogetherReveal extends StatelessWidget {
         : AppMotion.spatial(context, exit);
     final fadeIn = AppMotion.effects(context, entrance);
     final fadeOut = AppMotion.effectsFast(context, exit);
+    // Material lets the leaving child paint past the shown one, trimmed to
+    // the closing size, so it fades as it goes instead of vanishing.
+    final refreshed = materialRefreshedLayout(context);
     final switcher = AnimatedSwitcher(
       duration: fadeIn.duration,
       reverseDuration: fadeOut.duration,
@@ -223,6 +238,7 @@ class LinkTogetherReveal extends StatelessWidget {
       // the leaving one fades.
       layoutBuilder: (current, previous) => Stack(
         alignment: AlignmentDirectional.topStart,
+        clipBehavior: refreshed ? Clip.none : Clip.hardEdge,
         children: [
           for (final child in previous)
             PositionedDirectional(top: 0, start: 0, end: 0, child: child),
@@ -234,13 +250,15 @@ class LinkTogetherReveal extends StatelessWidget {
     // With reduced motion the size changes at once. A size animation of no
     // length would finish inside its own layout, which the framework
     // rejects.
-    if (size.duration == Duration.zero) return switcher;
-    return AnimatedSize(
-      duration: size.duration,
-      curve: size.curve,
-      alignment: AlignmentDirectional.topStart,
-      child: switcher,
-    );
+    final Widget reveal = size.duration == Duration.zero
+        ? switcher
+        : AnimatedSize(
+            duration: size.duration,
+            curve: size.curve,
+            alignment: AlignmentDirectional.topStart,
+            child: switcher,
+          );
+    return refreshed ? ClipRect(child: reveal) : reveal;
   }
 }
 
