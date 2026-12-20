@@ -407,17 +407,36 @@ class _RepoTabState extends ConsumerState<RepoTab> {
       );
     }
     return SliverLayoutBuilder(
-      builder: (context, constraints) => SliverSettingsGroup(
-        itemCount: extensions.length,
-        itemBuilder: row,
-        margin: EdgeInsets.symmetric(
-          horizontal: settingsHorizontalInset(
-            context,
-            constraints.crossAxisExtent,
-          ),
-          vertical: 4,
-        ),
-      ),
+      builder: (context, constraints) {
+        final side = settingsHorizontalInset(
+          context,
+          constraints.crossAxisExtent,
+        );
+        if (_storeTwoRuns(context, constraints.crossAxisExtent - side * 2)) {
+          // The first half down the left run, the rest down the right.
+          final half = (extensions.length + 1) ~/ 2;
+          const gap = _desktopGridGap / 2;
+          return SliverCrossAxisGroup(
+            slivers: [
+              SliverSettingsGroup(
+                itemCount: half,
+                itemBuilder: row,
+                margin: EdgeInsets.fromLTRB(side, 4, gap, 4),
+              ),
+              SliverSettingsGroup(
+                itemCount: extensions.length - half,
+                itemBuilder: (context, index) => row(context, half + index),
+                margin: EdgeInsets.fromLTRB(gap, 4, side, 4),
+              ),
+            ],
+          );
+        }
+        return SliverSettingsGroup(
+          itemCount: extensions.length,
+          itemBuilder: row,
+          margin: EdgeInsets.symmetric(horizontal: side, vertical: 4),
+        );
+      },
     );
   }
 
@@ -1193,6 +1212,9 @@ class _RepoListSkeleton extends StatelessWidget {
     if (context.isMornye && isDesktopPlatform) return _buildDesktop(context);
     final tokens = context.tokens;
     final plain = _plainStoreRows(context);
+    // Wide rows keep their action beside the text, so the placeholders take
+    // its compact pill and the version beside the name.
+    final besideName = plain && materialWideLayout(context);
     // Placeholders keep their contrast on the Material group surface.
     final surface = context.isMornye ? null : settingsGroupColor(context);
     final buttonWidth = _storeButtonWidth(context);
@@ -1212,16 +1234,25 @@ class _RepoListSkeleton extends StatelessWidget {
             surface: surface,
             child: Row(
               children: [
-                Expanded(
-                  child: Align(
-                    alignment: AlignmentDirectional.centerStart,
+                if (besideName)
+                  Flexible(
                     child: SkeletonBox(
                       width: 110 + (index % 3) * 30,
                       height: 16,
                       borderRadius: 4,
                     ),
+                  )
+                else
+                  Expanded(
+                    child: Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: SkeletonBox(
+                        width: 110 + (index % 3) * 30,
+                        height: 16,
+                        borderRadius: 4,
+                      ),
+                    ),
                   ),
-                ),
                 SizedBox(width: tokens.gapSm),
                 // The plain version is short text, not a pill.
                 plain
@@ -1256,11 +1287,23 @@ class _RepoListSkeleton extends StatelessWidget {
           trailingWidth: buttonWidth,
           trailing: ShimmerLoading(
             surface: surface,
-            child: SkeletonBox(
-              width: 108,
-              height: tokens.minTouchTarget,
-              borderRadius: tokens.minTouchTarget / 2,
-            ),
+            child: besideName
+                // The compact tonal Install: 36 dp to see in a 48 dp target.
+                ? SizedBox(
+                    height: tokens.minTouchTarget,
+                    child: const Center(
+                      child: SkeletonBox(
+                        width: 76,
+                        height: 36,
+                        borderRadius: 18,
+                      ),
+                    ),
+                  )
+                : SkeletonBox(
+                    width: 108,
+                    height: tokens.minTouchTarget,
+                    borderRadius: tokens.minTouchTarget / 2,
+                  ),
           ),
         ),
     ];
@@ -1276,22 +1319,94 @@ class _RepoListSkeleton extends StatelessWidget {
       );
     }
     // Material boxes the placeholders in a connected run, as the rows.
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: SettingsGroup(connected: true, children: rows),
+    if (!materialWideLayout(context)) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: SettingsGroup(connected: true, children: rows),
+      );
+    }
+    // A wide pane matches the loaded layout: a computer's grid of boxed
+    // tiles, or a tablet's two runs.
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.maxWidth - edge * 2;
+        final columns = isDesktopPlatform
+            ? _RepoTabState._desktopGridColumns(width)
+            : _storeTwoRuns(context, width)
+            ? 2
+            : 1;
+        if (columns == 1) {
+          return Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: SettingsGroup(connected: true, children: rows),
+          );
+        }
+        const gap = _RepoTabState._desktopGridGap;
+        if (!isDesktopPlatform) {
+          final half = (rows.length + 1) ~/ 2;
+          return Padding(
+            padding: EdgeInsets.fromLTRB(edge, 8, edge, 0),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: gap,
+              children: [
+                for (final run in [rows.sublist(0, half), rows.sublist(half)])
+                  Expanded(
+                    child: SettingsGroup(
+                      connected: true,
+                      margin: EdgeInsets.zero,
+                      children: run,
+                    ),
+                  ),
+              ],
+            ),
+          );
+        }
+        return Padding(
+          padding: EdgeInsets.fromLTRB(edge, 4, edge, 0),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            spacing: gap,
+            children: [
+              for (var start = 0; start < rows.length; start += columns)
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: gap,
+                  children: [
+                    for (var column = 0; column < columns; column++)
+                      Expanded(
+                        child: start + column < rows.length
+                            ? SettingsGroup(
+                                connected: true,
+                                margin: EdgeInsets.zero,
+                                children: [rows[start + column]],
+                              )
+                            : const SizedBox.shrink(),
+                      ),
+                  ],
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 }
 
-/// Whether the store takes the Material phone rows: one connected run of
-/// boxed rows with short version text, a compact tonal Install and a quiet
-/// Installed. Mornye, tablets, TV (directional navigation) and desktop keep
-/// theirs.
+/// Whether the store takes the refreshed Material rows: boxed rows with
+/// short version text, a compact tonal Install and a quiet Installed, on
+/// phones, tablets and computers. Mornye and TV (directional navigation)
+/// keep theirs.
 bool _plainStoreRows(BuildContext context) =>
-    !context.isMornye &&
+    materialRefreshedLayout(context) &&
+    MediaQuery.navigationModeOf(context) != NavigationMode.directional;
+
+/// Whether a Material tablet's store pane of [width] sets two runs side by
+/// side; a computer lays out its own grid.
+bool _storeTwoRuns(BuildContext context, double width) =>
     !isDesktopPlatform &&
-    MediaQuery.navigationModeOf(context) != NavigationMode.directional &&
-    MediaQuery.sizeOf(context).shortestSide < 600;
+    _plainStoreRows(context) &&
+    width >= expandedLayoutBreakpoint;
 
 /// The widest store button in the current language and text size: the
 /// longest of the Install, Update and Installed labels, the last with its
