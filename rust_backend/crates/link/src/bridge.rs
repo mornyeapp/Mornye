@@ -677,12 +677,16 @@ mod tests {
         assert_eq!(
             set(json!({"deviceId": "phone", "permissions": ["stream", "catalog", "later"]}))
                 .unwrap(),
-            json!({"permissions": ["catalog", "stream"]})
+            json!({"permissions": ["catalog", "stream"], "chosen": ["catalog", "stream"]})
         );
+        // Playing without the Library counts for nothing, but stays chosen.
         assert_eq!(
-            bridge.call(&paths, "linkDevices", &json!({})).unwrap()[0]["permissions"],
-            json!(["catalog", "stream"])
+            set(json!({"deviceId": "phone", "permissions": ["stream", "player"]})).unwrap(),
+            json!({"permissions": ["player"], "chosen": ["player", "stream"]})
         );
+        let entry = &bridge.call(&paths, "linkDevices", &json!({})).unwrap()[0];
+        assert_eq!(entry["permissions"], json!(["player"]));
+        assert_eq!(entry["chosen"], json!(["player", "stream"]));
         assert!(invalid(set(json!({"deviceId": "phone"}))));
         assert!(invalid(set(json!({"permissions": []}))));
         assert!(matches!(

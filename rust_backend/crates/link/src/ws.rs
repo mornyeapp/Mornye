@@ -463,9 +463,10 @@ fn names_feature(text: &str, feature: &str) -> bool {
 
 /// Hands a client frame to the app as `linkMessage`. Frames that are not
 /// JSON, repeated `hello` frames and frames the device's permissions do not
-/// allow are dropped.
+/// allow are dropped; a `permission` a frame names is one this version
+/// knows.
 fn forward(state: &State, device_id: &str, text: &str) {
-    let Ok(message) = serde_json::from_str::<Value>(text) else {
+    let Ok(mut message) = serde_json::from_str::<Value>(text) else {
         return;
     };
     let kind = permissions::kind(&message);
@@ -477,6 +478,7 @@ fn forward(state: &State, device_id: &str, text: &str) {
         state.clients.tell_refused(device_id, kind, &refusal);
         return;
     }
+    permissions::tidy(&mut message);
     state.store.touch(device_id);
     state.shared.host.event(
         "linkMessage",

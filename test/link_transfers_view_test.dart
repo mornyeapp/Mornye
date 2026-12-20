@@ -274,6 +274,13 @@ void main() {
       expect(
         linkTransferStatusText(
           _l10n,
+          failedWith('forbidden', LinkTransferDirection.outgoing),
+        ),
+        'Not allowed on Studio · 2 saved',
+      );
+      expect(
+        linkTransferStatusText(
+          _l10n,
           failedWith(null, LinkTransferDirection.outgoing),
         ),
         'Something went wrong · 2 saved',

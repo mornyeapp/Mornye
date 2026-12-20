@@ -193,6 +193,14 @@ impl Grant {
         }
     }
 
+    /// The owner's choices, also those waiting for what they need.
+    pub(crate) fn chosen(self) -> Permissions {
+        match self {
+            Self::Everything => Permissions::ALL,
+            Self::Only(chosen) => chosen,
+        }
+    }
+
     /// Whether `need` is met; else the permission a refusal names.
     pub(crate) fn allows(self, need: Need) -> Result<(), Refusal> {
         let granted = self.permissions();
@@ -337,8 +345,9 @@ const OPS: &[(&str, Need)] = &[
 ];
 
 /// WebSocket messages from the device. Its own player, what it can do and
-/// its answers to this host's requests and commands need nothing (a
-/// transfer the device starts is checked at `transfers/offer`).
+/// its answers to this host's requests and commands, refusals included,
+/// need nothing (a transfer the device starts is checked at
+/// `transfers/offer`).
 const MESSAGES: &[(&str, Need)] = &[
     ("player.state", Need::Nothing),
     ("client.features", Need::Nothing),
@@ -349,6 +358,7 @@ const MESSAGES: &[(&str, Need)] = &[
     ("files.deleted", Need::Nothing),
     ("transfers.status", Need::Nothing),
     ("transfers.cancel", Need::Nothing),
+    ("refused", Need::Nothing),
     ("together.state", PLAYER),
     ("together.action", PLAYER),
     ("lyrics.translation", CATALOG),
@@ -452,6 +462,18 @@ pub(crate) fn for_push(kind: &str) -> Need {
 /// The `type` of a JSON message.
 pub(crate) fn kind(message: &Value) -> &str {
     message.get("type").and_then(Value::as_str).unwrap_or("")
+}
+
+/// Puts [`ALL`] in place of a `permission` this version does not know in a
+/// device's frame, such as its `refused`, so the app hears known names only.
+pub(crate) fn tidy(message: &mut Value) {
+    if let Some(permission) = message.get_mut("permission")
+        && !permission
+            .as_str()
+            .is_some_and(|name| name == ALL || Permission::from_name(name).is_some())
+    {
+        *permission = Value::from(ALL);
+    }
 }
 
 #[cfg(test)]
@@ -641,6 +663,23 @@ mod tests {
             assert_eq!(for_method("collections", post), Some(COLLECTIONS));
             assert_eq!(for_method("later/op", post), Some(Need::Everything));
         }
+    }
+
+    #[test]
+    fn frames_name_only_known_permissions() {
+        for (sent, kept) in [
+            (json!("player"), json!("player")),
+            (json!(ALL), json!(ALL)),
+            (json!("anything at all"), json!(ALL)),
+            (json!(7), json!(ALL)),
+        ] {
+            let mut message = json!({"type": "refused", "permission": sent});
+            tidy(&mut message);
+            assert_eq!(message["permission"], kept);
+        }
+        let mut plain = json!({"type": "player.state"});
+        tidy(&mut plain);
+        assert_eq!(plain, json!({"type": "player.state"}));
     }
 
     #[test]

@@ -19,6 +19,17 @@ String? linkRefusedText(AppLocalizations l10n, String name, Object error) {
   };
 }
 
+/// The plain words for [refused], this device's own setting refusing what
+/// [name] was sending for it.
+String linkRefusedHereText(
+  AppLocalizations l10n,
+  String name,
+  LinkRefused refused,
+) => switch (refused.known) {
+  LinkPermission.transfers => l10n.linkRefusedHereTransfers(name),
+  _ => l10n.linkRefusedHereOther(name),
+};
+
 /// The switch title of [permission]. A Subsonic [app] key's player is only
 /// its saved play queue.
 String linkPermissionTitle(

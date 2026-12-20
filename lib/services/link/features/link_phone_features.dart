@@ -15,6 +15,7 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/link/features/link_auto_keep.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
 import 'package:mornye/services/link/features/link_library_jobs_client.dart';
@@ -34,6 +35,7 @@ import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/features/link_upload_transcode.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_lyrics_translations.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/services/lyrics_translation_sharing.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -221,6 +223,10 @@ final linkPhoneReceiverProvider = Provider<LinkPhoneReceiver>((ref) {
     transfers: ref.watch(linkTransfersProvider.notifier),
     saver: () => ref.read(linkOfflineSaverProvider),
     acquireWork: ref.watch(linkTransferWorkProvider),
+    allows: linkComputerAllowsFrom(ref),
+    // An offer made before the choices are read waits for them.
+    ready: () =>
+        ref.read(linkComputerPermissionsProvider.notifier).ensureLoaded(),
   );
   ref.listen(
     linkPhoneClientProvider,
@@ -287,11 +293,22 @@ final linkPhoneLibraryRowsProvider = Provider<LinkPhoneRowLoader>(
 final linkPhoneLibraryProvider = Provider<LinkPhoneLibraryPublisher?>((ref) {
   final client = ref.watch(linkPhoneClientProvider);
   final options = ref.watch(linkPhoneOptionsProvider);
-  if (client == null || !options.loaded) return null;
+  // Null until loaded; false keeps this phone's songs from this computer.
+  final shown = ref.watch(
+    linkComputerPermissionsProvider.select(
+      (computers) => computers.loaded
+          ? computers.allows(
+              client?.server.serverId ?? '',
+              LinkPermission.catalog,
+            )
+          : null,
+    ),
+  );
+  if (client == null || !options.loaded || shown == null) return null;
   late LinkPhoneLibraryRevision revision;
   final library = LinkPhoneLibrary(
     revision: () => revision,
-    loadPage: options.shareSongs
+    loadPage: options.shareSongs && shown
         ? ref.watch(linkPhoneLibraryRowsProvider)
         : (_) async => const QueueLibraryDbPage(rows: [], nextCursor: null),
   );
@@ -312,6 +329,7 @@ final linkPhoneLibraryProvider = Provider<LinkPhoneLibraryPublisher?>((ref) {
             return true;
           }
         : null,
+    allows: linkComputerAllowsFrom(ref),
   );
   ref.listen(linkPhoneLibraryRevisionProvider, (previous, next) {
     revision = next;
@@ -339,13 +357,17 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
   ref.listen(linkAutoKeepProvider, (_, _) {});
   final client = ref.watch(linkPhoneClientProvider);
   final handoff = ref.watch(linkHandoffProvider);
-  if (client == null || handoff == null) return null;
+  final computersLoaded = ref.watch(
+    linkComputerPermissionsProvider.select((computers) => computers.loaded),
+  );
+  if (client == null || handoff == null || !computersLoaded) return null;
   final session = LinkPhoneSession(
     client: client,
     player: handoff.player,
     refs: handoff.refs,
     handoff: handoff,
     openUrl: ref.watch(linkOpenUrlProvider),
+    allows: linkComputerAllowsFrom(ref),
     lyricsTranslations: LinkLyricsTranslations(
       sharing: ref.watch(lyricsTranslationSharingProvider),
       send: (message, _) {

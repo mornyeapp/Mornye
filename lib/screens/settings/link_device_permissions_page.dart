@@ -233,9 +233,9 @@ class _PermissionSwitch extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final app = device.isSubsonicApp;
-    final granted = linkEffectivePermissions(
-      device.permissions ?? LinkPermission.all,
-    );
+    final chosen = device.chosen ?? LinkPermission.all;
+    // A choice whose requirement is off shows off: it does nothing yet.
+    final granted = linkEffectivePermissions(chosen);
     // The nearest requirement that is off; it names the switch to turn on.
     LinkPermission? missing;
     for (final required in permission.requires) {

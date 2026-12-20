@@ -8,7 +8,9 @@ import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/desktop/link_phone_playback.dart';
+import 'package:mornye/services/app_navigation_service.dart';
 import 'package:mornye/services/link/desktop/link_player.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/services/playable_media.dart';
@@ -18,6 +20,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/desktop_link_devices_button.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/link/link_devices_sheet.dart';
+import 'package:mornye/widgets/link/link_refusal_notices.dart';
 import 'package:mornye/widgets/link/link_transfers_view.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -74,6 +77,7 @@ void main() {
     WidgetTester tester, {
     bool mornye = false,
     bool enabled = true,
+    bool refusalNotices = false,
   }) async {
     SharedPreferences.setMockInitialValues({
       linkDesktopEnabledKey: enabled,
@@ -91,18 +95,30 @@ void main() {
           ),
           ...linkHostOverrides(backend: backend, player: player),
         ],
-        child: MaterialApp(
-          theme: mornye
-              ? MornyeTheme.build(Brightness.light)
-              : AppTheme.light(),
-          localizationsDelegates: AppLocalizations.localizationsDelegates,
-          supportedLocales: AppLocalizations.supportedLocales,
-          home: const Scaffold(
-            body: Align(
-              alignment: Alignment.bottomRight,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [LinkPlayingOnLabel(), DesktopLinkDevicesButton()],
+        child: Consumer(
+          builder: (context, ref, child) {
+            // As the app root does on a computer.
+            if (refusalNotices) {
+              ref.listen(linkRefusalNoticesProvider, (_, _) {});
+            }
+            return child!;
+          },
+          child: MaterialApp(
+            navigatorKey: refusalNotices
+                ? AppNavigationService.rootNavigatorKey
+                : null,
+            theme: mornye
+                ? MornyeTheme.build(Brightness.light)
+                : AppTheme.light(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const Scaffold(
+              body: Align(
+                alignment: Alignment.bottomRight,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [LinkPlayingOnLabel(), DesktopLinkDevicesButton()],
+                ),
               ),
             ),
           ),
@@ -400,6 +416,95 @@ void main() {
         find.byKey(const ValueKey('link-device-try-again')),
         findsOneWidget,
       );
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: a phone without the player here cannot be chosen '
+        'and its row says why', (tester) async {
+      backend.deviceList = [
+        LinkPairedDevice(
+          deviceId: 'p1',
+          name: 'Pixel',
+          platform: 'android',
+          permissions: {
+            for (final permission in LinkPermission.all)
+              if (permission != LinkPermission.player) permission,
+          },
+        ),
+      ];
+      await pumpButton(tester, mornye: mornye);
+      await connectPhone(tester, playing: true);
+      announce('p1');
+      await settle(tester);
+      // Playing there does not take over this computer's player.
+      expect(find.text('Playing on Pixel'), findsNothing);
+      await tester.tap(button());
+      await settle(tester);
+      expect(
+        find.text('Turn on Control the player for this phone to play on it'),
+        findsOneWidget,
+      );
+      int commands() => backend.sent
+          .where((entry) => entry.message['type'] == LinkMessageTypes.command)
+          .length;
+      final before = commands();
+      await tester.tap(phone(), warnIfMissed: false);
+      await settle(tester);
+      expect(sheet(), findsOneWidget, reason: 'nothing to choose');
+      expect(selected(tester, phone()), isFalse);
+      expect(commands(), before);
+      expect(player.calls, isEmpty);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('$style: a phone that does not let this computer control '
+        'its player says so in plain words when picked', (tester) async {
+      backend.deviceList = [
+        LinkPairedDevice(
+          deviceId: 'p1',
+          name: 'Pixel',
+          platform: 'android',
+          permissions: LinkPermission.all,
+        ),
+      ];
+      await pumpButton(tester, mornye: mornye, refusalNotices: true);
+      await connectPhone(tester);
+      announce('p1');
+      await settle(tester);
+      await tester.tap(button());
+      await settle(tester);
+      await tester.tap(phone());
+      await settle(tester);
+      final play = lastCommand();
+      expect(play['action'], LinkActions.playQueue);
+      // As a phone that refuses answers: why, then the command's result.
+      backend.message('p1', {
+        'type': 'refused',
+        'about': LinkMessageTypes.command,
+        'permission': 'player',
+      });
+      backend.message('p1', {
+        'type': LinkQueueControl.commandResult,
+        LinkQueueControl.commandId: play[LinkQueueControl.commandId],
+        'ok': false,
+        'reason': 'forbidden',
+      });
+      await settle(tester);
+      expect(
+        find.text(
+          'Pixel does not allow this device to control its player. You can '
+          'allow it in Mornye Link on Pixel.',
+        ),
+        findsOneWidget,
+      );
+      expect(find.text('Playing on Pixel'), findsNothing);
+      // No other message follows it.
+      for (var i = 0; i < 3; i++) {
+        await tester.pump(const Duration(seconds: 5));
+        await settle(tester);
+        expect(find.text('The phone did not receive it'), findsNothing);
+        expect(find.text('Pixel could not make that change'), findsNothing);
+      }
       expect(tester.takeException(), isNull);
     });
 

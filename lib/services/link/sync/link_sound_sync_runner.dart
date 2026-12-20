@@ -7,6 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:mornye/providers/equalizer_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/song_lyrics_offset_provider.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -205,6 +206,12 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
   void build() {
     ref.onDispose(_detach);
     ref.listen(linkActiveClientProvider, (_, client) => _attach(client));
+    linkComputerRegrants(
+      ref,
+      () => _client,
+      LinkPermission.settings,
+      () => unawaited(_run(force: true)),
+    );
     ref.listen(_group.option, (previous, option) {
       if (previous?.enabled == option.enabled) return;
       if (option.enabled) {
@@ -321,7 +328,8 @@ class LinkPreferenceSyncRunner extends Notifier<void> {
     if (!ref.mounted ||
         !_enabled ||
         _unsupported ||
-        client.connectionState != LinkConnectionState.connected) {
+        client.connectionState != LinkConnectionState.connected ||
+        !await linkComputerAllowsSync(ref, client, LinkPermission.settings)) {
       return;
     }
     final op = _group.op;

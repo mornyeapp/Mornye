@@ -5,6 +5,7 @@ import 'package:mornye/services/link/desktop/link_arriving_files.dart';
 import 'package:mornye/services/link/desktop/link_catalog_index.dart';
 import 'package:mornye/services/link/desktop/link_desktop_ops.dart';
 import 'package:mornye/services/link/desktop/link_phone_catalogs.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -94,6 +95,7 @@ class LinkPhoneSources
     send,
     required LinkArrivingFiles? Function() arriving,
     List<String> Function()? connectedDevices,
+    bool Function(String sourceId)? withheld,
     Future<Map<String, dynamic>> Function(String path)? readTags,
     this.answerTimeout = const Duration(seconds: 15),
     this.lyricsTimeout = const Duration(seconds: 5),
@@ -104,6 +106,7 @@ class LinkPhoneSources
        _receivedDir = receivedDir,
        _connectedDevice = connectedDevice,
        _connectedDevices = connectedDevices ?? (() => const []),
+       _withheld = withheld ?? ((_) => false),
        _send = send,
        _arriving = arriving,
        _readTags = readTags ?? PlatformBridge.readFileMetadata;
@@ -131,6 +134,10 @@ class LinkPhoneSources
   /// The phones connected now, asked in turn for a received song that is
   /// gone.
   final List<String> Function() _connectedDevices;
+
+  /// Whether this device keeps the songs of the phone source [sourceId]
+  /// from it: hidden, and neither played nor asked for.
+  final bool Function(String sourceId) _withheld;
   final Future<int> Function(Map<String, dynamic> message, String deviceId)
   _send;
   final LinkArrivingFiles? Function() _arriving;
@@ -243,6 +250,7 @@ class LinkPhoneSources
   Future<String> resolve(String id, String path) async {
     final name = _songName(path);
     if (name == null) throw const FormatException('Invalid phone song');
+    if (_withheld(id)) throw _notHere;
     return _play(name, () => [?_connectedDevice(id)]);
   }
 
@@ -379,6 +387,7 @@ class LinkPhoneSources
   /// Sends `files.request` for [name] to [deviceId] and waits for its
   /// answer.
   Future<_Sending> _askPhone(String deviceId, String name, String? held) async {
+    if (_withheld(linkPhoneSourceId(deviceId))) throw _notHere;
     final answer = Completer<Map<String, dynamic>>();
     // A disconnect can fail it before the send returns.
     answer.future.ignore();
@@ -406,6 +415,11 @@ class LinkPhoneSources
     }
   }
 
+  static const _notHere = LinkException(
+    linkHostForbiddenCode,
+    'This device does not allow the phone to send its songs here',
+  );
+
   /// Expects the song the phone started to send, or fails as it answered.
   Future<_Sending> _arrive(
     String name,
@@ -414,6 +428,10 @@ class LinkPhoneSources
   }) async {
     if (message['type'] == LinkMessageTypes.filesFailed) {
       final reason = message['reason'];
+      if (linkRefusedFromJson({...message, 'error': reason}) case final no?) {
+        throw no;
+      }
+      if (reason == linkHostForbiddenCode) throw _notHere;
       throw LinkException(
         'unavailable',
         reason is String && reason.isNotEmpty
@@ -564,7 +582,7 @@ class LinkPhoneSources
     if (song != null &&
         (metadata['lyrics']?.toString().trim().isEmpty ?? true)) {
       final deviceId = _connectedDevice(id);
-      if (deviceId != null) {
+      if (deviceId != null && !_withheld(id)) {
         final key = '$deviceId/$name';
         final lyrics = await (_lyricsReads[key] ??= _askLyrics(deviceId, name)
             .whenComplete(() {

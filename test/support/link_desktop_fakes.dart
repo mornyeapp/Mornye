@@ -200,10 +200,9 @@ class FakeLinkBackend implements LinkDesktopBackend {
     String deviceId,
     Set<LinkPermission> permissions,
   ) async {
-    final granted = linkEffectivePermissions(permissions);
-    calls.add('setPermissions:$deviceId:${linkPermissionsToJson(granted)}');
+    calls.add('setPermissions:$deviceId:${linkPermissionsToJson(permissions)}');
     await permissionsGate?.future;
-    final kept = keptPermissions?.call(granted) ?? granted;
+    final kept = keptPermissions?.call(permissions) ?? permissions;
     deviceList = [
       for (final device in deviceList)
         device.deviceId == deviceId ? device.withPermissions(kept) : device,

@@ -80,8 +80,9 @@ class LinkPairedDevice {
     this.lastSeenMs = 0,
     this.connected = false,
     this.permissions,
+    Set<LinkPermission>? chosen,
     this.subsonicOnly = false,
-  });
+  }) : chosen = chosen ?? permissions;
 
   factory LinkPairedDevice.fromJson(Map<String, dynamic> json) =>
       LinkPairedDevice(
@@ -92,6 +93,7 @@ class LinkPairedDevice {
         lastSeenMs: _int(json['lastSeenMs']),
         connected: json['connected'] == true,
         permissions: linkPermissionsFromJson(json['permissions']),
+        chosen: linkChosenPermissionsFromJson(json['chosen']),
         subsonicOnly: json['subsonicOnly'] == true,
       );
 
@@ -108,6 +110,10 @@ class LinkPairedDevice {
   /// which allows everything.
   final Set<LinkPermission>? permissions;
 
+  /// The owner's choices, also those that wait for a requirement to be on;
+  /// [permissions] when the server does not tell them apart.
+  final Set<LinkPermission>? chosen;
+
   /// A Subsonic app key that reaches only the Subsonic API.
   final bool subsonicOnly;
 
@@ -117,7 +123,8 @@ class LinkPairedDevice {
   bool allows(LinkPermission permission) =>
       permissions?.contains(permission) ?? true;
 
-  LinkPairedDevice withPermissions(Set<LinkPermission> permissions) =>
+  /// This device with the owner's [chosen] permissions.
+  LinkPairedDevice withPermissions(Set<LinkPermission> chosen) =>
       LinkPairedDevice(
         deviceId: deviceId,
         name: name,
@@ -125,7 +132,8 @@ class LinkPairedDevice {
         pairedMs: pairedMs,
         lastSeenMs: lastSeenMs,
         connected: connected,
-        permissions: permissions,
+        permissions: linkEffectivePermissions(chosen),
+        chosen: chosen,
         subsonicOnly: subsonicOnly,
       );
 }
@@ -281,7 +289,8 @@ abstract interface class LinkDesktopBackend {
   Future<void> revoke(String deviceId);
 
   /// Sets what [deviceId] may do, at once for its live session; returns the
-  /// permissions in force (without those whose requirements are off).
+  /// choices as stored. Those whose requirements are off are kept but do
+  /// not count.
   Future<Set<LinkPermission>> setPermissions(
     String deviceId,
     Set<LinkPermission> permissions,
@@ -416,14 +425,13 @@ class PlatformLinkDesktopBackend implements LinkDesktopBackend {
   Future<Set<LinkPermission>> setPermissions(
     String deviceId,
     Set<LinkPermission> permissions,
-  ) async =>
-      linkPermissionsFromJson(
-        (await PlatformBridge.linkSetPermissions(
-          deviceId,
-          linkPermissionsToJson(permissions),
-        ))['permissions'],
-      ) ??
-      linkEffectivePermissions(permissions);
+  ) async => linkStoredPermissions(
+    await PlatformBridge.linkSetPermissions(
+      deviceId,
+      linkPermissionsToJson(permissions),
+    ),
+    permissions,
+  );
 
   @override
   Future<LinkAppKey> createKey(String name) async =>

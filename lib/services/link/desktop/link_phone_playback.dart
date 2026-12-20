@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/link_mirrored_playback.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/services/remote_playback.dart';
@@ -164,6 +165,8 @@ LinkPhoneNotice? linkPickNotice(LinkPickResult result, String deviceName) =>
         LinkPhoneNoticeKind.refused,
         deviceName,
       ),
+      // The phone's own refusal says it in plain words.
+      LinkPickOutcome.notAllowed => null,
     };
 
 /// The latest [LinkPhoneNotice], which the desktop shell shows.
@@ -191,6 +194,8 @@ LinkPhoneNoticeKind? linkPhoneQueueNotice(
   };
   if (result.ok || !edits.contains(command.action)) return null;
   return switch (result.reason) {
+    // The phone's own refusal says it in plain words.
+    linkForbiddenCode => null,
     LinkQueueControl.timeout => LinkPhoneNoticeKind.noAnswer,
     LinkQueueControl.stale ||
     LinkQueueControl.gone ||

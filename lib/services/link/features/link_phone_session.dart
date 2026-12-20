@@ -3,12 +3,14 @@ import 'dart:math';
 
 import 'package:audio_service/audio_service.dart' show MediaItem;
 import 'package:flutter/foundation.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_phone_player.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_lyrics_translations.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/playable_media.dart';
 import 'package:mornye/utils/logger.dart';
@@ -31,6 +33,7 @@ class LinkPhoneSession {
     required this.openUrl,
     this.onDesktopPlaybackStarted,
     this.lyricsTranslations,
+    this.allows,
     int Function()? nowMs,
     this.debounce = const Duration(milliseconds: 250),
     this.heartbeat = const Duration(seconds: 15),
@@ -46,6 +49,9 @@ class LinkPhoneSession {
   final LinkOpenUrl openUrl;
   final VoidCallback? onDesktopPlaybackStarted;
   final LinkLyricsTranslations? lyricsTranslations;
+
+  /// What the computer may do here; null allows everything.
+  final LinkComputerAllows? allows;
   final Duration debounce;
   final Duration heartbeat;
 
@@ -288,6 +294,12 @@ class LinkPhoneSession {
   /// Applies one message the desktop pushed.
   Future<void> handle(Map<String, dynamic> message) async {
     if (_disposed) return;
+    // Lyrics are of this phone's songs; asking fails quietly, as for lyrics.
+    if (message['type'] == LinkMessageTypes.lyricsTranslationRequest &&
+        !(allows?.call(client.server.serverId, LinkPermission.catalog) ??
+            true)) {
+      return;
+    }
     if (lyricsTranslations?.handle(message) ?? false) return;
     try {
       switch (message['type']) {
@@ -295,14 +307,38 @@ class LinkPhoneSession {
           final command = LinkCommand.fromJson(message);
           if (command == null) return;
           final id = message[LinkQueueControl.commandId];
-          if (id is String && isLinkTransferId(id)) {
+          final answered = id is String && isLinkTransferId(id);
+          // Refused before any queue of commands: never run or kept.
+          if (!linkComputerAllows(
+            client,
+            allows,
+            LinkPermission.player,
+            about: LinkMessageTypes.command,
+          )) {
+            if (answered && _connected) {
+              client.send(
+                const LinkCommandResult.refused(linkForbiddenCode).toJson(id),
+              );
+            }
+            return;
+          }
+          if (answered) {
             await _answer(id, command);
           } else {
             await apply(command);
           }
         case LinkMessageTypes.open:
           final url = message['url'];
-          if (url is String && url.trim().isNotEmpty) openUrl(url.trim());
+          if (url is String &&
+              url.trim().isNotEmpty &&
+              linkComputerAllows(
+                client,
+                allows,
+                LinkPermission.transfers,
+                about: LinkMessageTypes.open,
+              )) {
+            openUrl(url.trim());
+          }
       }
     } on Object catch (error) {
       _log.w('Could not apply a desktop message: $error');

@@ -185,11 +185,14 @@ class DesktopLinkDevicesSheet extends ConsumerWidget {
               : null
         : !phone.connected ||
               chosen == phone.deviceId ||
+              !state.mayPlayOn(phone.deviceId) ||
               (state.followedPhone == phone.deviceId &&
                   !state.phoneControlsQueue(phone.deviceId))
         ? null
         : () => choose(() => host.choosePhone(phone.deviceId));
-    String phoneSubtitle(_PhoneRow phone) => chosen != phone.deviceId
+    String phoneSubtitle(_PhoneRow phone) => !state.mayPlayOn(phone.deviceId)
+        ? l10n.linkDesktopPhoneMayNotPlay
+        : chosen != phone.deviceId
         ? l10n.linkConnectionConnected
         : !phone.connected
         ? state.pickWaiting

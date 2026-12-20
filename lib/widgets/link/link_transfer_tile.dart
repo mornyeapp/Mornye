@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -78,6 +79,9 @@ String linkTransferStatusText(AppLocalizations l10n, LinkTransfer transfer) {
               ? l10n.linkTransfersReasonNoFolder
               : l10n.linkTransfersReasonNoFolderPeer(transfer.peerName),
         'busy' => l10n.linkTransfersReasonBusy,
+        linkForbiddenCode => l10n.linkTransfersReasonForbidden(
+          transfer.peerName,
+        ),
         _ => l10n.linkTransfersReasonError,
       };
       return [reason, ..._counts(l10n, status)].join(_separator);

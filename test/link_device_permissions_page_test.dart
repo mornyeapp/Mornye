@@ -113,6 +113,14 @@ void main() {
         permission,
   };
 
+  /// The permissions whose switches can be used.
+  Set<LinkPermission> usable(WidgetTester tester) => {
+    for (final permission in LinkPermission.values)
+      if (switchOf(permission).evaluate().isNotEmpty &&
+          tester.widget<SettingsSwitchItem>(switchOf(permission)).enabled)
+        permission,
+  };
+
   Future<void> openDevice(WidgetTester tester, String deviceId) async {
     await tester.tap(find.byKey(ValueKey('link-device-$deviceId')));
     await settle(tester);
@@ -151,14 +159,25 @@ void main() {
       expect(find.byKey(LinkDevicePermissionsPage.removeKey), findsOneWidget);
     });
 
-    testWidgets('$style: turning one off turns off what needs it', (
+    testWidgets('$style: what needs a switch that is off shows off', (
       tester,
     ) async {
       await pumpApp(tester, mornye: mornye);
       await openDevice(tester, 'p1');
       await tester.tap(switchOf(LinkPermission.catalog));
       await settle(tester);
-      expect(backend.calls, contains('setPermissions:p1:[player, settings]'));
+      // The other choices are kept; only the Library is turned off.
+      expect(
+        backend.calls.last,
+        'setPermissions:p1:[player, stream, transfers, collections, '
+        'settings, files]',
+      );
+      expect(shown(tester), {LinkPermission.player, LinkPermission.settings});
+      expect(usable(tester), {
+        LinkPermission.player,
+        LinkPermission.catalog,
+        LinkPermission.settings,
+      });
       final needs = _l10n.linkPermissionNeeds(_l10n.linkPermissionCatalogTitle);
       // Play songs, Playlists and Change files wait for the Library; Copy
       // songs names the nearer switch.
@@ -173,23 +192,28 @@ void main() {
       // A dimmed switch does nothing.
       await tester.tap(switchOf(LinkPermission.stream));
       await settle(tester);
-      expect(backend.calls.where((c) => c.startsWith('setPermissions')), [
-        'setPermissions:p1:[player, settings]',
-      ]);
+      expect(
+        backend.calls.where((c) => c.startsWith('setPermissions')),
+        hasLength(1),
+      );
 
-      // Turning the Library back on adds nothing else.
+      // The Library back on brings back what was chosen with it.
       await tester.tap(switchOf(LinkPermission.catalog));
       await settle(tester);
       expect(
         backend.calls.last,
-        'setPermissions:p1:[player, catalog, settings]',
+        'setPermissions:p1:${linkPermissionsToJson(LinkPermission.all)}',
       );
+      expect(shown(tester), LinkPermission.all);
+      expect(usable(tester), LinkPermission.all);
+
+      // One step down the chain: Copy songs waits for Play songs.
       await tester.tap(switchOf(LinkPermission.stream));
       await settle(tester);
-      expect(
-        backend.calls.last,
-        'setPermissions:p1:[player, catalog, stream, settings]',
-      );
+      expect(shown(tester), isNot(contains(LinkPermission.transfers)));
+      await tester.tap(switchOf(LinkPermission.stream));
+      await settle(tester);
+      expect(shown(tester), LinkPermission.all);
     });
   }
 
@@ -271,6 +295,32 @@ void main() {
       shown(tester),
       LinkPermission.all.difference({LinkPermission.player}),
     );
+  });
+
+  testWidgets('a choice waiting for its requirement shows off', (tester) async {
+    // Saved by the host: Play songs chosen, the Library off.
+    backend.deviceList = [
+      backend.deviceList.first.withPermissions(const {
+        LinkPermission.player,
+        LinkPermission.stream,
+      }),
+      ...backend.deviceList.skip(1),
+    ];
+    await pumpApp(tester);
+    await openDevice(tester, 'p1');
+    expect(shown(tester), {LinkPermission.player});
+    expect(usable(tester), {
+      LinkPermission.player,
+      LinkPermission.catalog,
+      LinkPermission.settings,
+    });
+    await tester.tap(switchOf(LinkPermission.catalog));
+    await settle(tester);
+    expect(shown(tester), {
+      LinkPermission.player,
+      LinkPermission.catalog,
+      LinkPermission.stream,
+    });
   });
 
   testWidgets('a narrowed device says so in its row, the others do not', (

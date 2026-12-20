@@ -8,6 +8,7 @@ import 'package:mornye/services/link/desktop/link_catalog_index.dart';
 import 'package:mornye/services/link/desktop/link_phone_catalogs.dart';
 import 'package:mornye/services/link/desktop/link_phone_sources.dart';
 import 'package:mornye/services/link/link_host_router.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/features/link_phone_library_sync.dart';
 import 'package:mornye/services/link/features/link_phone_files.dart';
@@ -82,6 +83,7 @@ void main() {
     Duration? answerTimeout,
     Duration lyricsTimeout = const Duration(milliseconds: 250),
     Duration deleteTimeout = const Duration(seconds: 5),
+    bool Function(String sourceId)? withheld,
   }) => LinkPhoneSources(
     catalogs: catalogs,
     index: () => index,
@@ -89,6 +91,7 @@ void main() {
     connectedDevice: (id) =>
         id == sourceId && connected.contains(_phone) ? _phone : null,
     connectedDevices: () => [...connected],
+    withheld: withheld,
     send: (message, deviceId) async {
       sent.add((message: message, deviceId: deviceId));
       return sendOverride == null
@@ -336,6 +339,54 @@ void main() {
       expect(done, isFalse);
       File('${received.path}/$name').writeAsBytesSync([1, 2, 3, 4, 5, 6]);
       expect(await resolved, '${received.path}${Platform.pathSeparator}$name');
+    });
+
+    test('a phone that does not allow playing its songs says so', () async {
+      final phone = sources();
+      final name = '${_fileId(1)}.flac';
+      final resolved = phone.resolve(sourceId, name);
+      await until(() => sent.isNotEmpty);
+      phone.onMessage(_phone, {
+        'type': LinkMessageTypes.filesFailed,
+        'name': name,
+        'reason': linkForbiddenCode,
+        'permission': 'stream',
+      });
+      await expectLater(
+        resolved,
+        throwsA(
+          isA<LinkRefused>().having(
+            (error) => error.known,
+            'permission',
+            LinkPermission.stream,
+          ),
+        ),
+      );
+    });
+
+    test('a phone this device does not let send its songs is neither played '
+        'nor asked', () async {
+      var allowed = false;
+      final phone = sources(withheld: (id) => id == sourceId && !allowed);
+      final name = '${_fileId(1)}.flac';
+      await expectLater(
+        phone.receive(_phone, name),
+        throwsA(linkError(linkHostForbiddenCode)),
+      );
+      // Not even a copy received before.
+      File('${received.path}/${_fileId(1)}.m4a').writeAsBytesSync([1, 2, 3]);
+      await expectLater(
+        phone.resolve(sourceId, name),
+        throwsA(linkError(linkHostForbiddenCode)),
+      );
+      expect(sent, isEmpty);
+
+      allowed = true;
+      expect(await phone.resolve(sourceId, name), endsWith('.m4a'));
+      File('${received.path}/${_fileId(1)}.m4a').deleteSync();
+      unawaited(phone.resolve(sourceId, name).catchError((Object _) => ''));
+      await until(() => sent.isNotEmpty);
+      phone.close();
     });
 
     test('fails when the phone cannot send the song', () async {

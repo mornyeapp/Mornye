@@ -7,8 +7,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 import 'package:mornye/providers/library_collections_provider.dart';
 import 'package:mornye/services/library_collections_database.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_host_router.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/sync/link_collection_sync_store.dart';
 import 'package:mornye/services/link/sync/link_history_sync_store.dart';
@@ -261,6 +263,32 @@ void main() {
     expect(status.serverId, 'desk-1');
     expect(status.lastSyncedMs, isNotNull);
     expect(status.error, isNull);
+  });
+
+  test('a computer that may not sync is left alone until allowed', () async {
+    final desk = await _side('desk', desktop: true);
+    final phone = await _side('phone');
+    await phone.container
+        .read(libraryCollectionsProvider.notifier)
+        .toggleLoved(linkTestTrack('a'));
+    final client = _FakeClient(desk.container.read(_routerProvider));
+    addTearDown(client.close);
+    final computers = phone.container.read(
+      linkComputerPermissionsProvider.notifier,
+    );
+    await computers.set(client.server.serverId, {LinkPermission.settings});
+    final runner = phone.container.read(linkSyncRunnerProvider.notifier);
+    phone.container.read(linkActiveClientProvider.notifier).set(client);
+    await runner.syncNow();
+    expect(client.posts, isEmpty);
+    expect(await _keys(desk.db, 'loved_tracks'), isEmpty);
+
+    // Given back, the sync it missed runs at once.
+    await computers.set(client.server.serverId, LinkPermission.all);
+    await _eventually(
+      () async => (await _keys(desk.db, 'loved_tracks')).isNotEmpty,
+    );
+    expect(await _keys(desk.db, 'loved_tracks'), {'example:a'});
   });
 
   test('an interrupted pull resumes from the last applied page', () async {

@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/music_player_provider.dart';
+import 'package:mornye/screens/settings/link_computer_permissions_page.dart';
 import 'package:mornye/screens/settings/link_desktop_settings_page.dart';
 import 'package:mornye/screens/settings/link_pairing_dialogs.dart';
 import 'package:mornye/screens/settings/link_phone_host_section.dart';
@@ -14,10 +15,12 @@ import 'package:mornye/services/link/client/link_client_controller.dart';
 import 'package:mornye/services/link/client/link_client_pairing.dart';
 import 'package:mornye/services/link/client/link_client_store.dart';
 import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_metadata_update.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_phone_options.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -403,6 +406,64 @@ void main() {
           harness.browser.resolve('a', '10.0.0.2');
           await _settle(tester);
           expect(session.server.address, 'https://192.168.18.5:47710');
+          await tester.pumpWidget(const SizedBox());
+          await tester.pump();
+        },
+      );
+
+      testWidgets(
+        '${mornye ? 'Mornye' : 'Material'}: a computer row opens what it may do',
+        (tester) async {
+          await pumpPage(tester, mornye: mornye);
+          final container = ProviderScope.containerOf(
+            tester.element(find.byType(LinkSettingsPage)),
+          );
+          final record = await container
+              .read(linkClientControllerProvider.notifier)
+              .pair(linkTestTarget('a'), '123456');
+          await _settle(tester);
+          final row = find.byKey(
+            LinkComputerPermissionsItem.rowKey(record.serverId),
+          );
+          await tester.scrollUntilVisible(row, 300);
+          await tester.ensureVisible(row);
+          await tester.pump();
+          expect(
+            find.descendant(
+              of: row,
+              matching: find.text(_l10n.linkComputerPermissionsSubtitle),
+            ),
+            findsOneWidget,
+          );
+          await tester.tap(row);
+          // The page slides in.
+          for (var i = 0; i < 4; i++) {
+            await _settle(tester);
+          }
+          final page = find.byType(LinkComputerPermissionsPage);
+          expect(page, findsOneWidget);
+          expect(
+            find.descendant(
+              of: page,
+              matching: find.text(
+                _l10n.linkComputerPermissionsIntro('Desktop a'),
+              ),
+            ),
+            findsOneWidget,
+          );
+          final player = find.byKey(
+            LinkComputerPermissionsPage.switchKey(LinkPermission.player),
+          );
+          await tester.ensureVisible(player);
+          await tester.pump();
+          await tester.tap(player);
+          await _settle(tester);
+          final computers = container.read(linkComputerPermissionsProvider);
+          expect(
+            computers.allows(record.serverId, LinkPermission.player),
+            isFalse,
+          );
+          expect(computers.allows('other', LinkPermission.player), isTrue);
           await tester.pumpWidget(const SizedBox());
           await tester.pump();
         },

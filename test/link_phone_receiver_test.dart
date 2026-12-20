@@ -9,6 +9,7 @@ import 'package:mornye/services/link/features/link_phone_receiver.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:path/path.dart' as p;
@@ -285,6 +286,96 @@ void main() {
     // Every 300 ms of the 100 ms chunks, counted from the last report.
     expect(bytes, [(0, 30), (0, 60), (0, 90), (1, 30), (1, 60), (1, 90)]);
     expect(statuses().firstWhere((s) => s.received > 0).size, 100);
+  });
+
+  test('a computer that may not send songs here is told why', () {
+    const song = LinkTransferSong(
+      songId: 'd:7',
+      suffix: 'flac',
+      title: 'Offered',
+      artist: 'Artist',
+    );
+    final refusing = LinkPhoneReceiver(
+      transfers: container.read(linkTransfersProvider.notifier),
+      saver: () => null,
+      allows: (serverId, permission) =>
+          serverId != linkTestServer.serverId ||
+          permission != LinkPermission.transfers,
+    );
+    addTearDown(refusing.dispose);
+    final narrowed = FakeLinkClient();
+    refusing.attach(narrowed);
+    narrowed.push({
+      'type': LinkMessageTypes.transfersOffer,
+      'transferId': id(70),
+      'songs': [song.toJson()],
+    });
+    final status = LinkTransferStatus.fromJson(narrowed.sent.single)!;
+    expect(status.state, LinkTransferState.failed);
+    expect(status.reason, linkForbiddenCode);
+
+    // Another computer's offer passes; here it fails only for want of a
+    // place to save.
+    final other = FakeLinkClient(
+      server: const LinkServerRecord(
+        serverId: 'server-2',
+        name: 'Office PC',
+        connectionId: 'conn-2',
+        address: 'https://192.0.2.20:8443',
+        fingerprint: 'ef:01',
+      ),
+    );
+    refusing.attach(other);
+    other.push({
+      'type': LinkMessageTypes.transfersOffer,
+      'transferId': id(71),
+      'songs': [song.toJson()],
+    });
+    expect(LinkTransferStatus.fromJson(other.sent.single)!.reason, 'error');
+    expect(container.read(linkTransfersProvider), isEmpty);
+  });
+
+  test('an offer made before the choices are read waits for them', () async {
+    const song = LinkTransferSong(
+      songId: 'd:7',
+      suffix: 'flac',
+      title: 'Offered',
+      artist: 'Artist',
+    );
+    final read = Completer<void>();
+    var loaded = false;
+    final waiting = LinkPhoneReceiver(
+      transfers: container.read(linkTransfersProvider.notifier),
+      saver: () => null,
+      // Nothing passes before the choices are read; then everything does.
+      allows: (_, _) => loaded,
+      ready: () => read.future,
+    );
+    addTearDown(waiting.dispose);
+    final early = FakeLinkClient();
+    waiting.attach(early);
+    for (final transfer in [72, 73]) {
+      early.push({
+        'type': LinkMessageTypes.transfersOffer,
+        'transferId': id(transfer),
+        'songs': [song.toJson()],
+      });
+    }
+    await pumpEventQueue();
+    expect(early.sent, isEmpty);
+
+    loaded = true;
+    read.complete();
+    await pumpEventQueue();
+    final statuses = [
+      for (final message in early.sent) LinkTransferStatus.fromJson(message)!,
+    ];
+    // Not refused: they fail only for want of a place to save, in order.
+    expect(
+      [for (final status in statuses) status.transferId],
+      [id(72), id(73)],
+    );
+    expect([for (final status in statuses) status.reason], ['error', 'error']);
   });
 
   test('takes the desktop\'s offer, says it is queued and runs it', () async {

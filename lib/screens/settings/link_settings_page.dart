@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/link_computer_permissions_page.dart';
 import 'package:mornye/screens/settings/link_pairing_dialogs.dart';
 import 'package:mornye/screens/settings/link_phone_host_section.dart';
 import 'package:mornye/services/link/client/link_client_controller.dart';
@@ -463,6 +464,9 @@ class _LinkSettingsPageState extends ConsumerState<LinkSettingsPage> {
               ...settingsSectionSlivers(
                 title: l10n.linkPhoneSection,
                 children: [
+                  for (final server in state.servers)
+                    if (!server.isPhone)
+                      LinkComputerPermissionsItem(server: server),
                   for (final server in state.servers)
                     if (!server.isPhone)
                       SettingsSwitchItem(

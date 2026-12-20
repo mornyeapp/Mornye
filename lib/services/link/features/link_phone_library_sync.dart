@@ -5,6 +5,7 @@ import 'dart:io';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_phone_files.dart';
 import 'package:mornye/services/link/features/link_phone_library.dart';
 import 'package:mornye/services/link/link_client_api.dart';
@@ -292,6 +293,7 @@ class LinkPhoneFileRequests {
     this.maxUploads = 2,
     Future<String> Function(String path)? readLyrics,
     this.deleteSharedFile,
+    this.allows,
   }) : _readLyrics = readLyrics ?? _embeddedLyrics;
 
   static Future<String> _embeddedLyrics(String path) async =>
@@ -313,6 +315,13 @@ class LinkPhoneFileRequests {
   /// Null disables remote deletion; offered transfers never grant deletion.
   final Future<bool> Function(String path)? deleteSharedFile;
   bool _deleting = false;
+
+  /// What the computer may do with this phone's songs; null allows
+  /// everything. A song a transfer offered needs nothing.
+  final LinkComputerAllows? allows;
+
+  bool _may(LinkPermission permission) =>
+      allows?.call(client.server.serverId, permission) ?? true;
 
   final _subscriptions = <StreamSubscription<Object?>>[];
   final _waiting = Queue<String>();
@@ -338,6 +347,14 @@ class LinkPhoneFileRequests {
 
   void dispose() {
     _disposed = true;
+    // Asked and not started: say so rather than let the computer wait.
+    for (final name in _waiting) {
+      _say({
+        'type': LinkMessageTypes.filesFailed,
+        'name': name,
+        'reason': 'unavailable',
+      });
+    }
     _dropWaiting();
     for (final subscription in _subscriptions) {
       unawaited(subscription.cancel());
@@ -386,13 +403,18 @@ class LinkPhoneFileRequests {
       'requestId': requestId,
       'name': name,
     };
+    final transfer = offered?.call(name);
+    if (transfer == null && !_may(LinkPermission.catalog)) {
+      _say({...reply, ..._forbidden(LinkPermission.catalog)});
+      return;
+    }
     if (_lyricsRequests.length >= 2) {
       _say({...reply, 'error': 'busy'});
       return;
     }
     _lyricsRequests.add(requestId);
     try {
-      final file = offered?.call(name) ?? await library.fileNamed(name);
+      final file = transfer ?? await library.fileNamed(name);
       if (file == null) {
         _say({...reply, 'error': 'not_found'});
         return;
@@ -432,13 +454,21 @@ class LinkPhoneFileRequests {
       _say({...reply, 'error': delete == null ? 'unsupported' : 'busy'});
       return;
     }
+    if (!_may(LinkPermission.files)) {
+      _say({...reply, ..._forbidden(LinkPermission.files)});
+      return;
+    }
     _deleting = true;
     try {
       // Rebuild after a revision change; an older shared list or an offered
       // transfer is not authority to delete a file that is no longer shared.
       final catalog = await library.catalog();
       final file = catalog.fileNamed(name);
-      if (_disposed) return;
+      if (_disposed) {
+        // What the computer may do changed meanwhile; it may ask again.
+        _say({...reply, 'error': 'unavailable'});
+        return;
+      }
       // Content URI uploads determine their extension from a temporary copy,
       // so validate the shared name, not LinkPhoneFile.extension (often null).
       if (file == null || !catalog.songs.any((song) => song.name == name)) {
@@ -487,6 +517,15 @@ class LinkPhoneFileRequests {
     try {
       // A transfer keeps the song on the computer, so it goes as it is.
       final transfer = offered?.call(name);
+      if (transfer == null && !_may(LinkPermission.stream)) {
+        _say({
+          'type': LinkMessageTypes.filesFailed,
+          'name': name,
+          'reason': linkForbiddenCode,
+          'permission': LinkPermission.stream.wire,
+        });
+        return;
+      }
       final file = transfer ?? await library.fileNamed(name);
       if (file == null) {
         throw const LinkException('not_found', 'Not a song of this phone');
@@ -523,12 +562,24 @@ class LinkPhoneFileRequests {
       _say({
         'type': LinkMessageTypes.filesFailed,
         'name': name,
-        'reason': error is LinkException ? error.code : 'unavailable',
+        // The computer refused the upload: its own setting, not this phone's.
+        'reason': switch (error) {
+          LinkRefused() => linkHostForbiddenCode,
+          LinkException(:final code) => code,
+          _ => 'unavailable',
+        },
+        if (error is LinkRefused) 'permission': error.permission,
       });
     }
   }
 
-  void _say(Map<String, dynamic> message) {
-    if (!_disposed) client.send(message);
-  }
+  /// The answer to a request the computer may not make.
+  static Map<String, dynamic> _forbidden(LinkPermission permission) => {
+    'error': linkForbiddenCode,
+    'permission': permission.wire,
+  };
+
+  /// Answers what the computer asked, also after [dispose]: it waits for
+  /// the answer.
+  void _say(Map<String, dynamic> message) => client.send(message);
 }

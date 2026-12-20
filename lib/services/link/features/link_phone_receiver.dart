@@ -2,9 +2,11 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:flutter/foundation.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_phone_client.dart';
 import 'package:mornye/services/link/features/link_save_offline.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/utils/logger.dart';
@@ -71,6 +73,8 @@ class LinkPhoneReceiver {
     required this.transfers,
     required this.saver,
     this.acquireWork,
+    this.allows,
+    this.ready,
     String Function()? newId,
     DateTime Function()? now,
     this.progressInterval = const Duration(milliseconds: 250),
@@ -78,6 +82,16 @@ class LinkPhoneReceiver {
        _now = now ?? DateTime.now;
 
   final LinkTransfers transfers;
+
+  /// Whether a computer may send songs here; null allows every computer.
+  final LinkComputerAllows? allows;
+
+  /// Completes once [allows] can answer; the computer's messages wait for
+  /// it, in order.
+  final Future<void> Function()? ready;
+  bool _ready = false;
+  int _held = 0;
+  Future<void> _inbox = Future.value();
 
   /// Saves the paired desktop's songs, or null while none is paired.
   final LinkOfflineSaver? Function() saver;
@@ -169,6 +183,28 @@ class LinkPhoneReceiver {
 
   void _handle(LinkClientApi client, Map<String, dynamic> message) {
     if (_disposed) return;
+    final ready = this.ready;
+    if (ready == null || (_ready && _held == 0)) {
+      _dispatch(client, message);
+      return;
+    }
+    _held++;
+    _inbox = _inbox.then((_) async {
+      try {
+        await ready();
+        _ready = true;
+        if (!_disposed && identical(client, _client)) {
+          _dispatch(client, message);
+        }
+      } on Object catch (error) {
+        _log.w('Dropped a message from the computer: $error');
+      } finally {
+        _held--;
+      }
+    });
+  }
+
+  void _dispatch(LinkClientApi client, Map<String, dynamic> message) {
     switch (message['type']) {
       case LinkMessageTypes.transfersOffer:
         _offer(client, message);
@@ -185,6 +221,20 @@ class LinkPhoneReceiver {
     if (_jobs[id] case final known?) {
       // Offered again: say where it stands.
       _say(known);
+      return;
+    }
+    if (!(allows?.call(client.server.serverId, LinkPermission.transfers) ??
+        true)) {
+      _log.i('Refused a transfer offer this computer may not make');
+      client.send({
+        'type': LinkMessageTypes.transfersStatus,
+        ...LinkTransferStatus(
+          transferId: id,
+          state: LinkTransferState.failed,
+          total: 0,
+          reason: linkForbiddenCode,
+        ).toJson(),
+      });
       return;
     }
     final raw = message['songs'];

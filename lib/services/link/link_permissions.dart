@@ -89,23 +89,38 @@ Set<LinkPermission> linkEffectivePermissions(Iterable<LinkPermission> granted) {
   return effective;
 }
 
-/// [granted] with [permission] turned on or off. Turning one on adds nothing
-/// it needs, so it stays off until they are on; turning one off also turns
-/// off what needs it.
+/// The owner's [chosen] permissions with [permission] turned on or off. The
+/// others keep their choice: one whose requirement is off counts once it is on.
 Set<LinkPermission> linkWithPermission(
-  Set<LinkPermission> granted,
+  Set<LinkPermission> chosen,
   LinkPermission permission, {
   required bool allowed,
-}) => linkEffectivePermissions(
-  allowed ? {...granted, permission} : ({...granted}..remove(permission)),
-);
+}) => allowed ? {...chosen, permission} : ({...chosen}..remove(permission));
 
-/// The known permissions in a JSON list; null when [value] is not a list.
-Set<LinkPermission>? linkPermissionsFromJson(Object? value) => value is List
-    ? linkEffectivePermissions([
-        for (final name in value) ?LinkPermission.fromWire(name),
-      ])
+/// The known permissions in a JSON list as chosen, also those whose
+/// requirements are off; null when [value] is not a list.
+Set<LinkPermission>? linkChosenPermissionsFromJson(Object? value) =>
+    value is List
+    ? {for (final name in value) ?LinkPermission.fromWire(name)}
     : null;
+
+/// The known permissions in force in a JSON list; null when [value] is not
+/// a list.
+Set<LinkPermission>? linkPermissionsFromJson(Object? value) =>
+    switch (linkChosenPermissionsFromJson(value)) {
+      final chosen? => linkEffectivePermissions(chosen),
+      null => null,
+    };
+
+/// The choices a `linkSetPermissions` [reply] stored; what counted when the
+/// server sends no `chosen`, else what was [sent].
+Set<LinkPermission> linkStoredPermissions(
+  Map<String, dynamic> reply,
+  Set<LinkPermission> sent,
+) =>
+    linkChosenPermissionsFromJson(reply['chosen']) ??
+    linkPermissionsFromJson(reply['permissions']) ??
+    sent;
 
 /// Wire names in [LinkPermission.values] order.
 List<String> linkPermissionsToJson(Iterable<LinkPermission> granted) {
@@ -148,6 +163,68 @@ LinkRefused? linkRefusedFromJson(Object? body) {
     permission is String ? permission : linkPermissionAll,
     message is String ? message : '',
   );
+}
+
+/// The `files.failed` reason of a song the phone could not send because the
+/// host refused the upload: the host's own setting, not the phone's.
+const linkHostForbiddenCode = 'host_forbidden';
+
+/// What a paired phone's owner did not allow its host: a `refused` message
+/// for a dropped command or link, or a `files.failed` or `files.deleted`
+/// answer whose reason is `forbidden`. With [here], the host's own setting
+/// refused the song the phone was sending for it.
+class LinkDeviceRefusal {
+  const LinkDeviceRefusal({
+    required this.deviceId,
+    required this.about,
+    required this.permission,
+    this.here = false,
+  });
+
+  final String deviceId;
+
+  /// The message type the phone dropped or answered.
+  final String about;
+
+  /// A [LinkPermission] wire name or [linkPermissionAll].
+  final String permission;
+
+  /// This host refused, not the phone.
+  final bool here;
+
+  LinkRefused get error => LinkRefused(permission);
+
+  static LinkDeviceRefusal? fromMessage(
+    String deviceId,
+    Map<String, dynamic> message,
+  ) {
+    final type = message['type'];
+    final reason = message['reason'];
+    final about = switch (type) {
+      LinkPermissionMessages.refused => message['about'],
+      LinkMessageTypes.filesFailed
+          when reason == linkForbiddenCode || reason == linkHostForbiddenCode =>
+        type,
+      LinkMessageTypes.filesDeleted
+          when message['error'] == linkForbiddenCode =>
+        type,
+      _ => null,
+    };
+    if (about is! String || deviceId.isEmpty) return null;
+    // A name this version does not know reads as a plain refusal.
+    final permission = message['permission'];
+    return LinkDeviceRefusal(
+      deviceId: deviceId,
+      about: about,
+      permission:
+          permission is String && LinkPermission.fromWire(permission) != null
+          ? permission
+          : linkPermissionAll,
+      here:
+          type == LinkMessageTypes.filesFailed &&
+          reason == linkHostForbiddenCode,
+    );
+  }
 }
 
 /// A session that knows what its host allows it.

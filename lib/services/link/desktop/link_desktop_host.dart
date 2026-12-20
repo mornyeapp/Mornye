@@ -217,6 +217,15 @@ class LinkDesktopHostState {
   bool phoneControlsQueue(String deviceId) =>
       phoneFeatures[deviceId]?.contains(LinkQueueControl.phoneFeature) ?? false;
 
+  /// Whether the phone [deviceId] may be chosen or followed here: it needs
+  /// this device's `player`. One not in the paired list counts as allowed.
+  bool mayPlayOn(String deviceId) =>
+      devices
+          .where((device) => device.deviceId == deviceId)
+          .firstOrNull
+          ?.allows(LinkPermission.player) ??
+      true;
+
   LinkDesktopHostState copyWith({
     bool? loaded,
     bool? enabled,
@@ -284,6 +293,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   late LinkDesktopBackend _backend;
   final _pairingEvents = StreamController<LinkPairingEvent>.broadcast();
   final _pairRequests = StreamController<LinkPairRequestEvent>.broadcast();
+  final _refusals = StreamController<LinkDeviceRefusal>.broadcast();
 
   /// The last of the permission changes, which run one after another.
   Future<void> _permissionChange = Future.value();
@@ -479,6 +489,13 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       ],
       send: (message, deviceId) => _send(message, deviceId: deviceId),
       arriving: () => ref.mounted ? _arrivingFiles() : null,
+      withheld: (sourceId) =>
+          ref.mounted &&
+          state.devices.any(
+            (device) =>
+                !device.allows(LinkPermission.transfers) &&
+                linkPhoneSourceId(device.deviceId) == sourceId,
+          ),
     );
     NetworkStorageService.instance.virtualSources = phoneSources;
     _transfers = LinkDesktopTransfers(
@@ -537,6 +554,10 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
 
   /// Phones asking to pair without a PIN, for the "Allow" dialog.
   Stream<LinkPairRequestEvent> pairRequests() => _pairRequests.stream;
+
+  /// What a paired phone's owner did not allow this computer, as the phone
+  /// said it.
+  Stream<LinkDeviceRefusal> refusals() => _refusals.stream;
 
   /// Allows or denies a phone's request; false when it expired or was
   /// answered already. Allowing pairs the phone.
@@ -1172,6 +1193,11 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       }
       return;
     }
+    if (LinkDeviceRefusal.fromMessage(event.deviceId, event.message)
+        case final refusal?) {
+      if (!_refusals.isClosed) _refusals.add(refusal);
+      if (event.type == LinkPermissionMessages.refused) return;
+    }
     if (state.clients.any((client) => client.deviceId == event.deviceId) &&
         (_lyricsTranslations?.handle(event.message, deviceId: event.deviceId) ??
             false)) {
@@ -1207,13 +1233,14 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     );
     // A phone starting to play takes over the player screens, as the
     // desktop starting does on the phone, unless the desktop plays, the two
-    // play together or the person chose a phone.
+    // play together, the person chose a phone or this one lacks `player`.
     if (!_localPlaying &&
         _plays(phoneState) &&
         !_plays(was) &&
         state.followedPhone != event.deviceId &&
         state.chosenPhone == null &&
-        _together?.deviceId != event.deviceId) {
+        _together?.deviceId != event.deviceId &&
+        state.mayPlayOn(event.deviceId)) {
       state = state.copyWith(followedPhone: event.deviceId);
     }
   }
@@ -1354,7 +1381,9 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     for (final MapEntry(key: deviceId, value: phone)
         in state.phoneStates.entries) {
       // A phone chosen before it took this computer's song is the only one.
-      if (_plays(phone) && (chosen == null || deviceId == chosen)) {
+      if (_plays(phone) &&
+          (chosen == null || deviceId == chosen) &&
+          state.mayPlayOn(deviceId)) {
         state = state.copyWith(followedPhone: deviceId);
         return;
       }
@@ -1749,23 +1778,25 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     String deviceId,
     Set<LinkPermission> permissions,
   ) async {
-    final granted = await _backend.setPermissions(deviceId, permissions);
+    final chosen = await _backend.setPermissions(deviceId, permissions);
     _deviceChanges++;
     if (!ref.mounted) return;
     state = state.copyWith(
       devices: [
         for (final device in state.devices)
-          device.deviceId == deviceId
-              ? device.withPermissions(granted)
-              : device,
+          device.deviceId == deviceId ? device.withPermissions(chosen) : device,
       ],
     );
-    // Playing together needs the player; the session cannot go on without.
-    if (!granted.contains(LinkPermission.player)) {
+    // Playing together and playing on, or following, a phone need the
+    // player.
+    if (!linkEffectivePermissions(chosen).contains(LinkPermission.player)) {
       _together?.keepConnected({
         for (final client in state.clients)
           if (client.deviceId != deviceId) client.deviceId,
       });
+      if (state.chosenPhone == deviceId || state.followedPhone == deviceId) {
+        stopFollowingPhone();
+      }
     }
   }
 
@@ -1784,7 +1815,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       await setPermissions(
         deviceId,
         linkWithPermission(
-          device.permissions ?? LinkPermission.all,
+          device.chosen ?? LinkPermission.all,
           permission,
           allowed: allowed,
         ),
@@ -1916,8 +1947,10 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
   /// once, as the person chose, and takes the picks made here. A song
   /// handed over plays on here, with the player bar on it, until the phone
   /// takes it; one it has not answered waits as a pick. An older phone is
-  /// followed as before, so a pick here plays here.
+  /// followed as before, so a pick here plays here. A phone without this
+  /// device's `player` cannot be chosen ([LinkDesktopHostState.mayPlayOn]).
   Future<bool> choosePhone(String deviceId) async {
+    if (!state.mayPlayOn(deviceId)) return false;
     final handOver = state.followedPhone == null && hasCurrentTrack();
     if (!state.phoneControlsQueue(deviceId)) {
       return handOver ? continueOnPhone(deviceId) : followPhone(deviceId);
@@ -1949,6 +1982,10 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
         // The phone has none of it: the choice ends, this computer goes on.
         if (state.chosenPhone == deviceId) stopFollowingPhone();
         return false;
+      case LinkPickOutcome.notAllowed:
+        // It arrived; the phone's refusal says why, in place of "not
+        // received".
+        return true;
     }
   }
 
@@ -2101,6 +2138,13 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     );
   }
 
+  /// A phone that does not let this computer control its player can take
+  /// no pick: the choice of it ends, and what is picked next plays here.
+  LinkPickResult _notAllowed(String deviceId) {
+    if (state.chosenPhone == deviceId) stopFollowingPhone();
+    return const LinkPickResult(LinkPickOutcome.notAllowed);
+  }
+
   Future<LinkPickResult> _sendFirst(
     String deviceId,
     _LinkPick pick, {
@@ -2159,6 +2203,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
       return switch (added.reason) {
         // Unknown: back, but it has not said what it does yet.
         LinkQueueControl.timeout || LinkQueueControl.unknown => away(),
+        linkForbiddenCode => _notAllowed(deviceId),
         _ => const LinkPickResult(LinkPickOutcome.refused),
       };
     }
@@ -2203,6 +2248,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
           LinkPickOutcome.noneFound,
           missing: head,
         ),
+        linkForbiddenCode => _notAllowed(deviceId),
         _ => const LinkPickResult(LinkPickOutcome.refused),
       };
     }
@@ -2608,6 +2654,7 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
     }
     unawaited(_pairingEvents.close());
     unawaited(_pairRequests.close());
+    unawaited(_refusals.close());
     unawaited(_arriving?.close());
     if (_serverStarted) {
       _serverStarted = false;
@@ -2636,6 +2683,10 @@ enum LinkPickOutcome {
 
   /// The phone took none of it for another reason.
   refused,
+
+  /// The phone does not allow this computer to control its player; its
+  /// refusal says so in plain words, and the choice of it ended.
+  notAllowed,
 }
 
 /// What a pick sent to the chosen phone came to.

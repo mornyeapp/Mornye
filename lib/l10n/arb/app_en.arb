@@ -10927,6 +10927,24 @@
       }
     }
   },
+  "linkRefusedHereTransfers": "This device does not allow {name} to copy songs here. You can allow it in Mornye Link, on the page of {name}.",
+  "@linkRefusedHereTransfers": {
+    "description": "Mornye Link on a computer: a phone could not send its song because this computer's own setting for that phone refused it; name is the phone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkRefusedHereOther": "This device does not allow {name} to do that. You can allow it in Mornye Link, on the page of {name}.",
+  "@linkRefusedHereOther": {
+    "description": "Mornye Link on a computer: this computer's own setting for a phone refused what the phone was sending; name is the phone",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "linkDownloadOnDesktop": "Download on {name}",
   "@linkDownloadOnDesktop": {
     "description": "Mornye Link: queues a track, album or link for download in the paired desktop app",
@@ -14550,6 +14568,133 @@
       }
     }
   },
+  "linkComputerPermissionsTitle": "What {name} may do",
+  "@linkComputerPermissionsTitle": {
+    "description": "Mornye Link on a phone: the row and page title for what a paired computer may do on this phone; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionsSubtitle": "Choose what it may do on this phone",
+  "@linkComputerPermissionsSubtitle": {
+    "description": "Mornye Link on a phone: under the row that opens what a paired computer may do on this phone"
+  },
+  "linkComputerPermissionsIntro": "What {name} may do on this phone. A change applies at once, also while it is connected. The switches on the Mornye Link page still apply.",
+  "@linkComputerPermissionsIntro": {
+    "description": "Mornye Link on a phone: note at the top of a paired computer's permissions page; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionsSectionSongs": "This phone's songs",
+  "@linkComputerPermissionsSectionSongs": {
+    "description": "Mornye Link on a phone: section of a paired computer's permissions about the songs on this phone"
+  },
+  "linkComputerPermissionsUnreadable": "The choices for {name} could not be read, so it may do nothing on this phone. Set them again below.",
+  "@linkComputerPermissionsUnreadable": {
+    "description": "Mornye Link on a phone: note on a paired computer's permissions page when its saved choices were damaged; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionsNotSaved": "The change was not saved. {name} may do what it could before.",
+  "@linkComputerPermissionsNotSaved": {
+    "description": "Mornye Link on a phone: a permission switch for a paired computer went back because saving failed; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionPlayerTitle": "Control this phone's player",
+  "@linkComputerPermissionPlayerTitle": {
+    "description": "Mornye Link on a phone: permission switch for a paired computer"
+  },
+  "linkComputerPermissionPlayerSubtitle": "Play, pause, skip and change the queue here from {name}",
+  "@linkComputerPermissionPlayerSubtitle": {
+    "description": "Mornye Link on a phone: what the player permission allows; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionCatalogTitle": "Show this phone's songs",
+  "@linkComputerPermissionCatalogTitle": {
+    "description": "Mornye Link on a phone: permission switch for a paired computer"
+  },
+  "linkComputerPermissionCatalogSubtitle": "List the songs on this phone in the Library of {name}, with their lyrics",
+  "@linkComputerPermissionCatalogSubtitle": {
+    "description": "Mornye Link on a phone: what the catalog permission allows; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionStreamTitle": "Play this phone's songs",
+  "@linkComputerPermissionStreamTitle": {
+    "description": "Mornye Link on a phone: permission switch for a paired computer"
+  },
+  "linkComputerPermissionStreamSubtitle": "Send a song to {name} when it is played there",
+  "@linkComputerPermissionStreamSubtitle": {
+    "description": "Mornye Link on a phone: what the stream permission allows; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionFilesTitle": "Delete this phone's songs",
+  "@linkComputerPermissionFilesTitle": {
+    "description": "Mornye Link on a phone: permission switch for a paired computer"
+  },
+  "linkComputerPermissionFilesSubtitle": "Delete songs on this phone from {name}",
+  "@linkComputerPermissionFilesSubtitle": {
+    "description": "Mornye Link on a phone: what the files permission allows; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionTransfersTitle": "Send songs and links here",
+  "@linkComputerPermissionTransfersTitle": {
+    "description": "Mornye Link on a phone: permission switch for a paired computer"
+  },
+  "linkComputerPermissionTransfersSubtitle": "Save songs from {name} on this phone and open the links it sends",
+  "@linkComputerPermissionTransfersSubtitle": {
+    "description": "Mornye Link on a phone: what the transfers permission allows; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionCollectionsSubtitle": "Keep playlists, Loved songs, favorite artists and listening history the same on this phone and {name}",
+  "@linkComputerPermissionCollectionsSubtitle": {
+    "description": "Mornye Link on a phone: what the collections permission allows; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "linkComputerPermissionSettingsSubtitle": "Keep the name, picture, sound and app settings the same on this phone and {name}",
+  "@linkComputerPermissionSettingsSubtitle": {
+    "description": "Mornye Link on a phone: what the settings permission allows; name is the computer",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
   "linkDesktopRevoked": "{name} removed",
   "@linkDesktopRevoked": {
     "description": "Snackbar after removing a paired device",
@@ -14753,6 +14898,10 @@
   "linkDesktopPhoneChosen": "Plays what you pick here",
   "@linkDesktopPhoneChosen": {
     "description": "Mornye Link, computer Devices list: second line of the phone chosen to play the songs picked on the computer"
+  },
+  "linkDesktopPhoneMayNotPlay": "Turn on Control the player for this phone to play on it",
+  "@linkDesktopPhoneMayNotPlay": {
+    "description": "Mornye Link, computer Devices list: second line of a connected phone that cannot be chosen, because its Control the player permission is off on this computer"
   },
   "linkDesktopPhoneAwayWaiting": "Not connected. Your pick is waiting",
   "@linkDesktopPhoneAwayWaiting": {
@@ -15336,6 +15485,15 @@
   "linkTransfersReasonError": "Something went wrong",
   "@linkTransfersReasonError": {
     "description": "Why a transfer failed, when there is no more specific reason"
+  },
+  "linkTransfersReasonForbidden": "Not allowed on {name}",
+  "@linkTransfersReasonForbidden": {
+    "description": "Why a transfer failed: the other device's owner does not allow copying songs; name is that device",
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
   },
   "linkTransfersSongSaved": "Saved",
   "@linkTransfersSongSaved": {

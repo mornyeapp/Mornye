@@ -126,29 +126,31 @@ void main() {
       });
     });
 
-    test('turning one off also turns off what needs it', () {
+    test('a switch changes one choice and what counts follows', () {
       final all = LinkPermission.all;
-      expect(linkWithPermission(all, LinkPermission.catalog, allowed: false), {
+      final noLibrary = linkWithPermission(
+        all,
+        LinkPermission.catalog,
+        allowed: false,
+      );
+      expect(noLibrary, all.difference({LinkPermission.catalog}));
+      expect(linkEffectivePermissions(noLibrary), {
         LinkPermission.player,
         LinkPermission.settings,
       });
+      // The Library back on brings back what was chosen with it.
       expect(
-        linkWithPermission(all, LinkPermission.stream, allowed: false),
-        all.difference({LinkPermission.stream, LinkPermission.transfers}),
+        linkWithPermission(noLibrary, LinkPermission.catalog, allowed: true),
+        all,
       );
       // Turning one on adds nothing it needs.
-      expect(
-        linkWithPermission(const {}, LinkPermission.transfers, allowed: true),
-        isEmpty,
+      final transfers = linkWithPermission(
+        const {},
+        LinkPermission.transfers,
+        allowed: true,
       );
-      expect(
-        linkWithPermission(
-          const {LinkPermission.catalog},
-          LinkPermission.collections,
-          allowed: true,
-        ),
-        {LinkPermission.catalog, LinkPermission.collections},
-      );
+      expect(transfers, {LinkPermission.transfers});
+      expect(linkEffectivePermissions(transfers), isEmpty);
     });
 
     test('wire names round trip and unknown names are skipped', () {
@@ -167,6 +169,27 @@ void main() {
       });
       expect(linkPermissionsFromJson(null), isNull);
       expect(linkPermissionsFromJson('player'), isNull);
+      // Chosen names keep those waiting for a requirement.
+      expect(linkPermissionsFromJson(['stream']), isEmpty);
+      expect(linkChosenPermissionsFromJson(['stream', 'later']), {
+        LinkPermission.stream,
+      });
+      expect(
+        linkStoredPermissions({
+          'permissions': ['player'],
+          'chosen': ['player', 'stream'],
+        }, const {}),
+        {LinkPermission.player, LinkPermission.stream},
+      );
+      expect(
+        linkStoredPermissions({
+          'permissions': ['player'],
+        }, const {}),
+        {LinkPermission.player},
+      );
+      expect(linkStoredPermissions(const {}, const {LinkPermission.files}), {
+        LinkPermission.files,
+      });
     });
 
     test('paired devices carry their permissions', () {
@@ -177,8 +200,18 @@ void main() {
         'permissions': ['player'],
       });
       expect(narrowed.permissions, {LinkPermission.player});
+      expect(narrowed.chosen, {LinkPermission.player});
       expect(narrowed.allows(LinkPermission.player), isTrue);
       expect(narrowed.allows(LinkPermission.catalog), isFalse);
+      final waiting = LinkPairedDevice.fromJson({
+        'deviceId': 'phone-4',
+        'name': 'Phone',
+        'platform': 'android',
+        'permissions': ['player'],
+        'chosen': ['player', 'stream'],
+      });
+      expect(waiting.allows(LinkPermission.stream), isFalse);
+      expect(waiting.chosen, {LinkPermission.player, LinkPermission.stream});
       final app = LinkPairedDevice.fromJson({
         'deviceId': 'app-1',
         'name': 'Player app',
@@ -493,6 +526,56 @@ void main() {
         device.deviceId: device,
     };
 
+    testWidgets('hears what a phone did not allow it, and why', (tester) async {
+      final host = await boot(tester);
+      final heard = <String>[];
+      final subscription = host.refusals().listen(
+        (refusal) => heard.add(
+          '${refusal.deviceId} ${refusal.about} ${refusal.permission}',
+        ),
+      );
+      addTearDown(subscription.cancel);
+      backend
+        ..message('p1', {
+          'type': LinkPermissionMessages.refused,
+          'about': LinkMessageTypes.command,
+          'permission': 'player',
+        })
+        ..message('p2', {
+          'type': LinkMessageTypes.filesFailed,
+          'name': 'a.flac',
+          'reason': linkForbiddenCode,
+          'permission': 'stream',
+        })
+        ..message('p2', {
+          'type': LinkMessageTypes.filesDeleted,
+          'requestId': 'r1',
+          'name': 'a.flac',
+          'error': linkForbiddenCode,
+          'permission': 'files',
+        })
+        // Not a refusal: a song that could not be sent, and lyrics, which
+        // fail quietly.
+        ..message('p2', {
+          'type': LinkMessageTypes.filesFailed,
+          'name': 'b.flac',
+          'reason': 'unavailable',
+        })
+        ..message('p2', {
+          'type': LinkMessageTypes.filesLyrics,
+          'requestId': 'r2',
+          'name': 'a.flac',
+          'error': linkForbiddenCode,
+          'permission': 'catalog',
+        });
+      await flush(tester);
+      expect(heard, [
+        'p1 command player',
+        'p2 files.failed stream',
+        'p2 files.deleted files',
+      ]);
+    });
+
     testWidgets('sets one device and leaves the others alone', (tester) async {
       final host = await boot(tester);
       await host.setPermissions('p1', {
@@ -500,8 +583,13 @@ void main() {
         LinkPermission.transfers,
       });
       await flush(tester);
-      expect(backend.calls, contains('setPermissions:p1:[player]'));
+      expect(backend.calls, contains('setPermissions:p1:[player, transfers]'));
+      // Copying waits for the Library: chosen, but not in force.
       expect(devices()['p1']!.permissions, {LinkPermission.player});
+      expect(devices()['p1']!.chosen, {
+        LinkPermission.player,
+        LinkPermission.transfers,
+      });
       expect(devices()['p2']!.permissions, LinkPermission.all);
     });
 

@@ -217,16 +217,15 @@ class ChannelLinkHostBackend implements LinkDesktopBackend {
   Future<Set<LinkPermission>> setPermissions(
     String deviceId,
     Set<LinkPermission> permissions,
-  ) async =>
-      linkPermissionsFromJson(
-        _object(
-          await _call('linkSetPermissions', {
-            'deviceId': deviceId,
-            'permissions': linkPermissionsToJson(permissions),
-          }),
-        )['permissions'],
-      ) ??
-      linkEffectivePermissions(permissions);
+  ) async => linkStoredPermissions(
+    _object(
+      await _call('linkSetPermissions', {
+        'deviceId': deviceId,
+        'permissions': linkPermissionsToJson(permissions),
+      }),
+    ),
+    permissions,
+  );
 
   @override
   Future<LinkAppKey> createKey(String name) async => LinkAppKey.fromJson(

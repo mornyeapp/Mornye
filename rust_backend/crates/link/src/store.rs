@@ -84,6 +84,21 @@ impl DeviceRecord {
         self.grant().permissions()
     }
 
+    /// The owner's choices as stored: a permission whose requirement is off
+    /// keeps its choice and counts again once the requirement is on.
+    pub(crate) fn chosen(&self) -> Permissions {
+        self.grant().chosen()
+    }
+
+    /// The `linkSetPermissions` answer, and part of a `linkDevices` entry:
+    /// what the device may do and what the owner chose.
+    pub(crate) fn permissions_json(&self) -> Value {
+        json!({
+            "permissions": self.permissions().names(),
+            "chosen": self.chosen().names(),
+        })
+    }
+
     /// One `linkDevices` entry.
     pub(crate) fn to_json(&self, connected: bool) -> Value {
         let mut entry = json!({
@@ -94,6 +109,7 @@ impl DeviceRecord {
             "lastSeenMs": self.last_seen_ms,
             "connected": connected,
             "permissions": self.permissions().names(),
+            "chosen": self.chosen().names(),
         });
         if self.is_subsonic_app() && !permissions::SUBSONIC_APPS_REACH_MORNYE_API {
             entry["subsonicOnly"] = Value::Bool(true);
@@ -490,7 +506,7 @@ fn with_permissions(
     let record = records
         .iter_mut()
         .find(|record| record.device_id == device_id)?;
-    record.permissions = stored_choice(granted.effective(), record.permissions.as_deref());
+    record.permissions = stored_choice(granted, record.permissions.as_deref());
     Some(record.clone())
 }
 
@@ -960,7 +976,10 @@ mod tests {
             .unwrap()
             .unwrap();
         assert_eq!(record.grant(), Grant::Everything);
-        assert_eq!(record.permissions(), Permissions::ALL);
+        assert_eq!(
+            record.permissions_json()["chosen"],
+            json!(Permissions::ALL.names())
+        );
         assert_eq!(read(dir.path(), PERMISSIONS_FILE)["devices"], json!({}));
         assert_eq!(
             Store::open(dir.path())

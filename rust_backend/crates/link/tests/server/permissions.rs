@@ -397,6 +397,21 @@ fn websocket_messages_and_pushes_follow_permissions() {
         json!({"deviceId": "player", "message": state})
     );
     assert_eq!(fixture.host.events("linkMessage").len(), 1);
+    // The phone's own refusals reach the app whatever it may do here.
+    let refused = json!({"type": "refused", "about": "command", "permission": "player"});
+    send_json(&fixture, &mut catalog_socket, &refused);
+    assert_eq!(
+        fixture.host.wait_event("linkMessage", 2),
+        json!({"deviceId": "catalog", "message": refused})
+    );
+    // A name this version does not know arrives as "all", so a phone
+    // cannot make up new names to repeat its notice.
+    let made_up = json!({"type": "refused", "about": "command", "permission": "x1"});
+    send_json(&fixture, &mut catalog_socket, &made_up);
+    assert_eq!(
+        fixture.host.wait_event("linkMessage", 3)["message"]["permission"],
+        "all"
+    );
 
     // Pushes reach only the devices allowed to see them.
     let pushed = json!({"type": "player.state", "state": {"playing": false}});
@@ -428,7 +443,10 @@ fn changes_reach_live_sessions_at_once() {
         .server()
         .set_permissions("phone", granting(&[Permission::Catalog]))
         .unwrap();
-    assert_eq!(narrowed, json!({"permissions": ["catalog"]}));
+    assert_eq!(
+        narrowed,
+        json!({"permissions": ["catalog"], "chosen": ["catalog"]})
+    );
     assert_eq!(
         fixture.run(next_json(&mut socket)),
         json!({"type": "permissions", "permissions": ["catalog"]})
@@ -631,7 +649,7 @@ fn permissions_change_while_stopped_and_last_across_restarts() {
     .unwrap();
     assert_eq!(
         set,
-        json!({"permissions": ["player"]}),
+        json!({"permissions": ["player"], "chosen": ["player", "stream"]}),
         "streaming needs the Library"
     );
     assert!(mornye_link::set_permissions_stored(&state_dir, "nobody", Permissions::ALL).is_err());

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_phone_features.dart';
 import 'package:mornye/services/link/features/link_phone_player.dart';
@@ -9,6 +10,7 @@ import 'package:mornye/services/link/features/link_phone_session.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_lyrics_translations.dart';
 import 'package:mornye/services/lyrics_translation.dart';
@@ -25,7 +27,11 @@ void main() {
   late LyricsTranslationSharing sharing;
   var now = 1000;
 
-  LinkPhoneSession session([FakeLibraryLookup? lookup, Duration? limit]) {
+  LinkPhoneSession session([
+    FakeLibraryLookup? lookup,
+    Duration? limit,
+    LinkComputerAllows? allows,
+  ]) {
     final records = lookup ?? FakeLibraryLookup();
     final refs = LinkTrackRefCache(lookup: records, server: client.server);
     return LinkPhoneSession(
@@ -39,6 +45,7 @@ void main() {
         resolver: LinkTrackResolver(lookup: records, server: client.server),
       ),
       openUrl: opened.add,
+      allows: allows,
       onDesktopPlaybackStarted: () => desktopStarts++,
       lyricsTranslations: LinkLyricsTranslations(
         sharing: sharing,
@@ -384,6 +391,94 @@ void main() {
       linked.dispose();
     });
 
+    List<Map<String, dynamic>> refused() => [
+      for (final message in client.sent)
+        if (message['type'] == LinkPermissionMessages.refused) message,
+    ];
+
+    testWidgets('a computer that may not control or open is told why', (
+      tester,
+    ) async {
+      client = _KnowsPermissions();
+      var granted = <LinkPermission>{};
+      final linked = session(
+        null,
+        null,
+        (serverId, permission) =>
+            serverId == client.server.serverId && granted.contains(permission),
+      )..start();
+      await command(linked, LinkActions.pause);
+      await linked.handle({
+        'type': LinkMessageTypes.open,
+        'url': 'https://music.example.com/album/1',
+      });
+      expect(player.calls, isEmpty);
+      expect(opened, isEmpty);
+      expect(refused(), [
+        {'type': 'refused', 'about': 'command', 'permission': 'player'},
+        {'type': 'refused', 'about': 'open', 'permission': 'transfers'},
+      ]);
+
+      // A change applies to the next message.
+      granted = LinkPermission.all;
+      await command(linked, LinkActions.pause);
+      expect(player.calls, ['pause']);
+      expect(refused(), hasLength(2));
+      await tester.pump(const Duration(milliseconds: 250));
+      linked.dispose();
+    });
+
+    testWidgets('a computer that may not see the songs gets no translated '
+        'lyrics', (tester) async {
+      var granted = <LinkPermission>{};
+      final linked = session(
+        null,
+        null,
+        (serverId, permission) => granted.contains(permission),
+      )..start();
+      final hash = List.filled(64, 'c').join();
+      sharing.publish(
+        SharedLyricsTranslation(
+          sourceHash: hash,
+          language: 'id',
+          updatedMs: 1,
+          result: const LyricsTranslationResult(['Dari HP']),
+        ),
+      );
+      await tester.pump();
+      client.sent.clear();
+      Iterable<Map<String, dynamic>> translations() => client.sent.where(
+        (message) => message['type'] == LinkMessageTypes.lyricsTranslation,
+      );
+      final ask = {
+        'type': LinkMessageTypes.lyricsTranslationRequest,
+        'sourceHash': hash,
+      };
+      await linked.handle(ask);
+      await tester.pump();
+      expect(translations(), isEmpty);
+      // It fails quietly, as asking for lyrics does.
+      expect(refused(), isEmpty);
+
+      granted = {LinkPermission.catalog};
+      await linked.handle(ask);
+      await tester.pump();
+      expect(translations(), hasLength(1));
+      await tester.pump(const Duration(milliseconds: 250));
+      linked.dispose();
+    });
+
+    testWidgets('an older computer is not sent a refusal it cannot read', (
+      tester,
+    ) async {
+      final linked = session(null, null, (_, _) => false)..start();
+      await command(linked, LinkActions.pause);
+      expect(player.calls, isEmpty);
+      expect(refused(), isEmpty);
+      await tester.pump(const Duration(milliseconds: 250));
+      linked.dispose();
+    });
+
     test('device picker returns the current phone queue to desktop', () async {
       client.onPost = (op, body) => {'resolved': 3, 'missing': <int>[]};
       final linked = session()..start();
@@ -541,6 +636,87 @@ void main() {
       expect(answers(), [
         {'type': 'command.result', 'commandId': next, 'ok': true, 'added': 1},
         {'type': 'command.result', 'commandId': added, 'ok': true, 'added': 1},
+      ]);
+    });
+
+    test('a computer that may not control the player has each command '
+        'refused before it runs, and none is kept', () async {
+      client = _KnowsPermissions();
+      player = FakePhonePlayer(
+        LinkPhoneSnapshot(queue: [songA, songB], index: 0, playing: true),
+      );
+      var granted = <LinkPermission>{};
+      final linked = session(
+        FakeLibraryLookup(library),
+        null,
+        (_, permission) => granted.contains(permission),
+      )..start();
+      addTearDown(linked.dispose);
+      const rev = 1;
+      final sent = [
+        await run(linked, LinkQueueControl.enqueue, {
+          'queue': [ref('Song C')],
+          'next': true,
+        }),
+        await run(linked, LinkQueueControl.enqueue, {
+          'queue': [ref('Song D')],
+          LinkQueueControl.atStart: true,
+          LinkQueueControl.partOf: 'f' * 32,
+        }),
+        await run(linked, LinkQueueControl.clearUpcoming, const {}),
+        await run(linked, LinkActions.move, {
+          'from': 1,
+          'to': 0,
+          LinkQueueControl.queueRev: rev,
+        }),
+        await run(linked, LinkActions.remove, {
+          'index': 1,
+          LinkQueueControl.queueRev: rev,
+        }),
+        await run(linked, LinkActions.playQueue, {
+          'queue': [ref('Song C')],
+          'index': 0,
+        }),
+        await run(linked, LinkActions.playOnDesktop, const {}),
+      ];
+      expect(titles(), ['Song A', 'Song B']);
+      expect(player.calls, isEmpty);
+      expect(client.posts, isEmpty);
+      expect(answers(), [
+        for (final id in sent)
+          {
+            'type': 'command.result',
+            'commandId': id,
+            'ok': false,
+            'reason': 'forbidden',
+          },
+      ]);
+      expect(
+        client.sent.where(
+          (message) => message['type'] == LinkPermissionMessages.refused,
+        ),
+        everyElement({
+          'type': 'refused',
+          'about': 'command',
+          'permission': 'player',
+        }),
+      );
+
+      // Allowed, the same command sent again runs: the refusal was not kept.
+      granted = LinkPermission.all;
+      client.sent.clear();
+      await run(linked, LinkQueueControl.enqueue, {
+        'queue': [ref('Song C')],
+        'next': true,
+      }, id: sent.first);
+      expect(titles(), ['Song A', 'Song C', 'Song B']);
+      expect(answers(), [
+        {
+          'type': 'command.result',
+          'commandId': sent.first,
+          'ok': true,
+          'added': 1,
+        },
       ]);
     });
 
@@ -1202,4 +1378,15 @@ void main() {
       expect(titles(), ['Song C', 'Song D', 'Song C']);
     });
   });
+}
+
+/// A session with a host that announced permissions.
+class _KnowsPermissions extends FakeLinkClient
+    implements LinkHostPermissionsClient {
+  @override
+  Set<LinkPermission>? get hostPermissions => LinkPermission.all;
+
+  @override
+  Stream<Set<LinkPermission>?> get hostPermissionChanges =>
+      const Stream.empty();
 }

@@ -333,9 +333,10 @@ impl LinkServer {
             .store
             .set_permissions(device_id, granted)?
             .ok_or_else(|| format!("No paired device {device_id}"))?;
-        let names = record.permissions().names();
-        self.state.clients.tell_permissions(device_id, &names);
-        Ok(json!({"permissions": names}))
+        self.state
+            .clients
+            .tell_permissions(device_id, &record.permissions().names());
+        Ok(record.permissions_json())
     }
 
     /// Pushes `message` to `device_id`, or to every client, leaving out the
@@ -398,5 +399,5 @@ pub fn set_permissions_stored(
 ) -> Result<Value, String> {
     let record = store::set_permissions_stored(state_dir, device_id, granted)?
         .ok_or_else(|| format!("No paired device {device_id}"))?;
-    Ok(json!({"permissions": record.permissions().names()}))
+    Ok(record.permissions_json())
 }

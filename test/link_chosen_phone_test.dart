@@ -5,8 +5,10 @@ import 'package:mornye/services/link/desktop/link_desktop_backend.dart';
 import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/desktop/link_phone_playback.dart';
 import 'package:mornye/services/link/desktop/link_player.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/music_player_service.dart';
+import 'package:mornye/services/remote_playback.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -244,6 +246,99 @@ void main() {
     expect(player.calls, isEmpty);
     expect(hostState().chosenPhone, 'p1');
     expect(hostState().followedPhone, 'p1');
+    await shutdown(tester);
+  });
+
+  testWidgets('a phone allowed everything is chosen and takes Play, Play '
+      'next, Add to queue and Clear; without the player it cannot be', (
+    tester,
+  ) async {
+    backend.deviceList = [
+      LinkPairedDevice(
+        deviceId: 'p1',
+        name: 'Pixel',
+        platform: 'android',
+        permissions: LinkPermission.all,
+      ),
+    ];
+    await boot(tester);
+    await connect(tester, [_phone]);
+    await choose(tester, 'p1');
+
+    final played = controller().playAll([song(0), song(1)]);
+    await flush(tester);
+    expect(commandsTo('p1').last['action'], LinkActions.playQueue);
+    answer('p1', commandsTo('p1').last, added: 2);
+    await played;
+    final next = controller().playNext(song(2));
+    await flush(tester);
+    expect((commandsTo('p1').last['args'] as Map)['next'], isTrue);
+    answer('p1', commandsTo('p1').last, added: 1);
+    await next;
+    final later = controller().addToQueue(song(3));
+    await flush(tester);
+    expect((commandsTo('p1').last['args'] as Map)['next'], isFalse);
+    answer('p1', commandsTo('p1').last, added: 1);
+    await later;
+    final remote = container.read(activeRemotePlaybackProvider);
+    final cleared = (remote! as RemoteQueueEditing).clearUpcoming();
+    await flush(tester);
+    expect(commandsTo('p1').last['action'], LinkQueueControl.clearUpcoming);
+    answer('p1', commandsTo('p1').last);
+    await cleared;
+    expect(runtime.starts, 0);
+    expect(hostState().chosenPhone, 'p1');
+
+    // The player turned off for it here ends the choice; it cannot be
+    // chosen again until it is back on.
+    await host().setPermissions('p1', {
+      for (final permission in LinkPermission.all)
+        if (permission != LinkPermission.player) permission,
+    });
+    await flush(tester);
+    expect(hostState().chosenPhone, isNull);
+    expect(hostState().mayPlayOn('p1'), isFalse);
+    final before = commandsTo('p1').length;
+    expect(await host().choosePhone('p1'), isFalse);
+    await flush(tester);
+    expect(hostState().chosenPhone, isNull);
+    expect(commandsTo('p1'), hasLength(before));
+    // Nor does it take over the player screens by playing.
+    phonePlays('p1', playing: false);
+    await flush(tester);
+    phonePlays('p1');
+    await flush(tester);
+    expect(hostState().followedPhone, isNull);
+    await shutdown(tester);
+  });
+
+  testWidgets('a phone that does not let this computer control its player '
+      'refuses a pick in plain words; the choice ends', (tester) async {
+    await boot(tester);
+    final refusals = <LinkDeviceRefusal>[];
+    final subscription = host().refusals().listen(refusals.add);
+    addTearDown(subscription.cancel);
+    await connect(tester, [_phone]);
+    await choose(tester, 'p1');
+
+    final played = controller().playAll([song(0), song(1)]);
+    await flush(tester);
+    final play = commandsTo('p1').last;
+    // As a phone that refuses answers: why, then the command's result.
+    backend.message('p1', {
+      'type': 'refused',
+      'about': LinkMessageTypes.command,
+      'permission': 'player',
+    });
+    refuse('p1', play, 'forbidden');
+    await played;
+    await flush(tester);
+    expect(refusals.single.deviceId, 'p1');
+    expect(refusals.single.error.known, LinkPermission.player);
+    expect(refusals.single.here, isFalse);
+    // No other message takes its place; the next pick plays here.
+    expect(container.read(linkPhoneNoticesProvider), isNull);
+    expect(hostState().chosenPhone, isNull);
     await shutdown(tester);
   });
 
