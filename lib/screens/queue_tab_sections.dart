@@ -782,7 +782,11 @@ extension _QueueTabSections on _QueueTabState {
                           constraints.crossAxisExtent,
                         );
                         return _LibrarySectionList(
-                          sections: sections,
+                          sections: _sparseSectionsAsOneRun(
+                            sections,
+                            columns: columns,
+                            count: entries.length,
+                          ),
                           columns: columns,
                           rowBuilder: (_, index, section) {
                             final entry = entries[index];
@@ -860,6 +864,19 @@ List<_LibrarySection> _initialSections(List<LibraryBrowseEntry> entries) {
     }
   }
   return sections;
+}
+
+/// Rows set side by side, when most letters hold one or two of them, as one
+/// run without letters: short letter runs would leave ragged lines.
+List<_LibrarySection> _sparseSectionsAsOneRun(
+  List<_LibrarySection> sections, {
+  required int columns,
+  required int count,
+}) {
+  if (columns == 1 || sections.length < 2) return sections;
+  final sparse = sections.where((section) => section.length <= 2).length;
+  if (sparse * 2 <= sections.length) return sections;
+  return [_LibrarySection('', 0, count)];
 }
 
 class _LibrarySectionList extends StatelessWidget {
