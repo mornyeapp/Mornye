@@ -6,6 +6,7 @@ import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/unified_library_item.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
+import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
@@ -253,6 +254,26 @@ void main() {
       for (final label in order) tester.getTopLeft(find.text(label)).dy,
     ];
     expect(tops, orderedEquals([...tops]..sort()));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('More ends with a way to choose the buttons', (tester) async {
+    _phone(tester);
+    await tester.pumpWidget(_app(_libraryBar()));
+    await tester.pumpAndSettle();
+    await tester.tap(findByTooltip('More'));
+    await tester.pumpAndSettle();
+    final customize = find.byKey(const ValueKey('selection-buttons-customize'));
+    expect(find.text('Customize buttons'), findsOneWidget);
+    // Its own group, after the actions and Delete.
+    expect(
+      tester.getTopLeft(customize).dy,
+      greaterThan(tester.getTopLeft(find.text('Delete')).dy),
+    );
+    await tester.tap(customize);
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectionButtonsPage), findsOneWidget);
+    expect(find.text('Buttons when selecting'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 

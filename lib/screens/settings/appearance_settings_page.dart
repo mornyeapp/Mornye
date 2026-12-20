@@ -13,6 +13,7 @@ import 'package:mornye/providers/runtime_profile_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/providers/theme_provider.dart';
 import 'package:mornye/screens/settings/home_layout_page.dart';
+import 'package:mornye/screens/settings/selection_buttons_page.dart';
 import 'package:mornye/services/platform_bridge.dart';
 import 'package:mornye/models/theme_settings.dart';
 import 'package:mornye/theme/app_tokens.dart';
@@ -61,6 +62,7 @@ AppearanceSettingsSection? appearanceSectionFor(
     l10n.appearanceInterfaceSize: layout,
     l10n.appearanceHideStatusBar: layout,
     l10n.appearanceHistoryView: layout,
+    l10n.selectionButtonsTitle: layout,
     l10n.homeContinueListening: layout,
     l10n.homeRecommendedForYou: layout,
     l10n.homeEdit: layout,
@@ -657,6 +659,15 @@ class _AppearancePhonePageState extends ConsumerState<_AppearancePhonePage> {
             _HistoryViewSelector(
               currentMode: settings.historyViewMode,
               onChanged: notifier.setHistoryViewMode,
+            ),
+            // Picking songs is the Library's; its bar's buttons sit here.
+            SettingsItem(
+              key: const ValueKey('selection-buttons'),
+              icon: Icons.tune,
+              title: l10n.selectionButtonsTitle,
+              subtitle: l10n.selectionButtonsSubtitle,
+              onTap: () =>
+                  pushPage<void>(context, (_) => const SelectionButtonsPage()),
             ),
           ],
         ),
