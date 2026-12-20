@@ -28,6 +28,10 @@ class FloatingChromeSurface extends StatelessWidget {
   /// The blur of the page behind the fill.
   static const double blurSigma = 24;
 
+  /// The corner of every floating shape: a box like the page's tiles, as the
+  /// mini player had before it floated.
+  static const double radius = 12;
+
   static final _filter = ImageFilter.blur(sigmaX: blurSigma, sigmaY: blurSigma);
 
   @override
@@ -360,7 +364,7 @@ class _FloatingNavigationBarState extends State<FloatingNavigationBar>
   @override
   Widget build(BuildContext context) {
     return FloatingChromeSurface(
-      borderRadius: BorderRadius.circular(FloatingNavigationBar.height / 2),
+      borderRadius: BorderRadius.circular(FloatingChromeSurface.radius),
       blur: widget.blur,
       child: SizedBox(
         height: FloatingNavigationBar.height,
