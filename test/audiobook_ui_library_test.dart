@@ -9,6 +9,7 @@ import 'package:mornye/providers/audiobook_provider.dart';
 import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/providers/settings_provider.dart';
 import 'package:mornye/screens/audiobooks/audiobook_folders_screen.dart';
+import 'package:mornye/screens/audiobooks/audiobook_network_folder_screen.dart';
 import 'package:mornye/screens/audiobooks/audiobook_screen.dart';
 import 'package:mornye/screens/audiobooks/audiobooks_screen.dart';
 import 'package:mornye/services/media_chapters.dart';
@@ -735,6 +736,34 @@ void main() {
     expect(find.text('Add a folder'), findsOneWidget);
     expect(find.text('Sort'), findsOneWidget);
   });
+
+  for (final (label, home, row) in [
+    ('folders', const AudiobookFoldersScreen(), 'Add another folder'),
+    ('servers', const AudiobookNetworkFolderScreen(), 'Home server'),
+  ]) {
+    testWidgets('a 1440 dp Material computer starts the $label group where '
+        'the Settings pages start theirs', (tester) async {
+      debugDesktopPlatformOverride = true;
+      addTearDown(() => debugDesktopPlatformOverride = null);
+      await _pump(
+        tester,
+        mornye: false,
+        home: home,
+        size: const Size(1440, 900),
+        state: AudiobooksState(isLoaded: true, folders: [_folder]),
+      );
+      await tester.pumpAndSettle();
+      // The page pads its content by the 80 dp wide inset; the group adds
+      // only its own 16, not the inset again.
+      final surface = tester.getRect(
+        find
+            .ancestor(of: find.text(row), matching: find.byType(Material))
+            .first,
+      );
+      expect((surface.left, surface.right), (96, 1344));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('a tablet takes the phone look and sets Continue in two '
       'columns', (tester) async {

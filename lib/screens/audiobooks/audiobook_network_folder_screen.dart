@@ -8,7 +8,6 @@ import 'package:mornye/screens/network_storage_screen.dart';
 import 'package:mornye/services/network_storage_service.dart';
 import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/theme/mornye_theme.dart';
-import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/widgets/animation_utils.dart';
@@ -201,10 +200,7 @@ class _AudiobookNetworkFolderScreenState
           body: CustomScrollView(
             slivers: [
               AppSliverHeader.page(title: title, onBack: _up),
-              SliverPadding(
-                padding: EdgeInsets.symmetric(
-                  horizontal: wideListInset(context),
-                ),
+              WideListSliverPadding(
                 sliver: SliverMainAxisGroup(
                   slivers: connection == null
                       ? _connectionSlivers(context)
