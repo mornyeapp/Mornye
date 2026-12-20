@@ -24,7 +24,8 @@ import 'package:mornye/widgets/expressive_navigation_bar.dart'
     show FloatingChrome, FloatingChromeSurface;
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/selection_action_button.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 import 'package:mornye/l10n/l10n.dart';
 
 /// Hosts selection bars above the shell navigation while keeping modal routes
@@ -147,9 +148,9 @@ class _SelectionOverlayHostState extends State<SelectionOverlayHost> {
     // hidden toolbar intercepting taps during the modal transition. The stored
     // builder is kept so the selection returns if the modal is dismissed.
     final routeIsCurrent = ModalRoute.of(context)?.isCurrent ?? true;
-    // A Material phone bar stays mounted, hidden, under its own More sheet,
-    // so the action picked there still runs with a live context.
-    final keepCovered = materialPhoneLayout(context);
+    // The refreshed Material bar stays mounted, hidden, under its own More
+    // sheet, so the action picked there still runs with a live context.
+    final keepCovered = materialRefreshedLayout(context);
     _exits = keepCovered && !MediaQuery.disableAnimationsOf(context);
     _routeIsCurrent = routeIsCurrent;
     if (!routeIsCurrent) {
@@ -335,16 +336,16 @@ class SelectionOverlayController {
   void dispose() => hide(animate: false);
 }
 
-/// The transparent Material under a selection bar. On a Material phone it
-/// lets taps through where the bar draws nothing, as while it hides under
-/// its own More sheet.
+/// The transparent Material under a selection bar. Under the refreshed
+/// Material bar it lets taps through where the bar draws nothing, as while
+/// it hides under its own More sheet.
 class _BarMaterial extends StatelessWidget {
   const _BarMaterial({required this.child});
 
   final Widget child;
 
   @override
-  Widget build(BuildContext context) => materialPhoneLayout(context)
+  Widget build(BuildContext context) => materialRefreshedLayout(context)
       ? Material(type: MaterialType.transparency, child: child)
       : Material(color: Colors.transparent, child: child);
 }
@@ -518,7 +519,7 @@ class SelectionBottomBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (materialPhoneLayout(context)) {
+    if (materialRefreshedLayout(context)) {
       final entries = _phoneBarEntries(context, children);
       if (entries != null && entries.isNotEmpty) {
         return _MaterialPhoneSelectionBar(
@@ -869,6 +870,9 @@ class _MaterialPhoneSelectionBarState
   /// The faded band above the bar's solid backdrop.
   static const _fade = 24.0;
 
+  /// The widest the bar grows, as the download sheet on a wide screen.
+  static const _wideMaxWidth = 640.0;
+
   bool _sheetOpen = false;
 
   /// Drops a "(n)" that repeats the selection count, which the title shows.
@@ -1089,7 +1093,11 @@ class _MaterialPhoneSelectionBarState
                     FloatingChrome.bottomMargin +
                         MediaQuery.viewPaddingOf(context).bottom,
                   ),
-                  child: bar,
+                  // A wide screen keeps the bar to a sheet's readable width.
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: _wideMaxWidth),
+                    child: bar,
+                  ),
                 ),
               ),
             ),

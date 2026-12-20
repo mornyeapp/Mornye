@@ -190,21 +190,33 @@ void main() {
     expect(find.byType(AnimatedSelectionBottomBar), findsNothing);
   });
 
-  testWidgets('Mornye and a tablet keep the instant exit', (tester) async {
-    for (final (size, mornye) in [
-      (const Size(393, 851), true),
-      (const Size(1280, 800), false),
-    ]) {
-      tester.view.physicalSize = size;
-      tester.view.devicePixelRatio = 1;
-      await tester.pumpWidget(const SizedBox());
-      await tester.pumpWidget(_shell(mornye: mornye));
-      _selecting.value = true;
-      await tester.pumpAndSettle();
-      _selecting.value = false;
-      await tester.pump();
-      expect(find.byType(AnimatedSelectionBottomBar), findsNothing);
-    }
-    tester.view.reset();
+  testWidgets('Mornye keeps the instant exit', (tester) async {
+    tester.view.physicalSize = const Size(393, 851);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_shell(mornye: true));
+    _selecting.value = true;
+    await tester.pumpAndSettle();
+    _selecting.value = false;
+    await tester.pump();
+    expect(find.byType(AnimatedSelectionBottomBar), findsNothing);
+  });
+
+  testWidgets('a Material tablet bar leaves as the phone bar does', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1280, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_shell());
+    _selecting.value = true;
+    await tester.pumpAndSettle();
+    _selecting.value = false;
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    expect(find.text('Bar 0'), findsOneWidget);
+    expect(_barOpacity(tester), inExclusiveRange(0.3, 1));
+    await tester.pumpAndSettle();
+    expect(find.text('Bar 0'), findsNothing);
   });
 }
