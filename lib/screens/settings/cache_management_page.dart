@@ -315,25 +315,34 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
     final l10n = context.l10n;
     final useCsv = await showAppDialog<bool>(
       context: context,
-      builder: (context) => AppAlertDialog(
-        title: Text(l10n.cacheRepairArtwork),
-        content: Text(l10n.cacheRepairArtworkDesc),
-        actions: [
-          AppDialogAction(
-            onPressed: () => Navigator.pop(context),
-            child: Text(l10n.dialogCancel),
-          ),
-          AppDialogAction(
-            onPressed: () => Navigator.pop(context, true),
-            child: Text(l10n.cacheRepairArtworkCsv),
-          ),
-          AppDialogAction(
-            filled: true,
-            onPressed: () => Navigator.pop(context, false),
-            child: Text(l10n.cacheRepairArtworkLocal),
-          ),
-        ],
-      ),
+      builder: (context) {
+        // Material says what each choice reads and keeps Cancel the only
+        // bare label; Mornye and TV keep the plain alert.
+        final material = materialRefreshedLayout(context);
+        return AppAlertDialog(
+          icon: material ? const AppIcon(Icons.image_search_outlined) : null,
+          title: Text(l10n.cacheRepairArtwork),
+          content: material
+              ? const _RepairArtworkSources()
+              : Text(l10n.cacheRepairArtworkDesc),
+          actions: [
+            AppDialogAction(
+              onPressed: () => Navigator.pop(context),
+              child: Text(l10n.dialogCancel),
+            ),
+            AppDialogAction(
+              outlined: material,
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(l10n.cacheRepairArtworkCsv),
+            ),
+            AppDialogAction(
+              filled: true,
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(l10n.cacheRepairArtworkLocal),
+            ),
+          ],
+        );
+      },
     );
     if (!mounted || useCsv == null) return;
     await _runAction('repair_artwork', () async {
@@ -888,6 +897,48 @@ class _CacheManagementPageState extends ConsumerState<CacheManagementPage> {
             ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// The Repair artwork prompt on Material: each choice by its button's
+/// label with what it takes covers from, then what stays untouched.
+class _RepairArtworkSources extends StatelessWidget {
+  const _RepairArtworkSources();
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = context.l10n;
+    final tokens = context.tokens;
+    final label = TextStyle(
+      color: Theme.of(context).colorScheme.onSurface,
+      fontWeight: FontWeight.w600,
+    );
+    Widget source(String name, String hint) => Text.rich(
+      TextSpan(
+        text: '$name\n',
+        style: label,
+        children: [
+          TextSpan(text: hint, style: DefaultTextStyle.of(context).style),
+        ],
+      ),
+    );
+    // Scrolls above the pinned actions where a large text size fills it.
+    return SingleChildScrollView(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          source(
+            l10n.cacheRepairArtworkLocal,
+            l10n.cacheRepairArtworkLocalHint,
+          ),
+          SizedBox(height: tokens.gapMd),
+          source(l10n.cacheRepairArtworkCsv, l10n.cacheRepairArtworkCsvHint),
+          SizedBox(height: tokens.gapMd),
+          Text(l10n.cacheRepairArtworkKeeps),
+        ],
       ),
     );
   }

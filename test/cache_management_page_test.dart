@@ -213,8 +213,31 @@ void main() {
       }
       await tester.tap(find.text(l10n.cacheRepairArtwork));
       await tester.pumpAndSettle();
-      expect(find.text(l10n.cacheRepairArtworkCsv), findsOneWidget);
-      expect(find.text(l10n.cacheRepairArtworkLocal), findsOneWidget);
+      AppDialogAction action(String label) =>
+          tester.widget(find.widgetWithText(AppDialogAction, label));
+      expect(action(l10n.cacheRepairArtworkLocal).filled, isTrue);
+      // Material sets the two choices apart, says what each reads, and
+      // leaves Cancel the only bare label. Mornye keeps the plain alert.
+      expect(action(l10n.cacheRepairArtworkCsv).outlined, !mornye);
+      expect(action(l10n.dialogCancel).outlined, isFalse);
+      expect(action(l10n.dialogCancel).filled, isFalse);
+      for (final hint in [
+        l10n.cacheRepairArtworkLocalHint,
+        l10n.cacheRepairArtworkCsvHint,
+      ]) {
+        expect(
+          find.textContaining(hint, findRichText: true),
+          mornye ? findsNothing : findsOneWidget,
+          reason: hint,
+        );
+      }
+      expect(
+        find.descendant(
+          of: find.byType(Dialog),
+          matching: find.text(l10n.cacheRepairArtworkDesc),
+        ),
+        mornye ? findsOneWidget : findsNothing,
+      );
       await tester.tap(find.text(l10n.dialogCancel));
       await tester.pumpAndSettle();
       // The total counts every sized row, audio analysis and motion included.

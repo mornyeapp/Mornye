@@ -5396,6 +5396,18 @@
   "cacheRepairArtworkDesc": "Fill missing covers in downloads and playlists using your music files or the original CSV. Existing covers and audio files stay unchanged.",
   "cacheRepairArtworkCsv": "Choose CSV",
   "cacheRepairArtworkLocal": "Use downloads",
+  "cacheRepairArtworkLocalHint": "Takes the cover saved in each downloaded song file",
+  "@cacheRepairArtworkLocalHint": {
+    "description": "Repair missing artwork prompt: says what the Use downloads choice takes covers from"
+  },
+  "cacheRepairArtworkCsvHint": "Takes covers from the Album Image URL column of a CSV you imported",
+  "@cacheRepairArtworkCsvHint": {
+    "description": "Repair missing artwork prompt: says what the Choose CSV choice takes covers from"
+  },
+  "cacheRepairArtworkKeeps": "Covers you already have and your audio files stay as they are.",
+  "@cacheRepairArtworkKeeps": {
+    "description": "Repair missing artwork prompt: the closing line under the two choices"
+  },
   "cacheRepairArtworkNoImages": "No image URLs found. Choose a CSV with an Album Image URL column.",
   "cacheRepairArtworkResult": "Artwork restored in {downloads} downloads and {entries} playlist entries.",
   "@cacheRepairArtworkResult": {
