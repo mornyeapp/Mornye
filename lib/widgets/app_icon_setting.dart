@@ -10,6 +10,7 @@ import 'package:mornye/services/app_icon_service.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
 import 'package:mornye/widgets/settings_reveal_group.dart';
@@ -197,22 +198,25 @@ class AppIconTile extends StatelessWidget {
         : RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(size * 20 / 64),
           );
-    final face = Material(
-      color: icon.background,
-      shape: shape,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onTap,
-        splashColor: mornye ? Colors.transparent : null,
-        highlightColor: mornye ? Colors.transparent : null,
-        child: SizedBox.square(
-          dimension: size,
-          child: Center(
-            child: Image.asset(
-              _mark,
-              height: markHeight,
-              color: icon.mark,
-              filterQuality: FilterQuality.medium,
+    // The tile gives under the finger, as the color swatches beside it.
+    final face = PhonePressGive(
+      child: Material(
+        color: icon.background,
+        shape: shape,
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          splashColor: mornye ? Colors.transparent : null,
+          highlightColor: mornye ? Colors.transparent : null,
+          child: SizedBox.square(
+            dimension: size,
+            child: Center(
+              child: Image.asset(
+                _mark,
+                height: markHeight,
+                color: icon.mark,
+                filterQuality: FilterQuality.medium,
+              ),
             ),
           ),
         ),

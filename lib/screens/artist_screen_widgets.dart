@@ -1117,17 +1117,19 @@ extension _ArtistScreenSections on _ArtistScreenState {
         if (joined) {
           return Padding(
             padding: EdgeInsets.fromLTRB(16, 0, 16, last ? 0 : 2),
-            child: Material(
-              color: settingsGroupColor(context),
-              clipBehavior: Clip.antiAlias,
-              shape: RoundedRectangleBorder(
-                borderRadius: connectedRowRadius(
-                  context,
-                  first: first,
-                  last: last,
+            child: ConnectedRowBox(
+              child: Material(
+                color: settingsGroupColor(context),
+                clipBehavior: Clip.antiAlias,
+                shape: RoundedRectangleBorder(
+                  borderRadius: connectedRowRadius(
+                    context,
+                    first: first,
+                    last: last,
+                  ),
                 ),
+                child: row,
               ),
-              child: row,
             ),
           );
         }

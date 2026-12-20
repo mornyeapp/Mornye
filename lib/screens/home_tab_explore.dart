@@ -254,107 +254,112 @@ extension _HomeTabExploreUI on _HomeTabState {
     return Semantics(
       button: true,
       label: context.l10n.a11yOpenItem(item.type, item.name),
-      child: TvTapTarget(
-        onTap: () => _navigateToExploreItem(
-          item,
-          itemContext,
-          previewCacheWidth: CachedCoverImage.cacheExtentForLogicalSize(
+      // A feed card gives under the finger, as Home's own shelves do.
+      child: PhonePressGive(
+        child: TvTapTarget(
+          onTap: () => _navigateToExploreItem(
+            item,
             itemContext,
-            coverSize,
-          ),
-        ),
-        child: SizedBox(
-          width: cardSize,
-          child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: plain ? _plainShelfGap / 2 : 6,
+            previewCacheWidth: CachedCoverImage.cacheExtentForLogicalSize(
+              itemContext,
+              coverSize,
             ),
-            child: MornyeZoomSource(
-              radius: 10,
-              child: Column(
-                crossAxisAlignment: isArtist
-                    ? CrossAxisAlignment.center
-                    : CrossAxisAlignment.start,
-                children: [
-                  DownloadableCover(
-                    coverUrl: item.coverUrl,
-                    baseName: item.artists.isEmpty
-                        ? item.name
-                        : '${item.artists} - ${item.name}',
-                    child: Stack(
-                      children: [
-                        ClipRRect(
-                          borderRadius: coverRadius,
-                          child:
-                              item.coverUrl != null && item.coverUrl!.isNotEmpty
-                              ? CachedCoverImage(
-                                  imageUrl: item.coverUrl!,
-                                  width: coverSize,
-                                  height: coverSize,
-                                  fit: BoxFit.cover,
-                                  placeholder: (context, url) => ShimmerLoading(
-                                    child: Container(
-                                      width: coverSize,
-                                      height: coverSize,
-                                      color:
-                                          colorScheme.surfaceContainerHighest,
+          ),
+          child: SizedBox(
+            width: cardSize,
+            child: Padding(
+              padding: EdgeInsets.symmetric(
+                horizontal: plain ? _plainShelfGap / 2 : 6,
+              ),
+              child: MornyeZoomSource(
+                radius: 10,
+                child: Column(
+                  crossAxisAlignment: isArtist
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.start,
+                  children: [
+                    DownloadableCover(
+                      coverUrl: item.coverUrl,
+                      baseName: item.artists.isEmpty
+                          ? item.name
+                          : '${item.artists} - ${item.name}',
+                      child: Stack(
+                        children: [
+                          ClipRRect(
+                            borderRadius: coverRadius,
+                            child:
+                                item.coverUrl != null &&
+                                    item.coverUrl!.isNotEmpty
+                                ? CachedCoverImage(
+                                    imageUrl: item.coverUrl!,
+                                    width: coverSize,
+                                    height: coverSize,
+                                    fit: BoxFit.cover,
+                                    placeholder: (context, url) =>
+                                        ShimmerLoading(
+                                          child: Container(
+                                            width: coverSize,
+                                            height: coverSize,
+                                            color: colorScheme
+                                                .surfaceContainerHighest,
+                                          ),
+                                        ),
+                                    errorWidget: (context, url, error) =>
+                                        Container(
+                                          width: coverSize,
+                                          height: coverSize,
+                                          color: colorScheme
+                                              .surfaceContainerHighest,
+                                          child: Icon(
+                                            _getIconForType(item.type),
+                                            color: colorScheme.onSurfaceVariant,
+                                            size: iconSize,
+                                          ),
+                                        ),
+                                  )
+                                : Container(
+                                    width: coverSize,
+                                    height: coverSize,
+                                    color: colorScheme.surfaceContainerHighest,
+                                    child: Icon(
+                                      _getIconForType(item.type),
+                                      color: colorScheme.onSurfaceVariant,
+                                      size: iconSize,
                                     ),
                                   ),
-                                  errorWidget: (context, url, error) =>
-                                      Container(
-                                        width: coverSize,
-                                        height: coverSize,
-                                        color:
-                                            colorScheme.surfaceContainerHighest,
-                                        child: Icon(
-                                          _getIconForType(item.type),
-                                          color: colorScheme.onSurfaceVariant,
-                                          size: iconSize,
-                                        ),
-                                      ),
-                                )
-                              : Container(
-                                  width: coverSize,
-                                  height: coverSize,
-                                  color: colorScheme.surfaceContainerHighest,
-                                  child: Icon(
-                                    _getIconForType(item.type),
-                                    color: colorScheme.onSurfaceVariant,
-                                    size: iconSize,
-                                  ),
-                                ),
-                        ),
-                        DesktopCoverHover(borderRadius: coverRadius),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  ExplicitTrackTitle(
-                    title: item.name,
-                    explicit: item.explicit == true,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    textAlign: isArtist ? TextAlign.center : TextAlign.start,
-                    style:
-                        (isTablet
-                                ? Theme.of(context).textTheme.titleMedium
-                                : Theme.of(context).textTheme.bodyMedium)
-                            ?.copyWith(
-                              fontWeight: FontWeight.w600,
-                              color: colorScheme.onSurface,
-                            ),
-                  ),
-                  if (item.artists.isNotEmpty && !isArtist)
-                    ClickableArtistName(
-                      artistName: item.artists,
-                      coverUrl: item.coverUrl,
-                      extensionId: item.providerId,
-                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                        fontSize: isTablet ? 14 : 12,
+                          ),
+                          DesktopCoverHover(borderRadius: coverRadius),
+                        ],
                       ),
                     ),
-                ],
+                    const SizedBox(height: 8),
+                    ExplicitTrackTitle(
+                      title: item.name,
+                      explicit: item.explicit == true,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      textAlign: isArtist ? TextAlign.center : TextAlign.start,
+                      style:
+                          (isTablet
+                                  ? Theme.of(context).textTheme.titleMedium
+                                  : Theme.of(context).textTheme.bodyMedium)
+                              ?.copyWith(
+                                fontWeight: FontWeight.w600,
+                                color: colorScheme.onSurface,
+                              ),
+                    ),
+                    if (item.artists.isNotEmpty && !isArtist)
+                      ClickableArtistName(
+                        artistName: item.artists,
+                        coverUrl: item.coverUrl,
+                        extensionId: item.providerId,
+                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: colorScheme.onSurfaceVariant,
+                          fontSize: isTablet ? 14 : 12,
+                        ),
+                      ),
+                  ],
+                ),
               ),
             ),
           ),

@@ -25,6 +25,7 @@ import 'package:mornye/widgets/automix_status_badge.dart';
 import 'package:mornye/widgets/expressive_button_group.dart';
 import 'package:mornye/widgets/expressive_icon_button.dart';
 import 'package:mornye/widgets/expressive_playback_transport.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressable;
 import 'package:mornye/widgets/lossless_mark.dart';
 import 'package:mornye/widgets/mornye_playback_button.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
@@ -1107,21 +1108,26 @@ class _QualityBadge extends ConsumerWidget {
       child: Tooltip(
         message: label,
         excludeFromSemantics: true,
-        child: Material(
-          type: MaterialType.transparency,
-          child: InkWell(
-            borderRadius: radius,
-            onTap: () => showAudioInfoSheet(
-              context,
-              metadata: metadata,
-              linkSources: ProviderScope.containerOf(
+        // It gives under a press, as the speed pill beside it.
+        child: PhonePressable(
+          builder: (context, onPress) => Material(
+            type: MaterialType.transparency,
+            child: InkWell(
+              borderRadius: radius,
+              onTap: () => showAudioInfoSheet(
                 context,
-                listen: false,
-              ).read(linkSourceNamesProvider),
-              showsSource: showsSource,
+                metadata: metadata,
+                linkSources: ProviderScope.containerOf(
+                  context,
+                  listen: false,
+                ).read(linkSourceNamesProvider),
+                showsSource: showsSource,
+              ),
+              onHighlightChanged: onPress,
+              // A pointer needs no 44 pt band; the plain label stays on its
+              // line.
+              child: plain ? badge : PlayerTimelinePillBox(child: badge),
             ),
-            // A pointer needs no 44 pt band; the plain label stays on its line.
-            child: plain ? badge : PlayerTimelinePillBox(child: badge),
           ),
         ),
       ),

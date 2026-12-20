@@ -17,6 +17,7 @@ import 'package:mornye/widgets/app_choice_chip.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/app_loading_indicator.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/expressive_button.dart';
 import 'package:mornye/widgets/expressive_pressable.dart';
 import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
@@ -1309,6 +1310,135 @@ void main() {
         );
         await tester.pumpWidget(const SizedBox());
       }
+    });
+
+    testWidgets('a dense phone button gives under the finger like the bar, '
+        'a disabled one stays, and Mornye keeps the plain button', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      Widget dense({VoidCallback? onPressed}) => Center(
+        child: AppIconButton(
+          icon: const Icon(Icons.more_vert),
+          tooltip: 'More',
+          padding: EdgeInsets.zero,
+          onPressed: onPressed,
+        ),
+      );
+      final button = find.byType(IconButton);
+      var taps = 0;
+      await tester.pumpWidget(_host(dense(onPressed: () => taps++)));
+      final gesture = await _hold(tester, button);
+      expect(_drawnScale(tester, button), closeTo(0.9, 0.002));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      expect(_drawnScale(tester, button), 1);
+
+      await tester.pumpWidget(_host(dense()));
+      final still = await _hold(tester, button);
+      expect(_drawnScale(tester, button), 1);
+      await still.up();
+      await tester.pumpAndSettle();
+
+      // A fresh app, so the theme does not ease over from the last one.
+      await tester.pumpWidget(const SizedBox());
+      await tester.pumpWidget(
+        _host(
+          dense(onPressed: () {}),
+          theme: MornyeTheme.build(Brightness.dark),
+        ),
+      );
+      expect(
+        find.ancestor(of: button, matching: find.byType(ExpressivePressable)),
+        findsNothing,
+      );
+    });
+  });
+
+  group('rows and buttons that kept only their ink', () {
+    testWidgets('a custom row in a connected run presses its box at once, '
+        'not when the finger is on its own button', (tester) async {
+      _view(tester, _phone);
+      var taps = 0;
+      var buttonTaps = 0;
+      Widget row(int index) => ConnectedGroupRow(
+        index: index,
+        count: 3,
+        pressable: true,
+        child: InkWell(
+          key: ValueKey('row $index'),
+          onTap: () => taps++,
+          child: SizedBox(
+            height: 64,
+            child: Row(
+              children: [
+                const Expanded(child: Text('Song')),
+                AppIconButton(
+                  icon: const Icon(Icons.more_vert),
+                  tooltip: 'More $index',
+                  padding: EdgeInsets.zero,
+                  onPressed: () => buttonTaps++,
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.pumpWidget(
+        _host(Column(children: [for (var i = 0; i < 3; i++) row(i)])),
+      );
+      Finder box(int index) => find
+          .ancestor(
+            of: find.byKey(ValueKey('row $index')),
+            matching: find.byType(Material),
+          )
+          .first;
+      final gesture = await _hold(tester, find.byKey(const ValueKey('row 1')));
+      final laid = tester.renderObject<RenderBox>(box(1)).size.width;
+      expect(
+        laid - tester.getRect(box(1)).width,
+        closeTo(ExpressivePressable.largestTouchGive, 0.1),
+      );
+      expect(_drawnScale(tester, box(0)), 1);
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+
+      final onButton = await _hold(tester, find.byTooltip('More 1'));
+      expect(_drawnScale(tester, box(1)), 1);
+      expect(
+        _drawnScale(tester, find.byTooltip('More 1')),
+        closeTo(0.9, 0.002),
+      );
+      await onButton.up();
+      await tester.pumpAndSettle();
+      expect((taps, buttonTaps), (1, 1));
+    });
+
+    testWidgets('a phone button gives by its size past its corners', (
+      tester,
+    ) async {
+      _view(tester, _phone);
+      var taps = 0;
+      await tester.pumpWidget(
+        _host(
+          Center(
+            child: ExpressiveButton(
+              onPressed: () => taps++,
+              child: const Text('Download'),
+            ),
+          ),
+        ),
+      );
+      final face = find.byType(M3EButton);
+      final gesture = await _hold(tester, face);
+      expect(_give(tester, face), closeTo(_fingerGive(tester, face), 0.1));
+      expect(_give(tester, face), greaterThan(6.5));
+      await gesture.up();
+      await tester.pumpAndSettle();
+      expect(taps, 1);
+      expect(_give(tester, face), 0);
     });
   });
 

@@ -739,9 +739,15 @@ class _ColorPalettePicker extends StatelessWidget {
               button: true,
               selected: isSelected,
               label: context.l10n.appearanceSelectAccentColor(colorHex),
-              child: GestureDetector(
-                onTap: () => onColorSelected(color),
-                child: _ColorPaletteItem(color: color, isSelected: isSelected),
+              // A swatch gives under the finger, as the icon tiles do.
+              child: PhonePressGive(
+                child: GestureDetector(
+                  onTap: () => onColorSelected(color),
+                  child: _ColorPaletteItem(
+                    color: color,
+                    isSelected: isSelected,
+                  ),
+                ),
               ),
             ),
           );

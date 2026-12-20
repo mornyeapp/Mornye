@@ -1237,6 +1237,7 @@ class _QuickPicksPageViewState extends State<_QuickPicksPageView> {
                           ? ConnectedGroupRow(
                               index: index,
                               count: pageItemCount,
+                              pressable: true,
                               child: row,
                             )
                           : row,

@@ -1856,94 +1856,106 @@ class _HomeContinueListeningCardState
                 MediaQuery.textScalerOf(context).scale(_phoneTextMinWidth))
             .clamp(_phoneCoverMinSize, _phoneCoverSize)
             .toDouble();
-    final play = Tooltip(
-      message: isPlaying ? context.l10n.actionPause : context.l10n.tooltipPlay,
-      child: Semantics(
-        button: true,
-        child: Material(
-          color: colorScheme.primary,
-          shape: const CircleBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onPlay,
-            child: SizedBox.square(
-              dimension: playSize,
-              child: Center(
-                child: isLoading
-                    ? AppLoadingIndicator(
-                        size: 20,
-                        color: colorScheme.onPrimary,
-                      )
-                    : Icon(
-                        isPlaying ? Icons.pause : Icons.play_arrow,
-                        size: 24,
-                        color: colorScheme.onPrimary,
-                      ),
+    final play = PhonePressGive(
+      enabled: onPlay != null,
+      child: Tooltip(
+        message: isPlaying
+            ? context.l10n.actionPause
+            : context.l10n.tooltipPlay,
+        child: Semantics(
+          button: true,
+          child: Material(
+            color: colorScheme.primary,
+            shape: const CircleBorder(),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: onPlay,
+              child: SizedBox.square(
+                dimension: playSize,
+                child: Center(
+                  child: isLoading
+                      ? AppLoadingIndicator(
+                          size: 20,
+                          color: colorScheme.onPrimary,
+                        )
+                      : Icon(
+                          isPlaying ? Icons.pause : Icons.play_arrow,
+                          size: 24,
+                          color: colorScheme.onPrimary,
+                        ),
+                ),
               ),
             ),
           ),
         ),
       ),
     );
-    return Material(
-      color: colorScheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(_homePhoneCardRadius),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: onOpen,
-        child: Padding(
-          padding: EdgeInsets.all(tokens.gapMd),
-          child: LayoutBuilder(
-            builder: (context, row) {
-              final coverSize = coverSizeFor(row.maxWidth);
-              return Row(
-                children: [
-                  // A cover carried down leaves its place empty.
-                  if (carried)
-                    SizedBox.square(dimension: coverSize)
-                  else
-                    ClipRRect(
-                      key: _phoneCoverKey,
-                      borderRadius: BorderRadius.circular(_homePhoneTileRadius),
-                      child: SizedBox.square(
-                        dimension: coverSize,
-                        child: artwork(coverSize),
-                      ),
-                    ),
-                  SizedBox(width: tokens.gapLg),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          title,
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.titleMedium?.copyWith(
-                            color: colorScheme.onSurface,
-                          ),
+    // The card gives under the finger as Home's shelves do; its Play gives
+    // on its own.
+    return PhonePressable(
+      builder: (context, onPress) => Material(
+        color: colorScheme.surfaceContainerLow,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(_homePhoneCardRadius),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onOpen,
+          onHighlightChanged: onPress,
+          child: Padding(
+            padding: EdgeInsets.all(tokens.gapMd),
+            child: LayoutBuilder(
+              builder: (context, row) {
+                final coverSize = coverSizeFor(row.maxWidth);
+                return Row(
+                  children: [
+                    // A cover carried down leaves its place empty.
+                    if (carried)
+                      SizedBox.square(dimension: coverSize)
+                    else
+                      ClipRRect(
+                        key: _phoneCoverKey,
+                        borderRadius: BorderRadius.circular(
+                          _homePhoneTileRadius,
                         ),
-                        if (artist.isNotEmpty)
+                        child: SizedBox.square(
+                          dimension: coverSize,
+                          child: artwork(coverSize),
+                        ),
+                      ),
+                    SizedBox(width: tokens.gapLg),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
                           Text(
-                            artist,
+                            title,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: textTheme.bodyMedium?.copyWith(
-                              color: colorScheme.onSurfaceVariant,
+                            style: textTheme.titleMedium?.copyWith(
+                              color: colorScheme.onSurface,
                             ),
                           ),
-                        SizedBox(height: tokens.gapSm),
-                        progress,
-                      ],
+                          if (artist.isNotEmpty)
+                            Text(
+                              artist,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: textTheme.bodyMedium?.copyWith(
+                                color: colorScheme.onSurfaceVariant,
+                              ),
+                            ),
+                          SizedBox(height: tokens.gapSm),
+                          progress,
+                        ],
+                      ),
                     ),
-                  ),
-                  SizedBox(width: tokens.gapLg),
-                  play,
-                ],
-              );
-            },
+                    SizedBox(width: tokens.gapLg),
+                    play,
+                  ],
+                );
+              },
+            ),
           ),
         ),
       ),

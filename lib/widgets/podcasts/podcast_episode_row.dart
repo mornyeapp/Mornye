@@ -11,6 +11,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/editorial_notes.dart' show editorialNotesLine;
 import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
@@ -503,8 +504,12 @@ class PodcastDownloadControl extends ConsumerWidget {
   final PodcastEpisodeView view;
   final bool canDownload;
 
+  // Each state's button gives under the finger, as the row's play does.
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) =>
+      PhonePressGive(enabled: canDownload, child: _control(context, ref));
+
+  Widget _control(BuildContext context, WidgetRef ref) {
     final l10n = context.l10n;
     final colorScheme = Theme.of(context).colorScheme;
     if (!canDownload) {

@@ -11,6 +11,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/desktop/context_menu.dart';
 import 'package:mornye/widgets/expressive_button.dart';
+import 'package:mornye/widgets/expressive_pressable.dart' show PhonePressGive;
 import 'package:mornye/widgets/library_view_toggle.dart';
 import 'package:mornye/widgets/settings_group.dart'
     show materialRefreshedLayout;
@@ -124,24 +125,28 @@ class _ViewPill extends StatelessWidget {
     return Semantics(
       selected: selected,
       inMutuallyExclusiveGroup: true,
-      child: TextButton(
-        onPressed: selected ? () {} : onPressed,
-        style: TextButton.styleFrom(
-          backgroundColor: selected
-              ? scheme.secondaryContainer
-              : scheme.surfaceContainerLow,
-          foregroundColor: selected
-              ? scheme.onSecondaryContainer
-              : scheme.onSurface,
-          shape: const StadiumBorder(),
-          minimumSize: const Size(64, 40),
-          padding: const EdgeInsets.symmetric(horizontal: 18),
-          tapTargetSize: MaterialTapTargetSize.padded,
-          textStyle: Theme.of(
-            context,
-          ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+      // The pill gives under the finger, as the Library's chips do.
+      child: PhonePressGive(
+        enabled: !selected,
+        child: TextButton(
+          onPressed: selected ? () {} : onPressed,
+          style: TextButton.styleFrom(
+            backgroundColor: selected
+                ? scheme.secondaryContainer
+                : scheme.surfaceContainerLow,
+            foregroundColor: selected
+                ? scheme.onSecondaryContainer
+                : scheme.onSurface,
+            shape: const StadiumBorder(),
+            minimumSize: const Size(64, 40),
+            padding: const EdgeInsets.symmetric(horizontal: 18),
+            tapTargetSize: MaterialTapTargetSize.padded,
+            textStyle: Theme.of(
+              context,
+            ).textTheme.labelLarge?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          child: Text(label),
         ),
-        child: Text(label),
       ),
     );
   }

@@ -723,6 +723,7 @@ extension _HomeTabSearchResultsUI on _HomeTabState {
                 child: ConnectedGroupRow(
                   index: index,
                   count: itemCount,
+                  pressable: true,
                   child: itemBuilder(index, false),
                 ),
               );

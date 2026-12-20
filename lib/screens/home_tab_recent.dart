@@ -54,6 +54,7 @@ extension _HomeTabRecentUI on _HomeTabState {
                       ? ConnectedGroupRow(
                           index: index,
                           count: view.uniqueItems.length,
+                          pressable: true,
                           child: row,
                         )
                       : row,

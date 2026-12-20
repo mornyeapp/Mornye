@@ -183,6 +183,7 @@ class PhonePressGive extends StatelessWidget {
     required this.child,
     this.enabled = true,
     this.pressedGive = ExpressivePressable.defaultPressedGive,
+    this.tapBounce = true,
   });
 
   final Widget child;
@@ -191,11 +192,15 @@ class PhonePressGive extends StatelessWidget {
   final bool enabled;
   final double pressedGive;
 
+  /// See [ExpressivePressable.tapBounce].
+  final bool tapBounce;
+
   @override
   Widget build(BuildContext context) => materialRefreshedLayout(context)
       ? ExpressivePressable.tracking(
           enabled: enabled,
           pressedGive: pressedGive,
+          tapBounce: tapBounce,
           child: child,
         )
       : child;
