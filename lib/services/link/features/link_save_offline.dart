@@ -11,6 +11,7 @@ import 'package:mornye/models/library_database_models.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/services/cover_download_service.dart';
 import 'package:mornye/services/folder_path_template.dart';
+import 'package:mornye/services/link/features/link_download_partials.dart';
 import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -106,6 +107,13 @@ abstract interface class LinkOfflineTransport {
 
   /// Ends any download in flight and releases the connection.
   void close();
+}
+
+/// A [LinkOfflineTransport] that keeps what a broken-off download fetched,
+/// so the next [download] of the song goes on from there.
+abstract interface class LinkResumingTransport implements LinkOfflineTransport {
+  /// Drops what is kept of [songId], as when its save is cancelled.
+  Future<void> forget(String songId);
 }
 
 /// Where a saved file landed.
@@ -503,10 +511,19 @@ class LinkOfflineSaver {
             cancel?._onCancel = transport.close;
             continue;
           }
+          // Cancelled while it waited to try again.
+          if (cancel != null && cancel.cancelled && !cancel.stopped) break;
           failed++;
           outcome = LinkOfflineOutcome.failed;
         }
-        if (outcome == null) break;
+        if (outcome == null) {
+          // Cancelled: nothing of the song is kept for later.
+          if (transport case final LinkResumingTransport resuming
+              when !(cancel?.stopped ?? false)) {
+            await resuming.forget(song.songId).catchError((Object _) {});
+          }
+          break;
+        }
         onSong?.call(index, outcome);
       }
     } finally {
@@ -530,17 +547,32 @@ class LinkOfflineSaver {
 }
 
 /// [LinkOfflineTransport] over the desktop's pinned Subsonic connection
-/// (`download`).
-class LinkSubsonicTransport implements LinkOfflineTransport {
+/// (`download`). With [partials], for a desktop that announces
+/// [LinkTransferFeatures.downloadResume], a download that broke off is kept
+/// and the next one fetches only the rest of the same version. A request
+/// for kept bytes that got no answer counts against them only while
+/// [session], the Link session to that desktop, stayed up through it.
+class LinkSubsonicTransport implements LinkResumingTransport {
   LinkSubsonicTransport({
     required this.connectionId,
     NetworkStorageService? storage,
+    this.serverId,
+    this.partials,
+    this.session,
   }) : _storage = storage ?? NetworkStorageService.instance;
 
   final String connectionId;
+
+  /// The paired desktop the kept downloads belong to.
+  final String? serverId;
+  final LinkDownloadPartials? partials;
+
+  /// The Link session to that desktop; without it nothing counts as a miss.
+  final LinkSessionUptime? session;
   final NetworkStorageService _storage;
   SubsonicClient? _client;
   bool _closed = false;
+  bool _pruned = false;
 
   @override
   Future<void> download(
@@ -553,12 +585,63 @@ class LinkSubsonicTransport implements LinkOfflineTransport {
     final client = _client ??= _storage.openSubsonic(
       await _storage.connection(connectionId),
     );
-    await client.download(
-      songId,
-      output,
-      checkpoint: checkpoint,
-      progress: progress,
-    );
+    final partials = this.partials;
+    final serverId = this.serverId;
+    if (partials == null || serverId == null) {
+      await client.download(
+        songId,
+        output,
+        checkpoint: checkpoint,
+        progress: progress,
+      );
+      return;
+    }
+    if (!_pruned) {
+      _pruned = true;
+      await partials.prune();
+    }
+    final partial = await partials.open(serverId, songId);
+    try {
+      await client.downloadResuming(
+        songId,
+        partial.file,
+        validator: partial.validator,
+        total: partial.total,
+        onStart: partial.begin,
+        onRangeUnanswered: (asked) async {
+          // Not an outage, a cancel or a stop: the session reached the
+          // desktop from before the request to its timeout.
+          final upSince = session?.upSince;
+          if (_closed || upSince == null || upSince.isAfter(asked)) return;
+          await partial.missed(asked, upSince: upSince);
+        },
+        checkpoint: checkpoint,
+        progress: progress,
+      );
+      // The bytes on disk, old and new, make the whole file.
+      final total = partial.total;
+      if (total != null && await partial.file.length() != total) {
+        throw const FormatException('A resumed download has the wrong size');
+      }
+      await partial.moveTo(output);
+    } on Object catch (error) {
+      // Kept only when the connection broke off and the version is known.
+      if (_closed ||
+          partial.validator == null ||
+          !isLinkConnectionError(error)) {
+        await partial.discard();
+      }
+      rethrow;
+    }
+  }
+
+  @override
+  Future<void> forget(String songId) async {
+    final partials = this.partials;
+    final serverId = this.serverId;
+    if (partials != null && serverId != null) {
+      await partials.forget(serverId, songId);
+    }
   }
 
   @override
@@ -566,6 +649,34 @@ class LinkSubsonicTransport implements LinkOfflineTransport {
     _closed = true;
     _client?.close();
     _client = null;
+  }
+}
+
+/// Since when a Link session has been up without a break, for the
+/// transports of one paired desktop, which come and go within a run.
+class LinkSessionUptime {
+  LinkSessionUptime(LinkClientApi session) {
+    if (session.connectionState == LinkConnectionState.connected) {
+      _upSince = DateTime.now();
+    }
+    _states = session.connectionStates.listen((state) {
+      if (state != LinkConnectionState.connected) {
+        _upSince = null;
+      } else {
+        _upSince ??= DateTime.now();
+      }
+    });
+  }
+
+  late final StreamSubscription<LinkConnectionState> _states;
+  DateTime? _upSince;
+
+  /// Null while the session is not up, and once disposed.
+  DateTime? get upSince => _upSince;
+
+  void dispose() {
+    _upSince = null;
+    unawaited(_states.cancel());
   }
 }
 

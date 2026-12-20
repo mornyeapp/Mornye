@@ -500,7 +500,7 @@ class LinkPhoneReceiver {
   Future<bool> _retry(_Incoming job, Object error) async {
     if (isLinkNoSpaceError(error)) {
       job.stopReason = linkTransferNoSpace;
-      job.cancel.cancel();
+      job.cancel.stop();
       return false;
     }
     if (!isLinkConnectionError(error)) return false;
@@ -536,7 +536,8 @@ class LinkPhoneReceiver {
       if (!back) {
         _log.w('The desktop did not come back in time for a transfer');
         job.stopReason = 'disconnected';
-        job.cancel.cancel();
+        // What the song fetched stays for a Retry.
+        job.cancel.stop();
         return false;
       }
       _report(job, _status(job, LinkTransferState.running, index: job.done));

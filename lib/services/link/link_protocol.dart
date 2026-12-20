@@ -515,7 +515,12 @@ abstract final class LinkTransferFeatures {
   /// host answers by sending the transfer's status.
   static const wait = 'transfers.wait';
 
-  static const all = [wait];
+  /// The host's Subsonic `download` sends a strong `ETag` for the version of
+  /// the file and honours `If-Range` (contract 13.9), so a phone continues a
+  /// broken-off download from the bytes it holds, and only of that version.
+  static const downloadResume = 'download.resume';
+
+  static const all = [wait, downloadResume];
 }
 
 /// Whether a host's announced [features] include the transfer ability
