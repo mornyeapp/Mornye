@@ -3,11 +3,14 @@ import 'dart:math' as math;
 
 import 'package:cupertino_ui/cupertino_ui.dart'
     show CupertinoSliverRefreshControl;
+import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:material_ui/material_ui.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/utils/desktop_platform.dart';
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 /// Pull-to-refresh with the expressive shape-morphing indicator on Material.
 /// Reduced motion keeps Flutter's [RefreshIndicator].
@@ -116,6 +119,13 @@ class _AppRefreshIndicatorState extends State<AppRefreshIndicator> {
     // A new pull starts from nothing; falling back from armed keeps it.
     if (status == M3ERefreshStatus.drag && _status != M3ERefreshStatus.armed) {
       _pull = 0;
+    }
+    // Material ticks where letting go starts the refresh.
+    if (status == M3ERefreshStatus.armed &&
+        _status != status &&
+        mounted &&
+        materialRefreshedLayout(context)) {
+      unawaited(HapticFeedback.lightImpact());
     }
     _status = status;
   }
