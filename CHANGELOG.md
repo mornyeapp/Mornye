@@ -32,7 +32,8 @@ Versions 4.9.7 to 5.4.0 have their notes on the
 
 ### Fixed
 
-- **Long menus on a computer**: A menu too long for the window shows its scroll bar again, so it is clear there is more below.
+- **Menu rows cut short**: A menu behind a "More" button widens to its longest row, so a long row such as "Save queue as playlist" is no longer cut off with dots.
+- **Long menus on a computer**: A menu or right-click menu too long for the window shows its scroll bar again, so it is clear there is more below.
 - **Selecting a server song by its cover**: Holding the cover of a song that is only on your server now starts a selection, as holding the rest of the row does. Before, it only showed the "server only" label.
 - **Removing songs from Loved or Wishlist**: With songs selected in Loved or Wishlist, the action now reads "Remove from Loved" or "Remove from Wishlist". Before, it said "Remove from folder".
 

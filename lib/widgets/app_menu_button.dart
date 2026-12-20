@@ -212,12 +212,18 @@ class _ExpressiveMenuAnchorState<T extends Object>
     final wide = materialWideLayout(context);
     final origin = _menuOrigin(anchor, position, Directionality.of(context));
     var closing = false;
+    final fit = menuFittingLabels(context, [
+      for (final item in menu.items)
+        (label: item.label, leading: item.leading != null),
+    ], anchor);
+    final popupTheme = appMenuPopupTheme(context, fit.theme);
     final popup = M3EMenuPopup<T>(
       anchor: anchor,
       historyRoute: ModalRoute.of(context),
       position: position,
       selectedValue: selectedValue,
-      themeOverride: appMenuPopupTheme(context),
+      preferredWidth: fit.width,
+      themeOverride: popupTheme,
       children: [
         for (final item in menu.items)
           if (item.selected != null)
@@ -259,6 +265,7 @@ class _ExpressiveMenuAnchorState<T extends Object>
                 child: popup,
               )
             : popup,
+        theme: popupTheme,
         closing: closing,
       ),
     );
@@ -298,11 +305,12 @@ Widget _menuOverlay(
   BuildContext context, {
   required CapturedThemes themes,
   required Widget popup,
+  required M3EMenuTheme? theme,
   required bool closing,
 }) => IgnorePointer(
   ignoring: closing,
   child: themes.wrap(
-    MaterialExpressiveScope(child: _menuScrollbar(context, popup)),
+    MaterialExpressiveScope(child: menuScrollbar(context, popup, theme: theme)),
   ),
 );
 
@@ -324,13 +332,26 @@ M3EMenuTheme? appMenuPopupTheme(BuildContext context, [M3EMenuTheme? fitted]) {
 }
 
 /// The popup draws no scrollbar of its own, so a computer's stays shown
-/// while a menu is longer than its box.
-Widget _menuScrollbar(BuildContext context, Widget popup) => ScrollbarTheme(
-  data: ScrollbarTheme.of(
-    context,
-  ).copyWith(thumbVisibility: const WidgetStatePropertyAll(true)),
-  child: popup,
-);
+/// while a menu is longer than its box, held inside the menu's card.
+Widget menuScrollbar(
+  BuildContext context,
+  Widget popup, {
+  M3EMenuTheme? theme,
+}) {
+  final metrics =
+      theme ??
+      M3ETheme.of(context).menuTheme.metricsFor(M3EMenuVariant.vertical);
+  // The popup pads its list by twice the elevation for the shadow.
+  final shadow = metrics.elevation * 2;
+  return ScrollbarTheme(
+    data: ScrollbarTheme.of(context).copyWith(
+      thumbVisibility: const WidgetStatePropertyAll(true),
+      crossAxisMargin: shadow + 3,
+      mainAxisMargin: shadow + 8,
+    ),
+    child: popup,
+  );
+}
 
 /// A width that fits the longest label, and a theme with a raised cap when
 /// that width passes the default 280dp; both null when the width the menu
@@ -497,13 +518,14 @@ Future<T?> showAppMenuPopup<T extends Object>({
     for (final item in items)
       (label: item.label, leading: item.leading != null),
   ], anchor);
+  final popupTheme = appMenuPopupTheme(context, fit.theme);
   final popup = M3EMenuPopup<T>(
     anchor: anchor,
     historyRoute: ModalRoute.of(context),
     position: popupPosition,
     selectedValue: selectedValue,
     preferredWidth: fit.width,
-    themeOverride: appMenuPopupTheme(context, fit.theme),
+    themeOverride: popupTheme,
     children: [
       for (final item in items)
         if (item.selected != null)
@@ -538,6 +560,7 @@ Future<T?> showAppMenuPopup<T extends Object>({
               child: popup,
             )
           : popup,
+      theme: popupTheme,
       closing: closing,
     ),
   );
