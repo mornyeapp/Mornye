@@ -811,6 +811,48 @@ Future<T?> showAppModalBottomSheet<T>({
   // The refreshed style draws the shared handle in the same 48 dp band, so
   // it answers a drag as every other sheet's does.
   final sharedHandle = resizes && showDragHandle == true;
+  if (resizes) {
+    // Its own route, whose scrim also follows a scrolling sheet's pull.
+    final navigator = Navigator.of(context, rootNavigator: true);
+    final localizations = MaterialLocalizations.of(context);
+    final theme = Theme.of(context);
+    late final _AppSheetRoute<T> route;
+    route = _AppSheetRoute<T>(
+      builder: (context) => SettingsGroupOnSheet(
+        child: ModalSheetDragSource(
+          sheetOpen: route.sheetOpen,
+          child: _SheetResize(
+            child: sharedHandle
+                ? _SheetHandleBand(child: Builder(builder: builder))
+                : Builder(builder: builder),
+          ),
+        ),
+      ),
+      capturedThemes: InheritedTheme.capture(
+        from: context,
+        to: navigator.context,
+      ),
+      isScrollControlled: isScrollControlled,
+      barrierLabel: localizations.scrimLabel,
+      barrierOnTapHint: localizations.scrimOnTapHint(
+        localizations.bottomSheetLabel,
+      ),
+      backgroundColor: sheetColor,
+      constraints: constraints,
+      isDismissible: isDismissible,
+      modalBarrierColor:
+          theme.bottomSheetTheme.modalBarrierColor ??
+          // The default sheet scrim, 32 % rounded to a whole alpha step.
+          (theme.useMaterial3
+              ? theme.colorScheme.scrim.withAlpha((255 * 0.32).round())
+              : Colors.black54),
+      enableDrag: enableDrag,
+      showDragHandle: sharedHandle ? false : showDragHandle,
+      useSafeArea: useSafeArea,
+      sheetAnimationStyle: AppMotion.surfaceEntrance(context),
+    );
+    return navigator.push(route);
+  }
   return showModalBottomSheet<T>(
     context: context,
     sheetAnimationStyle: AppMotion.surfaceEntrance(context),
@@ -820,11 +862,9 @@ Future<T?> showAppModalBottomSheet<T>({
     // From a page sheet, a sheet covers the whole screen, not the page sheet;
     // in the refreshed Material style it covers the floating chrome too.
     useRootNavigator:
-        useRootNavigator ||
-        MornyePageSheetScope.maybeOf(context) != null ||
-        materialRefreshedLayout(context),
+        useRootNavigator || MornyePageSheetScope.maybeOf(context) != null,
     useSafeArea: useSafeArea,
-    showDragHandle: sharedHandle ? false : showDragHandle,
+    showDragHandle: showDragHandle,
     constraints: constraints,
     backgroundColor: mornye ? Colors.transparent : sheetColor,
     barrierColor: mornye
@@ -840,18 +880,48 @@ Future<T?> showAppModalBottomSheet<T>({
           )
         : mornye
         ? builder(context)
-        : SettingsGroupOnSheet(
-            child: resizes
-                ? ModalSheetDragSource(
-                    child: _SheetResize(
-                      child: sharedHandle
-                          ? _SheetHandleBand(child: Builder(builder: builder))
-                          : Builder(builder: builder),
-                    ),
-                  )
-                : Builder(builder: builder),
-          ),
+        : SettingsGroupOnSheet(child: Builder(builder: builder)),
   );
+}
+
+/// The refreshed Material sheet's route. Its scrim follows a scrolling
+/// sheet inside being pulled toward closing as it follows the route's drag.
+class _AppSheetRoute<T> extends ModalBottomSheetRoute<T> {
+  _AppSheetRoute({
+    required super.builder,
+    super.capturedThemes,
+    required super.isScrollControlled,
+    super.barrierLabel,
+    super.barrierOnTapHint,
+    super.backgroundColor,
+    super.constraints,
+    super.isDismissible,
+    super.modalBarrierColor,
+    super.enableDrag,
+    super.showDragHandle,
+    super.useSafeArea,
+    super.sheetAnimationStyle,
+  });
+
+  /// See [ModalSheetDragSource.sheetOpen].
+  final sheetOpen = ValueNotifier<double>(1);
+
+  @override
+  Widget buildModalBarrier() => ValueListenableBuilder<double>(
+    valueListenable: sheetOpen,
+    child: super.buildModalBarrier(),
+    builder: (context, open, barrier) => Opacity(
+      opacity: barrierCurve.transform(open.clamp(0.0, 1.0)),
+      alwaysIncludeSemantics: true,
+      child: barrier,
+    ),
+  );
+
+  @override
+  void dispose() {
+    sheetOpen.dispose();
+    super.dispose();
+  }
 }
 
 /// The band Material's `showDragHandle` keeps above a sheet's content, with
