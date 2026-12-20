@@ -1604,6 +1604,52 @@ void main() {
     });
   }
 
+  for (final desktop in [true, false]) {
+    testWidgets('Genres sets its rows side by side on a computer, not a '
+        'tablet (desktop: $desktop)', (tester) async {
+      await pumpLibrary(
+        tester,
+        desktop: desktop,
+        settings: const AppSettings(
+          historyFilterMode: 'genres',
+          listeningStatisticsEnabled: false,
+        ),
+        overrides: [
+          libraryGenresProvider.overrideWith(
+            (ref) async => [
+              for (final name in ['Blues', 'Bossa', 'Breaks'])
+                LibraryBrowseEntry(
+                  source: '',
+                  key: name.toLowerCase(),
+                  name: name,
+                  artist: '',
+                  samplePath: '',
+                  trackCount: 2,
+                ),
+            ],
+          ),
+        ],
+      );
+      Rect box(String key) =>
+          tester.getRect(find.byKey(ValueKey('genre_$key')));
+      final blues = box('blues');
+      final bossa = box('bossa');
+      final breaks = box('breaks');
+      if (desktop) {
+        // Read across: Blues and Bossa share a line, Breaks starts the next,
+        // and the runs stand the page margin apart.
+        expect(bossa.top, blues.top);
+        expect(bossa.left - blues.right, 16);
+        expect(breaks.left, blues.left);
+        expect(breaks.top, greaterThanOrEqualTo(blues.bottom));
+      } else {
+        expect(bossa.left, blues.left);
+        expect(bossa.top, greaterThanOrEqualTo(blues.bottom));
+      }
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   for (final phone in [true, false]) {
     testWidgets('Library song rows on a Material phone are joined boxes with '
         'one trailing control (phone: $phone)', (tester) async {

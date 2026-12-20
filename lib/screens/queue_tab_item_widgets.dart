@@ -11,6 +11,17 @@ bool _touchLibrary(BuildContext context) =>
 bool _computerLibrary(BuildContext context) =>
     materialRefreshedLayout(context) && isDesktopPlatform;
 
+/// Artists or Genres rows side by side in a pane of [width]: on a Material
+/// computer two from 840, three from 1400; one elsewhere.
+int _browseColumns(BuildContext context, double width) {
+  if (!_computerLibrary(context)) return 1;
+  return width >= 1400
+      ? 3
+      : width >= 840
+      ? 2
+      : 1;
+}
+
 /// The striped desktop Songs table's columns, before any are hidden.
 const _stripedSongColumns = [
   TrackTableColumn.title,

@@ -821,90 +821,108 @@ extension _ArtistScreenSections on _ArtistScreenState {
 
     final tracks = _topTracks!;
     final history = _historySnapshot.historyFor(tracks);
-    const tracksPerPage = 5;
-    final pageCount = (tracks.length / tracksPerPage).ceil();
+    const rowsPerPage = 5;
     // The Material style joins a page's rows into one connected list, 2dp
     // apart; Mornye lists plain rows.
     final joined = materialRefreshedLayout(context);
     final rowGap = joined ? 2.0 : 0.0;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Padding(
-          // A touch screen's heading sits on the page margin, as its
-          // shelves'.
-          padding: EdgeInsetsDirectional.fromSTEB(
-            joined && isDesktopPlatform ? connectedRunTitleInset : 16,
-            24,
-            16,
-            12,
-          ),
-          child: Text(
-            context.l10n.artistPopular,
-            style: Theme.of(
-              context,
-            ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-          ),
-        ),
-        SizedBox(
-          height: tracksPerPage * 64.0 + (tracksPerPage - 1) * rowGap,
-          child: PageView.builder(
-            controller: _popularPageController,
-            itemCount: pageCount,
-            onPageChanged: (page) {
-              setState(() {
-                _popularCurrentPage = page;
-              });
-            },
-            itemBuilder: (context, pageIndex) {
-              final startIndex = pageIndex * tracksPerPage;
-              final endIndex = (startIndex + tracksPerPage).clamp(
-                0,
-                tracks.length,
-              );
-              final pageTracks = tracks.sublist(startIndex, endIndex);
-
-              return Column(
-                children: pageTracks.asMap().entries.map((entry) {
-                  final globalIndex = startIndex + entry.key;
-                  return _buildPopularTrackItem(
-                    globalIndex + 1,
-                    entry.value,
-                    colorScheme,
-                    history(globalIndex),
-                    first: entry.key == 0,
-                    last: entry.key == pageTracks.length - 1,
-                  );
-                }).toList(),
-              );
-            },
-          ),
-        ),
-        if (pageCount > 1)
-          Center(
-            child: Padding(
-              padding: const EdgeInsets.only(top: 8),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: List.generate(pageCount, (index) {
-                  final isActive = _popularCurrentPage == index;
-                  return Container(
-                    margin: const EdgeInsets.symmetric(horizontal: 3),
-                    width: isActive ? 8 : 6,
-                    height: isActive ? 8 : 6,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: isActive
-                          ? colorScheme.primary
-                          : colorScheme.onSurfaceVariant.withValues(alpha: 0.3),
-                    ),
-                  );
-                }),
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // A Material computer's wide pane sets a page as two runs side by side.
+        final width = constraints.maxWidth;
+        final columns =
+            joined && isDesktopPlatform && width >= mediaRowColumnsWidth
+            ? 2
+            : 1;
+        final tracksPerPage = rowsPerPage * columns;
+        final pageCount = (tracks.length / tracksPerPage).ceil();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              // A touch screen's heading sits on the page margin, as its
+              // shelves'.
+              padding: EdgeInsetsDirectional.fromSTEB(
+                joined && isDesktopPlatform ? connectedRunTitleInset : 16,
+                24,
+                16,
+                12,
+              ),
+              child: Text(
+                context.l10n.artistPopular,
+                style: Theme.of(
+                  context,
+                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
               ),
             ),
-          ),
-      ],
+            SizedBox(
+              height: rowsPerPage * 64.0 + (rowsPerPage - 1) * rowGap,
+              child: PageView.builder(
+                controller: _popularPageController,
+                itemCount: pageCount,
+                onPageChanged: (page) {
+                  setState(() {
+                    _popularCurrentPage = page;
+                  });
+                },
+                itemBuilder: (context, pageIndex) {
+                  final startIndex = pageIndex * tracksPerPage;
+                  final endIndex = (startIndex + tracksPerPage).clamp(
+                    0,
+                    tracks.length,
+                  );
+                  // One connected run of the songs from [from] up to [to].
+                  Widget run(int from, int to) => Column(
+                    children: [
+                      for (var index = from; index < to; index++)
+                        _buildPopularTrackItem(
+                          index + 1,
+                          tracks[index],
+                          colorScheme,
+                          history(index),
+                          first: index == from,
+                          last: index == to - 1,
+                        ),
+                    ],
+                  );
+                  if (columns == 1) return run(startIndex, endIndex);
+                  final split = math.min(startIndex + rowsPerPage, endIndex);
+                  return MediaRowColumns.halves(width, [
+                    run(startIndex, split),
+                    run(split, endIndex),
+                  ]);
+                },
+              ),
+            ),
+            if (pageCount > 1)
+              Center(
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: List.generate(pageCount, (index) {
+                      final isActive = _popularCurrentPage == index;
+                      return Container(
+                        margin: const EdgeInsets.symmetric(horizontal: 3),
+                        width: isActive ? 8 : 6,
+                        height: isActive ? 8 : 6,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: isActive
+                              ? colorScheme.primary
+                              : colorScheme.onSurfaceVariant.withValues(
+                                  alpha: 0.3,
+                                ),
+                        ),
+                      );
+                    }),
+                  ),
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 

@@ -643,16 +643,26 @@ extension _QueueTabSections on _QueueTabState {
                     ),
                     sliver: SliverMainAxisGroup(
                       slivers: [
-                        _LibrarySectionList(
-                          sections: sections,
-                          rowBuilder: (_, index, section) {
-                            final entry = entries[index];
-                            return _BrowseRow(
-                              key: ValueKey('artist_${entry.key}'),
-                              entry: entry,
-                              first: index == section.start,
-                              last: index == section.end - 1,
-                              onTap: () => openArtist(entry.artist),
+                        SliverLayoutBuilder(
+                          builder: (context, constraints) {
+                            final columns = _browseColumns(
+                              context,
+                              constraints.crossAxisExtent,
+                            );
+                            return _LibrarySectionList(
+                              sections: sections,
+                              columns: columns,
+                              rowBuilder: (_, index, section) {
+                                final entry = entries[index];
+                                return _BrowseRow(
+                                  key: ValueKey('artist_${entry.key}'),
+                                  entry: entry,
+                                  index: index,
+                                  section: section,
+                                  columns: columns,
+                                  onTap: () => openArtist(entry.artist),
+                                );
+                              },
                             );
                           },
                         ),
@@ -763,20 +773,30 @@ extension _QueueTabSections on _QueueTabState {
                       wideListInset(context),
                       0,
                     ),
-                    sliver: _LibrarySectionList(
-                      sections: sections,
-                      rowBuilder: (_, index, section) {
-                        final entry = entries[index];
-                        return _BrowseRow(
-                          key: ValueKey('genre_${entry.key}'),
-                          entry: entry,
-                          artist: false,
-                          first: index == section.start,
-                          last: index == section.end - 1,
-                          onTap: () => pushPage<void>(
-                            context,
-                            (_) => LibraryMixScreen.genre(genre: entry),
-                          ),
+                    sliver: SliverLayoutBuilder(
+                      builder: (context, constraints) {
+                        final columns = _browseColumns(
+                          context,
+                          constraints.crossAxisExtent,
+                        );
+                        return _LibrarySectionList(
+                          sections: sections,
+                          columns: columns,
+                          rowBuilder: (_, index, section) {
+                            final entry = entries[index];
+                            return _BrowseRow(
+                              key: ValueKey('genre_${entry.key}'),
+                              entry: entry,
+                              artist: false,
+                              index: index,
+                              section: section,
+                              columns: columns,
+                              onTap: () => pushPage<void>(
+                                context,
+                                (_) => LibraryMixScreen.genre(genre: entry),
+                              ),
+                            );
+                          },
                         );
                       },
                     ),
@@ -847,6 +867,7 @@ class _LibrarySectionList extends StatelessWidget {
     this.rowLayout,
     this.leadCount = 0,
     this.leadBuilder,
+    this.columns = 1,
   });
 
   final List<_LibrarySection> sections;
@@ -860,6 +881,10 @@ class _LibrarySectionList extends StatelessWidget {
   final int leadCount;
   final Widget Function(int index)? leadBuilder;
 
+  /// Rows side by side under each label, read across: a line of this many
+  /// rows in place of each row.
+  final int columns;
+
   @override
   Widget build(BuildContext context) {
     final starts = <int>[];
@@ -868,7 +893,7 @@ class _LibrarySectionList extends StatelessWidget {
     for (final section in sections) {
       starts.add(count);
       if (section.label.isNotEmpty) headers.add(count++);
-      count += section.length;
+      count += (section.length + columns - 1) ~/ columns;
     }
     return PinnedSectionSliverList(
       headerIndexes: headers,
@@ -892,7 +917,25 @@ class _LibrarySectionList extends StatelessWidget {
           return _LibrarySectionHeader(label: section.label);
         }
         final row = offset - (hasHeader ? 1 : 0);
-        return rowBuilder(context, section.start + row, section);
+        if (columns == 1) {
+          return rowBuilder(context, section.start + row, section);
+        }
+        final first = section.start + row * columns;
+        return Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 16,
+            children: [
+              for (var index = first; index < first + columns; index++)
+                Expanded(
+                  child: index < section.end
+                      ? rowBuilder(context, index, section)
+                      : const SizedBox.shrink(),
+                ),
+            ],
+          ),
+        );
       }, childCount: count),
     );
   }
@@ -946,17 +989,31 @@ class _BrowseRow extends StatelessWidget {
   const _BrowseRow({
     super.key,
     required this.entry,
-    required this.first,
-    required this.last,
+    required this.index,
+    required this.section,
     required this.onTap,
     this.artist = true,
+    this.columns = 1,
   });
 
   final LibraryBrowseEntry entry;
-  final bool first;
-  final bool last;
+  final int index;
+  final _LibrarySection section;
   final VoidCallback onTap;
   final bool artist;
+
+  /// The rows side by side in [section], read across; see
+  /// [_LibrarySectionList.columns].
+  final int columns;
+
+  int get _at => index - section.start;
+
+  /// Whether the row starts or ends its column's run.
+  bool get first => _at < columns;
+  bool get last => _at + columns >= section.length;
+
+  /// Whether the row is on its section's last line.
+  bool get _lastLine => _at ~/ columns == (section.length - 1) ~/ columns;
 
   @override
   Widget build(BuildContext context) {
@@ -1049,8 +1106,15 @@ class _BrowseRow extends StatelessWidget {
 
   Widget _filledRow(BuildContext context, Widget artwork) {
     final colors = Theme.of(context).colorScheme;
+    // A line of rows side by side keeps the line's margin, so it stays even.
+    final side = columns == 1 ? 16.0 : 0.0;
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, first ? 0 : 1, 16, last ? 4 : 1),
+      padding: EdgeInsets.fromLTRB(
+        side,
+        first ? 0 : 1,
+        side,
+        _lastLine ? 4 : 1,
+      ),
       child: Material(
         color: settingsGroupColor(context),
         borderRadius: connectedRowRadius(context, first: first, last: last),
