@@ -6,6 +6,7 @@ import 'package:mornye/utils/adaptive_layout.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/error_card.dart';
 import 'package:mornye/widgets/priority_settings_scaffold.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -109,6 +110,7 @@ class _ProviderPriorityListPageState
           SliverPriorityPadding(
             sliver: SliverReorderableList(
               proxyDecorator: priorityDragProxy(context),
+              onReorderStart: reorderPickUpTick(context),
               itemCount: _providers.length,
               itemBuilder: (context, index) {
                 final provider = _providers[index];

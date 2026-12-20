@@ -14,6 +14,7 @@ import 'package:mornye/widgets/app_alert_dialog.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_sliver_header.dart';
 import 'package:mornye/widgets/app_switch.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/reorderable_priority_item.dart';
 import 'package:mornye/widgets/settings_form.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -105,6 +106,7 @@ class HomeLayoutPage extends ConsumerWidget {
     final rows = List<_SectionRow?>.filled(sections.length, null);
     final list = SliverReorderableList(
       proxyDecorator: priorityDragProxy(context),
+      onReorderStart: reorderPickUpTick(context),
       itemCount: sections.length,
       onReorderItem: (from, to) => _reorder(ref, available, from, to),
       itemBuilder: (context, index) {

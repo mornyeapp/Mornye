@@ -12,6 +12,7 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/cached_cover_image.dart';
 import 'package:mornye/widgets/discard_changes_dialog.dart';
 import 'package:mornye/widgets/priority_settings_scaffold.dart';
+import 'package:mornye/widgets/reorder_lift.dart';
 import 'package:mornye/widgets/scaled_drag_proxy.dart';
 import 'package:mornye/widgets/track_card.dart';
 
@@ -56,6 +57,7 @@ class _PlaylistReorderPageState extends ConsumerState<PlaylistReorderPage> {
           padding: EdgeInsets.symmetric(horizontal: wideListInset(context)),
           sliver: SliverReorderableList(
             proxyDecorator: ScaledDragProxy.plain,
+            onReorderStart: reorderPickUpTick(context),
             itemCount: _entries.length,
             itemBuilder: (context, index) {
               final entry = _entries[index];
