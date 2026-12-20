@@ -309,8 +309,9 @@ class _ArrivingFade extends Curve {
 /// third of the width away and fades in just behind it, so no two pages are
 /// read through each other and its last few dp uncover only the page colour.
 ///
-/// Going back, the page leaves as a card: it draws in and rounds its corners
-/// first, then slides off over the page below, which is already back.
+/// Going back, the page leaves as a card: it draws in, rounds its corners and
+/// takes an outline first, then slides off over the page below, which is
+/// already back in place and clears from the page colour as it is uncovered.
 class MaterialPhonePageTransitionsBuilder extends PageTransitionsBuilder {
   const MaterialPhonePageTransitionsBuilder();
 
@@ -357,6 +358,16 @@ class MaterialPhonePageTransitionsBuilder extends PageTransitionsBuilder {
   static final Animatable<double> _arrive = CurveTween(
     curve: const Interval(_arriveFrom, _arrivedAt),
   );
+
+  /// Going back, the page below starts this far faded to the page colour,
+  /// enough to stay apart from the card above, and clears as the card
+  /// slides off it.
+  static const double _revealVeil = 0.6;
+
+  static final Animatable<double> _reveal = Tween<double>(
+    begin: _revealVeil,
+    end: 0,
+  ).chain(CurveTween(curve: Curves.easeInCubic));
 
   static final Animatable<double> _uncover = Tween<double>(
     begin: 1,
@@ -430,6 +441,8 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
     _veil,
     _scrim,
   ]);
+  final ProxyAnimation _landing = ProxyAnimation();
+  late final Listenable _cardTicks = Listenable.merge([_leave, _landing]);
   late final Animation<double> _opacity = isAndroidTv
       ? MaterialPhonePageTransitionsBuilder._solid.animate(_enter)
       : MaterialPhonePageTransitionsBuilder._arrive.animate(_enter);
@@ -525,6 +538,13 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
     _leave.parent = _leaving
         ? ReverseAnimation(page)
         : kAlwaysDismissedAnimation;
+    // A pushed page lands as the card a popped page leaves as, so the two
+    // read as one movement both ways; TV lands as a plain page.
+    _landing.parent = _leaving || isAndroidTv
+        ? kAlwaysDismissedAnimation
+        : ReverseAnimation(
+            MaterialPhonePageTransitionsBuilder._move.animate(page),
+          );
     // Each direction starts fast: the covered page is back in place while
     // the card above it is still leaving.
     final cover = widget.secondaryAnimation;
@@ -534,12 +554,15 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
           )
         : MaterialPhonePageTransitionsBuilder._move.animate(cover);
     // A push hides the page below in the page colour before the new page is
-    // solid; TV, and a page coming back, keep the scrim.
-    final hides = !_uncovering && !isAndroidTv;
-    _veil.parent = hides
-        ? MaterialPhonePageTransitionsBuilder._hide.animate(cover)
-        : kAlwaysDismissedAnimation;
-    _scrim.parent = hides ? kAlwaysDismissedAnimation : _covered;
+    // solid, and a pop clears it as the card leaves; TV keeps the scrim.
+    _veil.parent = isAndroidTv
+        ? kAlwaysDismissedAnimation
+        : _uncovering
+        ? MaterialPhonePageTransitionsBuilder._reveal.animate(
+            ReverseAnimation(cover),
+          )
+        : MaterialPhonePageTransitionsBuilder._hide.animate(cover);
+    _scrim.parent = isAndroidTv ? _covered : kAlwaysDismissedAnimation;
   }
 
   /// The way in on a wide screen, which starts no further than [_enterReach].
@@ -568,7 +591,9 @@ class _PhonePageTransitionState extends State<_PhonePageTransition> {
         position: _positionFor(MediaQuery.sizeOf(context).width),
         textDirection: Directionality.of(context),
         child: _LeavingCard(
+          ticks: _cardTicks,
           progress: _leave,
+          landing: _landing,
           child: _CoveredPage(
             ticks: _coverTicks,
             amount: _covered,
@@ -672,17 +697,25 @@ class PageBackSwipe with WidgetsBindingObserver {
 }
 
 /// A page on its way out: smaller and rounder on the standard curve, and
-/// off to the trailing side on a cubic one, which barely moves at first.
+/// off to the trailing side on a cubic one, which barely moves at first. A
+/// page on its way in has the same card shape for the travel [landing] has
+/// left, and fills the screen as it comes to rest.
 class _LeavingCard extends AnimatedWidget {
-  const _LeavingCard({required Animation<double> progress, required this.child})
-    : super(listenable: progress);
+  const _LeavingCard({
+    required Listenable ticks,
+    required this.progress,
+    required this.landing,
+    required this.child,
+  }) : super(listenable: ticks);
 
+  final Animation<double> progress;
+  final Animation<double> landing;
   final Widget? child;
 
   @override
   Widget build(BuildContext context) {
-    final time = (listenable as Animation<double>).value;
-    final drawnIn = Easing.standard.transform(time);
+    final time = progress.value;
+    final drawnIn = time > 0 ? Easing.standard.transform(time) : landing.value;
     final direction = Directionality.of(context) == TextDirection.rtl ? -1 : 1;
     // A wide card draws in by no more than a large phone's does.
     final width = MediaQuery.sizeOf(context).width;
@@ -693,18 +726,33 @@ class _LeavingCard extends AnimatedWidget {
         MaterialPhonePageTransitionsBuilder._cardInset * 2 / width,
       );
     }
+    final radius = BorderRadius.circular(
+      MaterialPhonePageTransitionsBuilder._cardRadius * drawnIn,
+    );
+    // Outlined as it draws in, so it stays apart from the page below even
+    // where both are the same black.
+    final outline = Theme.of(context).colorScheme.outlineVariant;
     return FractionalTranslation(
       translation: Offset(Curves.easeInCubic.transform(time) * direction, 0),
       child: Transform.scale(
         scale: 1 - shrink * drawnIn,
         filterQuality: drawnIn > 0 ? PageScalePolicy.filterFor(context) : null,
         // Always in the tree, so the page keeps its state when it leaves.
-        child: ClipRRect(
-          clipBehavior: drawnIn > 0 ? Clip.antiAlias : Clip.none,
-          borderRadius: BorderRadius.circular(
-            MaterialPhonePageTransitionsBuilder._cardRadius * drawnIn,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: drawnIn > 0 && !isAndroidTv
+              ? BoxDecoration(
+                  borderRadius: radius,
+                  border: Border.all(
+                    color: outline.withValues(alpha: outline.a * drawnIn),
+                  ),
+                )
+              : const BoxDecoration(),
+          child: ClipRRect(
+            clipBehavior: drawnIn > 0 ? Clip.antiAlias : Clip.none,
+            borderRadius: radius,
+            child: child,
           ),
-          child: child,
         ),
       ),
     );

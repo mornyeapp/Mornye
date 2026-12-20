@@ -268,6 +268,84 @@ void main() {
     expect(arrived, isTrue);
   });
 
+  testWidgets('a Material phone push lands as the card a pop leaves as', (
+    tester,
+  ) async {
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
+    final width = tester.getSize(find.byType(Scaffold)).width;
+    bool outlined() => tester
+        .widgetList<DecoratedBox>(
+          find.ancestor(
+            of: find.text('page'),
+            matching: find.byType(DecoratedBox),
+          ),
+        )
+        .any(
+          (box) =>
+              box.position == DecorationPosition.foreground &&
+              (box.decoration as BoxDecoration).border != null,
+        );
+    _push('page');
+    await tester.pump();
+    await _frames(tester, 3);
+    expect(
+      tester.getRect(find.byType(Scaffold).last).width,
+      lessThan(width - 1),
+    );
+    expect(outlined(), isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.getRect(find.byType(Scaffold).last).width, width);
+    expect(outlined(), isFalse);
+  });
+
+  testWidgets('a Material phone pop keeps the page below apart from the '
+      'card', (tester) async {
+    await _pumpApp(
+      tester,
+      material.copyWith(platform: TargetPlatform.android),
+      size: _phone,
+    );
+    final width = tester.getSize(find.byType(Scaffold)).width;
+    _push('page');
+    await tester.pumpAndSettle();
+    _navigatorKey.currentState!.pop();
+    await tester.pump();
+    var outlined = false;
+    var frames = 0;
+    while (find.text('page').evaluate().isNotEmpty) {
+      final card = tester.getRect(find.byType(Scaffold).last);
+      final below = _shownBelow(tester, 'home');
+      // Solid all the way off, so it is never read through.
+      expect(_opacityAbove(tester, 'page'), 1);
+      // Under most of the card the page below stays faded to the page
+      // colour, whatever that colour is, and clears as the card leaves.
+      if (card.left < width / 2) expect(below, lessThanOrEqualTo(0.75));
+      if (card.width < width - 1) {
+        outlined |= tester
+            .widgetList<DecoratedBox>(
+              find.ancestor(
+                of: find.text('page'),
+                matching: find.byType(DecoratedBox),
+              ),
+            )
+            .any(
+              (box) =>
+                  box.position == DecorationPosition.foreground &&
+                  (box.decoration as BoxDecoration).border != null,
+            );
+      }
+      await _frames(tester, 1);
+      if (++frames > 40) break;
+    }
+    expect(outlined, isTrue);
+    await tester.pumpAndSettle();
+    expect(_shownBelow(tester, 'home'), 1);
+  });
+
   for (final interfaceSize in <double?>[null, 0.8, 1.3]) {
     testWidgets('a wide Android window moves its pages as far as a phone '
         '(interface size: $interfaceSize)', (tester) async {
@@ -286,7 +364,8 @@ void main() {
       // Its first frame starts about as far in as a large phone's does, and
       // the page below moves no further either.
       await _frames(tester, 1);
-      final first = tester.getTopLeft(find.byType(Scaffold).last).dx;
+      // Measured at the centre: the page lands as a card drawn in around it.
+      final first = tester.getCenter(find.byType(Scaffold).last).dx - 640;
       expect(first, inInclusiveRange(150 * scale, 160 * scale));
       var furthest = 0.0;
       for (var frame = 0; frame < 30; frame++) {
