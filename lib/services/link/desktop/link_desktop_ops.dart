@@ -344,6 +344,19 @@ class LinkDesktopOps {
           _queueIndex(args, 'to'),
         );
       case LinkActions.remove:
+        final many = args['indexes'];
+        if (many is List) {
+          // All count from the same state, so they are found before any goes.
+          final current = _player.snapshot().index;
+          final indexes = {
+            for (final index in many) _queueIndex({'index': index}, 'index'),
+          }..remove(current);
+          if (indexes.isEmpty) {
+            throw _invalid('The current song stays in the queue');
+          }
+          await _player.removeQueueItems([...indexes]);
+          break;
+        }
         final index = _queueIndex(args, 'index');
         if (index == _player.snapshot().index) {
           throw _invalid('The current song stays in the queue');

@@ -892,6 +892,78 @@ void main() {
     );
   });
 
+  group('Clear upcoming on the desktop', () {
+    void showFive() => client.push({
+      'type': LinkMessageTypes.playerState,
+      'state': LinkPlayerState(
+        track: _desktopSong('s0'),
+        playing: true,
+        updatedMs: 1,
+        queue: [for (var i = 0; i < 5; i++) _desktopSong('s$i')],
+        index: 1,
+      ).toJson(),
+    });
+
+    List<Object?> sentRemovals() => [
+      for (final post in client.posts)
+        if (post.body['action'] == LinkActions.remove) post.body['args'],
+    ];
+
+    test('an older desktop gets one removal at a time, last first', () async {
+      await settle();
+      showFive();
+      await settle();
+      final rows = await playback.queues.first;
+      client.posts.clear();
+      await playback.removeQueueItems(rows.sublist(2));
+      // Each index still names its row when the ones after it went first.
+      expect(sentRemovals(), [
+        {'index': 4},
+        {'index': 3},
+        {'index': 2},
+      ]);
+      expect((await playback.queues.first).map((item) => item.title), [
+        'Song s0',
+        'Song s1',
+      ]);
+    });
+
+    test('a desktop that takes several gets them in one command', () async {
+      final batched = LinkRemotePlayback(
+        name: 'Studio PC',
+        remote: container.read(linkDesktopRemoteProvider.notifier),
+        handoff: LinkHandoff(
+          client: client,
+          player: FakePhonePlayer(),
+          refs: LinkTrackRefCache(lookup: lookup, server: client.server),
+          resolver: LinkTrackResolver(lookup: lookup, server: client.server),
+        ),
+        covers: covers,
+        removesMany: () => true,
+      );
+      addTearDown(batched.dispose);
+      container.listen(linkDesktopRemoteProvider, (_, next) {
+        batched.update(next);
+      });
+      await settle();
+      showFive();
+      await settle();
+      final rows = await batched.queues.first;
+      client.posts.clear();
+      await batched.removeQueueItems(rows.sublist(2));
+      expect(sentRemovals(), [
+        {
+          'indexes': [2, 3, 4],
+        },
+      ]);
+      // The rows go at once, before the desktop's next state.
+      expect((await batched.queues.first).map((item) => item.title), [
+        'Song s0',
+        'Song s1',
+      ]);
+    });
+  });
+
   test('reports a song file on its way to the desktop', () async {
     final dir = await Directory.systemTemp.createTemp('link_remote_');
     addTearDown(() => dir.delete(recursive: true));

@@ -81,6 +81,11 @@ impl Link {
         reply(self.bridge.revoke(&paths(config), args.value()))
     }
 
+    /// `linkSetPermissions {"deviceId", "permissions"}`; works while stopped.
+    pub(crate) fn set_permissions(&self, config: &Config, args: &Args) -> CallResult {
+        reply(self.bridge.set_permissions(&paths(config), args.value()))
+    }
+
     /// `linkCreateKey {"name"}`.
     pub(crate) fn create_key(&self, args: &Args) -> CallResult {
         reply(self.bridge.create_key(args.value()))

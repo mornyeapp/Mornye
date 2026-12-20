@@ -10,6 +10,7 @@ import 'package:mornye/services/link/desktop/link_desktop_host.dart';
 import 'package:mornye/services/link/desktop/link_desktop_transfers.dart';
 import 'package:mornye/services/link/desktop/link_transfer_songs.dart';
 import 'package:mornye/services/link/link_host_router.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/utils/desktop_platform.dart';
@@ -192,6 +193,32 @@ void main() {
     );
   });
 
+  test('a phone no longer let to copy songs here ends its waiting transfer '
+      'at once', () async {
+    await boot();
+    final reply = await request(LinkOps.transfersOffer, {
+      '_method': 'POST',
+      'transferId': transferId,
+      'songs': [phoneSong().toJson()],
+      'wait': true,
+    });
+    expect(reply.error, isNull);
+    // Asked for its song, the phone drops: the transfer waits for it.
+    await until(
+      () => backend.sentOfType(LinkMessageTypes.filesRequest).isNotEmpty,
+    );
+    backend.connect(const []);
+    await until(() => store().byId(transferId)?.status.waiting ?? false);
+    await host().setPermissions('p1', {
+      LinkPermission.catalog,
+      LinkPermission.stream,
+    });
+    final status = store().byId(transferId)!.status;
+    expect(status.state, LinkTransferState.failed);
+    expect(status.reason, linkHostForbiddenCode);
+    expect(status.waiting, isFalse);
+  });
+
   test('Save to this computer receives a phone song of the Library', () async {
     await boot();
     final commit = await request(LinkOps.phoneCatalog, {
@@ -261,9 +288,22 @@ void main() {
           store().byId(transfer.id)!.status.state == LinkTransferState.running,
     );
 
-    // The phone leaves: its transfer fails.
+    // The phone leaves: its transfer waits for it, and goes on once back.
     backend.connect(const []);
+    await until(() => store().byId(transfer.id)!.status.waiting);
+    expect(store().byId(transfer.id)!.active, isTrue);
+    backend.connect([_phone]);
+    await until(() => !store().byId(transfer.id)!.status.waiting);
+    backend.message('p1', {
+      'type': LinkMessageTypes.transfersStatus,
+      ...LinkTransferStatus(
+        transferId: transfer.id,
+        state: LinkTransferState.done,
+        total: 1,
+        index: 1,
+      ).toJson(),
+    });
     await until(() => finished(transfer.id));
-    expect(store().byId(transfer.id)!.status.reason, 'disconnected');
+    expect(store().byId(transfer.id)!.status.state, LinkTransferState.done);
   });
 }

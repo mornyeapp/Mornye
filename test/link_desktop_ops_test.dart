@@ -303,6 +303,29 @@ void main() {
       expect(player.calls, ['move:460:451', 'remove:452']);
     });
 
+    test('removes several entries of one window at once', () async {
+      final queue = [for (var i = 0; i < 500; i++) playerItem('q$i')];
+      player.current = snapshot(queue: queue, index: 450);
+      // The window starts at entry 300; its 150 is the current song.
+      await call(LinkOps.command, {
+        'action': 'remove',
+        'args': {
+          'indexes': [151, 150, 199, 151],
+        },
+      });
+      expect(player.calls, ['remove:451,499']);
+      await expectLater(
+        call(LinkOps.command, {
+          'action': 'remove',
+          'args': {
+            'indexes': [150, 200],
+          },
+        }),
+        throwsA(linkError('invalid')),
+      );
+      expect(player.calls, ['remove:451,499']);
+    });
+
     test('keeps the current song and the window bounds', () async {
       for (final args in [
         {'index': 1},

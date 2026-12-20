@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:mornye/providers/music_player_provider.dart';
 import 'package:mornye/services/cover_store.dart';
 import 'package:mornye/services/link/desktop/link_phone_playback.dart';
 import 'package:mornye/services/link/link_protocol.dart';
@@ -293,6 +294,152 @@ void main() {
     await playback.enqueue(const [pick], playNext: true);
     expect(played.single.$1.single.id, 'a');
     expect(queued.single.$2, isTrue);
+  });
+
+  group('queue edits on a phone that answers', () {
+    final upcoming = [
+      for (final id in ['b', 'c', 'd'])
+        TrackRef(title: 'Song $id', artist: 'Band', fileId: 'f-$id'),
+    ];
+    late List<LinkCommand> sent;
+    late List<(String, String?)> refused;
+    late LinkCommandResult Function(LinkCommand) answer;
+
+    LinkPhonePlayback answering({bool editable = true}) {
+      final playback = LinkPhonePlayback(
+        name: 'Pixel',
+        run: (command) async {
+          sent.add(command);
+          return answer(command);
+        },
+        onRefused: (command, result) =>
+            refused.add((command.action, result.reason)),
+        queueEditable: editable,
+        resolve: (_) async => null,
+        playHere: (_, _) async {},
+        enqueueHere: (_, _) async {},
+        covers: covers,
+        nowMs: () => 100000,
+      );
+      playback.show(
+        LinkPlayerState(
+          track: song,
+          playing: true,
+          updatedMs: 100000,
+          queue: [song, ...upcoming],
+          index: 0,
+          queueRev: 7,
+        ),
+      );
+      return playback;
+    }
+
+    setUp(() {
+      sent = [];
+      refused = [];
+      answer = (_) => const LinkCommandResult(ok: true);
+    });
+
+    test('Clear takes the rest of the phone queue in one command', () async {
+      final playback = answering();
+      addTearDown(playback.dispose);
+      await pumpEventQueue();
+      final rows = await playback.queues.first;
+      // The rows shown may be part of a longer queue: the phone clears it.
+      MusicPlayerController(
+        remote: () => playback,
+      ).clearUpcoming(rows.sublist(1));
+      await pumpEventQueue();
+      expect(sent.single.action, LinkQueueControl.clearUpcoming);
+      expect(sent.single.args, isEmpty);
+
+      answer = (_) => const LinkCommandResult.refused(LinkQueueControl.timeout);
+      await playback.clearUpcoming();
+      expect(refused.single, (
+        LinkQueueControl.clearUpcoming,
+        LinkQueueControl.timeout,
+      ));
+      expect(
+        linkPhoneQueueNotice(
+          sent.last,
+          const LinkCommandResult.refused(LinkQueueControl.timeout),
+        ),
+        LinkPhoneNoticeKind.noAnswer,
+      );
+    });
+
+    test('several rows removed go in one command', () async {
+      final playback = answering();
+      addTearDown(playback.dispose);
+      // The rows settle once the phone's songs are looked up.
+      await pumpEventQueue();
+      final rows = await playback.queues.first;
+      await playback.removeQueueItems(rows.sublist(1));
+      expect(sent.single.action, LinkActions.remove);
+      expect(sent.single.args, {
+        'indexes': [1, 2, 3],
+        LinkQueueControl.queueRev: 7,
+      });
+      // Moves and jumps name the window they count from as well.
+      await playback.moveQueueItem(3, 1);
+      await playback.jumpTo(2);
+      expect(sent[1].args, {'from': 3, 'to': 1, LinkQueueControl.queueRev: 7});
+      expect(sent[2].args, {'index': 2, LinkQueueControl.queueRev: 7});
+    });
+
+    test(
+      'a refused edit is reported, a refused transport command is not',
+      () async {
+        final playback = answering();
+        addTearDown(playback.dispose);
+        await pumpEventQueue();
+        final rows = await playback.queues.first;
+        answer = (command) => LinkCommandResult.refused(
+          command.action == LinkActions.remove
+              ? LinkQueueControl.gone
+              : LinkQueueControl.timeout,
+        );
+        await playback.removeQueueItem(rows[2]);
+        await playback.next();
+        expect(refused, [
+          (LinkActions.remove, LinkQueueControl.gone),
+          (LinkActions.next, LinkQueueControl.timeout),
+        ]);
+        expect(
+          linkPhoneQueueNotice(
+            sent[0],
+            const LinkCommandResult.refused(LinkQueueControl.gone),
+          ),
+          LinkPhoneNoticeKind.queueChanged,
+        );
+        expect(
+          linkPhoneQueueNotice(
+            sent[0],
+            const LinkCommandResult.refused(LinkQueueControl.timeout),
+          ),
+          LinkPhoneNoticeKind.noAnswer,
+        );
+        expect(
+          linkPhoneQueueNotice(
+            sent[1],
+            const LinkCommandResult.refused(LinkQueueControl.timeout),
+          ),
+          isNull,
+        );
+      },
+    );
+
+    test('an older phone shows its queue without edits', () async {
+      final playback = answering(editable: false);
+      addTearDown(playback.dispose);
+      final editable = <bool>[];
+      final subscription = playback.queueEditable.listen(editable.add);
+      addTearDown(subscription.cancel);
+      await pumpEventQueue();
+      playback.setQueueEditable(true);
+      await pumpEventQueue();
+      expect(editable, [false, true]);
+    });
   });
 
   for (final initiallyMissing in [true, false]) {

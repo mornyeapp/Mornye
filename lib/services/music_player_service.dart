@@ -2698,6 +2698,27 @@ class MusicPlayerHandler extends BaseAudioHandler
     unawaited(_persistSession(position: playbackState.value.position));
   }
 
+  /// Puts [items] before every entry of the queue, as the songs before the
+  /// picked one of a Play another device sent in parts. What plays stays.
+  Future<void> prependAll(List<PlayableMedia> items) async {
+    if (items.isEmpty) return;
+    if (_pendingQueue != null && !await _ensureQueue()) return;
+    if (_disposed || _media.isEmpty || _index < 0) return;
+    final queued = [for (final item in items) _toMediaItem(item)];
+    _media.insertAll(0, items);
+    _queueItems.insertAll(0, queued);
+    _originalQueueOrder?.insertAll(0, queued);
+    final delta = items.length;
+    _index += delta;
+    for (var i = 0; i < _playHistory.length; i++) {
+      _playHistory[i] += delta;
+    }
+    _markSessionQueueChanged();
+    queue.add(List<MediaItem>.unmodifiable(_queueItems));
+    _broadcastState();
+    unawaited(_persistSession(position: playbackState.value.position));
+  }
+
   /// Queues a copy of [item], a queue entry found by identity, right after
   /// the current song, leaving the entry where it is (unless
   /// `queueNoDuplicates` moves it, as any Play next does). False when [item]

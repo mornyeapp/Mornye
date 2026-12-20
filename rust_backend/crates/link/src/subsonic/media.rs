@@ -33,27 +33,28 @@ use futures_util::TryStreamExt;
 #[cfg(feature = "transcode")]
 use futures_util::{Stream, StreamExt, TryStreamExt};
 use http::header::{
-    ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, HeaderName,
-    RANGE,
+    ACCEPT_RANGES, CONTENT_DISPOSITION, CONTENT_LENGTH, CONTENT_RANGE, CONTENT_TYPE, ETAG,
+    HeaderName, IF_RANGE, RANGE,
 };
 use http::{HeaderMap, Response};
 use http_body_util::{BodyExt, StreamBody};
 use hyper::body::Frame;
+use std::collections::VecDeque;
 #[cfg(any(feature = "transcode", test))]
 use std::ffi::{OsStr, OsString};
 use std::io::SeekFrom;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::pin::Pin;
 #[cfg(feature = "transcode")]
 use std::process::Stdio;
-#[cfg(feature = "transcode")]
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 #[cfg(feature = "transcode")]
 use std::time::Duration;
 use tokio::io::{AsyncRead, AsyncReadExt, AsyncSeekExt, ReadBuf};
 #[cfg(feature = "transcode")]
 use tokio::process::{Child, ChildStdout, Command};
+use tokio::sync::{Semaphore, watch};
 use tokio_util::io::ReaderStream;
 
 /// Read size for file and transcode bodies.
@@ -114,12 +115,14 @@ pub(super) async fn download(
     let song = song(catalog, request)?;
     let name = source::file_name(&song.path, &song.title, &song.suffix);
     let disposition = format!("attachment; filename*=UTF-8''{}", percent_encode(&name));
-    file_response(
+    // Versioned, so a download that broke off resumes only the same file.
+    respond(
         shared,
         &song.path,
         content_type(&song.suffix),
         &request.headers,
         vec![(CONTENT_DISPOSITION, disposition)],
+        true,
     )
     .await
 }
@@ -141,11 +144,25 @@ pub(super) async fn file_response(
     headers: &HeaderMap,
     extra: Vec<(HeaderName, String)>,
 ) -> Result<HttpResponse, Failure> {
+    respond(shared, path, content_type, headers, extra, false).await
+}
+
+/// [`file_response`]; `versioned` adds a strong `ETag` for this version of
+/// the file ([`file_etag`]) and honours `If-Range` (contract 13.9): a range
+/// asked of another version gets the whole file.
+async fn respond(
+    shared: &Shared,
+    path: &Path,
+    content_type: &str,
+    headers: &HeaderMap,
+    extra: Vec<(HeaderName, String)>,
+    versioned: bool,
+) -> Result<HttpResponse, Failure> {
     let missing = || Failure::not_found("File").with_status(404);
     let Readable {
         mut file,
         metadata,
-        lease,
+        mut lease,
     } = source::open(shared, path)
         .await
         .map_err(|error| match error {
@@ -155,13 +172,26 @@ pub(super) async fn file_response(
             }
         })?;
     let len = metadata.len();
+    let etag = if versioned {
+        file_etag(&metadata)
+    } else {
+        None
+    };
     let range = headers
         .get(RANGE)
         .and_then(|value| value.to_str().ok())
         .map_or(ByteRange::Full, |value| parse_range(value, len));
+    let range = if versioned && !if_range_holds(headers, etag.as_deref()) {
+        ByteRange::Full
+    } else {
+        range
+    };
     let mut builder = Response::builder()
         .header(CONTENT_TYPE, content_type)
         .header(ACCEPT_RANGES, "bytes");
+    if let Some(etag) = &etag {
+        builder = builder.header(ETAG, etag);
+    }
     for (name, value) in extra {
         builder = builder.header(name, value);
     }
@@ -171,6 +201,18 @@ pub(super) async fn file_response(
             .header(CONTENT_LENGTH, len)
             .body(reader_body(file, lease)),
         ByteRange::Partial(start, end) => {
+            // Only the phone's proof request asks (contract 13.9), so the
+            // range of a resumed download goes out at once.
+            if let Some(etag) = etag.as_deref().filter(|_| versioned)
+                && wants_sha256(headers)
+            {
+                // The server reads its own descriptor: the app's lease, which
+                // playback needs too, is not held through the hash.
+                drop(lease.take());
+                if let Some(digest) = whole_sha256(path, etag, &metadata, &file).await {
+                    builder = builder.header(REPR_DIGEST, digest);
+                }
+            }
             file.seek(SeekFrom::Start(start))
                 .await
                 .map_err(|_| missing())?;
@@ -186,6 +228,281 @@ pub(super) async fn file_response(
             .body(full(Bytes::new())),
     };
     response.map_err(|error| Failure::new(super::code::GENERIC, error.to_string()))
+}
+
+/// A strong validator for this version of a file: its size and modification
+/// time. None when the system gives no modification time, or gives 0 as some
+/// document providers do, as then every version reads the same.
+pub(super) fn file_etag(metadata: &std::fs::Metadata) -> Option<String> {
+    let modified = metadata
+        .modified()
+        .ok()?
+        .duration_since(std::time::UNIX_EPOCH)
+        .ok()?
+        .as_nanos();
+    if modified == 0 {
+        return None;
+    }
+    Some(format!("\"{:x}-{modified:x}\"", metadata.len()))
+}
+
+/// `Repr-Digest` (RFC 9530): the digest of the whole file, whatever range
+/// the answer carries.
+const REPR_DIGEST: HeaderName = HeaderName::from_static("repr-digest");
+
+/// Whether `Want-Repr-Digest` asks for SHA-256.
+fn wants_sha256(headers: &HeaderMap) -> bool {
+    headers
+        .get_all("want-repr-digest")
+        .iter()
+        .filter_map(|value| value.to_str().ok())
+        .flat_map(|value| value.split(','))
+        .any(|item| {
+            let (name, weight) = item.split_once('=').unwrap_or((item, "1"));
+            name.trim().eq_ignore_ascii_case("sha-256") && weight.trim() != "0"
+        })
+}
+
+/// What a rewrite of a file cannot keep, where the system tells it: its
+/// device, inode and change time.
+type Identity = (u64, u64, i64, i64);
+
+#[cfg(unix)]
+fn file_identity(metadata: &std::fs::Metadata) -> Option<Identity> {
+    use std::os::unix::fs::MetadataExt;
+    let changed = (metadata.ctime(), metadata.ctime_nsec());
+    (changed != (0, 0)).then_some((metadata.dev(), metadata.ino(), changed.0, changed.1))
+}
+
+#[cfg(not(unix))]
+fn file_identity(_: &std::fs::Metadata) -> Option<Identity> {
+    None
+}
+
+/// One version of a file: its path, `ETag` and [`Identity`].
+#[derive(Clone, PartialEq, Eq)]
+struct Version {
+    path: PathBuf,
+    etag: String,
+    identity: Option<Identity>,
+}
+
+impl Version {
+    fn of(path: &Path, metadata: &std::fs::Metadata) -> Option<Self> {
+        Some(Self {
+            path: path.to_owned(),
+            etag: file_etag(metadata)?,
+            identity: file_identity(metadata),
+        })
+    }
+}
+
+/// Set once a digest under way ends: `Some(None)` when it failed or stopped.
+type DigestTell = Arc<watch::Sender<Option<Option<String>>>>;
+
+/// Digests of whole files by [`Version`], only those with an identity:
+/// done (newest last, at most [`DIGESTS_KEPT`]) and under way.
+struct Digests {
+    done: VecDeque<(Version, String)>,
+    running: Vec<(Version, DigestTell)>,
+}
+
+static DIGESTS: Mutex<Digests> = Mutex::new(Digests {
+    done: VecDeque::new(),
+    running: Vec::new(),
+});
+const DIGESTS_KEPT: usize = 64;
+/// Files hashed at once; the others wait their turn.
+static HASHING: Semaphore = Semaphore::const_new(2);
+
+fn lock_digests() -> std::sync::MutexGuard<'static, Digests> {
+    DIGESTS.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The `Repr-Digest` value of all of the file at `path` in version `etag`
+/// (opened with `metadata`), read from `file`. It is computed on a blocking
+/// thread, at most [`HASHING`] at once, and stops once no request waits
+/// for it. A file with an identity has it remembered for the next try.
+async fn whole_sha256(
+    path: &Path,
+    etag: &str,
+    metadata: &std::fs::Metadata,
+    file: &tokio::fs::File,
+) -> Option<String> {
+    let version = Version::of(path, metadata).filter(|version| version.etag == etag)?;
+    // The clone shares the offset; the caller seeks after this returns.
+    let clone = file.try_clone().await.ok()?.into_std().await;
+    let mut ready = {
+        let mut digests = lock_digests();
+        let cached = version.identity.is_some();
+        if cached && let Some((_, digest)) = digests.done.iter().find(|(v, _)| *v == version) {
+            return Some(digest.clone());
+        }
+        let running = digests
+            .running
+            .iter()
+            .find(|(v, _)| cached && *v == version);
+        if let Some((_, tell)) = running {
+            tell.subscribe()
+        } else {
+            let (tell, ready) = watch::channel(None);
+            let tell = Arc::new(tell);
+            if cached {
+                digests.running.push((version.clone(), Arc::clone(&tell)));
+            }
+            tokio::spawn(async move {
+                let digest = hash(&tell, &version, clone).await;
+                let mut digests = lock_digests();
+                digests
+                    .running
+                    .retain(|(_, other)| !Arc::ptr_eq(other, &tell));
+                if let Some(digest) = digest.as_ref().filter(|_| cached) {
+                    digests.done.push_back((version, digest.clone()));
+                    while digests.done.len() > DIGESTS_KEPT {
+                        digests.done.pop_front();
+                    }
+                }
+                drop(digests);
+                let _ = tell.send(Some(digest));
+            });
+            ready
+        }
+    };
+    ready
+        .wait_for(Option::is_some)
+        .await
+        .ok()
+        .and_then(|digest| digest.clone().flatten())
+}
+
+/// Whether a request still waits for `tell`'s digest. Once none does, it is
+/// no longer found, so no request joins a hash that is stopping.
+fn wanted(tell: &DigestTell) -> bool {
+    if tell.receiver_count() > 0 {
+        return true;
+    }
+    let mut digests = lock_digests();
+    let wanted = tell.receiver_count() > 0;
+    if !wanted {
+        digests
+            .running
+            .retain(|(_, other)| !Arc::ptr_eq(other, tell));
+    }
+    wanted
+}
+
+/// [`sha256_of`] in its turn, while wanted.
+async fn hash(tell: &DigestTell, version: &Version, file: std::fs::File) -> Option<String> {
+    let _turn = loop {
+        tokio::select! {
+            turn = HASHING.acquire() => break turn.ok()?,
+            () = tell.closed() => {
+                if !wanted(tell) {
+                    return None;
+                }
+            }
+        }
+    };
+    let (tell, version) = (Arc::clone(tell), version.clone());
+    tokio::task::spawn_blocking(move || sha256_of(file, &version, || wanted(&tell)))
+        .await
+        .ok()
+        .and_then(Result::ok)
+        .flatten()
+}
+
+/// `sha-256=:<base64>:` of all of `file`, read from its start, if it is
+/// still `version` once read and `wanted` held throughout.
+fn sha256_of(
+    mut file: std::fs::File,
+    version: &Version,
+    wanted: impl Fn() -> bool,
+) -> std::io::Result<Option<String>> {
+    use base64::Engine;
+    use sha2::Digest;
+    use std::io::{Read, Seek};
+    #[cfg(test)]
+    test_hashing::start(&version.path);
+    file.seek(SeekFrom::Start(0))?;
+    let mut hasher = sha2::Sha256::new();
+    let mut buffer = vec![0; CHUNK];
+    loop {
+        if !wanted() {
+            return Ok(None);
+        }
+        let read = file.read(&mut buffer)?;
+        if read == 0 {
+            break;
+        }
+        hasher.update(&buffer[..read]);
+    }
+    // Rewritten in place meanwhile: the bytes read are of no one version.
+    if Version::of(&version.path, &file.metadata()?).as_ref() != Some(version) {
+        return Ok(None);
+    }
+    let digest = base64::engine::general_purpose::STANDARD.encode(hasher.finalize());
+    Ok(Some(format!("sha-256=:{digest}:")))
+}
+
+/// Lets a test hold the hash of a path at its start and see which began.
+#[cfg(test)]
+pub(super) mod test_hashing {
+    use std::path::{Path, PathBuf};
+    use std::sync::{Mutex, MutexGuard, PoisonError};
+
+    /// Paths whose hash waits at its start while listed, and whose began.
+    static HELD: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+    static BEGUN: Mutex<Vec<PathBuf>> = Mutex::new(Vec::new());
+
+    fn lock(paths: &'static Mutex<Vec<PathBuf>>) -> MutexGuard<'static, Vec<PathBuf>> {
+        paths.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    pub(in crate::subsonic) fn begun(path: &Path) -> usize {
+        lock(&BEGUN).iter().filter(|p| *p == path).count()
+    }
+
+    /// Holds the hash of a path at its start until dropped, a failing
+    /// test's too.
+    pub(in crate::subsonic) struct Hold(PathBuf);
+
+    impl Hold {
+        pub(in crate::subsonic) fn new(path: &Path) -> Self {
+            lock(&HELD).push(path.to_owned());
+            Self(path.to_owned())
+        }
+    }
+
+    impl Drop for Hold {
+        fn drop(&mut self) {
+            lock(&HELD).retain(|p| *p != self.0);
+        }
+    }
+
+    /// Notes a hash beginning and holds it while its path is listed.
+    pub(super) fn start(path: &Path) {
+        lock(&BEGUN).push(path.to_owned());
+        while lock(&HELD).iter().any(|p| p == path) {
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+
+    /// Whether a digest of `path` is remembered or under way.
+    pub(in crate::subsonic) fn known(path: &Path) -> bool {
+        let digests = super::lock_digests();
+        digests.done.iter().any(|(v, _)| v.path == path)
+            || digests.running.iter().any(|(v, _)| v.path == path)
+    }
+}
+
+/// Whether a `Range` may be served: no `If-Range`, or one naming `etag`
+/// exactly. A date or a weak tag never matches, so it gets the whole file.
+pub(super) fn if_range_holds(headers: &HeaderMap, etag: Option<&str>) -> bool {
+    let Some(value) = headers.get(IF_RANGE) else {
+        return true;
+    };
+    let value = value.to_str().map(str::trim).unwrap_or_default();
+    etag.is_some_and(|etag| value == etag)
 }
 
 fn reader_body(

@@ -262,6 +262,12 @@ void main() {
       expect(request.headers.contentLength, 9);
       expect(bodies.single, 'fLaC data');
       expect(progress.last, 9);
+      expect(request.uri.query, isEmpty);
+
+      // What it is for goes along, so a refusal can name it.
+      await session.upload(name, file, purpose: 'transfers');
+      expect(requests.last.uri.path, '/mornye/v1/files/$name');
+      expect(requests.last.uri.queryParameters, {'for': 'transfers'});
     });
 
     test('an upload name that is not an id and format is refused', () async {
@@ -387,6 +393,7 @@ void main() {
         'platform': 'ios',
         'appVersion': '5.3.0',
         'protocol': 1,
+        'features': ['permissions'],
       });
       expect(states, [
         LinkConnectionState.connecting,

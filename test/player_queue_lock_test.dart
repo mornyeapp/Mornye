@@ -59,6 +59,7 @@ Future<(_Player, ProviderContainer)> _pump(
   required bool mornye,
   bool locked = false,
   bool menuHeader = false,
+  bool editable = true,
 }) async {
   final player = _Player();
   final theme = mornye ? MornyeTheme.build(Brightness.dark) : AppTheme.light();
@@ -67,6 +68,7 @@ Future<(_Player, ProviderContainer)> _pump(
       settingsProvider.overrideWith(
         () => _Settings(AppSettings(queueLocked: locked)),
       ),
+      queueEditableProvider.overrideWith((ref) => Stream.value(editable)),
       musicPlayerControllerProvider.overrideWithValue(player),
       currentMediaItemProvider.overrideWithBuild(
         (ref, notifier) => Stream.value(_queue.first),
@@ -137,6 +139,23 @@ void main() {
       expect(find.byType(ReorderableDragStartListener), findsWidgets);
       await _swipeAway(tester, 'Next');
       expect(player.removed, ['Next']);
+      expect(tester.takeException(), isNull);
+    });
+
+    testWidgets('a device that takes no queue edits shows none ($mornye)', (
+      tester,
+    ) async {
+      final (player, _) = await _pump(tester, mornye: mornye, editable: false);
+      expect(find.byType(ReorderableDragStartListener), findsNothing);
+      for (final row in tester.widgetList<PlayerQueueDismissible>(
+        find.byType(PlayerQueueDismissible),
+      )) {
+        expect(row.enabled, isFalse);
+      }
+      await _swipeAway(tester, 'Next');
+      expect(player.removed, isEmpty);
+      await tester.tap(find.text('Last'));
+      expect(player.jumpedTo, 2);
       expect(tester.takeException(), isNull);
     });
   }

@@ -175,11 +175,43 @@ abstract interface class LinkClientApi {
 
   /// `PUT /mornye/v1/files/<name>` with the bytes of [file], `<name>` being
   /// a [TrackRef.fileId] and an audio extension. [onProgress] gets the bytes
-  /// sent so far. Throws [LinkException].
+  /// sent so far. [purpose], the wire name of `player` or `transfers`, says
+  /// what it is for, so a refusal names it. Throws [LinkException].
   Future<void> upload(
     String name,
     File file, {
     void Function(int sent)? onProgress,
+    String? purpose,
+  });
+}
+
+/// A session that continues an upload the desktop holds part of, when the
+/// desktop announces [LinkTransferFeatures.uploadResume] (contract 13.10).
+abstract interface class LinkResumableUploads {
+  /// The bytes of [name] the desktop holds from this phone of the source
+  /// [version], [size] bytes long; 0 for none. [purpose] as for
+  /// [LinkClientApi.upload]. Throws [LinkException].
+  Future<int> heldBytes(
+    String name, {
+    required String version,
+    required int size,
+    String? purpose,
+  });
+
+  /// [LinkClientApi.upload] of [file] from byte [offset] on, the rest of
+  /// [version]. From an [offset] above 0 it names [sha256], the base64
+  /// SHA-256 of all of [file], which the joined file must have.
+  /// [onProgress] counts from the start of the file. Throws
+  /// [LinkException]: `conflict` when the desktop holds another offset,
+  /// `mismatch` when the joined file is another (its bytes are gone).
+  Future<void> uploadFrom(
+    String name,
+    File file, {
+    required String version,
+    required int offset,
+    String? sha256,
+    void Function(int sent)? onProgress,
+    String? purpose,
   });
 }
 

@@ -376,6 +376,12 @@ class NetworkMediaUnavailable extends HttpException {
   const NetworkMediaUnavailable(super.message);
 }
 
+/// A request that went out got no answer in time; a connection that did not
+/// open in time is a plain [TimeoutException].
+class _UnansweredException extends TimeoutException {
+  _UnansweredException() : super('Network response timed out');
+}
+
 class NetworkStorageService {
   static final _log = AppLogger('NetworkStorage');
   NetworkStorageService({
@@ -982,6 +988,7 @@ class NetworkStorageService {
     File? upload,
     void Function()? checkpoint,
     void Function(int)? progress,
+    Duration? answerTimeout,
   }) async {
     await _ensureAccess(uri);
     NetworkCertificateException? rejectedCertificate;
@@ -1069,7 +1076,7 @@ class NetworkStorageService {
     try {
       final effectiveTimeout = upload != null
           ? (debugUploadResponseTimeoutOverride ?? uploadResponseTimeout)
-          : (debugTimeoutOverride ?? timeout);
+          : (debugTimeoutOverride ?? answerTimeout ?? timeout);
       response = upload != null
           ? await _waitForUpload(
               request.close(),
@@ -1081,7 +1088,7 @@ class NetworkStorageService {
               effectiveTimeout,
               onTimeout: () {
                 request.abort();
-                throw TimeoutException('Network response timed out');
+                throw _UnansweredException();
               },
             );
     } on HandshakeException {
@@ -1121,6 +1128,7 @@ class NetworkStorageService {
         davDepth: davDepth,
         directoryListing: directoryListing,
         redirects: redirects + 1,
+        answerTimeout: answerTimeout,
       );
     }
     return response;

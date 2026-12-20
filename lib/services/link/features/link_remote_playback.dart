@@ -15,6 +15,7 @@ import 'package:mornye/services/link/features/link_track_refs.dart';
 import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_mirrored_playback.dart';
+import 'package:mornye/services/link/link_permissions.dart';
 import 'package:mornye/services/link/link_playback_details.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/together/link_together_controller.dart';
@@ -90,6 +91,10 @@ class LinkPlaysOnDesktop extends Notifier<bool> {
       }
     });
     ref.onDispose(connections.cancel);
+    final regranted = linkOnRegranted(client, const {
+      LinkPermission.player,
+    }, () => unawaited(readDesktop()));
+    ref.onDispose(() => regranted?.cancel());
     Future<void> pauseDesktop() async {
       try {
         await client.post(
@@ -202,6 +207,9 @@ final linkRemotePlaybackProvider = Provider<LinkRemotePlayback?>((ref) {
       await local.playAll(items, initialIndex: index);
     },
     covers: runtime.dependencies.coverStore,
+    removesMany: () =>
+        client.server.features?.contains(LinkQueueControl.hostRemoveMany) ??
+        false,
     arriving: handoff.takeArriving(),
     initialItem: ref.read(localMediaItemProvider).value,
     initialState: runtime.handler?.playbackState.value,
@@ -269,6 +277,7 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
     Future<PlayableMedia?> Function(TrackRef, PlayableMedia?)? details,
     TrackRef? arriving,
     Duration arrivalWait = linkHandoffArrivalWait,
+    bool Function()? removesMany,
     super.extractArtwork,
     super.initialItem,
     super.initialState,
@@ -279,12 +288,18 @@ class LinkRemotePlayback extends LinkMirroredPlayback {
        _handoff = handoff,
        _playHere = playHere,
        _details = details,
-       _arriving = arriving {
+       _arriving = arriving,
+       _removesMany = removesMany {
     if (arriving != null) _arrivalTimer = Timer(arrivalWait, _stopWaiting);
   }
 
   final LinkDesktopRemote _remote;
   final LinkHandoff _handoff;
+  final bool Function()? _removesMany;
+
+  /// A computer that announces it removes several entries in one command.
+  @override
+  bool get removesMany => _removesMany?.call() ?? false;
 
   /// Plays a pick the desktop cannot play, such as a station, on the phone.
   final Future<void> Function(List<PlayableMedia> items, int index)? _playHere;

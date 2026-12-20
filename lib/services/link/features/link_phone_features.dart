@@ -1,6 +1,8 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:mornye/l10n/app_localizations.dart';
 import 'package:mornye/l10n/supported_locales.dart';
@@ -15,6 +17,8 @@ import 'package:mornye/services/history_database.dart';
 import 'package:mornye/services/library_database.dart';
 import 'package:mornye/services/notification_service.dart';
 import 'package:mornye/services/link/features/link_auto_keep.dart';
+import 'package:mornye/services/link/features/link_computer_permissions.dart';
+import 'package:mornye/services/link/features/link_download_partials.dart';
 import 'package:mornye/services/link/features/link_handoff.dart';
 import 'package:mornye/services/link/features/link_library_lookup.dart';
 import 'package:mornye/services/link/features/link_library_jobs_client.dart';
@@ -34,6 +38,8 @@ import 'package:mornye/services/link/features/link_track_resolver.dart';
 import 'package:mornye/services/link/features/link_upload_transcode.dart';
 import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/services/link/link_lyrics_translations.dart';
+import 'package:mornye/services/link/link_permissions.dart';
+import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/services/link/link_transfers.dart';
 import 'package:mornye/services/lyrics_translation_sharing.dart';
 import 'package:mornye/services/platform_bridge.dart';
@@ -124,6 +130,22 @@ Future<bool> linkHistoryFileExists(String id) async {
   return path is String && await fileExists(path);
 }
 
+/// Downloads from a desktop that broke off, in the cache folder.
+final _linkDownloadPartials = LinkDownloadPartials(
+  () async =>
+      Directory(p.join((await getTemporaryDirectory()).path, 'link_partial')),
+);
+
+/// How long the session to the paired desktop has been up, for its kept
+/// downloads (contract 13.9); one per client, whatever else rebuilds.
+final _linkSessionUptimeProvider = Provider<LinkSessionUptime?>((ref) {
+  final client = ref.watch(linkPhoneClientProvider);
+  if (client == null) return null;
+  final uptime = LinkSessionUptime(client);
+  ref.onDispose(uptime.dispose);
+  return uptime;
+});
+
 /// Saves the paired desktop's songs to this phone, or null when none is
 /// paired. A transfer keeps the saver, and so the folder settings, it was
 /// queued with.
@@ -134,9 +156,22 @@ final linkOfflineSaverProvider = Provider<LinkOfflineSaver?>((ref) {
   // Captured rather than read through `ref` later: a run outlives a rebuild
   // of this provider.
   final history = ref.watch(downloadHistoryProvider.notifier);
+  final session = ref.watch(_linkSessionUptimeProvider);
   return LinkOfflineSaver(
     serverId: client.server.serverId,
-    openTransport: () => LinkSubsonicTransport(connectionId: connectionId),
+    openTransport: () => LinkSubsonicTransport(
+      connectionId: connectionId,
+      serverId: client.server.serverId,
+      session: session,
+      // Only a desktop that versions its downloads has a part go on.
+      partials:
+          linkHostHasTransferFeature(
+            client.server.features,
+            LinkTransferFeatures.downloadResume,
+          )
+          ? _linkDownloadPartials
+          : null,
+    ),
     destination: LinkDownloadFolderDestination(ref.watch(settingsProvider)),
     record: history.saveOfflineCopy,
     existsOrigin: (origin) async {
@@ -221,6 +256,10 @@ final linkPhoneReceiverProvider = Provider<LinkPhoneReceiver>((ref) {
     transfers: ref.watch(linkTransfersProvider.notifier),
     saver: () => ref.read(linkOfflineSaverProvider),
     acquireWork: ref.watch(linkTransferWorkProvider),
+    allows: linkComputerAllowsFrom(ref),
+    // An offer made before the choices are read waits for them.
+    ready: () =>
+        ref.read(linkComputerPermissionsProvider.notifier).ensureLoaded(),
   );
   ref.listen(
     linkPhoneClientProvider,
@@ -287,11 +326,22 @@ final linkPhoneLibraryRowsProvider = Provider<LinkPhoneRowLoader>(
 final linkPhoneLibraryProvider = Provider<LinkPhoneLibraryPublisher?>((ref) {
   final client = ref.watch(linkPhoneClientProvider);
   final options = ref.watch(linkPhoneOptionsProvider);
-  if (client == null || !options.loaded) return null;
+  // Null until loaded; false keeps this phone's songs from this computer.
+  final shown = ref.watch(
+    linkComputerPermissionsProvider.select(
+      (computers) => computers.loaded
+          ? computers.allows(
+              client?.server.serverId ?? '',
+              LinkPermission.catalog,
+            )
+          : null,
+    ),
+  );
+  if (client == null || !options.loaded || shown == null) return null;
   late LinkPhoneLibraryRevision revision;
   final library = LinkPhoneLibrary(
     revision: () => revision,
-    loadPage: options.shareSongs
+    loadPage: options.shareSongs && shown
         ? ref.watch(linkPhoneLibraryRowsProvider)
         : (_) async => const QueueLibraryDbPage(rows: [], nextCursor: null),
   );
@@ -312,6 +362,7 @@ final linkPhoneLibraryProvider = Provider<LinkPhoneLibraryPublisher?>((ref) {
             return true;
           }
         : null,
+    allows: linkComputerAllowsFrom(ref),
   );
   ref.listen(linkPhoneLibraryRevisionProvider, (previous, next) {
     revision = next;
@@ -339,13 +390,17 @@ final linkPhoneFeaturesProvider = Provider<LinkPhoneSession?>((ref) {
   ref.listen(linkAutoKeepProvider, (_, _) {});
   final client = ref.watch(linkPhoneClientProvider);
   final handoff = ref.watch(linkHandoffProvider);
-  if (client == null || handoff == null) return null;
+  final computersLoaded = ref.watch(
+    linkComputerPermissionsProvider.select((computers) => computers.loaded),
+  );
+  if (client == null || handoff == null || !computersLoaded) return null;
   final session = LinkPhoneSession(
     client: client,
     player: handoff.player,
     refs: handoff.refs,
     handoff: handoff,
     openUrl: ref.watch(linkOpenUrlProvider),
+    allows: linkComputerAllowsFrom(ref),
     lyricsTranslations: LinkLyricsTranslations(
       sharing: ref.watch(lyricsTranslationSharingProvider),
       send: (message, _) {

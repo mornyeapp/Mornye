@@ -423,6 +423,7 @@ mod tests {
             api_key: "key".to_owned(),
             paired_ms: 1,
             last_seen_ms: None,
+            permissions: None,
         })
     }
 
