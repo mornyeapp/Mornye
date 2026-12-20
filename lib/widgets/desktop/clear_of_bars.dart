@@ -2,7 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart' show HitTestResult;
 import 'package:flutter/rendering.dart'
-    show RenderAbstractViewport, RenderViewportBase;
+    show RenderAbstractViewport, RenderSliver, RenderViewportBase;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/widgets/selection_bottom_bar.dart';
 
@@ -99,6 +99,26 @@ RenderViewportBase? verticalViewportOf(RenderObject box) {
   return null;
 }
 
+/// How far down [viewport] the bars pinned above [box] reach, such as a
+/// collapsed title. They are part of the list, so a click does not tell.
+double pinnedRoomOf(RenderObject box, RenderViewportBase viewport) {
+  if (viewport.axisDirection != AxisDirection.down) return 0;
+  var room = 0.0;
+  // Each sliver around [box] is told how far the bars before it cover it.
+  for (var up = box.parent; up != null && up != viewport; up = up.parent) {
+    final sliver = up;
+    if (sliver is! RenderSliver) continue;
+    final overlap = sliver.constraints.overlap;
+    if (overlap <= 0) continue;
+    final origin = MatrixUtils.transformPoint(
+      sliver.getTransformTo(viewport),
+      Offset.zero,
+    );
+    room = math.max(room, origin.dy + overlap);
+  }
+  return room;
+}
+
 /// Scrolls the vertical list around [anchor] so an item shows whole between
 /// the bars drawn over the list, [margin] clear of them and below [topRoom]
 /// from the list's top. The item is [anchor]'s box, or one [height] tall
@@ -123,7 +143,8 @@ bool scrollClearOfBars(
   final x = (origin.dx + box.size.width / 2).clamp(0.0, right);
   final (open, shut) =
       openBandOf(anchor, viewport, x: x) ?? (0.0, viewport.size.height);
-  final shownTop = math.max(open, topRoom) + margin;
+  final room = math.max(topRoom, pinnedRoomOf(box, viewport));
+  final shownTop = math.max(open, room) + margin;
   final shownBottom = math.max(shut - margin, shownTop + bottom - top);
   final shift = bottom > shownBottom
       ? bottom - shownBottom
@@ -175,6 +196,8 @@ double _scrollBy(BuildContext anchor, ScrollPosition position, double shift) {
 /// global top and bottom, which is empty when they cover it whole.
 (double, double)? openRunAround(BuildContext context, RenderBox box) {
   final size = box.size;
+  final viewport = verticalViewportOf(box);
+  final pinned = viewport == null ? 0.0 : pinnedRoomOf(box, viewport);
   bool reaches(double y) =>
       clickReaches(context, box, box.localToGlobal(Offset(size.width / 2, y)));
   // Two hits for a control in the clear, which is the usual case.
@@ -182,7 +205,6 @@ double _scrollBy(BuildContext anchor, ScrollPosition position, double shift) {
   if (reaches(near) && reaches(size.height - near)) {
     return null;
   }
-  final viewport = verticalViewportOf(box);
   if (viewport == null || !viewport.hasSize) return null;
   final origin = box.localToGlobal(Offset.zero, ancestor: viewport);
   final double right = math.max(0, viewport.size.width - 1);
@@ -196,8 +218,9 @@ double _scrollBy(BuildContext anchor, ScrollPosition position, double shift) {
     final band = openBandOf(context, viewport, x: x, from: y);
     if (band == null) continue;
     final (open, shut) = band;
+    final double top = math.min(math.max(open, pinned), shut);
     return (
-      viewport.localToGlobal(Offset(x, open)).dy,
+      viewport.localToGlobal(Offset(x, top)).dy,
       viewport.localToGlobal(Offset(x, shut)).dy,
     );
   }

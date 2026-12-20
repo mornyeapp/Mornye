@@ -62,7 +62,11 @@ class _TableState extends State<_Table> {
         ],
         columns: const [TrackTableColumn.title, TrackTableColumn.artist],
         selectedIds: selected,
-        onSelect: (id, kind, orderedIds) => setState(() => selected = {id}),
+        onSelect: (id, kind, orderedIds) => setState(
+          () => selected = kind == DesktopClick.toggle && selected.contains(id)
+              ? {}
+              : {id},
+        ),
         onActivate: (_) {},
       ),
     ],
@@ -141,14 +145,25 @@ void main() {
     expect(_shown(tester, 'a'), 1);
     expect(_shown(tester, 'c'), 0);
 
-    // Keyboard focus on a hidden action shows it.
-    for (var i = 0; i < 20 && !_focusedInside(tester, 'c'); i++) {
+    // Keyboard focus on a hidden action shows it. Tab enters the rows on the
+    // row clicked last, once a second Ctrl click has let it go.
+    DesktopDoubleClick.reset();
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.controlLeft);
+    await mouse.down(
+      tester.getCenter(find.text('Song a')) + const Offset(300, 0),
+    );
+    await mouse.up();
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.controlLeft);
+    await mouse.moveTo(Offset.zero);
+    await tester.pumpAndSettle();
+    expect(_shown(tester, 'a'), 0);
+    for (var i = 0; i < 20 && !_focusedInside(tester, 'a'); i++) {
       await tester.sendKeyEvent(LogicalKeyboardKey.tab);
       await tester.pump();
     }
-    expect(_focusedInside(tester, 'c'), isTrue);
+    expect(_focusedInside(tester, 'a'), isTrue);
     await tester.pumpAndSettle();
-    expect(_shown(tester, 'c'), 1);
+    expect(_shown(tester, 'a'), 1);
   });
 
   testWidgets('a hosted row shows its action under the pointer only', (
