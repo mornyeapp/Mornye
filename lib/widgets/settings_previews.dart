@@ -4,10 +4,14 @@ import 'dart:ui' show lerpDouble;
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
 import 'package:mornye/theme/app_tokens.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
-/// A drawing that leads a settings group, such as a [SettingsPreviewRow]; a
-/// wide page may set it beside the rows that follow it.
+/// A drawing that leads a settings group, such as a [SettingsPreviewRow].
 mixin SettingsDrawing on Widget {}
+
+/// The widest a drawing of bars or rows grows on a tablet or a computer;
+/// past it, its rows stop reading as rows.
+const double settingsDrawingMaxWidth = 720;
 
 /// A small drawing inside a settings group that shows what the options
 /// below it do. It is decoration: the rows carry the words, so screen
@@ -21,17 +25,28 @@ class SettingsPreviewRow extends StatelessWidget with SettingsDrawing {
   @override
   Widget build(BuildContext context) {
     final tokens = context.tokens;
+    final Widget drawing = SizedBox(
+      height: height,
+      width: double.infinity,
+      child: RepaintBoundary(child: child),
+    );
     return ExcludeSemantics(
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: tokens.rowPaddingH,
           vertical: tokens.gapLg,
         ),
-        child: SizedBox(
-          height: height,
-          width: double.infinity,
-          child: RepaintBoundary(child: child),
-        ),
+        // A wide band centres a drawing held to that width.
+        child: materialWideLayout(context)
+            ? Center(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(
+                    maxWidth: settingsDrawingMaxWidth,
+                  ),
+                  child: drawing,
+                ),
+              )
+            : drawing,
       ),
     );
   }

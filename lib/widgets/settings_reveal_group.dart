@@ -1,11 +1,6 @@
-import 'dart:math' as math;
-
-import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mornye/theme/app_motion.dart';
-import 'package:mornye/theme/app_tokens.dart';
 import 'package:mornye/widgets/settings_group.dart';
-import 'package:mornye/widgets/settings_previews.dart';
 
 /// The row a Settings search result is looking for on this page, or null
 /// when the page was not opened from search.
@@ -209,35 +204,14 @@ class _SettingsRevealGroupState extends State<SettingsRevealGroup>
       );
     }
 
-    // A drawing that leads the rows may stand beside them instead.
-    final figure = _figureApplies(context, widget.children);
     _entries().forEach(add);
     if (rows.isEmpty) return const SizedBox.shrink();
-    final group = SettingsGroup(connected: true, children: rows);
-    if (!figure) return group;
-    return _FigureOrStack(stacked: group, rows: rows);
+    // A leading drawing heads the rows at every width, as on a phone.
+    return SettingsGroup(connected: true, children: rows);
   }
 }
 
-/// The narrowest group, inside its page margins, that sets a drawing
-/// beside its rows rather than above them.
-const double settingsFigureBesideWidth = 600;
-
-/// Whether a group of [children] sets its leading drawing beside the rest:
-/// a wide Material layout and a drawing over at least one row.
-bool _figureApplies(BuildContext context, List<Widget> children) =>
-    children.length > 1 &&
-    _leadsWithDrawing(children.first) &&
-    materialWideLayout(context);
-
-/// A drawing, or one in a reveal that shows it now; a hidden one leaves
-/// the rows stacked rather than set a row beside the others.
-bool _leadsWithDrawing(Widget first) =>
-    first is SettingsDrawing ||
-    first is SettingsReveal && first.visible && first.child is SettingsDrawing;
-
-/// A plain group whose leading drawing stands beside its rows where the
-/// page is wide enough; elsewhere exactly [SettingsGroup].
+/// A plain group that leads with a drawing; exactly [SettingsGroup].
 class SettingsFigureGroup extends StatelessWidget {
   const SettingsFigureGroup({
     super.key,
@@ -245,264 +219,16 @@ class SettingsFigureGroup extends StatelessWidget {
     required this.children,
   });
 
-  /// As [SettingsGroup.connected], for the stacked group.
+  /// As [SettingsGroup.connected].
   final bool? connected;
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final group = SettingsGroup(connected: connected, children: children);
-    if (!_figureApplies(context, children)) return group;
-    return _FigureOrStack(stacked: group, rows: children);
-  }
+  Widget build(BuildContext context) =>
+      SettingsGroup(connected: connected, children: children);
 }
 
-/// [stacked] in a narrow pane; otherwise the first of [rows], a drawing,
-/// beside the others.
-class _FigureOrStack extends StatelessWidget {
-  const _FigureOrStack({required this.stacked, required this.rows});
-
-  final Widget stacked;
-  final List<Widget> rows;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final inset = settingsHorizontalInset(context, constraints.maxWidth);
-      final width = constraints.maxWidth - inset * 2;
-      if (width < settingsFigureBesideWidth) return stacked;
-      return Padding(
-        padding: EdgeInsets.symmetric(horizontal: inset, vertical: 4),
-        // The drawing's own row leaves the run; the rows keep its order.
-        child: SettingsFigureBeside(
-          width: width,
-          figure: rows.first,
-          rows: rows.sublist(1),
-        ),
-      );
-    },
-  );
-}
-
-/// A group's rows with the drawing that explains them at their end, in a
-/// box of its own at the width a phone gives it. The rows keep the page's
-/// left edge, and the drawing stays put while rows appear and leave.
-class SettingsFigureBeside extends StatefulWidget {
-  const SettingsFigureBeside({
-    super.key,
-    required this.width,
-    required this.figure,
-    required this.rows,
-  });
-
-  /// The width both share.
-  final double width;
-  final Widget figure;
-
-  /// The group's rows without the drawing's own.
-  final List<Widget> rows;
-
-  /// The drawing's share of [width], no wider than a phone's group; the
-  /// rows keep about a phone's width at the narrowest.
-  static double figureWidth(double width) => (width * 0.42).clamp(260, 360);
-
-  @override
-  State<SettingsFigureBeside> createState() => _SettingsFigureBesideState();
-}
-
-class _SettingsFigureBesideState extends State<SettingsFigureBeside> {
-  final _firstRow = _FirstRowHeight();
-
-  @override
-  Widget build(BuildContext context) {
-    final tokens = context.tokens;
-    final rows = widget.rows;
-    return _FigurePair(
-      gap: tokens.gapMd,
-      figureWidth: SettingsFigureBeside.figureWidth(widget.width),
-      firstRow: _firstRow,
-      textDirection: Directionality.of(context),
-      children: [
-        SettingsGroup(
-          margin: EdgeInsets.zero,
-          connected: true,
-          children: [
-            if (rows.isNotEmpty)
-              _FirstRowProbe(height: _firstRow, child: rows.first),
-            ...rows.skip(1),
-          ],
-        ),
-        Material(
-          key: const ValueKey('settings-figure-beside'),
-          color: settingsGroupColor(context),
-          borderRadius: tokens.borderRadiusCard,
-          clipBehavior: Clip.antiAlias,
-          // A drawing shorter than the row beside it sits in its middle.
-          child: Center(child: widget.figure),
-        ),
-      ],
-    );
-  }
-}
-
-/// The last laid out height of a group's first row.
-class _FirstRowHeight {
-  double value = 0;
-}
-
-/// Records its child's height for the drawing beside the group.
-class _FirstRowProbe extends SingleChildRenderObjectWidget {
-  const _FirstRowProbe({required this.height, super.child});
-
-  final _FirstRowHeight height;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) =>
-      _RenderFirstRowProbe(height);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderFirstRowProbe renderObject,
-  ) => renderObject.height = height;
-}
-
-class _RenderFirstRowProbe extends RenderProxyBox {
-  _RenderFirstRowProbe(this.height);
-
-  _FirstRowHeight height;
-
-  @override
-  void performLayout() {
-    super.performLayout();
-    height.value = size.height;
-  }
-}
-
-/// Rows at the start and the drawing's box at the end, both from the top;
-/// the box is at least as tall as the first row, so their edges line up.
-class _FigurePair extends MultiChildRenderObjectWidget {
-  const _FigurePair({
-    required this.gap,
-    required this.figureWidth,
-    required this.firstRow,
-    required this.textDirection,
-    required super.children,
-  });
-
-  final double gap;
-  final double figureWidth;
-  final _FirstRowHeight firstRow;
-  final TextDirection textDirection;
-
-  @override
-  RenderObject createRenderObject(BuildContext context) => _RenderFigurePair(
-    gap: gap,
-    figureWidth: figureWidth,
-    firstRow: firstRow,
-    textDirection: textDirection,
-  );
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    _RenderFigurePair renderObject,
-  ) => renderObject
-    ..gap = gap
-    ..figureWidth = figureWidth
-    ..firstRow = firstRow
-    ..textDirection = textDirection;
-}
-
-class _FigurePairParentData extends ContainerBoxParentData<RenderBox> {}
-
-class _RenderFigurePair extends RenderBox
-    with
-        ContainerRenderObjectMixin<RenderBox, _FigurePairParentData>,
-        RenderBoxContainerDefaultsMixin<RenderBox, _FigurePairParentData> {
-  _RenderFigurePair({
-    required double gap,
-    required double figureWidth,
-    required this.firstRow,
-    required TextDirection textDirection,
-  }) : _gap = gap,
-       _figureWidth = figureWidth,
-       _textDirection = textDirection;
-
-  _FirstRowHeight firstRow;
-
-  double _gap;
-  set gap(double value) {
-    if (value == _gap) return;
-    _gap = value;
-    markNeedsLayout();
-  }
-
-  double _figureWidth;
-  set figureWidth(double value) {
-    if (value == _figureWidth) return;
-    _figureWidth = value;
-    markNeedsLayout();
-  }
-
-  TextDirection _textDirection;
-  set textDirection(TextDirection value) {
-    if (value == _textDirection) return;
-    _textDirection = value;
-    markNeedsLayout();
-  }
-
-  @override
-  void setupParentData(RenderBox child) {
-    if (child.parentData is! _FigurePairParentData) {
-      child.parentData = _FigurePairParentData();
-    }
-  }
-
-  @override
-  void performLayout() {
-    final rows = firstChild!;
-    final figure = childAfter(rows)!;
-    final width = constraints.maxWidth;
-    final rowsWidth = math.max(0.0, width - _gap - _figureWidth);
-    // The rows lay out first, so the probe has the first row's height.
-    rows.layout(
-      BoxConstraints.tightFor(width: rowsWidth),
-      parentUsesSize: true,
-    );
-    figure.layout(
-      BoxConstraints(
-        minWidth: _figureWidth,
-        maxWidth: _figureWidth,
-        minHeight: firstRow.value,
-      ),
-      parentUsesSize: true,
-    );
-    final ltr = _textDirection == TextDirection.ltr;
-    (rows.parentData! as _FigurePairParentData).offset = Offset(
-      ltr ? 0 : width - rowsWidth,
-      0,
-    );
-    (figure.parentData! as _FigurePairParentData).offset = Offset(
-      ltr ? rowsWidth + _gap : 0,
-      0,
-    );
-    size = constraints.constrain(
-      Size(width, math.max(rows.size.height, figure.size.height)),
-    );
-  }
-
-  @override
-  void paint(PaintingContext context, Offset offset) =>
-      defaultPaint(context, offset);
-
-  @override
-  bool hitTestChildren(BoxHitTestResult result, {required Offset position}) =>
-      defaultHitTestChildren(result, position: position);
-}
-
-/// [settingsSectionSlivers] for a group whose first row may be a drawing
-/// set beside the others on a wide screen.
+/// [settingsSectionSlivers] for a group that leads with a drawing.
 List<Widget> settingsFigureSectionSlivers({
   required String title,
   required List<Widget> children,

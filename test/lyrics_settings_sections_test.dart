@@ -430,7 +430,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('a Material tablet lists the parts, drawings beside their rows', (
+  testWidgets('a Material tablet lists the parts, drawings above their rows', (
     tester,
   ) async {
     await _pump(tester, const LyricsSettingsPage(), tablet: true);
@@ -455,26 +455,39 @@ void main() {
       const LyricsSettingsPage(section: LyricsSettingsSection.view),
       tablet: true,
     );
-    final beside = find.byKey(const ValueKey('settings-figure-beside'));
+    // The drawing heads the rows it explains, in their group.
+    final romanize = _switch(l10n.lyricsRomanize);
+    final group = find
+        .ancestor(of: romanize, matching: find.byType(SettingsGroup))
+        .first;
     expect(
-      find.descendant(of: beside, matching: find.byType(RomanizationPreview)),
+      find.descendant(of: group, matching: find.byType(RomanizationPreview)),
       findsOneWidget,
     );
+    final drawing = tester.getRect(find.byType(RomanizationPreview));
+    expect(drawing.bottom, lessThanOrEqualTo(tester.getRect(romanize).top));
     expect(
-      tester.getTopLeft(find.byType(RomanizationPreview)).dx,
-      greaterThan(tester.getTopRight(_switch(l10n.lyricsRomanize)).dx - 1),
+      drawing.center.dx,
+      moreOrLessEquals(tester.getRect(romanize).center.dx, epsilon: 1),
     );
     // The lock screen keeps its part on a tablet.
     expect(find.byType(PlayerLyricLinePreview), findsNothing);
 
     await _pump(tester, const LyricsAiTranslationPage(), tablet: true);
     expect(find.byType(SettingsInfoCard), findsNothing);
+    final translation = find.byType(LyricsTranslationPreview);
+    expect(translation, findsOneWidget);
+    final first = find
+        .descendant(
+          of: find
+              .ancestor(of: translation, matching: find.byType(SettingsGroup))
+              .first,
+          matching: find.byType(SettingsSwitchItem),
+        )
+        .first;
     expect(
-      find.descendant(
-        of: beside,
-        matching: find.byType(LyricsTranslationPreview),
-      ),
-      findsOneWidget,
+      tester.getRect(translation).bottom,
+      lessThanOrEqualTo(tester.getRect(first).top),
     );
     expect(tester.takeException(), isNull);
   });
