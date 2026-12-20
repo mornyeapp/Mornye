@@ -36,6 +36,11 @@ const double _phoneShortestSide = 600;
 /// cover or lyrics keep a strip. Larger text needs a taller column.
 const double _volumeMinColumnHeight = 420;
 
+/// Height of the upright column below which the compact player takes it:
+/// the controls without the volume row take about 306 and keep a strip.
+/// It is [materialPlayerFullMinHeight] less the header and footer.
+const double _fullColumnMinHeight = 350;
+
 /// Whether this is a phone in the Material style, held either way: its
 /// player keeps the volume row off until chosen. Tablets, computers and the
 /// Mornye style keep theirs.
@@ -342,7 +347,8 @@ class MaterialPlayerLayout extends StatelessWidget {
         // A short window, as a flip phone's cover screen, has no room for a
         // cover over the controls: the compact player with a small cover
         // fills it, and the lyrics take all of it.
-        if (playerShort(MediaQuery.sizeOf(context))) {
+        if (materialPlayerShort(context) ||
+            constraints.maxHeight < _fullColumnMinHeight) {
           return AnimatedSwitcher(
             duration: crossfade.duration,
             switchInCurve: crossfade.curve,
@@ -359,17 +365,17 @@ class MaterialPlayerLayout extends StatelessWidget {
                       constraints: BoxConstraints(
                         minHeight: constraints.maxHeight,
                       ),
-                      child: Center(
-                        child: PlayerQueueSwipeRegion(
-                          onOpenQueue: onOpenQueue,
-                          child: PlayerCompactBar(
-                            mediaItem: mediaItem,
-                            seekPreview: seekPreview,
-                            colorScheme: colorScheme,
-                            leading: SizedBox.square(
-                              dimension: 48,
-                              child: artworkAt(48),
-                            ),
+                      // Not centred: the bar spreads spare height between
+                      // its parts rather than above and below them.
+                      child: PlayerQueueSwipeRegion(
+                        onOpenQueue: onOpenQueue,
+                        child: PlayerCompactBar(
+                          mediaItem: mediaItem,
+                          seekPreview: seekPreview,
+                          colorScheme: colorScheme,
+                          leading: SizedBox.square(
+                            dimension: 48,
+                            child: artworkAt(48),
                           ),
                         ),
                       ),

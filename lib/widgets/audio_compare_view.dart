@@ -255,24 +255,38 @@ class AudioCompareView extends StatelessWidget {
           padding: EdgeInsets.symmetric(horizontal: inset),
           child: child,
         );
+        final body = stage != null
+            ? padded(_CompareProgress(stage: stage!, onCancel: onCancel))
+            : error != null
+            ? padded(
+                _CompareNotice(
+                  key: const ValueKey('audio-compare-error'),
+                  icon: Icons.error_outline,
+                  lines: [_audioCompareErrorMessage(context, error)],
+                  action:
+                      error is AudioCompareException &&
+                          error.failure == AudioCompareFailure.decodeFailed
+                      ? onRetry
+                      : null,
+                ),
+              )
+            : result != null
+            ? Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: _buildResult(context, result, padded),
+              )
+            : null;
         final children = <Widget>[
-          if (stage != null)
-            padded(_CompareProgress(stage: stage!, onCancel: onCancel))
-          else if (error != null)
-            padded(
-              _CompareNotice(
-                key: const ValueKey('audio-compare-error'),
-                icon: Icons.error_outline,
-                lines: [_audioCompareErrorMessage(context, error)],
-                action:
-                    error is AudioCompareException &&
-                        error.failure == AudioCompareFailure.decodeFailed
-                    ? onRetry
-                    : null,
-              ),
-            )
-          else if (result != null)
-            ..._buildResult(context, result, padded),
+          // The Material style steps from the progress to what it found.
+          if (body != null)
+            StepSwap(
+              value: stage != null
+                  ? 'progress'
+                  : error != null
+                  ? 'error'
+                  : 'result',
+              child: body,
+            ),
           SizedBox(height: tokens.gapLg),
         ];
         return SingleChildScrollView(
@@ -775,6 +789,10 @@ class _CompareProgress extends StatelessWidget {
         ),
       );
     }
+    final fill = AppMotion.effects(
+      context,
+      const AppMotionSpec(Duration.zero, Curves.linear),
+    );
     return Padding(
       padding: EdgeInsets.symmetric(vertical: tokens.gapLg),
       child: Column(
@@ -785,29 +803,44 @@ class _CompareProgress extends StatelessWidget {
               const AppLoadingIndicator(size: 28, strokeWidth: 2.5),
               SizedBox(width: tokens.gapMd),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(label, style: theme.textTheme.titleSmall),
-                    Text(
-                      l10n.audioCompareStepLabel(
-                        (stage.index + 1).toString(),
-                        total.toString(),
+                // The Material style steps each stage in; its bar fills on.
+                child: StepSwap(
+                  value: stage,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(label, style: theme.textTheme.titleSmall),
+                      Text(
+                        l10n.audioCompareStepLabel(
+                          (stage.index + 1).toString(),
+                          total.toString(),
+                        ),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                       ),
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                  ],
+                    ],
+                  ),
                 ),
               ),
             ],
           ),
           SizedBox(height: tokens.gapLg),
-          AppProgressIndicator.linear(
-            value: (stage.index + 1) / (total + 1),
-            semanticsLabel: label,
-          ),
+          if (materialRefreshedLayout(context))
+            TweenAnimationBuilder<double>(
+              tween: Tween(end: (stage.index + 1) / (total + 1)),
+              duration: fill.duration,
+              curve: fill.curve,
+              builder: (context, value, _) => AppProgressIndicator.linear(
+                value: value,
+                semanticsLabel: label,
+              ),
+            )
+          else
+            AppProgressIndicator.linear(
+              value: (stage.index + 1) / (total + 1),
+              semanticsLabel: label,
+            ),
           SizedBox(height: tokens.gapMd),
           Align(
             alignment: AlignmentDirectional.centerEnd,
@@ -1339,28 +1372,36 @@ class _ResidualTimelineState extends State<_ResidualTimeline> {
                             ),
                   ),
                 ),
-                if (selected != null && widget.onSeek != null)
-                  context.isMornye
-                      ? CupertinoButton(
-                          key: const ValueKey('audio-compare-seek'),
-                          minimumSize: Size.square(tokens.minTouchTarget),
-                          padding: EdgeInsets.symmetric(
-                            horizontal: tokens.gapSm,
+                if (widget.onSeek != null && !context.isMornye)
+                  // The first pick fades Play from Here in on its spot.
+                  StepSwap(
+                    value: selected != null,
+                    step: 0,
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: selected == null
+                        ? const SizedBox.shrink()
+                        : ExpressiveButton(
+                            key: const ValueKey('audio-compare-seek'),
+                            tonal: true,
+                            icon: const Icon(
+                              Icons.play_arrow_rounded,
+                              size: 20,
+                            ),
+                            onPressed: () => widget.onSeek!(
+                              result.windows[selected].startSeconds,
+                            ),
+                            child: Text(l10n.audioComparePlayFromHere),
                           ),
-                          onPressed: () => widget.onSeek!(
-                            result.windows[selected].startSeconds,
-                          ),
-                          child: Text(l10n.audioComparePlayFromHere),
-                        )
-                      : ExpressiveButton(
-                          key: const ValueKey('audio-compare-seek'),
-                          tonal: true,
-                          icon: const Icon(Icons.play_arrow_rounded, size: 20),
-                          onPressed: () => widget.onSeek!(
-                            result.windows[selected].startSeconds,
-                          ),
-                          child: Text(l10n.audioComparePlayFromHere),
-                        ),
+                  )
+                else if (selected != null && widget.onSeek != null)
+                  CupertinoButton(
+                    key: const ValueKey('audio-compare-seek'),
+                    minimumSize: Size.square(tokens.minTouchTarget),
+                    padding: EdgeInsets.symmetric(horizontal: tokens.gapSm),
+                    onPressed: () =>
+                        widget.onSeek!(result.windows[selected].startSeconds),
+                    child: Text(l10n.audioComparePlayFromHere),
+                  ),
               ],
             ),
           ),

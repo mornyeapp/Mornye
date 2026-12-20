@@ -558,7 +558,7 @@ class _NowPlayingScreenState extends ConsumerState<NowPlayingScreen> {
     // A short window has no room for a cover that fills the screen: it keeps
     // the card style's surface and its small cover.
     final materialBackdrop =
-        !mornye && fullScreenCover && !playerShort(MediaQuery.sizeOf(context));
+        !mornye && fullScreenCover && !materialPlayerShort(context);
     // Two-pane landscape keeps its side-by-side cover over the blurred surface.
     final materialFullScreen = materialBackdrop && !_twoPane;
     final motionSong = (

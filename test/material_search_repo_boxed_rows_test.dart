@@ -16,6 +16,7 @@ import 'package:mornye/screens/home_tab.dart';
 import 'package:mornye/screens/repo_tab.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
 import 'package:mornye/widgets/extension_row.dart';
@@ -72,14 +73,22 @@ RepoExtension _ext(String id, String name, {bool installed = false}) =>
     );
 
 class _Repo extends RepoNotifier {
+  _Repo({this.loading = false});
+
+  /// Still fetching the catalog, with nothing listed yet.
+  final bool loading;
+
   @override
   RepoState build() => RepoState(
     isInitialized: true,
+    isLoading: loading,
     registryUrls: const ['https://example.com/registry.json'],
-    extensions: [
-      _ext('ext-a', 'Example metadata'),
-      _ext('ext-b', 'Example lyrics', installed: true),
-    ],
+    extensions: loading
+        ? const []
+        : [
+            _ext('ext-a', 'Example metadata'),
+            _ext('ext-b', 'Example lyrics', installed: true),
+          ],
   );
 
   @override
@@ -98,6 +107,7 @@ Future<void> _pumpRepo(
   WidgetTester tester, {
   required bool mornye,
   Size size = const Size(393, 852),
+  bool loading = false,
 }) async {
   tester.view.physicalSize = size;
   tester.view.devicePixelRatio = 1;
@@ -110,7 +120,7 @@ Future<void> _pumpRepo(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        repoProvider.overrideWith(_Repo.new),
+        repoProvider.overrideWith(() => _Repo(loading: loading)),
         extensionProvider.overrideWith(_Extensions.new),
       ],
       child: MaterialApp(
@@ -305,9 +315,28 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a Material tablet takes the phone boxed runs', (tester) async {
+    await pumpSearchFixture(
+      tester,
+      size: const Size(800, 1280),
+      mornye: false,
+      results: _PreviewResults(),
+    );
+    _expectBoxed(tester, 'Found album 0', first: true, last: false);
+    expect(
+      find.descendant(
+        of: _rowOf('Found album 0'),
+        matching: find.byWidgetPredicate(
+          (w) => w is AppIcon && w.icon == Icons.chevron_right,
+        ),
+      ),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
+  });
+
   for (final (name, size, mornye) in [
     ('Mornye phone', const Size(393, 852), true),
-    ('Material tablet', const Size(800, 1280), false),
   ]) {
     testWidgets('$name search results keep their grouped rows', (tester) async {
       await pumpSearchFixture(
@@ -392,9 +421,89 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('a Material tablet Repo keeps its grouped rows', (tester) async {
+  /// Expects the phone's row content: a plain version, a compact tonal
+  /// Install and a quiet Installed.
+  void expectPhoneRows(WidgetTester tester) {
+    final install = find.widgetWithText(FilledButton, 'Install');
+    expect(install, findsOneWidget);
+    expect(tester.getSize(install).height, 48);
+    final version = find.descendant(
+      of: find.ancestor(
+        of: find.text('Example metadata'),
+        matching: find.byType(ExtensionRow),
+      ),
+      matching: find.text('v1.0.0'),
+    );
+    expect(
+      find.ancestor(
+        of: version,
+        matching: find.byWidgetPredicate(
+          (w) => w is Container && w.decoration is BoxDecoration,
+        ),
+      ),
+      findsNothing,
+    );
+    expect(find.text('Installed'), findsOneWidget);
+    expect(find.byType(OutlinedButton), findsNothing);
+  }
+
+  testWidgets('a portrait Material tablet Repo takes the phone rows in one '
+      'run', (tester) async {
     await _pumpRepo(tester, mornye: false, size: const Size(800, 1280));
     expect(find.byType(SliverSettingsGroup), findsOneWidget);
+    _expectBoxed(tester, 'Example metadata', first: true, last: false);
+    _expectBoxed(tester, 'Example lyrics', first: false, last: true);
+    expectPhoneRows(tester);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a landscape Material tablet Repo sets two runs side by side', (
+    tester,
+  ) async {
+    await _pumpRepo(tester, mornye: false, size: const Size(1280, 800));
+    expect(find.byType(SliverSettingsGroup), findsNWidgets(2));
+    _expectBoxed(tester, 'Example metadata', first: true, last: true);
+    _expectBoxed(tester, 'Example lyrics', first: true, last: true);
+    final left = tester.getTopLeft(_rowOf('Example metadata'));
+    final right = tester.getTopLeft(_rowOf('Example lyrics'));
+    expect(right.dy, left.dy);
+    expect(right.dx, greaterThan(left.dx + 400));
+    expectPhoneRows(tester);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a Material computer Repo keeps its grid of phone rows', (
+    tester,
+  ) async {
+    debugDesktopPlatformOverride = true;
+    addTearDown(() => debugDesktopPlatformOverride = null);
+    await _pumpRepo(tester, mornye: false, size: const Size(1280, 800));
+    expect(find.byKey(const ValueKey('store-desktop-grid')), findsOneWidget);
+    final left = tester.getTopLeft(_rowOf('Example metadata'));
+    final right = tester.getTopLeft(_rowOf('Example lyrics'));
+    expect(right.dy, left.dy);
+    expectPhoneRows(tester);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('a landscape Material tablet Repo loads in two runs', (
+    tester,
+  ) async {
+    await _pumpRepo(
+      tester,
+      mornye: false,
+      size: const Size(1280, 800),
+      loading: true,
+    );
+    final runs = find.descendant(
+      of: find.byType(Row),
+      matching: find.byType(SettingsGroup),
+    );
+    expect(runs, findsNWidgets(2));
+    expect(tester.getTopLeft(runs.first).dy, tester.getTopLeft(runs.last).dy);
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 

@@ -1090,7 +1090,7 @@ class _ConcertDetailScreenState extends State<ConcertDetailScreen> {
         ].where((line) => line.isNotEmpty).join('\n'),
         sharePositionOrigin: box == null
             ? null
-            : box.localToGlobal(Offset.zero) & box.size,
+            : AdaptiveUiScale.windowRectOf(context, box),
       ),
     );
   }

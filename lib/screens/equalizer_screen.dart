@@ -159,7 +159,7 @@ class _EqualizerScreenState extends ConsumerState<EqualizerScreen> {
           ],
           sharePositionOrigin: box == null
               ? null
-              : box.localToGlobal(Offset.zero) & box.size,
+              : AdaptiveUiScale.windowRectOf(context, box),
         ),
       );
     } catch (error) {

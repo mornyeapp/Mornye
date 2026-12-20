@@ -87,9 +87,10 @@ class _LyricsAiTranslationPageState
         : apiKey.isEmpty
         ? l10n.lyricsAiTestNeedsKey
         : l10n.lyricsAiTestNeedsModel;
-    final phone = materialPhoneLayout(context);
-    // A row's description and its notes: a phone takes the short
-    // description and a line each, elsewhere they stay paragraphs.
+    // Material at every size: the short layout below.
+    final phone = materialRefreshedLayout(context);
+    // A row's description and its notes: Material takes the short
+    // description and a line each, Mornye keeps paragraphs.
     String notes(String short, String full, [List<String> more = const []]) =>
         [phone ? short : full, ...more].join(phone ? '\n' : '\n\n');
 
@@ -312,8 +313,8 @@ class _LyricsAiTranslationPageState
         body: CustomScrollView(
           slivers: [
             AppSliverHeader.page(title: l10n.lyricsAiTranslation),
-            // A phone: the drawing over the translation rows, the rare
-            // ones behind Advanced and the notice as the provider's last row.
+            // Material: the drawing with the translation rows, the files in
+            // a group of their own and the notice as the provider's last row.
             if (phone) ...[
               SliverToBoxAdapter(
                 child: SettingsSectionHeader(
@@ -339,17 +340,6 @@ class _LyricsAiTranslationPageState
               ),
               SliverToBoxAdapter(
                 child: SettingsRevealGroup(
-                  advanced: [
-                    instructionRow,
-                    saveToRow,
-                    autoSaveRow,
-                    downloadsRow,
-                    clearRow,
-                  ],
-                  advancedLabels: [
-                    l10n.lyricsAiSaveTo,
-                    l10n.lyricsAiClearCache,
-                  ],
                   children: [
                     LyricsTranslationPreview(
                       translated: settings.lyricsAutoTranslate,
@@ -361,9 +351,16 @@ class _LyricsAiTranslationPageState
                     targetRow,
                     secondLanguageRow,
                     modeRow,
+                    instructionRow,
                     romanizeRow,
                   ],
                 ),
+              ),
+              // Clearing saved translations stays last, with the files.
+              ...settingsSectionSlivers(
+                title: l10n.lyricsAiSectionFiles,
+                connected: true,
+                children: [saveToRow, autoSaveRow, downloadsRow, clearRow],
               ),
             ] else ...[
               SliverToBoxAdapter(

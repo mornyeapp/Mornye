@@ -8,6 +8,7 @@ import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/album_detail_header.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/app_icon_button.dart';
+import 'package:mornye/widgets/bar_back_button.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart'
     show desktopWindowActive;
 import 'package:mornye/widgets/header_toolbar_actions.dart';
@@ -195,36 +196,6 @@ class AppSliverHeader extends StatelessWidget {
   static Widget _onBarGlass(bool glass, Widget child) =>
       glass ? _BarGlass(children: [child]) : child;
 
-  /// A refreshed Material bar's icon actions wear the back button's tonal
-  /// circle, so an enabled action never reads as a disabled grey glyph.
-  static List<Widget>? _tonalActions(
-    BuildContext context,
-    List<Widget>? actions,
-  ) {
-    if (actions == null || actions.isEmpty) return actions;
-    final scheme = Theme.of(context).colorScheme;
-    final style = ButtonStyle(
-      backgroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled)
-            ? scheme.onSurface.withValues(alpha: 0.1)
-            : scheme.surfaceContainerHighest,
-      ),
-      foregroundColor: WidgetStateProperty.resolveWith(
-        (states) => states.contains(WidgetState.disabled)
-            ? scheme.onSurface.withValues(alpha: 0.38)
-            : scheme.onSurface,
-      ),
-    );
-    final data = IconButtonThemeData(style: style);
-    return [
-      for (final action in actions)
-        AppIconButtonTone(
-          style: style,
-          child: IconButtonTheme(data: data, child: action),
-        ),
-    ];
-  }
-
   /// A page's own actions on glass: one round disc or one capsule. Groups
   /// that already draw their glass are left alone.
   static List<Widget>? _barActions(List<Widget>? actions) {
@@ -396,7 +367,11 @@ class AppSliverHeader extends StatelessWidget {
         !_showLeading &&
         (actions?.isEmpty ?? true);
     late final lineHeight = _titleLineHeight(context, title, wideTitleStyle);
-    final expandedHeight = isShortWindow(screenSize)
+    // A Material computer's pane is shorter than its window: its roots keep
+    // the large title as its pushed pages do, at any Interface size.
+    final shortWindow =
+        isShortWindow(screenSize) && (context.isMornye || !isDesktopPlatform);
+    final expandedHeight = shortWindow
         ? kToolbarHeight
         : titleLed
         ? math.max(kToolbarHeight, _tabRootTopGap + lineHeight + tokens.gapLg)
@@ -424,8 +399,7 @@ class AppSliverHeader extends StatelessWidget {
     // That title is part of its page: it keeps its size and leaves with the
     // page, and only the status bar's band stays.
     final scrollsAway =
-        (titleLed || desktopRoot) &&
-        (toolbar != null || !isShortWindow(screenSize));
+        (titleLed || desktopRoot) && (toolbar != null || !shortWindow);
     final edgeInset = detailHeaderEdgeInset(context);
     // A Mornye phone's page controls float on glass with plain glyphs, as
     // the system's toolbar buttons do.
@@ -550,45 +524,40 @@ class AppSliverHeader extends StatelessWidget {
               ),
       );
     }
-    final leadingButton = showLeading
-        ? Padding(
+    // A refreshed Material page passes under its bar, which frosts it, on a
+    // phone, a tablet or a computer alike.
+    final refreshed = materialRefreshedLayout(context);
+    final ownLeading = leading;
+    final leadingButton = !showLeading
+        ? null
+        // Expressive app bars hold navigation in a tonal circle.
+        : ownLeading == null && !context.isMornye
+        ? BarBackButton(onPressed: onBack ?? () => Navigator.pop(context))
+        : Padding(
             padding: EdgeInsetsDirectional.only(
               start: barGlass ? tokens.gapLg : edgeInset,
             ),
             child: _onBarGlass(
               barGlass,
-              leading ??
-                  (context.isMornye
-                      ? AppIconButton(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).backButtonTooltip,
-                          icon: const AppIcon.adaptive(Icons.arrow_back),
-                          onPressed: onBack ?? () => Navigator.pop(context),
-                        )
-                      // Expressive app bars hold navigation in a tonal circle.
-                      : AppIconButton.filledTonal(
-                          tooltip: MaterialLocalizations.of(
-                            context,
-                          ).backButtonTooltip,
-                          icon: const AppIcon(Icons.arrow_back),
-                          style: ButtonStyle(
-                            backgroundColor: WidgetStatePropertyAll(
-                              colorScheme.surfaceContainerHighest,
-                            ),
-                            foregroundColor: WidgetStatePropertyAll(
-                              colorScheme.onSurface,
-                            ),
-                          ),
-                          onPressed: onBack ?? () => Navigator.pop(context),
-                        )),
+              ownLeading == null
+                  ? AppIconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      icon: const AppIcon.adaptive(Icons.arrow_back),
+                      onPressed: onBack ?? () => Navigator.pop(context),
+                    )
+                  // A page's own control, as a selection's close, joins the
+                  // bar's circles.
+                  : refreshed
+                  ? AppIconButtonTone(
+                      style: barControlStyle(colorScheme),
+                      child: ownLeading,
+                    )
+                  : ownLeading,
             ),
-          )
-        : null;
-    // A refreshed Material page passes under its bar, which frosts it, on a
-    // phone, a tablet or a computer alike.
-    final refreshed = materialRefreshedLayout(context);
-    if (refreshed && !isShortWindow(screenSize)) {
+          );
+    if (refreshed && !shortWindow) {
       return _latchHeader(
         context,
         maxHeight: maxHeight,
@@ -622,7 +591,7 @@ class AppSliverHeader extends StatelessWidget {
       actions: barGlass
           ? _barActions(actions)
           : refreshed
-          ? _tonalActions(context, actions)
+          ? barActions(context, actions)
           : actions,
       flexibleSpace: LayoutBuilder(
         builder: (context, constraints) {
@@ -844,7 +813,7 @@ class AppSliverHeader extends StatelessWidget {
             end: trailing == null ? edgeInset : trailingInset,
           ),
           actions: [
-            ...?_tonalActions(context, actions),
+            ...?barActions(context, actions),
             if (trailing != null)
               // A picture gives way slightly to the word.
               ScaleTransition(

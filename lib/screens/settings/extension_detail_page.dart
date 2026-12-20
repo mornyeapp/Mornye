@@ -341,17 +341,12 @@ class _ExtensionDetailPageState extends ConsumerState<ExtensionDetailPage> {
                                       context,
                                     ),
                                   ),
+                                // The version stands under the name, so no
+                                // row repeats it.
                                 _InfoRow(
                                   label: context.l10n.extensionId,
                                   value: extension.id,
                                 ),
-                                if (!context.isMornye)
-                                  _InfoRow(
-                                    label: context.l10n.extensionsVersion(
-                                      extension.version,
-                                    ),
-                                    value: '',
-                                  ),
                                 if (hasError && extension.errorMessage != null)
                                   _InfoRow(
                                     label: context.l10n.extensionError,

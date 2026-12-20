@@ -18,6 +18,7 @@ import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_shortcuts.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/desktop/desktop_window_controls.dart';
+import 'package:mornye/widgets/settings_group.dart';
 
 import 'support/app_icon_finder.dart';
 import 'support/tooltip_finder.dart';
@@ -328,7 +329,15 @@ void main() {
         );
         await tester.tap(find.text('Window mode'));
         await tester.pumpAndSettle();
-        final check = findAppIcon(Icons.check);
+        // Material keeps a faded mark on every row; only the chosen one shows.
+        final chosen = find.byWidgetPredicate(
+          (widget) => widget is SettingsChoiceMark && widget.selected,
+        );
+        expect(chosen, findsOneWidget);
+        final check = find.descendant(
+          of: chosen,
+          matching: findAppIcon(Icons.check),
+        );
         expect(check, findsOneWidget);
         expect(
           tester.getCenter(check).dy,

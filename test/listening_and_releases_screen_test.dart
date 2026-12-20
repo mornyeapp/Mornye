@@ -18,6 +18,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_content_card.dart';
 import 'package:mornye/widgets/desktop/desktop_album_grid.dart';
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/library_view_toggle.dart' show LibraryPill;
 import 'package:mornye/widgets/player_artwork.dart';
 import 'package:mornye/widgets/radio/radio_common.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -73,7 +74,12 @@ void main() {
               widget.title is Text &&
               (widget.title! as Text).data == 'Artist',
         );
-        await tester.scrollUntilVisible(artistTile, 150);
+        // The page's own list, past a wide pane's period pills.
+        await tester.scrollUntilVisible(
+          artistTile,
+          150,
+          scrollable: find.byType(Scrollable).first,
+        );
         await tester.pumpAndSettle();
         final artistArtwork = find.descendant(
           of: artistTile,
@@ -187,7 +193,11 @@ void main() {
           ('Old', false, null),
         ]) {
           final row = tile(title, artist: artist);
-          await tester.scrollUntilVisible(row, 150);
+          await tester.scrollUntilVisible(
+            row,
+            150,
+            scrollable: find.byType(Scrollable).first,
+          );
           await tester.pumpAndSettle();
           if (artist && expected == null) {
             expect(artwork(row), findsNothing);
@@ -340,6 +350,91 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  for (final (label, size, computer) in [
+    ('tablet', const Size(1000, 900), false),
+    ('computer', const Size(1200, 900), true),
+  ]) {
+    testWidgets('a Material $label takes the phone totals, pills and the '
+        'two ranked lists side by side', (tester) async {
+      debugDesktopPlatformOverride = computer ? true : null;
+      tester.view.physicalSize = size;
+      tester.view.devicePixelRatio = 1;
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        tester.view.reset();
+      });
+      final days = <int>[];
+      await tester.pumpWidget(
+        ProviderScope(
+          overrides: [
+            settingsProvider.overrideWith(FixedSettingsNotifier.new),
+            listeningSummaryProvider.overrideWith((ref, period) async {
+              days.add(period.days);
+              return ListeningSummary.fromRows([
+                {
+                  'day': '2026-10-01',
+                  'track_key': 'one',
+                  'title': 'One',
+                  'artist': 'Artist',
+                  'album': 'Album',
+                  'milliseconds': 120000,
+                  'plays': 1,
+                },
+              ]);
+            }),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(),
+            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            supportedLocales: AppLocalizations.supportedLocales,
+            home: const ListeningStatisticsScreen(),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      // Rewind joins the switch, and the totals stay on the quiet fill.
+      final group = find.ancestor(
+        of: find.text('Record listening'),
+        matching: find.byType(SettingsGroup),
+      );
+      expect(
+        find.descendant(of: group, matching: find.text('Rewind')),
+        findsOneWidget,
+      );
+      // The total leads; the rows below repeat the minutes.
+      final total = find.text('2 min').first;
+      final colors = Theme.of(tester.element(total)).colorScheme;
+      expect(
+        find.ancestor(
+          of: total,
+          matching: find.byWidgetPredicate(
+            (widget) =>
+                widget is AppContentCard &&
+                widget.color == colors.primaryContainer,
+          ),
+        ),
+        findsNothing,
+      );
+      expect(tester.widget<Text>(total).style?.color, colors.primary);
+      // The period is pills sized to their labels, at the start.
+      expect(find.byType(LibraryPill), findsNWidgets(3));
+      final week = find.byKey(const ValueKey('listening-period-7'));
+      final month = find.byKey(const ValueKey('listening-period-30'));
+      expect(tester.widget<LibraryPill>(week).selected, isTrue);
+      expect(tester.getSize(week).width, lessThan(size.width / 3));
+      await tester.tap(month);
+      await tester.pumpAndSettle();
+      expect(tester.widget<LibraryPill>(month).selected, isTrue);
+      expect(days.last, 30);
+      // Top artists and Top tracks stand side by side.
+      final artists = tester.getTopLeft(find.text('Top artists'));
+      final tracks = tester.getTopLeft(find.text('Top tracks'));
+      expect(tracks.dy, artists.dy);
+      expect(tracks.dx, greaterThan(artists.dx + 300));
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   _desktopReleaseTests();
 }

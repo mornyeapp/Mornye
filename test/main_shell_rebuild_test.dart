@@ -2,13 +2,14 @@ import 'dart:async';
 
 import 'package:audio_service/audio_service.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:mornye/controllers/clickable_metadata.dart';
-import 'package:mornye/l10n/app_localizations.dart';
+import 'package:mornye/l10n/l10n.dart';
 import 'package:mornye/models/download_item.dart';
 import 'package:mornye/models/settings.dart';
 import 'package:mornye/models/track.dart';
@@ -38,11 +39,14 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/widgets/app_bottom_sheet.dart';
 import 'package:mornye/widgets/desktop/desktop_commands.dart';
 import 'package:mornye/widgets/desktop/desktop_navigation.dart';
+import 'package:mornye/widgets/desktop/desktop_player_bar.dart';
 import 'package:mornye/widgets/desktop/desktop_window.dart';
 import 'package:mornye/widgets/expressive_navigation_bar.dart';
 import 'package:mornye/widgets/mini_player.dart';
 import 'package:mornye/widgets/mornye_bottom_bar.dart';
 import 'package:mornye/widgets/mornye_page_sheet.dart';
+import 'package:mornye/widgets/selection_action_button.dart';
+import 'package:mornye/widgets/selection_bottom_bar.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/tooltip_finder.dart';
@@ -94,6 +98,7 @@ void main() {
       hasSearchedBefore: true,
     ),
     Size? size,
+    Locale? locale,
   }) async {
     // Whether the Mornye style is on; a test may change it while it runs.
     final mornyeStyle = style ?? ValueNotifier(mornye);
@@ -140,7 +145,11 @@ void main() {
             theme: mornye
                 ? MornyeTheme.build(Brightness.dark)
                 : AppTheme.dark(),
-            localizationsDelegates: AppLocalizations.localizationsDelegates,
+            locale: locale,
+            // Another language needs the strings of the Material widgets too.
+            localizationsDelegates: locale == null
+                ? AppLocalizations.localizationsDelegates
+                : appLocalizationsDelegates,
             supportedLocales: AppLocalizations.supportedLocales,
             routerConfig: router,
           ),
@@ -1117,12 +1126,15 @@ void main() {
     });
   }
 
-  // A tablet floats the phone's shapes too: centred at most 560 dp wide, and
-  // beside the rail over the pane alone.
+  // Material floats its shapes centred at most 560 dp wide in any window,
+  // beside the rail over the pane alone: a tablet, a landscape phone, and a
+  // tablet whose Interface size gives it the phone arrangement.
   for (final (device, size) in [
     ('phone', null),
     ('portrait tablet', _portraitTablet),
     ('landscape tablet', _landscapeTablet),
+    ('landscape phone', _landscapePhone),
+    ('scaled tablet', _scaledTablet),
   ]) {
     for (final blur in [false, true]) {
       testWidgets('the floating chrome keeps the app scheme on song change '
@@ -1159,7 +1171,7 @@ void main() {
         );
         await settle(tester);
         final window = size ?? const Size(430, 932);
-        final rail = size == _landscapeTablet;
+        final rail = size == _landscapeTablet || size == _landscapePhone;
         final app = Theme.of(
           tester.element(find.byType(MainShell)),
         ).colorScheme;
@@ -1200,22 +1212,24 @@ void main() {
           blur,
         );
         expect(FloatingChromeSurface.frostedOpacity, lessThan(0.8));
-        // The shapes span the phone less 12 dp a side; on a tablet they are
-        // 560 dp wide, centred in the space beside the rail.
+        // The shapes span the phone less 12 dp a side; in a wider pane they
+        // are 560 dp wide, centred in the space beside the rail.
         final card = tester.getRect(
           find.descendant(
             of: mini,
             matching: find.byType(FloatingChromeSurface),
           ),
         );
-        final paneLeft = rail ? ExpressiveNavigationRail.width : 0.0;
+        // A phone's rail keeps its divider.
+        final divider = size == _landscapePhone ? 1.0 : 0.0;
+        final paneLeft = rail ? ExpressiveNavigationRail.width + divider : 0.0;
         final paneWidth = window.width - paneLeft;
         // Messages can read where the shapes sit.
         final frame = tester.widget<FloatingChromeFrame>(
           find.byType(FloatingChromeFrame),
         );
         expect(frame.start, paneLeft);
-        expect(frame.maxWidth, size == null ? isNull : 560 + 24);
+        expect(frame.maxWidth, 560 + 24);
         expect(card.height, 64);
         expect(card.center.dx, paneLeft + paneWidth / 2);
         if (size == null) {
@@ -1225,13 +1239,13 @@ void main() {
         }
         if (rail) {
           expect(card.bottom, window.height - FloatingChrome.bottomMargin);
-          // The rail stands apart from the page by its tone alone.
+          // A tablet's rail stands apart from the page by its tone alone.
           expect(
             find.descendant(
               of: find.byType(MainShell),
               matching: find.byType(VerticalDivider),
             ),
-            findsNothing,
+            size == _landscapePhone ? findsOneWidget : findsNothing,
           );
         } else {
           // Two shapes of one width with an 8 dp gap between them.
@@ -1242,6 +1256,61 @@ void main() {
           expect(stadium.width, card.width);
           expect(stadium.bottom, window.height - FloatingChrome.bottomMargin);
         }
+        expect(tester.takeException(), isNull);
+      });
+    }
+  }
+
+  // A narrow bar, such as a 360 dp phone at an Interface size of 1.3, shows
+  // a chosen label whole or not at all, decided from its own width.
+  for (final locale in [const Locale('en'), const Locale('id')]) {
+    for (final width in [277.0, 302.0, 430.0]) {
+      testWidgets('a floating bar label is never cut ($locale, $width dp)', (
+        tester,
+      ) async {
+        await pumpShell(
+          tester,
+          desktop: false,
+          mornye: false,
+          size: Size(width, 700),
+          locale: locale,
+          settings: const AppSettings(
+            searchProvider: 'example',
+            hasSearchedBefore: true,
+            showRadioTab: true,
+          ),
+        );
+        final bar = find.byType(FloatingNavigationBar);
+        final count = tester
+            .widget<FloatingNavigationBar>(bar)
+            .destinations
+            .length;
+        final shown = <int>[];
+        for (var index = 0; index < count; index++) {
+          tester
+              .widget<FloatingNavigationBar>(bar)
+              .onDestinationSelected(index);
+          await settle(tester);
+          final labels = find.descendant(of: bar, matching: find.byType(Text));
+          for (final label in labels.evaluate()) {
+            final paragraph = label.renderObject! as RenderParagraph;
+            expect(paragraph.didExceedMaxLines, isFalse, reason: '$index');
+          }
+          if (labels.evaluate().isNotEmpty) shown.add(index);
+          // The chosen pill keeps its fill with or without its label.
+          final pill = find.descendant(
+            of: bar,
+            matching: find.byWidgetPredicate(
+              (widget) =>
+                  widget is DecoratedBox &&
+                  widget.decoration is ShapeDecoration &&
+                  (widget.decoration as ShapeDecoration).shape is StadiumBorder,
+            ),
+          );
+          expect(tester.getSize(pill.first).width, greaterThanOrEqualTo(40));
+        }
+        // A phone at its own size still names every destination.
+        if (width == 430) expect(shown, hasLength(count));
         expect(tester.takeException(), isNull);
       });
     }
@@ -1368,6 +1437,92 @@ void main() {
     );
     expect(tester.takeException(), isNull);
   });
+
+  // The selection bar takes a tablet chrome's place, past the rail and as
+  // wide; on a computer it rests above the player bar.
+  for (final (device, size, desktop) in [
+    ('portrait tablet', _portraitTablet, false),
+    ('landscape tablet', _landscapeTablet, false),
+    ('computer', const Size(1280, 800), true),
+  ]) {
+    testWidgets('a selection bar sits where the $device chrome does', (
+      tester,
+    ) async {
+      final items = StreamController<MediaItem?>.broadcast();
+      addTearDown(items.close);
+      await pumpShell(
+        tester,
+        desktop: desktop,
+        mornye: false,
+        size: size,
+        items: items.stream,
+      );
+      items.add(
+        const MediaItem(
+          id: 'a',
+          title: 'Song a',
+          artist: 'Artist',
+          duration: Duration(minutes: 3),
+        ),
+      );
+      await settle(tester);
+      final page = tester.element(find.byType(HomeTab));
+      final overlay = SelectionOverlayController();
+      overlay.show(
+        page,
+        (_) => SelectionBottomBar(
+          selectedCount: 1,
+          allSelected: false,
+          onClose: () {},
+          onToggleSelectAll: () {},
+          bottomPadding: 0,
+          children: [
+            SelectionActionButton(
+              icon: Icons.download_rounded,
+              label: 'Download',
+              onPressed: () {},
+              colorScheme: Theme.of(page).colorScheme,
+            ),
+          ],
+        ),
+      );
+      await settle(tester);
+      final bar = tester.getRect(
+        find.descendant(
+          of: find.byType(SelectionBottomBar),
+          matching: find.byType(FloatingChromeSurface),
+        ),
+      );
+      if (desktop) {
+        final player = find.byType(DesktopPlayerBar);
+        expect(bar.bottom, lessThanOrEqualTo(tester.getRect(player).top));
+        expect(player.hitTestable(), findsOneWidget);
+      } else {
+        final card = tester.getRect(
+          find.descendant(
+            of: find.byType(MiniPlayer),
+            matching: find.byType(FloatingChromeSurface),
+          ),
+        );
+        expect(bar.left, card.left);
+        expect(bar.right, card.right);
+        if (size == _landscapeTablet) {
+          // The rail's foot is not under the bar's backdrop.
+          final rail = tester.getRect(find.byType(ExpressiveNavigationRail));
+          expect(
+            find
+                .byType(ExpressiveNavigationRail)
+                .hitTestable(at: const Alignment(0, 0.95)),
+            findsOneWidget,
+          );
+          expect(bar.left, greaterThan(rail.right));
+        }
+      }
+      overlay.hide(animate: false);
+      await settle(tester);
+      expect(tester.takeException(), isNull);
+    });
+  }
 }
 
 /// A portrait tablet: the bar, not the rail, and Settings as a destination.
@@ -1375,6 +1530,13 @@ const _portraitTablet = Size(800, 1280);
 
 /// A landscape tablet: the rail, and the mini player beside it.
 const _landscapeTablet = Size(1280, 800);
+
+/// A landscape phone: the phone arrangement with the rail.
+const _landscapePhone = Size(915, 411);
+
+/// A landscape tablet at an Interface size of 1.3 over its own 1.2: the
+/// phone arrangement in a window wider than the chrome.
+const _scaledTablet = Size(820, 513);
 
 /// Answers each cover's scheme at once, without decoding an image.
 class _Palette extends PlayerArtworkPalette {
