@@ -2004,15 +2004,19 @@ extension _QueueTabItemWidgets on _QueueTabState {
               ),
             ),
           ),
-        if (_isSelectionMode)
+        if (_isSelectionMode || materialRefreshedLayout(context))
           PositionedDirectional(
             end: 4,
             top: 4,
-            child: AnimatedSelectionCheckbox(
-              selected: isSelected,
-              colorScheme: colorScheme,
+            child: SelectionCheckSwap(
+              shown: _isSelectionMode,
               size: 24,
-              unselectedColor: colorScheme.surface,
+              check: AnimatedSelectionCheckbox(
+                selected: isSelected,
+                colorScheme: colorScheme,
+                size: 24,
+                unselectedColor: colorScheme.surface,
+              ),
             ),
           ),
       ],

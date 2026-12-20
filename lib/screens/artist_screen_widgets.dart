@@ -1637,16 +1637,20 @@ extension _ArtistScreenSections on _ArtistScreenState {
                         ),
                       ),
                     ),
-                  if (showsSelectionBar)
+                  if (showsSelectionBar || materialRefreshedLayout(context))
                     PositionedDirectional(
                       top: 8,
                       end: 8,
-                      child: AnimatedSelectionCheckbox(
-                        selected: isSelected,
-                        colorScheme: colorScheme,
+                      child: SelectionCheckSwap(
+                        shown: showsSelectionBar,
                         size: 28,
-                        unselectedColor: colorScheme.surface.withValues(
-                          alpha: 0.9,
+                        check: AnimatedSelectionCheckbox(
+                          selected: isSelected,
+                          colorScheme: colorScheme,
+                          size: 28,
+                          unselectedColor: colorScheme.surface.withValues(
+                            alpha: 0.9,
+                          ),
                         ),
                       ),
                     ),
