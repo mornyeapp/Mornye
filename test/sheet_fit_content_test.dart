@@ -105,6 +105,49 @@ void main() {
     expect(find.text('Row 4'), findsOneWidget);
   });
 
+  for (final grow in [true, false]) {
+    testWidgets('content that eases its height '
+        '${grow ? 'up' : 'down'} keeps the sheet open', (tester) async {
+      final tall = ValueNotifier(!grow);
+      addTearDown(tall.dispose);
+      await _open(
+        tester,
+        (context) => showAppScrollableBottomSheet<void>(
+          context: context,
+          title: 'Rows',
+          builder: (context, controller) => ListView(
+            controller: controller,
+            children: [
+              ValueListenableBuilder(
+                valueListenable: tall,
+                builder: (context, tall, _) => AnimatedSize(
+                  duration: const Duration(milliseconds: 300),
+                  alignment: Alignment.topCenter,
+                  child: SizedBox(
+                    height: (tall ? 8 : 1) * _rowHeight,
+                    child: const Text('Body'),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+      tall.value = grow;
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        expect(find.text('Body'), findsOneWidget, reason: 'frame $i');
+      }
+      await tester.pumpAndSettle();
+      expect(find.text('Body'), findsOneWidget);
+      expect(
+        _listHeight(tester),
+        moreOrLessEquals((grow ? 8 : 1) * _rowHeight),
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('a sheet with its own cap opens no taller than it', (
     tester,
   ) async {
