@@ -10,10 +10,13 @@ import 'package:mornye/services/link/link_client_api.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/widgets/app_alert_dialog.dart';
+import 'package:mornye/widgets/settings_category_row.dart';
 import 'package:mornye/widgets/settings_previews_files.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'support/link_client_fakes.dart';
+import 'support/page_back.dart';
+import 'support/tooltip_finder.dart';
 
 final _l10n = lookupAppLocalizations(const Locale('en'));
 const _phone = Size(390, 844);
@@ -24,6 +27,13 @@ Future<void> _settle(WidgetTester tester) async {
   // The search spinner never settles; pump past the reveals instead.
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 800));
+}
+
+/// A page transition needs frames, not one long pump.
+Future<void> _frames(WidgetTester tester) async {
+  for (var i = 0; i < 15; i++) {
+    await tester.pump(const Duration(milliseconds: 100));
+  }
 }
 
 Future<(LinkClientHarness, ProviderContainer)> _pump(
@@ -74,6 +84,30 @@ Future<void> _pairAndConnect(
 LinkDevicesPreview _drawing(WidgetTester tester) =>
     tester.widget(find.byType(LinkDevicesPreview, skipOffstage: false));
 
+const _advancedKey = ValueKey('settings-advanced');
+
+/// The switches the Sharing and sync part holds while one computer is paired.
+final _sharingRows = [
+  _l10n.linkShowComputerSongsTitle,
+  _l10n.linkKeepComputerDownloads('Desktop a'),
+  _l10n.linkShareSongsTitle,
+  _l10n.linkFollowDesktopTitle,
+  _l10n.linkSyncLibraryTitle,
+  _l10n.linkSyncSoundTitle,
+  _l10n.linkSyncProfileTitle,
+  _l10n.linkSyncSettingsTitle,
+];
+
+Future<void> _openSharing(WidgetTester tester) async {
+  final row = find.text(_l10n.linkPartSharing, skipOffstage: false);
+  await tester.ensureVisible(row);
+  await _settle(tester);
+  await tester.tap(row);
+  await _frames(tester);
+  expect(find.text(_l10n.linkPartSharing), findsWidgets);
+  expect(find.byType(SettingsCategoryRow), findsNothing);
+}
+
 void main() {
   testWidgets('the drawing follows pairing, the connection and sharing', (
     tester,
@@ -108,22 +142,25 @@ void main() {
     );
   });
 
-  testWidgets('the public address waits behind Advanced', (tester) async {
+  testWidgets('the public address shows under its device', (tester) async {
     final (harness, container) = await _pump(tester);
     await _pairAndConnect(tester, harness, container);
     final address = find.byKey(
       const ValueKey('link-public-address-a'),
       skipOffstage: false,
     );
-    expect(address, findsNothing);
-    await tester.tap(find.text(_l10n.settingsAdvanced).first);
-    await _settle(tester);
     expect(address, findsOneWidget);
+    expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
+    expect(
+      tester.getTopLeft(address).dy,
+      greaterThan(tester.getTopLeft(find.text('Desktop a')).dy),
+    );
   });
 
   testWidgets('dependent switches show only with their parent', (tester) async {
     final (harness, container) = await _pump(tester);
     await _pairAndConnect(tester, harness, container);
+    await _openSharing(tester);
     final options = container.read(linkPhoneOptionsProvider.notifier);
     options.setShowComputerSongs(true);
     options.setShareSongs(true);
@@ -141,60 +178,63 @@ void main() {
     expect(_row(_l10n.linkKeepComputerDownloads('Desktop a')), findsOneWidget);
   });
 
-  testWidgets('the sync details wait behind Advanced', (tester) async {
-    final (harness, container) = await _pump(tester);
-    await _pairAndConnect(tester, harness, container);
-    expect(_row(_l10n.linkFollowDesktopTitle), findsOneWidget);
-    for (final title in [
-      _l10n.linkSyncLibraryTitle,
-      _l10n.linkSyncSoundTitle,
-      _l10n.linkSyncProfileTitle,
-      _l10n.linkSyncSettingsTitle,
-    ]) {
-      expect(_row(title), findsNothing, reason: title);
-    }
-    final advanced = find.text(_l10n.settingsAdvanced, skipOffstage: false);
-    expect(advanced, findsNWidgets(2));
-    await tester.ensureVisible(advanced.last);
-    await _settle(tester);
-    await tester.tap(advanced.last);
-    await _settle(tester);
-    for (final title in [
-      _l10n.linkSyncLibraryTitle,
-      _l10n.linkSyncSoundTitle,
-      _l10n.linkSyncProfileTitle,
-      _l10n.linkSyncSettingsTitle,
-    ]) {
-      expect(_row(title), findsOneWidget, reason: title);
-    }
-  });
-
-  for (final mornye in [false, true]) {
-    testWidgets('${mornye ? 'Mornye' : 'A tablet'} keeps the page as it was', (
+  for (final size in [_phone, const Size(800, 1280)]) {
+    testWidgets('every switch shows on Sharing and sync (${size.width})', (
       tester,
     ) async {
-      final (harness, container) = await _pump(
-        tester,
-        mornye: mornye,
-        size: mornye ? _phone : const Size(800, 2400),
-      );
+      final (harness, container) = await _pump(tester, size: size);
       await _pairAndConnect(tester, harness, container);
-      expect(find.text(_l10n.linkPageDescription), findsOneWidget);
-      expect(find.byType(LinkDevicesPreview), findsNothing);
+      // Tablets take the phone's page: no paragraph, the drawing first.
+      expect(find.text(_l10n.linkPageDescription), findsNothing);
+      expect(find.byType(LinkDevicesPreview), findsOneWidget);
+      for (final title in _sharingRows) {
+        expect(_row(title), findsNothing, reason: title);
+      }
+      expect(
+        find.text(_l10n.linkPartSharingHint, skipOffstage: false),
+        findsOneWidget,
+      );
+      await _openSharing(tester);
+      expect(find.byKey(_advancedKey, skipOffstage: false), findsNothing);
       expect(_row(_l10n.settingsAdvanced), findsNothing);
-      expect(
-        find.byKey(
-          const ValueKey('link-public-address-a'),
-          skipOffstage: false,
-        ),
-        findsOneWidget,
+      for (final title in [
+        _l10n.linkPartTheirSongs,
+        _l10n.linkPartYourSongs,
+        _l10n.linkPartKeepInSync,
+        ..._sharingRows,
+      ]) {
+        expect(_row(title), findsOneWidget, reason: title);
+      }
+      // The devices and the network stay on the page behind it.
+      expect(find.text(_l10n.linkNearbySection), findsNothing);
+      await tester.scrollUntilVisible(
+        findByTooltip('Back'),
+        -200,
+        scrollable: find.byType(Scrollable).first,
       );
-      expect(
-        find.byKey(const ValueKey('link-sync-library'), skipOffstage: false),
-        findsOneWidget,
-      );
+      await pageBack(tester);
+      await _frames(tester);
+      expect(find.byType(SettingsCategoryRow), findsOneWidget);
+      expect(_row(_l10n.linkFollowDesktopTitle), findsNothing);
     });
   }
+
+  testWidgets('Mornye keeps the page as it was', (tester) async {
+    final (harness, container) = await _pump(tester, mornye: true);
+    await _pairAndConnect(tester, harness, container);
+    expect(find.text(_l10n.linkPageDescription), findsOneWidget);
+    expect(find.byType(LinkDevicesPreview), findsNothing);
+    expect(_row(_l10n.settingsAdvanced), findsNothing);
+    expect(_row(_l10n.linkPartSharing), findsNothing);
+    expect(
+      find.byKey(const ValueKey('link-public-address-a'), skipOffstage: false),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('link-sync-library'), skipOffstage: false),
+      findsOneWidget,
+    );
+  });
 
   group('typed fields in the pairing dialogs', () {
     Future<void> open(WidgetTester tester, Widget dialog, Size size) async {

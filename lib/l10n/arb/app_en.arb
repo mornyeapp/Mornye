@@ -4240,6 +4240,26 @@
   "@appSettingsTroubleshooting": {
     "description": "Section label over the verification browser and detailed logging in App settings"
   },
+  "linkPartSharing": "Sharing and sync",
+  "@linkPartSharing": {
+    "description": "Row on the Devices page opening what this phone shows, shares and keeps in sync, and that page's title"
+  },
+  "linkPartSharingHint": "Songs to show, songs to share and what stays in sync",
+  "@linkPartSharingHint": {
+    "description": "Subtitle of the Sharing and sync row on the Devices page"
+  },
+  "linkPartTheirSongs": "Songs from other devices",
+  "@linkPartTheirSongs": {
+    "description": "Section label over showing songs from paired devices on this phone"
+  },
+  "linkPartYourSongs": "Your songs on other devices",
+  "@linkPartYourSongs": {
+    "description": "Section label over sharing this phone's songs with paired devices"
+  },
+  "linkPartKeepInSync": "Keep in sync",
+  "@linkPartKeepInSync": {
+    "description": "Section label over following playback and syncing the library, sound, profile and settings"
+  },
   "appearanceInterfaceSizeDescription": "Makes everything in the app smaller or larger. Smaller sizes also make buttons smaller to tap.",
   "@appearanceInterfaceSizeDescription": {
     "description": "Explanation under the Interface size slider"
