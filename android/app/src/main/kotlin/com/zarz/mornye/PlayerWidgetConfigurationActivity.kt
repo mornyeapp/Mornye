@@ -33,6 +33,9 @@ class PlayerWidgetConfigurationActivity : Activity() {
     companion object {
         private const val EDIT_DEFAULTS = "com.zarz.mornye.EDIT_PLAYER_WIDGET_DEFAULTS"
 
+        /** The tallest the preview grows, in dp; a taller widget is drawn smaller. */
+        private const val PREVIEW_MAX_HEIGHT = 220
+
         /** Launchers can omit the Edit shortcut even on reconfigurable widgets. */
         fun openFromSettings(activity: Activity) {
             val manager = AppWidgetManager.getInstance(activity)
@@ -202,11 +205,50 @@ class PlayerWidgetConfigurationActivity : Activity() {
         super.onDestroy()
     }
 
+    /** The placed widget's own size in dp, or a 4x2 stand-in before a launcher gives one. */
+    private fun previewSize(available: Int): Pair<Int, Int> {
+        if (widgetId != PlayerWidgetStyle.DEFAULTS) {
+            val options = AppWidgetManager.getInstance(this).getAppWidgetOptions(widgetId)
+            val width = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH)
+            val height = options.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT)
+            if (width > 0 && height > 0) return width to height
+        }
+        return available to 148
+    }
+
     private fun refresh() {
-        val width = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).toInt() - 48
-        val views = PlayerWidgetProvider.render(this, state, cover, theme, showArtist, width, 148, transparency, look)
+        val density = resources.displayMetrics.density
+        val available = (resources.displayMetrics.widthPixels / density).toInt() - 48
+        // Layouts differ by size, so the preview is the widget at its own size.
+        val (width, height) = previewSize(available)
+        val scale = playerWidgetPreviewScale(width, height, available, PREVIEW_MAX_HEIGHT)
+        val views = PlayerWidgetProvider.render(this, state, cover, theme, showArtist, width, height, transparency, look)
+        val widget = views.apply(this, preview).apply {
+            pivotX = 0f
+            pivotY = 0f
+            scaleX = scale
+            scaleY = scale
+        }
         preview.removeAllViews()
-        preview.addView(InertFrame(this).apply { addView(views.apply(this@PlayerWidgetConfigurationActivity, this)) })
+        preview.layoutParams = preview.layoutParams.apply { this.height = (height * scale * density).toInt() }
+        preview.addView(
+            InertFrame(this).apply {
+                addView(widget, FrameLayout.LayoutParams((width * density).toInt(), (height * density).toInt()))
+            },
+            FrameLayout.LayoutParams(
+                (width * scale * density).toInt(), (height * scale * density).toInt(), Gravity.CENTER_HORIZONTAL,
+            ),
+        )
+        val classic = look == PLAYER_WIDGET_CLASSIC
+        val detail = getString(
+            if (classic) R.string.player_widget_layout_classic_description
+            else R.string.player_widget_layout_detailed_description,
+        )
+        // A station has no length, so its widget draws no line in either layout.
+        val lineless = !classic && state.optBoolean("canPlay") && state.optLong("duration") <= 0 &&
+            playerWidgetShowsProgress(playerWidgetSize(width, height), height)
+        findViewById<TextView>(R.id.config_look_description).text =
+            if (lineless) "$detail ${getString(R.string.player_widget_layout_no_length)}" else detail
         // A see-through widget needs something behind it to be judged.
         preview.background = if (transparency > 0) wallpaperStandIn else null
         findViewById<TextView>(R.id.config_transparency_value).text =
