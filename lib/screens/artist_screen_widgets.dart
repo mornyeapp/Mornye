@@ -838,6 +838,12 @@ extension _ArtistScreenSections on _ArtistScreenState {
             : 1;
         final tracksPerPage = rowsPerPage * columns;
         final pageCount = (tracks.length / tracksPerPage).ceil();
+        final heading = Text(
+          context.l10n.artistPopular,
+          style: Theme.of(
+            context,
+          ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
+        );
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -850,12 +856,14 @@ extension _ArtistScreenSections on _ArtistScreenState {
                 16,
                 12,
               ),
-              child: Text(
-                context.l10n.artistPopular,
-                style: Theme.of(
-                  context,
-                ).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.bold),
-              ),
+              child: joined && isDesktopPlatform && pageCount > 1
+                  ? Row(
+                      children: [
+                        Expanded(child: heading),
+                        _buildPopularPager(context, pageCount),
+                      ],
+                    )
+                  : heading,
             ),
             SizedBox(
               height: rowsPerPage * 64.0 + (rowsPerPage - 1) * rowGap,
@@ -924,6 +932,52 @@ extension _ArtistScreenSections on _ArtistScreenState {
           ],
         );
       },
+    );
+  }
+
+  /// A mouse cannot swipe the Popular pages on a Material computer, so two
+  /// arrows at the heading's end step them; over the rows they would cover
+  /// a row's actions.
+  Widget _buildPopularPager(BuildContext context, int pageCount) {
+    final l10n = context.l10n;
+    final page = _popularCurrentPage.clamp(0, pageCount - 1);
+    void step(int direction) {
+      // From where the pages stand now, so a click during a step still lands
+      // on a whole page.
+      final from = _popularPageController.hasClients
+          ? _popularPageController.page ?? page.toDouble()
+          : page.toDouble();
+      final target = (direction > 0 ? from.floor() + 1 : from.ceil() - 1).clamp(
+        0,
+        pageCount - 1,
+      );
+      final motion = AppMotion.surface(context);
+      if (motion.duration == Duration.zero) {
+        _popularPageController.jumpToPage(target);
+        return;
+      }
+      _popularPageController.animateToPage(
+        target,
+        duration: motion.duration,
+        curve: motion.curve,
+      );
+    }
+
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        IconButton.filledTonal(
+          tooltip: l10n.desktopScrollBack,
+          onPressed: page > 0 ? () => step(-1) : null,
+          icon: const Icon(Icons.chevron_left),
+        ),
+        const SizedBox(width: 8),
+        IconButton.filledTonal(
+          tooltip: l10n.desktopScrollForward,
+          onPressed: page < pageCount - 1 ? () => step(1) : null,
+          icon: const Icon(Icons.chevron_right),
+        ),
+      ],
     );
   }
 
