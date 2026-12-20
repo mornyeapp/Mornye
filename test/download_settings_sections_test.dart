@@ -462,7 +462,7 @@ void main() {
     final header = find.text(l10n.settingsTroubleshooting);
     await _scrollTo(tester, header);
     expect(header, findsOneWidget);
-    // Each drawing stands beside its own rows.
+    // Each drawing heads its own rows in their group, centred at its cap.
     for (final (drawing, row) in [
       (DownloadNetworkPreview, l10n.settingsDownloadNetwork),
       (ConcurrentDownloadsPreview, l10n.settingsConcurrentDownloads),
@@ -470,13 +470,39 @@ void main() {
     ]) {
       final figure = find.byType(drawing);
       await _scrollTo(tester, figure);
+      final group = find
+          .ancestor(of: figure, matching: find.byType(SettingsGroup))
+          .first;
+      expect(
+        find.descendant(of: group, matching: find.text(row)),
+        findsOneWidget,
+        reason: '$drawing',
+      );
+      final rect = tester.getRect(figure);
+      expect(rect.width, settingsDrawingMaxWidth, reason: '$drawing');
+      expect(
+        rect.center.dx,
+        moreOrLessEquals(tester.getRect(group).center.dx, epsilon: 1),
+        reason: '$drawing',
+      );
       await _scrollTo(tester, find.text(row));
       expect(
-        tester.getTopLeft(figure).dx,
-        greaterThan(tester.getTopRight(find.text(row)).dx),
+        tester.getRect(figure).bottom,
+        lessThan(tester.getTopLeft(find.text(row)).dy),
         reason: '$drawing',
       );
     }
+    // Network and Concurrent downloads share one group, as on a phone.
+    expect(
+      find.ancestor(
+        of: find.byType(ConcurrentDownloadsPreview),
+        matching: find.ancestor(
+          of: find.byType(DownloadNetworkPreview),
+          matching: find.byType(SettingsGroup),
+        ),
+      ),
+      findsWidgets,
+    );
   });
 
   for (final mornye in [false, true]) {

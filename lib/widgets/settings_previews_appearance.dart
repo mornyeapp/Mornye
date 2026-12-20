@@ -756,7 +756,7 @@ void _homeScreen(Canvas canvas, _Ink ink) {
 
 /// The Library's songs on two small phones, boxed rows and a grid of
 /// covers, the view in use outlined.
-class LibraryViewPreview extends StatelessWidget {
+class LibraryViewPreview extends StatelessWidget with SettingsMockup {
   const LibraryViewPreview({super.key, required this.grid});
 
   final bool grid;
@@ -968,7 +968,7 @@ class _HomeValues {
 
 /// Home over two small phones: its top under the greeting, then further
 /// down. The sections of [order] that [shows] stack as Home stacks them.
-class HomePreview extends StatelessWidget {
+class HomePreview extends StatelessWidget with SettingsMockup {
   const HomePreview({super.key, required this.order, required this.shows});
 
   /// The sections this style and setup have, in the person's order.
@@ -1182,7 +1182,7 @@ class _BarValues {
 /// A small phone on the page the app opens on, under the mini player and
 /// the bar: Home, Library, Radio while it is a tab, the Repo while [repo]
 /// shows it, and Search. The page opened on holds the bar's pill.
-class StartupTabPreview extends StatelessWidget {
+class StartupTabPreview extends StatelessWidget with SettingsMockup {
   const StartupTabPreview({
     super.key,
     required this.tab,
@@ -1386,7 +1386,7 @@ class _TripPainter extends CustomPainter {
 
 /// The foot of a phone: covers passing under the mini player and the bar,
 /// which either frost them or stand solid over a page that turns solid.
-class BlurPreview extends StatelessWidget {
+class BlurPreview extends StatelessWidget with SettingsMockup {
   const BlurPreview({super.key, required this.frosted});
 
   final bool frosted;

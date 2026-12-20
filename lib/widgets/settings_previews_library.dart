@@ -229,7 +229,7 @@ const libraryPreviewPages = [
 /// one filled and that page below, sliding across as the pager does. [view]
 /// is a Library view, `singles` included; pass the last used one for "Last
 /// used".
-class LibraryOpenViewPreview extends StatelessWidget {
+class LibraryOpenViewPreview extends StatelessWidget with SettingsMockup {
   const LibraryOpenViewPreview({super.key, required this.view});
 
   final String view;
@@ -1670,7 +1670,7 @@ class _PortraitPainter extends CustomPainter {
 /// Two small phones after a tap on a Library song: its details page opens,
 /// or it plays, lit in the list with the mini player above the bar. The
 /// chosen one is drawn in full and outlined.
-class SongTapPreview extends StatelessWidget {
+class SongTapPreview extends StatelessWidget with SettingsMockup {
   const SongTapPreview({super.key, required this.plays});
 
   final bool plays;
