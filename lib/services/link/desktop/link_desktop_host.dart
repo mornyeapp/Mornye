@@ -735,12 +735,14 @@ class LinkDesktopHost extends Notifier<LinkDesktopHostState> {
             ? const [
                 LinkQueueControl.hostRemoveMany,
                 ...LinkTransferFeatures.all,
+                LinkHostFeatures.connectDevices,
               ]
             : const [
                 ...LinkHostFeatures.all,
                 LinkHostFeatures.pairRequest,
                 LinkQueueControl.hostRemoveMany,
                 ...LinkTransferFeatures.all,
+                LinkHostFeatures.connectDevices,
               ],
       );
       if (!_phone) await _applyTrustNetwork();

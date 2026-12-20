@@ -249,6 +249,11 @@ void main() {
       testWidgets('every request a phone can send with a target acts on that '
           'device or is refused, and nothing sounds here', (tester) async {
         await boot(tester);
+        // This host announces the list, so phones send `target` to it.
+        expect(
+          backend.startFeatures,
+          contains(LinkHostFeatures.connectDevices),
+        );
         final (:requester, :target) = await connect(tester);
         final relayed = <String>{};
 
