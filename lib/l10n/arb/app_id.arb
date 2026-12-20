@@ -3177,6 +3177,13 @@
   "appearanceForceBlurShort": "Bilah buram di semua perangkat. Bisa memengaruhi performa",
   "optionsAutoUpdateExtensionsShort": "Di latar belakang, saat tidak ada unduhan",
   "appSettingsUpdates": "Pembaruan",
+  "appearancePartLayout": "Tata letak dan Beranda",
+  "appearancePartLayoutHint": "Ukuran antarmuka {size}, tampilan Koleksi dan Beranda",
+  "appearancePartTextMotion": "Teks dan animasi",
+  "appearancePartTextMotionHint": "Font, kecepatan animasi {speed} dan blur",
+  "appearanceGroupFont": "Font",
+  "appearanceGroupMotion": "Animasi",
+  "appearanceGroupEffects": "Efek",
   "appearanceInterfaceSizeDescription": "Memperkecil atau memperbesar semua yang ada di aplikasi. Ukuran lebih kecil juga membuat tombol lebih kecil untuk diketuk.",
   "@appearanceInterfaceSizeDescription": {
     "description": "Explanation under the Interface size slider"
