@@ -30,6 +30,7 @@ import 'package:mornye/utils/desktop_platform.dart';
 import 'package:mornye/utils/nav_bar_inset.dart';
 import 'package:mornye/theme/mornye_theme.dart';
 import 'package:mornye/theme/mornye_icons.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/mornye_chrome.dart';
 import 'package:mornye/widgets/motion/rolling_count_text.dart';
 import 'package:mornye/widgets/app_choice_chip.dart';
@@ -303,69 +304,79 @@ class _RepoTabState extends ConsumerState<RepoTab> {
                   ),
                 ),
 
-              if (isLoading && extensions.isEmpty)
-                SliverToBoxAdapter(child: _RepoListSkeleton(edge: edge))
-              else if (error != null && extensions.isEmpty)
-                SliverFillRemaining(child: _buildErrorState(error, colorScheme))
-              else if (filteredExtensions.isEmpty)
-                SliverFillRemaining(
-                  child: _buildEmptyState(
-                    hasFilters:
-                        searchQuery.isNotEmpty || selectedCategory != null,
-                    colorScheme: colorScheme,
-                  ),
-                )
-              else if (mornyeDesktop)
-                ...repoDesktopCatalogSlivers(
-                  context,
-                  extensions: filteredExtensions,
-                  edge: edge,
-                  downloadingId: downloadingId,
-                  showRepository: showRepository,
-                  showCategory: selectedCategory == null,
-                  categoryIcon: (category) =>
-                      mornyeIconFor(_getCategoryIcon(category)),
-                  onInstall: _installExtension,
-                  onUpdate: _updateExtension,
-                  onOpen: _showExtensionDetails,
-                )
-              else ...[
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
-                    child: RollingCountText(
-                      context.l10n.storeExtensionsCount(
-                        filteredExtensions.length,
+              ..._fadeStoreState(
+                context,
+                loading: isLoading && extensions.isEmpty,
+                [
+                  if (isLoading && extensions.isEmpty)
+                    SliverToBoxAdapter(child: _RepoListSkeleton(edge: edge))
+                  else if (error != null && extensions.isEmpty)
+                    SliverFillRemaining(
+                      child: _buildErrorState(error, colorScheme),
+                    )
+                  else if (filteredExtensions.isEmpty)
+                    SliverFillRemaining(
+                      child: _buildEmptyState(
+                        hasFilters:
+                            searchQuery.isNotEmpty || selectedCategory != null,
+                        colorScheme: colorScheme,
                       ),
-                      // Quiet supporting text over the phone's boxed rows.
-                      style:
-                          (_plainStoreRows(context)
-                                  ? Theme.of(context).textTheme.bodySmall
-                                  : Theme.of(context).textTheme.bodyMedium)
-                              ?.copyWith(color: colorScheme.onSurfaceVariant),
+                    )
+                  else if (mornyeDesktop)
+                    ...repoDesktopCatalogSlivers(
+                      context,
+                      extensions: filteredExtensions,
+                      edge: edge,
+                      downloadingId: downloadingId,
+                      showRepository: showRepository,
+                      showCategory: selectedCategory == null,
+                      categoryIcon: (category) =>
+                          mornyeIconFor(_getCategoryIcon(category)),
+                      onInstall: _installExtension,
+                      onUpdate: _updateExtension,
+                      onOpen: _showExtensionDetails,
+                    )
+                  else ...[
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: EdgeInsets.fromLTRB(edge, 8, edge, 8),
+                        child: RollingCountText(
+                          context.l10n.storeExtensionsCount(
+                            filteredExtensions.length,
+                          ),
+                          // Quiet supporting text over the phone's boxed rows.
+                          style:
+                              (_plainStoreRows(context)
+                                      ? Theme.of(context).textTheme.bodySmall
+                                      : Theme.of(context).textTheme.bodyMedium)
+                                  ?.copyWith(
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                        ),
+                      ),
                     ),
-                  ),
-                ),
 
-                if (desktopColumns > 1)
-                  _desktopExtensionGrid(
-                    filteredExtensions,
-                    columns: desktopColumns,
-                    edge: edge,
-                    downloadingId: downloadingId,
-                    showRepository: showRepository,
-                  )
-                else
-                  _extensionList(
-                    context,
-                    filteredExtensions,
-                    edge: edge,
-                    downloadingId: downloadingId,
-                    showRepository: showRepository,
-                  ),
+                    if (desktopColumns > 1)
+                      _desktopExtensionGrid(
+                        filteredExtensions,
+                        columns: desktopColumns,
+                        edge: edge,
+                        downloadingId: downloadingId,
+                        showRepository: showRepository,
+                      )
+                    else
+                      _extensionList(
+                        context,
+                        filteredExtensions,
+                        edge: edge,
+                        downloadingId: downloadingId,
+                        showRepository: showRepository,
+                      ),
 
-                const SliverToBoxAdapter(child: SizedBox(height: 16)),
-              ],
+                    const SliverToBoxAdapter(child: SizedBox(height: 16)),
+                  ],
+                ],
+              ),
             ],
             const NavBarSliverSpacer(),
           ],
@@ -373,6 +384,22 @@ class _RepoTabState extends ConsumerState<RepoTab> {
       ),
     );
   }
+
+  /// The skeleton, failure, empty state or list, which a Material Store
+  /// fades between as the other pages do; elsewhere [slivers] as they are.
+  List<Widget> _fadeStoreState(
+    BuildContext context,
+    List<Widget> slivers, {
+    required bool loading,
+  }) => materialRefreshedLayout(context)
+      ? [
+          LoadedSliverFadeIn(
+            key: const ValueKey('store-state'),
+            loading: loading,
+            sliver: SliverMainAxisGroup(slivers: slivers),
+          ),
+        ]
+      : slivers;
 
   Widget _extensionList(
     BuildContext context,

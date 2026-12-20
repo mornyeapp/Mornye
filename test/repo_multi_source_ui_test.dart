@@ -16,6 +16,7 @@ import 'package:mornye/widgets/desktop/desktop_page_controls.dart'
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
 import 'package:mornye/widgets/extension_repo_card.dart';
 import 'package:mornye/widgets/extension_row.dart';
+import 'package:mornye/widgets/loaded_sliver_fade_in.dart';
 import 'package:mornye/widgets/profile_avatar.dart';
 import 'package:mornye/widgets/settings_group.dart';
 
@@ -46,16 +47,29 @@ final _sources = [
 ];
 
 class _Repo extends RepoNotifier {
-  _Repo({this.urls = const [_first, _second], this.missing = false});
+  _Repo({
+    this.urls = const [_first, _second],
+    this.missing = false,
+    this.loading = false,
+  });
 
   final List<String> urls;
   final bool missing;
+
+  /// Starts with no extensions yet, until [finishLoading].
+  final bool loading;
   final removed = <String>[];
   final added = <String>[];
   final moved = <(String, String)>[];
 
+  void finishLoading() => state = _loaded().copyWith(isLoading: false);
+
   @override
-  RepoState build() => RepoState(
+  RepoState build() => loading
+      ? RepoState(isInitialized: true, isLoading: true, registryUrls: urls)
+      : _loaded();
+
+  RepoState _loaded() => RepoState(
     isInitialized: true,
     registryUrls: urls,
     sources: [
@@ -574,5 +588,43 @@ void main() {
         await tester.pumpWidget(const SizedBox.shrink());
       });
     }
+
+    testWidgets('$style store page ${mornye ? 'swaps' : 'fades'} its list '
+        'in over the skeleton', (tester) async {
+      const paths = MethodChannel('plugins.flutter.io/path_provider');
+      final messenger =
+          TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(
+        paths,
+        (_) async => '/tmp/mornye-repo-test',
+      );
+      addTearDown(() => messenger.setMockMethodCallHandler(paths, null));
+      final repo = _Repo(loading: true);
+      await tester.pumpWidget(app(repo, const RepoTab()));
+      await tester.pump();
+      expect(find.text('Example extension'), findsNothing);
+
+      repo.finishLoading();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(find.text('Example extension'), findsOneWidget);
+      final fade = find.byType(LoadedSliverFadeIn);
+      if (mornye) {
+        expect(fade, findsNothing);
+      } else {
+        final opacity = tester
+            .widget<SliverFadeTransition>(
+              find.ancestor(
+                of: find.text('Example extension'),
+                matching: find.byType(SliverFadeTransition),
+              ),
+            )
+            .opacity;
+        expect(opacity.value, inExclusiveRange(0, 1));
+        await _settle(tester);
+        expect(opacity.value, 1);
+      }
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
   }
 }
