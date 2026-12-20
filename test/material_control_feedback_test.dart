@@ -760,7 +760,12 @@ void main() {
           name == 'tablet' ? findsWidgets : findsNothing,
           reason: name,
         );
-        expect(find.byType(AnimatedSwitcher), findsNothing, reason: name);
+        // A tablet's arrow eases to a spinner, as a phone's does.
+        expect(
+          find.byType(AnimatedSwitcher),
+          name == 'tablet' ? findsWidgets : findsNothing,
+          reason: name,
+        );
         await tester.pumpWidget(_host(rows(chosen: 0), theme: theme));
         // A tablet's check keeps its place and eases, as a phone's does.
         expect(
@@ -1103,15 +1108,35 @@ void main() {
       expect(_drawnScale(tester, face), 1);
     });
 
-    testWidgets('a tablet choice changes at once, as before', (tester) async {
-      _view(tester, _tablet);
-      await tester.pumpWidget(_host(grid(0)));
-      await tester.pumpWidget(_host(grid(1)));
-      final scheme = Theme.of(
-        tester.element(find.byType(Scaffold)),
-      ).colorScheme;
-      expect(fill(tester, 1), scheme.primaryContainer);
-      expect(find.byType(ExpressivePressable), findsNothing);
+    testWidgets('a tablet and a computer choice ease and give too; Mornye '
+        'and TV change at once, as before', (tester) async {
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        debugAndroidTvOverride = null;
+      });
+      for (final (name, size, theme, desktop, tv) in [
+        ('tablet', _tablet, AppTheme.dark(), false, false),
+        ('computer', const Size(1280, 800), AppTheme.dark(), true, false),
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark), false, false),
+        ('TV', const Size(1280, 720), AppTheme.dark(), false, true),
+      ]) {
+        debugDesktopPlatformOverride = desktop;
+        debugAndroidTvOverride = tv;
+        _view(tester, size);
+        await tester.pumpWidget(_host(grid(0), theme: theme));
+        await tester.pumpWidget(_host(grid(1), theme: theme));
+        await tester.pump(const Duration(milliseconds: 16));
+        final refreshed = name == 'tablet' || name == 'computer';
+        final chosen = fill(tester, 1);
+        await tester.pumpAndSettle();
+        expect(chosen == fill(tester, 1), !refreshed, reason: name);
+        expect(
+          find.byType(ExpressivePressable),
+          refreshed ? findsWidgets : findsNothing,
+          reason: name,
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
     });
   });
 
@@ -1225,17 +1250,29 @@ void main() {
       }
     });
 
-    testWidgets('a tablet and Mornye button keep their old tree', (
-      tester,
-    ) async {
-      for (final (name, size, theme) in [
-        ('tablet', _tablet, AppTheme.dark()),
-        ('Mornye', _phone, MornyeTheme.build(Brightness.dark)),
+    testWidgets('a tablet and a computer button swap too; Mornye and TV '
+        'keep their old tree', (tester) async {
+      addTearDown(() {
+        debugDesktopPlatformOverride = null;
+        debugAndroidTvOverride = null;
+      });
+      for (final (name, size, theme, desktop, tv) in [
+        ('tablet', _tablet, AppTheme.dark(), false, false),
+        ('computer', const Size(1280, 800), AppTheme.dark(), true, false),
+        ('Mornye', _phone, MornyeTheme.build(Brightness.dark), false, false),
+        ('TV', const Size(1280, 720), AppTheme.dark(), false, true),
       ]) {
+        debugDesktopPlatformOverride = desktop;
+        debugAndroidTvOverride = tv;
         _view(tester, size);
         await tester.pumpWidget(_host(heart(false), theme: theme));
         await tester.pumpWidget(_host(heart(true), theme: theme));
-        expect(find.byType(GlyphSwap), findsNothing, reason: name);
+        final refreshed = name == 'tablet' || name == 'computer';
+        expect(
+          find.byType(GlyphSwap),
+          refreshed ? findsOneWidget : findsNothing,
+          reason: name,
+        );
         await tester.pumpWidget(const SizedBox());
       }
     });

@@ -4,7 +4,8 @@ import 'package:mornye/theme/material_expressive.dart';
 import 'package:mornye/widgets/app_icon.dart';
 import 'package:mornye/widgets/connected_icon_buttons.dart';
 import 'package:mornye/widgets/motion/glyph_swap.dart';
-import 'package:mornye/widgets/settings_group.dart' show materialPhoneLayout;
+import 'package:mornye/widgets/settings_group.dart'
+    show materialRefreshedLayout;
 
 export 'package:mornye/widgets/motion/glyph_swap.dart' show GlyphSwapKind;
 
@@ -115,7 +116,7 @@ class AppIconButton extends StatelessWidget {
     final selected = isSelected;
     if (selectedIcon != null &&
         selected != null &&
-        materialPhoneLayout(context)) {
+        materialRefreshedLayout(context)) {
       // One glyph in both slots, so a change of selection swaps it on a
       // spring in place of in one frame.
       icon = selectedIcon = GlyphSwap(
