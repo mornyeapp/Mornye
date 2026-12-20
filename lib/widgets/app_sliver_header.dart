@@ -139,6 +139,9 @@ class AppSliverHeader extends StatelessWidget {
   /// where the reference app's does.
   static const double _mornyeDesktopRootLift = 11.5;
 
+  /// Under this height a window gives the large title less headroom.
+  static const double _lowWindowHeight = 720;
+
   /// The Material phone's expanded page title: 34/40, bold and tight.
   static const double _materialTitleSize = 34;
   static const double _materialTitleLineHeight = 40;
@@ -338,10 +341,11 @@ class AppSliverHeader extends StatelessWidget {
       );
     }
     // Short landscape windows give the large title less headroom so content
-    // starts higher. Portrait phones, even small ones, keep the full header.
+    // starts higher; a Material tab root does so in portrait too.
     final screenSize = MediaQuery.sizeOf(context);
     final shortened =
-        screenSize.height < screenSize.width && screenSize.height < 720
+        screenSize.height < screenSize.width &&
+            screenSize.height < _lowWindowHeight
         ? tokens.headerExpandedHeight - 24
         : tokens.headerExpandedHeight;
     // A back button needs the full phone header: the shorter desktop and
@@ -777,12 +781,18 @@ class AppSliverHeader extends StatelessWidget {
     final trailingWidth = titleTrailingWidth ?? _titleTrailingExtent;
     // A shrunk long line keeps the same line height.
     final lineHeight = _titleLineHeight(context, title, titleStyle);
+    // A tab root in a short portrait window, as a small phone or a large
+    // Interface size makes, sets its large line right under the row.
+    final size = MediaQuery.sizeOf(context);
+    final low =
+        leading == null &&
+        !isDesktopPlatform &&
+        size.height >= size.width &&
+        size.height < _lowWindowHeight;
     // At rest the large line paints whole below the row, also where a short
     // landscape, computer or scaled header would tuck it under.
-    final expandedHeight = math.max(
-      maxHeight,
-      kToolbarHeight + tokens.gapLg + lineHeight,
-    );
+    final underRow = kToolbarHeight + tokens.gapLg + lineHeight;
+    final expandedHeight = low ? underRow : math.max(maxHeight, underRow);
     // Scrolled this far, the large line's middle is under the row.
     final latchAt =
         expandedHeight - kToolbarHeight - tokens.gapLg - lineHeight / 2;
