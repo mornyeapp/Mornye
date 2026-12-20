@@ -29,9 +29,12 @@ import 'package:mornye/widgets/app_snack_bar.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
 import 'package:mornye/widgets/desktop/desktop_plain_row.dart';
+import 'package:mornye/widgets/download_state_switcher.dart';
 import 'package:mornye/widgets/desktop/network_desktop_list.dart'
     show NetworkDesktopGlyphButton;
 import 'package:mornye/widgets/error_card.dart';
+import 'package:mornye/widgets/link/link_rows_skeleton.dart';
+import 'package:mornye/widgets/motion/step_swap.dart';
 import 'package:mornye/widgets/re_enrich_field_dialog.dart';
 import 'package:mornye/widgets/re_enrich_review_sheet.dart';
 import 'package:mornye/widgets/settings_group.dart';
@@ -602,6 +605,106 @@ class LinkLibraryJobsView extends ConsumerWidget {
     final l10n = context.l10n;
     final tokens = context.tokens;
     final theme = Theme.of(context);
+    final (emptyKind, empty) = !state.loaded || jobs.isNotEmpty
+        ? ('', null)
+        : state.supported
+        ? (
+            'none',
+            EmptyState(
+              icon: Icons.history,
+              title: l10n.linkFileJobsEmpty,
+              message: l10n.linkFileJobsEmptyMessage,
+            ),
+          )
+        : connection == LinkConnectionState.connected
+        ? (
+            'unsupported',
+            EmptyState(
+              icon: Icons.system_update_alt,
+              title: l10n.linkFileJobs,
+              message: l10n.linkFileJobsUnsupported,
+            ),
+          )
+        : (
+            'disconnected',
+            EmptyState(
+              icon: Icons.link_off,
+              title: l10n.linkConnectionDisconnected,
+            ),
+          );
+    Widget description(EdgeInsetsGeometry padding) => Padding(
+      padding: padding,
+      child: Text(
+        l10n.linkFileActionsDescription(linkDesktopName(client!)),
+        style: theme.textTheme.bodyMedium?.copyWith(
+          color: theme.colorScheme.onSurfaceVariant,
+        ),
+      ),
+    );
+    final group = SettingsGroup(
+      children: [
+        for (final (i, job) in jobs.indexed)
+          LinkLibraryJobRow(
+            key: ValueKey(job.id),
+            job: job,
+            showDivider: i < jobs.length - 1,
+            onCancel: () => unawaited(
+              ref
+                  .read(linkLibraryJobsProvider.notifier)
+                  .cancel(job.id)
+                  .catchError((Object _) {}),
+            ),
+          ),
+      ],
+    );
+    if (materialRefreshedLayout(context)) {
+      // Rows hold the list's place while it loads and what comes fades over
+      // them; the sheet eases its own height. The box takes the sheet's own
+      // edges as the Devices sheet does, the note the title's.
+      return ListView(
+        controller: scrollController,
+        shrinkWrap: true,
+        padding: EdgeInsets.only(bottom: tokens.gapLg),
+        children: [
+          StepSwap(
+            value: !state.loaded
+                ? 'loading'
+                : empty == null
+                ? 'jobs'
+                : emptyKind,
+            step: 0,
+            child: !state.loaded
+                ? const LinkRowsSkeleton(rows: 2)
+                : empty ??
+                      Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (client != null)
+                            LayoutBuilder(
+                              builder: (context, constraints) {
+                                final inset =
+                                    settingsHorizontalInset(
+                                      context,
+                                      constraints.maxWidth,
+                                    ) +
+                                    tokens.gapSm;
+                                return description(
+                                  EdgeInsetsDirectional.fromSTEB(
+                                    inset,
+                                    0,
+                                    inset,
+                                    tokens.gapSm,
+                                  ),
+                                );
+                              },
+                            ),
+                          group,
+                        ],
+                      ),
+          ),
+        ],
+      );
+    }
     return ListView(
       controller: scrollController,
       shrinkWrap: true,
@@ -612,54 +715,19 @@ class LinkLibraryJobsView extends ConsumerWidget {
             padding: EdgeInsets.all(tokens.gapXl),
             child: const Center(child: AppLoadingIndicator()),
           )
-        else if (jobs.isEmpty)
-          state.supported
-              ? EmptyState(
-                  icon: Icons.history,
-                  title: l10n.linkFileJobsEmpty,
-                  message: l10n.linkFileJobsEmptyMessage,
-                )
-              : connection == LinkConnectionState.connected
-              ? EmptyState(
-                  icon: Icons.system_update_alt,
-                  title: l10n.linkFileJobs,
-                  message: l10n.linkFileJobsUnsupported,
-                )
-              : EmptyState(
-                  icon: Icons.link_off,
-                  title: l10n.linkConnectionDisconnected,
-                )
+        else if (empty != null)
+          empty
         else ...[
           if (client != null)
-            Padding(
-              padding: EdgeInsetsDirectional.fromSTEB(
+            description(
+              EdgeInsetsDirectional.fromSTEB(
                 tokens.gapSm,
                 0,
                 tokens.gapSm,
                 tokens.gapMd,
               ),
-              child: Text(
-                l10n.linkFileActionsDescription(linkDesktopName(client)),
-                style: theme.textTheme.bodyMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-              ),
             ),
-          SettingsGroup(
-            children: [
-              for (final (i, job) in jobs.indexed)
-                LinkLibraryJobRow(
-                  job: job,
-                  showDivider: i < jobs.length - 1,
-                  onCancel: () => unawaited(
-                    ref
-                        .read(linkLibraryJobsProvider.notifier)
-                        .cancel(job.id)
-                        .catchError((Object _) {}),
-                  ),
-                ),
-            ],
-          ),
+          group,
         ],
       ],
     );
@@ -667,7 +735,7 @@ class LinkLibraryJobsView extends ConsumerWidget {
 }
 
 /// Shared progress and results for file changes on the phone and computer.
-class LinkLibraryJobRow extends StatelessWidget {
+class LinkLibraryJobRow extends StatefulWidget {
   const LinkLibraryJobRow({
     super.key,
     required this.job,
@@ -680,6 +748,31 @@ class LinkLibraryJobRow extends StatelessWidget {
   final bool showDivider;
   final String? deviceName;
   final VoidCallback? onCancel;
+
+  @override
+  State<LinkLibraryJobRow> createState() => _LinkLibraryJobRowState();
+}
+
+class _LinkLibraryJobRowState extends State<LinkLibraryJobRow> {
+  /// Stop was pressed; the computer ends the job after the current song.
+  bool _stopping = false;
+
+  LinkLibraryJob get job => widget.job;
+  bool get showDivider => widget.showDivider;
+  String? get deviceName => widget.deviceName;
+  VoidCallback? get onCancel => widget.onCancel;
+
+  @override
+  void didUpdateWidget(LinkLibraryJobRow oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!job.active || job.id != oldWidget.job.id) _stopping = false;
+  }
+
+  void _stop() {
+    // Refreshed Material shows the stop taken at once, as a busy row.
+    if (materialRefreshedLayout(context)) setState(() => _stopping = true);
+    onCancel?.call();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -727,59 +820,72 @@ class LinkLibraryJobRow extends StatelessWidget {
         changed: changed,
       );
     }
+    final refreshed = materialRefreshedLayout(context);
+    final stoppable = job.active && onCancel != null;
+    final Widget trailing = stoppable
+        ? AppIconButton(
+            icon: const AppIcon.adaptive(Icons.stop_circle_outlined),
+            tooltip: l10n.linkFileCancelHint,
+            onPressed: _stop,
+          )
+        : Text(
+            switch (job.status) {
+              LinkLibraryJobStatus.cancelled => l10n.linkFileJobCancelled,
+              _ => l10n.linkFileJobCompleted,
+            },
+            style: theme.textTheme.labelLarge?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          );
+    final Widget? footer = job.active
+        ? Padding(
+            padding: EdgeInsets.only(top: tokens.gapSm),
+            child: AppProgressIndicator.linear(
+              value: job.total == 0 || job.status == LinkLibraryJobStatus.queued
+                  ? null
+                  : job.finished / job.total,
+            ),
+          )
+        : failures.isEmpty && saved.isEmpty && changed.isEmpty
+        ? null
+        : Padding(
+            padding: EdgeInsets.only(top: tokens.gapXs),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                for (final title in changed) Text(title, style: detailStyle),
+                for (final line in failures)
+                  Text(
+                    line,
+                    style: detailStyle?.copyWith(color: colorScheme.error),
+                  ),
+                for (final line in saved)
+                  Text(
+                    line,
+                    style: detailStyle?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+              ],
+            ),
+          );
     return SettingsItem(
       icon: linkLibraryActionIcon(job.action),
       title: linkLibraryActionLabel(context, job.action),
       subtitle: subtitle,
       showDivider: showDivider,
-      trailing: job.active && onCancel != null
-          ? AppIconButton(
-              icon: const AppIcon.adaptive(Icons.stop_circle_outlined),
-              tooltip: l10n.linkFileCancelHint,
-              onPressed: onCancel,
+      busy: refreshed && _stopping && job.active,
+      // Refreshed Material eases from the stop button to the result, and
+      // fades the progress into the lines of a job that ends with some.
+      trailing: refreshed
+          ? DownloadStateSwitcher(
+              state: stoppable ? 'stop' : job.status,
+              child: trailing,
             )
-          : Text(
-              switch (job.status) {
-                LinkLibraryJobStatus.cancelled => l10n.linkFileJobCancelled,
-                _ => l10n.linkFileJobCompleted,
-              },
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: colorScheme.onSurfaceVariant,
-              ),
-            ),
-      footer: job.active
-          ? Padding(
-              padding: EdgeInsets.only(top: tokens.gapSm),
-              child: AppProgressIndicator.linear(
-                value:
-                    job.total == 0 || job.status == LinkLibraryJobStatus.queued
-                    ? null
-                    : job.finished / job.total,
-              ),
-            )
-          : failures.isEmpty && saved.isEmpty && changed.isEmpty
-          ? null
-          : Padding(
-              padding: EdgeInsets.only(top: tokens.gapXs),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  for (final title in changed) Text(title, style: detailStyle),
-                  for (final line in failures)
-                    Text(
-                      line,
-                      style: detailStyle?.copyWith(color: colorScheme.error),
-                    ),
-                  for (final line in saved)
-                    Text(
-                      line,
-                      style: detailStyle?.copyWith(
-                        color: colorScheme.onSurfaceVariant,
-                      ),
-                    ),
-                ],
-              ),
-            ),
+          : trailing,
+      footer: refreshed && footer != null
+          ? StepSwap(value: job.active, step: 0, child: footer)
+          : footer,
     );
   }
 

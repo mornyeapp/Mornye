@@ -21,6 +21,9 @@ import 'package:mornye/services/link/link_library_jobs.dart';
 import 'package:mornye/services/link/link_protocol.dart';
 import 'package:mornye/theme/app_theme.dart';
 import 'package:mornye/theme/mornye_theme.dart';
+import 'package:mornye/widgets/animation_utils.dart' show ShimmerLoading;
+import 'package:mornye/widgets/app_loading_indicator.dart';
+import 'package:mornye/widgets/app_progress_indicator.dart';
 import 'package:mornye/widgets/link/link_library_actions.dart';
 import 'package:mornye/widgets/batch_convert_sheet.dart';
 import 'package:mornye/widgets/batch_progress_dialog.dart';
@@ -465,29 +468,134 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  Future<void> pumpJobs(WidgetTester tester, List<LinkLibraryJob> jobs) async {
+  Future<FakeLinkClient> pumpJobs(
+    WidgetTester tester,
+    List<LinkLibraryJob> jobs, {
+    bool mornye = false,
+    bool hold = false,
+  }) async {
     final client = FakeLinkClient(
-      onGet: (_, _) => {
-        'actions': ['convert'],
-        'jobs': [for (final job in jobs) job.toJson()],
-      },
+      onGet: (_, _) => hold
+          ? Completer<Object?>().future
+          : {
+              'actions': ['convert'],
+              'jobs': [for (final job in jobs) job.toJson()],
+            },
+      // A stop the computer takes after the current song.
+      onPost: (_, _) => jobs.last.toJson(),
     );
     addTearDown(client.close);
     await tester.pumpWidget(
       ProviderScope(
         overrides: [linkPhoneClientProvider.overrideWithValue(client)],
         child: MaterialApp(
-          theme: AppTheme.light(),
+          theme: mornye
+              ? MornyeTheme.build(Brightness.light)
+              : AppTheme.light(),
           localizationsDelegates: AppLocalizations.localizationsDelegates,
           supportedLocales: AppLocalizations.supportedLocales,
           home: const Scaffold(body: LinkLibraryJobsView()),
         ),
       ),
     );
-    // A running job's progress bar never settles.
+    // A running job's progress bar never settles; pump past the fade from
+    // the loading rows.
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 100));
+    for (var i = 0; i < 30; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+    return client;
   }
+
+  Future<void> frames(WidgetTester tester, int count) async {
+    for (var i = 0; i < count; i++) {
+      await tester.pump(const Duration(milliseconds: 16));
+    }
+  }
+
+  const running = LinkLibraryJob(
+    id: 'gain',
+    action: LinkLibraryAction.replayGain,
+    status: LinkLibraryJobStatus.running,
+    total: 3,
+    finished: 1,
+    currentTitle: 'Next Song',
+  );
+  final stopButton = findByTooltip('Stop after the current song');
+
+  for (final mornye in [false, true]) {
+    final style = mornye ? 'Mornye' : 'Material';
+
+    testWidgets('$style: file changes hold their rows while they load', (
+      tester,
+    ) async {
+      await pumpJobs(tester, const [], mornye: mornye, hold: true);
+      expect(find.byType(ShimmerLoading), mornye ? findsNothing : findsWidgets);
+      expect(
+        find.byType(AppLoadingIndicator),
+        mornye ? findsOneWidget : findsNothing,
+      );
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+
+    testWidgets('$style: a stopped job shows the stop was taken', (
+      tester,
+    ) async {
+      await pumpJobs(tester, const [running], mornye: mornye);
+      Finder spinner() => find.descendant(
+        of: find.byType(SettingsItem),
+        matching: find.byType(AppLoadingIndicator),
+      );
+      expect(spinner(), findsNothing);
+      await tester.tap(stopButton);
+      await tester.pump();
+      // The computer finishes the current song first; Material says it
+      // heard the stop, Mornye keeps its button.
+      expect(spinner(), mornye ? findsNothing : findsOneWidget);
+      await frames(tester, 30);
+      expect(spinner(), mornye ? findsNothing : findsOneWidget);
+      await tester.pumpWidget(const SizedBox.shrink());
+    });
+  }
+
+  testWidgets('Material: a job that ends eases to its result', (tester) async {
+    final client = await pumpJobs(tester, const [running]);
+    client.push({
+      'type': 'library.job',
+      'job': const LinkLibraryJob(
+        id: 'gain',
+        action: LinkLibraryAction.replayGain,
+        status: LinkLibraryJobStatus.completed,
+        total: 3,
+        finished: 3,
+        succeeded: 2,
+        results: [
+          {'songId': 'c', 'title': 'Broken', 'error': 'conversion_failed'},
+        ],
+      ).toJson(),
+    });
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 16));
+    // A frame in, the stop button and the bar fade under their results.
+    expect(stopButton, findsOneWidget);
+    expect(find.text('Finished'), findsOneWidget);
+    expect(find.byType(AppProgressIndicator), findsOneWidget);
+    expect(find.text('Broken: Conversion failed'), findsOneWidget);
+    await frames(tester, 40);
+    expect(stopButton, findsNothing);
+    expect(find.byType(AppProgressIndicator), findsNothing);
+    expect(find.text('Finished'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('Material: the note sits inside the box edge', (tester) async {
+    await pumpJobs(tester, const [running]);
+    final note = tester.getTopLeft(find.textContaining('Changes apply'));
+    // A row spans its box.
+    final box = tester.getTopLeft(find.byType(SettingsItem).first);
+    expect(note.dx - box.dx, 8);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
 
   testWidgets('file changes list jobs in one group with their failures', (
     tester,
